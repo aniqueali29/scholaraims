@@ -9,6 +9,7 @@ require_once(__DIR__ . '/url_helpers.php');
 require_once(__DIR__ . '/TimetableService.php');
 require_once(__DIR__ . '/Mail/MailService.php');
 require_once(__DIR__ . '/AuditEventService.php');
+require_once(__DIR__ . '/QuizService.php');
 
 class StudentPortalService {
     private const EMAIL_CHANGE_COOLDOWN_HOURS = 24;
@@ -655,28 +656,13 @@ class StudentPortalService {
         }
 
         // 6. Upcoming & Active Quizzes for Student's Class
-        $upcoming_quizzes = [];
-        $quiz_q = "SELECT q.id, q.title, q.description, q.duration_minutes, q.total_marks, q.start_time, q.end_time, s.subject_name,
-                          qa.status as attempt_status, qa.score as attempt_score 
-                   FROM quizzes q 
-                   LEFT JOIN subjects s ON q.subject_id = s.id AND s.institution_id = q.institution_id
-                   LEFT JOIN quiz_attempts qa ON q.id = qa.quiz_id AND qa.student_id = ?
-                   WHERE q.institution_id = ? 
-                   AND q.class_name = ? 
-                   AND (q.section = ? OR q.section = '0' OR q.section = '' OR q.section IS NULL)
-                   AND (q.department_id = ? OR q.department_id IS NULL OR q.department_id = 0)
-                   AND (q.technology_id = ? OR q.technology_id IS NULL OR q.technology_id = 0)
-                   ORDER BY q.id DESC 
-                   LIMIT 5";
-        if ($stmt = $this->conn->prepare($quiz_q)) {
-            $stmt->bind_param("iissii", $student_id, $inst_id, $class_name, $section, $dept_id, $tech_id);
-            $stmt->execute();
-            $res = $stmt->get_result();
-            while ($row = $res->fetch_assoc()) {
-                $upcoming_quizzes[] = $row;
-            }
-            $stmt->close();
-        }
+        $quizPortalData = (new QuizService($this->conn, $inst_id, $session_id, $student_id))->getStudentPortalQuizzesData($student_id);
+        $upcoming_quizzes = array_values(array_slice(array_map(static function(array $quiz): array {
+            $quiz['attempt_score'] = $quiz['score'] ?? null;
+            return $quiz;
+        }, array_filter($quizPortalData['available_quizzes'] ?? [], static function(array $quiz): bool {
+            return in_array((string)($quiz['display_status'] ?? ''), ['Available', 'Upcoming', 'Resume'], true);
+        })), 0, 5));
 
         // 7. Recent Campus Announcements
         $announcements = [];

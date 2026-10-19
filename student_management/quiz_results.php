@@ -65,7 +65,7 @@ if (!$quiz_id) {
 // 6. Initialize Service Layer
 $quizService = new QuizService($conn, $institution_id, $active_session_id, $user_id);
 $user_role = strtolower($_SESSION['role'] ?? '');
-$is_restricted_role = in_array($user_role, ['teacher', 'staff', 'hod', 'coordinator'], true);
+$is_restricted_role = in_array($user_role, ['teacher', 'faculty', 'instructor', 'professor', 'staff', 'hod', 'coordinator'], true);
 $user_tech_ids = $quizService->getUserAssignedTechnologyIds($user_id);
 $quiz = $quizService->getQuizById($quiz_id, $user_tech_ids, $is_restricted_role);
 
@@ -77,6 +77,9 @@ if (!$quiz) {
     }
     die("Quiz not found.");
 }
+$quiz_technology_id = (int)($quiz['technology_id'] ?? 0);
+$can_manage_quiz = !$is_restricted_role
+    || ($quiz_technology_id > 0 && in_array($quiz_technology_id, array_map('intval', $user_tech_ids), true));
 
 // 6. Handle POST Actions (Bulk Delete, Review Data, CSV Export)
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -87,12 +90,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         $batchSize = 500;
-        $firstBatch = $quizService->getStudentAttempts($quiz_id, [], 1, $batchSize);
+        if (!$conn->begin_transaction(MYSQLI_TRANS_START_WITH_CONSISTENT_SNAPSHOT)) {
+            http_response_code(500);
+            die('The export snapshot could not be started.');
+        }
+        $firstBatch = $quizService->getStudentAttempts($quiz_id, [], 1, $batchSize, $user_tech_ids, $is_restricted_role);
         $expectedCount = (int)($firstBatch['total'] ?? 0);
         $totalPages = max(1, (int)ceil($expectedCount / $batchSize));
         $exportedCount = 0;
         $exportBuffer = tmpfile();
         if ($exportBuffer === false) {
+            $conn->rollback();
             http_response_code(500);
             die('The export could not be prepared.');
         }
@@ -104,14 +112,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         for ($page = 1; $page <= $totalPages; $page++) {
             $attemptsData = $page === 1
                 ? $firstBatch
-                : $quizService->getStudentAttempts($quiz_id, [], $page, $batchSize);
+                : $quizService->getStudentAttempts($quiz_id, [], $page, $batchSize, $user_tech_ids, $is_restricted_role);
             foreach ($attemptsData['attempts'] ?? [] as $att) {
                 $score = floatval($att['score'] ?? 0);
                 $percentage = ($score / $total_marks) * 100;
-                $status = ($percentage >= $passing_pct) ? 'Passed' : 'Failed';
+                $completed = ($att['status'] ?? '') === 'completed';
+                $status = ($att['completion_reason'] ?? '') === 'disqualified'
+                    ? 'Disqualified'
+                    : ($completed ? (($percentage >= $passing_pct) ? 'Passed' : 'Failed') : 'In Progress');
                 $exportedCount++;
                 fputcsv($exportBuffer, sanitizeCsvRow([
-                    $exportedCount,
+                    $att['result_rank'] ?? '-',
                     $att['student_name'],
                     $att['roll_no'],
                     $att['class_name'] . ($att['section'] ? ' - ' . $att['section'] : ''),
@@ -125,6 +136,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if ($exportedCount !== $expectedCount) {
             fclose($exportBuffer);
+            $conn->rollback();
             http_response_code(500);
             die('The results changed while the export was being prepared. Please try again.');
         }
@@ -151,8 +163,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ]);
         if (!$auditRecorded) {
             fclose($exportBuffer);
+            $conn->rollback();
             http_response_code(500);
             die('The export could not be audited, so no data was released.');
+        }
+        if (!$conn->commit()) {
+            fclose($exportBuffer);
+            http_response_code(500);
+            die('The export snapshot could not be finalized.');
         }
         $filename = "Quiz_Results_" . preg_replace('/[^a-zA-Z0-9]/', '_', $quiz['title']) . "_" . date('Y-m-d') . ".csv";
 
@@ -175,13 +193,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
 
     if ($action === 'delete_attempts') {
+        if (!$can_manage_quiz) {
+            http_response_code(403);
+            echo json_encode(['error' => 'This institution-wide quiz is read-only for your assigned scope.']);
+            exit;
+        }
         $attempt_ids = isset($_POST['ids']) ? array_values(array_map('intval', $_POST['ids'])) : [];
         if (empty($attempt_ids)) {
             echo json_encode(['error' => 'No students selected']);
             exit;
         }
 
-        $res = $quizService->deleteAttempts($attempt_ids, $quiz_id);
+        $res = $quizService->deleteAttempts($attempt_ids, $quiz_id, $user_tech_ids, $is_restricted_role);
         if ($res) {
 
             echo json_encode(['success' => true, 'message' => 'Selected attempts reset successfully.']);
@@ -193,9 +216,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'get_review_data') {
         $attempt_id = intval($_POST['attempt_id'] ?? 0);
-        $review = $quizService->getStudentAttemptReview($attempt_id, 0, $quiz_id);
+        $review = $quizService->getStudentAttemptReview($attempt_id, 0, $quiz_id, $user_tech_ids, $is_restricted_role);
         if ($review && !empty($review['questions'])) {
-            echo json_encode(['success' => true, 'data' => $review['questions']]);
+            echo json_encode([
+                'success' => true,
+                'data' => $review['questions'],
+                'violation_events' => $review['violation_events'] ?? [],
+            ]);
         } else {
             echo json_encode(['error' => 'Review data not found.']);
         }
@@ -204,8 +231,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // 7. GET: Fetch Analytics and Submissions
-$analytics = $quizService->getQuizAnalytics($quiz_id);
-$attemptsData = $quizService->getStudentAttempts($quiz_id, [], 1, 2000);
+$analytics = $quizService->getQuizAnalytics($quiz_id, $user_tech_ids, $is_restricted_role);
+$attemptsData = $quizService->getStudentAttempts($quiz_id, [], 1, 2000, $user_tech_ids, $is_restricted_role);
 $attempts = $attemptsData['attempts'];
 $attempts_total = (int)($attemptsData['total'] ?? count($attempts));
 $attempts_truncated = $attempts_total > count($attempts);

@@ -1673,7 +1673,7 @@ CREATE TABLE `quizzes` (
   `id` int(11) NOT NULL,
   `token` varchar(64) NOT NULL,
   `institution_id` int(11) NOT NULL,
-  `session_id` int(11) DEFAULT -1,
+  `session_id` int(11) DEFAULT NULL,
   `department_id` int(11) DEFAULT NULL,
   `technology_id` int(11) DEFAULT NULL,
   `section` varchar(50) DEFAULT '0',
@@ -1701,6 +1701,7 @@ CREATE TABLE `quizzes` (
 CREATE TABLE `quiz_answers` (
   `id` int(11) NOT NULL,
   `attempt_id` int(11) NOT NULL,
+  `quiz_id` int(11) NOT NULL,
   `question_id` int(11) NOT NULL,
   `selected_option` enum('A','B','C','D') DEFAULT NULL,
   `is_correct` tinyint(1) DEFAULT 0,
@@ -1718,15 +1719,46 @@ CREATE TABLE `quiz_answers` (
 CREATE TABLE `quiz_attempts` (
   `id` int(11) NOT NULL,
   `quiz_id` int(11) NOT NULL,
-  `student_id` int(11) NOT NULL,
+  `student_id` int(11) DEFAULT NULL,
+  `student_name_snapshot` varchar(255) DEFAULT NULL,
+  `roll_no_snapshot` varchar(100) DEFAULT NULL,
+  `class_name_snapshot` varchar(50) DEFAULT NULL,
+  `section_snapshot` varchar(50) DEFAULT NULL,
+  `session_id_snapshot` int(11) DEFAULT NULL,
+  `department_id_snapshot` int(11) DEFAULT NULL,
+  `technology_id_snapshot` int(11) DEFAULT NULL,
   `score` decimal(5,2) DEFAULT 0.00,
   `status` varchar(50) DEFAULT 'ongoing',
+  `completion_reason` enum('manual','expired','disqualified') DEFAULT NULL,
   `start_time` datetime DEFAULT current_timestamp(),
   `submit_time` datetime DEFAULT NULL,
   `end_time` datetime DEFAULT NULL,
   `violations_count` int(11) DEFAULT 0,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `quiz_violation_events`
+--
+
+CREATE TABLE `quiz_violation_events` (
+  `id` bigint(20) UNSIGNED NOT NULL,
+  `institution_id` int(11) NOT NULL,
+  `quiz_id` int(11) DEFAULT NULL,
+  `attempt_id` int(11) DEFAULT NULL,
+  `student_id` int(11) DEFAULT NULL,
+  `quiz_title_snapshot` varchar(255) NOT NULL,
+  `student_name_snapshot` varchar(255) DEFAULT NULL,
+  `roll_no_snapshot` varchar(100) DEFAULT NULL,
+  `event_type` varchar(50) NOT NULL DEFAULT 'focus_loss',
+  `violation_number` int(11) NOT NULL,
+  `violation_limit` int(11) NOT NULL,
+  `terminal_outcome` enum('recorded','disqualified') NOT NULL DEFAULT 'recorded',
+  `occurred_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `expires_at` datetime NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -4009,8 +4041,7 @@ ALTER TABLE `plans`
 ALTER TABLE `quizzes`
   ADD PRIMARY KEY (`id`),
   ADD KEY `institution_id` (`institution_id`),
-  ADD KEY `token` (`token`),
-  ADD KEY `idx_token` (`token`),
+  ADD UNIQUE KEY `uq_quizzes_token` (`token`),
   ADD KEY `idx_quiz_inst_class` (`institution_id`,`class_name`,`session_id`),
   ADD KEY `fk_quiz_assess_evt` (`assessment_event_id`);
 
@@ -4021,13 +4052,16 @@ ALTER TABLE `quiz_answers`
   ADD PRIMARY KEY (`id`),
   ADD UNIQUE KEY `idx_attempt_question` (`attempt_id`,`question_id`),
   ADD KEY `attempt_id` (`attempt_id`),
-  ADD KEY `question_id` (`question_id`);
+  ADD KEY `question_id` (`question_id`),
+  ADD KEY `idx_quiz_answer_attempt_quiz` (`attempt_id`,`quiz_id`),
+  ADD KEY `idx_quiz_answer_question_quiz` (`question_id`,`quiz_id`);
 
 --
 -- Indexes for table `quiz_attempts`
 --
 ALTER TABLE `quiz_attempts`
   ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uq_quiz_attempt_id_quiz` (`id`,`quiz_id`),
   ADD UNIQUE KEY `unique_student_quiz` (`student_id`,`quiz_id`),
   ADD KEY `quiz_id` (`quiz_id`),
   ADD KEY `student_id` (`student_id`),
@@ -4035,10 +4069,22 @@ ALTER TABLE `quiz_attempts`
   ADD KEY `idx_student_quiz` (`student_id`,`quiz_id`);
 
 --
+-- Indexes for table `quiz_violation_events`
+--
+ALTER TABLE `quiz_violation_events`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_quiz_violation_tenant_attempt` (`institution_id`,`attempt_id`,`occurred_at`),
+  ADD KEY `idx_quiz_violation_expiry` (`expires_at`),
+  ADD KEY `fk_quiz_violation_quiz` (`quiz_id`),
+  ADD KEY `fk_quiz_violation_attempt` (`attempt_id`),
+  ADD KEY `fk_quiz_violation_student` (`student_id`);
+
+--
 -- Indexes for table `quiz_questions`
 --
 ALTER TABLE `quiz_questions`
   ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uq_quiz_question_id_quiz` (`id`,`quiz_id`),
   ADD KEY `quiz_id` (`quiz_id`);
 
 --
@@ -4804,6 +4850,12 @@ ALTER TABLE `quiz_attempts`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
+-- AUTO_INCREMENT for table `quiz_violation_events`
+--
+ALTER TABLE `quiz_violation_events`
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
 -- AUTO_INCREMENT for table `quiz_questions`
 --
 ALTER TABLE `quiz_questions`
@@ -5292,14 +5344,25 @@ ALTER TABLE `quizzes`
 --
 ALTER TABLE `quiz_answers`
   ADD CONSTRAINT `quiz_answers_ibfk_1` FOREIGN KEY (`attempt_id`) REFERENCES `quiz_attempts` (`id`) ON DELETE CASCADE,
-  ADD CONSTRAINT `quiz_answers_ibfk_2` FOREIGN KEY (`question_id`) REFERENCES `quiz_questions` (`id`) ON DELETE CASCADE;
+  ADD CONSTRAINT `quiz_answers_ibfk_2` FOREIGN KEY (`question_id`) REFERENCES `quiz_questions` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_quiz_answer_attempt_quiz` FOREIGN KEY (`attempt_id`,`quiz_id`) REFERENCES `quiz_attempts` (`id`,`quiz_id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_quiz_answer_question_quiz` FOREIGN KEY (`question_id`,`quiz_id`) REFERENCES `quiz_questions` (`id`,`quiz_id`) ON DELETE CASCADE;
 
 --
 -- Constraints for table `quiz_attempts`
 --
 ALTER TABLE `quiz_attempts`
   ADD CONSTRAINT `quiz_attempts_ibfk_1` FOREIGN KEY (`quiz_id`) REFERENCES `quizzes` (`id`) ON DELETE CASCADE,
-  ADD CONSTRAINT `quiz_attempts_ibfk_2` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE CASCADE;
+  ADD CONSTRAINT `fk_quiz_attempt_student_retained` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE SET NULL;
+
+--
+-- Constraints for table `quiz_violation_events`
+--
+ALTER TABLE `quiz_violation_events`
+  ADD CONSTRAINT `fk_quiz_violation_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_quiz_violation_quiz` FOREIGN KEY (`quiz_id`) REFERENCES `quizzes` (`id`) ON DELETE SET NULL,
+  ADD CONSTRAINT `fk_quiz_violation_attempt` FOREIGN KEY (`attempt_id`) REFERENCES `quiz_attempts` (`id`) ON DELETE SET NULL,
+  ADD CONSTRAINT `fk_quiz_violation_student` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE SET NULL;
 
 --
 -- Constraints for table `quiz_questions`

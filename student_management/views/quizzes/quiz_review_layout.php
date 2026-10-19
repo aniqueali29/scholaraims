@@ -6,6 +6,7 @@
 if (!defined('SCHOLARAIMS_EXEC')) {
     define('SCHOLARAIMS_EXEC', true);
 }
+$isDisqualified = ($attempt['completion_reason'] ?? '') === 'disqualified';
 ?>
 <div class="student-quiz-review-page">
 <div class="row">
@@ -32,9 +33,9 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                         <p class="mb-0 text-white-50 small">Subject: <?php echo htmlspecialchars($attempt['subject_name'] ?? 'General'); ?></p>
                     </div>
                     <div class="text-end">
-                        <span class="badge <?php echo $passed ? 'bg-success' : 'bg-danger'; ?> fs-6 px-4 py-2 rounded-pill shadow-sm">
-                            <i class="fas <?php echo $passed ? 'fa-check-circle' : 'fa-times-circle'; ?> me-2"></i>
-                            <?php echo $passed ? 'PASSED' : 'FAILED'; ?>
+                        <span class="badge <?php echo $passed && !$isDisqualified ? 'bg-success' : 'bg-danger'; ?> fs-6 px-4 py-2 rounded-pill shadow-sm">
+                            <i class="fas <?php echo $isDisqualified ? 'fa-ban' : ($passed ? 'fa-check-circle' : 'fa-times-circle'); ?> me-2"></i>
+                            <?php echo $isDisqualified ? 'DISQUALIFIED' : ($passed ? 'PASSED' : 'FAILED'); ?>
                         </span>
                     </div>
                 </div>
@@ -75,7 +76,15 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                 <h5 class="fw-bold mb-0 text-dark"><i class="fas fa-tasks me-2 text-primary"></i>Question Breakdown</h5>
             </div>
             <div class="card-body p-4">
-                <?php if (empty($questions)): ?>
+                <?php if (empty($attempt['answers_released'])): ?>
+                    <div class="alert alert-info border-0 mb-0 text-center" role="status">
+                        <i class="fas fa-lock me-2"></i>
+                        Answer review will be available after the quiz closes
+                        <?php if (!empty($attempt['quiz_end_time'])): ?>
+                            on <?php echo htmlspecialchars(date('M d, Y h:i A', strtotime($attempt['quiz_end_time']))); ?>.
+                        <?php else: ?>.<?php endif; ?>
+                    </div>
+                <?php elseif (empty($questions)): ?>
                     <p class="text-muted text-center py-4">No detailed question responses found for this attempt.</p>
                 <?php else: ?>
                     <?php foreach ($questions as $idx => $q): 

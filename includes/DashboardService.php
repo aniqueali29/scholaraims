@@ -279,10 +279,16 @@ class DashboardService {
             WHERE a.institution_id = ? AND a.check_in_time IS NOT NULL AND (? = -1 OR s.session_id = ?)
             ORDER BY a.date DESC, a.check_in_time DESC LIMIT {$source_limit})
             UNION ALL
-            (SELECT 'quiz' as type, CONCAT(s.name, ' (', s.class_name, COALESCE(CONCAT(' - ', t.name), ''), ')') as title, CONCAT('submitted quiz: ', q.title) as action, qa.end_time as ts
-            FROM quiz_attempts qa JOIN quizzes q ON qa.quiz_id = q.id JOIN students s ON qa.student_id = s.id AND s.institution_id = q.institution_id LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)
-            WHERE qa.status = 'completed' AND q.institution_id = ? AND (? = -1 OR s.session_id = ?)
-            ORDER BY qa.end_time DESC LIMIT {$source_limit})
+            (SELECT 'quiz' as type,
+                    CONCAT(COALESCE(NULLIF(qa.student_name_snapshot, ''), s.name, 'Deleted Student'), ' (', COALESCE(NULLIF(qa.class_name_snapshot, ''), s.class_name, '-'), COALESCE(CONCAT(' - ', t.name), ''), ')') as title,
+                    CONCAT('submitted quiz: ', q.title) as action, qa.submit_time as ts
+            FROM quiz_attempts qa
+            JOIN quizzes q ON qa.quiz_id = q.id
+            LEFT JOIN students s ON qa.student_id = s.id AND s.institution_id = q.institution_id
+            LEFT JOIN technologies t ON t.id = COALESCE(qa.technology_id_snapshot, s.technology_id)
+              AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = q.institution_id)
+            WHERE qa.status = 'completed' AND q.institution_id = ? AND (? = -1 OR COALESCE(qa.session_id_snapshot, s.session_id) = ?)
+            ORDER BY qa.submit_time DESC, qa.id DESC LIMIT {$source_limit})
             UNION ALL
             (SELECT 'fee' as type, CONCAT(s.name, ' (', s.class_name, COALESCE(CONCAT(' - ', t.name), ''), ')') as title, CONCAT('paid ', FORMAT(fp.amount, 0), ' fee') as action, fp.payment_date as ts
             FROM fee_payments fp JOIN students s ON fp.student_id = s.id AND s.institution_id = fp.institution_id LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)
@@ -840,12 +846,15 @@ class DashboardService {
             SELECT q.id, q.title, q.class_name, q.section, q.start_time, q.end_time, q.total_marks,
                    sub.subject_name,
                    COUNT(qa.id) as attempts_count,
-                   COALESCE(AVG(qa.score), 0) as avg_score
+                   COALESCE(AVG(CASE
+                       WHEN qa.status = 'completed' AND COALESCE(qa.completion_reason, 'manual') <> 'disqualified'
+                       THEN qa.score ELSE NULL
+                   END), 0) as avg_score
             FROM quizzes q
             LEFT JOIN subjects sub ON q.subject_id = sub.id AND sub.institution_id = q.institution_id
             LEFT JOIN quiz_attempts qa ON q.id = qa.quiz_id
             WHERE q.institution_id = ?
-              AND (q.session_id = ? OR ? = -1)
+              AND (q.session_id = ? OR q.session_id IS NULL OR ? = -1)
               AND (
                   q.technology_id IN (SELECT technology_id FROM timetables WHERE staff_id = ? AND institution_id = ? AND session_id = ?)
                   OR q.subject_id IN (SELECT subject_id FROM timetables WHERE staff_id = ? AND institution_id = ? AND session_id = ?)
@@ -943,7 +952,7 @@ class DashboardService {
             SELECT COUNT(q.id) as active_count
             FROM quizzes q
             WHERE q.institution_id = ?
-              AND (q.session_id = ? OR ? = -1)
+              AND (q.session_id = ? OR q.session_id IS NULL OR ? = -1)
               AND q.end_time >= NOW()
               AND (
                   q.technology_id IN (SELECT technology_id FROM timetables WHERE staff_id = ? AND institution_id = ? AND session_id = ?)

@@ -23,7 +23,8 @@
                 <?php else: ?>
                     <?php foreach ($completed_quizzes as $cq): 
                         $pct = (float)$cq['percentage'];
-                        $isPassed = ($pct >= (float)$cq['pass_percentage']);
+                        $isDisqualified = ($cq['completion_reason'] ?? '') === 'disqualified';
+                        $isPassed = !$isDisqualified && ($pct >= (float)$cq['pass_percentage']);
                     ?>
                         <tr>
                             <td>
@@ -38,7 +39,11 @@
                                 <div class="fw-bold <?php echo $isPassed ? 'text-success' : 'text-danger'; ?>"><?php echo number_format($pct, 1); ?>%</div>
                             </td>
                             <td>
-                                <?php if ($isPassed): ?>
+                                <?php if ($isDisqualified): ?>
+                                    <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 rounded-pill px-3 py-1 fw-bold">
+                                        <i class="fas fa-ban me-1"></i> Disqualified
+                                    </span>
+                                <?php elseif ($isPassed): ?>
                                     <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill px-3 py-1 fw-bold">
                                         <i class="fas fa-check-circle me-1"></i> Passed
                                     </span>
@@ -54,10 +59,13 @@
                                 </span>
                             </td>
                             <td class="text-end pe-3">
-                                <?php if (!empty($cq['attempt_id'])): ?>
+                                <?php $answersReleased = (int)($cq['answers_released'] ?? 0) === 1; ?>
+                                <?php if (!empty($cq['attempt_id']) && $answersReleased): ?>
                                     <a href="#student_quiz_review.php?attempt_id=<?php echo (int)$cq['attempt_id']; ?>" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold js-btn-load-module" data-module="student_quiz_review.php?attempt_id=<?php echo (int)$cq['attempt_id']; ?>">
                                         <i class="fas fa-search-plus me-1"></i> Review
                                     </a>
+                                <?php elseif (!empty($cq['attempt_id'])): ?>
+                                    <span class="text-muted small" title="Answer review is available after the quiz closes"><i class="fas fa-lock me-1"></i> Locked</span>
                                 <?php else: ?>
                                     <span class="text-muted small">-</span>
                                 <?php endif; ?>

@@ -16,7 +16,7 @@ final class StudentPermanentDeletionService
     private const OTP_LAST_SENT_KEY = 'student_permanent_delete_otp_last_sent';
 
     /** Tables whose evidence must survive, but without a live student reference. */
-    private const ANONYMIZE_TABLES = ['authentication_events', 'library_transactions', 'reg_submissions'];
+    private const ANONYMIZE_TABLES = ['authentication_events', 'library_transactions', 'reg_submissions', 'quiz_attempts'];
 
     /** Known restrictive dependencies, ordered child-first. */
     private const DELETE_FIRST = [

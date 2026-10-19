@@ -631,6 +631,8 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 
 .student-session-cell,
 .student-missing-details-cell,
+.student-payment-due-cell,
+.student-hold-until-cell,
 .student-contact-cell,
 .student-demographics,
 .student-cell-subtext { display: none; }
@@ -662,6 +664,44 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 .student-results-wrap.is-list-view.has-missing-details #studentsGrid.student-list-view,
 .student-results-wrap.is-list-view.has-missing-details .students-pagination-wrap {
     min-width: 0;
+}
+
+.student-results-wrap.is-list-view.has-awaiting-payment .students-list-header,
+.student-results-wrap.is-list-view.has-awaiting-payment #studentsGrid.student-list-view .student-card {
+    grid-template-columns: 28px 44px minmax(0, 1.12fr) minmax(0, 0.78fr) minmax(0, 0.82fr) minmax(0, 1.05fr) minmax(0, 0.82fr) minmax(0, 0.82fr) minmax(0, 0.95fr) 40px;
+    min-width: 0;
+}
+
+.student-results-wrap.is-list-view.has-awaiting-payment .students-table-toolbar,
+.student-results-wrap.is-list-view.has-awaiting-payment #studentsGrid.student-list-view,
+.student-results-wrap.is-list-view.has-awaiting-payment .students-pagination-wrap {
+    min-width: 0;
+}
+
+.student-results-wrap.is-list-view.has-awaiting-payment .students-list-header > span:nth-child(6) { grid-column: 7; }
+.student-results-wrap.is-list-view.has-awaiting-payment .students-list-header > span:nth-child(7) { grid-column: 8; }
+.student-results-wrap.is-list-view.has-awaiting-payment .students-list-header > span:nth-child(8) { grid-column: 9; }
+.student-results-wrap.is-list-view.has-awaiting-payment .students-list-header > span:nth-child(9) { grid-column: 10; text-align: right; }
+
+.student-results-wrap.has-awaiting-payment:not(.is-list-view) .student-payment-due-cell,
+.student-results-wrap.has-awaiting-payment:not(.is-list-view) .student-hold-until-cell {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 10px;
+}
+
+.student-results-wrap.has-awaiting-payment:not(.is-list-view) .student-hold-until-cell {
+    color: #667085;
+    font-size: 0.76rem;
+}
+
+.student-results-wrap.has-awaiting-payment:not(.is-list-view) .student-hold-until-cell strong {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: #d92d20;
 }
 
 .student-results-wrap.is-list-view .students-table-toolbar {
@@ -772,6 +812,8 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 #studentsGrid.student-list-view .student-info,
 #studentsGrid.student-list-view .student-session-cell,
 #studentsGrid.student-list-view .student-missing-details-cell,
+#studentsGrid.student-list-view .student-payment-due-cell,
+#studentsGrid.student-list-view .student-hold-until-cell,
 #studentsGrid.student-list-view .student-contact-cell,
 #studentsGrid.student-list-view .student-actions { grid-row: 1; }
 
@@ -900,6 +942,57 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     min-width: 0;
 }
 
+#studentsGrid.student-list-view .student-payment-due-cell {
+    grid-column: 7;
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+}
+
+.payment-due-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 100%;
+    padding: 4px 8px;
+    border: 1px solid #fecdca;
+    border-radius: 8px;
+    background: #fef3f2;
+    color: #d92d20;
+    font-size: 0.64rem;
+    font-weight: 650;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.payment-due-pill.is-paid {
+    border-color: #abefc6;
+    background: #ecfdf3;
+    color: #067647;
+}
+
+#studentsGrid.student-list-view .student-hold-until-cell {
+    grid-column: 8;
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    color: #667085;
+    font-size: 0.69rem;
+    line-height: 1.2;
+}
+
+#studentsGrid.student-list-view .student-hold-until-cell strong {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #d92d20;
+    font-size: 0.72rem;
+}
+
 .missing-detail-pill {
     display: inline-flex;
     align-items: center;
@@ -1011,6 +1104,9 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     justify-content: flex-end;
     white-space: nowrap;
 }
+
+.student-results-wrap.is-list-view.has-awaiting-payment #studentsGrid.student-list-view .student-contact-cell { grid-column: 9; }
+.student-results-wrap.is-list-view.has-awaiting-payment #studentsGrid.student-list-view .student-actions { grid-column: 10; }
 
 #studentsGrid.student-list-view .admission-payment-progress,
 #studentsGrid.student-list-view .admission-readiness {

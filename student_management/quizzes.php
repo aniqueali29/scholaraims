@@ -58,7 +58,7 @@ if (function_exists('generateCSRFToken')) {
 
 // 6. Access Restriction Handling
 $user_role = strtolower($_SESSION['role'] ?? '');
-$is_restricted_role = in_array($user_role, ['teacher', 'staff', 'hod', 'coordinator']);
+$is_restricted_role = in_array($user_role, ['teacher', 'faculty', 'instructor', 'professor', 'staff', 'hod', 'coordinator'], true);
 $user_tech_ids = DepartmentService::getUserTechnologyIds($conn, $user_id);
 
 // 7. Initialize Service Layer

@@ -66,8 +66,14 @@ class GradingEngine {
                                  FROM quiz_attempts qa 
                                  JOIN quizzes q ON qa.quiz_id = q.id 
                                  JOIN assessment_events ae ON q.assessment_event_id = ae.id
-                                 WHERE qa.student_id = ? AND q.assessment_event_id IS NOT NULL");
-        $qStmt->bind_param("i", $studentId);
+                                 WHERE qa.student_id = ?
+                                   AND q.institution_id = ?
+                                   AND ae.institution_id = q.institution_id
+                                   AND ae.academic_session_id = ?
+                                   AND q.assessment_event_id IS NOT NULL
+                                   AND qa.status = 'completed'
+                                   AND COALESCE(qa.completion_reason, 'manual') <> 'disqualified'");
+        $qStmt->bind_param("iii", $studentId, $institutionId, $sessionId);
         $qStmt->execute();
         $qRes = $qStmt->get_result();
         while ($row = $qRes->fetch_assoc()) {
@@ -214,10 +220,12 @@ class GradingEngine {
                   JOIN quizzes q ON qa.quiz_id = q.id
                   JOIN assessment_events ae ON q.assessment_event_id = ae.id
                   WHERE q.institution_id = " . intval($institutionId) . "
-                    AND q.session_id = " . intval($sessionId) . "
+                    AND ae.academic_session_id = " . intval($sessionId) . "
                     AND qa.student_id IN ($idList)
                     AND q.assessment_event_id IS NOT NULL
                     AND ae.institution_id = q.institution_id
+                    AND qa.status = 'completed'
+                    AND COALESCE(qa.completion_reason, 'manual') <> 'disqualified'
                     AND ae.category_id IN ($categoryIdList)";
             $res = $conn->query($q);
             if ($res) {
@@ -367,11 +375,13 @@ class GradingEngine {
                   JOIN quizzes q ON qa.quiz_id = q.id
                   JOIN assessment_events ae ON q.assessment_event_id = ae.id
                   WHERE q.institution_id = " . intval($institutionId) . "
-                    AND q.session_id = " . intval($sessionId) . "
+                    AND ae.academic_session_id = " . intval($sessionId) . "
                     AND qa.student_id IN ($idList)
                     AND q.assessment_event_id IS NOT NULL
                     AND q.subject_id IS NOT NULL
                     AND ae.institution_id = q.institution_id
+                    AND qa.status = 'completed'
+                    AND COALESCE(qa.completion_reason, 'manual') <> 'disqualified'
                     AND ae.category_id IN ($categoryIdList)";
             $res = $conn->query($q);
             if ($res) {

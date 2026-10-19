@@ -33,14 +33,17 @@
                     foreach ($quizzes as $quiz): 
                         $status = 'UPCOMING';
                         $statusClass = 'upcoming';
-                        $now = time();
+                        $structureValid = !empty($quiz['structure_valid']);
                         $start = strtotime($quiz['start_time']);
                         $end = strtotime($quiz['end_time']);
                         
-                        if ($now >= $start && $now <= $end) {
+                        if (!$structureValid) {
+                            $status = 'INTEGRITY HOLD';
+                            $statusClass = 'ended';
+                        } elseif ((int)($quiz['quiz_upcoming'] ?? 0) === 0 && (int)($quiz['quiz_expired'] ?? 0) === 0) {
                             $status = 'ACTIVE';
                             $statusClass = 'active';
-                        } elseif ($now > $end) {
+                        } elseif ((int)($quiz['quiz_expired'] ?? 0) === 1) {
                             $status = 'ENDED';
                             $statusClass = 'ended';
                         }
@@ -114,19 +117,21 @@
                                                 <i class="fas fa-chart-bar me-2 text-primary"></i>Results
                                             </button>
                                         </li>
-                                        <?php if ($status !== 'ENDED'): ?>
+                                        <?php if (!empty($quiz['can_manage']) && $status !== 'ENDED'): ?>
                                             <li>
                                                 <button type="button" class="dropdown-item rounded-2 py-2 js-btn-load-module" data-module="create_quiz.php?edit_id=<?php echo $quiz['id']; ?>">
                                                     <i class="fas fa-pen me-2 text-info"></i>Edit
                                                 </button>
                                             </li>
                                         <?php endif; ?>
-                                        <li><hr class="dropdown-divider"></li>
-                                        <li>
-                                            <button type="button" class="dropdown-item rounded-2 py-2 text-danger js-btn-delete-quiz" data-id="<?php echo $quiz['id']; ?>" data-title="<?php echo htmlspecialchars($quiz['title']); ?>">
-                                                <i class="fas fa-trash-alt me-2"></i>Delete
-                                            </button>
-                                        </li>
+                                        <?php if (!empty($quiz['can_manage'])): ?>
+                                            <li><hr class="dropdown-divider"></li>
+                                            <li>
+                                                <button type="button" class="dropdown-item rounded-2 py-2 text-danger js-btn-delete-quiz" data-id="<?php echo $quiz['id']; ?>" data-title="<?php echo htmlspecialchars($quiz['title']); ?>">
+                                                    <i class="fas fa-trash-alt me-2"></i>Delete
+                                                </button>
+                                            </li>
+                                        <?php endif; ?>
                                     </ul>
                                 </div>
                             </td>

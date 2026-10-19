@@ -45,8 +45,9 @@
             $sessionLabels[(int)($sessionOption['id'] ?? 0)] = (string)($sessionOption['session_name'] ?? $sessionOption['name'] ?? '');
         }
         $showMissingDetailsColumn = ($admission_queue_filter ?? '') === 'details_missing';
+        $showAwaitingPaymentColumns = ($admission_queue_filter ?? '') === 'awaiting_payment';
     ?>
-    <div class="student-results-wrap<?php echo $showMissingDetailsColumn ? ' has-missing-details' : ''; ?>" id="studentResultsWrap">
+    <div class="student-results-wrap<?php echo $showMissingDetailsColumn ? ' has-missing-details' : ($showAwaitingPaymentColumns ? ' has-awaiting-payment' : ''); ?>" id="studentResultsWrap">
         <div class="students-table-toolbar">
             <strong>Students <span>(<?php echo (int)$students_from; ?>-<?php echo (int)$students_to; ?> of <?php echo (int)$students_total; ?>)</span></strong>
         </div>
@@ -59,7 +60,14 @@
             <span>Roll No.</span>
             <span>Status</span>
             <span><?php echo $showMissingDetailsColumn ? 'Class' : 'Account / Class'; ?></span>
-            <span><?php echo $showMissingDetailsColumn ? 'Missing Details' : 'Session'; ?></span>
+            <?php if ($showMissingDetailsColumn): ?>
+            <span>Missing Details</span>
+            <?php elseif ($showAwaitingPaymentColumns): ?>
+            <span>Payment Due</span>
+            <span>Hold Until</span>
+            <?php else: ?>
+            <span>Session</span>
+            <?php endif; ?>
             <span>Contact</span>
             <span class="text-end">Actions</span>
         </div>
@@ -97,6 +105,26 @@
                 $challanTokens = $paymentProgress['challan_tokens'] ?? [];
                 $reservationUntil = trim((string)($student['seat_reserved_until'] ?? ''));
                 $reservationExpired = $reservationUntil !== '' && strtotime($reservationUntil) <= time();
+                $reservationCountdownLabel = '';
+                $reservationDateLabel = '';
+                $reservationTimeLabel = '';
+                if ($reservationUntil !== '') {
+                    try {
+                        $reservationDate = new DateTimeImmutable($reservationUntil);
+                        $reservationDateLabel = $reservationDate->format('d-M-Y');
+                        $reservationTimeLabel = $reservationDate->format('h:i A');
+                        if ($reservationExpired) {
+                            $reservationCountdownLabel = 'Hold expired';
+                        } else {
+                            $daysLeft = (int)(new DateTimeImmutable('today'))->diff($reservationDate->setTime(0, 0))->format('%r%a');
+                            $reservationCountdownLabel = $daysLeft <= 0
+                                ? 'Due today'
+                                : $daysLeft . ' day' . ($daysLeft === 1 ? '' : 's') . ' left';
+                        }
+                    } catch (Throwable) {
+                        $reservationDateLabel = formatDisplayDateTime($reservationUntil);
+                    }
+                }
                 $isHistoricalAdmission = !empty($student['historical_admission']);
                 $isTransferredRollMatch = ($student['roll_search_match_type'] ?? '') === 'transferred_roll';
                 $studentDob = trim((string)($student['dob'] ?? ''));
@@ -138,8 +166,14 @@
                             <div class="student-name" title="<?php echo htmlspecialchars(ucwords(strtolower($student['name'])), ENT_QUOTES, 'UTF-8'); ?>">
                                 <h6 class="mb-0 text-truncate"><?php echo htmlspecialchars(ucwords(strtolower($student['name'])), ENT_QUOTES, 'UTF-8'); ?></h6>
                                 <span class="student-demographics">
+                                    <?php if ($showAwaitingPaymentColumns): ?>
+                                    Student
+                                    <?php if ($studentAge !== null): ?>&nbsp;&bull;&nbsp;<?php echo (int)$studentAge; ?> years<?php endif; ?>
+                                    <?php if ($studentGender !== ''): ?>&nbsp;&bull;&nbsp;<?php echo htmlspecialchars($studentGender, ENT_QUOTES, 'UTF-8'); ?><?php endif; ?>
+                                    <?php else: ?>
                                     <?php echo htmlspecialchars($studentGender !== '' ? $studentGender : 'Student', ENT_QUOTES, 'UTF-8'); ?>
                                     <?php if ($studentAge !== null): ?>&nbsp;&bull;&nbsp;<?php echo (int)$studentAge; ?> years<?php endif; ?>
+                                    <?php endif; ?>
                                 </span>
                             </div>
 
@@ -188,7 +222,7 @@
                             <!-- Unified Info Pill -->
                             <div class="d-flex gap-2 mb-3 student-info">
                                 <div class="info-pill">
-                                 <?php if (!$showMissingDetailsColumn): ?>
+                                 <?php if (!$showMissingDetailsColumn && !$showAwaitingPaymentColumns): ?>
                                  <div class="meta-text" title="Username">
                                     <i class="fas fa-user-circle"></i>
                                     <?php echo htmlspecialchars($student['username'] ?? '-'); ?>
@@ -229,6 +263,24 @@
                                     <span class="missing-detail-pill is-warning"><i class="fas fa-exclamation-circle"></i>Academic</span>
                                 <?php endif; ?>
                             </div>
+                            <?php elseif ($showAwaitingPaymentColumns): ?>
+                            <div class="student-payment-due-cell" aria-label="Required admission payment progress">
+                                <span class="payment-due-pill <?php echo $admissionFeePaid ? 'is-paid' : 'is-due'; ?>">
+                                    <i class="fas <?php echo $admissionFeePaid ? 'fa-check-circle' : 'fa-times-circle'; ?>"></i>Admission Fee
+                                </span>
+                                <span class="payment-due-pill <?php echo $tuitionFirstPaid ? 'is-paid' : 'is-due'; ?>">
+                                    <i class="fas <?php echo $tuitionFirstPaid ? 'fa-check-circle' : 'fa-times-circle'; ?>"></i>Tuition #1
+                                </span>
+                            </div>
+                            <div class="student-hold-until-cell <?php echo $reservationExpired ? 'is-expired' : ''; ?>">
+                                <?php if ($reservationUntil !== ''): ?>
+                                <strong><i class="fas <?php echo $reservationExpired ? 'fa-triangle-exclamation' : 'fa-hourglass-half'; ?>"></i><?php echo htmlspecialchars($reservationCountdownLabel, ENT_QUOTES, 'UTF-8'); ?></strong>
+                                <span><?php echo htmlspecialchars($reservationDateLabel, ENT_QUOTES, 'UTF-8'); ?></span>
+                                <?php if ($reservationTimeLabel !== ''): ?><span><?php echo htmlspecialchars($reservationTimeLabel, ENT_QUOTES, 'UTF-8'); ?></span><?php endif; ?>
+                                <?php else: ?>
+                                <span>&mdash;</span>
+                                <?php endif; ?>
+                            </div>
                             <?php else: ?>
                             <div class="student-session-cell">
                                 <strong><?php echo htmlspecialchars($studentSessionLabel, ENT_QUOTES, 'UTF-8'); ?></strong>
@@ -243,7 +295,7 @@
                                 <span title="<?php echo htmlspecialchars($studentEmail, ENT_QUOTES, 'UTF-8'); ?>"><i class="fas fa-envelope"></i><?php echo htmlspecialchars($studentEmail !== '' ? $studentEmail : '-', ENT_QUOTES, 'UTF-8'); ?></span>
                             </div>
 
-                            <?php if (($student['status'] ?? '') === 'pending_payment'): ?>
+                            <?php if (!$showAwaitingPaymentColumns && ($student['status'] ?? '') === 'pending_payment'): ?>
                             <div class="small border-top pt-2 mb-2 d-flex flex-wrap gap-2 admission-payment-progress" aria-label="Required admission payment progress">
                                 <span class="<?php echo $admissionFeePaid ? 'text-success' : 'text-danger'; ?>">
                                     <i class="fas <?php echo $admissionFeePaid ? 'fa-check-circle' : 'fa-times-circle'; ?> me-1"></i>Admission Fee

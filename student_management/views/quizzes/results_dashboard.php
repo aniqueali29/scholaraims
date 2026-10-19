@@ -12,6 +12,7 @@ $avg_perf = floatval($analytics['avg_score'] ?? 0);
 $pass_rate = floatval($analytics['pass_rate'] ?? 0);
 $passed_count = intval($analytics['passed'] ?? 0);
 $failed_count = intval($analytics['failed'] ?? 0);
+$disqualified_count = intval($analytics['disqualified'] ?? 0);
 $top_score = floatval($analytics['highest_score'] ?? 0);
 
 $violations_total = intval($analytics['violations'] ?? 0);
@@ -177,6 +178,12 @@ $quizResultsHeaderMeta = ob_get_clean();
                     <span>Failed</span>
                     <span class="tab-badge"><?php echo $failed_count; ?></span>
                 </button>
+                <?php if ($disqualified_count > 0): ?>
+                    <button type="button" class="filter-tab-pill" data-filter="disqualified">
+                        <span class="text-danger">Disqualified</span>
+                        <span class="tab-badge bg-danger text-white"><?php echo $disqualified_count; ?></span>
+                    </button>
+                <?php endif; ?>
                 <?php if ($violations_total > 0): ?>
                     <button type="button" class="filter-tab-pill" data-filter="violations">
                         <span class="text-danger"><i class="fas fa-exclamation-triangle me-1"></i> Violations</span>
@@ -192,9 +199,11 @@ $quizResultsHeaderMeta = ob_get_clean();
                     <input type="text" id="quizStudentSearch" class="results-table-search search-input-clearable" placeholder="Search student name or roll no...">
                     <button type="button" class="btn-search-clear" style="display:none;" aria-label="Clear search"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display:block;pointer-events:none;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
                 </div>
-                <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-bold flex-shrink-0" id="btnBulkDeleteAttempts" style="display: none;">
-                    <i class="fas fa-trash-alt me-1"></i> Reset Selected
-                </button>
+                <?php if (!empty($can_manage_quiz)): ?>
+                    <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-bold flex-shrink-0" id="btnBulkDeleteAttempts" style="display: none;">
+                        <i class="fas fa-trash-alt me-1"></i> Reset Selected
+                    </button>
+                <?php endif; ?>
             </div>
         </div>
 
@@ -203,7 +212,7 @@ $quizResultsHeaderMeta = ob_get_clean();
             <table class="table table-hover align-middle mb-0" id="quizResultsTable">
                 <thead>
                     <tr>
-                        <th class="ps-4 select-col"><input type="checkbox" id="checkAllAttempts" class="form-check-input"></th>
+                        <th class="ps-4 select-col"><?php if (!empty($can_manage_quiz)): ?><input type="checkbox" id="checkAllAttempts" class="form-check-input"><?php endif; ?></th>
                         <th style="width: 70px;">Rank</th>
                         <th>Student Details</th>
                         <th>Score & Accuracy</th>
@@ -230,19 +239,22 @@ $quizResultsHeaderMeta = ob_get_clean();
                         <?php foreach ($attempts as $idx => $att): 
                             $score = floatval($att['score'] ?? 0);
                             $percentage = ($total_marks > 0) ? round(($score / $total_marks) * 100, 1) : 0;
-                            $passed = ($percentage >= $passing_pct);
+                            $disqualified = ($att['completion_reason'] ?? '') === 'disqualified';
+                            $passed = !$disqualified && ($percentage >= $passing_pct);
                             $status = $att['status'] ?? 'pending';
                             $violations = intval($att['violations_count'] ?? 0);
-                            $rank = $idx + 1;
+                            $rank = isset($att['result_rank']) ? (int)$att['result_rank'] : null;
                             $medalClass = ($rank === 1) ? 'medal-gold' : (($rank === 2) ? 'medal-silver' : (($rank === 3) ? 'medal-bronze' : 'medal-regular'));
                         ?>
-                            <tr class="result-item" data-status="<?php echo $passed ? 'passed' : 'failed'; ?>" data-violations="<?php echo $violations > 0 ? '1' : '0'; ?>">
+                            <tr class="result-item" data-status="<?php echo $disqualified ? 'disqualified' : ($status === 'completed' ? ($passed ? 'passed' : 'failed') : 'ongoing'); ?>" data-violations="<?php echo $violations > 0 ? '1' : '0'; ?>">
                                 <td class="ps-4">
-                                    <input type="checkbox" class="form-check-input js-attempt-checkbox" value="<?php echo $att['id']; ?>">
+                                    <?php if (!empty($can_manage_quiz)): ?><input type="checkbox" class="form-check-input js-attempt-checkbox" value="<?php echo $att['id']; ?>"><?php endif; ?>
                                 </td>
                                 <td>
                                     <span class="rank-badge-medal <?php echo $medalClass; ?>">
-                                        <?php if ($rank <= 3): ?>
+                                        <?php if ($rank === null): ?>
+                                            <span aria-label="Not ranked">—</span>
+                                        <?php elseif ($rank <= 3): ?>
                                             <i class="fas fa-crown"></i>
                                         <?php else: ?>
                                             #<?php echo $rank; ?>
@@ -266,20 +278,28 @@ $quizResultsHeaderMeta = ob_get_clean();
                                 </td>
                                 <td>
                                     <div class="d-flex align-items-center gap-2 mb-1">
-                                        <span class="fw-bold fs-6 <?php echo $passed ? 'text-success' : 'text-danger'; ?>">
-                                            <?php echo $score; ?>
-                                        </span>
-                                        <span class="text-muted small">/ <?php echo $total_marks; ?></span>
-                                        <span class="badge <?php echo $passed ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'; ?> rounded-pill px-2 py-0 ms-1 fw-bold">
-                                            <?php echo $percentage; ?>%
-                                        </span>
+                                        <?php if ($status === 'completed'): ?>
+                                            <span class="fw-bold fs-6 <?php echo $passed ? 'text-success' : 'text-danger'; ?>">
+                                                <?php echo $score; ?>
+                                            </span>
+                                            <span class="text-muted small">/ <?php echo $total_marks; ?></span>
+                                            <span class="badge <?php echo $passed ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'; ?> rounded-pill px-2 py-0 ms-1 fw-bold">
+                                                <?php echo $percentage; ?>%
+                                            </span>
+                                        <?php else: ?>
+                                            <span class="text-muted fw-semibold">Pending submission</span>
+                                        <?php endif; ?>
                                     </div>
                                     <div class="progress rounded-pill bg-light border" style="height: 5px; width: 130px;">
-                                        <div class="progress-bar rounded-pill <?php echo $passed ? 'bg-success' : 'bg-danger'; ?>" style="width: <?php echo min(100, $percentage); ?>%;"></div>
+                                        <div class="progress-bar rounded-pill <?php echo $status === 'completed' ? ($passed ? 'bg-success' : 'bg-danger') : 'bg-secondary'; ?>" style="width: <?php echo $status === 'completed' ? min(100, $percentage) : 0; ?>%;"></div>
                                     </div>
                                 </td>
                                 <td>
-                                    <?php if ($status === 'completed'): ?>
+                                    <?php if ($disqualified): ?>
+                                        <span class="status-badge badge-ended text-danger">
+                                            <i class="fas fa-ban me-1"></i> Disqualified
+                                        </span>
+                                    <?php elseif ($status === 'completed'): ?>
                                         <span class="status-badge <?php echo $passed ? 'badge-active' : 'badge-ended text-danger'; ?>">
                                             <i class="fas <?php echo $passed ? 'fa-check-circle' : 'fa-times-circle'; ?> me-1"></i>
                                             <?php echo $passed ? 'Passed' : 'Failed'; ?>
