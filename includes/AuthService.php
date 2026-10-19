@@ -21,28 +21,9 @@ class AuthService {
         $this->conn = $conn;
     }
 
-    /**
-     * Privileged and financially sensitive accounts must use two-factor authentication.
-     */
+    /** Only the installation owner is required to enroll; all other roles may opt in. */
     public static function requiresMandatory2FA(string $role, array|string|null $permissions): bool {
-        $role = strtolower(trim($role));
-        if (in_array($role, ['super_admin', 'owner', 'admin'], true)) {
-            return true;
-        }
-
-        if (is_string($permissions)) {
-            $permissions = array_values(array_filter(array_map('trim', explode(',', $permissions))));
-        }
-        $permissions = is_array($permissions) ? $permissions : [];
-        if (in_array('all', $permissions, true)) {
-            return true;
-        }
-
-        $sensitive = array_merge(
-            RolePermissionCatalog::CATEGORIES['Finance & Payroll'],
-            RolePermissionCatalog::CATEGORIES['Administration & Security']
-        );
-        return (bool)array_intersect($permissions, $sensitive);
+        return strtolower(trim($role)) === 'super_admin';
     }
 
     /**
@@ -464,7 +445,15 @@ class AuthService {
         }
 
         $two_factor_is_active = (int)($two_factor_enabled ?? 0) === 1;
-        $requires_two_factor = $two_factor_is_active;
+        $trusted_two_factor_context = false;
+        if ($two_factor_is_active) {
+            require_once __DIR__ . '/AuthSessionService.php';
+            $trusted_two_factor_context = (new AuthSessionService($this->conn))->hasRecentTwoFactorTrust(
+                (int)$institution_id,
+                (int)$id
+            );
+        }
+        $requires_two_factor = $two_factor_is_active && !$trusted_two_factor_context;
         $force_two_factor_setup = self::requiresMandatory2FA($final_role, $parsed_permissions)
             && !$two_factor_is_active;
 

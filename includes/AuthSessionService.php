@@ -10,6 +10,7 @@ final class AuthSessionService
 {
     private const DEVICE_COOKIE = 'scholaraims_device';
     private const HEARTBEAT_SECONDS = 60;
+    private const TWO_FACTOR_TRUST_DAYS = 30;
 
     public function __construct(private mysqli $conn) {}
 
@@ -215,6 +216,44 @@ final class AuthSessionService
             $_SESSION['auth_session_last_touch'] = time();
         }
         return true;
+    }
+
+    /**
+     * A remembered 2FA context must match both the browser device and network.
+     * IP-only trust is deliberately rejected because shared addresses are not identity.
+     */
+    public function hasRecentTwoFactorTrust(int $institutionId, int $userId): bool
+    {
+        $token = trim((string)($_COOKIE[self::DEVICE_COOKIE] ?? ''));
+        if ($institutionId <= 0 || $userId <= 0 || !preg_match('/^[a-f0-9]{64}$/', $token) || !$this->isAvailable()) {
+            return false;
+        }
+
+        $deviceHash = $this->hashDeviceToken($token);
+        $ip = getUserIP();
+        $trustDays = self::TWO_FACTOR_TRUST_DAYS;
+        $stmt = $this->conn->prepare(
+            "SELECT 1
+             FROM active_login_sessions als
+             JOIN authentication_events ae
+               ON ae.institution_id = als.institution_id
+              AND ae.user_id = als.owner_user_id
+              AND ae.session_hash = als.session_key_hash
+              AND ae.authentication_stage = 'two_factor'
+              AND ae.outcome = 'success'
+              AND ae.reason_code = 'two_factor_verified'
+             WHERE als.institution_id = ? AND als.owner_user_id = ?
+               AND als.device_key_hash = ? AND als.ip_address = ?
+               AND als.revoked_at IS NULL
+               AND als.authenticated_at >= UTC_TIMESTAMP() - INTERVAL {$trustDays} DAY
+             LIMIT 1"
+        );
+        if (!$stmt) return false;
+        $stmt->bind_param('iiss', $institutionId, $userId, $deviceHash, $ip);
+        $stmt->execute();
+        $trusted = (bool)$stmt->get_result()->fetch_row();
+        $stmt->close();
+        return $trusted;
     }
 
     public function endCurrent(string $reason = 'logout'): void

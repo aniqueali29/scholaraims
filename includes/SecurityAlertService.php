@@ -266,7 +266,7 @@ final class SecurityAlertService
             $locationLabel = $locationParts
                 ? implode(', ', $locationParts) . ' (approximate)'
                 : 'Location unavailable';
-            $recipients = $this->superAdminRecipients((int)$alert['institution_id']);
+            $recipients = $this->recipientsForAlert($alert);
             if (!$recipients) {
                 $this->setEmailState((int)$alert['id'], 'no_recipient', null);
                 $result['failed']++;
@@ -275,7 +275,9 @@ final class SecurityAlertService
             $accepted = true;
             $messageId = null;
             $states = [];
-            foreach ($recipients as $email) {
+            $isAccountAlert = in_array((string)$alert['alert_type'], ['new_device', 'new_network'], true);
+            foreach ($recipients as $recipient) {
+                $email = (string)$recipient['email'];
                 $delivery = EmailService::sendTemplateResult((int)$alert['institution_id'], $email, 'security_alert', [
                     'alert_type' => self::label((string)$alert['alert_type']),
                     'severity' => ucfirst((string)$alert['severity']),
@@ -285,9 +287,11 @@ final class SecurityAlertService
                     'location' => $locationLabel,
                     'detected_at' => (string)$alert['last_detected_at'] . ' UTC',
                     'occurrences' => (string)$alert['occurrence_count'],
-                    'button_url' => EmailService::getAppBaseUrl('student_management/security_center.php'),
+                    'button_url' => EmailService::getAppBaseUrl($isAccountAlert ? 'dashboard' : 'student_management/security_center.php'),
                 ], 'AUTH_SEC', 'high', [
                     'idempotency_key' => 'security-alert:' . (int)$alert['id'] . ':' . hash('sha256', strtolower($email)),
+                    'recipient_owner_type' => 'user',
+                    'recipient_owner_id' => (int)$recipient['user_id'],
                 ]);
                 $deliveryMessageId = (string)($delivery['message_id'] ?? '');
                 if ($messageId === null && $deliveryMessageId !== '') $messageId = $deliveryMessageId;
@@ -439,10 +443,33 @@ final class SecurityAlertService
         return $count;
     }
 
+    private function recipientsForAlert(array $alert): array
+    {
+        $institutionId = (int)($alert['institution_id'] ?? 0);
+        $subjectUserId = (int)($alert['subject_user_id'] ?? 0);
+        if (in_array((string)($alert['alert_type'] ?? ''), ['new_device', 'new_network'], true) && $subjectUserId > 0) {
+            $stmt = $this->conn->prepare(
+                "SELECT id, email FROM users
+                 WHERE id = ? AND institution_id = ? AND blocked = 0 AND is_verified = 1
+                   AND email IS NOT NULL AND email <> '' LIMIT 1"
+            );
+            if ($stmt) {
+                $stmt->bind_param('ii', $subjectUserId, $institutionId);
+                $stmt->execute();
+                $row = $stmt->get_result()->fetch_assoc();
+                $stmt->close();
+                if ($row && filter_var($row['email'], FILTER_VALIDATE_EMAIL)) {
+                    return [['user_id' => (int)$row['id'], 'email' => strtolower((string)$row['email'])]];
+                }
+            }
+        }
+        return $this->superAdminRecipients($institutionId);
+    }
+
     private function superAdminRecipients(int $institutionId): array
     {
         $stmt = $this->conn->prepare(
-            "SELECT email FROM users
+            "SELECT MIN(id) AS user_id, email FROM users
              WHERE institution_id = ? AND role = 'super_admin' AND blocked = 0 AND is_verified = 1
                AND email IS NOT NULL AND email <> ''
              GROUP BY email ORDER BY MIN(id) ASC"
@@ -450,12 +477,14 @@ final class SecurityAlertService
         if (!$stmt) return [];
         $stmt->bind_param('i', $institutionId);
         $stmt->execute();
-        $emails = [];
+        $recipients = [];
         foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $row) {
-            if (filter_var($row['email'], FILTER_VALIDATE_EMAIL)) $emails[] = strtolower((string)$row['email']);
+            if (filter_var($row['email'], FILTER_VALIDATE_EMAIL)) {
+                $recipients[] = ['user_id' => (int)$row['user_id'], 'email' => strtolower((string)$row['email'])];
+            }
         }
         $stmt->close();
-        return array_values(array_unique($emails));
+        return $recipients;
     }
 
     private function recordDelivery(

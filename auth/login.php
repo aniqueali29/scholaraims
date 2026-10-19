@@ -52,7 +52,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 $_SESSION['2fa_pending'] = true;
                 $_SESSION['2fa_user_id'] = $loginResult['user_id'];
                 $_SESSION['2fa_login_payload'] = $loginResult;
-                header("Location: verify_2fa.php");
+                header("Location: " . $appBase . "auth/verify_2fa.php");
                 exit();
             }
 
