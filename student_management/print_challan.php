@@ -118,7 +118,7 @@ $line_item_padding = (int)($challanData['line_item_padding'] ?? 5);
 
 $portalBaseUrl   = getAppBaseUrl() . 'student_management/';
 $printChallanJsVersion = (int)@filemtime(__DIR__ . '/assets/js/print_challan.js');
-$autoPrint = $_SERVER['REQUEST_METHOD'] === 'GET' && ($_GET['download'] ?? '') === '1';
+$autoDownload = $_SERVER['REQUEST_METHOD'] === 'GET' && ($_GET['download'] ?? '') === '1';
 
 // 4. Normalize and Render via Centralized Print Document
 // Base-path portability compatibility: <base href=

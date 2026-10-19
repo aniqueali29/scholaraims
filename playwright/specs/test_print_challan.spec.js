@@ -21,4 +21,11 @@ test('Verify Print Challan GET request works with token', async ({ page }) => {
   await expect(page.locator('.voucher-column').first()).toBeVisible({ timeout: 10000 });
   await expect(page.locator('text=E2E_TEST_Finance_Paid').first()).toBeVisible();
   await page.screenshot({ path: path.join(screenshotDir, 'print_challan_test.png'), fullPage: true });
+
+  const downloadPage = await page.context().newPage();
+  const downloadPromise = downloadPage.waitForEvent('download');
+  await downloadPage.goto(`student_management/print_challan.php?token=${token}&download=1`, { waitUntil: 'domcontentloaded' });
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/^voucher-\d+\.pdf$/);
+  await downloadPage.close();
 });

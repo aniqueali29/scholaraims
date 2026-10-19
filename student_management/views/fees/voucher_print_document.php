@@ -80,6 +80,10 @@ $appShellCssVersion = function_exists('getAssetVersion') ? getAssetVersion() : (
         <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo $appShellCssVersion; ?>">
     <?php endif; ?>
     <link rel="stylesheet" href="assets/css/print_challan.css?v=<?php echo $printChallanCssVersion; ?>">
+    <?php if (!empty($autoDownload)): ?>
+        <script src="assets/vendors/pdfmake/pdfmake.min.js" nonce="<?php echo defined('CSP_NONCE') ? CSP_NONCE : ''; ?>"></script>
+        <script src="assets/vendors/pdfmake/vfs_fonts.js" nonce="<?php echo defined('CSP_NONCE') ? CSP_NONCE : ''; ?>"></script>
+    <?php endif; ?>
     <?php if (empty($is_bulk)): ?>
         <style nonce="<?php echo defined('CSP_NONCE') ? CSP_NONCE : ''; ?>">
             @media print {
@@ -92,8 +96,8 @@ $appShellCssVersion = function_exists('getAssetVersion') ? getAssetVersion() : (
     <?php endif; ?>
 </head>
 <body class="<?php echo !empty($is_bulk) ? 'bulk-challan-print' : 'single-challan-print'; ?>">
-    <?php if (!empty($autoPrint)): ?>
-        <span id="autoPrintVoucher" hidden></span>
+    <?php if (!empty($autoDownload)): ?>
+        <span id="autoDownloadVoucher" data-filename="voucher-<?php echo (int)($challan_invoice_id ?? $firstVoucherData['invoice_id'] ?? 0); ?>.pdf" hidden></span>
     <?php endif; ?>
     <?php if (!empty($is_bulk)): ?>
         <div class="bulk-print-actions">

@@ -116,6 +116,7 @@ try {
     assertPublicTest(FeePrintService::findPublicVoucherToken($conn, $testRollNo, '') === null, "Public voucher lookup rejects roll-number-only access");
     $voucherHistory = FeePrintService::findPublicStudentVouchers($conn, $testRollNo, '42101-7654321-9');
     assertPublicTest(is_array($voucherHistory) && count($voucherHistory['vouchers'] ?? []) === 2, "Public voucher history returns all student vouchers");
+    assertPublicTest(($voucherHistory['payment_status'] ?? null) === null, "Open current-session voucher does not receive a paid confirmation");
     $currentVoucher = array_values(array_filter($voucherHistory['vouchers'] ?? [], static fn(array $voucher): bool => $voucher['id'] === $invoiceId))[0] ?? null;
     assertPublicTest(is_array($currentVoucher) && !empty($currentVoucher['issue_date']), "Current voucher keeps its valid creation date as the issue-date fallback");
     $cancelledVoucher = array_values(array_filter($voucherHistory['vouchers'] ?? [], static fn(array $voucher): bool => $voucher['status'] === 'cancelled'))[0] ?? null;
@@ -127,6 +128,22 @@ try {
     $paidVoucher = array_values(array_filter($paidHistory['vouchers'] ?? [], static fn(array $voucher): bool => $voucher['id'] === $invoiceId))[0] ?? null;
     assertPublicTest(is_array($paidVoucher) && $paidVoucher['status'] === 'paid' && (float)$paidVoucher['balance_amount'] === 0.0, "Paid voucher history exposes paid status and zero balance");
     assertPublicTest(is_array($paidVoucher) && $paidVoucher['due_date'] === null, "Paid voucher history hides its no-longer-actionable due date");
+    assertPublicTest(($paidHistory['payment_status'] ?? null) === 'issued_paid', "Paid issued vouchers without a verified annual contract receive the narrower confirmation");
+
+    $planName = "DEV_TEST_Public_Plan_{$suffix}";
+    $planStmt = $conn->prepare("INSERT INTO fee_plans (institution_id, session_id, name, plan_type, total_amount, is_active) VALUES (?, ?, ?, 'tuition', 3500.00, 1)");
+    $planStmt->bind_param('iis', $instId, $sessId, $planName);
+    $planStmt->execute();
+    $planId = (int)$conn->insert_id;
+    $planStmt->close();
+    $assignmentStmt = $conn->prepare("INSERT INTO student_fee_plan_assignments (institution_id, session_id, student_id, fee_plan_id, billing_mode, status, contract_gross_amount, contract_discount_amount, contract_net_amount) VALUES (?, ?, ?, ?, 'annual', 'active', 3500.00, 0.00, 3500.00)");
+    $assignmentStmt->bind_param('iiii', $instId, $sessId, $studentId, $planId);
+    $assignmentStmt->execute();
+    $assignmentId = (int)$conn->insert_id;
+    $assignmentStmt->close();
+    $conn->query("UPDATE fee_invoices SET fee_plan_id = {$planId}, fee_assignment_id = {$assignmentId} WHERE id = {$invoiceId}");
+    $annualPaidHistory = FeePrintService::findPublicStudentVouchers($conn, $testRollNo, '2008-04-17');
+    assertPublicTest(($annualPaidHistory['payment_status'] ?? null) === 'annual_paid', "Settled active-session contract receives the annual-fees-paid confirmation");
     $conn->query("UPDATE fee_invoices SET status = 'unpaid', paid_amount = 0 WHERE id = {$invoiceId}");
 
     // 3. Render Public Single Challan via Clean URL Route
@@ -151,6 +168,14 @@ try {
         assertPublicTest(str_contains((string)$responseBody, $testRollNo) || str_contains((string)$responseBody, 'Public Test Student'), "Rendered HTML contains student name and roll number");
         assertPublicTest(!str_contains((string)$responseBody, 'Fatal error') && !str_contains((string)$responseBody, 'Call to undefined method'), "Rendered HTML has zero fatal/undefined method errors");
     }
+
+    $downloadRequest = curl_init();
+    curl_setopt($downloadRequest, CURLOPT_URL, "http://localhost/scholaraims/print-challan?token={$validToken}&download=1");
+    curl_setopt($downloadRequest, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($downloadRequest, CURLOPT_TIMEOUT, 5);
+    $downloadBody = curl_exec($downloadRequest) ?: '';
+    curl_close($downloadRequest);
+    assertPublicTest(str_contains($downloadBody, 'autoDownloadVoucher') && str_contains($downloadBody, 'pdfmake.min.js'), "Voucher download route loads the local direct-PDF generator");
 
     // 4. Render Public Bulk Challan via Route
     $ch2 = curl_init();
@@ -212,6 +237,8 @@ try {
     echo "\nCleaning up test fixtures...\n";
     $conn->query("DELETE FROM fee_invoice_items WHERE institution_id = {$instId}");
     $conn->query("DELETE FROM fee_invoices WHERE institution_id = {$instId}");
+    $conn->query("DELETE FROM student_fee_plan_assignments WHERE institution_id = {$instId}");
+    $conn->query("DELETE FROM fee_plans WHERE institution_id = {$instId}");
     $conn->query("DELETE FROM users WHERE institution_id = {$instId}");
     $conn->query("DELETE FROM students WHERE institution_id = {$instId}");
     $conn->query("DELETE FROM academic_classes WHERE institution_id = {$instId}");
