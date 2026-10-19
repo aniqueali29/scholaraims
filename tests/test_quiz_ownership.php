@@ -430,6 +430,8 @@ try {
     $disqualifiedAttempt = $conn->query("SELECT status, completion_reason, score FROM quiz_attempts WHERE id = {$disqualifiedAttemptId}")->fetch_assoc();
     quiz_assert(($disqualifiedAttempt['status'] ?? '') === 'completed' && ($disqualifiedAttempt['completion_reason'] ?? '') === 'disqualified', 'Disqualified attempt was not stored with its canonical completion reason.');
     quiz_assert((float)($disqualifiedAttempt['score'] ?? 0) === 1.0, 'Disqualification evidence did not preserve the objectively earned score.');
+    quiz_assert(!$firstService->deleteQuiz($quizId), 'Quiz with retained student attempts was deleted.');
+    quiz_assert($firstService->getLastError() === 'Student attempts exist. Open Results, select all attempts, and use Reset Selected before deleting this quiz.', 'Quiz deletion did not return the actionable attempt-reset guidance.');
     $incidentRows = $conn->query("SELECT violation_number, violation_limit, terminal_outcome, expires_at FROM quiz_violation_events WHERE institution_id = {$firstInstitutionId} AND attempt_id = {$disqualifiedAttemptId} ORDER BY id")->fetch_all(MYSQLI_ASSOC);
     quiz_assert(count($incidentRows) === $violationLimit, 'Append-only anti-cheat evidence did not retain every accepted violation.');
     quiz_assert(($incidentRows[count($incidentRows) - 1]['terminal_outcome'] ?? '') === 'disqualified', 'Terminal anti-cheat evidence did not preserve the disqualification outcome.');

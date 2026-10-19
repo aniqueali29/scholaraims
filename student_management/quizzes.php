@@ -79,7 +79,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
             echo json_encode(['success' => true, 'message' => 'Quiz deleted successfully.']);
         } else {
-            echo json_encode(['success' => false, 'message' => 'Failed to delete quiz or access denied.']);
+            echo json_encode(['success' => false, 'message' => $quizService->getLastError() ?: 'Quiz could not be deleted.']);
         }
         exit;
     }
