@@ -388,6 +388,8 @@ try {
     endpoint_guard_assert(!str_contains($gradingSetupContent, 'document.addEventListener("DOMContentLoaded"'), 'Assessment Setup still waits for DOMContentLoaded after SPA injection.');
     endpoint_guard_assert(str_contains($gradingSetupContent, 'position: relative; overflow: visible; margin-bottom: 35px;'), 'Assessment Setup header still clips its Actions dropdown.');
     endpoint_guard_assert(!str_contains($gradingSetupContent, "showToast('Error',") && !str_contains($gradingSetupContent, "showToast('Success',"), 'Assessment Setup still calls the global toast API with the wrong argument order.');
+    endpoint_guard_assert(!preg_match('/\son(?:click|change)\s*=/i', $gradingSetupContent), 'Assessment Setup still uses inline event handlers blocked by CSP.');
+    endpoint_guard_assert(str_contains($gradingSetupContent, "closest('[data-grading-action]')"), 'Assessment Setup lacks its CSP-safe delegated action handler.');
 
     echo "Endpoint security guard checks passed.\n";
 } catch (Throwable $e) {
