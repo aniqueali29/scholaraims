@@ -145,12 +145,17 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                                         <div class="voucher-due-date<?php echo $isUrgent ? ' is-urgent' : ''; ?>"><dt>Due date</dt><dd><?php echo htmlspecialchars($dueDate, ENT_QUOTES, 'UTF-8'); ?></dd></div>
                                         <div><dt>Amount</dt><dd>Rs. <?php echo number_format((float)$voucher['total_amount'], 2); ?></dd></div>
                                         <div><dt>Paid</dt><dd>Rs. <?php echo number_format((float)$voucher['paid_amount'], 2); ?></dd></div>
-                                        <div class="voucher-balance"><dt><?php echo $status === 'paid' ? 'Balance' : 'Balance due'; ?></dt><dd>Rs. <?php echo number_format((float)$voucher['balance_amount'], 2); ?></dd></div>
                                     </dl>
                                     <?php if (!empty($voucher['can_open']) && is_string($voucher['token'])): ?>
-                                        <a class="btn btn-primary voucher-open-button" target="_blank" rel="noopener" href="<?php echo htmlspecialchars($appBase . 'print-challan?token=' . rawurlencode($voucher['token']), ENT_QUOTES, 'UTF-8'); ?>">
-                                            <i class="fas fa-file-invoice"></i>View / Print Voucher
-                                        </a>
+                                        <?php $voucherUrl = $appBase . 'print-challan?token=' . rawurlencode($voucher['token']); ?>
+                                        <div class="voucher-actions">
+                                            <a class="btn btn-primary voucher-open-button" target="_blank" rel="noopener" href="<?php echo htmlspecialchars($voucherUrl, ENT_QUOTES, 'UTF-8'); ?>">
+                                                <i class="fas fa-file-invoice"></i>View Voucher
+                                            </a>
+                                            <a class="btn voucher-download-button" target="_blank" rel="noopener" href="<?php echo htmlspecialchars($voucherUrl . '&download=1', ENT_QUOTES, 'UTF-8'); ?>">
+                                                <i class="fas fa-download"></i>Download
+                                            </a>
+                                        </div>
                                     <?php else: ?>
                                         <span class="voucher-unavailable"><i class="fas fa-ban"></i>Voucher unavailable</span>
                                     <?php endif; ?>
