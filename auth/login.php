@@ -24,7 +24,9 @@ $redirect_url = isset($_GET['redirect']) ? trim($_GET['redirect']) : '';
 
 // --- SECURITY: Already Logged In Redirect ---
 if (isset($_SESSION['user_id'])) {
-    if (isset($_SESSION['role']) && $_SESSION['role'] === 'student') {
+    if (!empty($_SESSION['force_2fa_setup'])) {
+        header("Location: " . $appBase . "auth/setup_2fa.php");
+    } elseif (isset($_SESSION['role']) && $_SESSION['role'] === 'student') {
         header("Location: " . $appBase . "portal");
     } else {
         header("Location: " . $appBase . "dashboard");
@@ -60,11 +62,14 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 $error_message = (string)($sessionResult['message'] ?? 'A secure login session could not be established.');
             } else {
                 $authenticatedRole = (string)$loginResult['role'];
+                $force2FASetup = !empty($loginResult['force_2fa_setup']);
                 session_write_close();
 
                 if (ob_get_level() > 0) ob_clean();
 
-                if ($authenticatedRole === 'student') {
+                if ($force2FASetup) {
+                    header("Location: " . $appBase . "auth/setup_2fa.php");
+                } elseif ($authenticatedRole === 'student') {
                     header("Location: " . $appBase . "portal");
                 } elseif (!empty($redirect_url) && strpos($redirect_url, '/') === 0 && strpos($redirect_url, '/dashboard') !== 0) {
                     header("Location: " . $redirect_url);

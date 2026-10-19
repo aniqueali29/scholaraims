@@ -22,6 +22,30 @@ class AuthService {
     }
 
     /**
+     * Privileged and financially sensitive accounts must use two-factor authentication.
+     */
+    public static function requiresMandatory2FA(string $role, array|string|null $permissions): bool {
+        $role = strtolower(trim($role));
+        if (in_array($role, ['super_admin', 'owner', 'admin'], true)) {
+            return true;
+        }
+
+        if (is_string($permissions)) {
+            $permissions = array_values(array_filter(array_map('trim', explode(',', $permissions))));
+        }
+        $permissions = is_array($permissions) ? $permissions : [];
+        if (in_array('all', $permissions, true)) {
+            return true;
+        }
+
+        $sensitive = array_merge(
+            RolePermissionCatalog::CATEGORIES['Finance & Payroll'],
+            RolePermissionCatalog::CATEGORIES['Administration & Security']
+        );
+        return (bool)array_intersect($permissions, $sensitive);
+    }
+
+    /**
      * Resolve institution logo path for auth pages.
      * Guards against leaking tenant branding in multi-tenant installations by
      * only displaying institutional branding when safely resolved (by ID, session,
@@ -357,11 +381,6 @@ class AuthService {
             return ['success' => false, 'error' => "Account not verified. Please check your email."];
         }
 
-        // 2FA Check
-        $two_factor_is_active = $two_factor_enabled ?? 0;
-        $requires_two_factor = in_array($db_role, ['admin', 'super_admin', 'teacher'], true)
-            && (int)$two_factor_is_active === 1;
-
         // Student Role Resolution
         $is_student = false;
         $resolved_student_id = null;
@@ -444,6 +463,11 @@ class AuthService {
             }
         }
 
+        $two_factor_is_active = (int)($two_factor_enabled ?? 0) === 1;
+        $requires_two_factor = $two_factor_is_active;
+        $force_two_factor_setup = self::requiresMandatory2FA($final_role, $parsed_permissions)
+            && !$two_factor_is_active;
+
         $finalAuthContext = $resolvedAuthContext($resolved_student_id ? (int)$resolved_student_id : null);
         $finalAuthContext['role_snapshot'] = $final_role;
         if ($requires_two_factor) {
@@ -465,6 +489,7 @@ class AuthService {
             'is_student'          => $is_student,
             'student_id'          => $resolved_student_id,
             'permissions'         => $parsed_permissions,
+            'force_2fa_setup'     => $force_two_factor_setup,
             'force_password_change' => (bool)$force_password_change
         ];
     }

@@ -10,10 +10,7 @@ require_once('../includes/SecurityHelper.php');
 require_once('../includes/security.php');
 require_once('../includes/AuthService.php');
 
-if (!isset($_SESSION['user_id'])) {
-    header("Location: login.php");
-    exit;
-}
+requireLogin();
 
 $helper      = new SecurityHelper($conn);
 $authService = new AuthService($conn);
@@ -21,12 +18,18 @@ $appBase     = getAppBaseUrl();
 $userId      = (int)$_SESSION['user_id'];
 $institutionId = (int)($_SESSION['institution_id'] ?? 0);
 $email       = $_SESSION['email'] ?? 'User';
+$twoFactorRequired = AuthService::requiresMandatory2FA(
+    (string)($_SESSION['role'] ?? ''),
+    $_SESSION['permissions'] ?? []
+);
 
 $status2FA      = $authService->get2FAStatus($userId, $institutionId);
 $is_enabled     = $status2FA['enabled'];
 $current_secret = $status2FA['secret'];
 
-$message = '';
+$message = $twoFactorRequired && !$is_enabled
+    ? 'Two-factor authentication is required for your account before you can continue.'
+    : '';
 $new_secret = $current_secret;
 
 // Initial Generation if empty
@@ -57,6 +60,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($helper->verifyTOTP($new_secret, $code)) {
                 if ($authService->enable2FA($userId, $new_secret, $institutionId)) {
                     $is_enabled = 1;
+                    $_SESSION['force_2fa_setup'] = false;
                     $message = "Two-Factor Authentication is now ENABLED.";
                     $helper->logActivity($userId, $email, '2FA Update', 'Enabled 2FA');
                     $authEvent('two_factor_enabled', 'success', 'configuration_updated');
@@ -66,20 +70,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $authEvent('two_factor_configuration', 'failure', 'invalid_code');
             }
         } elseif (isset($_POST['disable'])) {
-            $currentPassword = (string)($_POST['current_password'] ?? '');
-            $code = trim((string)($_POST['disable_code'] ?? ''));
-            if (!$authService->verifyCurrentPassword($userId, $institutionId, $currentPassword)) {
-                $message = "Current password is incorrect.";
-                $authEvent('two_factor_configuration', 'failure', 'invalid_credentials');
-            } elseif (!$helper->verifyTOTP($current_secret, $code)) {
-                $message = "Authenticator code is invalid.";
-                $authEvent('two_factor_configuration', 'failure', 'invalid_code');
-            } elseif ($authService->toggle2FA($userId, false, $institutionId)) {
-                $is_enabled = 0;
-                $new_secret = $helper->generate2FASecret(); // Reset for next time
-                $message = "Two-Factor Authentication is now DISABLED.";
-                $helper->logActivity($userId, $email, '2FA Update', 'Disabled 2FA');
-                $authEvent('two_factor_disabled', 'success', 'configuration_updated');
+            if ($twoFactorRequired) {
+                $message = "Two-factor authentication is required for this account and cannot be disabled.";
+                $authEvent('two_factor_configuration', 'blocked', 'policy_required');
+            } else {
+                $currentPassword = (string)($_POST['current_password'] ?? '');
+                $code = trim((string)($_POST['disable_code'] ?? ''));
+                if (!$authService->verifyCurrentPassword($userId, $institutionId, $currentPassword)) {
+                    $message = "Current password is incorrect.";
+                    $authEvent('two_factor_configuration', 'failure', 'invalid_credentials');
+                } elseif (!$helper->verifyTOTP($current_secret, $code)) {
+                    $message = "Authenticator code is invalid.";
+                    $authEvent('two_factor_configuration', 'failure', 'invalid_code');
+                } elseif ($authService->toggle2FA($userId, false, $institutionId)) {
+                    $is_enabled = 0;
+                    $new_secret = $helper->generate2FASecret(); // Reset for next time
+                    $message = "Two-Factor Authentication is now DISABLED.";
+                    $helper->logActivity($userId, $email, '2FA Update', 'Disabled 2FA');
+                    $authEvent('two_factor_disabled', 'success', 'configuration_updated');
+                }
             }
         }
     }

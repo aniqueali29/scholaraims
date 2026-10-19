@@ -196,7 +196,23 @@ function requireLogin($redirectUri = null, bool $json = false, ?array $jsonPaylo
         }
         require_once __DIR__ . '/AuthSessionService.php';
         if ((new AuthSessionService($conn))->enforceCurrent()) {
-            return;
+            $isSetupPage = basename((string)($_SERVER['SCRIPT_NAME'] ?? '')) === 'setup_2fa.php';
+            if (empty($_SESSION['force_2fa_setup']) || $isSetupPage) {
+                return;
+            }
+            if ($json) {
+                http_response_code(403);
+                header('Content-Type: application/json');
+                echo json_encode(['status' => 'error', 'code' => 'two_factor_setup_required', 'message' => 'Two-factor authentication setup is required.']);
+                exit;
+            }
+            if ($textPayload !== null) {
+                http_response_code(403);
+                echo 'Two-factor authentication setup is required.';
+                exit;
+            }
+            header('Location: ' . getAppBaseUrl() . 'auth/setup_2fa.php');
+            exit;
         }
         AuthSessionService::clearLocalSession();
     }

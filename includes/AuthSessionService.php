@@ -4,6 +4,7 @@ require_once __DIR__ . '/AuthenticationEventService.php';
 require_once __DIR__ . '/SecurityHelper.php';
 require_once __DIR__ . '/GeoIpService.php';
 require_once __DIR__ . '/InstitutionService.php';
+require_once __DIR__ . '/AuthService.php';
 
 final class AuthSessionService
 {
@@ -185,7 +186,8 @@ final class AuthSessionService
 
         $sessionHash = AuthenticationEventService::computeSessionHash((string)$_SESSION['auth_session_key']);
         $stmt = $this->conn->prepare(
-            "SELECT als.id, als.ended_at, als.revoked_at, u.blocked, u.is_verified, u.role, u.staff_status
+            "SELECT als.id, als.ended_at, als.revoked_at, u.blocked, u.is_verified, u.role, u.staff_status,
+                    u.two_factor_enabled
              FROM active_login_sessions als
              JOIN users u ON u.id = als.owner_user_id AND u.institution_id = als.institution_id
              WHERE als.institution_id = ? AND als.owner_user_id = ? AND als.session_key_hash = ?
@@ -203,6 +205,10 @@ final class AuthSessionService
 
         $_SESSION['auth_session_id'] = (int)$row['id'];
         $_SESSION['auth_session_owner_id'] = $userId;
+        $_SESSION['force_2fa_setup'] = AuthService::requiresMandatory2FA(
+            (string)($_SESSION['role'] ?? $row['role'] ?? ''),
+            $_SESSION['permissions'] ?? []
+        ) && (int)($row['two_factor_enabled'] ?? 0) !== 1;
         $lastTouch = (int)($_SESSION['auth_session_last_touch'] ?? 0);
         if ((time() - $lastTouch) >= self::HEARTBEAT_SECONDS) {
             $this->heartbeat((int)$row['id'], $institutionId);
@@ -407,7 +413,7 @@ final class AuthSessionService
     {
         $stmt = $this->conn->prepare(
             'SELECT id, name, email, username, institution_id, role, permissions, technology_id, department_id,
-                    force_password_change, blocked, is_verified, staff_status
+                    force_password_change, blocked, is_verified, staff_status, two_factor_enabled
              FROM users WHERE id = ? AND institution_id = ? LIMIT 1'
         );
         if (!$stmt) return false;
@@ -424,6 +430,10 @@ final class AuthSessionService
         $payload['student_id'] = $studentId;
         $payload['permissions'] = $_SESSION['permissions'] ?? [];
         $payload['require_2fa'] = false;
+        $payload['force_2fa_setup'] = AuthService::requiresMandatory2FA(
+            (string)($user['role'] ?? ''),
+            $payload['permissions']
+        ) && (int)($user['two_factor_enabled'] ?? 0) !== 1;
         $payload['_auth_event_type'] = 'session_registered';
         $payload['_auth_stage'] = 'session';
         $payload['_auth_reason'] = 'deployment_compatibility';
@@ -557,6 +567,7 @@ final class AuthSessionService
             unset($_SESSION['student_id']);
         }
         $_SESSION['force_password_change'] = !empty($payload['force_password_change']);
+        $_SESSION['force_2fa_setup'] = !empty($payload['force_2fa_setup']);
         $_SESSION['announcement_login_token'] = bin2hex(random_bytes(32));
     }
 
