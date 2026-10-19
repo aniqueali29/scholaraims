@@ -657,12 +657,14 @@ class StudentPortalService {
 
         // 6. Upcoming & Active Quizzes for Student's Class
         $quizPortalData = (new QuizService($this->conn, $inst_id, $session_id, $student_id))->getStudentPortalQuizzesData($student_id);
-        $upcoming_quizzes = array_values(array_slice(array_map(static function(array $quiz): array {
+        $available_quizzes = array_values(array_map(static function(array $quiz): array {
             $quiz['attempt_score'] = $quiz['score'] ?? null;
             return $quiz;
         }, array_filter($quizPortalData['available_quizzes'] ?? [], static function(array $quiz): bool {
             return in_array((string)($quiz['display_status'] ?? ''), ['Available', 'Upcoming', 'Resume'], true);
-        })), 0, 5));
+        })));
+        $available_quiz_count = count($available_quizzes);
+        $upcoming_quizzes = array_slice($available_quizzes, 0, 5);
 
         // 7. Recent Campus Announcements
         $announcements = [];
@@ -695,6 +697,7 @@ class StudentPortalService {
             'schedule'              => $schedule,
             'online_classes'        => $online_classes,
             'pending_assignments'   => $pending_assignments,
+            'available_quiz_count'  => $available_quiz_count,
             'upcoming_quizzes'      => $upcoming_quizzes,
             'announcements'         => $announcements
         ];

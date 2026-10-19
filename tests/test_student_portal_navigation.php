@@ -2,6 +2,7 @@
 
 $script = file_get_contents(__DIR__ . '/../student_management/assets/js/student_portal_shell.js');
 $overview = file_get_contents(__DIR__ . '/../student_management/student_overview.php');
+$quickStats = file_get_contents(__DIR__ . '/../student_management/views/student_overview/quick_stats.php');
 $fees = file_get_contents(__DIR__ . '/../student_management/views/student_portal/student_fees_layout.php');
 $profile = file_get_contents(__DIR__ . '/../student_management/views/student_profile/profile_form_layout.php');
 $profileScript = file_get_contents(__DIR__ . '/../student_management/assets/js/student_profile.js');
@@ -19,6 +20,9 @@ if (!is_string($script)
     || !is_string($overview)
     || !str_contains($overview, "fee_summary_card.php")
     || !str_contains($overview, "student_quick_actions.php")
+    || !is_string($quickStats)
+    || !str_contains($quickStats, "'quizzes', 'student_quizzes.php'")
+    || !str_contains($quickStats, "'Available Quizzes'")
     || !is_string($fees)
     || !str_contains($fees, 'Contract Total')
     || !str_contains($fees, 'aria-label="Breadcrumb"')
