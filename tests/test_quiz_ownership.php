@@ -619,6 +619,13 @@ try {
         'department_id' => $departmentIds[0],
         'technology_id' => $technologyIds[0],
     ]), $questions);
+    quiz_assert($canonicalSessionService->saveQuiz(array_merge($base, [
+        'subject_id' => $subjectIds[0],
+        'title' => 'E2E Canonical Admission Quiz ' . $suffix,
+        'session_id' => $canonicalSessionId,
+        'department_id' => $departmentIds[0],
+        'technology_id' => $technologyIds[0],
+    ]), $questions, $canonicalAdmissionQuizId) === $canonicalAdmissionQuizId, 'Legacy ungraded quiz could not be updated before grading was configured.');
     $canonicalNotificationCount = (int)$conn->query("SELECT COUNT(*) FROM student_notifications WHERE institution_id = {$firstInstitutionId} AND student_id = {$canonicalStudentId} AND source_type = 'quiz' AND source_id = {$canonicalAdmissionQuizId}")->fetch_row()[0];
     quiz_assert($canonicalNotificationCount === 1, 'Canonical active-admission student did not receive the quiz notification.');
     $canonicalWindowStmt = $conn->prepare('UPDATE quizzes SET start_time = DATE_SUB(NOW(), INTERVAL 1 MINUTE), end_time = DATE_ADD(NOW(), INTERVAL 1 HOUR) WHERE id = ?');

@@ -363,8 +363,9 @@ class QuizService {
                 if (!$technologyExists) throw new InvalidArgumentException('Invalid technology selected.');
             }
 
+            $isLegacyUngradedEdit = false;
             if ($edit_id && $edit_id > 0) {
-                $ownershipStmt = $this->conn->prepare('SELECT id, technology_id, (SELECT COUNT(*) FROM quiz_attempts WHERE quiz_id = quizzes.id) AS attempt_count FROM quizzes WHERE id = ? AND institution_id = ? FOR UPDATE');
+                $ownershipStmt = $this->conn->prepare('SELECT id, technology_id, assessment_event_id, (SELECT COUNT(*) FROM quiz_attempts WHERE quiz_id = quizzes.id) AS attempt_count FROM quizzes WHERE id = ? AND institution_id = ? FOR UPDATE');
                 $ownershipStmt->bind_param('ii', $edit_id, $this->institution_id);
                 $ownershipStmt->execute();
                 $ownedQuiz = $ownershipStmt->get_result()->fetch_assoc();
@@ -376,6 +377,7 @@ class QuizService {
                 if ((int)$ownedQuiz['attempt_count'] > 0) {
                     throw new InvalidArgumentException('This quiz can no longer be edited because student attempts already exist.');
                 }
+                $isLegacyUngradedEdit = (int)($ownedQuiz['assessment_event_id'] ?? 0) <= 0;
             }
 
             // Compute total marks from questions
@@ -413,7 +415,7 @@ class QuizService {
             if ($validQuestionCount === 0) throw new InvalidArgumentException('Add at least one question before publishing.');
 
             $gradeEvents = $this->getGradeAssessmentEvents();
-            if ($this->active_session_id > 0 && !$gradeEvents) {
+            if ($this->active_session_id > 0 && !$gradeEvents && !$isLegacyUngradedEdit) {
                 throw new InvalidArgumentException('Configure an active grade event for the current academic session before publishing quizzes.');
             }
             if ($gradeEvents && $assessment_event_id <= 0) {
