@@ -123,8 +123,13 @@ try {
     $twoFactorEvidence->execute();
     security_runtime_assert((int)($twoFactorEvidence->get_result()->fetch_assoc()['total'] ?? 0) === 1, 'The 2FA login records one truthful success event.');
     $twoFactorEvidence->close();
-
+    security_runtime_assert($sessions->hasRecentTwoFactorTrust($institutionId, $userId), 'A verified browser and network are trusted for later logins.');
+    $_SERVER['REMOTE_ADDR'] = '198.51.100.79';
+    security_runtime_assert(!$sessions->hasRecentTwoFactorTrust($institutionId, $userId), 'A changed network requires 2FA again.');
+    $_SERVER['REMOTE_ADDR'] = '198.51.100.78';
     $_COOKIE['scholaraims_device'] = str_repeat('d', 64);
+    security_runtime_assert(!$sessions->hasRecentTwoFactorTrust($institutionId, $userId), 'A changed browser device requires 2FA again.');
+
     $fourth = $sessions->establish($payload, $security);
     security_runtime_assert(!empty($fourth['success']), 'Another independent account session was established.');
     $sessionIds[] = (int)$fourth['session_id'];
@@ -240,7 +245,26 @@ try {
     $alertService = new SecurityAlertService($conn);
     $dispatch = $alertService->dispatchPending(20, $institutionId);
     security_runtime_assert((int)$dispatch['processed'] >= 1, 'Pending security alerts are handed to the centralized email policy.');
+    $accountAlertStmt = $conn->prepare("SELECT id FROM security_alerts
+        WHERE institution_id = ? AND subject_user_id = ? AND alert_type = 'new_device'
+        ORDER BY id ASC LIMIT 1");
+    $accountAlertStmt->bind_param('ii', $institutionId, $userId);
+    $accountAlertStmt->execute();
+    $accountAlertId = (int)($accountAlertStmt->get_result()->fetch_assoc()['id'] ?? 0);
+    $accountAlertStmt->close();
+    security_runtime_assert($accountAlertId > 0, 'A new-device alert is available for recipient verification.');
+
     $deliveryStmt = $conn->prepare('SELECT recipient_hash, delivery_state FROM security_alert_deliveries WHERE institution_id = ? AND security_alert_id = ?');
+    $deliveryStmt->bind_param('ii', $institutionId, $accountAlertId);
+    $deliveryStmt->execute();
+    $accountDeliveryRows = $deliveryStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $accountDeliveryHashes = array_column($accountDeliveryRows, 'recipient_hash');
+    $expectedAccountHash = hash_hmac('sha256', strtolower($email), AuditEventService::getIntegrityKey());
+    security_runtime_assert(
+        $accountDeliveryHashes === [$expectedAccountHash],
+        'A personal new-device alert is delivered only to the affected account owner.'
+    );
+
     $repeatedAlertId = (int)$alerts[0]['id'];
     $deliveryStmt->bind_param('ii', $institutionId, $repeatedAlertId);
     $deliveryStmt->execute();

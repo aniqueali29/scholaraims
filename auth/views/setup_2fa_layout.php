@@ -192,8 +192,12 @@ if (!defined('SCHOLARAIMS_EXEC')) {
         @media (max-width: 640px) {
             body { align-items: flex-start; padding: 8px; }
             .setup-card { border-radius: 14px; }
-            .setup-header { padding: 14px 16px; }
+            .setup-header { gap: 10px; padding: 13px 14px; }
+            .setup-icon { width: 36px; height: 36px; flex-basis: 36px; border-radius: 10px; font-size: 17px; }
+            .setup-header h4 { margin: 0; font-size: 17px; white-space: nowrap; }
             .setup-header p { display: none; }
+            .setup-status { flex: 0 0 auto; }
+            .status-badge { padding: 5px 9px; font-size: 11px; white-space: nowrap; }
             .setup-body { padding: 16px 14px 0; }
             .setup-alert { margin-bottom: 14px !important; }
             .setup-intro { display: none; }
@@ -201,6 +205,10 @@ if (!defined('SCHOLARAIMS_EXEC')) {
             .qr-box { max-width: 230px; padding: 10px; margin: 0 auto; }
             #qrcode img, #qrcode canvas { width: 128px !important; height: 128px !important; }
             .setup-footer { margin: 16px -14px 0; padding: 12px 14px; }
+        }
+
+        @media (max-width: 480px) {
+            .setup-status { display: none; }
         }
     </style>
 </head>

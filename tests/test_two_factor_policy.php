@@ -9,8 +9,9 @@ $assert = static function (bool $condition, string $message): void {
 };
 
 $assert(AuthService::requiresMandatory2FA('super_admin', []), 'Super admins must use 2FA.');
-$assert(AuthService::requiresMandatory2FA('staff', ['fee_payment_collect']), 'Finance accounts must use 2FA.');
-$assert(AuthService::requiresMandatory2FA('staff', 'security_alerts_manage'), 'Security accounts must use 2FA.');
+$assert(!AuthService::requiresMandatory2FA('admin', ['all']), 'Normal admins may opt in to 2FA.');
+$assert(!AuthService::requiresMandatory2FA('staff', ['fee_payment_collect']), 'Finance accounts may opt in to 2FA.');
+$assert(!AuthService::requiresMandatory2FA('staff', 'security_alerts_manage'), 'Security accounts may opt in to 2FA.');
 $assert(!AuthService::requiresMandatory2FA('teacher', ['attendance']), 'Ordinary teaching accounts are not forced into 2FA.');
 
 $sessionConfig = file_get_contents(__DIR__ . '/../includes/session_config.php');
