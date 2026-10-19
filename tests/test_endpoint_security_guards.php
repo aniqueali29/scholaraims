@@ -95,6 +95,7 @@ try {
     endpoint_guard_assert($quizCreateContent !== false && str_contains($quizCreateContent, "'status' => 'redirect'"), 'Quiz publish does not return an explicit SPA redirect response.');
     endpoint_guard_assert($appRouterContent !== false && substr_count($appRouterContent, "response.status === 'redirect'") >= 2, 'SPA form submissions do not handle redirect responses.');
     endpoint_guard_assert($quizBuilderContent !== false && str_contains($quizBuilderContent, 'data-native-submit'), 'Quiz publish is still intercepted by the SPA form handler.');
+    endpoint_guard_assert(str_contains($quizBuilderContent, "student_management/create_quiz.php?action=download_template") && str_contains($quizBuilderContent, 'download="quiz_questions_template.csv"'), 'Quiz CSV template does not use the physical download endpoint.');
     endpoint_guard_assert($quizBuilderContent !== false && str_contains($quizBuilderContent, 'event.stopPropagation()'), 'Quiz publish does not isolate its native submit from delegated SPA handlers.');
     endpoint_guard_assert($quizBuilderContent !== false && str_contains($quizBuilderContent, "student_management/create_quiz.php"), 'Quiz publish does not target the physical controller.');
     endpoint_guard_assert($quizCreateContent !== false && str_contains($quizCreateContent, 'session_write_close()'), 'Quiz publish does not release the PHP session before redirecting.');
@@ -390,6 +391,8 @@ try {
     endpoint_guard_assert(!str_contains($gradingSetupContent, "showToast('Error',") && !str_contains($gradingSetupContent, "showToast('Success',"), 'Assessment Setup still calls the global toast API with the wrong argument order.');
     endpoint_guard_assert(!preg_match('/\son(?:click|change)\s*=/i', $gradingSetupContent), 'Assessment Setup still uses inline event handlers blocked by CSP.');
     endpoint_guard_assert(str_contains($gradingSetupContent, "closest('[data-grading-action]')"), 'Assessment Setup lacks its CSP-safe delegated action handler.');
+    endpoint_guard_assert(str_contains($gradingSetupContent, "smartConfirm('Update Grading Scheme', `Are you sure you want to mark this scheme as"), 'Assessment Setup archive confirmation uses the wrong smartConfirm signature.');
+    endpoint_guard_assert(str_contains($gradingSetupContent, "smartConfirm('Delete Category', 'Delete this category?', () =>"), 'Assessment Setup category confirmation uses the wrong smartConfirm signature.');
 
     echo "Endpoint security guard checks passed.\n";
 } catch (Throwable $e) {
