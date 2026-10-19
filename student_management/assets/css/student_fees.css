@@ -34,6 +34,18 @@
     font-size: 0.95rem;
 }
 
+.student-fees-page .table-custom .student-fee-title-cell {
+    width: 520px;
+    max-width: 520px;
+}
+
+.student-fees-page .student-fee-title {
+    display: block;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+}
+
 .student-fees-page .icon-circle {
     width: 40px;
     height: 40px;

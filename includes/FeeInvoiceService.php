@@ -30,6 +30,7 @@ require_once __DIR__ . '/FeeSettingsService.php';
 class FeeInvoiceService {
     private const BULK_ACTION_LIMIT = 200;
     private const NOTIFICATION_IDEMPOTENCY_WINDOW_SECONDS = 300;
+    private const LEGACY_PACKAGE_TITLE_PATTERN = '^[0-9]+(st|nd|rd|th)[[:space:]]+Year[[:space:]]*-[[:space:]]*(Admission[[:space:]]*&[[:space:]]*Tuition([[:space:]]+Fee)?|Fee[[:space:]]+Package|([0-9]+(st|nd|rd|th)[[:space:]]+)?Installment|Outstanding[[:space:]]+Package[[:space:]]+Balance)$';
 
     private mysqli $conn;
     private int $institutionId;
@@ -1100,7 +1101,7 @@ class FeeInvoiceService {
         }
         $groupHaving = '';
         $contractStatusJoin = '';
-        $legacyPackageTitlePattern = '^[0-9]+(st|nd|rd|th)[[:space:]]+Year[[:space:]]*-[[:space:]]*(Admission[[:space:]]*&[[:space:]]*Tuition([[:space:]]+Fee)?|Fee[[:space:]]+Package|([0-9]+(st|nd|rd|th)[[:space:]]+)?Installment|Outstanding[[:space:]]+Package[[:space:]]+Balance)$';
+        $legacyPackageTitlePattern = self::LEGACY_PACKAGE_TITLE_PATTERN;
         if (in_array($f_status, ['cancelled', 'exempted'], true)) {
             $where_clauses[] = 'i.status = ?';
             $params[] = $f_status;
@@ -5310,6 +5311,110 @@ class FeeInvoiceService {
     /**
      * Retrieve student portal fee invoices with class name and deduplication
      */
+    public static function getStudentAccountSummary(
+        mysqli $conn,
+        int $studentId,
+        int $institutionId,
+        ?int $sessionId = null
+    ): array {
+        $sessionId = $sessionId !== null && $sessionId > 0 ? $sessionId : null;
+        $sessionSql = $sessionId !== null ? ' AND session_id = ?' : '';
+
+        $contractSql = "SELECT SUM(contract_net_amount) AS total_amount, MIN(next_due_date) AS next_due_date
+            FROM student_fee_plan_assignments
+            WHERE institution_id = ? AND student_id = ? AND status = 'active'
+              AND contract_net_amount IS NOT NULL{$sessionSql}";
+        $contractStmt = $conn->prepare($contractSql);
+        if (!$contractStmt) {
+            throw new RuntimeException('Unable to load the student fee contract summary.');
+        }
+        if ($sessionId !== null) {
+            $contractStmt->bind_param('iii', $institutionId, $studentId, $sessionId);
+        } else {
+            $contractStmt->bind_param('ii', $institutionId, $studentId);
+        }
+        $contractStmt->execute();
+        $contract = $contractStmt->get_result()->fetch_assoc() ?: [];
+        $contractStmt->close();
+
+        $legacyPattern = self::LEGACY_PACKAGE_TITLE_PATTERN;
+        $packagePaidSql = "SELECT COALESCE(SUM(i.paid_amount), 0) AS paid_amount
+            FROM fee_invoices i
+            WHERE i.institution_id = ? AND i.student_id = ?
+              AND i.status NOT IN ('cancelled','exempted'){$sessionSql}
+              AND (
+                  i.fee_assignment_id IS NOT NULL
+                  OR i.fee_plan_id IS NOT NULL
+                  OR COALESCE(i.installment_group_id, 0) > 0
+                  OR TRIM(i.title) REGEXP '{$legacyPattern}'
+                  OR EXISTS (
+                      SELECT 1 FROM fee_invoice_items linked_item
+                      WHERE linked_item.institution_id = i.institution_id
+                        AND linked_item.invoice_id = i.id
+                        AND linked_item.fee_assignment_id IS NOT NULL
+                  )
+              )";
+        $packagePaidStmt = $conn->prepare($packagePaidSql);
+        if (!$packagePaidStmt) {
+            throw new RuntimeException('Unable to load student package payments.');
+        }
+        if ($sessionId !== null) {
+            $packagePaidStmt->bind_param('iii', $institutionId, $studentId, $sessionId);
+        } else {
+            $packagePaidStmt->bind_param('ii', $institutionId, $studentId);
+        }
+        $packagePaidStmt->execute();
+        $packagePaid = (float)($packagePaidStmt->get_result()->fetch_assoc()['paid_amount'] ?? 0);
+        $packagePaidStmt->close();
+
+        $standaloneSql = "SELECT COALESCE(SUM(i.total_amount), 0) AS total_amount,
+                    COALESCE(SUM(i.paid_amount), 0) AS paid_amount
+            FROM fee_invoices i
+            WHERE i.institution_id = ? AND i.student_id = ?
+              AND i.status NOT IN ('cancelled','exempted'){$sessionSql}
+              AND i.fee_assignment_id IS NULL
+              AND i.fee_plan_id IS NULL
+              AND COALESCE(i.installment_group_id, 0) = 0
+              AND TRIM(i.title) NOT REGEXP '{$legacyPattern}'
+              AND NOT EXISTS (
+                  SELECT 1 FROM fee_invoice_items standalone_item
+                  WHERE standalone_item.institution_id = i.institution_id
+                    AND standalone_item.invoice_id = i.id
+                    AND standalone_item.fee_assignment_id IS NOT NULL
+              )";
+        $standaloneStmt = $conn->prepare($standaloneSql);
+        if (!$standaloneStmt) {
+            throw new RuntimeException('Unable to load standalone student charges.');
+        }
+        if ($sessionId !== null) {
+            $standaloneStmt->bind_param('iii', $institutionId, $studentId, $sessionId);
+        } else {
+            $standaloneStmt->bind_param('ii', $institutionId, $studentId);
+        }
+        $standaloneStmt->execute();
+        $standalone = $standaloneStmt->get_result()->fetch_assoc() ?: [];
+        $standaloneStmt->close();
+
+        $hasContract = $contract['total_amount'] !== null;
+        if ($hasContract) {
+            $contractTotal = round((float)$contract['total_amount'], 2);
+            $contractPaid = round(min($contractTotal, $packagePaid), 2);
+            $totalAmount = round($contractTotal + (float)($standalone['total_amount'] ?? 0), 2);
+            $paidAmount = round($contractPaid + (float)($standalone['paid_amount'] ?? 0), 2);
+        } else {
+            $totalAmount = round((float)($standalone['total_amount'] ?? 0), 2);
+            $paidAmount = round((float)($standalone['paid_amount'] ?? 0), 2);
+        }
+
+        return [
+            'total_amount' => $totalAmount,
+            'paid_amount' => $paidAmount,
+            'balance' => round(max(0, $totalAmount - $paidAmount), 2),
+            'next_due_date' => $contract['next_due_date'] ?? null,
+            'has_contract' => $hasContract,
+        ];
+    }
+
     public static function getStudentPortalInvoices(mysqli $conn, int $student_id, int $institution_id): array {
         $className = 'Class';
         $businessDate = (new DateTimeImmutable('now', new DateTimeZone('Asia/Karachi')))->format('Y-m-d');

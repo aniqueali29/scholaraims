@@ -10,6 +10,7 @@ require_once(__DIR__ . '/TimetableService.php');
 require_once(__DIR__ . '/Mail/MailService.php');
 require_once(__DIR__ . '/AuditEventService.php');
 require_once(__DIR__ . '/QuizService.php');
+require_once(__DIR__ . '/FeeInvoiceService.php');
 
 class StudentPortalService {
     private const EMAIL_CHANGE_COOLDOWN_HOURS = 24;
@@ -576,15 +577,14 @@ class StudentPortalService {
         $low_attendance = ($att_total > 0 && $att_pct < 75.0);
 
         // 2. Outstanding Fee Balance & Latest Invoice Details
-        $fee_pending = 0.0;
+        $fee_account_summary = FeeInvoiceService::getStudentAccountSummary(
+            $this->conn,
+            $student_id,
+            $inst_id,
+            $session_id > 0 ? $session_id : null
+        );
+        $fee_pending = (float)$fee_account_summary['balance'];
         $latest_invoice = null;
-        $fee_q = "SELECT SUM(total_amount - paid_amount) as pending FROM fee_invoices WHERE student_id = ? AND institution_id = ? AND status != 'paid'";
-        if ($stmt = $this->conn->prepare($fee_q)) {
-            $stmt->bind_param("ii", $student_id, $inst_id);
-            $stmt->execute();
-            $fee_pending = (float)($stmt->get_result()->fetch_assoc()['pending'] ?? 0.0);
-            $stmt->close();
-        }
 
         $inv_q = "SELECT id, title, due_date, total_amount, paid_amount, status, token, consumer_number 
                   FROM fee_invoices 
@@ -690,6 +690,7 @@ class StudentPortalService {
             'attendance_late'       => $att_late,
             'low_attendance'        => $low_attendance,
             'fee_pending'           => $fee_pending,
+            'fee_account_summary'   => $fee_account_summary,
             'latest_invoice'        => $latest_invoice,
             'schedule'              => $schedule,
             'online_classes'        => $online_classes,
