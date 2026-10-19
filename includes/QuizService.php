@@ -21,6 +21,7 @@ class QuizService {
     private int $active_session_id;
     private int $user_id;
     private ?AuditEventWriterInterface $audit_writer;
+    private string $last_error = '';
 
     public function __construct(mysqli $conn, int $institution_id, int $active_session_id = -1, int $user_id = 0, ?AuditEventWriterInterface $audit_writer = null) {
         $this->conn = $conn;
@@ -32,6 +33,10 @@ class QuizService {
 
     public function setUserId(int $userId): void {
         $this->user_id = $userId;
+    }
+
+    public function getLastError(): string {
+        return $this->last_error;
     }
 
     private function audit(): AuditEventWriterInterface {
@@ -573,9 +578,11 @@ class QuizService {
      * Delete Quiz and its questions/attempts
      */
     public function deleteQuiz(int $quiz_id, array $user_tech_ids = [], bool $is_restricted = false): bool {
+        $this->last_error = '';
         $this->conn->begin_transaction();
         $attemptStmt = $this->conn->prepare('SELECT q.technology_id, EXISTS(SELECT 1 FROM quiz_attempts qa WHERE qa.quiz_id = q.id) AS has_attempts FROM quizzes q WHERE q.id = ? AND q.institution_id = ? FOR UPDATE');
         if (!$attemptStmt) {
+            $this->last_error = 'Quiz deletion could not be prepared. Please try again.';
             $this->conn->rollback();
             return false;
         }
@@ -584,15 +591,20 @@ class QuizService {
         $lockedQuiz = $attemptStmt->get_result()->fetch_assoc();
         $attemptStmt->close();
         $user_tech_ids = array_values(array_unique(array_filter(array_map('intval', $user_tech_ids))));
-        if (!$lockedQuiz
-            || ($is_restricted && !in_array((int)$lockedQuiz['technology_id'], $user_tech_ids, true))
-            || (int)$lockedQuiz['has_attempts'] === 1) {
+        if (!$lockedQuiz || ($is_restricted && !in_array((int)$lockedQuiz['technology_id'], $user_tech_ids, true))) {
+            $this->last_error = 'Quiz not found or access denied.';
+            $this->conn->rollback();
+            return false;
+        }
+        if ((int)$lockedQuiz['has_attempts'] === 1) {
+            $this->last_error = 'Student attempts exist. Open Results, select all attempts, and use Reset Selected before deleting this quiz.';
             $this->conn->rollback();
             return false;
         }
 
         $stmt = $this->conn->prepare("DELETE FROM quizzes WHERE id = ? AND institution_id = ?");
         if (!$stmt) {
+            $this->last_error = 'Quiz deletion could not be prepared. Please try again.';
             $this->conn->rollback();
             return false;
         }
@@ -601,10 +613,12 @@ class QuizService {
         $deleted = $stmt->affected_rows;
         $stmt->close();
         if (!$res || $deleted === 0) {
+            $this->last_error = 'Quiz could not be deleted. Please refresh and try again.';
             $this->conn->rollback();
             return false;
         }
         if (!(new StudentNotificationService($this->conn, $this->institution_id))->deleteBySource('quiz', $quiz_id)) {
+            $this->last_error = 'Quiz notifications could not be cleaned up, so deletion was safely cancelled.';
             $this->conn->rollback();
             return false;
         }
@@ -626,6 +640,7 @@ class QuizService {
             ],
         ]);
         if (!$auditOk) {
+            $this->last_error = 'Quiz deletion could not be audited, so it was safely cancelled.';
             $this->conn->rollback();
             return false;
         }

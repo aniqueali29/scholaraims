@@ -179,15 +179,15 @@ $quizResultsHeaderMeta = ob_get_clean();
                     <span class="tab-badge"><?php echo $failed_count; ?></span>
                 </button>
                 <?php if ($disqualified_count > 0): ?>
-                    <button type="button" class="filter-tab-pill" data-filter="disqualified">
-                        <span class="text-danger">Disqualified</span>
-                        <span class="tab-badge bg-danger text-white"><?php echo $disqualified_count; ?></span>
+                    <button type="button" class="filter-tab-pill filter-tab-pill-danger" data-filter="disqualified">
+                        <span>Disqualified</span>
+                        <span class="tab-badge"><?php echo $disqualified_count; ?></span>
                     </button>
                 <?php endif; ?>
                 <?php if ($violations_total > 0): ?>
-                    <button type="button" class="filter-tab-pill" data-filter="violations">
-                        <span class="text-danger"><i class="fas fa-exclamation-triangle me-1"></i> Violations</span>
-                        <span class="tab-badge bg-danger text-white"><?php echo $violations_total; ?></span>
+                    <button type="button" class="filter-tab-pill filter-tab-pill-danger" data-filter="violations">
+                        <span><i class="fas fa-exclamation-triangle me-1"></i> Violations</span>
+                        <span class="tab-badge"><?php echo $violations_total; ?></span>
                     </button>
                 <?php endif; ?>
             </div>
@@ -200,8 +200,10 @@ $quizResultsHeaderMeta = ob_get_clean();
                     <button type="button" class="btn-search-clear" style="display:none;" aria-label="Clear search"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display:block;pointer-events:none;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
                 </div>
                 <?php if (!empty($can_manage_quiz)): ?>
-                    <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-bold flex-shrink-0" id="btnBulkDeleteAttempts" style="display: none;">
-                        <i class="fas fa-trash-alt me-1"></i> Reset Selected
+                    <button type="button" class="quiz-reset-attempts-btn flex-shrink-0" id="btnBulkDeleteAttempts" style="display: none;">
+                        <i class="fas fa-undo" aria-hidden="true"></i>
+                        <span>Reset selected</span>
+                        <span class="quiz-reset-count">0</span>
                     </button>
                 <?php endif; ?>
             </div>
@@ -529,7 +531,8 @@ $quizResultsHeaderMeta = ob_get_clean();
         if (!bulkBtn) return;
         const checked = document.querySelectorAll('.js-attempt-checkbox:checked').length;
         bulkBtn.style.display = (checked > 0) ? 'inline-flex' : 'none';
-        bulkBtn.innerHTML = `<i class="fas fa-trash-alt me-1"></i> Reset (${checked}) Selected`;
+        const countBadge = bulkBtn.querySelector('.quiz-reset-count');
+        if (countBadge) countBadge.textContent = String(checked);
     }
 
     if (checkAll && bulkBtn) {
