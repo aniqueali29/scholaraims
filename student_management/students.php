@@ -82,8 +82,8 @@ try {
 $email = $_SESSION['email'];
 $user_role = strtolower($_SESSION['role'] ?? '');
 $user_id = (int)($_SESSION['user_id'] ?? 0);
-$is_restricted_role = in_array($user_role, ['teacher', 'staff', 'hod', 'coordinator']);
-$is_student_admin = in_array($user_role, ['admin', 'super_admin'], true);
+$is_student_admin = hasInstitutionWideAcademicScope();
+$is_restricted_role = !$is_student_admin;
 $students_context = $requested_students_context;
 $can_manage_admissions = checkPermission('admission_lifecycle') || $is_student_admin;
 $can_manage_student_credentials = checkPermission('student_credentials') || $is_student_admin;

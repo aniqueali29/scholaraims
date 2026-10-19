@@ -49,14 +49,10 @@ if (in_array($action, $stateChangingActions, true)
     exit;
 }
 
-$role = $_SESSION['role'] ?? '';
-$isAdmin = in_array($role, ['admin', 'super_admin', 'owner', 'principal']);
+$isAdmin = hasInstitutionWideAcademicScope();
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 
-$user_tech_ids = [];
-if (!$isAdmin) {
-    $user_tech_ids = DepartmentService::getUserTechnologyIds($conn, $user_id);
-}
+$user_tech_ids = $isAdmin ? null : DepartmentService::getUserTechnologyIds($conn, $user_id);
 
 if (!$isAdmin && !checkPermission('performance')) {
     http_response_code(403);
@@ -74,12 +70,12 @@ switch ($action) {
     case 'get_event_roster':
         $event_id = (int)($_POST['assessment_event_id'] ?? 0);
         $session_id = $institution['active_session_id'] > 0 ? $institution['active_session_id'] : 1;
-        $roster = PerformanceService::getEventRoster($conn, $institution_id, $session_id, $event_id, $user_tech_ids, $isAdmin);
+        $roster = PerformanceService::getEventRoster($conn, $institution_id, $session_id, $event_id, $user_tech_ids ?? [], $isAdmin);
         echo json_encode(['status' => 'success', 'data' => $roster]);
         break;
 
     case 'get_performance_history':
-        $res = PerformanceService::getPerformanceHistory($conn, $institution_id, $_POST, $institution);
+        $res = PerformanceService::getPerformanceHistory($conn, $institution_id, $_POST, $institution, $user_tech_ids);
         echo json_encode($res);
         break;
 
@@ -111,7 +107,7 @@ switch ($action) {
             $conn,
             $institution_id,
             $student_id,
-            $user_tech_ids,
+            $user_tech_ids ?? [],
             $isAdmin
         );
         if (!$snapshot['success']) {
@@ -121,7 +117,7 @@ switch ($action) {
         break;
 
     case 'get_session_filters':
-        $res = PerformanceService::getSessionFilters($conn, $institution_id, $_POST);
+        $res = PerformanceService::getSessionFilters($conn, $institution_id, $_POST, $user_tech_ids);
         echo json_encode($res);
         break;
 
@@ -155,7 +151,7 @@ switch ($action) {
 
     case 'preview_risk_impact':
         $sess_id = !empty($_POST['session_id']) && $_POST['session_id'] > 0 ? (int)$_POST['session_id'] : null;
-        $historyRes = PerformanceService::getPerformanceHistory($conn, $institution_id, $_POST, $institution);
+        $historyRes = PerformanceService::getPerformanceHistory($conn, $institution_id, $_POST, $institution, $user_tech_ids);
         if (!$historyRes['success']) {
             echo json_encode(['success' => false, 'message' => $historyRes['message'] ?? 'Failed to evaluate performance data']);
             break;

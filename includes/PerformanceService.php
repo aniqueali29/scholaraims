@@ -15,6 +15,11 @@ require_once(__DIR__ . '/AttachmentService.php');
 require_once(__DIR__ . '/AcademicClassService.php');
 
 class PerformanceService {
+    private static function technologyScopeClause(?array $technologyIds, string $column): string {
+        if ($technologyIds === null) return '';
+        $ids = array_values(array_unique(array_filter(array_map('intval', $technologyIds))));
+        return $ids ? " AND {$column} IN (" . implode(',', $ids) . ')' : ' AND 1 = 0';
+    }
     private static array $tableExistsCache = [];
 
     private static function tableExists(mysqli $conn, string $table): bool {
@@ -123,7 +128,7 @@ class PerformanceService {
         return $student;
     }
 
-    public static function getActiveAssessmentEvents(mysqli $conn, int $institution_id, int $session_id, array $user_tech_ids = []): array {
+    public static function getActiveAssessmentEvents(mysqli $conn, int $institution_id, int $session_id, ?array $user_tech_ids = null): array {
         $events = [];
         $q = "SELECT e.*, c.name as category_name, c.weight_percentage as category_weight, s.name as scheme_name,
                      subj.subject_name, subj.class_name, subj.section, subj.technology_id
@@ -133,10 +138,7 @@ class PerformanceService {
               JOIN subjects subj ON e.subject_id = subj.id AND subj.institution_id = e.institution_id
               WHERE e.institution_id = ? AND e.academic_session_id = ? AND e.status = 'Active'";
         
-        if (!empty($user_tech_ids)) {
-            $ids = implode(',', array_map('intval', $user_tech_ids));
-            $q .= " AND subj.technology_id IN ($ids)";
-        }
+        $q .= self::technologyScopeClause($user_tech_ids, 'subj.technology_id');
         
         $q .= " ORDER BY e.created_at DESC";
         $stmt = $conn->prepare($q);
@@ -153,6 +155,7 @@ class PerformanceService {
 
     public static function getEventRoster(mysqli $conn, int $institution_id, int $session_id, int $event_id, array $user_tech_ids = [], bool $isAdmin = false): array {
         $roster = [];
+        if (!$isAdmin && empty(array_filter(array_map('intval', $user_tech_ids)))) return $roster;
         
         // 1. Verify Event and get class/section scope
         $q = "SELECT e.*, subj.class_name, subj.section, subj.technology_id 
@@ -239,7 +242,7 @@ class PerformanceService {
     /**
      * Pre-fetch all filter dropdown options for performance analytics.
      */
-    public static function getPerformanceFilterData(mysqli $conn, int $institution_id, array $institution): array {
+    public static function getPerformanceFilterData(mysqli $conn, int $institution_id, array $institution, ?array $allowedTechnologyIds = null): array {
         $sessions_list = [];
         $technologies  = [];
         $exam_types    = [];
@@ -264,8 +267,8 @@ class PerformanceService {
             $tech_query = "SELECT t.id, t.name as tech_name, d.name as dept_name 
                            FROM technologies t 
                            JOIN departments d ON t.dept_id = d.id 
-                           WHERE d.institution_id = ? 
-                           ORDER BY d.name, t.name";
+                           WHERE d.institution_id = ?";
+            $tech_query .= self::technologyScopeClause($allowedTechnologyIds, 't.id') . " ORDER BY d.name, t.name";
             if ($stmt = $conn->prepare($tech_query)) {
                 $stmt->bind_param("i", $institution_id);
                 $stmt->execute();
@@ -286,6 +289,7 @@ class PerformanceService {
                 $et_params[] = (int)$institution['active_session_id'];
                 $et_types .= "i";
             }
+            $et_query .= self::technologyScopeClause($allowedTechnologyIds, 's.technology_id');
             $et_query .= " ORDER BY exam_type ASC LIMIT 100";
             
             if ($stmt = $conn->prepare($et_query)) {
@@ -299,7 +303,7 @@ class PerformanceService {
             }
 
             // Classes
-            $configured = (new AcademicClassService($conn, $institution_id))->getActiveClasses();
+            $configured = $allowedTechnologyIds === null ? (new AcademicClassService($conn, $institution_id))->getActiveClasses() : [];
             $classes = array_column($configured, 'class_name');
             if (!$classes) {
                 $class_query = "SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND status='active'";
@@ -310,6 +314,7 @@ class PerformanceService {
                     $c_params[] = (int)$institution['active_session_id'];
                     $c_types .= 'i';
                 }
+                $class_query .= self::technologyScopeClause($allowedTechnologyIds, 'technology_id');
                 $class_query .= ' ORDER BY class_name ASC LIMIT 100';
                 if ($stmt = $conn->prepare($class_query)) {
                     $stmt->bind_param($c_types, ...$c_params);
@@ -329,6 +334,7 @@ class PerformanceService {
                 $s_params[] = (int)$institution['active_session_id'];
                 $s_types .= "i";
             }
+            $section_query .= self::technologyScopeClause($allowedTechnologyIds, 'technology_id');
             $section_query .= " ORDER BY section ASC LIMIT 100";
 
             if ($stmt = $conn->prepare($section_query)) {
@@ -351,6 +357,7 @@ class PerformanceService {
                 $st_params[] = (int)$institution['active_session_id'];
                 $st_types .= "i";
             }
+            $student_query .= self::technologyScopeClause($allowedTechnologyIds, 'technology_id');
             $student_query .= " ORDER BY name ASC LIMIT 500";
 
             if ($stmt = $conn->prepare($student_query)) {
@@ -1109,7 +1116,7 @@ class PerformanceService {
     /**
      * Fetch aggregated student performance history across exams, homework, and quizzes.
      */
-    public static function getPerformanceHistory(mysqli $conn, int $institutionId, array $filters, array $institution): array {
+    public static function getPerformanceHistory(mysqli $conn, int $institutionId, array $filters, array $institution, ?array $allowedTechnologyIds = null): array {
         $default_start = $institution['active_session_start'] ?? date('Y-01-01');
         $default_end   = $institution['active_session_end'] ?? date('Y-12-31');
 
@@ -1157,6 +1164,7 @@ class PerformanceService {
 
         // 1. Build Base Where Clause
         $where = "s.institution_id = ? AND s.status = 'active'";
+        $where .= self::technologyScopeClause($allowedTechnologyIds, 's.technology_id');
         $params = [$institutionId];
         $types = "i";
 
@@ -1176,6 +1184,9 @@ class PerformanceService {
             $types .= "s";
         }
         if ($tech_id > 0) {
+            if ($allowedTechnologyIds !== null && !in_array($tech_id, array_map('intval', $allowedTechnologyIds), true)) {
+                return ['success' => false, 'message' => 'Technology access denied.'];
+            }
             $where .= " AND s.technology_id = ?";
             $params[] = $tech_id;
             $types .= "i";
@@ -1240,7 +1251,9 @@ class PerformanceService {
         $stmt->close();
 
         // 3. Compute bulk grading metrics & subject metrics
-        $session_id_calc = $institution['active_session_id'] > 0 ? $institution['active_session_id'] : 1;
+        $session_id_calc = $session_id > 0
+            ? $session_id
+            : (($institution['active_session_id'] ?? 0) > 0 ? (int)$institution['active_session_id'] : 1);
         $gradingMetrics = GradingEngine::computeBulkAcademicMetrics($conn, $student_ids, $institutionId, $session_id_calc);
         $subjectMetrics = GradingEngine::computeBulkSubjectMetrics($conn, $student_ids, $institutionId, $session_id_calc);
         
@@ -1436,19 +1449,22 @@ class PerformanceService {
     /**
      * Fetch cascading dropdown filter options (technologies, classes, sections, students, and session dates).
      */
-    public static function getSessionFilters(mysqli $conn, int $institutionId, array $filters): array {
+    public static function getSessionFilters(mysqli $conn, int $institutionId, array $filters, ?array $allowedTechnologyIds = null): array {
         $session_id = intval($filters['session_id'] ?? -1);
         $class_name = trim($filters['class_name'] ?? '');
         $section    = trim($filters['section'] ?? '');
         $tech_id    = intval($filters['technology_id'] ?? 0);
+        if ($tech_id > 0 && $allowedTechnologyIds !== null && !in_array($tech_id, array_map('intval', $allowedTechnologyIds), true)) {
+            return ['success' => false, 'message' => 'Technology access denied.'];
+        }
         
         // 0. Fetch Technologies
         $technologies = [];
         $tech_query = "SELECT t.id, t.name as tech_name, d.name as dept_name 
                        FROM technologies t 
                        JOIN departments d ON t.dept_id = d.id 
-                       WHERE d.institution_id = ? 
-                       ORDER BY d.name, t.name";
+                       WHERE d.institution_id = ?";
+        $tech_query .= self::technologyScopeClause($allowedTechnologyIds, 't.id') . " ORDER BY d.name, t.name";
         if ($stmt = $conn->prepare($tech_query)) {
             $stmt->bind_param("i", $institutionId);
             $stmt->execute();
@@ -1460,7 +1476,7 @@ class PerformanceService {
         }
         
         // 1. Fetch Classes
-        $configured = (new AcademicClassService($conn, $institutionId))->getActiveClasses();
+        $configured = $allowedTechnologyIds === null ? (new AcademicClassService($conn, $institutionId))->getActiveClasses() : [];
         $classes = array_column($configured, 'class_name');
         if (!$classes) {
             $class_query = "SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND status='active'";
@@ -1476,6 +1492,7 @@ class PerformanceService {
                 $c_params[] = $tech_id;
                 $c_types .= 'i';
             }
+            $class_query .= self::technologyScopeClause($allowedTechnologyIds, 'technology_id');
             $class_query .= ' ORDER BY class_name ASC';
             if ($stmt = $conn->prepare($class_query)) {
                 $stmt->bind_param($c_types, ...$c_params);
@@ -1505,6 +1522,7 @@ class PerformanceService {
             $s_params[] = $tech_id;
             $s_types .= "i";
         }
+        $section_query .= self::technologyScopeClause($allowedTechnologyIds, 'technology_id');
         $section_query .= " ORDER BY section ASC";
         if ($stmt = $conn->prepare($section_query)) {
             $stmt->bind_param($s_types, ...$s_params);
@@ -1539,6 +1557,7 @@ class PerformanceService {
             $st_params[] = $tech_id;
             $st_types .= "i";
         }
+        $student_query .= self::technologyScopeClause($allowedTechnologyIds, 'technology_id');
         $student_query .= " ORDER BY name ASC";
         if ($stmt = $conn->prepare($student_query)) {
             $stmt->bind_param($st_types, ...$st_params);
@@ -1577,7 +1596,7 @@ class PerformanceService {
     /**
      * Fetch academic performance data for CSV and PDF/Print exports.
      */
-    public static function getPerformanceExportData(mysqli $conn, int $institutionId, array $filters): array {
+    public static function getPerformanceExportData(mysqli $conn, int $institutionId, array $filters, ?array $allowedTechnologyIds = null): array {
         $sessionId = intval($filters['session_id'] ?? -1);
         $startDate = $filters['start_date'] ?? date('Y-01-01');
         $endDate   = $filters['end_date'] ?? date('Y-12-31');
@@ -1606,7 +1625,9 @@ class PerformanceService {
 
         // Validate Student Ownership
         if ($studentId > 0) {
-            $verify = $conn->prepare("SELECT id FROM students WHERE id = ? AND institution_id = ?");
+            $verifySql = "SELECT id FROM students WHERE id = ? AND institution_id = ?";
+            $verifySql .= self::technologyScopeClause($allowedTechnologyIds, 'technology_id');
+            $verify = $conn->prepare($verifySql);
             if ($verify) {
                 $verify->bind_param("ii", $studentId, $institutionId);
                 $verify->execute();
@@ -1619,6 +1640,7 @@ class PerformanceService {
         }
 
         $where = "s.institution_id = ?";
+        $where .= self::technologyScopeClause($allowedTechnologyIds, 's.technology_id');
         $params = [$institutionId];
         $types = "i";
 
@@ -1700,7 +1722,7 @@ class PerformanceService {
         }
         $stmt->close();
         
-        $session_id_calc = $sessionId > 0 ? $sessionId : 1;
+        $session_id_calc = $sessionId > 0 ? $sessionId : max(1, (int)($filters['active_session_id'] ?? 0));
         $gradingMetrics = GradingEngine::computeBulkAcademicMetrics($conn, $student_ids, $institutionId, $session_id_calc);
 
         $rows = [];

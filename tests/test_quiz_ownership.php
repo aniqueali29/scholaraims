@@ -665,38 +665,34 @@ try {
     quiz_assert($schemeStmt->execute(), 'Could not create quiz grade scheme fixture.');
     $schemeId = (int)$schemeStmt->insert_id;
     $schemeStmt->close();
-    $categoryStmt = $conn->prepare("INSERT INTO grading_categories (scheme_id, name, weight_percentage, aggregation_method) VALUES (?, 'Continuous Assessment', 100, 'Marks-Weighted Average')");
+    $categoryStmt = $conn->prepare("INSERT INTO grading_categories (scheme_id, name, weight_percentage, aggregation_method) VALUES (?, 'Quizzes', 100, 'Marks-Weighted Average')");
     $categoryStmt->bind_param('i', $schemeId);
     quiz_assert($categoryStmt->execute(), 'Could not create quiz grade category fixture.');
     $categoryId = (int)$categoryStmt->insert_id;
     $categoryStmt->close();
-    $gradeAssignmentStmt = $conn->prepare('INSERT INTO grading_scheme_assignments (scheme_id, academic_session_id, technology_id, class_name, subject_id) VALUES (?, ?, ?, ?, ?)');
-    $gradeAssignmentStmt->bind_param('iiisi', $schemeId, $canonicalSessionId, $technologyIds[0], $className, $subjectIds[0]);
-    quiz_assert($gradeAssignmentStmt->execute(), 'Could not create quiz grade assignment fixture.');
-    $gradeAssignmentStmt->close();
-    $gradeEventTitle = 'E2E Quiz Grade Event ' . $suffix;
-    $gradeEventStmt = $conn->prepare("INSERT INTO assessment_events (institution_id, category_id, title, academic_session_id, subject_id, max_marks, status, created_by) VALUES (?, ?, ?, ?, ?, 1, 'Active', ?)");
-    $gradeEventStmt->bind_param('iisiii', $firstInstitutionId, $categoryId, $gradeEventTitle, $canonicalSessionId, $subjectIds[0], $actorUserId);
-    quiz_assert($gradeEventStmt->execute(), 'Could not create quiz grade event fixture.');
-    $gradeEventId = (int)$gradeEventStmt->insert_id;
-    $gradeEventStmt->close();
     $gradeQuizData = array_merge($base, [
         'subject_id' => $subjectIds[0],
-        'assessment_event_id' => $gradeEventId,
         'title' => 'E2E Grade-bearing Quiz ' . $suffix,
         'department_id' => $departmentIds[0],
         'technology_id' => $technologyIds[0],
     ]);
     $gradeMappedQuizId = $canonicalSessionService->saveQuiz($gradeQuizData, $questions);
-    quiz_assert((int)$conn->query("SELECT assessment_event_id FROM quizzes WHERE id = {$gradeMappedQuizId}")->fetch_row()[0] === $gradeEventId, 'Grade-bearing quiz did not retain its explicit assessment event.');
+    $automaticEvent = $conn->query("SELECT ae.id, ae.category_id, ae.academic_session_id, ae.subject_id, ae.max_marks, ae.source_type, ae.source_id
+        FROM quizzes q JOIN assessment_events ae ON ae.id = q.assessment_event_id
+        WHERE q.id = {$gradeMappedQuizId}")->fetch_assoc();
+    quiz_assert($automaticEvent
+        && (int)$automaticEvent['category_id'] === $categoryId
+        && (int)$automaticEvent['academic_session_id'] === $canonicalSessionId
+        && (int)$automaticEvent['subject_id'] === $subjectIds[0]
+        && (float)$automaticEvent['max_marks'] === 1.0
+        && ($automaticEvent['source_type'] ?? '') === 'quiz'
+        && (int)$automaticEvent['source_id'] === $gradeMappedQuizId,
+        'Quiz publishing did not create its automatic grading record.');
     $wrongMarksQuestions = $questions;
     $wrongMarksQuestions[0]['marks'] = 2;
-    try {
-        $canonicalSessionService->saveQuiz(array_merge($gradeQuizData, ['title' => 'E2E Wrong Grade Marks ' . $suffix]), $wrongMarksQuestions);
-        throw new RuntimeException('Quiz marks mismatching the grade event were accepted.');
-    } catch (InvalidArgumentException $e) {
-        quiz_assert(str_contains($e->getMessage(), 'maximum of 1'), 'Unexpected grade-event mark rejection: ' . $e->getMessage());
-    }
+    $autoMarksQuizId = $canonicalSessionService->saveQuiz(array_merge($gradeQuizData, ['title' => 'E2E Auto Marks Quiz ' . $suffix]), $wrongMarksQuestions);
+    quiz_assert((float)$conn->query("SELECT ae.max_marks FROM quizzes q JOIN assessment_events ae ON ae.id = q.assessment_event_id WHERE q.id = {$autoMarksQuizId}")->fetch_row()[0] === 2.0,
+        'Automatic quiz grading record did not use the quiz total marks.');
     quiz_assert($conn->query("UPDATE quizzes SET start_time = DATE_SUB(NOW(), INTERVAL 1 MINUTE), end_time = DATE_ADD(NOW(), INTERVAL 1 HOUR) WHERE id = {$gradeMappedQuizId}") === true, 'Could not open grade-bearing quiz fixture.');
     $gradeStart = $canonicalSessionService->startOrResumeAttempt($gradeMappedQuizId, $canonicalStudentId);
     $gradeAttemptId = (int)($gradeStart['attempt']['id'] ?? 0);
@@ -788,7 +784,7 @@ try {
         $stmt->execute();
         $stmt->close();
     }
-    foreach (array_filter([$quizId, $boundaryQuizId, $restrictedDeleteQuizId, $departmentWideQuizId, $quizEndExpiryQuizId, $canonicalAdmissionQuizId, $inactiveAdmissionQuizId, $gradeMappedQuizId]) as $cleanupQuizId) {
+    foreach (array_filter([$quizId, $boundaryQuizId, $restrictedDeleteQuizId, $departmentWideQuizId, $quizEndExpiryQuizId, $canonicalAdmissionQuizId, $inactiveAdmissionQuizId, $gradeMappedQuizId, $autoMarksQuizId ?? 0]) as $cleanupQuizId) {
         $stmt = $conn->prepare('DELETE FROM quizzes WHERE id = ?');
         $stmt->bind_param('i', $cleanupQuizId);
         $stmt->execute();

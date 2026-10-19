@@ -9,6 +9,7 @@ require_once __DIR__ . '/../connection/db_config.php';
 require_once __DIR__ . '/../includes/security.php';
 require_once __DIR__ . '/../includes/app_context.php';
 require_once __DIR__ . '/../includes/PerformanceService.php';
+require_once __DIR__ . '/../includes/DepartmentService.php';
 
 requireLogin($_SERVER['REQUEST_URI'] ?? null, false, null, 'Access Denied: Please login.');
 
@@ -51,10 +52,14 @@ $filters = [
     'exam_type'  => trim($_POST['exam_type'] ?? ''),
     'class_name' => trim($_POST['class_name'] ?? ''),
     'section'    => trim($_POST['section'] ?? ''),
-    'student_id' => intval($_POST['student_id'] ?? 0)
+    'student_id' => intval($_POST['student_id'] ?? 0),
+    'active_session_id' => (int)($institution['active_session_id'] ?? 0)
 ];
 
-$exportData = PerformanceService::getPerformanceExportData($conn, $institution_id, $filters);
+$allowedTechnologyIds = hasInstitutionWideAcademicScope()
+    ? null
+    : DepartmentService::getUserTechnologyIds($conn, (int)($_SESSION['user_id'] ?? 0));
+$exportData = PerformanceService::getPerformanceExportData($conn, $institution_id, $filters, $allowedTechnologyIds);
 if (!$exportData['success']) {
     die($exportData['message'] ?? 'Export error');
 }

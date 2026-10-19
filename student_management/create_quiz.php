@@ -75,7 +75,7 @@ if (function_exists('generateCSRFToken')) {
 // 7. Initialize Service Layer & Role Restrictions
 $quizService = new QuizService($conn, $institution_id, $active_session_id, $user_id);
 $user_role = strtolower($_SESSION['role'] ?? '');
-$is_restricted_role = in_array($user_role, ['teacher', 'faculty', 'instructor', 'professor', 'staff', 'hod', 'coordinator'], true);
+$is_restricted_role = !hasInstitutionWideAcademicScope();
 $user_tech_ids = $quizService->getUserAssignedTechnologyIds($user_id);
 
 // 8. Edit Mode Loading
@@ -137,7 +137,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'department_id' => $dept_id,
         'technology_id' => $tech_id,
         'subject_id' => intval($_POST['subject_id'] ?? 0),
-        'assessment_event_id' => intval($_POST['assessment_event_id'] ?? 0),
         'start_time' => ($_POST['start_date'] ?? date('Y-m-d')) . ' ' . ($_POST['start_time'] ?? '09:00:00'),
         'end_time' => ($_POST['end_date'] ?? date('Y-m-d')) . ' ' . ($_POST['end_time'] ?? '17:00:00'),
         'duration_minutes' => intval($_POST['duration'] ?? 30),
@@ -205,7 +204,7 @@ $classes = $quizService->getClasses();
 $class_sections = $quizService->getClassSections();
 $departments = $quizService->getDepartmentsWithPrograms();
 $subjects = $quizService->getSubjects();
-$grade_events = $quizService->getGradeAssessmentEvents();
+$quiz_grade_category = $quizService->getAutomaticQuizGradeCategory();
 
 // 11. Render Presentation Layout Shell
 require_once(__DIR__ . '/views/quizzes/create_quiz_layout.php');

@@ -30,6 +30,43 @@ class HomeworkService {
         return new AuditEventService($this->conn);
     }
 
+    /** Link an assignment to the active scheme's assignment bucket when one exists. */
+    private function syncAutomaticAssessmentEvent(int $homeworkId, string $title, int $subjectId, int $sessionId, string $dueDate): ?int {
+        if ($sessionId <= 0) return null;
+
+        $category = $this->conn->prepare("SELECT gc.id
+            FROM grading_categories gc
+            JOIN grading_schemes gs ON gs.id = gc.scheme_id
+            WHERE gs.institution_id = ? AND gs.status = 'Active'
+              AND LOWER(REPLACE(REPLACE(gc.name, ' ', ''), '-', '')) IN ('assignment', 'assignments', 'homework')
+            ORDER BY gs.id DESC, gc.id ASC LIMIT 1");
+        if (!$category) throw new RuntimeException('Assignment grading category lookup failed.');
+        $category->bind_param('i', $this->institution_id);
+        $category->execute();
+        $categoryId = (int)($category->get_result()->fetch_assoc()['id'] ?? 0);
+        $category->close();
+        if ($categoryId <= 0) return null;
+
+        $eventTitle = 'Assignment: ' . $title;
+        $event = $this->conn->prepare("INSERT INTO assessment_events
+            (institution_id, category_id, title, academic_session_id, subject_id, max_marks, date_conducted, status, created_by, source_type, source_id)
+            VALUES (?, ?, ?, ?, ?, 100, ?, 'Active', ?, 'homework', ?)
+            ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id), category_id = VALUES(category_id), title = VALUES(title),
+                academic_session_id = VALUES(academic_session_id), subject_id = VALUES(subject_id), max_marks = 100,
+                date_conducted = VALUES(date_conducted), status = 'Active', created_by = VALUES(created_by)");
+        if (!$event) throw new RuntimeException('Assignment grading record could not be prepared.');
+        $event->bind_param('iisiisii', $this->institution_id, $categoryId, $eventTitle, $sessionId, $subjectId, $dueDate, $this->user_id, $homeworkId);
+        if (!$event->execute()) throw new RuntimeException('Assignment grading record could not be saved.');
+        $eventId = (int)$this->conn->insert_id;
+        $event->close();
+
+        $link = $this->conn->prepare('UPDATE homework SET assessment_event_id = ? WHERE id = ? AND institution_id = ?');
+        $link->bind_param('iii', $eventId, $homeworkId, $this->institution_id);
+        if (!$link->execute() || $link->affected_rows > 1) throw new RuntimeException('Assignment grading record could not be linked.');
+        $link->close();
+        return $eventId;
+    }
+
     private function validateAssignmentTarget(string $className, int $subjectId, ?string $dueDate, ?int $technologyId = null, string $section = ''): ?string {
         $date = DateTime::createFromFormat('Y-m-d', (string)$dueDate);
         if (!$date || $date->format('Y-m-d') !== $dueDate) {
@@ -409,6 +446,7 @@ class HomeworkService {
             $hw_id = $stmt->insert_id;
             $stmt->close();
             try {
+                $this->syncAutomaticAssessmentEvent($hw_id, $title, $subject_id, $sess_id, $due_date);
                 (new StudentNotificationService($this->conn, $this->institution_id))->notifyAudience(
                     'homework', $hw_id, $title, 'Due ' . date('M j, Y', strtotime($due_date)), 'homework',
                     ['class_name' => $class_name, 'section' => $section, 'department_id' => $dept_id, 'technology_id' => $tech_id],
@@ -500,6 +538,7 @@ class HomeworkService {
         if ($stmt->execute()) {
             $stmt->close();
             try {
+                $this->syncAutomaticAssessmentEvent($hw_id, $title, $subject_id, $this->session_id, $due_date);
                 (new StudentNotificationService($this->conn, $this->institution_id))->replaceAudience(
                     'homework', $hw_id, $title, 'Due ' . date('M j, Y', strtotime($due_date)), 'homework',
                     ['class_name' => $class_name, 'section' => $section, 'department_id' => $dept_id, 'technology_id' => $tech_id],
@@ -550,7 +589,7 @@ class HomeworkService {
     public function deleteHomework(int $hw_id): array {
         if (!$hw_id) return ['success' => false, 'message' => 'Invalid homework ID.'];
 
-        $qs = $this->conn->prepare("SELECT file_path, title, class_name FROM homework WHERE id=? AND institution_id=?");
+        $qs = $this->conn->prepare("SELECT file_path, title, class_name, assessment_event_id FROM homework WHERE id=? AND institution_id=?");
         $qs->bind_param("ii", $hw_id, $this->institution_id);
         $qs->execute();
         $r = $qs->get_result()->fetch_assoc();
@@ -575,6 +614,17 @@ class HomeworkService {
                 return ['success' => false, 'message' => 'Homework not found.'];
             }
             (new StudentNotificationService($this->conn, $this->institution_id))->deleteBySource('homework', $hw_id);
+            $automaticEventId = (int)($r['assessment_event_id'] ?? 0);
+            if ($automaticEventId > 0) {
+                $eventStmt = $this->conn->prepare("DELETE FROM assessment_events WHERE id = ? AND institution_id = ? AND source_type = 'homework' AND source_id = ?");
+                $eventStmt->bind_param('iii', $automaticEventId, $this->institution_id, $hw_id);
+                if (!$eventStmt->execute()) {
+                    $eventStmt->close();
+                    $this->conn->rollback();
+                    return ['success' => false, 'message' => 'Homework grading data could not be cleaned up, so deletion was safely cancelled.'];
+                }
+                $eventStmt->close();
+            }
             $auditOk = $this->audit()->record([
                 'institution_id' => $this->institution_id,
                 'actor_user_id' => $this->user_id > 0 ? $this->user_id : null,
@@ -727,8 +777,8 @@ class HomeworkService {
         // Validate authorization
         $verify = $this->conn->prepare("SELECT hs.id FROM homework_submissions hs 
                                       JOIN homework h ON hs.homework_id = h.id 
-                                      WHERE hs.id = ? AND h.institution_id = ?");
-        $verify->bind_param("ii", $sub_id, $this->institution_id);
+                                      WHERE hs.id = ? AND h.id = ? AND h.institution_id = ?");
+        $verify->bind_param("iii", $sub_id, $hw_id, $this->institution_id);
         $verify->execute();
         if (!$verify->get_result()->num_rows) {
             $verify->close();
@@ -736,8 +786,8 @@ class HomeworkService {
         }
         $verify->close();
 
-        $upd = $this->conn->prepare("UPDATE homework_submissions hs JOIN homework h ON hs.homework_id = h.id SET hs.status = ?, hs.grade = ?, hs.feedback = ?, hs.updated_at = NOW() WHERE hs.id = ? AND h.institution_id = ?");
-        $upd->bind_param("sssii", $status, $grade, $feedback, $sub_id, $this->institution_id);
+        $upd = $this->conn->prepare("UPDATE homework_submissions hs JOIN homework h ON hs.homework_id = h.id SET hs.status = ?, hs.grade = ?, hs.feedback = ?, hs.updated_at = NOW() WHERE hs.id = ? AND h.id = ? AND h.institution_id = ?");
+        $upd->bind_param("sssiii", $status, $grade, $feedback, $sub_id, $hw_id, $this->institution_id);
         if ($upd->execute()) {
             $upd->close();
             $this->audit()->record([
@@ -788,7 +838,13 @@ class HomeworkService {
         $sql = "INSERT INTO homework_submissions (homework_id, student_id, status, grade, feedback, submitted_at, updated_at) 
                 SELECT ?, s.id, ?, ?, ?, NOW(), NOW()
                 FROM students s
-                WHERE s.id = ? AND s.institution_id = ?
+                JOIN homework h ON h.id = ? AND h.institution_id = ?
+                WHERE s.id = ? AND s.institution_id = h.institution_id AND s.status = 'active'
+                  AND (LOWER(h.class_name) = 'all' OR s.class_name = h.class_name)
+                  AND (h.section IS NULL OR h.section = '' OR s.section = h.section)
+                  AND (h.technology_id IS NULL OR h.technology_id = 0 OR s.technology_id = h.technology_id)
+                  AND (h.department_id IS NULL OR h.department_id = 0 OR s.department_id = h.department_id)
+                  AND (h.session_id IS NULL OR h.session_id <= 0 OR s.session_id = h.session_id)
                 ON DUPLICATE KEY UPDATE 
                 status = VALUES(status), 
                 grade = VALUES(grade), 
@@ -805,7 +861,7 @@ class HomeworkService {
         try {
             foreach ($student_ids as $sid) {
                 $sid = intval($sid);
-                $stmt->bind_param("isssii", $hw_id, $status, $grade, $feedback, $sid, $this->institution_id);
+                $stmt->bind_param("isssiii", $hw_id, $status, $grade, $feedback, $hw_id, $this->institution_id, $sid);
                 if ($stmt->execute() && $this->conn->affected_rows > 0) {
                     $affected++;
                 }

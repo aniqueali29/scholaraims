@@ -31,6 +31,25 @@ Purpose: canonical actionable backlog for completing, validating, and releasing 
 
 ---
 
+## Academic Grading & Assignment Integration Audit — 2026-10-19
+
+Scope: quizzes, homework/assignments, assessment events, weighted grading, performance analytics, exports, grading configuration, and staff program access.
+
+| ID | Priority | Status | Confirmed issue | Resolution / acceptance evidence |
+| :--- | :--- | :--- | :--- | :--- |
+| **AG-001** | **P1** | **Resolved in code 2026-10-19** | Academic data scope depended on a short list of built-in role names, so custom staff roles could bypass program restrictions. | `hasInstitutionWideAcademicScope()` now centralizes the institution-wide boundary; all other staff roles are restricted to assigned technologies. |
+| **AG-002** | **P1** | **Resolved in code 2026-10-19** | Performance filters, history, rosters, and exports inconsistently applied technology scope; staff with no assignments could receive unscoped data. | Performance reads and exports now accept a nullable technology scope: `null` is explicitly institution-wide, while an empty staff assignment fails closed with no records. |
+| **AG-003** | **P1** | **Resolved in code 2026-10-19** | Single and bulk homework grading trusted submission/student identifiers without proving they belonged to the selected assignment cohort. | Single grading binds submission, homework, and tenant; bulk grading joins the homework and enforces tenant, session, class, section, department, technology, and active-student scope. |
+| **AG-004** | **P1** | **Resolved in code 2026-10-19** | Homework grades were not automatically connected to the active grading scheme, although the grading engine expected an `assessment_event_id`. | Assignments now create/update a source-identified automatic assessment event when an active Assignment/Homework category exists, link it to homework, and clean it up on assignment deletion. |
+| **AG-005** | **P1** | **Resolved in code 2026-10-19** | Canonical grading mixed performance/homework rows across academic sessions and did not consistently validate the assessment event tenant. | Single, bulk, and per-subject grading queries now join tenant-owned assessment events and enforce the requested academic session. |
+| **AG-006** | **P1** | **Resolved in code 2026-10-19** | `exam_results_ajax.php` granted access through hard-coded role names even without the explicit module permission. | The bypass was removed; access now requires `exam_results`, `grading`, or `performance` permission through the server-side permission system. |
+| **AG-007** | **P1** | **Resolved in code 2026-10-19** | Homework review authorization treated a staff member as if only one technology could be assigned. | Review authorization now evaluates the complete assigned-technology set and fails closed when a restricted staff member has none. |
+| **AG-008** | **P2** | **Resolved in code 2026-10-19** | Grading scheme status/category audit events omitted the authenticated actor. | Scheme-status and category-create/delete controller paths now pass `user_id`; their canonical audit events persist `actor_user_id`. |
+
+Verification: PHP syntax checks pass for every changed PHP controller/service. `tests/test_assessment_assignment_integration_contract.php`, `tests/test_grading_setup_deletion_contract.php`, `tests/test_quiz_automatic_grading_contract.php`, `tests/test_granular_navigation_permissions.php`, and `tests/test_sidebar_permission_coverage.php` pass. Database-backed suites must be rerun when the local MySQL test connection is available; this environment currently reports `Database connection failed` before fixture setup.
+
+---
+
 ## Active Academic Workflow Audit — 2026-10-05
 
 Scope: canonical classes and sections, subject mappings, timetable slots, attendance and QR flows, program capacity, online-admission conversion, student admission lifecycle, and the shared endpoints that connect them.

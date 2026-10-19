@@ -65,7 +65,7 @@ if (!$quiz_id) {
 // 6. Initialize Service Layer
 $quizService = new QuizService($conn, $institution_id, $active_session_id, $user_id);
 $user_role = strtolower($_SESSION['role'] ?? '');
-$is_restricted_role = in_array($user_role, ['teacher', 'faculty', 'instructor', 'professor', 'staff', 'hod', 'coordinator'], true);
+$is_restricted_role = !hasInstitutionWideAcademicScope();
 $user_tech_ids = $quizService->getUserAssignedTechnologyIds($user_id);
 $quiz = $quizService->getQuizById($quiz_id, $user_tech_ids, $is_restricted_role);
 
