@@ -960,7 +960,28 @@ class HomeworkService {
         }
         $verify->close();
 
+        $existingStmt = $this->conn->prepare("SELECT hs.id
+                                              FROM homework_submissions hs
+                                              JOIN homework h ON h.id = hs.homework_id AND h.institution_id = ?
+                                              WHERE hs.homework_id = ? AND hs.student_id = ?");
+        if (!$existingStmt) {
+            error_log('Homework submission lookup prepare failed: ' . $this->conn->error);
+            return ['success' => false, 'message' => 'The assignment could not be submitted. Please try again.'];
+        }
+        $existingStmt->bind_param("iii", $institution_id, $hw_id, $student_id);
+        if (!$existingStmt->execute()) {
+            error_log('Homework submission lookup failed: ' . $existingStmt->error);
+            $existingStmt->close();
+            return ['success' => false, 'message' => 'The assignment could not be submitted. Please try again.'];
+        }
+        $alreadySubmitted = $existingStmt->get_result()->num_rows > 0;
+        $existingStmt->close();
+        if ($alreadySubmitted) {
+            return ['success' => false, 'message' => 'This assignment has already been submitted and cannot be resubmitted.'];
+        }
+
         $file_path = null;
+        $storedFile = null;
         
         // 1. File Upload Processing
         if ($file && isset($file['error']) && $file['error'] !== UPLOAD_ERR_NO_FILE) {
@@ -987,35 +1008,20 @@ class HomeworkService {
             
             if (move_uploaded_file($file['tmp_name'], $target_path)) {
                 $file_path = 'uploads/submissions/' . $new_name;
+                $storedFile = $target_path;
             } else {
                 return ['success' => false, 'message' => 'Failed to store uploaded file.'];
             }
         }
 
-        // 2. Preserve existing file path if not uploading new one
-        if (!$file_path) {
-            $chk = $this->conn->prepare("SELECT hs.file_path FROM homework_submissions hs JOIN homework h ON hs.homework_id = h.id WHERE hs.homework_id = ? AND hs.student_id = ? AND h.institution_id = ?");
-            if ($chk) {
-                $chk->bind_param("iii", $hw_id, $student_id, $institution_id);
-                $chk->execute();
-                $existing = $chk->get_result()->fetch_assoc();
-                $chk->close();
-                $file_path = $existing['file_path'] ?? null;
-            }
-        }
-
-        // 3. Upsert submission
+        // 2. Insert once; the unique student/homework key closes concurrent resubmission races.
         $sql = "INSERT INTO homework_submissions (homework_id, student_id, submission_link, submission_text, file_path, status, submitted_at) 
-                VALUES (?, ?, ?, ?, ?, 'submitted', NOW()) 
-                ON DUPLICATE KEY UPDATE 
-                submission_link = VALUES(submission_link), 
-                submission_text = VALUES(submission_text), 
-                file_path = VALUES(file_path), 
-                status = VALUES(status), 
-                submitted_at = VALUES(submitted_at)";
+                VALUES (?, ?, ?, ?, ?, 'submitted', NOW())";
         $stmt = $this->conn->prepare($sql);
         if (!$stmt) {
-            return ['success' => false, 'message' => 'Database prepare failed: ' . $this->conn->error];
+            if ($storedFile && is_file($storedFile) && !@unlink($storedFile)) error_log('Failed to remove orphaned homework upload: ' . $storedFile);
+            error_log('Homework submission prepare failed: ' . $this->conn->error);
+            return ['success' => false, 'message' => 'The assignment could not be submitted. Please try again.'];
         }
 
         $link_clean = trim($link ?? '');
@@ -1048,9 +1054,15 @@ class HomeworkService {
             ]);
             return ['success' => true, 'message' => 'Assignment submitted successfully!'];
         } else {
+            $errno = $stmt->errno;
             $err = $stmt->error ?: $this->conn->error;
             $stmt->close();
-            return ['success' => false, 'message' => 'Database Error: ' . $err];
+            if ($storedFile && is_file($storedFile) && !@unlink($storedFile)) error_log('Failed to remove duplicate homework upload: ' . $storedFile);
+            if ($errno === 1062) {
+                return ['success' => false, 'message' => 'This assignment has already been submitted and cannot be resubmitted.'];
+            }
+            error_log('Homework submission insert failed: ' . $err);
+            return ['success' => false, 'message' => 'The assignment could not be submitted. Please try again.'];
         }
     }
 

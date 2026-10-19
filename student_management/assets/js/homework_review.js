@@ -363,14 +363,18 @@
             const infoEl = document.getElementById('reviewStudentInfo');
             if (infoEl) {
                 infoEl.innerHTML = `
-                    <h5 class="fw-bold mb-1 text-dark">${escapeHtml(data.name)}</h5>
-                    <div class="text-muted small fw-medium">Roll: ${escapeHtml(data.roll_no)} • Class ${escapeHtml(data.class_name)}</div>
+                    <span class="review-student-avatar" aria-hidden="true">${escapeHtml((data.name || 'S').charAt(0).toUpperCase())}</span>
+                    <div class="review-student-details">
+                        <span class="review-eyebrow">Student submission</span>
+                        <h5>${escapeHtml(data.name)}</h5>
+                        <p>Roll: ${escapeHtml(data.roll_no)} <span aria-hidden="true">•</span> Class ${escapeHtml(data.class_name)}</p>
+                    </div>
                 `;
             }
 
             let content = '';
             if (data.submission_text) {
-                content += `<div class="mb-3"><label class="text-muted small fw-bold mb-1">Student Response:</label><div class="small bg-white p-3 border rounded-3 shadow-sm" style="max-height: 150px; overflow-y: auto;">${escapeHtml(data.submission_text)}</div></div>`;
+                content += `<section class="review-content-block"><h6>Student response</h6><div class="review-response-text">${escapeHtml(data.submission_text)}</div></section>`;
             }
 
             if (data.file_path) {
@@ -380,35 +384,33 @@
                 const fileUrl = `../api/view_homework_file.php?kind=submission&id=${encodeURIComponent(data.submission_id)}`;
 
                 content += `
-                <div class="mb-3">
-                    <label class="text-muted small fw-bold mb-2 d-block">Submitted Attachment</label>
-                    <a href="${fileUrl}" download target="_blank" class="d-flex align-items-center p-3 rounded-4 text-decoration-none bg-white border shadow-sm hover-elevate transition-all">
-                        <div class="rounded-circle bg-primary bg-opacity-10 text-primary d-flex align-items-center justify-content-center me-3" style="width: 45px; height: 45px; flex-shrink: 0;">
-                            <i class="fas fa-file-download fa-lg"></i>
+                <section class="review-content-block">
+                    <h6>Submitted attachment</h6>
+                    <a href="${fileUrl}" download target="_blank" rel="noopener" class="review-attachment-card">
+                        <span class="review-attachment-icon"><i class="fas fa-file-download" aria-hidden="true"></i></span>
+                        <div class="review-attachment-copy">
+                            <strong>Download submission</strong>
+                            <span>${ext.toUpperCase()} file</span>
                         </div>
-                        <div class="flex-grow-1 min-width-0">
-                            <div class="text-dark fw-bold small text-truncate mb-0">Download Submission</div>
-                            <div class="text-muted" style="font-size: 0.75rem;">.${ext.toUpperCase()} File (Click to download)</div>
-                        </div>
-                        <i class="fas fa-download text-muted small ms-2"></i>
+                        <span class="review-download-icon" aria-hidden="true"><i class="fas fa-download"></i></span>
                     </a>
-                </div>`;
+                </section>`;
 
                 if (isImg) {
-                    content += `<div class="mb-3"><label class="text-muted small fw-bold mb-1">Image Preview:</label><img src="${fileUrl}" class="img-fluid rounded-3 border shadow-sm"></div>`;
+                    content += `<section class="review-content-block review-preview-block"><h6>Image preview</h6><div class="review-preview-shell"><img src="${fileUrl}" class="review-image-preview" alt="Student submission preview"></div></section>`;
                 } else if (isPdf) {
-                    content += `<div class="mb-3"><label class="text-muted small fw-bold mb-1">PDF Preview:</label><iframe src="${fileUrl}" class="preview-frame" style="width: 100%; height: 350px; border: 1px solid #e5e7eb; border-radius: 8px;"></iframe></div>`;
+                    content += `<section class="review-content-block review-preview-block"><h6>PDF preview</h6><div class="review-preview-shell"><iframe src="${fileUrl}" class="review-pdf-frame" title="Student submission PDF preview"></iframe></div></section>`;
                 }
             }
 
             if (data.submission_link) {
                 const safeLink = encodeURI(data.submission_link).startsWith('http') ? encodeURI(data.submission_link) : '#';
-                content += `<div class="mb-3"><label class="text-muted small fw-bold mb-1">External Link:</label><div><a href="${safeLink}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-light border rounded-3 w-100 text-truncate p-2 text-primary fw-bold"><i class="fas fa-link me-2"></i>Open Project / Link</a></div></div>`;
+                content += `<section class="review-content-block"><h6>External link</h6><a href="${safeLink}" target="_blank" rel="noopener noreferrer" class="review-external-link"><i class="fas fa-external-link-alt" aria-hidden="true"></i><span>Open project or submitted link</span></a></section>`;
             }
 
             const contentArea = document.getElementById('submissionContentArea');
             if (contentArea) {
-                contentArea.innerHTML = content || '<p class="text-muted small mb-0 d-flex align-items-center justify-content-center py-5 bg-light rounded-4 border-dashed"><i class="fas fa-info-circle me-2"></i>No submission content found.</p>';
+                contentArea.innerHTML = content || '<div class="review-empty-state"><i class="fas fa-info-circle" aria-hidden="true"></i><span>No submission content found.</span></div>';
             }
 
             const modalEl = document.getElementById('reviewSubmissionModal');
