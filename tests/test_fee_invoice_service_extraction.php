@@ -30,6 +30,7 @@
  *    - deleteInvoice & bulkDeleteInvoices (unpaid deletion, tenant safety)
  *    - bulkMarkPaid (status update, Daybook hook resilience)
  *    - getStudentPortalInvoices (class name lookup, deduplication)
+ *    - getStudentAccountSummary (contract-aware portal totals, tenant/session isolation)
  *    - getInvoicesForExport & exportInvoicesCsv (child-process streaming, formula injection defense)
  * 9. Clean fixture teardown in finally block.
  */
@@ -129,6 +130,7 @@ $targetPublicMethods = [
     'exportInvoicesCsv',
     'getInvoicesForExport',
     'getInvoiceTokenById',
+    'getStudentAccountSummary',
     'getStudentPortalInvoices'
 ];
 
@@ -144,7 +146,7 @@ $declaredMethodNames = array_map(
     fn(ReflectionMethod $method): string => $method->getName(),
     array_filter($invRef->getMethods(), fn(ReflectionMethod $method): bool => $method->getDeclaringClass()->getName() === 'FeeInvoiceService')
 );
-$expectedMethodNames = array_merge(['__construct', 'nextRollVoucherNo', 'nextConsumerNumber', 'resolvePlanDiscount', 'isValidNewDueDate', 'splitMoney', 'splitMoneyByWeights', 'calculateBulkPlanAmount', 'projectAssignmentCharge', 'resolveFinalSettlementBillingMonth', 'normalizeSelectedIds', 'renderAuditCsv', 'notificationWindowKey', 'recordNotificationAudit', 'stageInvoiceNotifications', 'dispatchStagedInvoiceEmails', 'formatInvoiceNotificationSummary'], $targetPublicMethods);
+$expectedMethodNames = array_merge(['__construct', 'nextRollVoucherNo', 'nextConsumerNumber', 'resolvePlanDiscount', 'isValidNewDueDate', 'splitMoney', 'splitMoneyByWeights', 'calculateBulkPlanAmount', 'projectAssignmentCharge', 'resolveFinalSettlementBillingMonth', 'normalizeSelectedIds', 'renderAuditCsv', 'notificationWindowKey', 'appendVoucherLink', 'recordNotificationAudit', 'stageInvoiceNotifications', 'dispatchStagedInvoiceEmails', 'formatInvoiceNotificationSummary'], $targetPublicMethods);
 sort($declaredMethodNames);
 sort($expectedMethodNames);
 invoice_test_assert($declaredMethodNames === $expectedMethodNames, 'FeeInvoiceService declares exactly the constructor, approved domain methods, and private helpers');
@@ -154,7 +156,11 @@ $publicInstanceMethods = array_filter(
     fn(ReflectionMethod $method): bool => $method->getName() !== '__construct' && !$method->isStatic()
 );
 invoice_test_assert(count($publicInstanceMethods) === 34, 'FeeInvoiceService has exactly 34 public instance domain methods');
-invoice_test_assert($invRef->getMethod('getStudentPortalInvoices')->isStatic(), 'getStudentPortalInvoices is the only public static domain method');
+invoice_test_assert(
+    $invRef->getMethod('getStudentPortalInvoices')->isStatic()
+    && $invRef->getMethod('getStudentAccountSummary')->isStatic(),
+    'Student portal invoice and account summary methods are public static domain methods'
+);
 
 // Private helper on FeeInvoiceService
 invoice_test_assert($invRef->hasMethod('splitMoney'), "FeeInvoiceService defines private helper splitMoney");
@@ -208,7 +214,10 @@ if ($feeRef->hasProperty('invoiceService')) {
 }
 
 // Signature parity between FeeService and FeeInvoiceService for all delegated methods
-$facadeMethods = array_values(array_filter($targetPublicMethods, fn($m) => $m !== 'getInvoiceTokenById'));
+$facadeMethods = array_values(array_filter(
+    $targetPublicMethods,
+    fn($m) => !in_array($m, ['getInvoiceTokenById', 'getStudentAccountSummary'], true)
+));
 foreach ($facadeMethods as $methodName) {
     invoice_test_assert($feeRef->hasMethod($methodName), "FeeService has façade wrapper for $methodName");
     if ($feeRef->hasMethod($methodName) && $invRef->hasMethod($methodName)) {
@@ -930,6 +939,13 @@ try {
         && (int)($unpaidContractChildren[0]['id'] ?? 0) === $contractInvoiceId,
         'Unpaid filter includes an unpaid challan even when earlier package payments make the student account partial');
     invoice_test_assert(abs((float)($sessionGroup['account_contract_summary']['total_amount'] ?? 0) - 1000.00) < 0.01, 'Selected-session contract summary is exposed separately from filtered invoice totals');
+    $portalAccountSummary = FeeInvoiceService::getStudentAccountSummary($conn, $contractStudentId, $tenantA, $sessionA);
+    invoice_test_assert(
+        abs((float)($portalAccountSummary['total_amount'] ?? 0) - 1100.00) < 0.01
+        && abs((float)($portalAccountSummary['paid_amount'] ?? 0) - 650.00) < 0.01
+        && abs((float)($portalAccountSummary['balance'] ?? 0) - 450.00) < 0.01,
+        'Student portal account summary matches the session-scoped invoice management contract balance'
+    );
 
     $cancelledExactGroup = $cancelledHistoryOverview['invoices'][0] ?? [];
     $cancelledExactChildren = $cancelledExactGroup['invoice_children'] ?? [];

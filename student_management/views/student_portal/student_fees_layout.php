@@ -73,7 +73,7 @@ $outstanding = max(0, $totalBilled - $totalPaid);
             <thead>
                 <tr>
                     <th>Ref ID</th>
-                    <th>Title</th>
+                    <th class="student-fee-title-cell">Title</th>
                     <th>Due Date</th>
                     <th>Amount</th>
                     <th class="text-center">Status</th>
@@ -98,8 +98,8 @@ $outstanding = max(0, $totalBilled - $totalPaid);
                         <td>
                             <span class="text-muted small">#<?php echo $inv['id']; ?></span>
                         </td>
-                        <td>
-                            <span class="fw-bold text-dark"><?php echo htmlspecialchars($inv['title']); ?></span>
+                        <td class="student-fee-title-cell">
+                            <span class="student-fee-title fw-bold text-dark"><?php echo htmlspecialchars($inv['title']); ?></span>
                         </td>
                         <td>
                             <span class="text-muted small"><?php echo htmlspecialchars(formatDisplayDate($inv['due_date'] ?? null), ENT_QUOTES, 'UTF-8'); ?></span>

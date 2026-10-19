@@ -5,6 +5,9 @@
 $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
 $inv = $overview['latest_invoice'] ?? null;
 $fee_pending = (float)($overview['fee_pending'] ?? 0.0);
+$accountSummary = $overview['fee_account_summary'] ?? [];
+$accountTotal = (float)($accountSummary['total_amount'] ?? ($inv['total_amount'] ?? 0));
+$accountPaid = (float)($accountSummary['paid_amount'] ?? ($inv['paid_amount'] ?? 0));
 ?>
 <div class="db-card d-flex flex-column h-100" style="margin-bottom:0;">
     <div class="db-card-header">
@@ -40,15 +43,15 @@ $fee_pending = (float)($overview['fee_pending'] ?? 0.0);
 
             <div class="row g-2 mb-3 text-center" style="font-size:0.8rem;">
                 <div class="col-4">
-                    <div style="color:#64748b;font-size:0.7rem;text-transform:uppercase;">Total Due</div>
-                    <div style="font-weight:700;color:#334155;"><?= $currency ?> <?= number_format((float)($inv['total_amount'] ?? 0), 0) ?></div>
+                    <div style="color:#64748b;font-size:0.7rem;text-transform:uppercase;">Contract Total</div>
+                    <div style="font-weight:700;color:#334155;"><?= $currency ?> <?= number_format($accountTotal, 0) ?></div>
                 </div>
                 <div class="col-4">
                     <div style="color:#64748b;font-size:0.7rem;text-transform:uppercase;">Paid</div>
-                    <div style="font-weight:700;color:#16a34a;"><?= $currency ?> <?= number_format((float)($inv['paid_amount'] ?? 0), 0) ?></div>
+                    <div style="font-weight:700;color:#16a34a;"><?= $currency ?> <?= number_format($accountPaid, 0) ?></div>
                 </div>
                 <div class="col-4">
-                    <div style="color:#64748b;font-size:0.7rem;text-transform:uppercase;">Balance</div>
+                    <div style="color:#64748b;font-size:0.7rem;text-transform:uppercase;">Outstanding</div>
                     <div style="font-weight:700;color:<?= $fee_pending > 0 ? '#dc2626' : '#16a34a' ?>;"><?= $currency ?> <?= number_format($fee_pending, 0) ?></div>
                 </div>
             </div>
