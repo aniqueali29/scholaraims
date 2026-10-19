@@ -101,14 +101,15 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
                             <option value="technology_transfer" <?php echo ($f_type ?? 'all') === 'technology_transfer' ? 'selected' : ''; ?>>Issued technology-transfer invoices only</option>
                         </select>
                         <div class="small text-muted mt-2">Transfer options include issued invoices only. Configured fee templates do not create export records.</div>
-                        <label class="export-section-title mt-3 mb-2" for="invoiceExportFeeHead">One-off template fee head</label>
+                        <label class="export-section-title mt-3 mb-2" for="invoiceExportFeeHead">Fee head</label>
                         <select class="form-select" id="invoiceExportFeeHead" name="fee_head_id">
                             <option value="">All fee heads</option>
+                            <option value="admission_tuition">Admission + Tuition</option>
                             <?php foreach ($fee_heads as $head): ?>
                                 <option value="<?php echo (int)$head['id']; ?>"><?php echo htmlspecialchars($head['title']); ?> (<?php echo htmlspecialchars($head['head_code']); ?>)</option>
                             <?php endforeach; ?>
                         </select>
-                        <div class="small text-muted mt-2">Available options are loaded automatically from active, priced One-off Templates.</div>
+                        <div class="small text-muted mt-2">Includes the combined Admission + Tuition filter and active, priced One-off Templates.</div>
                         <div class="form-check mt-3">
                             <input class="form-check-input" type="checkbox" name="include_cancelled" value="1" id="invoiceExportIncludeCancelled">
                             <label class="form-check-label fw-semibold" for="invoiceExportIncludeCancelled">Include cancelled or superseded invoice history</label>
