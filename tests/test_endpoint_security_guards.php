@@ -381,8 +381,10 @@ try {
     endpoint_guard_assert(!file_exists(__DIR__ . '/../student_management/assets/js/jquery.cookie.js'), 'Deprecated jquery.cookie vendor file still exists.');
 
     $gradingSetupContent = file_get_contents(__DIR__ . '/../student_management/grading_setup.php');
+    $rootHtaccessContent = file_get_contents(__DIR__ . '/../.htaccess');
     endpoint_guard_assert($gradingSetupContent !== false && str_contains($gradingSetupContent, '<script nonce="<?= CSP_NONCE; ?>">'), 'Assessment Setup inline script is not CSP-authorized.');
-    endpoint_guard_assert(str_contains($gradingSetupContent, "fetch('student_management/grading_setup_ajax.php'"), 'Assessment Setup does not call its production-safe AJAX controller path.');
+    endpoint_guard_assert(str_contains($gradingSetupContent, "window.SAUrls.appPath('grading_setup_ajax.php')"), 'Assessment Setup does not use the application base-aware AJAX URL helper.');
+    endpoint_guard_assert($rootHtaccessContent !== false && str_contains($rootHtaccessContent, 'RewriteRule ^grading_setup_ajax\\.php$ student_management/grading_setup_ajax.php [QSA,L]'), 'Assessment Setup AJAX clean endpoint rewrite is missing.');
     endpoint_guard_assert(!str_contains($gradingSetupContent, 'document.addEventListener("DOMContentLoaded"'), 'Assessment Setup still waits for DOMContentLoaded after SPA injection.');
     endpoint_guard_assert(str_contains($gradingSetupContent, 'position: relative; overflow: visible; margin-bottom: 35px;'), 'Assessment Setup header still clips its Actions dropdown.');
     endpoint_guard_assert(!str_contains($gradingSetupContent, "showToast('Error',") && !str_contains($gradingSetupContent, "showToast('Success',"), 'Assessment Setup still calls the global toast API with the wrong argument order.');

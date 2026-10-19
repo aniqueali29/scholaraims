@@ -136,6 +136,7 @@ RewriteRule ^admit-cards$ student_management/index.php?module=admit_card_builder
 RewriteRule ^admit-card-builder$ student_management/index.php?module=admit_card_builder.php [QSA,L]
 RewriteRule ^exam-results$ student_management/index.php?module=exam_results.php [QSA,L]
 RewriteRule ^exam_results_ajax\.php$ student_management/exam_results_ajax.php [QSA,L]
+RewriteRule ^grading_setup_ajax\.php$ student_management/grading_setup_ajax.php [QSA,L]
 RewriteRule ^student_lifecycle_ajax\.php$ student_management/student_lifecycle_ajax.php [QSA,L]
 RewriteRule ^student_credential_settings\.php$ student_management/student_credential_settings.php [QSA,L]
 RewriteRule ^settings/student_credential_settings\.php$ student_management/student_credential_settings.php [QSA,L]

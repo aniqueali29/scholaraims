@@ -343,7 +343,10 @@ $gradingOptions = GradingSetupService::getSetupOptions($conn, $institution_id);
 let globalSchemes = [];
 
 async function gradingRequest(fd) {
-    const response = await fetch('student_management/grading_setup_ajax.php', {
+    const ajaxUrl = window.SAUrls?.appPath
+        ? window.SAUrls.appPath('grading_setup_ajax.php')
+        : 'grading_setup_ajax.php';
+    const response = await fetch(ajaxUrl, {
         method: 'POST',
         body: fd,
         headers: { 'X-Requested-With': 'XMLHttpRequest' }
