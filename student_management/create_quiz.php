@@ -140,7 +140,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'start_time' => ($_POST['start_date'] ?? date('Y-m-d')) . ' ' . ($_POST['start_time'] ?? '09:00:00'),
         'end_time' => ($_POST['end_date'] ?? date('Y-m-d')) . ' ' . ($_POST['end_time'] ?? '17:00:00'),
         'duration_minutes' => intval($_POST['duration'] ?? 30),
-        'passing_percentage' => intval($_POST['passing_percentage'] ?? 50)
+        'passing_percentage' => intval($_POST['passing_percentage'] ?? 50),
+        'violation_limit' => intval($_POST['violation_limit'] ?? 2)
     ];
 
     $submitted_questions = $_POST['questions'] ?? [];

@@ -27,13 +27,14 @@
 
     function loadOnlineClasses(pageNum = 1) {
         const classVal = document.getElementById('filterClass')?.value || '';
+        const sectionVal = document.getElementById('filterSection')?.value || '';
         const dtVal = document.getElementById('filterDeptTech')?.value || '';
         const searchVal = document.getElementById('searchInput')?.value || '';
 
         if (typeof loadModule === 'function') {
-            loadModule(`online_classes.php?page=${pageNum}&class_name=${encodeURIComponent(classVal)}&filter_dt=${encodeURIComponent(dtVal)}&search=${encodeURIComponent(searchVal)}`);
+            loadModule(`online_classes.php?page=${pageNum}&class_name=${encodeURIComponent(classVal)}&section=${encodeURIComponent(sectionVal)}&filter_dt=${encodeURIComponent(dtVal)}&search=${encodeURIComponent(searchVal)}`);
         } else {
-            window.location.href = `online_classes.php?page=${pageNum}&class_name=${encodeURIComponent(classVal)}&filter_dt=${encodeURIComponent(dtVal)}&search=${encodeURIComponent(searchVal)}`;
+            window.location.href = `online_classes.php?page=${pageNum}&class_name=${encodeURIComponent(classVal)}&section=${encodeURIComponent(sectionVal)}&filter_dt=${encodeURIComponent(dtVal)}&search=${encodeURIComponent(searchVal)}`;
         }
     }
     window.loadOnlineClasses = loadOnlineClasses;
@@ -223,7 +224,7 @@
             filterOnlineClasses(e);
         });
 
-        $(document).on('change.onlineClassesModule', '#filterClass, #filterDeptTech', function() {
+        $(document).on('change.onlineClassesModule', '#filterClass, #filterSection, #filterDeptTech', function() {
             loadOnlineClasses(1);
         });
 

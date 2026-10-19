@@ -33,6 +33,13 @@ require_once __DIR__ . '/../layout/page_header.php';
                 <?php endforeach; ?>
             </select>
 
+            <select id="filterSection" class="pro-filter-select shadow-none" style="width: 140px; min-width: 140px;" aria-label="Filter online classes by section">
+                <option value="">All Sections</option>
+                <?php foreach ($filter_sections as $section): ?>
+                    <option value="<?php echo htmlspecialchars($section, ENT_QUOTES, 'UTF-8'); ?>" <?php echo $section_filter === $section ? 'selected' : ''; ?>>Section <?php echo htmlspecialchars($section); ?></option>
+                <?php endforeach; ?>
+            </select>
+
             <?php if (!$is_restricted_role || count($user_tech_ids) > 1): ?>
                 <select id="filterDeptTech" class="pro-filter-select shadow-none" style="width: 180px; min-width: 180px;">
                     <option value=""><?php echo ($is_restricted_role && count($user_tech_ids) > 1) ? 'My Technologies' : 'All Programs'; ?></option>

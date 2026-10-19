@@ -136,7 +136,7 @@ class OnlineClassService {
     /**
      * Fetch paginated list of scheduled online classes
      */
-    public function getOnlineClassesList(int $page = 1, int $limit = 20, string $class_filter = '', string $status_filter = '', ?int $f_tech = null, ?int $f_dept = null, array $user_tech_ids = [], bool $is_restricted = false): array {
+    public function getOnlineClassesList(int $page = 1, int $limit = 20, string $class_filter = '', string $status_filter = '', ?int $f_tech = null, ?int $f_dept = null, array $user_tech_ids = [], bool $is_restricted = false, string $section_filter = ''): array {
         $offset = ($page - 1) * $limit;
         $use_multi_tech = ($is_restricted && !empty($user_tech_ids) && (empty($f_tech) || !in_array($f_tech, $user_tech_ids)));
 
@@ -154,6 +154,12 @@ class OnlineClassService {
         if (!empty($class_filter) && $class_filter !== 'All') {
             $count_query .= " AND oc.class_name = ?";
             $count_params[] = $class_filter;
+            $count_types .= 's';
+        }
+
+        if ($section_filter !== '') {
+            $count_query .= " AND oc.section = ?";
+            $count_params[] = $section_filter;
             $count_types .= 's';
         }
 
@@ -207,6 +213,12 @@ class OnlineClassService {
         if (!empty($class_filter) && $class_filter !== 'All') {
             $query .= " AND oc.class_name = ?";
             $params[] = $class_filter;
+            $types .= 's';
+        }
+
+        if ($section_filter !== '') {
+            $query .= " AND oc.section = ?";
+            $params[] = $section_filter;
             $types .= 's';
         }
 

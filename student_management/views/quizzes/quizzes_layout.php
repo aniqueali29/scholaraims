@@ -34,6 +34,13 @@ require_once __DIR__ . '/../layout/page_header.php';
             <?php endforeach; ?>
         </select>
 
+        <select id="filterSection" class="pro-filter-select shadow-none" style="width: 140px; min-width: 140px;" aria-label="Filter quizzes by section">
+            <option value="">All Sections</option>
+            <?php foreach ($filter_sections as $section): ?>
+                <option value="<?php echo htmlspecialchars($section, ENT_QUOTES, 'UTF-8'); ?>" <?php echo $section_filter === $section ? 'selected' : ''; ?>>Section <?php echo htmlspecialchars($section); ?></option>
+            <?php endforeach; ?>
+        </select>
+
         <?php if (!$is_restricted_role || count($user_tech_ids) > 1): ?>
             <select id="filterDeptTech" class="pro-filter-select shadow-none" style="width: 180px; min-width: 180px;">
                 <option value=""><?php echo ($is_restricted_role && count($user_tech_ids) > 1) ? 'My Technologies' : 'All Programs'; ?></option>
@@ -91,18 +98,20 @@ require_once __DIR__ . '/../layout/page_header.php';
 <script nonce="<?= CSP_NONCE; ?>">
 function loadQuizzes(pageNum = 1) {
     const classVal = document.getElementById('filterClass')?.value || '';
+    const sectionVal = document.getElementById('filterSection')?.value || '';
     const dtVal = document.getElementById('filterDeptTech')?.value || '';
     const searchVal = document.getElementById('searchInput')?.value || '';
     if (typeof loadModule === 'function') {
-        loadModule(`quizzes.php?page=${pageNum}&class=${encodeURIComponent(classVal)}&filter_dt=${encodeURIComponent(dtVal)}&search=${encodeURIComponent(searchVal)}`);
+        loadModule(`quizzes.php?page=${pageNum}&class=${encodeURIComponent(classVal)}&section=${encodeURIComponent(sectionVal)}&filter_dt=${encodeURIComponent(dtVal)}&search=${encodeURIComponent(searchVal)}`);
     } else {
-        window.location.href = `index.php?module=quizzes.php&page=${pageNum}&class=${encodeURIComponent(classVal)}&filter_dt=${encodeURIComponent(dtVal)}&search=${encodeURIComponent(searchVal)}`;
+        window.location.href = `index.php?module=quizzes.php&page=${pageNum}&class=${encodeURIComponent(classVal)}&section=${encodeURIComponent(sectionVal)}&filter_dt=${encodeURIComponent(dtVal)}&search=${encodeURIComponent(searchVal)}`;
     }
 }
 window.loadQuizzes = loadQuizzes;
 
 // Filter and Search Events
 document.getElementById('filterClass')?.addEventListener('change', () => loadQuizzes(1));
+document.getElementById('filterSection')?.addEventListener('change', () => loadQuizzes(1));
 document.getElementById('filterDeptTech')?.addEventListener('change', () => loadQuizzes(1));
 
 const quizSearchInput = document.getElementById('searchInput');

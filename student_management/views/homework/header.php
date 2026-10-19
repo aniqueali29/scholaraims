@@ -7,12 +7,19 @@ require_once __DIR__ . '/../layout/page_header.php';
 <?php ob_start(); ?>
     <div class="homework-controls-row">
         <!-- Class Filter Dropdown -->
-        <select class="pro-filter-select shadow-none js-homework-filter" style="width: 140px; min-width: 140px;">
+        <select id="filterClass" class="pro-filter-select shadow-none js-homework-filter" style="width: 140px; min-width: 140px;">
             <option value="" <?php echo empty($class_filter) ? 'selected' : ''; ?>>All Classes</option>
             <?php foreach ($classes as $c): ?>
                 <option value="<?php echo htmlspecialchars($c); ?>" <?php echo $class_filter === $c ? 'selected' : ''; ?>>
                     Class <?php echo htmlspecialchars($c); ?>
                 </option>
+            <?php endforeach; ?>
+        </select>
+
+        <select id="filterSection" class="pro-filter-select shadow-none js-homework-filter" style="width: 140px; min-width: 140px;" aria-label="Filter homework by section">
+            <option value="">All Sections</option>
+            <?php foreach ($filter_sections as $section): ?>
+                <option value="<?php echo htmlspecialchars($section, ENT_QUOTES, 'UTF-8'); ?>" <?php echo $section_filter === $section ? 'selected' : ''; ?>>Section <?php echo htmlspecialchars($section); ?></option>
             <?php endforeach; ?>
         </select>
 

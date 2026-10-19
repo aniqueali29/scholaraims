@@ -166,12 +166,13 @@
     };
 
     window.loadHomework = function (pageNum = 1) {
-        const classVal = document.querySelector('.pro-filter-select')?.value || '';
+        const classVal = document.getElementById('filterClass')?.value || '';
+        const sectionVal = document.getElementById('filterSection')?.value || '';
         const dtVal = document.getElementById('filterDeptTech')?.value || '';
         if (typeof window.loadModule === 'function') {
-            window.loadModule(`homework.php?page=${pageNum}&class=${encodeURIComponent(classVal)}&filter_dt=${encodeURIComponent(dtVal)}`);
+            window.loadModule(`homework.php?page=${pageNum}&class=${encodeURIComponent(classVal)}&section=${encodeURIComponent(sectionVal)}&filter_dt=${encodeURIComponent(dtVal)}`);
         } else {
-            window.location.href = `homework.php?page=${pageNum}&class=${encodeURIComponent(classVal)}&filter_dt=${encodeURIComponent(dtVal)}`;
+            window.location.href = `homework.php?page=${pageNum}&class=${encodeURIComponent(classVal)}&section=${encodeURIComponent(sectionVal)}&filter_dt=${encodeURIComponent(dtVal)}`;
         }
     };
 

@@ -87,12 +87,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
 // 9. Fetch Filtered Data
 $class_filter = trim($_GET['class'] ?? $_GET['class_name'] ?? '');
+$section_filter = trim($_GET['section'] ?? '');
 $filter_dt = trim($_GET['filter_dt'] ?? '');
 $search_filter = trim($_GET['search'] ?? '');
 
 $filters = [
     'search' => $search_filter,
     'class_name' => $class_filter,
+    'section' => $section_filter,
 ];
 
 if (!empty($filter_dt)) {
@@ -103,6 +105,13 @@ if (!empty($filter_dt)) {
 
 $page = max(1, intval($_GET['page'] ?? 1));
 $limit = 10;
+
+$class_sections = $quizService->getClassSections();
+$filter_sections = AcademicClassService::filterSectionOptions($class_sections, $class_filter, $filters['department_id'] ?? null, $filters['technology_id'] ?? null, $user_tech_ids, $is_restricted_role);
+if ($section_filter !== '' && !in_array($section_filter, $filter_sections, true)) {
+    $section_filter = '';
+    unset($filters['section']);
+}
 
 $data = $quizService->getQuizzesList($filters, $page, $limit, $user_tech_ids, $is_restricted_role);
 $quizzes = $data['quizzes'];
