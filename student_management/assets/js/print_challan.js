@@ -6,6 +6,10 @@
 document.addEventListener('DOMContentLoaded', function() {
     'use strict';
 
+    if (document.getElementById('autoPrintVoucher')) {
+        window.print();
+    }
+
     // Print Buttons (Single voucher: #downloadBtn, Bulk vouchers: #printBtn)
     const downloadBtn = document.getElementById('downloadBtn');
     if (downloadBtn) {

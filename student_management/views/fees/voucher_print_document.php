@@ -92,6 +92,9 @@ $appShellCssVersion = function_exists('getAssetVersion') ? getAssetVersion() : (
     <?php endif; ?>
 </head>
 <body class="<?php echo !empty($is_bulk) ? 'bulk-challan-print' : 'single-challan-print'; ?>">
+    <?php if (!empty($autoPrint)): ?>
+        <span id="autoPrintVoucher" hidden></span>
+    <?php endif; ?>
     <?php if (!empty($is_bulk)): ?>
         <div class="bulk-print-actions">
             <button id="printBtn" type="button">
