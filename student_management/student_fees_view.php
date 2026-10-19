@@ -37,6 +37,7 @@ if (!$student_id) {
 $feeData = FeeService::getStudentPortalInvoices($conn, $student_id, $institution_id);
 $class_name = $feeData['class_name'];
 $invoices = $feeData['invoices'];
+$account_summary = $feeData['account_summary'];
 
 // 4. Render Presentation Layout Shell
 require_once(__DIR__ . '/views/student_portal/student_fees_layout.php');

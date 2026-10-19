@@ -11,15 +11,9 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 <div class="student-fees-page">
 <?php
 $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
-$totalBilled = 0.0;
-$totalPaid = 0.0;
-foreach ($invoices as $invoice) {
-    $status = strtolower((string)($invoice['status'] ?? 'unpaid'));
-    if (in_array($status, ['cancelled', 'exempted'], true)) continue;
-    $totalBilled += (float)($invoice['total_amount'] ?? 0);
-    $totalPaid += (float)($invoice['paid_amount'] ?? 0);
-}
-$outstanding = max(0, $totalBilled - $totalPaid);
+$totalBilled = (float)($account_summary['total_amount'] ?? 0);
+$totalPaid = (float)($account_summary['paid_amount'] ?? 0);
+$outstanding = (float)($account_summary['balance'] ?? 0);
 ?>
 <nav class="d-flex align-items-center text-muted small mb-4" aria-label="Breadcrumb">
     <i class="fas fa-home me-2"></i>
@@ -44,7 +38,7 @@ $outstanding = max(0, $totalBilled - $totalPaid);
     <div class="col-12 col-md-4"><div class="fee-summary-card">
         <div>
             <div class="fee-summary-number"><?php echo $currency; ?> <?php echo number_format($totalBilled, 2); ?></div>
-            <div class="fee-summary-label">Total Billed</div>
+            <div class="fee-summary-label">Contract Total</div>
         </div>
         <div class="icon-circle bg-primary bg-opacity-10 text-primary"><i class="fas fa-file-invoice-dollar fa-lg"></i></div>
     </div></div>
@@ -128,7 +122,7 @@ $outstanding = max(0, $totalBilled - $totalPaid);
                                 <form method="POST" action="<?php echo htmlspecialchars(getAppBaseUrl() . 'print-challan', ENT_QUOTES, 'UTF-8'); ?>" target="_blank" class="d-inline">
                                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
                                     <input type="hidden" name="token" value="<?php echo htmlspecialchars($inv['token'], ENT_QUOTES, 'UTF-8'); ?>">
-                                    <button type="submit" class="btn btn-primary btn-sm rounded-pill px-3 shadow-sm ms-1">
+                                    <button type="submit" class="btn btn-primary btn-sm rounded-pill shadow-sm student-fee-action-btn">
                                         <i class="fas fa-print me-1"></i> Print Challan
                                     </button>
                                 </form>

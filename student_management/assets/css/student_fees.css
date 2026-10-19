@@ -40,7 +40,7 @@
 }
 
 .student-fees-page .table-custom .student-fee-title-cell {
-    width: 40%;
+    width: 38%;
 }
 
 .student-fees-page .student-fee-title {
@@ -48,6 +48,31 @@
     white-space: normal;
     overflow-wrap: anywhere;
     line-height: 1.35;
+}
+
+@media (min-width: 576px) {
+    .student-fees-page .table-responsive {
+        overflow-x: hidden;
+    }
+
+    .student-fees-page .table-custom th:nth-child(1) { width: 8%; }
+    .student-fees-page .table-custom th:nth-child(3) { width: 11%; }
+    .student-fees-page .table-custom th:nth-child(4) { width: 11%; }
+    .student-fees-page .table-custom th:nth-child(5) { width: 9%; }
+    .student-fees-page .table-custom th:nth-child(6) { width: 11%; }
+    .student-fees-page .table-custom th:nth-child(7) { width: 12%; }
+
+    .student-fees-page .table-custom th:last-child,
+    .student-fees-page .table-custom td:last-child {
+        padding-left: 8px;
+        padding-right: 8px;
+    }
+
+    .student-fees-page .student-fee-action-btn {
+        padding-left: 0.75rem !important;
+        padding-right: 0.75rem !important;
+        white-space: nowrap;
+    }
 }
 
 .student-fees-page .icon-circle {

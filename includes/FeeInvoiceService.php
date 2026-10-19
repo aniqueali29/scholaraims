@@ -5417,6 +5417,7 @@ class FeeInvoiceService {
 
     public static function getStudentPortalInvoices(mysqli $conn, int $student_id, int $institution_id): array {
         $className = 'Class';
+        $sessionId = null;
         $businessDate = (new DateTimeImmutable('now', new DateTimeZone('Asia/Karachi')))->format('Y-m-d');
         $timezoneStmt = $conn->prepare('SELECT timezone FROM institutions WHERE id = ? LIMIT 1');
         if ($timezoneStmt) {
@@ -5430,12 +5431,13 @@ class FeeInvoiceService {
                 // Keep the application default when a legacy timezone is invalid.
             }
         }
-        $bread_stmt = $conn->prepare("SELECT class_name FROM students WHERE id = ? AND institution_id = ?");
+        $bread_stmt = $conn->prepare("SELECT class_name, session_id FROM students WHERE id = ? AND institution_id = ?");
         if ($bread_stmt) {
             $bread_stmt->bind_param("ii", $student_id, $institution_id);
             $bread_stmt->execute();
             $student_data = $bread_stmt->get_result()->fetch_assoc();
             $className = $student_data['class_name'] ?? 'Class';
+            $sessionId = isset($student_data['session_id']) ? (int)$student_data['session_id'] : null;
             $bread_stmt->close();
         }
 
@@ -5465,7 +5467,13 @@ class FeeInvoiceService {
 
         return [
             'class_name' => $className,
-            'invoices'   => $invoices
+            'invoices'   => $invoices,
+            'account_summary' => self::getStudentAccountSummary(
+                $conn,
+                $student_id,
+                $institution_id,
+                $sessionId
+            ),
         ];
     }
 }

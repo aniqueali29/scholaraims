@@ -1453,6 +1453,13 @@ try {
 
     $portalFaçade = FeeService::getStudentPortalInvoices($conn, $studentA1, $tenantA);
     invoice_test_assert(count($portalFaçade['invoices']) === count($portalRes['invoices']), "FeeService::getStudentPortalInvoices façade returns identical result");
+    $contractPortal = FeeInvoiceService::getStudentPortalInvoices($conn, $contractStudentId, $tenantA);
+    invoice_test_assert(
+        abs((float)($contractPortal['account_summary']['total_amount'] ?? 0) - 1100.00) < 0.01
+        && abs((float)($contractPortal['account_summary']['paid_amount'] ?? 0) - 650.00) < 0.01
+        && abs((float)($contractPortal['account_summary']['balance'] ?? 0) - 450.00) < 0.01,
+        'Student fee page exposes the same session-scoped contract balance as invoice management'
+    );
 
     // Tenant isolation
     $portalIso = FeeInvoiceService::getStudentPortalInvoices($conn, $studentA1, $tenantB);
