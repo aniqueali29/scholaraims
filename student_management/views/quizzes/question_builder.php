@@ -124,7 +124,7 @@ require_once __DIR__ . '/../layout/page_header.php';
                     <div class="mb-3">
                         <label class="form-label small fw-bold text-muted">Grade Event</label>
                         <select name="assessment_event_id" class="form-select rounded-pill" required <?php echo empty($grade_events) ? 'disabled' : ''; ?>>
-                            <option value=""><?php echo empty($grade_events) ? 'Configure grading first' : 'Select grade event'; ?></option>
+                            <option value=""><?php echo empty($grade_events) && $quiz_data && empty($quiz_data['assessment_event_id']) ? 'Legacy quiz — not graded' : (empty($grade_events) ? 'Configure grading first' : 'Select grade event'); ?></option>
                             <?php foreach ($grade_events as $event): ?>
                                 <option value="<?php echo (int)$event['id']; ?>" <?php echo (int)($quiz_data['assessment_event_id'] ?? 0) === (int)$event['id'] ? 'selected' : ''; ?>>
                                     <?php echo htmlspecialchars($event['scheme_name'] . ' · ' . $event['category_name'] . ' · ' . $event['title'] . ' (' . (float)$event['max_marks'] . ' marks)'); ?>
@@ -132,7 +132,9 @@ require_once __DIR__ . '/../layout/page_header.php';
                             <?php endforeach; ?>
                         </select>
                         <div class="form-text"><?php echo empty($grade_events)
-                            ? 'No active grade event exists for this academic session.'
+                            ? ($quiz_data && empty($quiz_data['assessment_event_id'])
+                                ? 'This existing quiz can be updated without grading. Configure grading to map future quiz scores.'
+                                : 'No active grade event exists for this academic session.')
                             : 'Completed, non-disqualified scores publish to this grade event.'; ?></div>
                     </div>
                     <?php endif; ?>
