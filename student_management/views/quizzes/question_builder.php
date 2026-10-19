@@ -195,7 +195,7 @@ require_once __DIR__ . '/../layout/page_header.php';
                 <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-3">
                     <h5 class="fw-bold mb-0 text-primary">Questions Builder</h5>
                     <div class="d-flex flex-wrap gap-2">
-                        <a href="create_quiz.php?action=download_template" class="btn btn-outline-info btn-sm rounded-pill flex-grow-1" target="_blank">
+                        <a href="<?php echo htmlspecialchars(getAppBaseUrl() . 'student_management/create_quiz.php?action=download_template', ENT_QUOTES, 'UTF-8'); ?>" class="btn btn-outline-info btn-sm rounded-pill flex-grow-1" download="quiz_questions_template.csv">
                             <i class="fas fa-file-csv me-1"></i> Template
                         </a>
                         <button type="button" class="btn btn-primary btn-sm rounded-pill shadow-sm flex-grow-1" id="btnImportCsvTrigger">

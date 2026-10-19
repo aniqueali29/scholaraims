@@ -491,7 +491,7 @@ function createScheme() {
 }
 
 function updateSchemeStatus(id, status) {
-    smartConfirm(`Are you sure you want to mark this scheme as ${status}?`, () => {
+    smartConfirm('Update Grading Scheme', `Are you sure you want to mark this scheme as ${status}?`, () => {
         const fd = new FormData();
         fd.append('action', 'update_status');
         fd.append('scheme_id', id);
@@ -589,7 +589,7 @@ function addCategory() {
 }
 
 function deleteCategory(cid) {
-    smartConfirm('Delete this category?', () => {
+    smartConfirm('Delete Category', 'Delete this category?', () => {
         const fd = new FormData();
         fd.append('action', 'delete_category');
         fd.append('category_id', cid);
