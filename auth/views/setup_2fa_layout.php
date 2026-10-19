@@ -226,6 +226,11 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                 <p class="text-muted small">Two-factor authentication is currently active. You will be prompted for an authenticator code when logging in.</p>
             </div>
             
+            <?php if ($twoFactorRequired): ?>
+                <div class="alert alert-success border-0 rounded-3 mb-0" role="status">
+                    <i class="fa fa-lock me-2"></i> Two-factor authentication is required for this privileged account.
+                </div>
+            <?php else: ?>
             <form method="POST" action="" id="disable2faForm">
                 <?php echo getCSRFTokenField(); ?>
                 <input type="hidden" name="disable" value="1">
@@ -241,6 +246,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                     <i class="fa fa-unlock me-2"></i> Disable 2FA
                 </button>
             </form>
+            <?php endif; ?>
         <?php endif; ?>
 
         <div class="text-center mt-4">

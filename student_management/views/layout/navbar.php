@@ -75,6 +75,11 @@
                 </a>
               <?php endif; ?>
 
+              <a href="../auth/setup_2fa.php" class="profile-menu-item-clean dropdown-item">
+                <i class="ti ti-shield-lock"></i>
+                <span>Two-Factor Security</span>
+              </a>
+
               <div class="dropdown-divider my-1 profile-menu-divider-clean"></div>
               
               <a href="../auth/logout.php" class="profile-menu-item-clean profile-menu-logout-clean dropdown-item js-handle-logout">

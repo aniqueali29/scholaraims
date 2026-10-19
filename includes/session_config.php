@@ -101,6 +101,25 @@ function getLoginUrl($redirectUri = null) {
     return $loginUrl;
 }
 
+// A password-verified privileged account receives a limited session until 2FA is enrolled.
+if (!empty($_SESSION['user_id']) && !empty($_SESSION['force_2fa_setup'])
+    && !in_array($current_page, ['setup_2fa.php', 'logout.php', 'login.php'], true)) {
+    $isJsonRequest = str_contains(strtolower((string)($_SERVER['HTTP_ACCEPT'] ?? '')), 'application/json')
+        || strtolower((string)($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest'
+        || str_ends_with($current_page, '_ajax.php');
+    if ($isJsonRequest) {
+        http_response_code(403);
+        header('Content-Type: application/json; charset=utf-8');
+        exit(json_encode([
+            'status' => 'error',
+            'code' => 'two_factor_setup_required',
+            'message' => 'Two-factor authentication setup is required.',
+        ]));
+    }
+    header('Location: ' . getAppBaseUrl() . 'auth/setup_2fa.php');
+    exit;
+}
+
 // 2. Global Session Timeout & Auto-Logout Logic
 $inactivity_limit = SESSION_TIMEOUT;
 
