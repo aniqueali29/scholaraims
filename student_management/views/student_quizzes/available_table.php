@@ -34,12 +34,12 @@
                 <?php else: ?>
                     <?php foreach ($available_quizzes as $q): 
                         $status = $q['attempt_status'];
-                        $now = time();
+                        $displayStatus = (string)($q['display_status'] ?? '');
                         $start = strtotime($q['start_time']);
                         $end = strtotime($q['end_time']);
-                        $isOpen = ($now >= $start && $now <= $end);
-                        $isUpcoming = ($now < $start);
-                        $isExpired = ($now > $end);
+                        $isOpen = $displayStatus === 'Available';
+                        $isUpcoming = $displayStatus === 'Upcoming';
+                        $isExpired = in_array($displayStatus, ['Expired', 'Missed'], true);
                     ?>
                         <tr>
                             <td>
@@ -58,7 +58,7 @@
                                 </div>
                             </td>
                             <td>
-                                <?php if ($status === 'ongoing'): ?>
+                                <?php if ($displayStatus === 'Resume'): ?>
                                     <span class="badge bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25 rounded-pill px-3 py-1 fw-bold">In Progress</span>
                                 <?php elseif ($isUpcoming): ?>
                                     <span class="badge bg-secondary bg-opacity-10 text-secondary border rounded-pill px-3 py-1">Upcoming</span>
@@ -69,14 +69,19 @@
                                 <?php endif; ?>
                             </td>
                             <td class="text-end pe-3">
-                                <?php if ($status === 'ongoing'): ?>
+                                <?php if ($displayStatus === 'Resume'): ?>
                                     <a href="<?php echo htmlspecialchars(getAppBaseUrl() . 'take-quiz?token=' . rawurlencode((string)$q['token']), ENT_QUOTES, 'UTF-8'); ?>" class="btn btn-sm btn-warning rounded-pill px-3 fw-bold shadow-sm">
                                         <i class="fas fa-redo me-1"></i> Resume
                                     </a>
                                 <?php elseif ($isOpen): ?>
-                                    <a href="<?php echo htmlspecialchars(getAppBaseUrl() . 'take-quiz?token=' . rawurlencode((string)$q['token']), ENT_QUOTES, 'UTF-8'); ?>" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold shadow-sm">
-                                        <i class="fas fa-play me-1"></i> Start
-                                    </a>
+                                    <form method="post" action="<?php echo htmlspecialchars(getAppBaseUrl() . 'take-quiz', ENT_QUOTES, 'UTF-8'); ?>" class="d-inline">
+                                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars((string)($_SESSION['csrf_token'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>">
+                                        <input type="hidden" name="action" value="start_quiz">
+                                        <input type="hidden" name="token" value="<?php echo htmlspecialchars((string)$q['token'], ENT_QUOTES, 'UTF-8'); ?>">
+                                        <button type="submit" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold shadow-sm">
+                                            <i class="fas fa-play me-1"></i> Start
+                                        </button>
+                                    </form>
                                 <?php else: ?>
                                     <button class="btn btn-sm btn-light border rounded-pill px-3 text-muted" disabled>
                                         <i class="fas fa-lock me-1"></i> Locked

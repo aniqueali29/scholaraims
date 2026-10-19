@@ -42,16 +42,30 @@ $csrf_token = $_SESSION['csrf_token'];
 // 4. Initialize Service Layer
 $quizService = new QuizService($conn, $institution_id, $active_session_id, $student_id);
 
-// 5. Handle POST Actions (Save Answer, Violation, Submit)
+// 5. Handle POST Actions (Start, Save Answer, Violation, Submit)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
-    header('Content-Type: application/json; charset=utf-8');
     $action = $_POST['action'];
 
     // CSRF Check
     if (empty($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
+        header('Content-Type: application/json; charset=utf-8');
         echo json_encode(['status' => 'error', 'message' => 'Security token invalid']);
         exit;
     }
+
+    if ($action === 'start_quiz') {
+        $startToken = trim((string)($_POST['token'] ?? ''));
+        $startQuizId = $startToken !== '' ? $quizService->getQuizIdByToken($startToken) : 0;
+        $startResult = $startQuizId > 0 ? $quizService->startOrResumeAttempt($startQuizId, $student_id) : ['status' => 'error'];
+        if (($startResult['status'] ?? 'error') === 'error') {
+            http_response_code(400);
+            die('<div class="alert alert-danger m-4">The quiz could not be started. Return to the portal and try again.</div>');
+        }
+        header('Location: ' . getAppBaseUrl() . 'take-quiz?token=' . rawurlencode($startToken), true, 303);
+        exit;
+    }
+
+    header('Content-Type: application/json; charset=utf-8');
 
     $attempt_id = intval($_POST['attempt_id'] ?? 0);
 
@@ -70,8 +84,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     }
 
     if ($action === 'submit_quiz') {
-        $forced = isset($_POST['forced_timeout']) && $_POST['forced_timeout'] == '1';
-        $res = $quizService->submitQuizAttempt($attempt_id, $student_id, $forced);
+        $res = $quizService->submitQuizAttempt($attempt_id, $student_id);
         echo json_encode($res);
         exit;
     }
@@ -97,7 +110,13 @@ if (!$quiz_id) {
     exit;
 }
 
-// 7. GET: Start or Resume Attempt
+// Direct GET requests may resume an owned attempt, but must never create one.
+if (!$quizService->hasOwnedAttempt($quiz_id, $student_id)) {
+    header('Location: ' . getAppBaseUrl() . 'portal#quizzes');
+    exit;
+}
+
+// 7. GET: Resume Attempt
 $attemptResult = $quizService->startOrResumeAttempt($quiz_id, $student_id);
 if ($attemptResult['status'] === 'error') {
     die('<div class="alert alert-danger m-4">' . htmlspecialchars($attemptResult['message']) . '</div>');

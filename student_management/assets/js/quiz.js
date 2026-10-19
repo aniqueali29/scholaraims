@@ -16,8 +16,10 @@
         if (typeof window.showToast === 'function') window.showToast(message, type);
     }
 
-    function postExamAction(endpoint, formData) {
-        return fetch(endpoint, { method: 'POST', body: formData, credentials: 'same-origin' })
+    function postExamAction(endpoint, formData, timeoutMs = 15000) {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), timeoutMs);
+        return fetch(endpoint, { method: 'POST', body: formData, credentials: 'same-origin', signal: controller.signal })
             .then(async response => {
                 const contentType = response.headers.get('content-type') || '';
                 if (!contentType.includes('application/json')) {
@@ -26,7 +28,14 @@
                 const result = await response.json();
                 if (!response.ok) throw new Error(result.message || 'The request failed.');
                 return result;
-            });
+            })
+            .catch(error => {
+                if (controller.signal.aborted) {
+                    throw new Error('The exam request timed out. Check your connection and try again.');
+                }
+                throw error;
+            })
+            .finally(() => clearTimeout(timeout));
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -47,7 +56,7 @@
 
         const attemptId = config.attemptId;
         const examEndpoint = document.body.dataset.quizEndpoint || 'take-quiz';
-        const endTime = new Date(config.endTime).getTime();
+        const endTime = Number(config.deadlineEpochMs);
         const durationMinutes = config.durationMinutes || 30;
         const violationLimit = config.violationLimit || 3;
         let currentQuestion = 1;
@@ -60,8 +69,10 @@
         const fullscreenButton = document.getElementById('examFullscreenBtn');
         const enterFullscreenButton = document.getElementById('examEnterFullscreenBtn');
         const selectionVersions = new WeakMap();
+        const answerSaveQueues = new Map();
         let fullscreenEntered = false;
         let examFinished = false;
+        let acceptingAnswers = true;
 
         function setFullscreenGate(visible) {
             if (!fullscreenGate) return;
@@ -131,6 +142,7 @@
 
             // Option Click & Real-Time Save
             $(document).on('click.examRoom', '.exam-option-card', function () {
+                if (!acceptingAnswers) return;
                 const optCard = this;
                 const qSlide = optCard.closest('.exam-question-slide');
                 if (!qSlide) return;
@@ -161,9 +173,15 @@
                 fd.append('question_id', questionId);
                 fd.append('option', selectedOpt);
 
-                postExamAction(examEndpoint, fd)
+                const previousSave = answerSaveQueues.get(qSlide) || Promise.resolve();
+                const saveRequest = previousSave.catch(() => {}).then(() => postExamAction(examEndpoint, fd)).then(res => {
+                    if (res.status !== 'success') throw new Error(res.message || 'Answer was not saved.');
+                    return res;
+                });
+                answerSaveQueues.set(qSlide, saveRequest);
+
+                saveRequest
                     .then(res => {
-                        if (res.status !== 'success') throw new Error(res.message || 'Answer was not saved.');
                         if (selectionVersions.get(qSlide) !== requestVersion) return;
                         optCard.classList.remove('is-saving');
                         optCard.classList.add('is-saved');
@@ -297,20 +315,49 @@
             if (typeof window.smartConfirm === 'function') {
                 window.smartConfirm('Submit Assessment', 'Are you sure you want to finish and submit your quiz?', () => autoSubmitExam(false));
             } else {
-                autoSubmitExam(false);
+                autoSubmitExam();
             }
         };
 
         let submissionInFlight = false;
-        function autoSubmitExam(forced) {
+        function waitForAnswerSaves(maxWaitMs) {
+            const pendingSaves = Array.from(answerSaveQueues.values());
+            if (pendingSaves.length === 0) return Promise.resolve({ timedOut: false, results: [] });
+
+            return new Promise(resolve => {
+                let settled = false;
+                const timer = setTimeout(() => {
+                    settled = true;
+                    resolve({ timedOut: true, results: [] });
+                }, maxWaitMs);
+
+                Promise.allSettled(pendingSaves).then(results => {
+                    if (settled) return;
+                    clearTimeout(timer);
+                    resolve({ timedOut: false, results });
+                });
+            });
+        }
+
+        async function autoSubmitExam(forceTimeout = false) {
             if (submissionInFlight) return;
             submissionInFlight = true;
+            acceptingAnswers = false;
+
+            const saveOutcome = await waitForAnswerSaves(5000);
+            if (!forceTimeout && (saveOutcome.timedOut || saveOutcome.results.some(result => result.status === 'rejected'))) {
+                submissionInFlight = false;
+                acceptingAnswers = true;
+                notify(saveOutcome.timedOut
+                    ? 'Your latest answer is still saving. Check your connection and submit again.'
+                    : 'Your latest answer was not saved. Review the highlighted question and submit again.', 'error');
+                return;
+            }
 
             const fd = new FormData();
             fd.append('action', 'submit_quiz');
             fd.append('csrf_token', getCsrfToken());
             fd.append('attempt_id', attemptId);
-            if (forced) fd.append('forced_timeout', '1');
 
             postExamAction(examEndpoint, fd)
                 .then(res => {
@@ -325,11 +372,13 @@
                         window.location.href = `${returnUrl}?msg=submitted&score=${encodeURIComponent(res.score)}`;
                     } else {
                         submissionInFlight = false;
+                        if (!forceTimeout) acceptingAnswers = true;
                         notify(res.message || 'Error submitting quiz.', 'error');
                     }
                 })
                 .catch(error => {
                     submissionInFlight = false;
+                    if (!forceTimeout) acceptingAnswers = true;
                     notify(error.message || 'The quiz could not be submitted. Check your connection and try again.', 'error');
                 });
         }

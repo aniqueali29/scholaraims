@@ -11,18 +11,23 @@ require_once(__DIR__ . '/AdmissionReportsService.php');
 require_once(__DIR__ . '/AdmissionsComparisonService.php');
 require_once(__DIR__ . '/AdmissionWorkflowReportService.php');
 require_once(__DIR__ . '/PerformanceService.php');
+require_once(__DIR__ . '/AuditEventService.php');
 
 class PreviewService {
+    private const QUIZ_PDF_PREVIEW_LIMIT = 2000;
+    private const QUIZ_CSV_PREVIEW_LIMIT = 5000;
     private mysqli $conn;
     private int $institutionId;
     private ?int $activeSessionId;
     private DateTimeZone $timezone;
+    private ?AuditEventWriterInterface $auditWriter;
 
-    public function __construct(mysqli $conn, int $institutionId, ?int $activeSessionId = null, ?DateTimeZone $timezone = null) {
+    public function __construct(mysqli $conn, int $institutionId, ?int $activeSessionId = null, ?DateTimeZone $timezone = null, ?AuditEventWriterInterface $auditWriter = null) {
         $this->conn = $conn;
         $this->institutionId = $institutionId;
         $this->activeSessionId = $activeSessionId;
         $this->timezone = $timezone ?? new DateTimeZone('Asia/Karachi');
+        $this->auditWriter = $auditWriter;
     }
 
     /**
@@ -1653,42 +1658,80 @@ class PreviewService {
         }
 
         $quizService = new QuizService($this->conn, $this->institutionId, $this->activeSessionId ?? -1, (int)($_SESSION['user_id'] ?? 0));
-        $quiz = $quizService->getQuizById($quizId);
+        $role = strtolower((string)($_SESSION['role'] ?? ''));
+        $restricted = in_array($role, ['teacher', 'faculty', 'instructor', 'professor', 'staff', 'hod', 'coordinator'], true);
+        $technologyIds = $quizService->getUserAssignedTechnologyIds((int)($_SESSION['user_id'] ?? 0));
+        $quiz = $quizService->getQuizById($quizId, $technologyIds, $restricted);
         if (!$quiz) {
             return null;
         }
 
+        if (!$this->conn->begin_transaction(MYSQLI_TRANS_START_WITH_CONSISTENT_SNAPSHOT)) {
+            throw new RuntimeException('Quiz results snapshot could not be started.');
+        }
+        try {
         $totalMarks = max(1, (int)($quiz['total_marks'] ?? 1));
         $passingPct = (int)($quiz['passing_percentage'] ?? 50);
-        $analytics = $quizService->getQuizAnalytics($quizId);
+        $analytics = $quizService->getQuizAnalytics($quizId, $technologyIds, $restricted);
         $batchSize = 500;
-        $firstBatch = $quizService->getStudentAttempts($quizId, [], 1, $batchSize);
+        $firstBatch = $quizService->getStudentAttempts($quizId, [], 1, $batchSize, $technologyIds, $restricted);
         $expectedCount = (int)($firstBatch['total'] ?? 0);
-        $totalPages = max(1, (int)ceil($expectedCount / $batchSize));
+        if ($docType === 'pdf' && $expectedCount > self::QUIZ_PDF_PREVIEW_LIMIT) {
+            throw new InvalidArgumentException('This PDF preview contains more than 2,000 attempts. Narrow the results or use the CSV export.');
+        }
+        $previewCount = $docType === 'csv'
+            ? min($expectedCount, self::QUIZ_CSV_PREVIEW_LIMIT)
+            : $expectedCount;
+        $totalPages = max(1, (int)ceil($previewCount / $batchSize));
         $rows = [];
         for ($page = 1; $page <= $totalPages; $page++) {
             $attemptsData = $page === 1
                 ? $firstBatch
-                : $quizService->getStudentAttempts($quizId, [], $page, $batchSize);
+                : $quizService->getStudentAttempts($quizId, [], $page, $batchSize, $technologyIds, $restricted);
             foreach ($attemptsData['attempts'] ?? [] as $attempt) {
                 $score = (float)($attempt['score'] ?? 0);
                 $percentage = round(($score / $totalMarks) * 100, 1);
                 $completed = ($attempt['status'] ?? '') === 'completed';
+                $disqualified = ($attempt['completion_reason'] ?? '') === 'disqualified';
                 $rows[] = [
-                    'rank' => count($rows) + 1,
+                    'rank' => $attempt['result_rank'] ?? '-',
                     'student_name' => $attempt['student_name'] ?? '',
                     'roll_no' => $attempt['roll_no'] ?? '',
                     'class_section' => trim(($attempt['class_name'] ?? '') . ' ' . ($attempt['section'] ?? '')),
                     'score' => $completed ? $score . '/' . $totalMarks : '-',
                     'accuracy' => $completed ? $percentage . '%' : '-',
-                    'status' => $completed ? ($percentage >= $passingPct ? 'Passed' : 'Failed') : 'In Progress',
+                    'status' => $disqualified ? 'Disqualified' : ($completed ? ($percentage >= $passingPct ? 'Passed' : 'Failed') : 'In Progress'),
                     'date_taken' => !empty($attempt['submit_time']) ? date('Y-m-d h:i A', strtotime($attempt['submit_time'])) : (!empty($attempt['start_time']) ? date('Y-m-d h:i A', strtotime($attempt['start_time'])) : '-'),
                     'violations' => (string)(int)($attempt['violations_count'] ?? 0)
                 ];
             }
         }
-        if (count($rows) !== $expectedCount) {
+        if (count($rows) !== $previewCount) {
             throw new RuntimeException('Quiz results changed while the preview was being prepared.');
+        }
+
+        $recorded = ($this->auditWriter ?? new AuditEventService($this->conn))->record([
+            'institution_id' => $this->institutionId,
+            'actor_user_id' => (int)($_SESSION['user_id'] ?? 0) ?: null,
+            'actor_email' => (string)($_SESSION['email'] ?? ''),
+            'action_code' => 'QUIZ_RESULTS_EXPORTED',
+            'module' => 'quizzes',
+            'target_type' => 'quiz',
+            'target_id' => (string)$quizId,
+            'target_label' => (string)($quiz['title'] ?? ''),
+            'outcome' => 'success',
+            'severity' => 'notice',
+            'retention_class' => 'critical',
+            'summary' => 'Prepared quiz results ' . strtoupper($docType) . ' export preview',
+            'metadata' => [
+                'quiz_id' => $quizId,
+                'format' => $docType,
+                'attempt_count' => $expectedCount,
+                'preview_count' => count($rows),
+            ],
+        ]);
+        if (!$recorded) {
+            throw new RuntimeException('Quiz results export could not be audited.');
         }
 
         $columns = [
@@ -1703,7 +1746,7 @@ class PreviewService {
             ['key' => 'violations', 'label' => 'Violations']
         ];
 
-        return [
+        $result = [
             'source' => 'quiz_results',
             'doc_type' => $docType,
             'title' => 'Quiz Results',
@@ -1712,7 +1755,17 @@ class PreviewService {
             'filename' => 'quiz_results_' . $quizId . '_' . date('Y-m-d_His'),
             'columns' => $columns,
             'rows' => $rows,
-            'total_records' => count($rows),
+            'total_records' => $expectedCount,
+            'record_context' => $previewCount < $expectedCount ? "Previewing first {$previewCount} of {$expectedCount}" : '',
+            'csv_notice' => $previewCount < $expectedCount ? "Interactive preview limited to {$previewCount} rows; the server download contains all {$expectedCount} attempts." : '',
+            'server_csv_download' => $docType === 'csv' ? [
+                'action' => (function_exists('getAppBaseUrl') ? getAppBaseUrl() : '/') . 'student_management/quiz_results.php?ajax=1',
+                'fields' => [
+                    'export' => 'csv',
+                    'quiz_id' => $quizId,
+                    'csrf_token' => (string)($_SESSION['csrf_token'] ?? ''),
+                ],
+            ] : null,
             'summary_cards' => [
                 ['label' => 'Submissions', 'value' => (string)($analytics['completed'] ?? 0)],
                 ['label' => 'Average Score', 'value' => (string)($analytics['avg_score'] ?? 0) . '/' . $totalMarks],
@@ -1729,6 +1782,14 @@ class PreviewService {
             ],
             'filters' => $params
         ];
+        if (!$this->conn->commit()) {
+            throw new RuntimeException('Quiz results snapshot could not be finalized.');
+        }
+        return $result;
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            throw $e;
+        }
     }
 
     private function resolveAdmissionFormVouchersData(string $docType, array $params, string $institutionName): array {

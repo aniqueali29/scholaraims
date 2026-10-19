@@ -143,7 +143,7 @@
 document.addEventListener('DOMContentLoaded', function() {
     window.initExamRoom({
         attemptId: <?php echo intval($attempt['id']); ?>,
-        endTime: "<?php echo $attempt['end_time']; ?>",
+        deadlineEpochMs: <?php echo intval($attempt['deadline_epoch'] ?? 0) * 1000; ?>,
         durationMinutes: <?php echo intval($quiz['duration_minutes'] ?? 30); ?>,
         violationLimit: <?php echo intval($quiz['violation_limit'] ?? 3); ?>,
         totalQuestions: <?php echo count($questions); ?>

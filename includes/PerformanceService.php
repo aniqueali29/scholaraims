@@ -388,6 +388,7 @@ class PerformanceService {
         $student_section = trim((string)($student['section'] ?? ''));
         $student_shift = trim((string)($student['shift'] ?? ''));
         $student_technology = (int)($student['technology_id'] ?? 0);
+        $student_department = (int)($student['department_id'] ?? 0);
         $student_session = (int)($student['session_id'] ?? 1);
 
         // 2. Attendance statistics (Global Attendance)
@@ -515,13 +516,14 @@ class PerformanceService {
                        FROM quizzes q 
                        LEFT JOIN subjects s ON q.subject_id = s.id AND s.institution_id = q.institution_id
                        WHERE q.institution_id = ? AND q.class_name = ?
-                       AND (q.session_id = ? OR q.session_id = -1 OR q.session_id IS NULL)
+                       AND (q.session_id = ? OR q.session_id IS NULL)
                        AND (COALESCE(q.section, '') IN ('', '0') OR COALESCE(q.section, '') = ?)
                        AND (COALESCE(q.technology_id, 0) = 0 OR q.technology_id = ?)
+                       AND (COALESCE(q.department_id, 0) = 0 OR q.department_id = ?)
                        ORDER BY q.start_time DESC LIMIT 5";
             $q_stmt = $conn->prepare($quiz_q);
             if ($q_stmt) {
-                $q_stmt->bind_param("isisi", $institution_id, $student_class, $student_session, $student_section, $student_technology);
+                $q_stmt->bind_param("isisii", $institution_id, $student_class, $student_session, $student_section, $student_technology, $student_department);
                 $q_stmt->execute();
                 $q_res = $q_stmt->get_result();
                 while ($row = $q_res->fetch_assoc()) $quizzes_list[] = $row;
@@ -768,6 +770,7 @@ class PerformanceService {
         }
 
         $technologyId = (int)($student['technology_id'] ?? 0);
+        $departmentId = (int)($student['department_id'] ?? 0);
         if (!$isAdmin && !in_array($technologyId, array_map('intval', $user_tech_ids), true)) {
             return ['success' => false, 'message' => 'Student not found or access denied'];
         }
@@ -915,8 +918,9 @@ class PerformanceService {
                                        FROM quizzes q
                                        LEFT JOIN subjects s ON q.subject_id = s.id AND s.institution_id = q.institution_id
                                        WHERE q.institution_id = ? AND q.class_name = ?
-                                         AND (q.session_id = ? OR q.session_id = 0 OR q.session_id IS NULL)
+                                         AND (q.session_id = ? OR q.session_id IS NULL)
                                          AND (q.technology_id = ? OR q.technology_id = 0 OR q.technology_id IS NULL)
+                                         AND (q.department_id = ? OR q.department_id = 0 OR q.department_id IS NULL)
                                          AND (q.section = ? OR q.section = '' OR q.section IS NULL)
                                          AND q.end_time < NOW()
                                          AND NOT EXISTS (
@@ -926,7 +930,7 @@ class PerformanceService {
                                        ORDER BY q.end_time DESC
                                        LIMIT 5");
             if ($quizStmt) {
-                $quizStmt->bind_param("isiisi", $institution_id, $className, $session_id, $technologyId, $section, $student_id);
+                $quizStmt->bind_param("isiiisi", $institution_id, $className, $session_id, $technologyId, $departmentId, $section, $student_id);
                 $quizStmt->execute();
                 $quizRes = $quizStmt->get_result();
                 while ($row = $quizRes->fetch_assoc()) {

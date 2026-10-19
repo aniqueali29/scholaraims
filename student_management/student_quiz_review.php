@@ -44,7 +44,8 @@ if (!$attempt || ($attempt['status'] ?? '') !== 'completed') {
 
 $questions = $attempt['questions'] ?? [];
 $percentage = ($attempt['total_marks'] > 0) ? ($attempt['score'] / $attempt['total_marks']) * 100 : 0;
-$passed = $percentage >= ($attempt['passing_percentage'] ?? 50);
+$passed = ($attempt['completion_reason'] ?? '') !== 'disqualified'
+    && $percentage >= ($attempt['passing_percentage'] ?? 50);
 
 $correct_questions = 0;
 foreach ($questions as $q) {

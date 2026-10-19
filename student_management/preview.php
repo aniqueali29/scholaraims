@@ -318,6 +318,7 @@ $filters         = $previewData['filters'];
 $report_details  = $previewData['report_details'] ?? [];
 $signature_labels = $previewData['signature_labels'] ?? [];
 $csv_notice      = $previewData['csv_notice'] ?? '';
+$server_csv_download = $previewData['server_csv_download'] ?? null;
 
 // Render Presentation Layout Shell
 require_once(__DIR__ . '/views/preview/preview_layout.php');

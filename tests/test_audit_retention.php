@@ -61,6 +61,10 @@ try {
         resolved_at DATETIME NULL, legal_hold TINYINT(1) NOT NULL DEFAULT 0,
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
     ) ENGINE=InnoDB");
+    $test->query("CREATE TABLE quiz_violation_events (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, institution_id INT NOT NULL,
+        expires_at DATETIME NOT NULL
+    ) ENGINE=InnoDB");
 
     $migration = require __DIR__ . '/../includes/migrations/list/m172_audit_retention_policy.php';
     retentionExpect($migration($test) === true && $migration($test) === true, 'Retention migration is idempotent.');
@@ -101,13 +105,17 @@ try {
     $test->query("INSERT INTO security_alerts (institution_id, status, resolved_at, legal_hold) VALUES
         (1, 'resolved', '{$old}', 0), (1, 'resolved', '{$old}', 1),
         (1, 'open', NULL, 0), (2, 'resolved', '{$old}', 0)");
+    $test->query("INSERT INTO quiz_violation_events (institution_id, expires_at) VALUES
+        (1, '{$old}'), (1, DATE_ADD(NOW(), INTERVAL 1 DAY)), (2, '{$old}')");
 
     $result = (new AuditRetentionService($test))->apply(1, 100);
     retentionExpect($result['audit_events'] === 1 && $result['authentication_events'] === 1, 'Expired events are removed in bounded batches.');
     retentionExpect($result['login_sessions'] === 1, 'Only expired, ended tenant login sessions are removed.');
     retentionExpect($result['security_alerts'] === 1, 'Only expired, resolved, non-held tenant security alerts are removed.');
+    retentionExpect($result['quiz_violation_events'] === 1, 'Only expired tenant quiz incidents are removed.');
     retentionExpect((int)$test->query('SELECT COUNT(*) c FROM active_login_sessions')->fetch_assoc()['c'] === 2, 'Active and cross-tenant login sessions are preserved.');
     retentionExpect((int)$test->query('SELECT COUNT(*) c FROM security_alerts')->fetch_assoc()['c'] === 3, 'Open, held, and cross-tenant security alerts are preserved.');
+    retentionExpect((int)$test->query('SELECT COUNT(*) c FROM quiz_violation_events')->fetch_assoc()['c'] === 2, 'Unexpired and cross-tenant quiz incidents are preserved.');
     retentionExpect((int)$test->query("SELECT COUNT(*) c FROM audit_events WHERE action_code = 'DEV_TEST_HELD'")->fetch_assoc()['c'] === 1, 'Business-event legal hold prevents deletion.');
     retentionExpect((int)$test->query("SELECT COUNT(*) c FROM authentication_events WHERE request_id = 'held-auth'")->fetch_assoc()['c'] === 1, 'Authentication-event legal hold prevents deletion.');
     retentionExpect((int)$test->query("SELECT COUNT(*) c FROM audit_events WHERE action_code = 'AUDIT_RETENTION_APPLIED'")->fetch_assoc()['c'] === 1, 'Retention cleanup records evidence in the same transaction.');

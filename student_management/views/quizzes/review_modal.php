@@ -28,6 +28,12 @@
 </div>
 
 <script nonce="<?= CSP_NONCE; ?>">
+function escapeQuizReviewHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, character => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[character]);
+}
+
 document.addEventListener('click', function(e) {
     const btn = e.target.closest('.js-btn-view-review');
     if (!btn) return;
@@ -53,10 +59,25 @@ document.addEventListener('click', function(e) {
         .then(res => {
             if (res.success && res.data) {
                 let html = '';
+                const incidents = Array.isArray(res.violation_events) ? res.violation_events : [];
+                if (incidents.length) {
+                    html += `<div class="alert alert-warning border-warning-subtle mb-3">
+                        <div class="fw-bold mb-2"><i class="fas fa-shield-alt me-1"></i> Anti-cheat incidents</div>
+                        ${incidents.map(incident => `<div class="small d-flex justify-content-between gap-3">
+                            <span>Focus loss ${escapeQuizReviewHtml(incident.violation_number)}/${escapeQuizReviewHtml(incident.violation_limit)}${incident.terminal_outcome === 'disqualified' ? ' · Disqualified' : ''}</span>
+                            <time>${escapeQuizReviewHtml(incident.occurred_at)}</time>
+                        </div>`).join('')}
+                    </div>`;
+                }
                 res.data.forEach((q, idx) => {
                     const isCorrect = (q.is_correct == 1);
-                    const selected = q.selected_option || 'None';
-                    const correct = q.correct_option || 'A';
+                    const selectedKey = /^[A-D]$/.test(String(q.selected_option || '')) ? String(q.selected_option) : '';
+                    const correctKey = /^[A-D]$/.test(String(q.correct_option || '')) ? String(q.correct_option) : '';
+                    const selected = selectedKey || 'None';
+                    const correct = correctKey || '-';
+                    const questionText = escapeQuizReviewHtml(q.question_text);
+                    const selectedText = selectedKey ? escapeQuizReviewHtml(q['option_' + selectedKey.toLowerCase()] || '') : 'No answer';
+                    const correctText = correctKey ? escapeQuizReviewHtml(q['option_' + correctKey.toLowerCase()] || '') : '';
                     
                     html += `
                         <div class="p-3 mb-3 rounded-3 border ${isCorrect ? 'border-success-subtle bg-success-subtle bg-opacity-10' : 'border-danger-subtle bg-danger-subtle bg-opacity-10'}">
@@ -66,17 +87,17 @@ document.addEventListener('click', function(e) {
                                     ${isCorrect ? '<i class="fas fa-check me-1"></i> Correct' : '<i class="fas fa-times me-1"></i> Incorrect'}
                                 </span>
                             </div>
-                            <div class="fw-semibold text-dark mb-2">${q.question_text}</div>
+                            <div class="fw-semibold text-dark mb-2">${questionText}</div>
                             <div class="small">
-                                <div class="mb-1">Selected Answer: <b class="${isCorrect ? 'text-success' : 'text-danger'}">${selected}</b> (${q['option_' + selected.toLowerCase()] || 'No answer'})</div>
-                                ${!isCorrect ? `<div class="text-success">Correct Answer: <b>${correct}</b> (${q['option_' + correct.toLowerCase()] || ''})</div>` : ''}
+                                <div class="mb-1">Selected Answer: <b class="${isCorrect ? 'text-success' : 'text-danger'}">${selected}</b> (${selectedText})</div>
+                                ${!isCorrect ? `<div class="text-success">Correct Answer: <b>${correct}</b> (${correctText})</div>` : ''}
                             </div>
                         </div>
                     `;
                 });
                 body.innerHTML = html;
             } else {
-                body.innerHTML = `<div class="alert alert-danger mb-0">${res.error || 'Failed to load review data.'}</div>`;
+                body.innerHTML = `<div class="alert alert-danger mb-0">${escapeQuizReviewHtml(res.error || 'Failed to load review data.')}</div>`;
             }
         })
         .catch(() => {

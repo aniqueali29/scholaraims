@@ -578,12 +578,13 @@ try {
     acad_test_assert((int)$v2['violations_count'] === 2 && $v2['disqualified'] === true, "Violation 2 must trigger disqualification.");
 
     // Check DB status for Attempt 1
-    $stmt = $conn->prepare("SELECT status FROM quiz_attempts WHERE id = ?");
+    $stmt = $conn->prepare("SELECT status, completion_reason FROM quiz_attempts WHERE id = ?");
     $stmt->bind_param('i', $att1Id);
     $stmt->execute();
-    $att1Status = $stmt->get_result()->fetch_assoc()['status'] ?? '';
+    $att1Row = $stmt->get_result()->fetch_assoc();
     $stmt->close();
-    acad_test_assert($att1Status === 'completed', "Attempt 1 status must be 'completed' after violation threshold.");
+    acad_test_assert(($att1Row['status'] ?? '') === 'completed', "Attempt 1 status must be 'completed' after violation threshold.");
+    acad_test_assert(($att1Row['completion_reason'] ?? '') === 'disqualified', "Attempt 1 must retain the disqualification completion reason.");
 
     // 2. Attempt 2 for Student 2: Test Auto-Grading & Review
     $attempt2 = $quizService->startOrResumeAttempt($quizId, $stdA2);

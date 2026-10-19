@@ -245,8 +245,9 @@ try {
     testAuditExpect((int)$startAudit['actor_student_id'] === $studentId, 'QUIZ_ATTEMPT_STARTED has actor_student_id');
 
     // 2.4 Student submits attempt -> QUIZ_ATTEMPT_SUBMITTED (actor_category = student)
-    $submitAttemptRes = $quizService->submitQuizAttempt($attemptId, $studentId, false);
+    $submitAttemptRes = $quizService->submitQuizAttempt($attemptId, $studentId);
     testAuditExpect($submitAttemptRes['status'] === 'success', 'Student submitted quiz attempt');
+    testAuditExpect(($submitAttemptRes['completion_reason'] ?? '') === 'manual', 'Manual quiz submission retained its server-derived completion reason');
 
     $submitAudit = $conn->query("SELECT * FROM audit_events WHERE institution_id = {$institutionIdA} AND action_code = 'QUIZ_ATTEMPT_SUBMITTED' AND target_id = '{$attemptId}'")->fetch_assoc();
     testAuditExpect($submitAudit !== null, 'QUIZ_ATTEMPT_SUBMITTED audit event recorded');

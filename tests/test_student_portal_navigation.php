@@ -33,7 +33,10 @@ if (!is_string($script)
     || !str_contains($profileScript, 'studentProfileEmailHandlersBound')
     || str_contains($profileScript, 'if (window.studentProfileHandlersBound) return;')
     || !is_string($quizList)
-    || substr_count($quizList, "getAppBaseUrl() . 'take-quiz?token='") !== 2
+    || substr_count($quizList, "getAppBaseUrl() . 'take-quiz?token='") !== 1
+    || !str_contains($quizList, "getAppBaseUrl() . 'take-quiz'")
+    || !str_contains($quizList, 'name="action" value="start_quiz"')
+    || !str_contains($quizList, 'name="csrf_token"')
     || !is_string($quizRoom)
     || substr_count($quizRoom, "getAppBaseUrl() . 'portal#quizzes'") < 2
     || !str_contains($quizRoom, "getAppBaseUrl() . 'student_management/assets/'")

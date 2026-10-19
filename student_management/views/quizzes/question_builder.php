@@ -120,6 +120,23 @@ require_once __DIR__ . '/../layout/page_header.php';
                         <span>Select a program and class to check recipients.</span>
                     </div>
 
+                    <?php if ($active_session_id > 0): ?>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-muted">Grade Event</label>
+                        <select name="assessment_event_id" class="form-select rounded-pill" required <?php echo empty($grade_events) ? 'disabled' : ''; ?>>
+                            <option value=""><?php echo empty($grade_events) ? 'Configure grading first' : 'Select grade event'; ?></option>
+                            <?php foreach ($grade_events as $event): ?>
+                                <option value="<?php echo (int)$event['id']; ?>" <?php echo (int)($quiz_data['assessment_event_id'] ?? 0) === (int)$event['id'] ? 'selected' : ''; ?>>
+                                    <?php echo htmlspecialchars($event['scheme_name'] . ' · ' . $event['category_name'] . ' · ' . $event['title'] . ' (' . (float)$event['max_marks'] . ' marks)'); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                        <div class="form-text"><?php echo empty($grade_events)
+                            ? 'No active grade event exists for this academic session.'
+                            : 'Completed, non-disqualified scores publish to this grade event.'; ?></div>
+                    </div>
+                    <?php endif; ?>
+
                     <hr class="text-muted opacity-25">
                     
                     <?php 
@@ -207,8 +224,8 @@ require_once __DIR__ . '/../layout/page_header.php';
     let questionCount = 0;
     const container = document.getElementById('questions-container');
     const emptyState = document.getElementById('empty-state');
-    const quizSections = <?php echo json_encode($class_sections); ?>;
-    const quizSubjects = <?php echo json_encode($subjects); ?>;
+    const quizSections = <?php echo json_encode($class_sections, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+    const quizSubjects = <?php echo json_encode($subjects, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
 
     function escapeHTML(str) {
         return String(str || '').replace(/[&<>"']/g, function(m) {
@@ -238,7 +255,7 @@ require_once __DIR__ . '/../layout/page_header.php';
         const optC = escapeHTML(data ? (data.option_c || data.options?.C) : '');
         const optD = escapeHTML(data ? (data.option_d || data.options?.D) : '');
         const marks = Number(data ? data.marks : 1) || 1;
-        const correct = (data ? (data.correct_option || data.correct) : 'A') || 'A';
+        const correct = data ? String(data.correct_option || data.correct || '').trim().toUpperCase() : 'A';
 
         const html = `
         <div class="question-card" id="q-${qIndex}">
@@ -249,7 +266,7 @@ require_once __DIR__ . '/../layout/page_header.php';
             </div>
             
             <div class="mb-3">
-                <textarea name="questions[${qIndex}][text]" class="form-control bg-light border-0" rows="2" placeholder="Type your question here..." required>${textVal}</textarea>
+                <textarea name="questions[${qIndex}][text]" class="form-control bg-light border-0" rows="2" maxlength="65535" placeholder="Type your question here..." required>${textVal}</textarea>
             </div>
 
             <div class="row g-3 mb-3">
@@ -331,6 +348,44 @@ require_once __DIR__ . '/../layout/page_header.php';
         document.getElementById('csvFileInputHidden')?.click();
     });
 
+    function parseQuizCsv(text) {
+        const records = [];
+        let record = [];
+        let field = '';
+        let quoted = false;
+        for (let i = 0; i < text.length; i++) {
+            const char = text[i];
+            if (quoted) {
+                if (char === '"' && text[i + 1] === '"') {
+                    field += '"';
+                    i++;
+                } else if (char === '"') {
+                    quoted = false;
+                } else {
+                    field += char;
+                }
+            } else if (char === '"') {
+                quoted = true;
+            } else if (char === ',') {
+                record.push(field);
+                field = '';
+            } else if (char === '\n') {
+                record.push(field);
+                records.push(record);
+                record = [];
+                field = '';
+            } else if (char !== '\r') {
+                field += char;
+            }
+        }
+        if (quoted) throw new Error('The CSV contains an unclosed quoted field.');
+        if (field !== '' || record.length > 0) {
+            record.push(field);
+            records.push(record);
+        }
+        return records;
+    }
+
     document.getElementById('csvFileInputHidden')?.addEventListener('change', function(e) {
         const file = e.target.files[0];
         if (!file) return;
@@ -338,25 +393,29 @@ require_once __DIR__ . '/../layout/page_header.php';
         const reader = new FileReader();
         reader.onload = function(evt) {
             const text = evt.target.result;
-            const rows = text.split(/\r\n|\n/);
+            let rows;
+            try {
+                rows = parseQuizCsv(text);
+            } catch (error) {
+                if (typeof window.showToast === 'function') window.showToast(error.message || 'The CSV could not be parsed.', 'error');
+                return;
+            }
             let count = 0;
 
             for (let i = 1; i < rows.length; i++) {
-                const row = rows[i].trim();
-                if (!row) continue;
-                
-                const cols = row.match(/(".*?"|[^",]+)(?=\s*,|\s*$)/g) || row.split(',');
+                const cols = rows[i];
+                if (!cols.some(value => String(value).trim() !== '')) continue;
                 if (cols.length >= 6) {
                     count++;
                     const qData = {
                         id: 0,
-                        question_text: cols[0].replace(/^"|"$/g, '').trim(),
-                        option_a: cols[1].replace(/^"|"$/g, '').trim(),
-                        option_b: cols[2].replace(/^"|"$/g, '').trim(),
-                        option_c: cols[3].replace(/^"|"$/g, '').trim(),
-                        option_d: cols[4].replace(/^"|"$/g, '').trim(),
-                        correct_option: (cols[5].replace(/^"|"$/g, '').trim().toUpperCase() || 'A'),
-                        marks: cols[6] ? parseInt(cols[6].replace(/^"|"$/g, '').trim(), 10) : 1
+                        question_text: String(cols[0]).trim(),
+                        option_a: String(cols[1]).trim(),
+                        option_b: String(cols[2]).trim(),
+                        option_c: String(cols[3]).trim(),
+                        option_d: String(cols[4]).trim(),
+                        correct_option: String(cols[5]).trim().toUpperCase(),
+                        marks: cols[6] ? parseInt(String(cols[6]).trim(), 10) : 1
                     };
                     window.addQuestionCard(qData);
                 }
@@ -449,6 +508,27 @@ require_once __DIR__ . '/../layout/page_header.php';
     });
     document.getElementById('quizForm')?.addEventListener('submit', function(event) {
         if (this.checkValidity() && publishButton) {
+            const questions = Array.from(document.querySelectorAll('#questionsContainer .question-card')).map(card => ({
+                id: Number(card.querySelector('input[type="hidden"][name$="[id]"]')?.value || 0),
+                text: card.querySelector('textarea[name$="[text]"]')?.value || '',
+                options: {
+                    A: card.querySelector('input[name$="[options][A]"]')?.value || '',
+                    B: card.querySelector('input[name$="[options][B]"]')?.value || '',
+                    C: card.querySelector('input[name$="[options][C]"]')?.value || '',
+                    D: card.querySelector('input[name$="[options][D]"]')?.value || ''
+                },
+                correct: card.querySelector('input[type="radio"][name$="[correct]"]:checked')?.value || '',
+                marks: Number(card.querySelector('input[name$="[marks]"]')?.value || 0)
+            }));
+            let payload = this.querySelector('input[name="questions_json"]');
+            if (!payload) {
+                payload = document.createElement('input');
+                payload.type = 'hidden';
+                payload.name = 'questions_json';
+                this.appendChild(payload);
+            }
+            payload.value = JSON.stringify(questions);
+            this.querySelectorAll('[name^="questions["]').forEach(field => { field.disabled = true; });
             // This write uses the controller's native 303 response. Do not let the
             // shell's delegated AJAX handler race the browser navigation.
             event.stopPropagation();
@@ -457,13 +537,13 @@ require_once __DIR__ . '/../layout/page_header.php';
         }
     });
 
-    loadQuizSections(<?php echo json_encode($quiz_data['section'] ?? ''); ?>);
-    loadQuizSubjects(<?php echo json_encode($quiz_data['subject_id'] ?? ''); ?>);
+    loadQuizSections(<?php echo json_encode($quiz_data['section'] ?? '', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>);
+    loadQuizSubjects(<?php echo json_encode($quiz_data['subject_id'] ?? '', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>);
     queueQuizAudiencePreview();
 
     // Initial populate if edit mode
     <?php if (!empty($existing_questions)): ?>
-        const existingData = <?php echo json_encode($existing_questions); ?>;
+        const existingData = <?php echo json_encode($existing_questions, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
         existingData.forEach(q => window.addQuestionCard(q));
     <?php else: ?>
         window.addQuestionCard();

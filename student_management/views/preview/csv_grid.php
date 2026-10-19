@@ -34,9 +34,20 @@
             <button type="button" class="btn btn-sm btn-outline-secondary rounded-3 px-3 fw-bold" id="btnCopyCsv" title="Copy table to clipboard">
                 <i class="fas fa-copy me-1"></i> Copy Data
             </button>
-            <button type="button" class="btn btn-sm btn-preview-success rounded-3 px-3 fw-bold" id="btnDownloadCsv" data-filename="<?= htmlspecialchars($doc_filename, ENT_QUOTES, 'UTF-8') ?>" data-csv-notice="<?= htmlspecialchars((string)($csv_notice ?? ''), ENT_QUOTES, 'UTF-8') ?>" title="Download CSV file">
-                <i class="fas fa-download me-1"></i> Download .CSV
-            </button>
+            <?php if (!empty($server_csv_download['action']) && !empty($server_csv_download['fields'])): ?>
+                <form method="POST" action="<?= htmlspecialchars((string)$server_csv_download['action'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" class="m-0">
+                    <?php foreach ($server_csv_download['fields'] as $fieldName => $fieldValue): ?>
+                        <input type="hidden" name="<?= htmlspecialchars((string)$fieldName, ENT_QUOTES, 'UTF-8') ?>" value="<?= htmlspecialchars((string)$fieldValue, ENT_QUOTES, 'UTF-8') ?>">
+                    <?php endforeach; ?>
+                    <button type="submit" class="btn btn-sm btn-preview-success rounded-3 px-3 fw-bold" title="Download the complete CSV file from the server">
+                        <i class="fas fa-download me-1"></i> Download full .CSV
+                    </button>
+                </form>
+            <?php else: ?>
+                <button type="button" class="btn btn-sm btn-preview-success rounded-3 px-3 fw-bold" id="btnDownloadCsv" data-filename="<?= htmlspecialchars($doc_filename, ENT_QUOTES, 'UTF-8') ?>" data-csv-notice="<?= htmlspecialchars((string)($csv_notice ?? ''), ENT_QUOTES, 'UTF-8') ?>" title="Download CSV file">
+                    <i class="fas fa-download me-1"></i> Download .CSV
+                </button>
+            <?php endif; ?>
         </div>
     </div>
 

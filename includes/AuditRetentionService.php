@@ -15,6 +15,7 @@ final class AuditRetentionService {
             'authentication_events' => 0,
             'login_sessions' => 0,
             'security_alerts' => 0,
+            'quiz_violation_events' => 0,
         ];
 
         $limit = max(1, min(5000, $batchSize ?? (int)$policy['batch_size']));
@@ -24,6 +25,7 @@ final class AuditRetentionService {
             'authentication_events' => 0,
             'login_sessions' => 0,
             'security_alerts' => 0,
+            'quiz_violation_events' => 0,
         ];
         $this->conn->begin_transaction();
         try {
@@ -46,12 +48,14 @@ final class AuditRetentionService {
             );
             $deleted['login_sessions'] = $this->deleteEndedLoginSessions($institutionId, 180, $limit);
             $deleted['security_alerts'] = $this->deleteResolvedSecurityAlerts($institutionId, 365, $limit);
+            $deleted['quiz_violation_events'] = $this->deleteExpiredQuizViolationEvents($institutionId, $limit);
 
             if (array_sum(array_intersect_key($deleted, array_flip([
                 'audit_events',
                 'authentication_events',
                 'login_sessions',
                 'security_alerts',
+                'quiz_violation_events',
             ]))) > 0) {
                 $recorded = $auditService->record([
                     'institution_id' => $institutionId,
@@ -217,6 +221,21 @@ final class AuditRetentionService {
         if (!$stmt) throw new RuntimeException('Security-alert retention query could not be prepared.');
         $stmt->bind_param('isi', $institutionId, $cutoff, $limit);
         if (!$stmt->execute()) throw new RuntimeException('Security-alert retention cleanup failed.');
+        $count = $stmt->affected_rows;
+        $stmt->close();
+        return $count;
+    }
+
+    private function deleteExpiredQuizViolationEvents(int $institutionId, int $limit): int {
+        if ($limit <= 0 || !$this->tableExists('quiz_violation_events')) return 0;
+        $stmt = $this->conn->prepare(
+            'DELETE FROM quiz_violation_events
+             WHERE institution_id = ? AND expires_at < NOW()
+             ORDER BY expires_at, id LIMIT ?'
+        );
+        if (!$stmt) throw new RuntimeException('Quiz violation retention query could not be prepared.');
+        $stmt->bind_param('ii', $institutionId, $limit);
+        if (!$stmt->execute()) throw new RuntimeException('Quiz violation retention cleanup failed.');
         $count = $stmt->affected_rows;
         $stmt->close();
         return $count;

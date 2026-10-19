@@ -242,8 +242,9 @@ test.describe('Paid form to final admission workflow', () => {
     await expect(page.getByRole('button', { name: /Confirmed/i })).toBeVisible();
 
     const pendingCard = page.locator('.student-item', { hasText: fixture.roll_no });
-    await expect(pendingCard.locator('.admission-payment-progress')).toContainText('Admission Fee');
-    await expect(pendingCard.locator('.admission-payment-progress')).toContainText('Tuition #1');
+    await expect(pendingCard.locator('.student-payment-due-cell')).toContainText('Admission Fee');
+    await expect(pendingCard.locator('.student-payment-due-cell')).toContainText('Tuition #1');
+    await expect(pendingCard.locator('.student-hold-until-cell')).toBeVisible();
 
     await openStudentMenu(page, fixture.student_id);
     await expect(page.getByRole('button', { name: /Confirm Admission/i })).toHaveCount(0);

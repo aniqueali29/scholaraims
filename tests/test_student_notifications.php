@@ -8,6 +8,8 @@ function notification_assert(bool $condition, string $message): void {
 }
 
 $institutionId = 0;
+$academicClassId = 0;
+$sessionIds = [];
 $studentIds = [];
 $exitCode = 0;
 $suffix = strtoupper(bin2hex(random_bytes(4)));
@@ -21,13 +23,28 @@ try {
     $institutionId = (int)$stmt->insert_id;
     $stmt->close();
 
+    $class = 'E2E_TEST_CLASS_' . $suffix;
+    $stmt = $conn->prepare('INSERT INTO academic_classes (institution_id, class_name, is_active) VALUES (?, ?, 1)');
+    $stmt->bind_param('is', $institutionId, $class);
+    notification_assert($stmt->execute(), 'Could not create notification test class: ' . $stmt->error);
+    $academicClassId = (int)$stmt->insert_id;
+    $stmt->close();
+
+    foreach (['Older', 'Latest'] as $label) {
+        $sessionName = 'E2E_TEST_' . $label . '_' . $suffix;
+        $stmt = $conn->prepare('INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 1)');
+        $stmt->bind_param('iss', $institutionId, $sessionName, $sessionName);
+        notification_assert($stmt->execute(), 'Could not create notification test session: ' . $stmt->error);
+        $sessionIds[] = (int)$stmt->insert_id;
+        $stmt->close();
+    }
+
     foreach ([['A', 'Target'], ['B', 'Other']] as [$section, $label]) {
         $roll = 'E2E_' . $section . '_' . $suffix;
         $studentName = 'E2E_TEST ' . $label . ' ' . $suffix;
-        $class = 'E2E_TEST_CLASS_' . $suffix;
         $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, section, status) VALUES (?, 991, ?, ?, ?, ?, 'active')");
         $stmt->bind_param('issss', $institutionId, $roll, $studentName, $class, $section);
-        notification_assert($stmt->execute(), 'Could not create test student.');
+        notification_assert($stmt->execute(), 'Could not create test student: ' . $stmt->error);
         $studentIds[] = (int)$stmt->insert_id;
         $stmt->close();
     }
@@ -76,6 +93,23 @@ try {
     notification_assert($service->getUnreadCountBySource($studentIds[1], 'announcement') === 1, 'One student changed another student\'s announcement count.');
     $service->deleteBySource('announcement', 456789);
 
+    $olderAdmissionKey = 'E2E_TEST_NOTIFY_OLD_' . $suffix;
+    $latestAdmissionKey = 'E2E_TEST_NOTIFY_NEW_' . $suffix;
+    $olderRoll = 'E2E_NOTIFY_OLD_' . $suffix;
+    $latestRoll = 'E2E_NOTIFY_NEW_' . $suffix;
+    $stmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, department_id, academic_class_id, class_name, section, admission_type, shift, status, admission_date, legacy_import_key) VALUES (?, ?, ?, ?, 0, ?, ?, ?, 'regular', 'Morning', 'active', CURDATE(), ?)");
+    $section = 'A';
+    $stmt->bind_param('iisiisss', $institutionId, $studentIds[0], $olderRoll, $sessionIds[0], $academicClassId, $class, $section, $olderAdmissionKey);
+    notification_assert($stmt->execute(), 'Could not create older notification admission: ' . $stmt->error);
+    $section = 'B';
+    $stmt->bind_param('iisiisss', $institutionId, $studentIds[0], $latestRoll, $sessionIds[1], $academicClassId, $class, $section, $latestAdmissionKey);
+    notification_assert($stmt->execute(), 'Could not create latest notification admission: ' . $stmt->error);
+    $stmt->close();
+    $notifiedStudents = $service->notifyAcademicAudience('quiz', 765432, 'E2E_TEST Quiz', 'Canonical audience only', 'quizzes', ['class_name' => $class, 'section' => 'A'], $sessionIds[0]);
+    notification_assert($notifiedStudents === 0, 'Empty canonical academic audience reported notification writes.');
+    $canonicalCount = (int)$conn->query("SELECT COUNT(*) FROM student_notifications WHERE institution_id = {$institutionId} AND student_id = {$studentIds[0]} AND source_type = 'quiz' AND source_id = 765432")->fetch_row()[0];
+    notification_assert($canonicalCount === 0, 'Academic notification used an older session-matching admission instead of the latest active admission.');
+
     echo "Student notification checks passed.\n";
 } catch (Throwable $e) {
     fwrite(STDERR, "FAIL: {$e->getMessage()}\n");
@@ -86,7 +120,21 @@ try {
         $stmt->bind_param('i', $institutionId);
         $stmt->execute();
         $stmt->close();
+        $stmt = $conn->prepare('DELETE FROM student_admissions WHERE institution_id = ?');
+        $stmt->bind_param('i', $institutionId);
+        $stmt->execute();
+        $stmt->close();
         $stmt = $conn->prepare('DELETE FROM students WHERE institution_id = ?');
+        $stmt->bind_param('i', $institutionId);
+        $stmt->execute();
+        $stmt->close();
+        if ($academicClassId > 0) {
+            $stmt = $conn->prepare('DELETE FROM academic_classes WHERE id = ? AND institution_id = ?');
+            $stmt->bind_param('ii', $academicClassId, $institutionId);
+            $stmt->execute();
+            $stmt->close();
+        }
+        $stmt = $conn->prepare('DELETE FROM academic_sessions WHERE institution_id = ?');
         $stmt->bind_param('i', $institutionId);
         $stmt->execute();
         $stmt->close();
