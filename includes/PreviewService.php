@@ -147,6 +147,7 @@ class PreviewService {
         if ($recordType !== 'admission_forms') {
             $invoices = self::groupInvoiceRowsByStudent($invoices);
         }
+        $invoices = self::sortInvoiceRowsChronologically($invoices);
         $recordLabel = $recordType === 'admission_forms' ? 'form records' : ($recordType === 'student_invoices' ? 'student rows' : 'records');
         $recordContext = $recordType === 'student_invoices'
             ? $uniqueStudentCount . ' students • ' . $sourceInvoiceRowCount . ' invoices combined'
@@ -294,6 +295,23 @@ class PreviewService {
         }
 
         return $result;
+    }
+
+    /**
+     * Present export rows as a continuous oldest-to-newest series.
+     */
+    private static function sortInvoiceRowsChronologically(array $rows): array {
+        usort($rows, static function (array $left, array $right): int {
+            $leftDate = trim((string)($left['created_at'] ?? ''));
+            $rightDate = trim((string)($right['created_at'] ?? ''));
+            if ($leftDate === $rightDate) {
+                return strnatcasecmp((string)($left['id'] ?? ''), (string)($right['id'] ?? ''));
+            }
+            if ($leftDate === '') return 1;
+            if ($rightDate === '') return -1;
+            return strcmp($leftDate, $rightDate);
+        });
+        return $rows;
     }
 
     /**

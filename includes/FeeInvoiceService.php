@@ -1074,10 +1074,18 @@ class FeeInvoiceService {
         } elseif ($f_type === 'student_invoices') {
             $where_clauses[] = "i.title NOT IN ('Shift Transfer Fee', 'Technology Transfer Fee')";
         }
-        $f_fee_head_id = !empty($filters['_export'])
-            ? max(0, (int)($filters['fee_head_id'] ?? 0))
-            : 0;
-        if ($f_fee_head_id > 0) {
+        $feeHeadFilter = !empty($filters['_export']) ? trim((string)($filters['fee_head_id'] ?? '')) : '';
+        $f_fee_head_id = max(0, (int)$feeHeadFilter);
+        if ($feeHeadFilter === 'admission_tuition') {
+            $where_clauses[] = "EXISTS (
+                SELECT 1
+                FROM fee_invoice_items fhi
+                LEFT JOIN fee_heads fh_filter ON fh_filter.id = fhi.fee_head_id AND fh_filter.institution_id = fhi.institution_id
+                WHERE fhi.institution_id = i.institution_id
+                  AND fhi.invoice_id = i.id
+                  AND COALESCE(NULLIF(fhi.fee_head_code, ''), fh_filter.head_code) = 'TUT-Y1-INS1'
+            )";
+        } elseif ($f_fee_head_id > 0) {
             $where_clauses[] = "EXISTS (SELECT 1 FROM fee_invoice_items fhi WHERE fhi.institution_id = i.institution_id AND fhi.invoice_id = i.id AND fhi.fee_head_id = ?)";
             $params[] = $f_fee_head_id;
             $types .= 'i';
@@ -1688,7 +1696,7 @@ class FeeInvoiceService {
             'f_sess'            => $f_sess,
             'f_status'          => $f_status,
             'f_type'            => $f_type,
-            'fee_head_id'       => $f_fee_head_id,
+            'fee_head_id'       => $feeHeadFilter === 'admission_tuition' ? $feeHeadFilter : $f_fee_head_id,
             'filter_dt'         => $filter_dt
         ];
     }
@@ -5193,7 +5201,10 @@ class FeeInvoiceService {
 
         $limit = max(1, min(50001, $limit));
         $invoices = [];
-        $feeHeadId = max(0, (int)($filters['fee_head_id'] ?? 0));
+        $feeHeadFilter = trim((string)($filters['fee_head_id'] ?? ''));
+        $admissionTuitionFilter = $feeHeadFilter === 'admission_tuition';
+        if ($feeHeadFilter !== '' && !$admissionTuitionFilter && !ctype_digit($feeHeadFilter)) return [];
+        $feeHeadId = $admissionTuitionFilter ? 0 : max(0, (int)$feeHeadFilter);
         $feeHeadCode = '';
         if ($feeHeadId > 0) {
             $headStmt = $this->conn->prepare('SELECT head_code FROM fee_heads WHERE id = ? AND institution_id = ? AND is_active = 1');
@@ -5223,7 +5234,7 @@ class FeeInvoiceService {
             }
         }
 
-        $includeFormVouchersForHead = $feeHeadId === 0 || $feeHeadCode === 'PROSPECTUS_FORM';
+        $includeFormVouchersForHead = (!$admissionTuitionFilter && $feeHeadId === 0) || $feeHeadCode === 'PROSPECTUS_FORM';
         if ($includeFormVouchersForHead && !in_array($f_type, ['shift_transfer', 'technology_transfer', 'transfer', 'student_invoices'], true) && in_array($f_status, ['all', '', 'paid', 'unpaid', 'cancelled'], true)) {
             $voucherWhere = ["v.institution_id = ?"];
             $voucherParams = [$this->institutionId];

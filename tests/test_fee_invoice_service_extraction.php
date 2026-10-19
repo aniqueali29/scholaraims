@@ -374,7 +374,7 @@ try {
     $stmt->close();
 
     // Create Fee Heads in Tenant A
-    $stmt = $conn->prepare("INSERT INTO fee_heads (institution_id, title, category_type) VALUES (?, 'Tuition Fee', 'tuition'), (?, 'Admission Fee', 'auxiliary')");
+    $stmt = $conn->prepare("INSERT INTO fee_heads (institution_id, head_code, title, category_type) VALUES (?, 'TUT-Y1-INS1', 'Admission + Tuition', 'tuition'), (?, 'ADMISSION', 'Admission Fee', 'auxiliary')");
     $stmt->bind_param('ii', $tenantA, $tenantA);
     $stmt->execute();
     $headTuitionId = (int)$conn->insert_id;
@@ -819,6 +819,7 @@ try {
         && str_contains($invoiceModalSource, 'id="invoiceExportForm"')
         && str_contains($invoiceModalSource, 'target="_blank"')
         && str_contains($invoiceModalSource, 'name="export_record_type"')
+        && str_contains($invoiceModalSource, '<option value="admission_tuition">Admission + Tuition</option>')
         && !str_contains($invoiceModalSource, 'id="invoiceExportRecordType" name="f_type"')
         && $previewControllerSource !== false
         && str_contains($previewControllerSource, "\$params['f_type'] = (string)\$params['export_record_type'];"),
@@ -1081,6 +1082,19 @@ try {
         $stmt->close();
     }
     invoice_test_assert($headExportValid, 'Fee-head export filter does not leak invoices from other heads');
+
+    $admissionTuitionExport = $invoiceServiceA->getInvoicesForExport(['f_sess' => $sessionA, 'f_type' => 'student_invoices', 'f_status' => 'all', 'fee_head_id' => 'admission_tuition'], 100);
+    $admissionTuitionExportValid = !empty($admissionTuitionExport);
+    foreach ($admissionTuitionExport as $exportRow) {
+        $exportInvoiceId = (int)($exportRow['id'] ?? 0);
+        $stmt = $conn->prepare("SELECT 1 FROM fee_invoice_items fii LEFT JOIN fee_heads fh ON fh.id = fii.fee_head_id AND fh.institution_id = fii.institution_id WHERE fii.institution_id = ? AND fii.invoice_id = ? AND COALESCE(NULLIF(fii.fee_head_code, ''), fh.head_code) = 'TUT-Y1-INS1' LIMIT 1");
+        $stmt->bind_param('ii', $tenantA, $exportInvoiceId);
+        $stmt->execute();
+        $admissionTuitionExportValid = $admissionTuitionExportValid && $stmt->get_result()->num_rows === 1;
+        $stmt->close();
+    }
+    invoice_test_assert($admissionTuitionExportValid, 'Admission + Tuition export filter returns only matching invoices');
+    invoice_test_assert($invoiceServiceA->getInvoicesForExport(['fee_head_id' => 'unknown_group'], 100) === [], 'Unknown composite fee-head filters fail closed');
 
     // 4.7 Test bulkGetTokens
     echo "\n--- 4.7 bulkGetTokens ---\n";

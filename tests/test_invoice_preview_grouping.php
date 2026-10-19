@@ -26,3 +26,11 @@ previewGroupingAssert(abs((float)$grouped[0]['total_amount'] - 26500.0) < 0.01, 
 previewGroupingAssert(abs((float)$grouped[0]['paid_amount'] - 26500.0) < 0.01, 'Combined row preserves total collected amount');
 previewGroupingAssert(abs((float)$grouped[0]['contract_gross_amount'] - 60000.0) < 0.01, 'Package gross is not multiplied by invoice count');
 previewGroupingAssert(str_contains((string)$grouped[0]['title'], 'Tuition (Rs. 25,000.00)') && str_contains((string)$grouped[0]['title'], 'Uniform (Rs. 1,500.00)'), 'Combined row retains each invoice title and amount');
+
+$sortMethod = new ReflectionMethod(PreviewService::class, 'sortInvoiceRowsChronologically');
+$sorted = $sortMethod->invoke(null, [
+    ['id' => 19, 'created_at' => '2026-10-19 09:00:00'],
+    ['id' => 2, 'created_at' => '2026-06-01 09:00:00'],
+    ['id' => 10, 'created_at' => '2026-06-01 09:00:00'],
+]);
+previewGroupingAssert(array_column($sorted, 'id') === [2, 10, 19], 'Invoice export is ordered oldest to newest with a stable ID tie-breaker');
