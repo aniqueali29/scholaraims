@@ -34,9 +34,13 @@
     font-size: 0.95rem;
 }
 
+.student-fees-page .table-custom {
+    width: 100%;
+    table-layout: fixed;
+}
+
 .student-fees-page .table-custom .student-fee-title-cell {
-    width: 520px;
-    max-width: 520px;
+    width: 40%;
 }
 
 .student-fees-page .student-fee-title {
