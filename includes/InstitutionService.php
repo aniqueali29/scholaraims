@@ -155,7 +155,10 @@ class InstitutionService {
         }
 
         $siteKey = trim((string)($data['turnstile_site_key'] ?? ''));
-        $secretKey = trim((string)($data['turnstile_secret_key'] ?? ''));
+        $secretReplacement = trim((string)($data['turnstile_secret_key'] ?? ''));
+        $secretKey = $secretReplacement !== ''
+            ? $secretReplacement
+            : trim((string)($this->getCaptchaSettings()['turnstile_secret_key'] ?? ''));
         if ($provider === 'turnstile' && ($siteKey === '' || $secretKey === '')) {
             return ['success' => false, 'message' => 'Turnstile site key and secret key are required.'];
         }
