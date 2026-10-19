@@ -140,18 +140,28 @@ function openSubmitModal(data) {
 
             fetch('student_homework.php?ajax=1', {
                 method: 'POST',
-                body: formData
-            })
-            .then(response => response.text())
-            .then(html => {
-                try {
-                    const json = JSON.parse(html);
-                    if (json.error) throw new Error(json.error);
-                } catch(e) {
-                    if (typeof loadModule === 'function') {
-                        loadModule('student_homework.php');
-                    }
+                body: formData,
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest'
                 }
+            })
+            .then(async response => {
+                const raw = await response.text();
+                let data;
+                try {
+                    data = JSON.parse(raw);
+                } catch (error) {
+                    throw new Error('The server did not return a valid upload response. Please try again.');
+                }
+                if (!response.ok || !data.success) {
+                    throw new Error(data.message || 'The assignment could not be submitted.');
+                }
+                bootstrap.Modal.getInstance(document.getElementById('submitAssignmentModal'))?.hide();
+                form.reset();
+                updateFileLabel(form.querySelector('#fileInput'));
+                if (typeof showToast === 'function') showToast(data.message, 'success');
+                if (typeof loadModule === 'function') loadModule('student_homework.php');
             })
             .catch(err => {
                 console.error('Submission Error:', err);
