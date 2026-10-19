@@ -580,7 +580,8 @@ class FeePrintService {
         }
 
         $studentStmt = $conn->prepare("
-            SELECT s.id, s.institution_id, s.name, s.roll_no, s.dob, s.cnic, s.father_cnic
+            SELECT s.id, s.institution_id, s.name, s.roll_no, s.dob, s.cnic, s.father_cnic,
+                   inst.active_session_id
             FROM students s
             JOIN institutions inst ON inst.id = s.institution_id
             WHERE s.roll_no = ?
@@ -628,7 +629,7 @@ class FeePrintService {
         $studentId = (int)$student['id'];
         $institutionId = (int)$student['institution_id'];
         $invoiceStmt = $conn->prepare("
-            SELECT fi.id, fi.consumer_number, fi.title, fi.total_amount, fi.paid_amount,
+            SELECT fi.id, fi.session_id, fi.consumer_number, fi.title, fi.total_amount, fi.paid_amount,
                    fi.status, fi.due_date,
                    CASE
                        WHEN fi.issued_at IS NOT NULL AND (fi.due_date IS NULL OR DATE(fi.issued_at) <= fi.due_date) THEN fi.issued_at
@@ -652,6 +653,9 @@ class FeePrintService {
         $invoiceStmt->execute();
         $result = $invoiceStmt->get_result();
         $vouchers = [];
+        $activeSessionId = (int)($student['active_session_id'] ?? 0);
+        $currentPayableCount = 0;
+        $hasCurrentOpenBalance = false;
         while ($invoice = $result->fetch_assoc()) {
             $status = strtolower(trim((string)($invoice['status'] ?? 'unpaid')));
             $token = (string)($invoice['token'] ?? '');
@@ -659,6 +663,10 @@ class FeePrintService {
             $paid = (float)($invoice['paid_amount'] ?? 0);
             $canOpen = !in_array($status, ['cancelled', 'exempted'], true)
                 && preg_match('/^[a-f0-9]{32,64}$/i', $token) === 1;
+            if ((int)($invoice['session_id'] ?? 0) === $activeSessionId && !in_array($status, ['cancelled', 'exempted'], true)) {
+                $currentPayableCount++;
+                $hasCurrentOpenBalance = $hasCurrentOpenBalance || ($total - $paid) > 0.009;
+            }
 
             $vouchers[] = [
                 'id' => (int)$invoice['id'],
@@ -676,12 +684,52 @@ class FeePrintService {
         }
         $invoiceStmt->close();
 
+        $allIssuedPaid = $currentPayableCount > 0 && !$hasCurrentOpenBalance;
+        $annualFeesPaid = false;
+        if ($allIssuedPaid && $activeSessionId > 0) {
+            $contractStmt = $conn->prepare("SELECT COUNT(*) AS contract_count,
+                    COUNT(a.contract_net_amount) AS snapshot_count,
+                    COALESCE(SUM(a.contract_net_amount), 0) AS contract_total,
+                    COALESCE(SUM(
+                        (SELECT COALESCE(SUM(fi.paid_amount), 0)
+                           FROM fee_invoices fi
+                          WHERE fi.institution_id = a.institution_id
+                            AND fi.fee_assignment_id = a.id
+                            AND fi.status NOT IN ('cancelled','exempted'))
+                        + (SELECT COALESCE(SUM(fii.paid_amount), 0)
+                             FROM fee_invoice_items fii
+                             JOIN fee_invoices legacy
+                               ON legacy.id = fii.invoice_id AND legacy.institution_id = fii.institution_id
+                            WHERE fii.institution_id = a.institution_id
+                              AND fii.fee_assignment_id = a.id
+                              AND legacy.fee_assignment_id IS NULL
+                              AND legacy.status NOT IN ('cancelled','exempted'))
+                    ), 0) AS contract_paid
+                FROM student_fee_plan_assignments a
+                WHERE a.institution_id = ? AND a.student_id = ? AND a.session_id = ?
+                  AND a.status = 'active'");
+            if ($contractStmt) {
+                $contractStmt->bind_param('iii', $institutionId, $studentId, $activeSessionId);
+                $contractStmt->execute();
+                $contract = $contractStmt->get_result()->fetch_assoc() ?: [];
+                $contractStmt->close();
+                $contractCount = (int)($contract['contract_count'] ?? 0);
+                $contractTotal = round((float)($contract['contract_total'] ?? 0), 2);
+                $contractPaid = round((float)($contract['contract_paid'] ?? 0), 2);
+                $annualFeesPaid = $contractCount > 0
+                    && (int)($contract['snapshot_count'] ?? 0) === $contractCount
+                    && $contractTotal > 0.009
+                    && $contractPaid + 0.009 >= $contractTotal;
+            }
+        }
+
         return [
             'student' => [
                 'name' => (string)($student['name'] ?? ''),
                 'roll_no' => (string)($student['roll_no'] ?? ''),
             ],
             'vouchers' => $vouchers,
+            'payment_status' => $annualFeesPaid ? 'annual_paid' : ($allIssuedPaid ? 'issued_paid' : null),
         ];
     }
 

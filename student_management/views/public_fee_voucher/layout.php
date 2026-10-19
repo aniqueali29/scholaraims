@@ -75,6 +75,18 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                     <p>This student does not have any fee vouchers yet.</p>
                 </div>
             <?php else: ?>
+                <?php $paymentStatus = $voucherLookup['payment_status'] ?? null; ?>
+                <?php if ($paymentStatus === 'annual_paid'): ?>
+                    <div class="voucher-payment-confirmation" role="status">
+                        <i class="fas fa-check-circle" aria-hidden="true"></i>
+                        <strong>Your fees for the current academic year are fully paid.</strong>
+                    </div>
+                <?php elseif ($paymentStatus === 'issued_paid'): ?>
+                    <div class="voucher-payment-confirmation" role="status">
+                        <i class="fas fa-check-circle" aria-hidden="true"></i>
+                        <strong>All currently issued vouchers are paid.</strong>
+                    </div>
+                <?php else: ?>
                 <section class="voucher-guide voucher-payment-guide" aria-labelledby="voucherPaymentGuideTitle">
                     <i class="fas fa-info-circle voucher-guide-icon" aria-hidden="true"></i>
                     <div class="voucher-guide-language">
@@ -86,6 +98,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                         </ol>
                     </div>
                 </section>
+                <?php endif; ?>
                 <?php
                 $currentVoucher = null;
                 $previousVouchers = [];
