@@ -368,6 +368,8 @@ try {
         && !str_contains($questionBuilderSource, "trim().toUpperCase() || 'A'")
         && str_contains($questionBuilderSource, 'maxlength="65535"'), 'Quiz CSV import or question-length guards regressed.');
     quiz_assert(str_contains($questionBuilderSource, "payload.name = 'questions_json'")
+        && str_contains($questionBuilderSource, "container.querySelectorAll('.question-card')")
+        && !str_contains($questionBuilderSource, '#questionsContainer .question-card')
         && str_contains($createQuizControllerSource, "json_decode(\$_POST['questions_json'], true, 512, JSON_THROW_ON_ERROR)"), 'Quiz questions returned to max_input_vars-sensitive nested form submission.');
     quiz_assert(str_contains($quizServiceSource, "if (!\$i_stmt->execute()) throw new RuntimeException('Quiz question insert failed.')")
         && str_contains($quizServiceSource, "if (!\$u_stmt->execute()) throw new RuntimeException('Quiz question update failed.')")
