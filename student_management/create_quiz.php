@@ -103,6 +103,7 @@ if (!empty($quiz_form_state)) {
     $quiz_data = array_merge($quiz_data ?? [], $quiz_form_state['quiz'] ?? []);
     $existing_questions = is_array($quiz_form_state['questions'] ?? null) ? $quiz_form_state['questions'] : $existing_questions;
 }
+$is_editing_quiz = (int)($quiz_data['id'] ?? 0) > 0;
 
 // 9. Handle Form Submission
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -154,7 +155,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $questionPayloadError = 'The quiz questions could not be read. Please review them and publish again.';
         }
     }
-    $edit_id = !empty($_POST['edit_quiz_id']) ? intval($_POST['edit_quiz_id']) : null;
+    $edit_id = !empty($_POST['edit_quiz_id'])
+        ? intval($_POST['edit_quiz_id'])
+        : (!empty($_GET['edit_id']) ? intval($_GET['edit_id']) : null);
 
     try {
         if ($questionPayloadError !== null) throw new InvalidArgumentException($questionPayloadError);
@@ -188,7 +191,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $_SESSION['quiz_form_error'] = $publicMessage;
         $_SESSION['quiz_form_state'] = [
-            'quiz' => $quizData,
+            'quiz' => $edit_id ? array_merge($quizData, ['id' => $edit_id]) : $quizData,
             'questions' => $submitted_questions,
         ];
         $editQuery = $edit_id ? '?edit_id=' . $edit_id : '';

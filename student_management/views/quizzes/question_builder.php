@@ -12,24 +12,24 @@ require_once __DIR__ . '/../layout/page_header.php';
         }
         </script>
     <?php endif; ?>
-    <form method="POST" id="quizForm" data-native-submit action="<?php echo htmlspecialchars(getAppBaseUrl() . 'student_management/create_quiz.php', ENT_QUOTES, 'UTF-8'); ?>">
+    <form method="POST" id="quizForm" data-native-submit action="<?php echo htmlspecialchars(getAppBaseUrl() . 'student_management/create_quiz.php' . ($is_editing_quiz ? '?edit_id=' . intval($quiz_data['id']) : ''), ENT_QUOTES, 'UTF-8'); ?>">
         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token); ?>">
-        <?php if ($quiz_data): ?>
+        <?php if ($is_editing_quiz): ?>
             <input type="hidden" name="edit_quiz_id" value="<?php echo intval($quiz_data['id']); ?>">
         <?php endif; ?>
         
         <?php ob_start(); ?>
             <button type="submit" id="publishQuizButton" class="btn btn-success rounded-pill px-3 px-md-4 py-2 shadow-sm fw-bold d-inline-flex align-items-center justify-content-center text-nowrap">
-                <i class="fas fa-check me-2"></i><?php echo $quiz_data ? 'Update Quiz' : 'Publish Quiz'; ?>
+                <i class="fas fa-check me-2"></i><?php echo $is_editing_quiz ? 'Update Quiz' : 'Publish Quiz'; ?>
             </button>
         <?php $quizBuilderActions = ob_get_clean(); ?>
         <?php renderPageHeader([
-            'title' => $quiz_data ? 'Edit Quiz' : 'Create New Quiz',
+            'title' => $is_editing_quiz ? 'Edit Quiz' : 'Create New Quiz',
             'subtitle' => 'Configure quiz details, questions, marks, timing, and assigned students.',
             'actions' => $quizBuilderActions,
             'breadcrumb' => [
                 ['html' => '<button type="button" class="btn btn-link text-primary text-decoration-none fw-semibold js-btn-load-module p-0 align-baseline" data-module="quizzes.php"><i class="fas fa-arrow-left me-1"></i> Quizzes</button>'],
-                ['label' => $quiz_data ? 'Edit Quiz' : 'Create Quiz'],
+                ['label' => $is_editing_quiz ? 'Edit Quiz' : 'Create Quiz'],
             ],
         ]); ?>
 
@@ -124,7 +124,7 @@ require_once __DIR__ . '/../layout/page_header.php';
                     <div class="mb-3">
                         <label class="form-label small fw-bold text-muted">Grade Event</label>
                         <select name="assessment_event_id" class="form-select rounded-pill" required <?php echo empty($grade_events) ? 'disabled' : ''; ?>>
-                            <option value=""><?php echo empty($grade_events) && $quiz_data && empty($quiz_data['assessment_event_id']) ? 'Legacy quiz — not graded' : (empty($grade_events) ? 'Configure grading first' : 'Select grade event'); ?></option>
+                            <option value=""><?php echo empty($grade_events) && $is_editing_quiz && empty($quiz_data['assessment_event_id']) ? 'Legacy quiz — not graded' : (empty($grade_events) ? 'Configure grading first' : 'Select grade event'); ?></option>
                             <?php foreach ($grade_events as $event): ?>
                                 <option value="<?php echo (int)$event['id']; ?>" <?php echo (int)($quiz_data['assessment_event_id'] ?? 0) === (int)$event['id'] ? 'selected' : ''; ?>>
                                     <?php echo htmlspecialchars($event['scheme_name'] . ' · ' . $event['category_name'] . ' · ' . $event['title'] . ' (' . (float)$event['max_marks'] . ' marks)'); ?>
@@ -132,7 +132,7 @@ require_once __DIR__ . '/../layout/page_header.php';
                             <?php endforeach; ?>
                         </select>
                         <div class="form-text"><?php echo empty($grade_events)
-                            ? ($quiz_data && empty($quiz_data['assessment_event_id'])
+                            ? ($is_editing_quiz && empty($quiz_data['assessment_event_id'])
                                 ? 'This existing quiz can be updated without grading. Configure grading to map future quiz scores.'
                                 : 'No active grade event exists for this academic session.')
                             : 'Completed, non-disqualified scores publish to this grade event.'; ?></div>

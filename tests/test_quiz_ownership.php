@@ -364,6 +364,10 @@ try {
     $createQuizControllerSource = file_get_contents(__DIR__ . '/../student_management/create_quiz.php');
     quiz_assert(str_contains($createQuizControllerSource, 'This quiz is read-only for your assigned scope.'), 'Restricted direct edit workflow no longer rejects read-only global quizzes.');
     $questionBuilderSource = file_get_contents(__DIR__ . '/../student_management/views/quizzes/question_builder.php');
+    quiz_assert(str_contains($createQuizControllerSource, "!empty(\$_GET['edit_id']) ? intval(\$_GET['edit_id']) : null")
+        && str_contains($createQuizControllerSource, "array_merge(\$quizData, ['id' => \$edit_id])")
+        && str_contains($createQuizControllerSource, "\$is_editing_quiz = (int)(\$quiz_data['id'] ?? 0) > 0")
+        && str_contains($questionBuilderSource, "'?edit_id=' . intval(\$quiz_data['id'])"), 'Legacy quiz updates can lose their edit identity during native form submission or error recovery.');
     quiz_assert(str_contains($questionBuilderSource, 'function parseQuizCsv(text)')
         && !str_contains($questionBuilderSource, "trim().toUpperCase() || 'A'")
         && str_contains($questionBuilderSource, 'maxlength="65535"'), 'Quiz CSV import or question-length guards regressed.');
