@@ -86,7 +86,9 @@ $admissionEditReadOnly = empty($can_access_admission_form) ? 'readonly' : '';
                         <div class="col-md-6 col-lg-3<?php if ($is_restricted_role) echo ' restricted-hidden'; ?>"><label class="form-label-pro">Technology / Program <span class="text-danger">*</span></label><select class="form-select rounded-3" name="technology_id" id="edit_technology_id" <?php if ($is_restricted_role || empty($can_access_admission_form)) echo 'disabled'; ?>><option value="">-- Select Technology --</option><?php foreach ($all_technologies as $tech): ?><option value="<?php echo $tech['id']; ?>" data-dept="<?php echo $tech['dept_id']; ?>"><?php echo htmlspecialchars($tech['tech_name']); ?></option><?php endforeach; ?></select></div>
                         <?php if ($is_restricted_role): ?><input type="hidden" name="department_id" id="edit_department_id_hidden"><input type="hidden" name="technology_id" id="edit_technology_id_hidden"><?php endif; ?>
                         <div class="col-md-3"><label class="form-label-pro">Class <span class="text-danger">*</span></label><input type="text" class="form-control-pro" name="class_name" id="edit_class_name" <?php echo $admissionEditReadOnly; ?>></div>
-                        <div class="col-md-3"><label class="form-label-pro">Section <span class="text-danger">*</span></label><select class="form-select rounded-3" name="section" id="edit_section" <?php echo $admissionEditDisabled; ?>><option value="">-- Select Section --</option></select></div>
+                        <?php if (!empty($can_access_admission_form)): ?>
+                        <div class="col-md-3"><label class="form-label-pro">Section <span class="text-danger">*</span></label><select class="form-select rounded-3" name="section" id="edit_section"><option value="">-- Select Section --</option></select></div>
+                        <?php endif; ?>
                         <div class="col-md-3"><label class="form-label-pro">Shift <span class="text-danger">*</span></label><select class="form-select rounded-3" name="shift" id="edit_shift" <?php echo $admissionEditDisabled; ?>><option value="Morning">Morning</option><option value="Evening">Evening</option><option value="Weekend">Weekend</option></select></div>
                         <div class="col-md-3"><label class="form-label-pro">Enrollment Date <span class="text-danger">*</span></label><input type="date" class="form-control-pro" name="enrollment_date" id="edit_enrollment_date" <?php echo $admissionEditDisabled; ?>></div>
                         <div class="col-12"><label class="form-label-pro">Roll Number <span class="text-danger">*</span></label><input type="text" class="form-control-pro" name="roll_no" id="edit_roll_no" required readonly data-base-readonly="<?php echo empty($can_access_admission_form) ? '1' : '0'; ?>"><div class="form-text small" id="edit_roll_number_hint">Generated from the final session, technology, class, section, and shift selection.</div></div>
@@ -229,7 +231,7 @@ $admissionEditReadOnly = empty($can_access_admission_form) ? 'readonly' : '';
                             <div class="form-text small">Saved with the current admission record; existing invoices and payments are not changed.</div>
                         </div>
                         <?php endif; ?>
-                        <?php if (!empty($can_view_student_finance)): ?>
+                        <?php if (!empty($can_access_admission_form) && !empty($can_view_student_finance)): ?>
                         <div class="col-12" id="editStudentFeePlansSection">
                             <div class="fee-plans-builder-card mb-3">
                                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-2 mb-3 border-bottom border-light-subtle">

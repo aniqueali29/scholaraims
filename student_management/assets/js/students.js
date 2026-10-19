@@ -1394,7 +1394,7 @@
             formData.append('csrf_token', window.currentCsrfToken);
         }
 
-        fetch('students.php', {
+        fetch('students.php?context=admission', {
             method: 'POST',
             body: formData,
             headers: { 'X-Requested-With': 'XMLHttpRequest' }
@@ -1433,7 +1433,7 @@
             ledgerData.append('action_fetch', 'student_fee_ledger');
             ledgerData.append('student_id', studentId);
             if (window.currentCsrfToken) ledgerData.append('csrf_token', window.currentCsrfToken);
-            fetch('students.php', {
+            fetch('students.php?context=admission', {
                 method: 'POST',
                 body: ledgerData,
                 headers: { 'X-Requested-With': 'XMLHttpRequest' }
