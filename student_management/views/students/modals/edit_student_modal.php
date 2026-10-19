@@ -182,7 +182,7 @@ $admissionEditReadOnly = empty($can_access_admission_form) ? 'readonly' : '';
                         <div class="col-12 admission-documents-section">
                             <div class="admission-details-section-title">
                                 <i class="fas fa-clipboard-check text-warning"></i>
-                                <div><strong>Documents Submitted</strong><span>Mark each document received by the admission office</span></div>
+                                <div><strong>Documents Submitted</strong><span>Optional checklist for the physical admission file</span></div>
                             </div>
                             <div class="row g-2 align-items-stretch">
                                 <?php
@@ -199,7 +199,7 @@ $admissionEditReadOnly = empty($can_access_admission_form) ? 'readonly' : '';
                                     <div class="<?php echo $docColClass; ?>">
                                         <div class="form-check rounded-3 border bg-light bg-opacity-50 px-3 py-2 h-100 d-flex align-items-center gap-2">
                                             <input class="form-check-input flex-shrink-0 mt-0 ms-0" type="checkbox" name="<?php echo htmlspecialchars($field, ENT_QUOTES, 'UTF-8'); ?>" value="1" id="edit_<?php echo htmlspecialchars($field, ENT_QUOTES, 'UTF-8'); ?>">
-                                            <label class="form-check-label small lh-sm" for="edit_<?php echo htmlspecialchars($field, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($label, ENT_QUOTES, 'UTF-8'); ?><?php if (in_array($field, ['docs_marks_sheet', 'docs_cnic_bform'], true)): ?> <span class="text-danger">*</span><?php endif; ?></label>
+                                            <label class="form-check-label small lh-sm" for="edit_<?php echo htmlspecialchars($field, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($label, ENT_QUOTES, 'UTF-8'); ?></label>
                                         </div>
                                     </div>
                                 <?php endforeach; ?>

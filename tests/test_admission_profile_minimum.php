@@ -43,8 +43,8 @@ $minimumProfile = [
     'ssc_total_marks' => '1100',
     'ssc_grade' => '77.27',
     'ssc_letter_grade' => 'A+',
-    'docs_marks_sheet' => 1,
-    'docs_cnic_bform' => 1,
+    'docs_marks_sheet' => 0,
+    'docs_cnic_bform' => 0,
     // Deliberately blank optional enrichment fields.
     'father_cnic' => '',
     'address' => '',
@@ -55,6 +55,7 @@ $minimumProfile = [
 $readiness = $service->getAdmissionProfileReadiness($minimumProfile);
 $assert(!empty($readiness['complete']), 'Minimal profile is ready for final admission confirmation');
 $assert(($readiness['missing_fields'] ?? []) === [], 'Optional enrichment fields do not appear as missing');
+$assert(!empty($readiness['documents_complete']), 'All admission documents are optional');
 
 $deferredProfile = $minimumProfile;
 $deferredProfile['previous_academic_record_status'] = 'pending';
@@ -94,7 +95,8 @@ $assert(
 );
 $assert(
     str_contains($admissionModal, 'Student Name <span class="text-danger">*</span>')
-        && str_contains($admissionModal, "['docs_marks_sheet', 'docs_cnic_bform']")
+        && !str_contains($admissionModal, "['docs_marks_sheet', 'docs_cnic_bform']")
+        && str_contains($admissionModal, 'Optional checklist for the physical admission file')
         && str_contains($createForm, 'Father / Guardian Name <span class="text-danger">*</span>')
         && str_contains($createForm, 'Parent / Guardian Phone <span class="text-danger">*</span>'),
     'Required fields are visibly marked in both admission forms'
