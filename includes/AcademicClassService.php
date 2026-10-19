@@ -120,6 +120,36 @@ class AcademicClassService {
         return array_values(array_unique(array_filter($sections, static fn(string $section): bool => $section !== '')));
     }
 
+    public static function filterSectionOptions(
+        array $classSections,
+        string $className = '',
+        ?int $departmentId = null,
+        ?int $technologyId = null,
+        array $allowedTechnologyIds = [],
+        bool $isRestricted = false
+    ): array {
+        $allowedTechnologyIds = array_values(array_unique(array_filter(array_map('intval', $allowedTechnologyIds))));
+        if ($isRestricted && !$allowedTechnologyIds) return [];
+
+        $sections = [];
+        foreach ($classSections as $row) {
+            $section = trim((string)($row['section'] ?? ''));
+            $rowClass = trim((string)($row['class_name'] ?? ''));
+            $rowDepartmentId = (int)($row['department_id'] ?? 0);
+            $rowTechnologyId = (int)($row['technology_id'] ?? 0);
+
+            if ($section === '' || ($className !== '' && strcasecmp($rowClass, $className) !== 0)) continue;
+            if ($departmentId && $rowDepartmentId !== $departmentId) continue;
+            if ($technologyId && $rowTechnologyId !== $technologyId) continue;
+            if ($isRestricted && $rowTechnologyId > 0 && !in_array($rowTechnologyId, $allowedTechnologyIds, true)) continue;
+
+            $sections[strtolower($section)] = $section;
+        }
+
+        natcasesort($sections);
+        return array_values($sections);
+    }
+
     public function resolveSectionForWrite(string $className, string $section): array {
         $section = trim($section);
         $configured = $this->getActiveSections($className);

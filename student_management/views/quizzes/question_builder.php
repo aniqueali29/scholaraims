@@ -177,6 +177,15 @@ require_once __DIR__ . '/../layout/page_header.php';
                             <input type="number" name="passing_percentage" class="form-control border-start-0 rounded-end-pill" value="<?php echo intval($quiz_data['passing_percentage'] ?? 50); ?>" min="1" max="100" required>
                         </div>
                     </div>
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-muted">Violation Limit</label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-light border-end-0 rounded-start-pill ps-3"><i class="fas fa-shield-alt text-muted"></i></span>
+                            <input type="number" name="violation_limit" class="form-control border-start-0 rounded-end-pill" value="<?php echo intval($quiz_data['violation_limit'] ?? 2); ?>" min="1" max="10" required>
+                        </div>
+                        <div class="form-text">The attempt is disqualified after this many focus or fullscreen violations.</div>
+                    </div>
                 </div>
             </div>
 

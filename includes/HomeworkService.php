@@ -290,7 +290,7 @@ class HomeworkService {
     /**
      * Fetch paginated list of homework assignments
      */
-    public function getHomeworkList(int $page = 1, int $limit = 20, string $class_filter = '', ?int $f_tech = null, ?int $f_dept = null, array $user_tech_ids = [], bool $is_restricted = false): array {
+    public function getHomeworkList(int $page = 1, int $limit = 20, string $class_filter = '', ?int $f_tech = null, ?int $f_dept = null, array $user_tech_ids = [], bool $is_restricted = false, string $section_filter = ''): array {
         $offset = ($page - 1) * $limit;
         $use_multi_tech = ($is_restricted && !empty($user_tech_ids) && (empty($f_tech) || !in_array($f_tech, $user_tech_ids)));
 
@@ -302,6 +302,12 @@ class HomeworkService {
         if ($class_filter) {
             $count_query .= " AND h.class_name = ?";
             $count_params[] = $class_filter;
+            $count_types .= 's';
+        }
+
+        if ($section_filter !== '') {
+            $count_query .= " AND h.section = ?";
+            $count_params[] = $section_filter;
             $count_types .= 's';
         }
 
@@ -354,6 +360,12 @@ class HomeworkService {
         if ($class_filter) {
             $query .= " AND h.class_name = ?";
             $params[] = $class_filter;
+            $types .= 's';
+        }
+
+        if ($section_filter !== '') {
+            $query .= " AND h.section = ?";
+            $params[] = $section_filter;
             $types .= 's';
         }
 

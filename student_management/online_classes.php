@@ -91,6 +91,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
 // Fetch Filters
 $class_filter = $_GET['class_name'] ?? '';
+$section_filter = trim($_GET['section'] ?? '');
 $status_filter = $_GET['status'] ?? '';
 $filter_dt = $_GET['filter_dt'] ?? '';
 $dt_parts = explode('_', $filter_dt);
@@ -103,10 +104,12 @@ $limit = 20;
 // Query via Service Layer
 $classes = $onlineClassService->getClasses();
 $class_sections = $onlineClassService->getClassSections();
+$filter_sections = AcademicClassService::filterSectionOptions($class_sections, $class_filter, $f_dept, $f_tech, $user_tech_ids, $is_restricted_role);
+if ($section_filter !== '' && !in_array($section_filter, $filter_sections, true)) $section_filter = '';
 $departments = $onlineClassService->getDepartmentsWithPrograms();
 $subjects = $onlineClassService->getSubjects();
 
-$data = $onlineClassService->getOnlineClassesList($page, $limit, $class_filter, $status_filter, $f_tech, $f_dept, $user_tech_ids, $is_restricted_role);
+$data = $onlineClassService->getOnlineClassesList($page, $limit, $class_filter, $status_filter, $f_tech, $f_dept, $user_tech_ids, $is_restricted_role, $section_filter);
 $online_classes = $data['items'];
 $total_records = $data['total_records'];
 $total_pages = $data['total_pages'];

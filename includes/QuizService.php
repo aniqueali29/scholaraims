@@ -324,12 +324,16 @@ class QuizService {
             $end_time = $quizData['end_time'];
             $duration = intval($quizData['duration_minutes'] ?? 30);
             $passing_percentage = intval($quizData['passing_percentage'] ?? 50);
+            $violation_limit = intval($quizData['violation_limit'] ?? 2);
             $assessment_event_id = 0;
             $requestedSessionId = isset($quizData['session_id']) ? (int)$quizData['session_id'] : null;
             $session_id = $this->active_session_id > 0
                 ? $this->active_session_id
                 : (($requestedSessionId ?? 0) > 0 ? $requestedSessionId : null);
 
+            if ($violation_limit < 1 || $violation_limit > 10) {
+                throw new InvalidArgumentException('Violation limit must be between 1 and 10.');
+            }
             if ($class_name === '' || $title === '' || $subject_id <= 0 || $duration < 1 || $duration > 480 || $passing_percentage < 1 || $passing_percentage > 100 || strtotime($end_time) <= strtotime($start_time)) {
                 throw new InvalidArgumentException('Complete the quiz details and ensure the end time is after the start time.');
             }
@@ -466,18 +470,18 @@ class QuizService {
 
             if ($edit_id && $edit_id > 0) {
                 // Update Quiz
-                $stmt = $this->conn->prepare("UPDATE quizzes SET class_name=?, department_id=?, technology_id=?, section=?, subject_id=?, assessment_event_id=?, title=?, description=?, start_time=?, end_time=?, duration_minutes=?, total_marks=?, passing_percentage=? WHERE id=? AND institution_id=?");
+                $stmt = $this->conn->prepare("UPDATE quizzes SET class_name=?, department_id=?, technology_id=?, section=?, subject_id=?, assessment_event_id=?, title=?, description=?, start_time=?, end_time=?, duration_minutes=?, total_marks=?, passing_percentage=?, violation_limit=? WHERE id=? AND institution_id=?");
                 if (!$stmt) throw new Exception("Prepare failed: " . $this->conn->error);
-                $stmt->bind_param("siisiissssiiiii", $class_name, $dept_id, $tech_id, $section, $subject_id, $assessment_event_id, $title, $description, $start_time, $end_time, $duration, $total_marks, $passing_percentage, $edit_id, $this->institution_id);
+                $stmt->bind_param("siisiissssiiiiii", $class_name, $dept_id, $tech_id, $section, $subject_id, $assessment_event_id, $title, $description, $start_time, $end_time, $duration, $total_marks, $passing_percentage, $violation_limit, $edit_id, $this->institution_id);
                 if (!$stmt->execute()) throw new Exception("Execute failed: " . $stmt->error);
                 $stmt->close();
                 $quiz_id = $edit_id;
             } else {
                 // Create New Quiz with unique token
                 $token = bin2hex(random_bytes(16));
-                $stmt = $this->conn->prepare("INSERT INTO quizzes (token, institution_id, session_id, department_id, technology_id, section, class_name, subject_id, assessment_event_id, title, description, start_time, end_time, duration_minutes, total_marks, passing_percentage) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                $stmt = $this->conn->prepare("INSERT INTO quizzes (token, institution_id, session_id, department_id, technology_id, section, class_name, subject_id, assessment_event_id, title, description, start_time, end_time, duration_minutes, total_marks, passing_percentage, violation_limit) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
                 if (!$stmt) throw new Exception("Prepare failed: " . $this->conn->error);
-                $stmt->bind_param("siiiissiissssiii", $token, $this->institution_id, $session_id, $dept_id, $tech_id, $section, $class_name, $subject_id, $assessment_event_id, $title, $description, $start_time, $end_time, $duration, $total_marks, $passing_percentage);
+                $stmt->bind_param("siiiissiissssiiii", $token, $this->institution_id, $session_id, $dept_id, $tech_id, $section, $class_name, $subject_id, $assessment_event_id, $title, $description, $start_time, $end_time, $duration, $total_marks, $passing_percentage, $violation_limit);
                 if (!$stmt->execute()) throw new Exception("Execute failed: " . $stmt->error);
                 $quiz_id = $this->conn->insert_id;
                 $stmt->close();

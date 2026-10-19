@@ -180,6 +180,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && !$is_sus
 
 // Filters & Data Querying
 $class_filter = $_GET['class'] ?? '';
+$section_filter = trim($_GET['section'] ?? '');
 $filter_dt = $_GET['filter_dt'] ?? '';
 $dt_parts = explode('_', $filter_dt);
 $f_dept = !empty($dt_parts[0]) ? intval($dt_parts[0]) : null;
@@ -190,11 +191,13 @@ $limit = 20;
 
 $classes = $homeworkService->getClasses();
 $class_sections = $homeworkService->getClassSections();
+$filter_sections = AcademicClassService::filterSectionOptions($class_sections, $class_filter, $f_dept, $f_tech, $user_tech_ids, $is_restricted_role);
+if ($section_filter !== '' && !in_array($section_filter, $filter_sections, true)) $section_filter = '';
 $departments = $homeworkService->getDepartmentsWithPrograms();
 $all_subjects = $homeworkService->getAllSubjects();
 
 
-$homework_data = $homeworkService->getHomeworkList($page, $limit, $class_filter, $f_tech, $f_dept, $user_tech_ids, $is_restricted_role);
+$homework_data = $homeworkService->getHomeworkList($page, $limit, $class_filter, $f_tech, $f_dept, $user_tech_ids, $is_restricted_role, $section_filter);
 $homework_list = $homework_data['items'];
 $total_records = $homework_data['total_records'];
 $total_pages = $homework_data['total_pages'];
