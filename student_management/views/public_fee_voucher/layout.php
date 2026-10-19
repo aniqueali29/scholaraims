@@ -47,7 +47,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                 <label for="voucherVerification" class="form-label">Date of birth or full CNIC/B-Form</label>
                 <input id="voucherVerification" name="verification" class="form-control" maxlength="32" required value="<?php echo htmlspecialchars($verification, ENT_QUOTES, 'UTF-8'); ?>" placeholder="YYYY-MM-DD or 13-digit identity number">
             </div>
-            <section class="voucher-guide" aria-labelledby="voucherFindGuideTitle">
+            <section class="voucher-guide voucher-lookup-guide" aria-labelledby="voucherFindGuideTitle">
                 <div class="voucher-guide-language">
                     <h2 id="voucherFindGuideTitle">How to find your voucher</h2>
                     <ol>
@@ -76,49 +76,88 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                 </div>
             <?php else: ?>
                 <section class="voucher-guide voucher-payment-guide" aria-labelledby="voucherPaymentGuideTitle">
+                    <i class="fas fa-info-circle voucher-guide-icon" aria-hidden="true"></i>
                     <div class="voucher-guide-language">
                         <h2 id="voucherPaymentGuideTitle">How to pay your fee</h2>
                         <ol>
-                            <li>Open and download your <strong>latest unpaid voucher</strong>.</li>
-                            <li>Print it and pay at any <strong>Bank Alfalah branch</strong> before the due date.</li>
-                            <li>After payment, submit the complete bank-stamped voucher to the college office.</li>
+                            <li>Download and print the latest unpaid voucher.</li>
+                            <li>Pay at any <strong>Bank Alfalah branch</strong> before the due date.</li>
+                            <li>Submit the stamped voucher to the college office.</li>
                         </ol>
                     </div>
-                    <p class="voucher-guide-note">
-                        <span><strong>Important:</strong> Check the amount and due date before paying. Do not pay a voucher already marked <strong>Paid</strong>.</span>
-                    </p>
                 </section>
+                <?php
+                $currentVoucher = null;
+                $previousVouchers = [];
+                foreach ($vouchers as $voucher) {
+                    $voucherStatus = strtolower((string)($voucher['status'] ?? 'unpaid'));
+                    if ($currentVoucher === null && in_array($voucherStatus, ['unpaid', 'partial', 'overdue'], true)) {
+                        $currentVoucher = $voucher;
+                    } else {
+                        $previousVouchers[] = $voucher;
+                    }
+                }
+                $voucherSections = [];
+                if ($currentVoucher !== null) {
+                    $voucherSections[] = ['title' => 'Current Voucher', 'class' => 'voucher-group-current', 'vouchers' => [$currentVoucher]];
+                }
+                if ($previousVouchers !== []) {
+                    $voucherSections[] = ['title' => 'Previous Vouchers', 'class' => 'voucher-group-previous', 'vouchers' => $previousVouchers];
+                }
+                ?>
                 <div class="voucher-history" aria-label="Fee voucher history">
-                    <?php foreach ($vouchers as $voucher): ?>
+                    <?php foreach ($voucherSections as $section): ?>
                         <?php
-                        $status = strtolower((string)($voucher['status'] ?? 'unpaid'));
-                        $statusLabel = ucfirst(str_replace('_', ' ', $status));
-                        $issueDate = !empty($voucher['issue_date']) ? date('d M Y', strtotime((string)$voucher['issue_date'])) : 'Not recorded';
-                        $dueDate = !empty($voucher['due_date']) ? date('d M Y', strtotime((string)$voucher['due_date'])) : 'Not recorded';
+                        $sectionVouchers = $section['vouchers'];
+                        $sectionStatus = strtolower((string)($sectionVouchers[0]['status'] ?? 'unpaid'));
+                        $sectionStatusLabel = ucfirst(str_replace('_', ' ', $sectionStatus));
+                        $showItemStatus = count($sectionVouchers) > 1;
                         ?>
-                        <article class="voucher-history-item">
-                            <div class="voucher-history-heading">
-                                <div>
-                                    <p class="voucher-reference"><?php echo htmlspecialchars((string)$voucher['reference'], ENT_QUOTES, 'UTF-8'); ?></p>
-                                    <h2><?php echo htmlspecialchars((string)$voucher['title'], ENT_QUOTES, 'UTF-8'); ?></h2>
-                                </div>
-                                <span class="voucher-status voucher-status-<?php echo htmlspecialchars($status, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($statusLabel, ENT_QUOTES, 'UTF-8'); ?></span>
+                        <section class="voucher-group <?php echo htmlspecialchars($section['class'], ENT_QUOTES, 'UTF-8'); ?>">
+                            <header class="voucher-group-header">
+                                <h2><?php echo htmlspecialchars($section['title'], ENT_QUOTES, 'UTF-8'); ?></h2>
+                                <?php if (!$showItemStatus): ?>
+                                    <span class="voucher-status voucher-status-<?php echo htmlspecialchars($sectionStatus, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($sectionStatusLabel, ENT_QUOTES, 'UTF-8'); ?></span>
+                                <?php endif; ?>
+                            </header>
+                            <div class="voucher-group-list">
+                            <?php foreach ($sectionVouchers as $voucher): ?>
+                                <?php
+                                $status = strtolower((string)($voucher['status'] ?? 'unpaid'));
+                                $statusLabel = ucfirst(str_replace('_', ' ', $status));
+                                $issueDate = !empty($voucher['issue_date']) ? date('d M Y', strtotime((string)$voucher['issue_date'])) : 'Not recorded';
+                                $dueDate = !empty($voucher['due_date']) ? date('d M Y', strtotime((string)$voucher['due_date'])) : 'Not recorded';
+                                $dueTimestamp = !empty($voucher['due_date']) ? strtotime((string)$voucher['due_date']) : false;
+                                $isUrgent = $status !== 'paid' && $dueTimestamp !== false && $dueTimestamp <= strtotime('+7 days', strtotime(date('Y-m-d')));
+                                ?>
+                                <article class="voucher-history-item">
+                                    <div class="voucher-history-heading">
+                                        <div>
+                                            <p class="voucher-reference"><?php echo htmlspecialchars((string)$voucher['reference'], ENT_QUOTES, 'UTF-8'); ?></p>
+                                            <h3><?php echo htmlspecialchars((string)$voucher['title'], ENT_QUOTES, 'UTF-8'); ?></h3>
+                                        </div>
+                                        <?php if ($showItemStatus): ?>
+                                            <span class="voucher-status voucher-status-<?php echo htmlspecialchars($status, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($statusLabel, ENT_QUOTES, 'UTF-8'); ?></span>
+                                        <?php endif; ?>
+                                    </div>
+                                    <dl class="voucher-facts">
+                                        <div><dt>Issued</dt><dd><?php echo htmlspecialchars($issueDate, ENT_QUOTES, 'UTF-8'); ?></dd></div>
+                                        <div class="voucher-due-date<?php echo $isUrgent ? ' is-urgent' : ''; ?>"><dt>Due date</dt><dd><?php echo htmlspecialchars($dueDate, ENT_QUOTES, 'UTF-8'); ?></dd></div>
+                                        <div><dt>Amount</dt><dd>Rs. <?php echo number_format((float)$voucher['total_amount'], 2); ?></dd></div>
+                                        <div><dt>Paid</dt><dd>Rs. <?php echo number_format((float)$voucher['paid_amount'], 2); ?></dd></div>
+                                        <div class="voucher-balance"><dt><?php echo $status === 'paid' ? 'Balance' : 'Balance due'; ?></dt><dd>Rs. <?php echo number_format((float)$voucher['balance_amount'], 2); ?></dd></div>
+                                    </dl>
+                                    <?php if (!empty($voucher['can_open']) && is_string($voucher['token'])): ?>
+                                        <a class="btn btn-primary voucher-open-button" target="_blank" rel="noopener" href="<?php echo htmlspecialchars($appBase . 'print-challan?token=' . rawurlencode($voucher['token']), ENT_QUOTES, 'UTF-8'); ?>">
+                                            <i class="fas fa-file-invoice"></i>View / Print Voucher
+                                        </a>
+                                    <?php else: ?>
+                                        <span class="voucher-unavailable"><i class="fas fa-ban"></i>Voucher unavailable</span>
+                                    <?php endif; ?>
+                                </article>
+                            <?php endforeach; ?>
                             </div>
-                            <dl class="voucher-facts">
-                                <div><dt>Issued</dt><dd><?php echo htmlspecialchars($issueDate, ENT_QUOTES, 'UTF-8'); ?></dd></div>
-                                <div><dt>Due date</dt><dd><?php echo htmlspecialchars($dueDate, ENT_QUOTES, 'UTF-8'); ?></dd></div>
-                                <div><dt>Amount</dt><dd>Rs. <?php echo number_format((float)$voucher['total_amount'], 2); ?></dd></div>
-                                <div><dt>Paid</dt><dd>Rs. <?php echo number_format((float)$voucher['paid_amount'], 2); ?></dd></div>
-                                <div><dt>Balance</dt><dd>Rs. <?php echo number_format((float)$voucher['balance_amount'], 2); ?></dd></div>
-                            </dl>
-                            <?php if (!empty($voucher['can_open']) && is_string($voucher['token'])): ?>
-                                <a class="btn btn-primary voucher-open-button" target="_blank" rel="noopener" href="<?php echo htmlspecialchars($appBase . 'print-challan?token=' . rawurlencode($voucher['token']), ENT_QUOTES, 'UTF-8'); ?>">
-                                    <i class="fas fa-file-invoice"></i>View / Download voucher
-                                </a>
-                            <?php else: ?>
-                                <span class="voucher-unavailable"><i class="fas fa-ban"></i>Voucher unavailable</span>
-                            <?php endif; ?>
-                        </article>
+                        </section>
                     <?php endforeach; ?>
                 </div>
             <?php endif; ?>
