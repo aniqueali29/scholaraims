@@ -6,11 +6,11 @@ if (!defined('CSP_NONCE')) exit;
 
 $captchaProvider = $captcha_settings['captcha_provider'] ?? 'math';
 $turnstileSiteKey = $captcha_settings['turnstile_site_key'] ?? '';
-$turnstileSecretKey = $captcha_settings['turnstile_secret_key'] ?? '';
+$turnstileSecretConfigured = trim((string)($captcha_settings['turnstile_secret_key'] ?? '')) !== '';
 ?>
 <!-- TAB 6: LOGIN CAPTCHA -->
 <div class="iph-tab-pane <?php echo ($active_tab === 'tab-captcha') ? 'active' : ''; ?>" id="tab-captcha">
-    <form method="POST" id="ipFormCaptcha">
+    <form method="POST" id="ipFormCaptcha" autocomplete="off">
         <?php echo getCSRFTokenField(); ?>
         <input type="hidden" name="active_tab" class="iph-active-tab-input" value="<?php echo htmlspecialchars($active_tab); ?>">
         <input type="hidden" name="update_captcha" value="1">
@@ -51,14 +51,15 @@ $turnstileSecretKey = $captcha_settings['turnstile_secret_key'] ?? '';
                 <div class="iph-row-2">
                     <div class="iph-field">
                         <label class="iph-label">Turnstile Site Key</label>
-                        <input type="text" name="turnstile_site_key" class="iph-input" value="<?php echo htmlspecialchars($turnstileSiteKey); ?>" placeholder="0x4AAAA...">
+                        <input type="text" name="turnstile_site_key" class="iph-input" value="<?php echo htmlspecialchars($turnstileSiteKey); ?>" placeholder="0x4AAAA..." autocomplete="off" autocapitalize="none" spellcheck="false" data-lpignore="true" data-1p-ignore="true">
                     </div>
                     <div class="iph-field">
-                        <label class="iph-label">Turnstile Secret Key</label>
+                        <label class="iph-label" for="turnstile_secret_key"><?php echo $turnstileSecretConfigured ? 'Replace Turnstile Secret Key' : 'Turnstile Secret Key'; ?></label>
                         <div class="iph-password-wrap">
-                            <input type="password" name="turnstile_secret_key" id="turnstile_secret_key" class="iph-input" value="<?php echo htmlspecialchars($turnstileSecretKey); ?>" placeholder="0x4AAAA...">
+                            <input type="password" name="turnstile_secret_key" id="turnstile_secret_key" class="iph-input iph-secret-input" value="" placeholder="<?php echo $turnstileSecretConfigured ? 'Secret is configured - type only to replace' : 'Enter Turnstile secret key'; ?>" autocomplete="new-password" autocapitalize="none" spellcheck="false" data-lpignore="true" data-1p-ignore="true">
                             <i class="fas fa-eye iph-password-eye" id="toggleTurnstileSecret" role="button" tabindex="0" aria-label="Show password"></i>
                         </div>
+                        <p class="iph-hint" role="status"><i class="fas fa-lock"></i> <?php echo $turnstileSecretConfigured ? 'The saved secret is hidden. Leave this blank to keep it.' : 'No Turnstile secret is configured.'; ?></p>
                     </div>
                 </div>
 

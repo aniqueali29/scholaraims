@@ -142,15 +142,10 @@ class AuthService {
         return in_array($host, ['localhost', '127.0.0.1', '::1'], true);
     }
 
-    /**
-     * Resolve effective CAPTCHA provider: Math in local development, configured provider in production
-     */
+    /** Resolve the configured CAPTCHA provider, falling back to Math until Turnstile is complete. */
     public static function getEffectiveCaptchaProvider(?mysqli $conn = null): string {
-        if (self::isLocalDevelopment()) {
-            return 'math';
-        }
         $settings = self::getCaptchaSettings($conn);
-        return $settings['provider'] === 'turnstile' ? 'turnstile' : 'math';
+        return $settings['effective_provider'];
     }
 
     public static function getCaptchaSettings(?mysqli $conn = null): array {
@@ -186,18 +181,16 @@ class AuthService {
         }
 
         $settings['provider'] = strtolower(trim((string)$settings['provider']));
-        $settings['effective_provider'] = self::isLocalDevelopment() ? 'math' : ($settings['provider'] === 'turnstile' ? 'turnstile' : 'math');
+        $settings['effective_provider'] = $settings['provider'] === 'turnstile'
+            && $settings['turnstile_site_key'] !== ''
+            && $settings['turnstile_secret_key'] !== ''
+                ? 'turnstile'
+                : 'math';
         return $settings;
     }
 
     public static function isTurnstileEnabled(?mysqli $conn = null): bool {
-        if (self::isLocalDevelopment()) {
-            return false;
-        }
-        $settings = self::getCaptchaSettings($conn);
-        return $settings['provider'] === 'turnstile'
-            && $settings['turnstile_site_key'] !== ''
-            && $settings['turnstile_secret_key'] !== '';
+        return self::getCaptchaSettings($conn)['effective_provider'] === 'turnstile';
     }
 
     public static function getTurnstileSiteKey(?mysqli $conn = null): string {
