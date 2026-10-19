@@ -42,14 +42,15 @@ $gradingOptions = GradingSetupService::getSetupOptions($conn, $institution_id);
     background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
     border-radius: 20px; padding: 35px 40px; color: white;
     box-shadow: 0 15px 35px rgba(30, 60, 114, 0.2);
-    position: relative; overflow: hidden; margin-bottom: 35px;
+    position: relative; overflow: visible; margin-bottom: 35px;
 }
 .setup-header-card::after {
-    content: ''; position: absolute; top: -50%; right: -10%;
-    width: 350px; height: 350px;
-    background: radial-gradient(circle, rgba(255,255,255,0.1) 0%, transparent 70%);
-    border-radius: 50%; pointer-events: none;
+    content: ''; position: absolute; inset: 0;
+    background: radial-gradient(circle at 90% 10%, rgba(255,255,255,0.1) 0%, transparent 35%);
+    border-radius: inherit; pointer-events: none;
 }
+.setup-header-card > * { position: relative; z-index: 1; }
+.setup-header-card .dropdown-menu { z-index: 1080; }
 .setup-header-title { font-weight: 700; font-size: 2rem; letter-spacing: -0.5px; }
 .setup-header-subtitle { font-weight: 300; opacity: 0.9; font-size: 1.1rem; }
 
@@ -337,24 +338,43 @@ $gradingOptions = GradingSetupService::getSetupOptions($conn, $institution_id);
     </div>
 </div>
 
-<script>
+<script nonce="<?= CSP_NONCE; ?>">
+(function() {
 let globalSchemes = [];
+
+async function gradingRequest(fd) {
+    const response = await fetch('student_management/grading_setup_ajax.php', {
+        method: 'POST',
+        body: fd,
+        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+    });
+    const result = await response.json().catch(() => null);
+    if (!response.ok || !result || result.status !== 'success') {
+        throw new Error(result?.message || 'Assessment Setup request failed. Please try again.');
+    }
+    return result;
+}
+
+function requestError(error) {
+    const message = error?.message || 'Assessment Setup request failed. Please try again.';
+    if (typeof window.showToast === 'function') window.showToast(message, 'danger');
+    return message;
+}
 
 function loadSchemes() {
     const fd = new FormData();
     fd.append('action', 'get_schemes');
     fd.append('csrf_token', '<?php echo $_SESSION['csrf_token']; ?>');
     
-    fetch('grading_setup_ajax.php', { method: 'POST', body: fd })
-    .then(r => r.json())
+    gradingRequest(fd)
     .then(res => {
-        if(res.status === 'success') {
-            globalSchemes = res.data;
-            renderSchemes();
-            updateEventCategoryDropdown();
-        } else {
-            showToast('Error', res.message, 'error');
-        }
+        globalSchemes = res.data;
+        renderSchemes();
+        updateEventCategoryDropdown();
+    })
+    .catch(error => {
+        const message = requestError(error);
+        document.getElementById('schemesContainer').innerHTML = `<div class="col-12 text-center p-5 text-danger"><i class="ti ti-alert-circle fs-2 d-block mb-2"></i>${escapeHtml(message)}<div><button type="button" class="btn btn-outline-primary rounded-pill mt-3" onclick="loadSchemes()">Retry</button></div></div>`;
     });
 }
 
@@ -450,25 +470,21 @@ function updateEventCategoryDropdown() {
 
 function createScheme() {
     const name = document.getElementById('newSchemeName').value.trim();
-    if(!name) { showToast('Error', 'Scheme name is required.', 'error'); return; }
+    if(!name) { window.showToast('Scheme name is required.', 'danger'); return; }
     
     const fd = new FormData();
     fd.append('action', 'create_scheme');
     fd.append('name', name);
     fd.append('csrf_token', '<?php echo $_SESSION['csrf_token']; ?>');
     
-    fetch('grading_setup_ajax.php', { method: 'POST', body: fd })
-    .then(r => r.json())
+    gradingRequest(fd)
     .then(res => {
-        if(res.status === 'success') {
-            showToast('Success', res.message, 'success');
-            bootstrap.Modal.getInstance(document.getElementById('createSchemeModal')).hide();
-            document.getElementById('newSchemeName').value = '';
-            loadSchemes();
-        } else {
-            showToast('Error', res.message, 'error');
-        }
-    });
+        window.showToast(res.message, 'success');
+        bootstrap.Modal.getInstance(document.getElementById('createSchemeModal')).hide();
+        document.getElementById('newSchemeName').value = '';
+        loadSchemes();
+    })
+    .catch(requestError);
 }
 
 function updateSchemeStatus(id, status) {
@@ -479,16 +495,12 @@ function updateSchemeStatus(id, status) {
         fd.append('status', status);
         fd.append('csrf_token', '<?php echo $_SESSION['csrf_token']; ?>');
         
-        fetch('grading_setup_ajax.php', { method: 'POST', body: fd })
-        .then(r => r.json())
+        gradingRequest(fd)
         .then(res => {
-            if(res.status === 'success') {
-                showToast('Success', res.message, 'success');
-                loadSchemes();
-            } else {
-                showToast('Error', res.message, 'error');
-            }
-        });
+            window.showToast(res.message, 'success');
+            loadSchemes();
+        })
+        .catch(requestError);
     });
 }
 
@@ -554,7 +566,7 @@ function addCategory() {
     const weight = document.getElementById('newCatWeight').value;
     const agg = document.getElementById('newCatAgg').value;
     
-    if(!name || weight <= 0) { showToast('Error', 'Valid name and weight required.', 'error'); return; }
+    if(!name || weight <= 0) { window.showToast('Valid name and weight required.', 'danger'); return; }
     
     const fd = new FormData();
     fd.append('action', 'add_category');
@@ -564,18 +576,13 @@ function addCategory() {
     fd.append('aggregation_method', agg);
     fd.append('csrf_token', '<?php echo $_SESSION['csrf_token']; ?>');
     
-    fetch('grading_setup_ajax.php', { method: 'POST', body: fd })
-    .then(r => r.json())
+    gradingRequest(fd)
     .then(res => {
-        if(res.status === 'success') {
-            document.getElementById('newCatName').value = '';
-            document.getElementById('newCatWeight').value = '';
-            // Refresh inline
-            fetchSchemesAndRefreshModal(sid);
-        } else {
-            showToast('Error', res.message, 'error');
-        }
-    });
+        document.getElementById('newCatName').value = '';
+        document.getElementById('newCatWeight').value = '';
+        fetchSchemesAndRefreshModal(sid);
+    })
+    .catch(requestError);
 }
 
 function deleteCategory(cid) {
@@ -585,16 +592,12 @@ function deleteCategory(cid) {
         fd.append('category_id', cid);
         fd.append('csrf_token', '<?php echo $_SESSION['csrf_token']; ?>');
         
-        fetch('grading_setup_ajax.php', { method: 'POST', body: fd })
-        .then(r => r.json())
+        gradingRequest(fd)
         .then(res => {
-            if(res.status === 'success') {
-                const sid = document.getElementById('manageSchemeId').value;
-                fetchSchemesAndRefreshModal(sid);
-            } else {
-                showToast('Error', res.message, 'error');
-            }
-        });
+            const sid = document.getElementById('manageSchemeId').value;
+            fetchSchemesAndRefreshModal(sid);
+        })
+        .catch(requestError);
     });
 }
 
@@ -603,17 +606,15 @@ function fetchSchemesAndRefreshModal(scheme_id) {
     fd.append('action', 'get_schemes');
     fd.append('csrf_token', '<?php echo $_SESSION['csrf_token']; ?>');
     
-    fetch('grading_setup_ajax.php', { method: 'POST', body: fd })
-    .then(r => r.json())
+    gradingRequest(fd)
     .then(res => {
-        if(res.status === 'success') {
-            globalSchemes = res.data;
-            updateEventCategoryDropdown();
-            renderSchemes();
-            const s = globalSchemes.find(x => x.id == scheme_id);
-            if(s) renderCategoryTable(s);
-        }
-    });
+        globalSchemes = res.data;
+        updateEventCategoryDropdown();
+        renderSchemes();
+        const s = globalSchemes.find(x => x.id == scheme_id);
+        if(s) renderCategoryTable(s);
+    })
+    .catch(requestError);
 }
 
 // Assessment Events Logic
@@ -624,18 +625,16 @@ function loadEvents() {
     fd.append('session_id', sessId);
     fd.append('csrf_token', '<?php echo $_SESSION['csrf_token']; ?>');
     
-    fetch('grading_setup_ajax.php', { method: 'POST', body: fd })
-    .then(r => r.json())
+    gradingRequest(fd)
     .then(res => {
-        if(res.status === 'success') {
-            const tbody = document.getElementById('eventsContainer');
-            if(res.data.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="8" class="text-center p-4 text-muted">No assessment events found.</td></tr>';
-                return;
-            }
+        const tbody = document.getElementById('eventsContainer');
+        if(res.data.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="8" class="text-center p-4 text-muted">No assessment events found.</td></tr>';
+            return;
+        }
             
-            let html = '';
-            res.data.forEach(e => {
+        let html = '';
+        res.data.forEach(e => {
                 let badge = e.status === 'Active' ? 'bg-success bg-opacity-10 text-success border border-success border-opacity-25' : 'bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25';
                 html += `
                 <tr>
@@ -652,9 +651,12 @@ function loadEvents() {
                         <button class="btn btn-light border-0 shadow-sm rounded-circle text-muted" style="width:35px; height:35px; padding:0;" title="Events are immutable via UI to protect grades" disabled><i class="ti ti-lock"></i></button>
                     </td>
                 </tr>`;
-            });
-            tbody.innerHTML = html;
-        }
+        });
+        tbody.innerHTML = html;
+    })
+    .catch(error => {
+        const message = requestError(error);
+        document.getElementById('eventsContainer').innerHTML = `<tr><td colspan="8" class="text-center p-4 text-danger">${escapeHtml(message)} <button type="button" class="btn btn-sm btn-outline-primary rounded-pill ms-2" onclick="loadEvents()">Retry</button></td></tr>`;
     });
 }
 
@@ -666,7 +668,7 @@ function createEvent() {
     const marks = document.getElementById('eventMaxMarks').value;
     const dt = document.getElementById('eventDate').value;
     
-    if(!cat || !title || !marks) { showToast('Error', 'Please fill required fields.', 'error'); return; }
+    if(!cat || !title || !marks) { window.showToast('Please fill required fields.', 'danger'); return; }
     
     const fd = new FormData();
     fd.append('action', 'create_event');
@@ -678,18 +680,14 @@ function createEvent() {
     fd.append('date_conducted', dt);
     fd.append('csrf_token', '<?php echo $_SESSION['csrf_token']; ?>');
     
-    fetch('grading_setup_ajax.php', { method: 'POST', body: fd })
-    .then(r => r.json())
+    gradingRequest(fd)
     .then(res => {
-        if(res.status === 'success') {
-            showToast('Success', res.message, 'success');
-            bootstrap.Modal.getInstance(document.getElementById('createEventModal')).hide();
-            document.getElementById('eventTitle').value = '';
-            loadEvents();
-        } else {
-            showToast('Error', res.message, 'error');
-        }
-    });
+        window.showToast(res.message, 'success');
+        bootstrap.Modal.getInstance(document.getElementById('createEventModal')).hide();
+        document.getElementById('eventTitle').value = '';
+        loadEvents();
+    })
+    .catch(requestError);
 }
 
 // Helpers
@@ -698,10 +696,18 @@ function escapeHtml(unsafe) {
     return unsafe.toString().replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
 }
 
-document.addEventListener("DOMContentLoaded", () => {
-    loadSchemes();
-    loadEvents();
-});
+window.loadSchemes = loadSchemes;
+window.loadEvents = loadEvents;
+window.createScheme = createScheme;
+window.updateSchemeStatus = updateSchemeStatus;
+window.openManageCategories = openManageCategories;
+window.addCategory = addCategory;
+window.deleteCategory = deleteCategory;
+window.createEvent = createEvent;
+
+loadSchemes();
+loadEvents();
+})();
 </script>
 <?php
 ob_end_flush();

@@ -380,6 +380,13 @@ try {
     endpoint_guard_assert($studentPortalLayoutContent !== false && !str_contains($studentPortalLayoutContent, 'jquery.cookie.js'), 'Student portal still loads deprecated jquery.cookie.');
     endpoint_guard_assert(!file_exists(__DIR__ . '/../student_management/assets/js/jquery.cookie.js'), 'Deprecated jquery.cookie vendor file still exists.');
 
+    $gradingSetupContent = file_get_contents(__DIR__ . '/../student_management/grading_setup.php');
+    endpoint_guard_assert($gradingSetupContent !== false && str_contains($gradingSetupContent, '<script nonce="<?= CSP_NONCE; ?>">'), 'Assessment Setup inline script is not CSP-authorized.');
+    endpoint_guard_assert(str_contains($gradingSetupContent, "fetch('student_management/grading_setup_ajax.php'"), 'Assessment Setup does not call its production-safe AJAX controller path.');
+    endpoint_guard_assert(!str_contains($gradingSetupContent, 'document.addEventListener("DOMContentLoaded"'), 'Assessment Setup still waits for DOMContentLoaded after SPA injection.');
+    endpoint_guard_assert(str_contains($gradingSetupContent, 'position: relative; overflow: visible; margin-bottom: 35px;'), 'Assessment Setup header still clips its Actions dropdown.');
+    endpoint_guard_assert(!str_contains($gradingSetupContent, "showToast('Error',") && !str_contains($gradingSetupContent, "showToast('Success',"), 'Assessment Setup still calls the global toast API with the wrong argument order.');
+
     echo "Endpoint security guard checks passed.\n";
 } catch (Throwable $e) {
     fwrite(STDERR, "FAIL: {$e->getMessage()}\n");

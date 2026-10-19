@@ -91,6 +91,11 @@ test.describe('Phase 3 — SPA Navigation & Module Integrity', () => {
       const targetElement = page.locator(mod.expectedSelector);
       await expect(targetElement.first()).toBeVisible({ timeout: 10000 });
 
+      if (mod.name === 'Assessment Setup') {
+        await expect(page.locator('#schemesContainer .spinner-border')).toHaveCount(0, { timeout: 10000 });
+        await expect(page.locator('#schemesContainer')).not.toContainText('Loading brilliant schemes...');
+      }
+
       // Verify zero PHP fatal errors, warnings, notices in DOM
       await auth.assertNoPhpErrors();
 
