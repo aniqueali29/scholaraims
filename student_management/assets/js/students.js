@@ -1809,6 +1809,7 @@
         addInput('csrf_token', document.querySelector('input[name="csrf_token"]')?.value || '');
         addInput('class', params.get('class') || document.getElementById('classFilter')?.value || '');
         addInput('section', params.get('section') || document.getElementById('sectionFilter')?.value || '');
+        addInput('shift', params.get('shift') || document.getElementById('shiftFilter')?.value || '');
         addInput('status', params.get('status') || document.getElementById('statusFilter')?.value || 'active');
         addInput('session', params.get('session') || document.getElementById('sessionFilter')?.value || '');
         addInput('technology', params.get('technology') || document.getElementById('techFilter')?.value || window.USER_TECH_ID || '');
@@ -1861,6 +1862,7 @@
     function buildStudentsListModuleUrl(page = null) {
         const classVal = document.getElementById('classFilter')?.value || '';
         const sectionVal = document.getElementById('sectionFilter')?.value || '';
+        const shiftVal = document.getElementById('shiftFilter')?.value || '';
         const statusVal = document.getElementById('statusFilter')?.value || 'active';
         const sessionVal = document.getElementById('sessionFilter')?.value || '';
         const concessionVal = document.getElementById('concessionFilter')?.value || 'all';
@@ -1878,6 +1880,7 @@
         if (contextVal && contextVal !== 'academic') params.append('context', contextVal);
         if (classVal) params.append('class', classVal);
         if (sectionVal) params.append('section', sectionVal);
+        if (shiftVal) params.append('shift', shiftVal);
         if (statusVal) params.append('status', statusVal);
         if (sessionVal) params.append('session', sessionVal);
         if (techVal) params.append('technology', techVal);
@@ -3406,7 +3409,7 @@
         if (e.target && e.target.id === 'sa_type') {
             window.toggleSuspendReason();
         }
-        if (e.target && ['classFilter', 'sectionFilter', 'statusFilter', 'sessionFilter', 'techFilter', 'concessionFilter', 'academicRecordFilter', 'studentLimitFilter'].includes(e.target.id)) {
+        if (e.target && ['classFilter', 'sectionFilter', 'shiftFilter', 'statusFilter', 'sessionFilter', 'techFilter', 'concessionFilter', 'academicRecordFilter', 'studentLimitFilter'].includes(e.target.id)) {
             if (e.target.id === 'statusFilter') {
                 const queueInput = document.getElementById('admissionQueueFilter');
                 if (queueInput) queueInput.value = '';

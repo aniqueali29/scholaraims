@@ -278,7 +278,7 @@ try {
                     $previewData['columns'] ?? []
                 )),
                 'filters' => array_intersect_key($params, array_flip([
-                    'class', 'section', 'status', 'session', 'technology', 'concession',
+                    'class', 'section', 'shift', 'status', 'session', 'technology', 'concession',
                     'academic_record', 'context', 'admission_queue', 'search_roll',
                 ])),
             ],

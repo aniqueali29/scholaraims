@@ -412,6 +412,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 // -------------------------------------------------------------
 $class_filter = trim($_GET['class'] ?? '');
 $section_filter = trim($_GET['section'] ?? '');
+$shift_filter = trim($_GET['shift'] ?? '');
+if (!in_array($shift_filter, ['', 'Morning', 'Evening', 'Weekend'], true)) {
+    $shift_filter = '';
+}
 $status_filter = trim($_GET['status'] ?? 'active');
 $session_filter = ($_GET['session'] ?? '') === 'all'
     ? -1
@@ -430,6 +434,7 @@ $students_results_only = ($_GET['results_only'] ?? '') === '1'
 $filterData = $studentService->getStudentsPaginated([
     'class'      => $class_filter,
     'section'    => $section_filter,
+    'shift'      => $shift_filter,
     'status'     => $status_filter,
     'session'    => $session_filter,
     'technology' => $technology_filter,
