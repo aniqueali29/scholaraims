@@ -71,7 +71,11 @@ $isImpersonating = is_array($_SESSION['impersonation'] ?? null);
       <script src="assets/js/settings.js"></script>
       <script src="assets/js/todolist.js"></script>
       <script src="assets/js/app_urls.js?v=<?php echo getAssetVersion(); ?>"></script>
-      <script src="assets/js/student_portal_shell.js?v=<?php echo getAssetVersion(); ?>"></script>
+      <?php
+      $studentPortalShellFile = __DIR__ . '/../../assets/js/student_portal_shell.js';
+      $studentPortalShellVersion = getAssetVersion() . '_' . (file_exists($studentPortalShellFile) ? filemtime($studentPortalShellFile) : '1');
+      ?>
+      <script src="assets/js/student_portal_shell.js?v=<?php echo htmlspecialchars($studentPortalShellVersion, ENT_QUOTES, 'UTF-8'); ?>"></script>
       <?php if (empty($forcePasswordChange)): ?>
       <script src="assets/js/announcement_popup.js?v=<?php echo getAssetVersion(); ?>"></script>
       <?php endif; ?>

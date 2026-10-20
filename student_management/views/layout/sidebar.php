@@ -574,6 +574,12 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                   <i class="ti ti-chevron-right submenu-arrow"></i>
                 </a>
                 <ul aria-expanded="false" class="collapse first-level" id="submenu-identity">
+                  <li class="sidebar-item">
+                    <a class="sidebar-link" href="examination_dashboard.php" data-module="examination_dashboard.php">
+                      <span><i class="ti ti-dashboard"></i></span>
+                      <span class="hide-menu">Dashboard</span>
+                    </a>
+                  </li>
                   <?php if ($can_see_exam_students): ?>
                     <li class="sidebar-item">
                       <a class="sidebar-link" href="students.php?context=examination" data-module="students.php?context=examination">
