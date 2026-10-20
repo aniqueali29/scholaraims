@@ -582,6 +582,7 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                       <span class="hide-menu">Dashboard</span>
                     </a>
                   </li>
+                  <?php endif; ?>
                   <?php if ($can_see_exam_students): ?>
                     <li class="sidebar-item">
                       <a class="sidebar-link" href="students.php?context=examination" data-module="students.php?context=examination">
@@ -590,7 +591,6 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                       </a>
                     </li>
                     <?php endif; ?>
-                  <?php endif; ?>
                   <?php if ($can_see_roll_numbers): ?>
                     <li class="sidebar-item">
                       <a class="sidebar-link" href="roll_number_settings.php" data-module="roll_number_settings.php">

@@ -128,12 +128,15 @@ $isAjaxRequest = !empty($_GET['ajax'])
   || (!empty($_SERVER['HTTP_X_REQUESTED_WITH'])
     && strtolower((string)$_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
 
-if ($isGenericDashboardLanding
-  && !$isAjaxRequest
-  && !$hasStandardDashboard
-  && checkPermission('dashboard_examinations')) {
-  header('Location: ' . getAppBaseUrl() . 'examination-dashboard', true, 302);
-  exit;
+if ($isGenericDashboardLanding && !$isAjaxRequest && !$hasStandardDashboard) {
+  if (checkPermission('dashboard_examinations')) {
+    header('Location: ' . getAppBaseUrl() . 'examination-dashboard', true, 302);
+    exit;
+  }
+  if (checkPermission('exam_students')) {
+    header('Location: ' . getAppBaseUrl() . 'students?context=examination', true, 302);
+    exit;
+  }
 }
 
 // Fail closed when a clean URL resolves to a module controller that does not exist.
