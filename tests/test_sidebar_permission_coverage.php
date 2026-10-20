@@ -16,7 +16,7 @@ $pagePermissions = [
     'attendance_records', 'attendance_scanning', 'attendance_scan_records',
     'fee_management', 'expense_management', 'fee_reports', 'accounting_daybook', 'finance_settings', 'finance_help',
     'library_analytics', 'library_books', 'library_transactions', 'library_audit', 'staff_library',
-    'communication_logs', 'roll_number_settings', 'exam_results',
+    'communication_logs', 'roll_number_settings', 'exam_students', 'exam_students_manage', 'exam_results',
 ];
 
 foreach ($pagePermissions as $permission) {
@@ -35,6 +35,7 @@ $requiredChecks = [
     'student_management/finance_settings.php' => ['finance_settings'],
     'student_management/finance_help.php' => ['finance_help'],
     'student_management/roll_number_settings.php' => ['roll_number_settings'],
+    'student_management/students.php' => ['exam_students', 'exam_students_manage'],
     'student_management/exam_results.php' => ['exam_results'],
     'student_management/library_analytics.php' => ['library_analytics'],
     'student_management/library_books.php' => ['library_books'],
@@ -56,6 +57,9 @@ foreach ($requiredChecks as $relativePath => $permissions) {
 
 $sidebar = (string)file_get_contents($root . '/student_management/views/layout/sidebar.php');
 foreach ($pagePermissions as $permission) {
+    if ($permission === 'exam_students_manage') {
+        continue;
+    }
     permissionCoverageAssert(
         str_contains($sidebar, "checkPermission('{$permission}')"),
         "Sidebar evaluates {$permission}"

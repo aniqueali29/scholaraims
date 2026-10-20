@@ -22,6 +22,8 @@ echo "=== Running Module E Exam Result Service Test Suite ===\n\n";
 
 $tenantA = 0;
 $tenantB = 0;
+$userA = 0;
+$userB = 0;
 $sessionA = 0;
 $sessionB = 0;
 $subjectA1 = 0;
@@ -53,6 +55,24 @@ try {
 
     exam_assert($tenantA > 0 && $tenantB > 0, "Created isolated test institutions A ({$tenantA}) and B ({$tenantB})");
 
+    $password = password_hash('DEV_TEST_not_used', PASSWORD_DEFAULT);
+    $role = 'admin';
+    $userStmt = $conn->prepare("INSERT INTO users (institution_id, name, email, password, role) VALUES (?, ?, ?, ?, ?)");
+    $actorInstitutionId = $tenantA;
+    $actorName = "DEV_TEST Exam Actor A {$suffix}";
+    $actorEmail = "dev_test_exam_actor_a_" . strtolower($suffix) . '@example.invalid';
+    $userStmt->bind_param('issss', $actorInstitutionId, $actorName, $actorEmail, $password, $role);
+    $userStmt->execute();
+    $userA = (int)$conn->insert_id;
+    $actorInstitutionId = $tenantB;
+    $actorName = "DEV_TEST Exam Actor B {$suffix}";
+    $actorEmail = "dev_test_exam_actor_b_" . strtolower($suffix) . '@example.invalid';
+    $userStmt->execute();
+    $userB = (int)$conn->insert_id;
+    $userStmt->close();
+
+    exam_assert($userA > 0 && $userB > 0, "Created authenticated audit actors for both tenants");
+
     // 2. Create academic sessions
     $sessStmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 1)");
     $sNameA = "Session A {$suffix}";
@@ -68,13 +88,25 @@ try {
 
     exam_assert($sessionA > 0 && $sessionB > 0, "Created academic sessions for both tenants");
 
-    // 3. Create subjects
-    $subjStmt = $conn->prepare("INSERT INTO subjects (institution_id, subject_name, code, class_name, is_archived) VALUES (?, ?, ?, ?, 0)");
+    // 3. Create the canonical class in both tenants, then create subjects.
+    // Subject writes are intentionally rejected unless their class resolves to an
+    // active academic_classes record in the same institution.
     $cName = "Class-X-{$suffix}";
+    $classStmt = $conn->prepare("INSERT INTO academic_classes (institution_id, class_name, is_active) VALUES (?, ?, 1)");
+    $classInstitutionId = $tenantA;
+    $classStmt->bind_param('is', $classInstitutionId, $cName);
+    $classStmt->execute();
+    $classInstitutionId = $tenantB;
+    $classStmt->execute();
+    $classStmt->close();
+
+    // 4. Create subjects
+    $subjStmt = $conn->prepare("INSERT INTO subjects (institution_id, subject_name, code, class_name, is_archived) VALUES (?, ?, ?, ?, 0)");
+    $subjectInstitutionId = $tenantA;
 
     $subNameA1 = "Math-{$suffix}";
     $codeA1 = "MTH-{$suffix}";
-    $subjStmt->bind_param('isss', $tenantA, $subNameA1, $codeA1, $cName);
+    $subjStmt->bind_param('isss', $subjectInstitutionId, $subNameA1, $codeA1, $cName);
     $subjStmt->execute();
     $subjectA1 = (int)$conn->insert_id;
 
@@ -86,6 +118,7 @@ try {
 
     $subNameB1 = "Math-B-{$suffix}";
     $codeB1 = "MTHB-{$suffix}";
+    $subjectInstitutionId = $tenantB;
     $subjStmt->bind_param('isss', $tenantB, $subNameB1, $codeB1, $cName);
     $subjStmt->execute();
     $subjectB1 = (int)$conn->insert_id;
@@ -93,7 +126,7 @@ try {
 
     exam_assert($subjectA1 > 0 && $subjectA2 > 0 && $subjectB1 > 0, "Created test subjects");
 
-    // 4. Create enrolled students
+    // 5. Create enrolled students
     $studStmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, gender, class_name, status) VALUES (?, ?, ?, ?, 'Other', ?, 'active')");
     
     $rA1 = "R1-{$suffix}";
@@ -129,20 +162,20 @@ try {
 
     exam_assert($studentA1 > 0 && $studentB1 > 0, "Created test students for both tenants");
 
-    // 5. Initialize services
-    $policyServiceA = new ExamPolicyService($conn, $tenantA);
-    $policyServiceB = new ExamPolicyService($conn, $tenantB);
+    // 6. Initialize services
+    $policyServiceA = new ExamPolicyService($conn, $tenantA, $userA);
+    $policyServiceB = new ExamPolicyService($conn, $tenantB, $userB);
     $resultServiceA = new ExamResultService($conn, $tenantA);
     $resultServiceB = new ExamResultService($conn, $tenantB);
 
-    // 6. Test Policy Setup: Tenant A gets 20/80 default policy (pass 40%, grace limit 5.00)
+    // 7. Test Policy Setup: Tenant A gets 20/80 default policy (pass 40%, grace limit 5.00)
     $policyA = $policyServiceA->ensureDefaultPolicy();
     exam_assert(!empty($policyA['id']), "Tenant A ensured default policy");
     exam_assert(count($policyA['components']) === 2, "Tenant A default policy has 2 components (sessional & board)");
     exam_assert((float)$policyA['pass_percentage'] === 40.0, "Tenant A pass threshold is 40%");
     exam_assert((float)$policyA['grace_marks_limit'] === 5.0, "Tenant A grace limit is 5 marks");
 
-    // 7. Test getSubjectRoster for Tenant A
+    // 8. Test getSubjectRoster for Tenant A
     $rosterA = $resultServiceA->getSubjectRoster($sessionA, $subjectA1);
     exam_assert($rosterA['success'] === true, "Fetched subject roster for Tenant A");
     exam_assert(count($rosterA['students']) === 4, "Roster contains all 4 students in Class-X");
@@ -174,7 +207,7 @@ try {
         ]
     ];
 
-    $saveRes = $resultServiceA->saveMarks($sessionA, $subjectA1, $entriesA);
+    $saveRes = $resultServiceA->saveMarks($sessionA, $subjectA1, $entriesA, null, $userA);
     exam_assert($saveRes['success'] === true, "Saved student marks for subject A1");
     exam_assert($saveRes['updated_count'] === 4, "Saved 4 student mark entries");
 
@@ -261,7 +294,7 @@ try {
             'components' => ['practical' => 40, 'theory' => 50],
         ]
     ];
-    $saveResA2 = $resultServiceA->saveMarks($sessionA, $subjectA2, $entriesA2, $altPolicyId);
+    $saveResA2 = $resultServiceA->saveMarks($sessionA, $subjectA2, $entriesA2, $altPolicyId, $userA);
     exam_assert($saveResA2['success'] === true, "Saved marks with 40/60 policy for subject A2");
 
     $rosterA2 = $resultServiceA->getSubjectRoster($sessionA, $subjectA2, $altPolicyId);
@@ -280,7 +313,7 @@ try {
     // 11. Test Withholding a result
     $resIdA1 = (int)$s1['result_id'];
     exam_assert($resIdA1 > 0, "Student 1 has result record ID {$resIdA1}");
-    $withholdRes = $resultServiceA->setResultStatus($resIdA1, 'withheld', 'Pending verification of roll sheet');
+    $withholdRes = $resultServiceA->setResultStatus($resIdA1, 'withheld', 'Pending verification of roll sheet', $userA);
     exam_assert($withholdRes['success'] === true, "Result status updated to withheld with reason");
 
     $rosterWithheld = $resultServiceA->getSubjectRoster($sessionA, $subjectA1);
@@ -323,7 +356,7 @@ try {
     exam_assert($crossSave['success'] === false, "Tenant B service blocked from saving marks for Tenant A subject");
 
     // Tenant B cannot modify Tenant A result record
-    $crossStatus = $resultServiceB->setResultStatus($resIdA1, 'fail', 'Malicious attempt');
+    $crossStatus = $resultServiceB->setResultStatus($resIdA1, 'fail', 'Malicious attempt', $userB);
     exam_assert($crossStatus['success'] === false, "Tenant B service cannot modify Tenant A result status");
 
     // Tenant B summary for Tenant A subject is empty/zeros
@@ -331,7 +364,7 @@ try {
     exam_assert($crossSummary['total_records'] === 0, "Tenant B sees 0 records for Tenant A subject");
 
     // Tenant B cannot delete Tenant A result record
-    $crossDelete = $resultServiceB->deleteResult($resIdA1);
+    $crossDelete = $resultServiceB->deleteResult($resIdA1, $userB);
     exam_assert($crossDelete['success'] === false, "Tenant B service cannot delete Tenant A result record");
 
     // 14. Section & Technology Roster Filtering:
@@ -395,7 +428,9 @@ try {
         $conn->query("DELETE FROM exam_policies WHERE institution_id IN ({$tenantA}, {$tenantB})");
         $conn->query("DELETE FROM students WHERE institution_id IN ({$tenantA}, {$tenantB})");
         $conn->query("DELETE FROM subjects WHERE institution_id IN ({$tenantA}, {$tenantB})");
+        $conn->query("DELETE FROM academic_classes WHERE institution_id IN ({$tenantA}, {$tenantB})");
         $conn->query("DELETE FROM academic_sessions WHERE institution_id IN ({$tenantA}, {$tenantB})");
+        $conn->query("DELETE FROM users WHERE institution_id IN ({$tenantA}, {$tenantB})");
         $conn->query("DELETE FROM institutions WHERE id IN ({$tenantA}, {$tenantB})");
     }
     echo "Teardown complete.\n";

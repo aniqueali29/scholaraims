@@ -84,6 +84,8 @@ final class RolePermissionCatalog {
         'student_permanent_delete' => 'Permanently Remove Students (OTP Protected)',
         'promotion_management'   => 'Promotion Management',
         'roll_number_settings'   => 'Roll Number Settings',
+        'exam_students'          => 'Registration & Examination Students - Read Only',
+        'exam_students_manage'   => 'Registration & Examination Students - Write Only',
         'exam_results'           => 'Exam & Sessional Marks',
         'override_seat_capacity' => 'Override Program Seat Capacity (Action)',
         'admission_lifecycle'    => 'Manage Admission Lifecycle',
@@ -115,8 +117,8 @@ final class RolePermissionCatalog {
             'override_seat_capacity', 'freeze_admission', 'resume_admission', 'cancel_admission',
             'dropout_student', 'readmit_student', 'transfer_student', 'issue_refund',
         ],
-        'Exams & Identification' => [
-            'admit_card_builder', 'id_card_builder', 'qr_generator', 'roll_number_settings', 'exam_results',
+        'Registration & Examinations' => [
+            'exam_students', 'exam_students_manage', 'admit_card_builder', 'id_card_builder', 'qr_generator', 'roll_number_settings', 'exam_results',
         ],
         'Library' => [
             'library', 'library_analytics', 'library_books', 'library_transactions', 'library_audit',

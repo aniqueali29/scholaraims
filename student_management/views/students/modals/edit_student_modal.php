@@ -11,10 +11,16 @@ $admissionEditReadOnly = empty($can_access_admission_form) ? 'readonly' : '';
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-pro modal-xl">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="editStudentModalTitle"><i class="fas fa-user-edit me-2 text-primary"></i>Edit Student</h5>
+                <h5 class="modal-title" id="editStudentModalTitle"><i class="fas <?php echo !empty($student_profile_read_only) ? 'fa-eye' : 'fa-user-edit'; ?> me-2 text-primary"></i><?php echo !empty($student_profile_read_only) ? 'Student Details' : 'Edit Student'; ?></h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
+                <?php if (!empty($student_profile_read_only)): ?>
+                <div class="alert alert-info d-flex align-items-center gap-2" role="status">
+                    <i class="fas fa-lock"></i>
+                    <span>Read-only access: you can inspect this record, but no changes can be saved.</span>
+                </div>
+                <?php endif; ?>
                 <form method="POST" id="editStudentForm" enctype="multipart/form-data" data-ajax-self="1">
                     <input type="hidden" name="action" value="update_student">
                     <input type="hidden" name="student_id" id="edit_student_id">
@@ -326,7 +332,9 @@ $admissionEditReadOnly = empty($can_access_admission_form) ? 'readonly' : '';
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn-modal-cancel" data-bs-dismiss="modal">Cancel</button>
+                <?php if (empty($student_profile_read_only)): ?>
                 <button type="submit" form="editStudentForm" class="btn-modal-save" id="editStudentSubmitButton">Update Student</button>
+                <?php endif; ?>
             </div>
         </div>
     </div>
@@ -408,4 +416,5 @@ $admissionEditReadOnly = empty($can_access_admission_form) ? 'readonly' : '';
     window.INST_CURRENCY_SYMBOL = <?php echo json_encode(defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.'); ?>;
     window.editStudentEligibleFeePlans = [];
     window.canEditStudentFinancialContract = <?php echo !empty($can_edit_student_financial_contract) ? 'true' : 'false'; ?>;
+    window.studentProfileReadOnly = <?php echo !empty($student_profile_read_only) ? 'true' : 'false'; ?>;
 </script>

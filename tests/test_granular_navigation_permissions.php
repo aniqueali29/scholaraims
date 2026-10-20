@@ -14,11 +14,30 @@ $reports = (string)file_get_contents($root . '/student_management/admission_repo
 $rollNumbers = (string)file_get_contents($root . '/student_management/roll_number_settings.php');
 $students = (string)file_get_contents($root . '/student_management/students.php');
 $studentTable = (string)file_get_contents($root . '/student_management/views/students/student_table.php');
+$studentModal = (string)file_get_contents($root . '/student_management/views/students/modals/edit_student_modal.php');
 $accessModal = (string)file_get_contents($root . '/student_management/views/settings/staff/access_modal.php');
 
 granularNavigationAssert(
     str_contains($sidebar, "checkPermission('admission_students')"),
     'Admission Students navigation supports its own permission'
+);
+granularNavigationAssert(
+    str_contains($sidebar, "checkPermission('exam_students')")
+        && str_contains($students, "checkPermission('exam_students')")
+        && str_contains($students, "\$can_manage_examination_students = \$can_view_examination_students && checkPermission('exam_students_manage');"),
+    'Registration & Examination Students requires read permission and adds write permission for full access'
+);
+granularNavigationAssert(
+    str_contains($students, "\$is_examination_context = \$students_context === 'examination';")
+        && str_contains($students, "\$can_edit_student_profile = !\$is_examination_context || \$can_manage_examination_students;")
+        && str_contains($students, "!\$can_edit_student_profile")
+        && str_contains($studentModal, 'Read-only access: you can inspect this record, but no changes can be saved.'),
+    'Registration & Examination Students read-only mode opens the modal but blocks writes server-side'
+);
+granularNavigationAssert(
+    str_contains($students, "(!\$is_examination_context || \$can_manage_examination_students)")
+        && str_contains($students, "checkPermission('performance')"),
+    'Registration & Examination Students bulk marks require full access plus performance permission'
 );
 granularNavigationAssert(
     str_contains($students, "checkPermission('admission_students')")

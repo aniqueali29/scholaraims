@@ -9,7 +9,7 @@
             <nav aria-label="breadcrumb">
                 <ol class="breadcrumb mb-2">
                     <li class="breadcrumb-item"><a href="dashboard_home.php"><i class="ti ti-home"></i> Home</a></li>
-                    <li class="breadcrumb-item">Exams &amp; IDs</li>
+                    <li class="breadcrumb-item">Registration &amp; Examinations</li>
                     <li class="breadcrumb-item active" aria-current="page">Exam &amp; Sessional Marks</li>
                 </ol>
             </nav>

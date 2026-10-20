@@ -523,7 +523,7 @@ function checkPermission($module) {
         'fee_invoice_view', 'fee_invoice_issue', 'fee_payment_collect', 'fee_payment_reverse', 'fee_payment_date_adjust', 'fee_invoice_discount',
         'fee_invoice_adjust', 'fee_invoice_delete', 'fee_plan_configure', 'fee_invoice_notify', 'fee_invoice_export',
         'library_analytics', 'library_books', 'library_transactions', 'library_audit', 'staff_library',
-        'communication_logs', 'roll_number_settings', 'exam_results',
+        'communication_logs', 'roll_number_settings', 'exam_students', 'exam_students_manage', 'exam_results',
         'student_credentials', 'student_permanent_delete', 'admission_students', 'admission_lifecycle', 'view_lifecycle_history', 'freeze_admission',
         'admission_intake', 'issue_admission_form_voucher', 'delete_admission_form_voucher', 'admission_collect_fees', 'admission_reports', 'admission_locations',
         'resume_admission', 'cancel_admission', 'dropout_student', 'readmit_student',
