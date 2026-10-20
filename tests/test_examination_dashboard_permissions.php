@@ -32,8 +32,13 @@ examinationDashboardAssert(str_contains($view, 'No examination tools assigned'),
 examinationDashboardAssert(!str_contains($view, 'Student Access'), 'Dashboard omits the redundant Student Access summary card');
 examinationDashboardAssert(str_contains($sidebar, '$can_see_examinations_dashboard = checkPermission(\'dashboard_examinations\')'), 'Sidebar resolves the dedicated dashboard permission');
 examinationDashboardAssert(str_contains($sidebar, 'if ($can_see_examinations_dashboard)'), 'Sidebar hides the dashboard link without its permission');
+examinationDashboardAssert(
+    preg_match('/<\?php if \(\$can_see_examinations_dashboard\): \?>[\s\S]*?<\?php endif; \?>\s*<\?php if \(\$can_see_exam_students\): \?>/', $sidebar) === 1,
+    'Students navigation is independent from the examination dashboard permission'
+);
 examinationDashboardAssert(str_contains($appShell, "checkPermission('dashboard_examinations')"), 'App shell recognizes the examination dashboard landing permission');
 examinationDashboardAssert(str_contains($appShell, "getAppBaseUrl() . 'examination-dashboard'"), 'Examination-only accounts land on their assigned dashboard');
+examinationDashboardAssert(str_contains($appShell, "checkPermission('exam_students')") && str_contains($appShell, "getAppBaseUrl() . 'students?context=examination'"), 'Student-read accounts land on the examination roster when dashboard access is absent');
 examinationDashboardAssert(str_contains($appShell, '!$hasStandardDashboard'), 'Standard dashboard grants keep their existing landing page');
 examinationDashboardAssert(str_contains($dashboardService, "checkPermission('dashboard_examinations')"), 'Main dashboard switcher follows the separate examination permission');
 examinationDashboardAssert(str_contains($dashboardService, "'module' => 'examination_dashboard.php'"), 'Switcher targets the secured examination dashboard module');
