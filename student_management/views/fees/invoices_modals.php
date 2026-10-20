@@ -212,6 +212,11 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
                                 </div>
                         </div>
                         <div class="payment-form-block">
+                            <label class="form-label fw-bold small text-secondary" for="paymentDate">RECEIVED DATE <span class="text-danger">*</span></label>
+                            <input type="date" class="form-control" id="paymentDate" name="payment_date" required value="<?php echo htmlspecialchars((new DateTimeImmutable('today', $inst_tz))->format('Y-m-d'), ENT_QUOTES, 'UTF-8'); ?>" max="<?php echo htmlspecialchars((new DateTimeImmutable('today', $inst_tz))->format('Y-m-d'), ENT_QUOTES, 'UTF-8'); ?>">
+                            <div class="form-text">The actual date the institution received this payment. Future dates are not allowed.</div>
+                        </div>
+                        <div class="payment-form-block">
                                 <label class="form-label fw-bold small text-secondary mb-3">SELECT PAYMENT METHOD</label>
                                 <input type="hidden" name="method" id="selectedMethod" value="<?php echo htmlspecialchars($defaultPaymentMethod, ENT_QUOTES, 'UTF-8'); ?>">
                                 <div class="method-grid" data-tour="inv-pay-methods">
@@ -235,6 +240,44 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
                     </div>
                 </form>
             </div>
+        </div>
+    </div>
+</div>
+
+<!-- Correct Received Date Modal -->
+<div class="modal fade" id="paymentDateCorrectionModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 rounded-4 shadow-lg">
+            <div class="modal-header border-0 pb-0">
+                <div>
+                    <div class="small text-uppercase fw-bold text-primary mb-1">Controlled accounting correction</div>
+                    <h5 class="modal-title fw-bold"><i class="fas fa-calendar-check me-2 text-primary"></i>Correct Received Date</h5>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="paymentDateCorrectionForm" data-fee-submit="submit-payment-date-correction">
+                <div class="modal-body">
+                    <input type="hidden" name="action" value="adjust_payment_date">
+                    <input type="hidden" name="payment_id" id="paymentDateCorrectionId">
+                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                    <div class="alert alert-warning border-0 small">
+                        This changes the payment business date and its linked accounting voucher. The original system-recorded timestamp remains unchanged and the correction is audited.
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold" for="correctedPaymentDate">Received Date</label>
+                        <input type="date" class="form-control" id="correctedPaymentDate" name="payment_date" required max="<?php echo htmlspecialchars((new DateTimeImmutable('today', $inst_tz))->format('Y-m-d'), ENT_QUOTES, 'UTF-8'); ?>">
+                    </div>
+                    <div>
+                        <label class="form-label fw-bold" for="paymentDateCorrectionReason">Correction Reason</label>
+                        <textarea class="form-control" id="paymentDateCorrectionReason" name="reason" rows="3" minlength="5" maxlength="500" required placeholder="Explain why the historical received date is being corrected"></textarea>
+                        <div class="form-text">Required for the financial audit trail.</div>
+                    </div>
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-check me-2"></i>Save Correction</button>
+                </div>
+            </form>
         </div>
     </div>
 </div>

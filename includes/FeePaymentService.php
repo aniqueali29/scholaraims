@@ -36,6 +36,22 @@ class FeePaymentService {
         $this->instTz = $instTz ?? new DateTimeZone('Asia/Karachi');
     }
 
+    private function validatePaymentDate(?string $paymentDate): string {
+        $today = new DateTimeImmutable('today', $this->instTz);
+        $value = trim((string)$paymentDate);
+        if ($value === '') return $today->format('Y-m-d');
+
+        $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $value, $this->instTz);
+        $errors = DateTimeImmutable::getLastErrors();
+        if (!$parsed || ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0)) || $parsed->format('Y-m-d') !== $value) {
+            throw new DomainException('Received date must be a valid calendar date.');
+        }
+        if ($parsed > $today) {
+            throw new DomainException('Received date cannot be in the future.');
+        }
+        return $value;
+    }
+
     public function lockFinancialScopeAndAssertNoPendingConcession(int $studentId, int $sessionId): void {
         $admissions = $this->conn->prepare("SELECT id FROM student_admissions
             WHERE institution_id = ? AND student_id = ? AND academic_session_id = ?
@@ -90,6 +106,11 @@ class FeePaymentService {
         $notes = trim((string)$notes);
         if (mb_strlen($notes) > 500) return ['status' => 'error', 'message' => 'Payment remarks cannot exceed 500 characters.'];
         $notes = $notes !== '' ? $notes : null;
+        try {
+            $actualPaymentDate = $this->validatePaymentDate($paymentDate);
+        } catch (DomainException $e) {
+            return ['status' => 'error', 'message' => $e->getMessage()];
+        }
 
         // Default voucher types must exist before the payment transaction starts;
         // their setup routine owns its own transactions and cannot be nested safely.
@@ -258,9 +279,6 @@ class FeePaymentService {
                 $itm_upd->close();
             }
 
-            $actualPaymentDate = (!empty($paymentDate) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $paymentDate))
-                ? $paymentDate
-                : (new DateTimeImmutable('now', $this->instTz))->format('Y-m-d');
             $pay_stmt = $this->conn->prepare("INSERT INTO fee_payments (institution_id, session_id, invoice_id, student_id, amount, payment_method, payment_date, recorded_by, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'captured', ?)");
             $pay_stmt->bind_param("iiiidssis", $this->institutionId, $invoiceSessionId, $invoiceId, $invoice['student_id'], $amount, $method, $actualPaymentDate, $userId, $notes);
             if (!$pay_stmt->execute() || $pay_stmt->affected_rows !== 1) {
@@ -286,7 +304,7 @@ class FeePaymentService {
 
             $methodLabel = PaymentMethodService::label($method);
             $auditRemark = $notes !== null ? ' | Remarks: ' . $notes : '';
-            logAdminAction($this->conn, $this->institutionId, $userEmail, "FEE_PAYMENT_RECORD", "Recorded payment of $amount for invoice #$invoiceId via {$methodLabel} (Student: " . $invoice['student_name'] . "){$auditRemark}");
+            logAdminAction($this->conn, $this->institutionId, $userEmail, "FEE_PAYMENT_RECORD", "Recorded payment of $amount for invoice #$invoiceId via {$methodLabel} on {$actualPaymentDate} (Student: " . $invoice['student_name'] . "){$auditRemark}");
 
             $emailDelivery = ['status' => 'skipped', 'accepted' => false, 'message' => 'No student email address.'];
             if (!empty($invoice['student_email'])) {
@@ -364,6 +382,96 @@ class FeePaymentService {
             $this->conn->rollback();
             error_log('Fee payment recording failed: ' . $e->getMessage());
             return ['status' => 'error', 'message' => 'Unable to record the payment. Please try again or contact an administrator.'];
+        }
+    }
+
+    /**
+     * Correct the business date of a captured payment and its posted daybook entry.
+     */
+    public function adjustPaymentDate(int $paymentId, string $newDate, string $reason, int $actorUserId, string $actorEmail): array {
+        if ($paymentId <= 0) return ['status' => 'error', 'message' => 'Invalid payment ID.'];
+        $reason = trim($reason);
+        if (mb_strlen($reason) < 5 || mb_strlen($reason) > 500) {
+            return ['status' => 'error', 'message' => 'Enter a correction reason between 5 and 500 characters.'];
+        }
+        try {
+            $newDate = $this->validatePaymentDate($newDate);
+        } catch (DomainException $e) {
+            return ['status' => 'error', 'message' => $e->getMessage()];
+        }
+
+        $this->conn->begin_transaction();
+        try {
+            $stmt = $this->conn->prepare("SELECT p.payment_date, p.status, p.invoice_id, p.amount, s.name AS student_name
+                FROM fee_payments p
+                JOIN fee_invoices i ON i.id = p.invoice_id AND i.institution_id = p.institution_id
+                JOIN students s ON s.id = i.student_id AND s.institution_id = i.institution_id
+                WHERE p.id = ? AND p.institution_id = ? FOR UPDATE");
+            if (!$stmt) throw new RuntimeException('Unable to prepare the payment-date correction.');
+            $stmt->bind_param('ii', $paymentId, $this->institutionId);
+            $stmt->execute();
+            $payment = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+
+            if (!$payment) throw new DomainException('Payment not found or access denied.');
+            if (($payment['status'] ?? '') !== 'captured') throw new DomainException('Only a captured payment date can be corrected.');
+            $oldDate = substr((string)$payment['payment_date'], 0, 10);
+            if ($oldDate === $newDate) throw new DomainException('The selected received date is already recorded.');
+
+            $voucherStmt = $this->conn->prepare("SELECT id, fiscal_year FROM accounting_vouchers
+                WHERE institution_id = ? AND source_module = 'fee_payment' AND source_id = ? AND status = 'posted'
+                LIMIT 1 FOR UPDATE");
+            if (!$voucherStmt) throw new RuntimeException('Unable to verify the linked accounting voucher.');
+            $voucherStmt->bind_param('ii', $this->institutionId, $paymentId);
+            $voucherStmt->execute();
+            $voucher = $voucherStmt->get_result()->fetch_assoc();
+            $voucherStmt->close();
+
+            if ($voucher && (string)$voucher['fiscal_year'] !== substr($newDate, 0, 4)) {
+                throw new DomainException('A posted payment cannot be moved to another fiscal year. Reverse and re-record it in the correct year.');
+            }
+
+            $updatePayment = $this->conn->prepare("UPDATE fee_payments SET payment_date = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND institution_id = ? AND status = 'captured'");
+            $updatePayment->bind_param('sii', $newDate, $paymentId, $this->institutionId);
+            if (!$updatePayment->execute() || $updatePayment->affected_rows !== 1) {
+                $updatePayment->close();
+                throw new RuntimeException('Unable to update the received date.');
+            }
+            $updatePayment->close();
+
+            if ($voucher) {
+                $voucherId = (int)$voucher['id'];
+                $updateVoucher = $this->conn->prepare("UPDATE accounting_vouchers SET voucher_date = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND institution_id = ? AND status = 'posted'");
+                $updateVoucher->bind_param('sii', $newDate, $voucherId, $this->institutionId);
+                if (!$updateVoucher->execute() || $updateVoucher->affected_rows !== 1) {
+                    $updateVoucher->close();
+                    throw new RuntimeException('Unable to synchronize the accounting voucher date.');
+                }
+                $updateVoucher->close();
+
+                $updateEntries = $this->conn->prepare("UPDATE accounting_ledger_entries SET entry_date = ? WHERE voucher_id = ? AND institution_id = ?");
+                $updateEntries->bind_param('sii', $newDate, $voucherId, $this->institutionId);
+                if (!$updateEntries->execute()) {
+                    $updateEntries->close();
+                    throw new RuntimeException('Unable to synchronize the accounting ledger date.');
+                }
+                $updateEntries->close();
+            }
+
+            $details = "Corrected received date for payment #{$paymentId}, invoice #{$payment['invoice_id']} ({$payment['student_name']}), amount {$payment['amount']}: {$oldDate} -> {$newDate}. Actor user ID: {$actorUserId}. Reason: {$reason}";
+            if (!logAdminAction($this->conn, $this->institutionId, $actorEmail, 'FEE_PAYMENT_DATE_CORRECTED', $details)) {
+                throw new RuntimeException('Payment-date correction audit evidence could not be recorded.');
+            }
+
+            if (!$this->conn->commit()) throw new RuntimeException('Unable to commit the received-date correction.');
+            return ['status' => 'success', 'message' => 'Received date corrected successfully.'];
+        } catch (DomainException $e) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => $e->getMessage()];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            error_log('Fee payment date correction failed: ' . $e->getMessage());
+            return ['status' => 'error', 'message' => 'Unable to correct the received date. Please try again or contact an administrator.'];
         }
     }
 

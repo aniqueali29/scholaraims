@@ -410,6 +410,10 @@ class FeeService {
         return $this->paymentService->voidPayment($paymentId, $userEmail, $actorUserId);
     }
 
+    public function adjustPaymentDate(int $paymentId, string $newDate, string $reason, int $actorUserId, string $actorEmail): array {
+        return $this->paymentService->adjustPaymentDate($paymentId, $newDate, $reason, $actorUserId, $actorEmail);
+    }
+
     /**
      * Get Student Financial Ledger
      */
