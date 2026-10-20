@@ -3629,6 +3629,10 @@ class StudentService {
     public function getStudentsPaginated(array $filters, array $userTechIds, bool $isRestrictedRole): array {
         $class_filter = $filters['class'] ?? '';
         $section_filter = $filters['section'] ?? '';
+        $shift_filter = trim((string)($filters['shift'] ?? ''));
+        if (!in_array($shift_filter, ['', 'Morning', 'Evening', 'Weekend'], true)) {
+            $shift_filter = '';
+        }
         $status_filter = $filters['status'] ?? 'active';
         $session_filter = ($filters['session'] ?? null) === 'all' ? -1 : (!empty($filters['session']) ? (int)$filters['session'] : null);
         $technology_filter = !empty($filters['technology']) ? intval($filters['technology']) : '';
@@ -3752,6 +3756,12 @@ class StudentService {
         if (!empty($section_filter)) {
             $where .= $sessionScopedLifecycle ? " AND sa_scope.section = ?" : " AND students.section = ?";
             $params[] = $section_filter;
+            $types .= 's';
+        }
+
+        if ($shift_filter !== '') {
+            $where .= $sessionScopedLifecycle ? " AND sa_scope.shift = ?" : " AND students.shift = ?";
+            $params[] = $shift_filter;
             $types .= 's';
         }
 

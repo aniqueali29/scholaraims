@@ -660,6 +660,25 @@ try {
         (int)($sessionScopedCounts['confirmed'] ?? 0) === count($sessionScopedStudentIds),
         "Admission queue badge count matches rows for the selected lifecycle session"
     );
+    $morningShiftRows = $serviceA->getStudentsPaginated([
+        'context' => 'admission',
+        'admission_queue' => 'confirmed',
+        'session' => $sessIdA2,
+        'shift' => 'Morning',
+        'limit' => 24,
+    ], [], false);
+    $eveningShiftRows = $serviceA->getStudentsPaginated([
+        'context' => 'admission',
+        'admission_queue' => 'confirmed',
+        'session' => $sessIdA2,
+        'shift' => 'Evening',
+        'limit' => 24,
+    ], [], false);
+    assertTest(
+        in_array((int)$rowA1['id'], array_map('intval', array_column($morningShiftRows['students'] ?? [], 'id')), true)
+        && !in_array((int)$rowA1['id'], array_map('intval', array_column($eveningShiftRows['students'] ?? [], 'id')), true),
+        "Student shift filter uses the selected session admission placement"
+    );
     $historicalRow = array_values(array_filter(
         $sessionScopedRows['students'] ?? [],
         fn(array $row): bool => (int)($row['id'] ?? 0) === (int)$rowA1['id']
@@ -699,6 +718,7 @@ try {
     assertTest(strpos($filtersContent, 'student_create.php') === false, "filters.php does not expose direct student creation");
     assertTest(strpos($filtersContent, 'id="addStudentCollapse"') === false, "filters.php has retired the inline addStudentCollapse accordion");
     assertTest(strpos($filtersContent, 'js-admission-queue-filter') !== false, "Admission page renders work queue filters and counts");
+    assertTest(strpos($filtersContent, 'id="shiftFilter"') !== false, "Students page renders the shift filter");
 
     $studentCreateController = file_get_contents(__DIR__ . '/../student_management/student_create.php');
     assertTest(strpos($studentCreateController, 'Direct student creation is disabled') !== false, "Legacy student create controller blocks direct admission submission");
@@ -738,9 +758,11 @@ try {
     assertTest(strpos($studentsJsContent, "addInput('context'") !== false, "Student export submits its page context");
     assertTest(strpos($studentsJsContent, "addInput('admission_queue'") !== false, "Student export submits the selected admission queue");
     assertTest(strpos($studentsJsContent, "addInput('academic_record'") !== false, "Student export submits the academic-record filter");
+    assertTest(strpos($studentsJsContent, "addInput('shift'") !== false, "Student export submits the shift filter");
     assertTest(strpos($previewServiceContent, "'context' => \$params['context']") !== false, "Preview service forwards student context");
     assertTest(strpos($previewServiceContent, "'admission_queue' => \$params['admission_queue']") !== false, "Preview service forwards the admission queue");
     assertTest(strpos($previewServiceContent, "'academic_record' => \$params['academic_record']") !== false, "Preview service forwards the academic-record filter");
+    assertTest(strpos($previewServiceContent, "'shift' => \$params['shift']") !== false, "Preview service forwards the shift filter");
 
     // Verify .htaccess rewrite rules
     $htaccessContent = file_get_contents(__DIR__ . '/../.htaccess');

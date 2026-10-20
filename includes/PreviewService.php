@@ -1491,6 +1491,7 @@ class PreviewService {
         $filterData = $studentService->getStudentsPaginated([
             'class' => $params['class'] ?? '',
             'section' => $params['section'] ?? '',
+            'shift' => $params['shift'] ?? '',
             'status' => $params['status'] ?? 'active',
             'session' => $sessionFilter,
             'technology' => !empty($params['technology']) ? (int)$params['technology'] : '',

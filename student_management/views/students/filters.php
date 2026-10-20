@@ -104,6 +104,15 @@ require_once __DIR__ . '/../layout/page_header.php';
                     <?php endforeach; ?>
                 </select>
 
+                <select id="shiftFilter" class="filter-select" aria-label="Filter by shift">
+                    <option value="">All Shifts</option>
+                    <?php foreach (['Morning', 'Evening', 'Weekend'] as $shift): ?>
+                        <option value="<?php echo $shift; ?>" <?php echo ($shift_filter ?? '') === $shift ? 'selected' : ''; ?>>
+                            <?php echo $shift; ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+
                 <select id="statusFilter" class="filter-select" aria-label="Filter by student status">
                     <option value="active" <?php echo $status_filter === 'active' ? 'selected' : ''; ?>>Active</option>
                     <?php if (($students_context ?? 'academic') === 'admission'): ?>
