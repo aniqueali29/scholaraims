@@ -206,6 +206,7 @@
       document.addEventListener('click', function(e) {
           const passwordToggle = e.target.closest('[data-password-toggle]');
           if (passwordToggle) {
+               e.preventDefault();
               const passwordInput = document.getElementById(passwordToggle.dataset.passwordToggle || '');
               if (!passwordInput) return;
               const showPassword = passwordInput.type === 'password';

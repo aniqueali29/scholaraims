@@ -12,6 +12,7 @@ $examRoomView = file_get_contents(__DIR__ . '/../student_management/views/quizze
 $quizScript = file_get_contents(__DIR__ . '/../student_management/assets/js/quiz.js');
 $appUrls = file_get_contents(__DIR__ . '/../student_management/assets/js/app_urls.js');
 $forcePasswordModal = file_get_contents(__DIR__ . '/../student_management/views/student_portal/force_password_change_modal.php');
+$portalLayout = file_get_contents(__DIR__ . '/../student_management/views/student_portal/student_portal_layout.php');
 $htaccess = file_get_contents(__DIR__ . '/../.htaccess');
 if (!is_string($script)
     || !str_contains($script, "const HASH_ALIASES = { timetables: 'timetable' }")
@@ -19,11 +20,14 @@ if (!is_string($script)
     || !str_contains($script, 'cleanHash = HASH_ALIASES[cleanHash] || cleanHash;')
     || !str_contains($script, 'This portal page is unavailable.')
     || !str_contains($script, "e.target.closest('[data-password-toggle]')")
+    || !str_contains($script, 'e.preventDefault();')
     || !str_contains($script, "passwordInput.type = showPassword ? 'text' : 'password';")
     || !is_string($forcePasswordModal)
     || substr_count($forcePasswordModal, 'data-password-toggle=') !== 2
     || !str_contains($forcePasswordModal, 'data-password-toggle="forceNewPassword"')
     || !str_contains($forcePasswordModal, 'data-password-toggle="forceConfirmPassword"')
+    || !is_string($portalLayout)
+    || !str_contains($portalLayout, "filemtime(\$studentPortalShellFile)")
     || !is_string($overview)
     || !str_contains($overview, "fee_summary_card.php")
     || !str_contains($overview, "student_quick_actions.php")

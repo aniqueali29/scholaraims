@@ -129,11 +129,15 @@ if (in_array($source, $financeSources, true)) {
         || in_array($userRole, ['admin', 'super_admin'], true);
 } elseif ($source === 'students_directory') {
     $studentContext = strtolower(trim((string)($_GET['context'] ?? $_POST['context'] ?? 'academic')));
-    $hasPreviewPermission = $studentContext === 'admission'
-        ? (checkPermission('admission_students')
+    if ($studentContext === 'admission') {
+        $hasPreviewPermission = checkPermission('admission_students')
             || (checkPermission('students') && checkPermission('admission_lifecycle'))
-            || in_array($userRole, ['admin', 'super_admin'], true))
-        : checkPermission('students');
+            || in_array($userRole, ['admin', 'super_admin'], true);
+    } elseif ($studentContext === 'examination') {
+        $hasPreviewPermission = checkPermission('exam_students');
+    } else {
+        $hasPreviewPermission = checkPermission('students');
+    }
 } elseif ($source === 'attendance_records') {
     $hasPreviewPermission = checkPermission('attendance_records') || checkPermission('attendance');
 } elseif (in_array($source, ['global_attendance', 'global_session_details'], true)) {

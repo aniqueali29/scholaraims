@@ -36,6 +36,7 @@ studentExportAssert(str_contains($script, "addInput('academic_record'"), 'Academ
 studentExportAssert(str_contains($preview, "selectExportColumns(\$columns, \$params['export_columns'] ?? null)"), 'Preview service applies the export-column allowlist');
 studentExportAssert(str_contains($preview, "['key' => 'technology_name'"), 'Student preview exposes detailed academic placement columns');
 studentExportAssert(str_contains($controller, "\$source === 'students_directory'"), 'Preview controller explicitly authorizes the student directory context');
+studentExportAssert(str_contains($controller, "\$studentContext === 'examination'") && str_contains($controller, "checkPermission('exam_students')"), 'Examination read-only permission allows student directory preview and export');
 studentExportAssert(str_contains($controller, "'action_code' => 'STUDENT_DIRECTORY_EXPORTED'"), 'Student directory previews create an audit event');
 studentExportAssert(str_contains($auditRegistry, "'STUDENT_DIRECTORY_EXPORTED' => ["), 'Student directory export action is registered');
 studentExportAssert(str_contains($previewLayout, 'preview-columns-ultra-wide'), 'Preview marks exports with more than 18 columns as ultra wide');
