@@ -52,13 +52,18 @@ $viewMeta = match($dashView) {
 
         <?php 
         $allowedViews = $capabilities['allowed_views'] ?? [];
-        if (count($allowedViews) > 1): 
+        $dashboardOptions = array_merge($allowedViews, $capabilities['dashboard_links'] ?? []);
+        if (count($dashboardOptions) > 1):
         ?>
         <div class="dash-view-switcher mt-3">
-            <?php foreach ($allowedViews as $vKey => $vMeta): ?>
+            <?php foreach ($dashboardOptions as $vKey => $vMeta): ?>
             <button type="button" 
-                    class="dash-view-pill <?= $dashView === $vKey ? 'active' : '' ?>" 
-                    data-dashboard-view-switch="<?= htmlspecialchars($vKey) ?>">
+                    class="dash-view-pill <?= $dashView === $vKey ? 'active' : '' ?>"
+                    <?php if (!empty($vMeta['module'])): ?>
+                    data-dashboard-module="<?= htmlspecialchars($vMeta['module']) ?>"
+                    <?php else: ?>
+                    data-dashboard-view-switch="<?= htmlspecialchars($vKey) ?>"
+                    <?php endif; ?>>
                 <i class="fas <?= htmlspecialchars($vMeta['icon']) ?>"></i> <?= htmlspecialchars($vMeta['label']) ?>
             </button>
             <?php endforeach; ?>

@@ -116,6 +116,26 @@ if (isset($_SESSION['role']) && $_SESSION['role'] === 'student') {
   exit;
 }
 
+// Send examination-only accounts to their assigned dashboard instead of the
+// generic dashboard, which intentionally requires a standard dashboard grant.
+$requestedLandingModule = basename(trim((string)($_GET['module'] ?? 'dashboard_home.php')));
+$isGenericDashboardLanding = in_array($requestedLandingModule, ['dashboard_home', 'dashboard_home.php'], true);
+$hasStandardDashboard = checkPermission('dashboard_executive')
+  || checkPermission('dashboard_faculty')
+  || checkPermission('dashboard_finance')
+  || checkPermission('dashboard_admissions');
+$isAjaxRequest = !empty($_GET['ajax'])
+  || (!empty($_SERVER['HTTP_X_REQUESTED_WITH'])
+    && strtolower((string)$_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
+
+if ($isGenericDashboardLanding
+  && !$isAjaxRequest
+  && !$hasStandardDashboard
+  && checkPermission('dashboard_examinations')) {
+  header('Location: ' . getAppBaseUrl() . 'examination-dashboard', true, 302);
+  exit;
+}
+
 // Fail closed when a clean URL resolves to a module controller that does not exist.
 // Without this guard, student_management/.htaccess rewrites the missing AJAX target
 // back to this shell and the application recursively renders itself inside #module-content.

@@ -197,6 +197,7 @@ class DashboardService {
         $canFaculty = $isAdmin || checkPermission('dashboard_faculty');
         $canFinanceView = $isAdmin || checkPermission('dashboard_finance');
         $canAdmissionsView = $isAdmin || checkPermission('dashboard_admissions');
+        $canExaminationsView = $isAdmin || checkPermission('dashboard_examinations');
 
         // Build allowed views list
         $allowedViews = [];
@@ -226,6 +227,16 @@ class DashboardService {
                 'key'   => 'admissions',
                 'label' => 'Admissions',
                 'icon'  => 'fa-user-plus'
+            ];
+        }
+
+        $dashboardLinks = [];
+        if ($canExaminationsView) {
+            $dashboardLinks['examinations'] = [
+                'key'    => 'examinations',
+                'label'  => 'Examinations',
+                'icon'   => 'fa-clipboard-check',
+                'module' => 'examination_dashboard.php'
             ];
         }
 
@@ -259,6 +270,7 @@ class DashboardService {
             'can_admissions' => $canAdmissions,
             'can_sms'        => $canSms,
             'allowed_views'  => $allowedViews,
+            'dashboard_links' => $dashboardLinks,
             'dashboard_view' => $dashView
         ];
     }
