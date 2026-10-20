@@ -204,6 +204,19 @@
 
       // Prevent full page reload on hash link clicks (e.g. sidebar navigation)
       document.addEventListener('click', function(e) {
+          const passwordToggle = e.target.closest('[data-password-toggle]');
+          if (passwordToggle) {
+              const passwordInput = document.getElementById(passwordToggle.dataset.passwordToggle || '');
+              if (!passwordInput) return;
+              const showPassword = passwordInput.type === 'password';
+              passwordInput.type = showPassword ? 'text' : 'password';
+              passwordToggle.setAttribute('aria-pressed', showPassword ? 'true' : 'false');
+              passwordToggle.setAttribute('aria-label', showPassword ? 'Hide password' : 'Show password');
+              const icon = passwordToggle.querySelector('i');
+              if (icon) icon.className = showPassword ? 'fas fa-eye-slash' : 'fas fa-eye';
+              return;
+          }
+
           const markAll = e.target.closest('.portal-notification-mark-all');
           if (markAll) {
               e.preventDefault();

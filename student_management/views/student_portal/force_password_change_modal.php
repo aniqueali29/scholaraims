@@ -35,16 +35,27 @@ if (!empty($forcePasswordChange)):
                     <?php endif; ?>
 
                     <div class="mb-3">
-                        <label class="form-label small fw-semibold text-dark">New Password</label>
-                        <input type="password" class="form-control rounded-3" name="new_password" required
-                               placeholder="Minimum <?= (int)($credSettings['min_password_length'] ?? 6); ?> characters"
-                               minlength="<?= (int)($credSettings['min_password_length'] ?? 6); ?>">
+                        <label class="form-label small fw-semibold text-dark" for="forceNewPassword">New Password</label>
+                        <div class="input-group">
+                            <input type="password" class="form-control" id="forceNewPassword" name="new_password" required
+                                   placeholder="Minimum <?= (int)($credSettings['min_password_length'] ?? 6); ?> characters"
+                                   minlength="<?= (int)($credSettings['min_password_length'] ?? 6); ?>" maxlength="1024" autocomplete="new-password">
+                            <button type="button" class="btn btn-outline-secondary" data-password-toggle="forceNewPassword" aria-label="Show new password" aria-pressed="false">
+                                <i class="fas fa-eye" aria-hidden="true"></i>
+                            </button>
+                        </div>
                     </div>
 
                     <div class="mb-2">
-                        <label class="form-label small fw-semibold text-dark">Confirm New Password</label>
-                        <input type="password" class="form-control rounded-3" name="confirm_password" required
-                               placeholder="Re-type your new password">
+                        <label class="form-label small fw-semibold text-dark" for="forceConfirmPassword">Confirm New Password</label>
+                        <div class="input-group">
+                            <input type="password" class="form-control" id="forceConfirmPassword" name="confirm_password" required
+                                   placeholder="Re-type your new password"
+                                   minlength="<?= (int)($credSettings['min_password_length'] ?? 6); ?>" maxlength="1024" autocomplete="new-password">
+                            <button type="button" class="btn btn-outline-secondary" data-password-toggle="forceConfirmPassword" aria-label="Show confirmation password" aria-pressed="false">
+                                <i class="fas fa-eye" aria-hidden="true"></i>
+                            </button>
+                        </div>
                     </div>
                 </div>
 
