@@ -181,6 +181,21 @@ test('ID card builder exposes editable front and back content without overflow',
     for (const extraBundle of [...grid.querySelectorAll('.card-bundle')].slice(1)) extraBundle.remove();
     for (let index = 1; index < 4; index++) grid.appendChild(bundle.cloneNode(true));
   });
+  const printRowSpacing = await page.evaluate(() => {
+    const grid = document.querySelector('.id-grid')?.getBoundingClientRect();
+    const rows = [...document.querySelectorAll('.id-grid:first-child .card-bundle')]
+      .map((row) => row.getBoundingClientRect());
+    if (!grid || rows.length !== 4) return [];
+    return [
+      rows[0].top - grid.top,
+      rows[1].top - rows[0].bottom,
+      rows[2].top - rows[1].bottom,
+      rows[3].top - rows[2].bottom,
+      grid.bottom - rows[3].bottom,
+    ];
+  });
+  expect(printRowSpacing).toHaveLength(5);
+  expect(Math.max(...printRowSpacing) - Math.min(...printRowSpacing)).toBeLessThanOrEqual(1);
   const batchPdf = await page.pdf({ format: 'A4', preferCSSPageSize: true, printBackground: true });
   expect((batchPdf.toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length).toBe(1);
   await page.evaluate(() => {
