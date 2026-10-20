@@ -43,14 +43,6 @@ $cssVersion = file_exists(__DIR__ . '/../../assets/css/examination_dashboard.css
             </span>
         </article>
         <article class="exam-overview-card">
-            <span class="exam-overview-icon is-green"><i class="ti ti-users"></i></span>
-            <span>
-                <small>Student Access</small>
-                <strong><?= htmlspecialchars($studentAccess, ENT_QUOTES, 'UTF-8') ?></strong>
-                <span>Registration student directory</span>
-            </span>
-        </article>
-        <article class="exam-overview-card">
             <span class="exam-overview-icon is-violet"><i class="ti ti-shield-check"></i></span>
             <span>
                 <small>Workspace Split</small>

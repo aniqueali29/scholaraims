@@ -52,6 +52,8 @@ assertCondition(in_array('faculty', $viewsAdmin, true), "Admin has Faculty view"
 assertCondition(in_array('finance', $viewsAdmin, true), "Admin has Finance view");
 assertCondition(in_array('admissions', $viewsAdmin, true), "Admin has Admissions view");
 assertCondition($capsAdmin['dashboard_view'] === 'super_admin', "Admin default view is Executive");
+assertCondition(isset($capsAdmin['dashboard_links']['examinations']), 'Admin sees the Examination Dashboard switcher link');
+assertCondition($capsAdmin['dashboard_links']['examinations']['module'] === 'examination_dashboard.php', 'Examination switcher opens the secured dashboard module');
 
 // TEST 2: Pure Finance User (e.g. HOD Finance / Accountant)
 echo "\n[2. FINANCE-ONLY ACCESS]\n";
@@ -167,6 +169,19 @@ $_SESSION = $operationsOnlySession;
 $operationsOnlyCaps = DashboardService::resolveDashboardCapabilities($operationsOnlySession, $inst);
 assertCondition($operationsOnlyCaps['allowed_views'] === [], 'Operational permissions grant no dashboard views');
 assertCondition($operationsOnlyCaps['dashboard_view'] === 'none', 'User without a dashboard entitlement fails closed');
+assertCondition($operationsOnlyCaps['dashboard_links'] === [], 'Operational permissions do not expose dashboard links');
+
+$examinationsSession = [
+    'user_id' => 602,
+    'role' => 'coordinator',
+    'permissions' => ['dashboard_examinations'],
+    'institution_id' => 1
+];
+$_SESSION = $examinationsSession;
+$examinationsCaps = DashboardService::resolveDashboardCapabilities($examinationsSession, $inst);
+assertCondition($examinationsCaps['allowed_views'] === [], 'Examination access does not grant a legacy dashboard view');
+assertCondition(isset($examinationsCaps['dashboard_links']['examinations']), 'Examination permission exposes its dashboard link');
+assertCondition($examinationsCaps['dashboard_view'] === 'none', 'Examination-only access remains fail-closed in the legacy dashboard renderer');
 
 // TEST 8: Academic HOD and Admissions HOD remain separate
 echo "\n[8. HOD DOMAIN SEPARATION]\n";

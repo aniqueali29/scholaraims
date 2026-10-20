@@ -108,7 +108,6 @@ if (!$isAjax && !defined('APP_SHELL_LOADED')) {
     exit;
 }
 
-$studentAccess = $canManageStudents ? 'Full Access' : ($canViewStudents ? 'Read Only' : 'Not Assigned');
 $academicToolCount = (int)$canViewStudents + (int)$canUseRollNumbers + (int)$canUseExamResults;
 $printToolCount = (int)$canUseAdmitCards + (int)$canUseIdCards + (int)$canUseQrGenerator;
 
