@@ -16,10 +16,13 @@ require_once __DIR__ . '/../layout/page_header.php';
         </div>
     <?php
     $studentsHeaderActions = ob_get_clean();
+    $isExaminationStudents = ($students_context ?? 'academic') === 'examination';
     renderPageHeader([
         'icon' => 'fas fa-users',
         'title' => 'Students',
-        'subtitle' => "Manage your institution's student records",
+        'subtitle' => $isExaminationStudents
+            ? 'Registration and examination roster from canonical student records'
+            : "Manage your institution's student records",
         'actions' => $studentsHeaderActions,
     ]);
     ?>

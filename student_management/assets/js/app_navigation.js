@@ -128,7 +128,7 @@
         const targetModule = source === 'performance' ? 'performance.php'
           : (source === 'sms_report' ? 'sms_report.php' : 'students.php');
         const preferredGroup = targetModule === 'students.php'
-          ? (['academic', 'admission'].includes(requestedGroup) ? requestedGroup : (getStoredSidebarGroup('students') || $('#sidebarnav ul.collapse.show, #sidebarnav ul.collapse.in').first().prev('a[data-group]').data('group') || 'admission'))
+          ? (['academic', 'admission', 'identity'].includes(requestedGroup) ? requestedGroup : (getStoredSidebarGroup('students') || $('#sidebarnav ul.collapse.show, #sidebarnav ul.collapse.in').first().prev('a[data-group]').data('group') || 'admission'))
           : '';
 
         $('.sidebar-link[data-module]').each(function () {
@@ -146,7 +146,9 @@
 
       if (!matched && fileBaseName === 'students') {
         const requestedContext = String(params.get('context') || params.get('group') || 'academic').toLowerCase();
-        const preferredGroup = requestedContext === 'admission' ? 'admission' : 'academic';
+        const preferredGroup = requestedContext === 'admission'
+          ? 'admission'
+          : (requestedContext === 'examination' ? 'identity' : 'academic');
         $('.sidebar-link[data-module]').each(function () {
           const $link = $(this);
           if (getSidebarModuleKey($link.data('module')) !== 'students') return;

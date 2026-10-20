@@ -18,7 +18,9 @@ if (!empty($can_manage_student_performance)) {
 }
 
 // 5. Edit Student Profile Modal
-require __DIR__ . '/modals/edit_student_modal.php';
+if (!empty($can_open_student_profile)) {
+    require __DIR__ . '/modals/edit_student_modal.php';
+}
 
 // 6. Change Student Password Modal
 if (!empty($can_manage_student_credentials)) {

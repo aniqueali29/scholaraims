@@ -25,16 +25,22 @@ $isAjax = isset($_GET['ajax']);
 
 // Permission Check
 $requested_students_context = strtolower(trim((string)($_GET['context'] ?? $_GET['group'] ?? 'academic')));
-$requested_students_context = $requested_students_context === 'admission' ? 'admission' : 'academic';
+$requested_students_context = in_array($requested_students_context, ['academic', 'admission', 'examination'], true)
+    ? $requested_students_context
+    : 'academic';
 $early_role = strtolower((string)($_SESSION['role'] ?? ''));
 $early_student_admin = in_array($early_role, ['admin', 'super_admin'], true);
 $can_view_academic_students = checkPermission('students');
 $can_view_admission_students = checkPermission('admission_students')
     || ($can_view_academic_students && checkPermission('admission_lifecycle'))
     || $early_student_admin;
+$can_view_examination_students = checkPermission('exam_students');
+$can_manage_examination_students = $can_view_examination_students && checkPermission('exam_students_manage');
 $can_view_requested_students = $requested_students_context === 'admission'
     ? $can_view_admission_students
-    : $can_view_academic_students;
+    : ($requested_students_context === 'examination'
+        ? $can_view_examination_students
+        : $can_view_academic_students);
 if (!$can_view_requested_students) {
     if ($isAjax || isset($_REQUEST['action_fetch'])) {
         header('Content-Type: application/json');
@@ -85,12 +91,18 @@ $user_id = (int)($_SESSION['user_id'] ?? 0);
 $is_student_admin = hasInstitutionWideAcademicScope();
 $is_restricted_role = !$is_student_admin;
 $students_context = $requested_students_context;
+$is_examination_context = $students_context === 'examination';
+$can_edit_student_profile = !$is_examination_context || $can_manage_examination_students;
+$can_open_student_profile = !$is_examination_context || $can_view_examination_students;
+$student_profile_read_only = $is_examination_context && !$can_manage_examination_students;
 $can_manage_admissions = checkPermission('admission_lifecycle') || $is_student_admin;
-$can_manage_student_credentials = checkPermission('student_credentials') || $is_student_admin;
-$can_change_student_status = checkPermission('admission_lifecycle') || $is_student_admin;
+$can_manage_student_credentials = !$is_examination_context && (checkPermission('student_credentials') || $is_student_admin);
+$can_change_student_status = !$is_examination_context && (checkPermission('admission_lifecycle') || $is_student_admin);
 $can_delete_students = false; // Legacy direct/bulk deletion is retired; use the OTP-protected action.
-$can_permanently_delete_students = checkPermission('student_permanent_delete');
-$can_manage_student_performance = checkPermission('performance') || $is_student_admin;
+$can_permanently_delete_students = !$is_examination_context && checkPermission('student_permanent_delete');
+$can_manage_student_performance = (!$is_examination_context || $can_manage_examination_students)
+    && (checkPermission('performance') || $is_student_admin);
+$can_view_student_dossier = checkPermission('students') || checkPermission('performance') || $is_student_admin;
 $can_export_student_id_card = isModuleEnabled('id_cards', $institution) && checkPermission('id_card_builder');
 $can_manage_lifecycle = $students_context === 'admission'
     && $can_manage_admissions;
@@ -114,10 +126,22 @@ if ($students_context === 'admission' && !$can_view_admission_students) {
     exit;
 }
 
+if ($students_context === 'examination' && !$can_view_examination_students) {
+    http_response_code(403);
+    if ($isAjax || strtolower((string)($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest') {
+        header('Content-Type: application/json');
+        echo json_encode(['status' => 'error', 'message' => 'Registration & Examination Students permission is required.']);
+    } else {
+        die('Access Denied: Registration & Examination Students permission is required.');
+    }
+    exit;
+}
+
 // Admission-directory access is institution-wide within the tenant. A user's
 // base Staff/HOD role must not re-apply academic program scope in this context.
 $student_scope_restricted = $is_restricted_role
-    && !($students_context === 'admission' && $can_view_admission_students);
+    && !($students_context === 'admission' && $can_view_admission_students)
+    && !($students_context === 'examination' && $can_view_examination_students);
 
 $user_tech_ids = DepartmentService::getUserTechnologyIds($conn, $user_id);
 $user_tech_id = !empty($user_tech_ids) ? $user_tech_ids[0] : 0;
@@ -185,6 +209,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_fetch'])) {
     }
 
     if ($fetch_action === 'student_editor_data') {
+        if (!$can_open_student_profile) {
+            http_response_code(403);
+            echo json_encode(['status' => 'error', 'message' => 'Registration & Examination Students permission is required.']);
+            exit;
+        }
         $sid = (int)($_POST['student_id'] ?? 0);
         $admissionId = (int)($_POST['admission_id'] ?? 0);
         echo json_encode($studentService->getStudentEditorData($sid, $admissionId, $user_tech_ids, $student_scope_restricted));
@@ -192,6 +221,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_fetch'])) {
     }
 
     if ($fetch_action === 'student_email_availability') {
+        if (!$can_edit_student_profile) {
+            http_response_code(403);
+            echo json_encode(['status' => 'error', 'message' => 'Student profiles are read-only in Registration & Examinations.']);
+            exit;
+        }
         $sid = (int)($_POST['student_id'] ?? 0);
         $access = $studentService->assertStudentAccess($sid, $user_tech_ids, $student_scope_restricted);
         if (($access['status'] ?? '') !== 'success') {
@@ -279,7 +313,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $messageType = $res['status'];
 
         } elseif ($action === 'update_student_photo') {
-            $res = $studentService->updateStudentPhoto(
+            $res = !$can_edit_student_profile
+                ? ['status' => 'error', 'message' => 'Student profiles are read-only in Registration & Examinations.']
+                : $studentService->updateStudentPhoto(
                 (int)($_POST['student_id'] ?? 0),
                 $_FILES['student_image'] ?? [],
                 $email,
@@ -295,7 +331,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $message = $res['message'];
             $messageType = $res['status'];
         } elseif ($action === 'update_student') {
-            $res = $studentService->updateStudent($_POST, $_FILES, $user_tech_ids, $student_scope_restricted, $email, $can_access_admission_form, $can_edit_student_financial_contract);
+            $res = !$can_edit_student_profile
+                ? ['status' => 'error', 'message' => 'Student profiles are read-only in Registration & Examinations.']
+                : $studentService->updateStudent($_POST, $_FILES, $user_tech_ids, $student_scope_restricted, $email, $can_access_admission_form, $can_edit_student_financial_contract);
             $message = $res['message'];
             $messageType = $res['status'];
         } elseif ($action === 'delete_student') {

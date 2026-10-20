@@ -722,7 +722,8 @@
             formData.append('action_fetch', 'student_editor_data');
             formData.append('student_id', btn.dataset.id || '');
             formData.append('admission_id', btn.dataset.admissionId || '');
-            const context = document.getElementById('studentsContext')?.value === 'admission' ? '?context=admission' : '';
+            const studentsContext = document.getElementById('studentsContext')?.value || 'academic';
+            const context = studentsContext === 'academic' ? '' : `?context=${encodeURIComponent(studentsContext)}`;
             const response = await fetch('students.php' + context, { method: 'POST', body: formData, credentials: 'same-origin' });
             const payload = await response.json();
             if (!response.ok || payload.status !== 'success' || !payload.student) {
@@ -762,7 +763,9 @@
         }
         const modalTitle = document.getElementById('editStudentModalTitle');
         if (modalTitle) {
-            modalTitle.innerHTML = isProvisional
+            modalTitle.innerHTML = window.studentProfileReadOnly
+                ? '<i class="fas fa-eye me-2 text-primary"></i>Student Details'
+                : isProvisional
                 ? '<i class="fas fa-clipboard-check me-2 text-primary"></i>Complete Admission Details'
                 : '<i class="fas fa-user-edit me-2 text-primary"></i>Edit Student';
         }
@@ -780,7 +783,7 @@
         document.getElementById('edit_father_cnic').value = data.father_cnic || '';
         document.getElementById('edit_father_profession').value = data.father_profession || '';
         document.getElementById('edit_email').value = data.email;
-        checkEditStudentEmailAvailability();
+        if (!window.studentProfileReadOnly) checkEditStudentEmailAvailability();
         document.getElementById('edit_phone').value = data.phone;
         document.getElementById('edit_parent_phone').value = data.parent_phone;
         document.getElementById('edit_gender').value = data.gender;
@@ -900,6 +903,11 @@
         }
 
         const modalEl = document.getElementById('editStudentModal');
+        if (editForm && window.studentProfileReadOnly) {
+            editForm.querySelectorAll('input, select, textarea, button').forEach(function(control) {
+                if (control.id !== 'btnPreviewEditStudentPhoto') control.disabled = true;
+            });
+        }
         if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).show();
         
         // Initialize/Update intl-tel-input flags and values
@@ -1576,9 +1584,10 @@
                     submit.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Saving...';
                 }
 
-                const editContext = document.getElementById('studentsContext')?.value === 'admission'
-                    ? '?context=admission'
-                    : '';
+                const studentsContext = document.getElementById('studentsContext')?.value || 'academic';
+                const editContext = studentsContext === 'academic'
+                    ? ''
+                    : `?context=${encodeURIComponent(studentsContext)}`;
                 fetch('students.php' + editContext, {
                     method: 'POST',
                     body: new FormData(editForm),
@@ -2252,9 +2261,10 @@
                 submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Saving...';
             }
 
-            const context = document.getElementById('studentsContext')?.value === 'admission'
-                ? '?context=admission'
-                : '';
+            const studentsContext = document.getElementById('studentsContext')?.value || 'academic';
+            const context = studentsContext === 'academic'
+                ? ''
+                : `?context=${encodeURIComponent(studentsContext)}`;
             fetch('students.php' + context, {
                 method: 'POST',
                 body: new FormData(form),

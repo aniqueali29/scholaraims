@@ -26,7 +26,7 @@ renderPageHeader([
     'subtitle' => 'Customize student examination admit cards, branding, field labels, exam rules, and live print preview.',
     'breadcrumb' => [
         ['label' => 'Dashboard', 'html' => '<a href="dashboard_home.php" class="text-decoration-none text-muted">Dashboard</a>'],
-        ['label' => 'Exams & IDs', 'html' => '<span class="text-muted">Exams &amp; IDs</span>'],
+        ['label' => 'Registration & Examinations', 'html' => '<span class="text-muted">Registration &amp; Examinations</span>'],
         ['label' => 'Admit Card Designer']
     ],
     'actions' => $admitHeaderActions,

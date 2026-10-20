@@ -414,15 +414,17 @@
                                              </a>
                                          </li>
                                          <?php endif; ?>
+                                         <?php if (!empty($can_open_student_profile)): ?>
                                          <li>
                                              <button type="button" class="dropdown-item js-btn-edit-student<?php echo $needsAdmissionDetails ? ' student-action-highlight js-btn-edit-missing-details' : ''; ?>" id="editStudentAction<?php echo (int)$student['id']; ?>"
-                                     <?php echo $isHistoricalAdmission ? 'disabled title="Historical admission records are read-only"' : ''; ?>
+                                     <?php echo $isHistoricalAdmission && empty($student_profile_read_only) ? 'disabled title="Historical admission records are read-only"' : ''; ?>
                                      data-id="<?php echo htmlspecialchars($student['id']); ?>"
                                      data-admission-id="<?php echo htmlspecialchars($student['admission_id'] ?? ''); ?>">
-                                                 <i class="fas fa-pen me-2 text-secondary"></i><?php echo $isHistoricalAdmission ? 'Historical Record (read-only)' : ($needsAdmissionDetails ? 'Complete Admission Details' : ($isProvisionalAdmission ? 'Complete Details' : 'Edit')); ?>
+                                                 <i class="fas <?php echo !empty($student_profile_read_only) ? 'fa-eye' : 'fa-pen'; ?> me-2 text-secondary"></i><?php echo !empty($student_profile_read_only) ? 'View Details' : ($isHistoricalAdmission ? 'Historical Record (read-only)' : ($needsAdmissionDetails ? 'Complete Admission Details' : ($isProvisionalAdmission ? 'Complete Details' : 'Edit'))); ?>
                                              </button>
                                          </li>
-                                         <?php if ($studentToken !== ''): ?>
+                                         <?php endif; ?>
+                                         <?php if ($studentToken !== '' && !empty($can_view_student_dossier)): ?>
                                          <li>
                                              <button type="button" class="dropdown-item js-btn-view-details" data-username="<?php echo htmlspecialchars($studentToken, ENT_QUOTES, 'UTF-8'); ?>">
                                                  <i class="fas fa-chart-line me-2 text-secondary"></i>Details

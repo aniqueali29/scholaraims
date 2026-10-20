@@ -23,7 +23,7 @@ renderPageHeader([
     'subtitle' => 'Customize institutional student identity cards, layout elements, theme colors, QR code, and batch print.',
     'breadcrumb' => [
         ['label' => 'Dashboard', 'html' => '<a href="dashboard_home.php" class="text-decoration-none text-muted">Dashboard</a>'],
-        ['label' => 'Exams & IDs', 'html' => '<span class="text-muted">Exams &amp; IDs</span>'],
+        ['label' => 'Registration & Examinations', 'html' => '<span class="text-muted">Registration &amp; Examinations</span>'],
         ['label' => 'Student ID Cards']
     ],
     'actions' => $idHeaderActions,

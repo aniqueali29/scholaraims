@@ -175,7 +175,7 @@
     }
 
     function updateDependencyUI() {
-        // Admit Cards is an independent Exams & IDs module decoupled from Online Admissions
+        // Admit Cards is an independent Registration & Examinations module decoupled from Online Admissions
     }
 
     function removeAddon(addon, btn) {
