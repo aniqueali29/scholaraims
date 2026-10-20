@@ -268,10 +268,12 @@
     function filterSubjects() {
         const subSelect = document.getElementById('subjectInp');
         const techSelect = document.getElementById('techInp');
-        if (!subSelect || !techSelect) return;
+        const sectionSelect = document.getElementById('sectionInp');
+        if (!subSelect || !techSelect || !sectionSelect) return;
         
         const className = currentActiveClass;
         const selectedTech = techSelect.value;
+        const selectedSection = sectionSelect.value.trim();
         const optgroups = subSelect.querySelectorAll('optgroup');
         
         let classFound = false;
@@ -286,7 +288,10 @@
                 let visibleOptionsCount = 0;
                 options.forEach(opt => {
                     const optTech = opt.getAttribute('data-tech');
-                    if (!optTech || optTech === '' || optTech === '0' || !selectedTech || selectedTech === '0' || optTech == selectedTech) {
+                    const optSection = (opt.getAttribute('data-section') || '').trim();
+                    const techMatches = !optTech || optTech === '0' || !selectedTech || selectedTech === '0' || optTech === selectedTech;
+                    const sectionMatches = optSection === '' || optSection === selectedSection;
+                    if (techMatches && sectionMatches) {
                         opt.style.display = 'block';
                         opt.disabled = false;
                         visibleOptionsCount++;
@@ -311,7 +316,10 @@
                 let visibleOptionsCount = 0;
                 options.forEach(opt => {
                     const optTech = opt.getAttribute('data-tech');
-                    if (!optTech || optTech === '' || optTech === '0' || !selectedTech || selectedTech === '0' || optTech == selectedTech) {
+                    const optSection = (opt.getAttribute('data-section') || '').trim();
+                    const techMatches = !optTech || optTech === '0' || !selectedTech || selectedTech === '0' || optTech === selectedTech;
+                    const sectionMatches = optSection === '' || optSection === selectedSection;
+                    if (techMatches && sectionMatches) {
                         opt.style.display = 'block';
                         opt.disabled = false;
                         visibleOptionsCount++;
@@ -732,6 +740,12 @@
             if (slotId === 0 && staffInput) {
                 staffInput.value = e.target.selectedOptions[0]?.dataset.teacher || '0';
             }
+            checkConflicts();
+            return;
+        }
+
+        if (e.target.matches('#sectionInp')) {
+            filterSubjects();
             checkConflicts();
             return;
         }

@@ -35,6 +35,13 @@ timetable_common_section_assert(
     'Timetable slot forms do not require a configured section.'
 );
 timetable_common_section_assert(
+    str_contains($modals, 'data-section=')
+        && str_contains($script, "const sectionSelect = document.getElementById('sectionInp')")
+        && str_contains($script, "e.target.matches('#sectionInp')")
+        && str_contains($script, "const sectionMatches = optSection === '' || optSection === selectedSection"),
+    'Timetable subject picker does not filter mappings by the selected section.'
+);
+timetable_common_section_assert(
     str_contains($schema, '`section` varchar(50) NOT NULL')
         && str_contains($schema, 'CONSTRAINT `chk_timetables_section` CHECK (TRIM(`section`) <> \'\')')
         && str_contains($migration, "UPDATE timetables SET section = 'A'")
