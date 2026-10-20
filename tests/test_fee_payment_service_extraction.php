@@ -97,12 +97,14 @@ $feeRef = new ReflectionClass('FeeService');
 $targetPublicMethods = [
     'lockFinancialScopeAndAssertNoPendingConcession',
     'recordPayment',
+    'adjustPaymentDate',
     'voidPayment',
     'getPaymentReceipt',
     'getStudentLedger',
 ];
 $targetFacadeMethods = [
     'recordPayment',
+    'adjustPaymentDate',
     'voidPayment',
     'getPaymentReceipt',
     'getStudentLedger',
@@ -121,7 +123,7 @@ $declaredMethodNames = array_map(
     fn(ReflectionMethod $method): string => $method->getName(),
     array_filter($payRef->getMethods(), fn(ReflectionMethod $method): bool => $method->getDeclaringClass()->getName() === 'FeePaymentService')
 );
-$expectedMethodNames = array_merge(['__construct'], $targetPublicMethods);
+$expectedMethodNames = array_merge(['__construct', 'validatePaymentDate'], $targetPublicMethods);
 sort($declaredMethodNames);
 sort($expectedMethodNames);
 payment_test_assert($declaredMethodNames === $expectedMethodNames, 'FeePaymentService declares exactly the constructor, approved public methods, and private helpers');
@@ -130,7 +132,7 @@ $publicInstanceMethods = array_filter(
     $payRef->getMethods(ReflectionMethod::IS_PUBLIC),
     fn(ReflectionMethod $method): bool => $method->getName() !== '__construct' && !$method->isStatic()
 );
-payment_test_assert(count($publicInstanceMethods) === 5, 'FeePaymentService has exactly 5 public instance domain methods');
+payment_test_assert(count($publicInstanceMethods) === 6, 'FeePaymentService has exactly 6 public instance domain methods');
 
 // Constructor contract check
 $ctor = $payRef->getMethod('__construct');
@@ -582,6 +584,21 @@ try {
     payment_test_assert(!empty($vRow), "Daybook voucher row exists in accounting_vouchers");
     payment_test_assert($vRow['status'] === 'posted', "Daybook voucher status is posted");
     if (!empty($vRow['id'])) $voucherIds[] = (int)$vRow['id'];
+
+    $correctedDate = '2026-08-16';
+    $crossTenantCorrection = $payServiceB->adjustPaymentDate($payId1, $correctedDate, 'Cross-tenant correction probe', $adminUserIdB, $adminEmailB);
+    payment_test_assert(($crossTenantCorrection['status'] ?? '') === 'error', 'Cross-tenant received-date correction is rejected');
+    $dateCorrection = $feeServiceA->adjustPaymentDate($payId1, $correctedDate, 'Deposit slip was stamped one day later', $adminUserId, $adminEmail);
+    payment_test_assert(($dateCorrection['status'] ?? '') === 'success', 'Authorized received-date correction succeeds through FeeService façade');
+    $correctedPaymentRow = $conn->query("SELECT payment_date FROM fee_payments WHERE id = {$payId1} AND institution_id = {$tenantA}")->fetch_assoc();
+    payment_test_assert(($correctedPaymentRow['payment_date'] ?? '') === $correctedDate, 'Corrected date is stored on the payment');
+    $correctedVoucherRow = $conn->query("SELECT voucher_date FROM accounting_vouchers WHERE source_module = 'fee_payment' AND source_id = {$payId1} AND institution_id = {$tenantA}")->fetch_assoc();
+    payment_test_assert(($correctedVoucherRow['voucher_date'] ?? '') === $correctedDate, 'Corrected date is synchronized to the posted accounting voucher');
+    $mismatchedEntryCount = (int)($conn->query("SELECT COUNT(*) AS c FROM accounting_ledger_entries WHERE voucher_id = " . (int)$vRow['id'] . " AND institution_id = {$tenantA} AND entry_date <> '{$correctedDate}'")->fetch_assoc()['c'] ?? 0);
+    payment_test_assert($mismatchedEntryCount === 0, 'Corrected date is synchronized to every accounting ledger entry');
+    $futureDate = (new DateTimeImmutable('tomorrow', new DateTimeZone('Asia/Karachi')))->format('Y-m-d');
+    $futureCorrection = $feeServiceA->adjustPaymentDate($payId1, $futureDate, 'Future date must be rejected', $adminUserId, $adminEmail);
+    payment_test_assert(($futureCorrection['status'] ?? '') === 'error', 'Future received-date correction is rejected');
 
     // Call second partial payment of 1500.00 via FeeService FAÇADE wrapper to verify parity
     $resFacade = $feeServiceA->recordPayment($invA1, 1500.00, 'cash', $adminUserId, $adminEmail, $institutionDataA);
@@ -1045,7 +1062,7 @@ try {
         $conn,
         $tenantA,
         $sessionA,
-        ['date' => $payDate, 'search' => 'deposit slip #1234']
+        ['date' => $correctedDate, 'search' => 'deposit slip #1234']
     );
     $cashReportRows = $cashReport['rows'] ?? [];
     payment_test_assert(count($cashReportRows) === 1, "Daily cash report can search payment remarks");
@@ -1100,7 +1117,7 @@ try {
     // ---------------------------------------------------------------------
     echo "\n--- 5.12 Audit Logging Verification ---\n";
 
-    $auditStmt = $conn->prepare("SELECT action, details FROM admin_logs WHERE institution_id = ? AND action IN ('FEE_PAYMENT_RECORD', 'FEE_PAYMENT_VOID') ORDER BY id ASC");
+    $auditStmt = $conn->prepare("SELECT action, details FROM admin_logs WHERE institution_id = ? AND action IN ('FEE_PAYMENT_RECORD', 'FEE_PAYMENT_VOID', 'FEE_PAYMENT_DATE_CORRECTED') ORDER BY id ASC");
     $auditStmt->bind_param('i', $tenantA);
     $auditStmt->execute();
     $auditLogs = $auditStmt->get_result()->fetch_all(MYSQLI_ASSOC);
@@ -1108,8 +1125,15 @@ try {
 
     $recordLogs = array_filter($auditLogs, fn($l) => $l['action'] === 'FEE_PAYMENT_RECORD');
     $voidLogs = array_filter($auditLogs, fn($l) => $l['action'] === 'FEE_PAYMENT_VOID');
+    $dateCorrectionLogs = array_filter($auditLogs, fn($l) => $l['action'] === 'FEE_PAYMENT_DATE_CORRECTED');
     payment_test_assert(count($recordLogs) >= 4, "FEE_PAYMENT_RECORD audit logs written (got " . count($recordLogs) . ")");
     payment_test_assert(count($voidLogs) >= 3, "FEE_PAYMENT_VOID audit logs written (got " . count($voidLogs) . ")");
+    payment_test_assert(
+        count($dateCorrectionLogs) === 1
+            && str_contains((string)(reset($dateCorrectionLogs)['details'] ?? ''), "{$payDate} -> {$correctedDate}")
+            && str_contains((string)(reset($dateCorrectionLogs)['details'] ?? ''), 'Deposit slip was stamped one day later'),
+        'Received-date correction audit preserves old date, new date, and reason'
+    );
     payment_test_assert(
         count(array_filter($recordLogs, fn($log) => str_contains((string)($log['details'] ?? ''), $paymentRemark))) === 1,
         "FEE_PAYMENT_RECORD audit history includes the optional remarks"

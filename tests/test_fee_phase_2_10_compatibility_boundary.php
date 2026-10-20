@@ -651,7 +651,7 @@ try {
         }
     }
 
-    $paymentDelegates = ['recordPayment', 'voidPayment', 'getStudentLedger'];
+    $paymentDelegates = ['recordPayment', 'adjustPaymentDate', 'voidPayment', 'getStudentLedger'];
     foreach ($paymentDelegates as $pName) {
         p210_assert($rcFee->hasMethod($pName), "FeeService has payment wrapper $pName");
         if ($rcFee->hasMethod($pName)) {

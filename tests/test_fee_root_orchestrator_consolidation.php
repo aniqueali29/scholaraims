@@ -369,11 +369,12 @@ try {
 
         // Payment
         'recordPayment'                => ['FeePaymentService', 'recordPayment', false, 'paymentService'],
+        'adjustPaymentDate'            => ['FeePaymentService', 'adjustPaymentDate', false, 'paymentService'],
         'voidPayment'                  => ['FeePaymentService', 'voidPayment', false, 'paymentService'],
         'getStudentLedger'             => ['FeePaymentService', 'getStudentLedger', false, 'paymentService'],
     ];
 
-    p211_assert(count($wrapperMap) === 67, "Wrapper map contains 67 extracted domain methods");
+    p211_assert(count($wrapperMap) === 68, "Wrapper map contains 68 extracted domain methods");
 
     foreach ($wrapperMap as $wName => $info) {
         list($targetClass, $targetMethod, $isStatic, $serviceProp) = $info;

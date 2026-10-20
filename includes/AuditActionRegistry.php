@@ -969,6 +969,15 @@ final class AuditActionRegistry {
             'actor_categories' => ['admin', 'staff'],
             'filter_visible' => true,
         ],
+        'FEE_PAYMENT_DATE_CORRECTED' => [
+            'module' => 'fee',
+            'label' => 'Fee Payment Received Date Corrected',
+            'severity' => 'warning',
+            'retention_class' => 'critical',
+            'target_type' => 'payment',
+            'actor_categories' => ['admin', 'staff'],
+            'filter_visible' => true,
+        ],
         'FEE_PAYMENT_VOIDED' => [
             'module' => 'fee',
             'label' => 'Fee Payment Voided',

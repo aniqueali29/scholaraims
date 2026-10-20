@@ -1308,6 +1308,13 @@ class FeeInvoiceService {
                              WHERE fp.institution_id = i.institution_id AND fp.invoice_id = i.id
                          ) AS has_payment_history,
                          (
+                             SELECT MAX(fp_date.payment_date)
+                             FROM fee_payments fp_date
+                             WHERE fp_date.institution_id = i.institution_id
+                               AND fp_date.invoice_id = i.id
+                               AND fp_date.status = 'captured'
+                         ) AS last_received_date,
+                         (
                              SELECT COUNT(DISTINCT fp_legacy.transaction_ref)
                              FROM fee_payments fp_legacy
                              WHERE fp_legacy.institution_id = i.institution_id
@@ -1550,6 +1557,7 @@ class FeeInvoiceService {
             $unpaidCount = 0;
             $paidCount = 0;
             $nextDue = null;
+            $lastReceivedDate = null;
             $hasOverdue = false;
             $terminalStatuses = [];
 
@@ -1564,6 +1572,9 @@ class FeeInvoiceService {
                 $totalAmount += $rowTotal;
                 $paidAmount += $rowPaid;
                 if ($rowStatus === 'overdue') $hasOverdue = true;
+                if (!empty($row['last_received_date']) && ($lastReceivedDate === null || $row['last_received_date'] > $lastReceivedDate)) {
+                    $lastReceivedDate = $row['last_received_date'];
+                }
 
                 $isPaid = $rowStatus === 'paid' || ($rowTotal > 0 && $rowPaid >= $rowTotal);
                 if ($isPaid) {
@@ -1669,6 +1680,7 @@ class FeeInvoiceService {
                         ? ($historicalInstallmentPayments . ' recorded installment payments')
                         : (count($rows) . ' invoice' . (count($rows) === 1 ? '' : 's'))),
                 'due_date'             => $nextDue ?? ($first['due_date'] ?? $today),
+                'last_received_date'   => $lastReceivedDate,
                 'total_amount'         => round($totalAmount, 2),
                 'paid_amount'          => round($paidAmount, 2),
                 'balance_amount'       => round(max(0, $totalAmount - $paidAmount), 2),

@@ -35,6 +35,7 @@
 .invoice-col-student { min-width: 130px; max-width: 160px; }
 .invoice-col-title { width: 170px; max-width: 190px; }
 .invoice-col-due { width: 95px; cursor: pointer; }
+.invoice-col-received { width: 105px; }
 .invoice-col-amount { width: 100px; cursor: pointer; }
 .invoice-col-paid { width: 90px; cursor: pointer; }
 .invoice-col-balance { width: 95px; cursor: pointer; }
@@ -1659,9 +1660,24 @@
         font-size: 0.82rem !important;
         width: 100% !important;
     }
-    .invoice-cell-amount {
+    .invoice-cell-received {
         grid-column: 1 / -1 !important;
         grid-row: 5 !important;
+        display: flex !important;
+        justify-content: space-between !important;
+        align-items: center !important;
+        padding: 7px 12px !important;
+        background: #f8fafc !important;
+        background-color: #f8fafc !important;
+        border-left: 1px solid #e2e8f0 !important;
+        border-right: 1px solid #e2e8f0 !important;
+        border-bottom: 1px solid #f1f5f9 !important;
+        font-size: 0.82rem !important;
+        width: 100% !important;
+    }
+    .invoice-cell-amount {
+        grid-column: 1 / -1 !important;
+        grid-row: 6 !important;
         display: flex !important;
         justify-content: space-between !important;
         align-items: center !important;
@@ -1676,7 +1692,7 @@
     }
     .invoice-cell-paid {
         grid-column: 1 / -1 !important;
-        grid-row: 6 !important;
+        grid-row: 7 !important;
         display: flex !important;
         justify-content: space-between !important;
         align-items: center !important;
@@ -1691,7 +1707,7 @@
     }
     .invoice-cell-balance {
         grid-column: 1 / -1 !important;
-        grid-row: 7 !important;
+        grid-row: 8 !important;
         display: flex !important;
         justify-content: space-between !important;
         align-items: center !important;
@@ -1734,7 +1750,7 @@
     /* Actions Footer */
     .invoice-cell-action {
         grid-column: 1 / -1 !important;
-        grid-row: 8 !important;
+        grid-row: 9 !important;
         display: block !important;
         padding: 8px 0 0 0 !important;
         border: none !important;

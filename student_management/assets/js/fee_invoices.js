@@ -141,6 +141,11 @@ window.FinanceModule = window.FinanceModule || {};
         document.getElementById('payAmount').value = pending.toFixed(2);
         const paid = document.getElementById('payAlreadyPaid');
         if (paid) paid.innerText = window.INST_CURRENCY_SYMBOL + ' ' + parseFloat(inv.paid_amount).toFixed(2);
+        const paymentDate = document.getElementById('paymentDate');
+        if (paymentDate) {
+            paymentDate.value = window.INSTITUTION_TODAY || paymentDate.defaultValue;
+            paymentDate.max = window.INSTITUTION_TODAY || paymentDate.max;
+        }
         var modal = getModal('payModal');
         if (modal) { fm.payModal = modal; modal.show(); }
     };
@@ -2359,10 +2364,13 @@ window.FinanceModule = window.FinanceModule || {};
                         const voidButton = window.CAN_REVERSE_FEE_PAYMENTS && !isSnapshot
                             ? `<button type="button" class="btn btn-link text-danger p-0 text-decoration-none small" data-fee-action="void-payment" data-id="${pay.id}" data-amount="${parseFloat(pay.amount)}" title="Void Payment"><i class="fas fa-undo-alt"></i></button>`
                             : '';
+                        const correctDateButton = window.CAN_ADJUST_FEE_PAYMENT_DATES && !isSnapshot
+                            ? `<button type="button" class="btn btn-link text-primary p-0 text-decoration-none small" data-fee-action="open-payment-date-correction" data-id="${pay.id}" data-date="${escapeHtml(pay.payment_date || '')}" title="Correct Received Date"><i class="fas fa-calendar-alt"></i></button>`
+                            : '';
                         const receiptLink = isSnapshot
                             ? '<div class="small fw-normal text-muted">No individual receipt record</div>'
                             : `<div><a href="${window.FEE_PAYMENT_RECEIPT_URL || 'print-fee-payment-receipt'}?payment_id=${encodeURIComponent(pay.id)}" target="_blank" rel="noopener" class="small fw-normal"><i class="fas fa-print me-1"></i>Receipt #${pay.id}</a></div>`;
-                        tr.innerHTML = `<td class="py-3 ps-3 text-muted ledger-date-cell">${payDate}</td><td class="py-3 fw-bold text-dark">${safePayTitle} <span class="text-muted">#${pay.invoice_id}</span>${receiptLink}</td><td><span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle">${safeSource}</span><div class="small text-muted mt-1">${safeNotes}</div></td><td><span class="badge bg-light text-dark border">${safeMethod.toUpperCase()}</span></td><td class="py-3 text-end fw-bold text-success pe-3"><div class="d-flex align-items-center justify-content-end gap-3"><span>${window.INST_CURRENCY_SYMBOL} ${parseFloat(pay.amount).toLocaleString()}</span>${voidButton}</div></td>`;
+                        tr.innerHTML = `<td class="py-3 ps-3 text-muted ledger-date-cell"><div>${payDate}</div>${correctDateButton}</td><td class="py-3 fw-bold text-dark">${safePayTitle} <span class="text-muted">#${pay.invoice_id}</span>${receiptLink}</td><td><span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle">${safeSource}</span><div class="small text-muted mt-1">${safeNotes}</div></td><td><span class="badge bg-light text-dark border">${safeMethod.toUpperCase()}</span></td><td class="py-3 text-end fw-bold text-success pe-3"><div class="d-flex align-items-center justify-content-end gap-3"><span>${window.INST_CURRENCY_SYMBOL} ${parseFloat(pay.amount).toLocaleString()}</span>${voidButton}</div></td>`;
                         payBody.appendChild(tr);
                     });
                 } else { payBody.innerHTML = '<tr><td colspan="5" class="text-center py-5 text-muted small">No payment records found.</td></tr>'; }
@@ -2397,6 +2405,52 @@ window.FinanceModule = window.FinanceModule || {};
                 if (typeof showToast === 'function') showToast('Network error while voiding payment.', 'danger');
             });
         });
+    };
+
+    window.openPaymentDateCorrection = function(paymentId, currentDate) {
+        const form = document.getElementById('paymentDateCorrectionForm');
+        if (form) form.reset();
+        const idInput = document.getElementById('paymentDateCorrectionId');
+        const dateInput = document.getElementById('correctedPaymentDate');
+        if (idInput) idInput.value = paymentId;
+        if (dateInput) {
+            dateInput.value = String(currentDate || '').slice(0, 10);
+            dateInput.max = window.INSTITUTION_TODAY || dateInput.max;
+        }
+        const modal = getModal('paymentDateCorrectionModal');
+        if (modal) modal.show();
+    };
+
+    window.submitPaymentDateCorrection = function(e) {
+        e.preventDefault();
+        const form = e.target;
+        const button = form.querySelector('button[type="submit"]');
+        const original = button ? button.innerHTML : '';
+        if (button) {
+            button.disabled = true;
+            button.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Saving...';
+        }
+        const data = new FormData(form);
+        data.set('csrf_token', window.currentCsrfToken);
+        fetch(window.ACTION_HUB, { method: 'POST', body: data })
+            .then(parseFeeResponse)
+            .then(result => {
+                if (result.new_csrf) window.updateCsrfState(result.new_csrf);
+                if (result.status !== 'success') throw new Error(result.message || 'Unable to correct the received date.');
+                bootstrap.Modal.getInstance(document.getElementById('paymentDateCorrectionModal'))?.hide();
+                bootstrap.Modal.getInstance(document.getElementById('ledgerModal'))?.hide();
+                if (typeof showToast === 'function') showToast(result.message, 'success');
+                if (typeof loadModule === 'function') loadModule(window.MODULE_SELF);
+            })
+            .catch(error => {
+                if (typeof showToast === 'function') showToast(error.message || 'Unable to correct the received date.', 'danger');
+            })
+            .finally(() => {
+                if (button) {
+                    button.disabled = false;
+                    button.innerHTML = original;
+                }
+            });
     };
 
     window.printLedger = function() {
@@ -2787,6 +2841,7 @@ window.FinanceModule = window.FinanceModule || {};
                 return setTimeout(() => window.recalculatePlanTotal(trigger.dataset.context || 'single'), 0);
             case 'print-ledger': return window.printLedger();
             case 'void-payment': return window.voidPayment(Number(trigger.dataset.id), Number(trigger.dataset.amount));
+            case 'open-payment-date-correction': return window.openPaymentDateCorrection(Number(trigger.dataset.id), trigger.dataset.date || '');
         }
     };
 
@@ -2797,6 +2852,7 @@ window.FinanceModule = window.FinanceModule || {};
         switch (form.dataset.feeSubmit) {
             case 'submit-invoice-export': return window.submitInvoiceExport(e);
             case 'submit-payment': return window.submitPayment(e);
+            case 'submit-payment-date-correction': return window.submitPaymentDateCorrection(e);
             case 'find-invoice-by-ref': return window.findInvoiceByRef(e);
             case 'submit-bulk-gen': return window.submitBulkGen(e);
             case 'submit-create-invoice': return window.submitCreateInvoice(e);

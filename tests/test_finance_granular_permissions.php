@@ -16,6 +16,7 @@ $required = [
     'fee_invoice_issue',
     'fee_payment_collect',
     'fee_payment_reverse',
+    'fee_payment_date_adjust',
     'fee_invoice_discount',
     'fee_invoice_adjust',
     'fee_invoice_delete',
@@ -32,6 +33,7 @@ finance_permission_assert(in_array('fee_invoice_view', $accountant, true), 'Acco
 finance_permission_assert(in_array('fee_invoice_issue', $accountant, true), 'Accountant can issue invoices');
 finance_permission_assert(in_array('fee_payment_collect', $accountant, true), 'Accountant can collect payments');
 finance_permission_assert(!in_array('fee_payment_reverse', $accountant, true), 'Accountant cannot reverse payments by default');
+finance_permission_assert(!in_array('fee_payment_date_adjust', $accountant, true), 'Accountant cannot correct historical received dates by default');
 finance_permission_assert(!in_array('fee_invoice_delete', $accountant, true), 'Accountant cannot delete invoices by default');
 finance_permission_assert(!in_array('fee_invoice_discount', $accountant, true), 'Accountant cannot discount invoices by default');
 
@@ -44,12 +46,14 @@ $legacyOverride = RolePermissionCatalog::resolveEffectivePermissions(null, 1, 'a
 finance_permission_assert(RolePermissionCatalog::hasPermission($legacyOverride, 'fee_invoices'), 'Legacy explicit override retains invoice view compatibility');
 finance_permission_assert(!RolePermissionCatalog::hasPermission($legacyOverride, 'fee_invoice_delete'), 'Legacy invoice permission does not imply deletion');
 finance_permission_assert(!RolePermissionCatalog::hasPermission($legacyOverride, 'fee_payment_reverse'), 'Legacy invoice permission does not imply payment reversal');
+finance_permission_assert(!RolePermissionCatalog::hasPermission($legacyOverride, 'fee_payment_date_adjust'), 'Legacy invoice permission does not imply historical date correction');
 
 $feesController = file_get_contents(__DIR__ . '/../student_management/fees.php');
 finance_permission_assert($feesController !== false, 'Finance controller is readable');
 $actionContracts = [
     "'record_payment' => ['fee_payment_collect']",
     "'void_payment' => ['fee_payment_reverse']",
+    "'adjust_payment_date' => ['fee_payment_date_adjust']",
     "'delete_invoice' => ['fee_invoice_delete']",
     "'apply_discount' => ['fee_invoice_discount']",
     "'split_invoice' => ['fee_invoice_adjust']",
@@ -97,7 +101,20 @@ finance_permission_assert(
 
 $invoicePageController = file_get_contents(__DIR__ . '/../student_management/fee_invoices.php');
 $invoiceTableView = file_get_contents(__DIR__ . '/../student_management/views/fees/invoices_table.php');
-finance_permission_assert($invoicePageController !== false && $invoiceTableView !== false, 'Invoice page controller and table view are readable');
+$invoiceModalView = file_get_contents(__DIR__ . '/../student_management/views/fees/invoices_modals.php');
+finance_permission_assert($invoicePageController !== false && $invoiceTableView !== false && $invoiceModalView !== false, 'Invoice page controller and views are readable');
+finance_permission_assert(
+    str_contains($invoiceTableView, 'invoice-col-received')
+        && str_contains($invoiceTableView, 'Last Received')
+        && str_contains($invoiceModalView, 'name="payment_date"'),
+    'Invoice UI exposes the received-date column and collection field'
+);
+finance_permission_assert(
+    str_contains($invoicePageController, "checkPermission('fee_payment_date_adjust')")
+        && str_contains($invoiceModalView, 'adjust_payment_date')
+        && str_contains($invoiceModalView, 'name="reason"'),
+    'Historical received-date correction requires its dedicated permission and audit reason'
+);
 finance_permission_assert(
     str_contains($invoicePageController, "\$can_manage_admissions = checkPermission('admission_lifecycle');"),
     'Admission-form lifecycle action is wired to admission_lifecycle permission'

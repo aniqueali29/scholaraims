@@ -198,9 +198,11 @@ try {
 
     // 1.6 Verify Phase 2.8 FeePaymentService delegation is intact
     $mRecPay = $rc->getMethod('recordPayment');
+    $mAdjustPayDate = $rc->getMethod('adjustPaymentDate');
     $mVdPay = $rc->getMethod('voidPayment');
     $mGetLed = $rc->getMethod('getStudentLedger');
     p29_assert(strpos($feeServiceCode, 'return $this->paymentService->recordPayment') !== false, "recordPayment delegates to paymentService");
+    p29_assert(strpos($feeServiceCode, 'return $this->paymentService->adjustPaymentDate') !== false, "adjustPaymentDate delegates to paymentService");
     p29_assert(strpos($feeServiceCode, 'return $this->paymentService->voidPayment') !== false, "voidPayment delegates to paymentService");
     p29_assert(strpos($feeServiceCode, 'return $this->paymentService->getStudentLedger') !== false, "getStudentLedger delegates to paymentService");
 
