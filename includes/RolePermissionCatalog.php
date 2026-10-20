@@ -101,6 +101,7 @@ final class RolePermissionCatalog {
         'dashboard_faculty'      => 'Faculty Dashboard',
         'dashboard_finance'      => 'Finance Dashboard',
         'dashboard_admissions'   => 'Admissions Dashboard',
+        'dashboard_examinations' => 'Examination Dashboard',
     ];
 
     public const CATEGORIES = [
@@ -146,7 +147,7 @@ final class RolePermissionCatalog {
             'security_alerts_view', 'security_alerts_manage', 'student_credentials', 'student_permanent_delete',
         ],
         'Dashboards' => [
-            'dashboard_executive', 'dashboard_faculty', 'dashboard_finance', 'dashboard_admissions',
+            'dashboard_executive', 'dashboard_faculty', 'dashboard_finance', 'dashboard_admissions', 'dashboard_examinations',
         ],
     ];
 

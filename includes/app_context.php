@@ -529,7 +529,7 @@ function checkPermission($module) {
         'resume_admission', 'cancel_admission', 'dropout_student', 'readmit_student',
         'transfer_student', 'issue_refund', 'reinstate_admission', 'override_seat_capacity',
         'promotion_management', 'dashboard_executive', 'dashboard_faculty',
-        'dashboard_finance', 'dashboard_admissions', 'timetable_manage'
+        'dashboard_finance', 'dashboard_admissions', 'dashboard_examinations', 'timetable_manage'
     ];
     if (!in_array($module, $core_modules)) {
         $inst = $GLOBALS['institution'] ?? null;

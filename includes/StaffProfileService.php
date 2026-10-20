@@ -267,7 +267,7 @@ class StaffProfileService {
                 'finance', 'fee_invoices', 'subjects', 'timetable', 'homework', 'online_classes', 
                 'quizzes', 'announcements', 'registration_form', 'registration_records', 
                 'admit_card_builder', 'admission_lifecycle', 'dashboard_executive',
-                'dashboard_faculty', 'dashboard_finance', 'dashboard_admissions'
+                'dashboard_faculty', 'dashboard_finance', 'dashboard_admissions', 'dashboard_examinations'
             ];
         }
 
@@ -293,6 +293,7 @@ class StaffProfileService {
             'dashboard_faculty'   => ['label' => 'Faculty Dashboard',   'icon' => 'fas fa-chalkboard-teacher', 'color' => '#7c3aed'],
             'dashboard_finance'   => ['label' => 'Finance Dashboard',   'icon' => 'fas fa-coins',         'color' => '#b45309'],
             'dashboard_admissions'=> ['label' => 'Admissions Dashboard','icon' => 'fas fa-user-plus',     'color' => '#0369a1'],
+            'dashboard_examinations'=> ['label' => 'Examination Dashboard','icon' => 'fas fa-id-badge',  'color' => '#2563eb'],
         ];
 
         $result = [];

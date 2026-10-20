@@ -87,13 +87,14 @@ $can_see_admissions_dashboard = checkPermission('dashboard_admissions');
 $show_admission = ($can_see_admissions_dashboard || $can_see_admission_directory || $can_see_admission_vouchers || $can_see_admission_collect || $can_see_admission_reports);
 
 // 7. Registration & Examinations
+$can_see_examinations_dashboard = checkPermission('dashboard_examinations');
 $can_see_exam_students = checkPermission('exam_students');
 $can_see_roll_numbers = checkPermission('roll_number_settings');
 $can_see_admit_cards = isModuleEnabled('admit_cards', $institution) && checkPermission('admit_card_builder');
 $can_see_exam_results = (checkPermission('exam_results') || checkPermission('grading') || checkPermission('performance'));
 $can_see_id = isModuleEnabled('id_cards', $institution) && checkPermission('id_card_builder');
 $can_see_qr = isModuleEnabled('qr_generator', $institution) && (checkPermission('qr_generator') || checkPermission('id_card_builder'));
-$show_identity = ($can_see_exam_students || $can_see_roll_numbers || $can_see_admit_cards || $can_see_exam_results || $can_see_id || $can_see_qr);
+$show_identity = ($can_see_examinations_dashboard || $can_see_exam_students || $can_see_roll_numbers || $can_see_admit_cards || $can_see_exam_results || $can_see_id || $can_see_qr);
 
 // 8. Library
 $has_library_module = isModuleEnabled('library', $institution);
@@ -574,7 +575,8 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                   <i class="ti ti-chevron-right submenu-arrow"></i>
                 </a>
                 <ul aria-expanded="false" class="collapse first-level" id="submenu-identity">
-                  <li class="sidebar-item">
+                    <?php if ($can_see_examinations_dashboard): ?>
+                    <li class="sidebar-item">
                     <a class="sidebar-link" href="examination_dashboard.php" data-module="examination_dashboard.php">
                       <span><i class="ti ti-dashboard"></i></span>
                       <span class="hide-menu">Dashboard</span>
@@ -587,6 +589,7 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                         <span class="hide-menu">Students</span>
                       </a>
                     </li>
+                    <?php endif; ?>
                   <?php endif; ?>
                   <?php if ($can_see_roll_numbers): ?>
                     <li class="sidebar-item">

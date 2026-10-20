@@ -71,6 +71,13 @@ $cssVersion = file_exists(__DIR__ . '/../../assets/css/examination_dashboard.css
         </div>
 
         <div class="exam-tool-grid">
+            <?php if ($examinationTools === []): ?>
+                <div class="exam-empty-state">
+                    <i class="ti ti-lock-access"></i>
+                    <strong>No examination tools assigned</strong>
+                    <span>Your dashboard access is active, but no operational tools have been assigned yet.</span>
+                </div>
+            <?php endif; ?>
             <?php foreach ($examinationTools as $tool): ?>
                 <a class="exam-tool-card is-<?= htmlspecialchars($tool['tone'], ENT_QUOTES, 'UTF-8') ?> js-load-module"
                    href="<?= htmlspecialchars($tool['module'], ENT_QUOTES, 'UTF-8') ?>"
@@ -92,8 +99,8 @@ $cssVersion = file_exists(__DIR__ . '/../../assets/css/examination_dashboard.css
     <section class="exam-access-note" aria-label="Dashboard access policy">
         <i class="ti ti-lock-access"></i>
         <div>
-            <strong>This dashboard does not require a separate permission.</strong>
-            <span>It follows Module Authorization Control and updates automatically when this user’s assigned access changes.</span>
+            <strong>Examination Dashboard access is assigned separately.</strong>
+            <span>The tools shown here still update automatically from this user’s individual examination permissions.</span>
         </div>
     </section>
 </main>

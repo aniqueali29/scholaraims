@@ -61,6 +61,7 @@ foreach ([
 }
 matrix_assert(isset($roleCatalog['dashboard_admissions']), "Admissions Dashboard is independently assignable");
 matrix_assert(isset($roleCatalog['dashboard_finance']), "Finance Dashboard is independently assignable");
+matrix_assert(isset($roleCatalog['dashboard_examinations']), "Examination Dashboard is independently assignable");
 matrix_assert(isset($roleCatalog['grading']), "Assessment Setup is independently assignable");
 matrix_assert(isset($roleCatalog['payroll']), "Payroll is independently assignable");
 matrix_assert(isset($roleCatalog['timetable_manage']), "Timetable management is independently assignable");

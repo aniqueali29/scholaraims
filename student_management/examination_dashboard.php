@@ -19,6 +19,11 @@ if (($_SESSION['role'] ?? '') === 'student') {
 
 $institution = requireInstitutionApproval($conn);
 
+if (!checkPermission('dashboard_examinations')) {
+    http_response_code(403);
+    exit('Access denied: Examination Dashboard permission is required.');
+}
+
 $canViewStudents = checkPermission('exam_students');
 $canManageStudents = $canViewStudents && checkPermission('exam_students_manage');
 $canUseRollNumbers = checkPermission('roll_number_settings');
@@ -96,12 +101,6 @@ if ($canUseQrGenerator) {
         'tone' => 'slate',
         'access' => 'Manage',
     ];
-}
-
-if ($examinationTools === []) {
-    http_response_code(403);
-    echo '<div class="alert alert-warning m-4">No Registration &amp; Examinations access has been assigned to this account.</div>';
-    exit;
 }
 
 if (!$isAjax && !defined('APP_SHELL_LOADED')) {
