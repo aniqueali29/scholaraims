@@ -102,7 +102,10 @@ $can_delete_students = false; // Legacy direct/bulk deletion is retired; use the
 $can_permanently_delete_students = !$is_examination_context && checkPermission('student_permanent_delete');
 $can_manage_student_performance = (!$is_examination_context || $can_manage_examination_students)
     && (checkPermission('performance') || $is_student_admin);
-$can_view_student_dossier = checkPermission('students') || checkPermission('performance') || $is_student_admin;
+$can_view_student_dossier = checkPermission('students')
+    || checkPermission('performance')
+    || ($is_examination_context && $can_view_examination_students)
+    || $is_student_admin;
 $can_export_student_id_card = isModuleEnabled('id_cards', $institution) && checkPermission('id_card_builder');
 $can_manage_lifecycle = $students_context === 'admission'
     && $can_manage_admissions;

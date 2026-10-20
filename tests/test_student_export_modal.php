@@ -18,6 +18,9 @@ $modal = file_get_contents($root . '/student_management/views/students/modals/st
 $script = file_get_contents($root . '/student_management/assets/js/students.js');
 $preview = file_get_contents($root . '/includes/PreviewService.php');
 $controller = file_get_contents($root . '/student_management/preview.php');
+$studentsController = file_get_contents($root . '/student_management/students.php');
+$dossierController = file_get_contents($root . '/student_management/student_performance_view.php');
+$printDossierController = file_get_contents($root . '/student_management/print_student_dossier.php');
 $auditRegistry = file_get_contents($root . '/includes/AuditActionRegistry.php');
 $previewLayout = file_get_contents($root . '/student_management/views/preview/preview_layout.php');
 $previewStyles = file_get_contents($root . '/student_management/assets/css/document_preview.css');
@@ -37,6 +40,11 @@ studentExportAssert(str_contains($preview, "selectExportColumns(\$columns, \$par
 studentExportAssert(str_contains($preview, "['key' => 'technology_name'"), 'Student preview exposes detailed academic placement columns');
 studentExportAssert(str_contains($controller, "\$source === 'students_directory'"), 'Preview controller explicitly authorizes the student directory context');
 studentExportAssert(str_contains($controller, "\$studentContext === 'examination'") && str_contains($controller, "checkPermission('exam_students')"), 'Examination read-only permission allows student directory preview and export');
+studentExportAssert(str_contains($studentsController, '$is_examination_context && $can_view_examination_students'), 'Examination read-only access shows the student dossier action');
+studentExportAssert(str_contains($dossierController, "checkPermission('exam_students')"), 'Examination read-only access opens student dossier details');
+studentExportAssert(str_contains($printDossierController, "checkPermission('exam_students')"), 'Examination read-only access opens the printable student dossier');
+studentExportAssert(preg_match("/source === 'student_record'[\\s\\S]*?checkPermission\\('exam_students'\\)/", $controller) === 1, 'Examination read-only access opens individual student CSV previews');
+studentExportAssert(str_contains($preview, '$hasInstitutionWideStudentScope') && str_contains($preview, "\$studentContext === 'examination' && checkPermission('exam_students')"), 'Examination directory export matches the institution-wide roster scope');
 studentExportAssert(str_contains($controller, "'action_code' => 'STUDENT_DIRECTORY_EXPORTED'"), 'Student directory previews create an audit event');
 studentExportAssert(str_contains($auditRegistry, "'STUDENT_DIRECTORY_EXPORTED' => ["), 'Student directory export action is registered');
 studentExportAssert(str_contains($previewLayout, 'preview-columns-ultra-wide'), 'Preview marks exports with more than 18 columns as ultra wide');
