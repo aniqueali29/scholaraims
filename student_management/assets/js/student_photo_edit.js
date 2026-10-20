@@ -164,7 +164,15 @@
         try {
             const response = await fetch(previewImage.src, { credentials: 'same-origin' });
             if (!response.ok) throw new Error('Unable to download this photo.');
-            const blob = await response.blob();
+            const sourceBlob = await response.blob();
+            const bitmap = await createImageBitmap(sourceBlob);
+            const canvas = document.createElement('canvas');
+            canvas.width = bitmap.width;
+            canvas.height = bitmap.height;
+            canvas.getContext('2d').drawImage(bitmap, 0, 0);
+            bitmap.close();
+            const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+            if (!blob) throw new Error('Unable to convert this photo to PNG.');
             const objectUrl = URL.createObjectURL(blob);
             const link = document.createElement('a');
             link.href = objectUrl;

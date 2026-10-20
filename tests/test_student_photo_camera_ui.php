@@ -47,6 +47,8 @@ $checks = [
     strpos($editScript, "classList.remove('student-camera-modal-open')") !== false,
     strpos($editScript, 'function openPhotoPreview()') !== false,
     strpos($editScript, 'function safePhotoFilename(blob)') !== false,
+    strpos($editScript, 'createImageBitmap(sourceBlob)') !== false,
+    strpos($editScript, "canvas.toBlob(resolve, 'image/png')") !== false,
     strpos($editScript, 'link.download = safePhotoFilename(blob)') !== false,
     strpos($editScript, 'applyEnhancementPreview(enhanced.exposure)') !== false,
     strpos($styles, '--student-photo-preview-filter') !== false,
