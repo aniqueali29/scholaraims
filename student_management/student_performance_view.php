@@ -25,7 +25,9 @@ requireLogin(
 // 2. Require Institution Approval & Student Dossier Permission
 $institution = requireInstitutionApproval($conn, 'institution_register.php');
 $institution_id = (int)$institution['id'];
-$canViewStudentDossier = checkPermission('students') || checkPermission('performance');
+$canViewStudentDossier = checkPermission('students')
+    || checkPermission('performance')
+    || checkPermission('exam_students');
 
 if (!$canViewStudentDossier) {
     if ($isAjax) {

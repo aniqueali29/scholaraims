@@ -125,6 +125,7 @@ if (in_array($source, $financeSources, true)) {
 } elseif ($source === 'student_record') {
     $hasPreviewPermission = checkPermission('students')
         || checkPermission('performance')
+        || checkPermission('exam_students')
         || checkPermission('admission_lifecycle')
         || in_array($userRole, ['admin', 'super_admin'], true);
 } elseif ($source === 'students_directory') {

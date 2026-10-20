@@ -1485,7 +1485,14 @@ class PreviewService {
         $studentService = new StudentService($this->conn, $this->institutionId, $serviceSessionId, $inst_tz);
 
         $user_role = strtolower($_SESSION['role'] ?? '');
-        $is_restricted_role = in_array($user_role, ['teacher', 'staff', 'hod', 'coordinator']);
+        $studentContext = strtolower(trim((string)($params['context'] ?? 'academic')));
+        $hasInstitutionWideStudentScope = ($studentContext === 'examination' && checkPermission('exam_students'))
+            || ($studentContext === 'admission' && (
+                checkPermission('admission_students')
+                || (checkPermission('students') && checkPermission('admission_lifecycle'))
+            ));
+        $is_restricted_role = in_array($user_role, ['teacher', 'staff', 'hod', 'coordinator'], true)
+            && !$hasInstitutionWideStudentScope;
         $user_tech_ids = DepartmentService::getUserTechnologyIds($this->conn, (int)($_SESSION['user_id'] ?? 0));
 
         $filterData = $studentService->getStudentsPaginated([

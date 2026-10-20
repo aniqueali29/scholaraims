@@ -19,7 +19,7 @@ requireLogin($_SERVER['REQUEST_URI'] ?? null);
 $institution = requireInstitutionApproval($conn, 'institution_register.php');
 $institution_id = (int)$institution['id'];
 
-if (!checkPermission('students') && !checkPermission('performance')) {
+if (!checkPermission('students') && !checkPermission('performance') && !checkPermission('exam_students')) {
     header("Location: ../index.php");
     exit();
 }
