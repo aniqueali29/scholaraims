@@ -113,6 +113,25 @@
     gap: 14px;
 }
 
+.exam-empty-state {
+    grid-column: 1 / -1;
+    display: grid;
+    justify-items: center;
+    gap: .45rem;
+    padding: 2.5rem 1rem;
+    color: #64748b;
+    text-align: center;
+}
+
+.exam-empty-state i {
+    font-size: 2rem;
+    color: #94a3b8;
+}
+
+.exam-empty-state strong {
+    color: #1e293b;
+}
+
 .exam-tool-card {
     display: flex;
     align-items: center;
