@@ -3204,12 +3204,12 @@ class FeeReportService {
             $types .= 'ssss';
         }
         if ($dateBasis === 'issue' && $startDate !== '') {
-            $sql .= ' AND fi.created_at >= ?';
+            $sql .= ' AND COALESCE(fi.issued_at, fi.created_at) >= ?';
             $params[] = $startDate . ' 00:00:00';
             $types .= 's';
         }
         if ($dateBasis === 'issue' && $endDate !== '') {
-            $sql .= ' AND fi.created_at < DATE_ADD(?, INTERVAL 1 DAY)';
+            $sql .= ' AND COALESCE(fi.issued_at, fi.created_at) < DATE_ADD(?, INTERVAL 1 DAY)';
             $params[] = $endDate;
             $types .= 's';
         }
@@ -3228,11 +3228,6 @@ class FeeReportService {
         }
 
         $sql .= ' GROUP BY s.id, s.roll_no, s.name, s.father_name, s.class_name, s.section, s.shift, s.technology_id, t.name';
-        if ($status === 'cleared') {
-            $sql .= ' HAVING outstanding_amount <= 0.009';
-        } elseif ($status === 'outstanding') {
-            $sql .= ' HAVING outstanding_amount > 0.009';
-        }
         $sql .= ' ORDER BY t.name ASC, s.roll_no ASC, s.name ASC LIMIT 5000';
 
         $stmt = $conn->prepare($sql);
@@ -3244,24 +3239,239 @@ class FeeReportService {
         $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
 
+        // Load the complete annual account in three tenant/session-scoped bulk queries.
+        // Contract totals represent the full year (including future installments), while
+        // unassigned standalone invoices remain additive charges. This mirrors the
+        // canonical student account summary and avoids counting legacy package invoices twice.
+        $assignmentMap = $invoiceMap = $receiptMap = [];
+        if ($rows) {
+            $studentIds = array_values(array_unique(array_map(static fn(array $row): int => (int)$row['student_id'], $rows)));
+            $placeholders = implode(',', array_fill(0, count($studentIds), '?'));
+            $idTypes = str_repeat('i', count($studentIds));
+
+            $assignmentSql = "SELECT id, student_id, financial_purpose, billing_mode, installment_count,
+                       first_installment_amount, recurring_amount, interval_months, start_date, first_due_date,
+                       contract_gross_amount, contract_discount_amount, contract_net_amount, status
+                  FROM student_fee_plan_assignments
+                 WHERE institution_id = ? AND student_id IN ({$placeholders})
+                   AND status = 'active' AND contract_net_amount IS NOT NULL";
+            $assignmentParams = array_merge([$institutionId], $studentIds);
+            $assignmentTypes = 'i' . $idTypes;
+            if ($sessionId !== null && $sessionId > 0) {
+                $assignmentSql .= ' AND session_id = ?';
+                $assignmentParams[] = $sessionId;
+                $assignmentTypes .= 'i';
+            }
+            $assignmentSql .= ' ORDER BY student_id, first_due_date, id';
+            $assignmentStmt = $conn->prepare($assignmentSql);
+            if (!$assignmentStmt) throw new RuntimeException('Unable to prepare annual fee contracts.');
+            $assignmentStmt->bind_param($assignmentTypes, ...$assignmentParams);
+            $assignmentStmt->execute();
+            foreach ($assignmentStmt->get_result()->fetch_all(MYSQLI_ASSOC) as $assignment) {
+                $assignmentMap[(int)$assignment['student_id']][] = $assignment;
+            }
+            $assignmentStmt->close();
+
+            $invoiceSql = "SELECT fi.id, fi.student_id, fi.fee_plan_id, fi.fee_assignment_id,
+                       fi.installment_group_id, fi.installment_no, fi.installment_count, fi.charge_scope,
+                       fi.title, COALESCE(fi.issued_at, fi.created_at) AS issue_date, fi.due_date,
+                       fi.total_amount, COALESCE(fi.discount_amount, 0) AS discount_amount,
+                       COALESCE(fi.paid_amount, 0) AS paid_amount, fi.status, fi.consumer_number,
+                       (TRIM(fi.title) REGEXP '^[0-9]+(st|nd|rd|th)[[:space:]]+Year[[:space:]]*-[[:space:]]*(Admission[[:space:]]*&[[:space:]]*Tuition([[:space:]]+Fee)?|Fee[[:space:]]+Package|([0-9]+(st|nd|rd|th)[[:space:]]+)?Installment|Outstanding[[:space:]]+Package[[:space:]]+Balance)$') AS is_legacy_package,
+                       EXISTS (
+                           SELECT 1 FROM fee_invoice_items linked_item
+                            WHERE linked_item.institution_id = fi.institution_id
+                              AND linked_item.invoice_id = fi.id
+                              AND linked_item.fee_assignment_id IS NOT NULL
+                       ) AS has_assignment_item
+                  FROM fee_invoices fi
+                 WHERE fi.institution_id = ? AND fi.student_id IN ({$placeholders})
+                   AND fi.status NOT IN ('cancelled','exempted')";
+            $invoiceParams = array_merge([$institutionId], $studentIds);
+            $invoiceTypes = 'i' . $idTypes;
+            if ($sessionId !== null && $sessionId > 0) {
+                $invoiceSql .= ' AND fi.session_id = ?';
+                $invoiceParams[] = $sessionId;
+                $invoiceTypes .= 'i';
+            }
+            $invoiceSql .= ' ORDER BY fi.student_id, issue_date, fi.id';
+            $invoiceStmt = $conn->prepare($invoiceSql);
+            if (!$invoiceStmt) throw new RuntimeException('Unable to prepare annual fee invoices.');
+            $invoiceStmt->bind_param($invoiceTypes, ...$invoiceParams);
+            $invoiceStmt->execute();
+            $invoiceIds = [];
+            foreach ($invoiceStmt->get_result()->fetch_all(MYSQLI_ASSOC) as $invoice) {
+                $studentKey = (int)$invoice['student_id'];
+                $invoiceKey = (int)$invoice['id'];
+                $invoice['id'] = $invoiceKey;
+                $invoice['student_id'] = $studentKey;
+                foreach (['total_amount', 'discount_amount', 'paid_amount'] as $moneyKey) {
+                    $invoice[$moneyKey] = (float)$invoice[$moneyKey];
+                }
+                $invoice['balance_amount'] = max(0.0, $invoice['total_amount'] - $invoice['discount_amount'] - $invoice['paid_amount']);
+                $invoiceMap[$studentKey][] = $invoice;
+                $invoiceIds[] = $invoiceKey;
+            }
+            $invoiceStmt->close();
+
+            if ($invoiceIds) {
+                $invoicePlaceholders = implode(',', array_fill(0, count($invoiceIds), '?'));
+                $receiptSql = "SELECT fp.id, fi.student_id, fp.invoice_id, fp.amount, fp.payment_method,
+                                      fp.transaction_ref, fp.payment_date, fp.notes
+                                 FROM fee_payments fp
+                                 JOIN fee_invoices fi ON fi.id = fp.invoice_id AND fi.institution_id = fp.institution_id
+                                WHERE fp.institution_id = ? AND fp.invoice_id IN ({$invoicePlaceholders})
+                                  AND fp.status = 'captured'
+                                ORDER BY fp.student_id, fp.payment_date, fp.id";
+                $receiptParams = array_merge([$institutionId], $invoiceIds);
+                $receiptTypes = 'i' . str_repeat('i', count($invoiceIds));
+                $receiptStmt = $conn->prepare($receiptSql);
+                if (!$receiptStmt) throw new RuntimeException('Unable to prepare annual fee receipts.');
+                $receiptStmt->bind_param($receiptTypes, ...$receiptParams);
+                $receiptStmt->execute();
+                foreach ($receiptStmt->get_result()->fetch_all(MYSQLI_ASSOC) as $receipt) {
+                    $receipt['id'] = (int)$receipt['id'];
+                    $receipt['invoice_id'] = (int)$receipt['invoice_id'];
+                    $receipt['amount'] = (float)$receipt['amount'];
+                    $receiptMap[(int)$receipt['student_id']][] = $receipt;
+                }
+                $receiptStmt->close();
+            }
+        }
+
         $totals = [
             'students' => count($rows), 'cleared_students' => 0, 'outstanding_students' => 0,
             'gross_billed' => 0.0, 'discount_amount' => 0.0, 'net_billed' => 0.0,
-            'paid_amount' => 0.0, 'outstanding_amount' => 0.0,
+            'paid_amount' => 0.0, 'outstanding_amount' => 0.0, 'credit_amount' => 0.0,
+            'due_to_date' => 0.0, 'current_arrears' => 0.0, 'future_amount' => 0.0,
         ];
         foreach ($rows as &$row) {
-            foreach (['gross_billed', 'discount_amount', 'net_billed', 'paid_amount', 'outstanding_amount'] as $moneyKey) {
-                $row[$moneyKey] = (float)$row[$moneyKey];
-                $totals[$moneyKey] += $row[$moneyKey];
-            }
             $row['student_id'] = (int)$row['student_id'];
             $row['technology_id'] = (int)$row['technology_id'];
-            $row['invoice_count'] = (int)$row['invoice_count'];
-            $row['receipt_count'] = (int)$row['receipt_count'];
+            $studentKey = $row['student_id'];
+            $assignments = $assignmentMap[$studentKey] ?? [];
+            $invoices = $invoiceMap[$studentKey] ?? [];
+            $receipts = $receiptMap[$studentKey] ?? [];
+
+            $contractGross = $contractDiscount = $contractNet = 0.0;
+            foreach ($assignments as $assignment) {
+                $contractGross += (float)$assignment['contract_gross_amount'];
+                $contractDiscount += (float)$assignment['contract_discount_amount'];
+                $contractNet += (float)$assignment['contract_net_amount'];
+            }
+            $hasContracts = count($assignments) > 0;
+            $standaloneGross = $standaloneDiscount = $standalonePaid = 0.0;
+            $invoiceGross = $invoiceDiscount = $invoicePaid = 0.0;
+            foreach ($invoices as $invoice) {
+                $invoiceGross += $invoice['total_amount'];
+                $invoiceDiscount += $invoice['discount_amount'];
+                $invoicePaid += $invoice['paid_amount'];
+                $isStandalone = empty($invoice['fee_assignment_id']) && empty($invoice['fee_plan_id'])
+                    && empty($invoice['installment_group_id']) && empty($invoice['has_assignment_item'])
+                    && empty($invoice['is_legacy_package']);
+                if ($isStandalone) {
+                    $standaloneGross += $invoice['total_amount'];
+                    $standaloneDiscount += $invoice['discount_amount'];
+                    $standalonePaid += $invoice['paid_amount'];
+                }
+            }
+
+            $row['gross_billed'] = $hasContracts ? $contractGross + $standaloneGross : $invoiceGross;
+            $row['discount_amount'] = $hasContracts ? $contractDiscount + $standaloneDiscount : $invoiceDiscount;
+            $row['net_billed'] = $hasContracts
+                ? $contractNet + max(0.0, $standaloneGross - $standaloneDiscount)
+                : max(0.0, $invoiceGross - $invoiceDiscount);
+            $packagePaid = max(0.0, $invoicePaid - $standalonePaid);
+            $row['paid_amount'] = $hasContracts ? min($contractNet, $packagePaid) + $standalonePaid : $invoicePaid;
+            $row['outstanding_amount'] = max(0.0, $row['net_billed'] - $row['paid_amount']);
+            $row['credit_amount'] = max(0.0, $row['paid_amount'] - $row['net_billed']);
+            $row['invoice_count'] = count($invoices);
+            $row['receipt_count'] = count($receipts);
+            $row['invoices'] = $invoices;
+            $row['receipts'] = $receipts;
+
+            $schedule = [];
+            foreach ($assignments as $assignment) {
+                $count = max(1, (int)($assignment['installment_count'] ?: 1));
+                $net = (float)$assignment['contract_net_amount'];
+                $first = (float)($assignment['first_installment_amount'] ?: 0);
+                $recurring = (float)($assignment['recurring_amount'] ?: 0);
+                if ($count === 1) $first = $net;
+                if ($first <= 0) $first = $count > 0 ? round($net / $count, 2) : $net;
+                if ($recurring <= 0 && $count > 1) $recurring = round(max(0.0, $net - $first) / ($count - 1), 2);
+                $remaining = $net;
+                $baseDate = (string)($assignment['first_due_date'] ?: $assignment['start_date']);
+                for ($number = 1; $number <= $count; $number++) {
+                    $amount = $number === 1 ? $first : $recurring;
+                    if ($number === $count) $amount = $remaining;
+                    $amount = min($remaining, max(0.0, $amount));
+                    $remaining = round(max(0.0, $remaining - $amount), 2);
+                    $dueDate = $baseDate;
+                    if ($baseDate !== '' && $number > 1) {
+                        try {
+                            $baseDue = new DateTimeImmutable($baseDate);
+                            $monthOffset = ($number - 1) * max(1, (int)$assignment['interval_months']);
+                            $targetMonth = $baseDue->modify('first day of this month')->modify('+' . $monthOffset . ' months');
+                            $targetDay = min((int)$baseDue->format('d'), (int)$targetMonth->format('t'));
+                            $dueDate = $targetMonth->setDate((int)$targetMonth->format('Y'), (int)$targetMonth->format('m'), $targetDay)->format('Y-m-d');
+                        } catch (Exception $ignored) {
+                            $dueDate = $baseDate;
+                        }
+                    }
+                    $schedule[] = [
+                        'label' => ucfirst((string)$assignment['financial_purpose']) . ($count > 1 ? ' ' . $number . '/' . $count : ''),
+                        'due_date' => $dueDate, 'amount' => $amount,
+                        'source' => 'contract', 'assignment_id' => (int)$assignment['id'],
+                    ];
+                }
+            }
+            if (!$hasContracts) {
+                foreach ($invoices as $invoice) {
+                    $schedule[] = ['label' => $invoice['title'], 'due_date' => $invoice['due_date'],
+                        'amount' => max(0.0, $invoice['total_amount'] - $invoice['discount_amount']),
+                        'source' => 'invoice', 'invoice_id' => $invoice['id']];
+                }
+            } else {
+                foreach ($invoices as $invoice) {
+                    if (empty($invoice['fee_assignment_id']) && empty($invoice['fee_plan_id'])
+                        && empty($invoice['installment_group_id']) && empty($invoice['has_assignment_item'])
+                        && empty($invoice['is_legacy_package'])) {
+                        $schedule[] = ['label' => $invoice['title'], 'due_date' => $invoice['due_date'],
+                            'amount' => max(0.0, $invoice['total_amount'] - $invoice['discount_amount']),
+                            'source' => 'standalone', 'invoice_id' => $invoice['id']];
+                    }
+                }
+            }
+            usort($schedule, static fn(array $a, array $b): int => [$a['due_date'], $a['label']] <=> [$b['due_date'], $b['label']]);
+            $today = date('Y-m-d');
+            $row['due_to_date'] = 0.0;
+            foreach ($schedule as $item) {
+                if ($item['due_date'] === '' || $item['due_date'] <= $today) $row['due_to_date'] += (float)$item['amount'];
+            }
+            $row['due_to_date'] = min($row['net_billed'], $row['due_to_date']);
+            $row['current_arrears'] = max(0.0, $row['due_to_date'] - $row['paid_amount']);
+            $row['future_amount'] = max(0.0, $row['outstanding_amount'] - $row['current_arrears']);
+            $row['schedule'] = $schedule;
+
+            $concessionPercent = $row['gross_billed'] > 0 ? ($row['discount_amount'] / $row['gross_billed']) * 100 : 0;
+            $row['fee_category'] = $concessionPercent < 0.01 ? 'Full Fee'
+                : (abs($concessionPercent - 50) < 0.1 ? 'Half Freeship'
+                    : (abs($concessionPercent - 25) < 0.1 ? 'Quarter Freeship' : rtrim(rtrim(number_format($concessionPercent, 2), '0'), '.') . '% Concession'));
             $row['collection_status'] = $row['outstanding_amount'] <= 0.009 ? 'cleared' : 'outstanding';
-            $totals[$row['collection_status'] . '_students']++;
         }
         unset($row);
+
+        if ($status !== 'all') {
+            $rows = array_values(array_filter($rows, static fn(array $row): bool => $row['collection_status'] === $status));
+        }
+        $totals['students'] = count($rows);
+        foreach ($rows as $row) {
+            $totals[$row['collection_status'] . '_students']++;
+            foreach (['gross_billed', 'discount_amount', 'net_billed', 'paid_amount', 'outstanding_amount',
+                         'credit_amount', 'due_to_date', 'current_arrears', 'future_amount'] as $moneyKey) {
+                $totals[$moneyKey] += (float)$row[$moneyKey];
+            }
+        }
         $totals['collection_rate'] = $totals['net_billed'] > 0
             ? round(($totals['paid_amount'] / $totals['net_billed']) * 100, 2) : 0.0;
 
@@ -3333,19 +3543,33 @@ class FeeReportService {
         fputcsv($out, [$institutionName]);
         fputcsv($out, ['Student Fee Position']);
         fputcsv($out, []);
-        fputcsv($out, ['Roll No', 'Student', 'Father / Guardian', 'Program', 'Class', 'Section', 'Shift', 'Invoices', 'Gross Billed', 'Concession', 'Net Billed', 'Paid', 'Outstanding', 'First Received', 'Last Received', 'Receipts', 'Status']);
+        fputcsv($out, ['Roll No', 'Student', 'Father / Guardian', 'Program', 'Class', 'Section', 'Shift', 'Fee Category', 'Invoices', 'Annual Fee', 'Concession', 'Final Net Fee', 'Received', 'Due To Date', 'Current Arrears', 'Future Balance', 'Closing Balance', 'Credit', 'First Received', 'Last Received', 'Receipts', 'Receipt Numbers', 'Status']);
         foreach ($report['rows'] as $row) {
+            $receiptNumbers = implode(' | ', array_map(static fn(array $receipt): string => '#' . (int)$receipt['id'], $row['receipts'] ?? []));
             fputcsv($out, [
                 self::csvSafeValue($row['roll_no']), self::csvSafeValue($row['student_name']),
                 self::csvSafeValue($row['father_name']), self::csvSafeValue($row['technology_name']),
                 self::csvSafeValue($row['class_name']), self::csvSafeValue($row['section']),
-                self::csvSafeValue($row['shift']), $row['invoice_count'],
+                self::csvSafeValue($row['shift']), self::csvSafeValue($row['fee_category']), $row['invoice_count'],
                 number_format($row['gross_billed'], 2, '.', ''), number_format($row['discount_amount'], 2, '.', ''),
                 number_format($row['net_billed'], 2, '.', ''), number_format($row['paid_amount'], 2, '.', ''),
-                number_format($row['outstanding_amount'], 2, '.', ''), $row['first_received_date'],
-                $row['last_received_date'], $row['receipt_count'], strtoupper($row['collection_status']),
+                number_format($row['due_to_date'], 2, '.', ''), number_format($row['current_arrears'], 2, '.', ''),
+                number_format($row['future_amount'], 2, '.', ''), number_format($row['outstanding_amount'], 2, '.', ''),
+                number_format($row['credit_amount'], 2, '.', ''), $row['first_received_date'], $row['last_received_date'],
+                $row['receipt_count'], self::csvSafeValue($receiptNumbers), strtoupper($row['collection_status']),
             ]);
         }
+        fputcsv($out, []);
+        fputcsv($out, ['FILTERED TOTALS', '', '', '', '', '', '', '', '',
+            number_format($report['totals']['gross_billed'], 2, '.', ''),
+            number_format($report['totals']['discount_amount'], 2, '.', ''),
+            number_format($report['totals']['net_billed'], 2, '.', ''),
+            number_format($report['totals']['paid_amount'], 2, '.', ''),
+            number_format($report['totals']['due_to_date'], 2, '.', ''),
+            number_format($report['totals']['current_arrears'], 2, '.', ''),
+            number_format($report['totals']['future_amount'], 2, '.', ''),
+            number_format($report['totals']['outstanding_amount'], 2, '.', ''),
+            number_format($report['totals']['credit_amount'], 2, '.', '')]);
         fclose($out);
     }
 

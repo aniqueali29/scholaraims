@@ -44,17 +44,23 @@ test.describe('Student Fee Position report', () => {
 
   test('22.01: one student row reconciles all controlled invoices and receipts', async ({ page }) => {
     await openReport(page);
-    await expect(page.locator('.fee-report-kpi-card')).toHaveCount(4);
-    const row = page.locator('.student-position-table tbody tr');
+    await expect(page.locator('.fee-report-kpi-card')).toHaveCount(6);
+    const row = page.locator('.student-position-summary-row');
     await expect(row).toHaveCount(1);
     await expect(row).toContainText(prefix);
-    await expect(row.locator('[data-label="Invoices"]')).toHaveText('56');
-    await expect(row.locator('[data-label="Net Billed"]')).toContainText('13,500,000.00');
+    await expect(row.locator('[data-label="Annual Fee"]')).toContainText('14,500,000.00');
     await expect(row.locator('[data-label="Concession"]')).toContainText('1,000,000.00');
-    await expect(row.locator('[data-label="Paid"]')).toContainText('5,500,000.00');
-    await expect(row.locator('[data-label="Outstanding"]')).toContainText('8,000,000.00');
+    await expect(row.locator('[data-label="Net Fee"]')).toContainText('13,500,000.00');
+    await expect(row.locator('[data-label="Received"]')).toContainText('5,500,000.00');
+    await expect(row.locator('[data-label="Closing Balance"]')).toContainText('8,000,000.00');
+    await expect(row.locator('[data-label="Records"]')).toContainText('56 invoice(s)');
+    await expect(row.locator('[data-label="Records"]')).toContainText('55 receipt(s)');
     await expect(row.locator('[data-label="Position"]')).toContainText('outstanding');
-    await expect(row.getByRole('link', { name: 'Latest receipt' })).toHaveAttribute('href', /print-fee-payment-receipt\?payment_id=\d+/);
+    await row.locator('.student-statement-toggle').click();
+    const statement = page.locator('.student-annual-statement');
+    await expect(statement).toBeVisible();
+    await expect(statement).toContainText('Complete annual fee statement');
+    await expect(statement.getByRole('link', { name: 'Receipt' })).toHaveCount(55);
   });
 
   test('22.02: position filters and CSV export preserve the selected scope', async ({ page }) => {
@@ -71,7 +77,7 @@ test.describe('Student Fee Position report', () => {
 
   test('22.03: mobile results become readable cards without page overflow', async ({ page }) => {
     await openReport(page, 320);
-    await expect(page.locator('.student-position-table tbody tr')).toHaveCount(1);
+    await expect(page.locator('.student-position-summary-row')).toHaveCount(1);
     await expect(page.locator('.student-position-table td[data-label]')).not.toHaveCount(0);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(1);
