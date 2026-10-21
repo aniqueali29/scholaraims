@@ -38,7 +38,7 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
     renderPageHeader([
         'icon' => 'fas fa-map-location-dot',
         'title' => 'Admission Locations',
-        'subtitle' => 'Manage Province, City, optional District, and Area/Town options for admission forms',
+        'subtitle' => 'Manage Province, City, optional District, and optional Area/Town options for admission forms',
         'breadcrumb' => [
             ['label' => 'Campus Management'],
             ['label' => 'Admission'],
@@ -70,8 +70,8 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                     <input type="text" name="district" class="form-control rounded-pill" placeholder="e.g. Karachi Central">
                 </div>
                 <div class="col-12 col-md-6 col-xl-3">
-                    <label class="form-label small fw-bold text-muted mb-1">Area / Town</label>
-                    <input type="text" name="area" class="form-control rounded-pill" placeholder="e.g. Nazimabad" required>
+                    <label class="form-label small fw-bold text-muted mb-1">Area / Town <span class="fw-normal">(optional)</span></label>
+                    <input type="text" name="area" class="form-control rounded-pill" placeholder="e.g. Nazimabad">
                 </div>
                 <div class="col-12 col-xl-3">
                     <button type="submit" class="btn btn-primary rounded-pill w-100">
@@ -112,7 +112,7 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                             <td><input form="<?= $editFormId ?>" type="text" name="province" class="form-control form-control-sm" value="<?= $e($row['province']) ?>" aria-label="Province or state" required></td>
                             <td><input form="<?= $editFormId ?>" type="text" name="city" class="form-control form-control-sm" value="<?= $e($row['city']) ?>" aria-label="City" required></td>
                             <td><input form="<?= $editFormId ?>" type="text" name="district" class="form-control form-control-sm" value="<?= $e($row['district']) ?>" placeholder="Optional" aria-label="District"></td>
-                            <td><input form="<?= $editFormId ?>" type="text" name="area" class="form-control form-control-sm" value="<?= $e($row['area']) ?>" aria-label="Area or town" required></td>
+                            <td><input form="<?= $editFormId ?>" type="text" name="area" class="form-control form-control-sm" value="<?= $e($row['area']) ?>" placeholder="Optional" aria-label="Area or town"></td>
                             <td>
                                 <span class="badge rounded-pill <?= (int)$row['is_active'] === 1 ? 'text-bg-success' : 'text-bg-secondary' ?>">
                                     <?= (int)$row['is_active'] === 1 ? 'Active' : 'Hidden' ?>

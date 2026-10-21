@@ -39,6 +39,7 @@ try {
 } catch (Exception $e) {
     $inst_tz = new DateTimeZone('Asia/Karachi');
 }
+$institutionToday = (new DateTimeImmutable('today', $inst_tz))->format('Y-m-d');
 
 $feeService = new FeeService($conn, $institution_id, $active_session_id, $inst_tz);
 $formVoucherService = new AdmissionFormVoucherService($conn, $institution_id, $active_session_id, $inst_tz);
@@ -109,13 +110,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $userId,
                     $currentUserEmail,
                     $institution,
-                    null,
+                    $_POST['payment_date'] ?? null,
                     $_POST['payment_notes'] ?? null
                 );
             }
         } elseif ($action === 'collect_admission_form_voucher') {
             $notice = $allowAdmissionFormVoucherCollection
-                ? $formVoucherService->collectByRef($ref, $currentUserEmail, (string)($_POST['method'] ?? 'cash'), $_POST['payment_notes'] ?? null)
+                ? $formVoucherService->collectByRef($ref, $currentUserEmail, (string)($_POST['method'] ?? 'cash'), $_POST['payment_notes'] ?? null, $_POST['payment_date'] ?? null)
                 : ['status' => 'error', 'message' => 'Admission form voucher collection is disabled for the Admission desk in Finance Settings.'];
         }
     }
@@ -259,6 +260,11 @@ if (empty($_GET['ajax'])):
                                 <?php endforeach; ?>
                             </select>
                         </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-muted">Received Date <span class="text-danger">*</span></label>
+                            <input type="date" name="payment_date" class="form-control rounded-pill" value="<?php echo htmlspecialchars($institutionToday, ENT_QUOTES, 'UTF-8'); ?>" max="<?php echo htmlspecialchars($institutionToday, ENT_QUOTES, 'UTF-8'); ?>" required>
+                            <div class="form-text">The actual date the institution received this payment. Future dates are not allowed.</div>
+                        </div>
                         <div class="col-12">
                             <label class="form-label small fw-bold text-muted">Payment Remarks <span class="fw-normal">(optional)</span></label>
                             <textarea name="payment_notes" class="form-control" rows="2" maxlength="500" placeholder="Example: Received against transfer request"></textarea>
@@ -326,6 +332,11 @@ if (empty($_GET['ajax'])):
                                     <option value="<?php echo htmlspecialchars($methodKey, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($methodMeta['label'], ENT_QUOTES, 'UTF-8'); ?></option>
                                 <?php endforeach; ?>
                             </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-muted">Received Date <span class="text-danger">*</span></label>
+                            <input type="date" name="payment_date" class="form-control rounded-pill" value="<?php echo htmlspecialchars($institutionToday, ENT_QUOTES, 'UTF-8'); ?>" max="<?php echo htmlspecialchars($institutionToday, ENT_QUOTES, 'UTF-8'); ?>" required>
+                            <div class="form-text">The actual date the institution received this payment. Future dates are not allowed.</div>
                         </div>
                         <div class="col-12">
                             <label class="form-label small fw-bold text-muted">Payment Remarks <span class="fw-normal">(optional)</span></label>

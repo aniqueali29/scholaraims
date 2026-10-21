@@ -30,6 +30,22 @@ class AdmissionFormVoucherService {
         $this->instTz = $instTz ?? new DateTimeZone('Asia/Karachi');
     }
 
+    private function validatePaymentDate(?string $paymentDate): string {
+        $today = new DateTimeImmutable('today', $this->instTz);
+        $value = trim((string)$paymentDate);
+        if ($value === '') return $today->format('Y-m-d');
+
+        $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $value, $this->instTz);
+        $errors = DateTimeImmutable::getLastErrors();
+        if (!$parsed || ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0)) || $parsed->format('Y-m-d') !== $value) {
+            throw new DomainException('Received date must be a valid calendar date.');
+        }
+        if ($parsed > $today) {
+            throw new DomainException('Received date cannot be in the future.');
+        }
+        return $value;
+    }
+
     private function buildListWhere(array $filters, string &$types, array &$params): array {
         $where = ['v.institution_id = ?'];
         $types = 'i';
@@ -608,7 +624,7 @@ class AdmissionFormVoucherService {
         }
     }
 
-    public function markPaid(int $id, string $userEmail, string $method = 'cash', ?string $paymentNotes = null): array {
+    public function markPaid(int $id, string $userEmail, string $method = 'cash', ?string $paymentNotes = null, ?string $paymentDate = null): array {
         if ($id <= 0) {
             return ['status' => 'error', 'message' => 'Invalid voucher.'];
         }
@@ -621,18 +637,24 @@ class AdmissionFormVoucherService {
             return ['status' => 'error', 'message' => 'Payment remarks cannot exceed 500 characters.'];
         }
         $paymentNotes = $paymentNotes !== '' ? $paymentNotes : null;
+        try {
+            $receivedDate = $this->validatePaymentDate($paymentDate);
+        } catch (DomainException $e) {
+            return ['status' => 'error', 'message' => $e->getMessage()];
+        }
+        $paidAt = $receivedDate . ' ' . (new DateTimeImmutable('now', $this->instTz))->format('H:i:s');
 
         $emailDelivery = ['status' => 'skipped', 'accepted' => false, 'message' => 'No candidate email address.'];
         $accounting = ['success' => false, 'message' => 'Accounting voucher posting failed.'];
         try {
             $this->conn->begin_transaction();
             $stmt = $this->conn->prepare("UPDATE admission_form_vouchers
-                SET status = 'paid', workflow_status = 'form_paid', paid_amount = amount, payment_method = ?, payment_notes = ?, fee_verified = 1, paid_at = NOW(), updated_at = CURRENT_TIMESTAMP
+                SET status = 'paid', workflow_status = 'form_paid', paid_amount = amount, payment_method = ?, payment_notes = ?, fee_verified = 1, paid_at = ?, updated_at = CURRENT_TIMESTAMP
                 WHERE id = ? AND institution_id = ? AND status = 'unpaid' AND (student_id IS NULL OR student_id = 0)");
             if (!$stmt) {
                 throw new RuntimeException('Unable to update voucher.');
             }
-            $stmt->bind_param("ssii", $method, $paymentNotes, $id, $this->institutionId);
+            $stmt->bind_param("sssii", $method, $paymentNotes, $paidAt, $id, $this->institutionId);
             $stmt->execute();
             $ok = $stmt->affected_rows > 0;
             $stmt->close();
@@ -643,7 +665,7 @@ class AdmissionFormVoucherService {
 
             $methodLabel = PaymentMethodService::label($method);
             $auditRemark = $paymentNotes !== null ? ' Remarks: ' . $paymentNotes : '';
-            logAdminAction($this->conn, $this->institutionId, $userEmail, 'ADMISSION_FORM_VOUCHER_COLLECT', "Marked admission form voucher ID {$id} as paid via {$methodLabel}.{$auditRemark}");
+            logAdminAction($this->conn, $this->institutionId, $userEmail, 'ADMISSION_FORM_VOUCHER_COLLECT', "Marked admission form voucher ID {$id} as paid via {$methodLabel} on {$receivedDate}.{$auditRemark}");
             try {
                 $accounting = (new DaybookService($this->conn, $this->institutionId))->postAdmissionFormCollectionVoucher($id, null, false);
             } catch (Throwable $e) {
@@ -1009,7 +1031,7 @@ class AdmissionFormVoucherService {
         return ['status' => 'success', 'voucher' => $row];
     }
 
-    public function collectByRef(string $ref, string $userEmail, string $method = 'cash', ?string $paymentNotes = null): array {
+    public function collectByRef(string $ref, string $userEmail, string $method = 'cash', ?string $paymentNotes = null, ?string $paymentDate = null): array {
         $found = $this->findByRef($ref);
         if (($found['status'] ?? '') !== 'success') {
             return $found;
@@ -1024,7 +1046,7 @@ class AdmissionFormVoucherService {
             return ['status' => 'error', 'message' => 'Admission Form Voucher is cancelled.'];
         }
 
-        return $this->markPaid((int)$voucher['id'], $userEmail, $method, $paymentNotes);
+        return $this->markPaid((int)$voucher['id'], $userEmail, $method, $paymentNotes, $paymentDate);
     }
 
     public function checkVoucherNo(string $voucherNo): array {
