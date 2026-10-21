@@ -39,6 +39,7 @@ $checks = [
     'Bulk controls are capability-gated' => str_contains($toolbar, 'if (!empty($can_change_student_status)')
         && str_contains($toolbar, 'if (!empty($can_delete_students))'),
     'Student editor preserves admission context' => (bool)preg_match("/action_fetch', 'student_editor_data'[\\s\\S]*?fetch\\('students\\.php' \\+ context/", $studentsJs),
+    'Student editor restores numeric document checklist flags' => str_contains($studentsJs, "input.checked = Number(data[field]) === 1"),
 ];
 
 $failed = 0;
