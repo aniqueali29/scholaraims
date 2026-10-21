@@ -101,7 +101,7 @@ test.describe('Phase 3.1 — Fee Invoices responsive UI', () => {
       expect(layout.pageOverflow).toBeLessThanOrEqual(1);
       expect(layout.visibleActions).toBe(2);
       expect(layout.actionsInViewport).toBe(true);
-      if (width < 768) {
+      if (width < 992) {
         expect(layout.rowsInViewport).toBe(true);
         expect(layout.headDisplay).toBe('none');
         expect(layout.rowDisplay).toBe('grid');
