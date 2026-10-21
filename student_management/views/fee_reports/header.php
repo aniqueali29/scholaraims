@@ -38,10 +38,11 @@ $showGeneralExport = in_array($active_report ?? 'student-fee-position', [
         ? ($student_fee_position_report['filters'] ?? $student_position_filters ?? [])
         : ($technology_collection_summary['filters'] ?? $student_position_filters ?? []));
     $positionExportAction = (($active_report ?? '') === 'student-fee-position')
-        ? 'export_student_fee_position_csv'
+        ? 'export_student_fee_position_xlsx'
         : 'export_technology_collection_summary_csv';
     $positionExportUrl = $feeReportsExportController . '?' . http_build_query([
         'action'                 => $positionExportAction,
+        'ajax'                   => 1,
         'position_date_basis'    => $positionFilters['date_basis'] ?? 'issue',
         'position_start_date'    => $positionFilters['start_date'] ?? '',
         'position_end_date'      => $positionFilters['end_date'] ?? '',
@@ -53,9 +54,15 @@ $showGeneralExport = in_array($active_report ?? 'student-fee-position', [
         'session_id'             => $selected_session_val,
     ]);
 ?>
+<?php if (($active_report ?? '') === 'student-fee-position'): ?>
+<button type="button" id="studentPositionExportButton" class="btn btn-outline-success rounded-pill shadow-sm fw-bold px-3 py-2 text-nowrap" data-bs-toggle="modal" data-bs-target="#studentPositionExportModal" <?= !empty($student_position_deferred) ? 'disabled' : '' ?>>
+    <i class="fas fa-file-excel me-1.5"></i> Export Excel
+</button>
+<?php else: ?>
 <a href="<?= htmlspecialchars($positionExportUrl, ENT_QUOTES, 'UTF-8') ?>" download class="btn btn-outline-success rounded-pill shadow-sm fw-bold px-3 py-2 text-nowrap">
     <i class="fas fa-file-csv me-1.5"></i> Export CSV
 </a>
+<?php endif; ?>
 <?php elseif (($active_report ?? '') === 'daily-cash'):
     $dFilters = $daily_cash_report['filters'] ?? $daily_filters ?? [];
     $exportDailyCashUrl = $feeReportsExportController . '?' . http_build_query([

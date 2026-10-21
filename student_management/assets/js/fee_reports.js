@@ -249,6 +249,98 @@
         });
     }
 
+    // Kept separate from the legacy report guard so SPA-loaded report markup
+    // receives the follow-up behavior even when older report handlers already exist.
+    if (!window.financeFollowUpEventsBound) {
+        window.financeFollowUpEventsBound = true;
+        document.addEventListener('click', function(event) {
+            const button = event.target.closest('[data-finance-case-open]');
+            if (!button) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            openFinanceFollowUp(button);
+        }, true);
+        document.addEventListener('submit', function(event) {
+            const form = event.target.closest('#financeFollowUpForm');
+            if (!form) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            saveFinanceFollowUp(form);
+        }, true);
+    }
+
+    function updateStudentPositionExportCount() {
+        const count = document.querySelectorAll('#studentPositionExportForm input[name="export_columns[]"]:checked').length;
+        const countElement = document.getElementById('studentPositionExportCount');
+        if (countElement) countElement.textContent = String(count);
+        return count;
+    }
+
+    window.loadStudentFeePositionContent = async function() {
+        const root = document.getElementById('studentFeePositionLazyRoot');
+        if (!root || root.dataset.loading === '1' || root.dataset.loaded === '1') return;
+        root.dataset.loading = '1';
+        try {
+            const response = await fetch(root.dataset.url, {
+                credentials: 'same-origin',
+                headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'text/html' }
+            });
+            if (!response.ok) throw new Error('Unable to load the fee register.');
+            const html = await response.text();
+            if (!root.isConnected) return;
+            root.innerHTML = html;
+            root.dataset.loaded = '1';
+            const exportButton = document.getElementById('studentPositionExportButton');
+            if (exportButton) exportButton.disabled = false;
+            updateStudentPositionExportCount();
+            window.initFeeReportsTable();
+        } catch (error) {
+            if (!root.isConnected) return;
+            root.innerHTML = '<div class="alert alert-danger d-flex align-items-center justify-content-between gap-3"><span>Unable to load the fee register.</span><button type="button" class="btn btn-sm btn-outline-danger" data-fee-position-retry>Retry</button></div>';
+        } finally {
+            if (root.isConnected) root.dataset.loading = '0';
+        }
+    };
+
+    if (!window.studentPositionExportEventsBound) {
+        window.studentPositionExportEventsBound = true;
+        document.addEventListener('click', function(event) {
+            const retry = event.target.closest('[data-fee-position-retry]');
+            if (retry) {
+                event.preventDefault();
+                window.loadStudentFeePositionContent();
+                return;
+            }
+            const shortcut = event.target.closest('[data-fee-position-export]');
+            if (!shortcut) return;
+            const mode = shortcut.dataset.feePositionExport;
+            document.querySelectorAll('#studentPositionExportForm input[name="export_columns[]"]').forEach(function(input) {
+                input.checked = mode === 'select-all' || (mode === 'recommended' && input.dataset.default === '1');
+            });
+            updateStudentPositionExportCount();
+        });
+        document.addEventListener('change', function(event) {
+            if (event.target.matches('#studentPositionExportForm input[name="export_columns[]"]')) {
+                updateStudentPositionExportCount();
+            }
+        });
+        document.addEventListener('shown.bs.modal', function(event) {
+            if (event.target && event.target.id === 'studentPositionExportModal') updateStudentPositionExportCount();
+        });
+        document.addEventListener('submit', function(event) {
+            const form = event.target.closest('#studentPositionExportForm');
+            if (!form) return;
+            if (updateStudentPositionExportCount() === 0) {
+                event.preventDefault();
+                if (typeof window.showToast === 'function') window.showToast('Select at least one column to export.', 'warning');
+                return;
+            }
+            const modal = document.getElementById('studentPositionExportModal');
+            if (modal && typeof bootstrap !== 'undefined') bootstrap.Modal.getOrCreateInstance(modal).hide();
+            if (typeof window.showToast === 'function') window.showToast('Preparing Excel workbook...', 'info');
+        });
+    }
+
     window.applyReportFilter = function(e) {
         if (e && e.preventDefault) e.preventDefault();
         const filterInput = document.getElementById('filterType');
@@ -311,6 +403,116 @@
         }
 
         return filters;
+    }
+
+    function financeFollowUpUrl(params) {
+        const base = typeof window.getAppBasePath === 'function' ? window.getAppBasePath() : '';
+        return base + '/student_management/fee_reports.php?' + params.toString();
+    }
+
+    function notifyFinanceCase(message, type) {
+        if (typeof window.showToast === 'function') window.showToast(message, type || 'info');
+    }
+
+    function setFinanceCaseForm(activeCase) {
+        const values = activeCase || {};
+        const setValue = function(id, value) {
+            const element = document.getElementById(id);
+            if (element) element.value = value == null ? '' : String(value);
+        };
+        setValue('financeCaseId', values.id || '');
+        setValue('financeCaseIssueType', values.issue_type || 'payment_not_received');
+        setValue('financeCaseStatus', values.status || 'open');
+        setValue('financeCaseAssignee', values.assigned_to_user_id || '');
+        setValue('financeCaseFollowUpDate', values.follow_up_date || '');
+        setValue('financeCaseNote', values.note || '');
+    }
+
+    function renderFinanceCaseHistory(events) {
+        const container = document.getElementById('financeCaseHistory');
+        if (!container) return;
+        container.replaceChildren();
+        if (!Array.isArray(events) || !events.length) {
+            const empty = document.createElement('div');
+            empty.className = 'text-muted small p-3';
+            empty.textContent = 'No follow-up history yet.';
+            container.appendChild(empty);
+            return;
+        }
+        events.forEach(function(event) {
+            const item = document.createElement('div');
+            item.className = 'finance-case-history-item';
+            const meta = document.createElement('div');
+            meta.className = 'finance-case-history-meta';
+            const parts = [event.created_at, event.actor_name || 'System', (event.to_status || '').replaceAll('_', ' ')];
+            if (event.assigned_name) parts.push('Assigned to ' + event.assigned_name);
+            if (event.follow_up_date) parts.push('Follow-up ' + event.follow_up_date);
+            parts.forEach(function(text) {
+                const span = document.createElement('span');
+                span.textContent = text;
+                meta.appendChild(span);
+            });
+            const note = document.createElement('div');
+            note.className = 'finance-case-history-note';
+            note.textContent = event.note || '';
+            item.append(meta, note);
+            container.appendChild(item);
+        });
+    }
+
+    async function loadFinanceFollowUp(studentId, sessionId) {
+        const params = new URLSearchParams({ action: 'get_finance_follow_up', ajax: '1', student_id: studentId });
+        if (sessionId) params.set('session_id', sessionId);
+        const response = await fetch(financeFollowUpUrl(params), { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+        const result = await response.json();
+        if (!response.ok || result.status !== 'success') throw new Error(result.message || 'Unable to load finance follow-up.');
+        setFinanceCaseForm(result.data.active_case);
+        renderFinanceCaseHistory(result.data.events);
+        return result.data;
+    }
+
+    async function openFinanceFollowUp(button) {
+        const modalElement = document.getElementById('financeFollowUpModal');
+        if (!modalElement || typeof bootstrap === 'undefined') return;
+        const studentId = button.dataset.studentId || '';
+        const sessionId = button.dataset.sessionId || '';
+        const studentName = button.dataset.studentName || 'Student';
+        document.getElementById('financeCaseStudentId').value = studentId;
+        document.getElementById('financeCaseSessionId').value = sessionId;
+        document.getElementById('financeFollowUpStudent').textContent = studentName;
+        setFinanceCaseForm(null);
+        renderFinanceCaseHistory([]);
+        bootstrap.Modal.getOrCreateInstance(modalElement).show();
+        try {
+            await loadFinanceFollowUp(studentId, sessionId);
+        } catch (error) {
+            notifyFinanceCase(error.message, 'error');
+        }
+    }
+
+    async function saveFinanceFollowUp(form) {
+        const saveButton = document.getElementById('financeCaseSaveButton');
+        if (saveButton) saveButton.disabled = true;
+        try {
+            const params = new URLSearchParams({ ajax: '1' });
+            const response = await fetch(financeFollowUpUrl(params), { method: 'POST', credentials: 'same-origin', body: new FormData(form), headers: { Accept: 'application/json' } });
+            const result = await response.json();
+            if (!response.ok || result.status !== 'success') throw new Error(result.message || 'Unable to save finance follow-up.');
+            notifyFinanceCase(result.message, 'success');
+            const studentId = document.getElementById('financeCaseStudentId').value;
+            const sessionId = document.getElementById('financeCaseSessionId').value;
+            const resolved = result.data.status === 'resolved';
+            document.querySelectorAll('[data-finance-case-open][data-student-id="' + CSS.escape(studentId) + '"]').forEach(function(button) {
+                button.classList.toggle('has-case', !resolved);
+                const label = button.querySelector('span');
+                if (label) label.textContent = resolved ? 'Open case' : result.data.status_label;
+            });
+            await loadFinanceFollowUp(studentId, sessionId);
+        } catch (error) {
+            notifyFinanceCase(error.message, 'error');
+        } finally {
+            if (saveButton) saveButton.disabled = false;
+        }
     }
 
     window.openFeeReportPreview = function(docType, reportSource) {
@@ -537,9 +739,11 @@
         if (document.readyState === 'loading') {
             $(document).ready(function() {
                 window.initFeeReportsTable();
+                window.loadStudentFeePositionContent();
             });
         } else {
             window.initFeeReportsTable();
+            window.loadStudentFeePositionContent();
         }
     }
 })();

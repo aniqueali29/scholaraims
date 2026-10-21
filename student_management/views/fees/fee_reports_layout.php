@@ -5,6 +5,10 @@
 if (!defined('SCHOLARAIMS_EXEC')) {
     define('SCHOLARAIMS_EXEC', true);
 }
+$feeReportsCssFile = __DIR__ . '/../../assets/css/fee_reports.css';
+$feeReportsJsFile = __DIR__ . '/../../assets/js/fee_reports.js';
+$feeReportsCssVersion = getAssetVersion() . '_' . (file_exists($feeReportsCssFile) ? filemtime($feeReportsCssFile) : '1');
+$feeReportsJsVersion = getAssetVersion() . '_' . (file_exists($feeReportsJsFile) ? filemtime($feeReportsJsFile) : '1');
 
 if (!$isAjax): ?>
 <!DOCTYPE html>
@@ -18,12 +22,12 @@ if (!$isAjax): ?>
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
-    <link rel="stylesheet" href="assets/css/fee_reports.css?v=<?php echo getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/fee_reports.css?v=<?php echo $feeReportsCssVersion; ?>">
 </head>
 <body class="bg-light">
 <?php else: ?>
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
-<link rel="stylesheet" href="assets/css/fee_reports.css?v=<?php echo getAssetVersion(); ?>">
+<link rel="stylesheet" href="assets/css/fee_reports.css?v=<?php echo $feeReportsCssVersion; ?>">
 <?php endif; ?>
 
 <div class="sa-module-page fee-reports-page-wrap" data-tour="reports-container" data-active-report="<?= htmlspecialchars($active_report) ?>">
@@ -90,14 +94,32 @@ if (!$isAjax): ?>
     [$viewId, $viewFile] = $reportViews[$active_report] ?? $reportViews['student-fee-position'];
     ?>
     <section class="fee-report-single-view" id="<?= htmlspecialchars($viewId) ?>" aria-label="<?= htmlspecialchars($report_meta['title'] ?? 'Fee report') ?>">
-        <?php include __DIR__ . '/../fee_reports/' . $viewFile; ?>
+        <?php if ($active_report === 'student-fee-position' && !empty($student_position_deferred)):
+            $lazyParams = $_GET;
+            unset($lazyParams['action']);
+            $lazyParams['report'] = 'student-fee-position';
+            $lazyParams['ajax'] = 1;
+            $lazyParams['student_position_content'] = 1;
+            $lazyUrl = getAppBaseUrl() . 'student_management/fee_reports.php?' . http_build_query($lazyParams);
+        ?>
+            <div id="studentFeePositionLazyRoot" data-url="<?= htmlspecialchars($lazyUrl, ENT_QUOTES, 'UTF-8') ?>" aria-live="polite">
+                <div class="fee-position-loading-shell">
+                    <div class="fee-position-loading-heading"><span></span><span></span></div>
+                    <div class="fee-position-loading-summary"><?php for ($i = 0; $i < 6; $i++): ?><span></span><?php endfor; ?></div>
+                    <div class="fee-position-loading-table"><?php for ($i = 0; $i < 7; $i++): ?><span></span><?php endfor; ?></div>
+                    <div class="text-center text-muted small mt-3">Loading the fee register…</div>
+                </div>
+            </div>
+        <?php else: ?>
+            <?php include __DIR__ . '/../fee_reports/' . $viewFile; ?>
+        <?php endif; ?>
     </section>
     <?php
     echo '</div>';
     ?>
 </div>
 
-<script nonce="<?php echo CSP_NONCE; ?>" src="assets/js/fee_reports.js?v=<?php echo getAssetVersion(); ?>"></script>
+<script nonce="<?php echo CSP_NONCE; ?>" src="assets/js/fee_reports.js?v=<?php echo $feeReportsJsVersion; ?>"></script>
 
 <?php if (!$isAjax): ?>
 </body>

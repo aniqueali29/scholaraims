@@ -59,7 +59,7 @@ class FeeReportService {
                 'service'        => 'getStudentFeePositionReport',
                 'view'           => 'student_fee_position',
                 'permission'     => 'finance',
-                'exports'        => ['csv'],
+                'exports'        => ['xlsx', 'csv'],
             ],
             'technology-summary' => [
                 'slug'           => 'technology-summary',
@@ -3124,8 +3124,9 @@ class FeeReportService {
         $requestedStatus = (string)($filters['status'] ?? 'all');
         $status = in_array($requestedStatus, ['all', 'cleared', 'outstanding'], true) ? $requestedStatus : 'all';
         $technologyId = max(0, (int)($filters['technology_id'] ?? 0));
-        $requestedShift = (string)($filters['shift'] ?? 'all');
-        $shift = in_array($requestedShift, ['all', 'Morning', 'Evening', 'Weekend'], true) ? $requestedShift : 'all';
+        $requestedShift = trim((string)($filters['shift'] ?? 'all'));
+        $shift = $requestedShift === '' || strtolower($requestedShift) === 'all' || mb_strlen($requestedShift) > 50
+            ? 'all' : $requestedShift;
         $academicYear = trim((string)($filters['academic_year'] ?? 'all'));
         $search = trim((string)($filters['search'] ?? ''));
 
@@ -3249,20 +3250,22 @@ class FeeReportService {
             $placeholders = implode(',', array_fill(0, count($studentIds), '?'));
             $idTypes = str_repeat('i', count($studentIds));
 
-            $assignmentSql = "SELECT id, student_id, financial_purpose, billing_mode, installment_count,
-                       first_installment_amount, recurring_amount, interval_months, start_date, first_due_date,
-                       contract_gross_amount, contract_discount_amount, contract_net_amount, status
-                  FROM student_fee_plan_assignments
-                 WHERE institution_id = ? AND student_id IN ({$placeholders})
-                   AND status = 'active' AND contract_net_amount IS NOT NULL";
+            $assignmentSql = "SELECT a.id, a.student_id, a.financial_purpose, a.billing_mode, a.installment_count,
+                       a.first_installment_amount, a.recurring_amount, a.interval_months, a.start_date, a.first_due_date,
+                       a.discount_policy_snapshot, a.contract_gross_amount, a.contract_discount_amount,
+                       a.contract_net_amount, a.status, COALESCE(sa.concession_type, 'None') AS admission_concession_type
+                  FROM student_fee_plan_assignments a
+             LEFT JOIN student_admissions sa ON sa.id = a.admission_id AND sa.institution_id = a.institution_id
+                 WHERE a.institution_id = ? AND a.student_id IN ({$placeholders})
+                   AND a.status = 'active' AND a.contract_net_amount IS NOT NULL";
             $assignmentParams = array_merge([$institutionId], $studentIds);
             $assignmentTypes = 'i' . $idTypes;
             if ($sessionId !== null && $sessionId > 0) {
-                $assignmentSql .= ' AND session_id = ?';
+                $assignmentSql .= ' AND a.session_id = ?';
                 $assignmentParams[] = $sessionId;
                 $assignmentTypes .= 'i';
             }
-            $assignmentSql .= ' ORDER BY student_id, first_due_date, id';
+            $assignmentSql .= ' ORDER BY a.student_id, a.first_due_date, a.id';
             $assignmentStmt = $conn->prepare($assignmentSql);
             if (!$assignmentStmt) throw new RuntimeException('Unable to prepare annual fee contracts.');
             $assignmentStmt->bind_param($assignmentTypes, ...$assignmentParams);
@@ -3277,6 +3280,11 @@ class FeeReportService {
                        fi.title, COALESCE(fi.issued_at, fi.created_at) AS issue_date, fi.due_date,
                        fi.total_amount, COALESCE(fi.discount_amount, 0) AS discount_amount,
                        COALESCE(fi.paid_amount, 0) AS paid_amount, fi.status, fi.consumer_number,
+                       (SELECT GROUP_CONCAT(DISTINCT linked_item.fee_assignment_id ORDER BY linked_item.sort_order)
+                          FROM fee_invoice_items linked_item
+                         WHERE linked_item.institution_id = fi.institution_id
+                           AND linked_item.invoice_id = fi.id
+                           AND linked_item.fee_assignment_id IS NOT NULL) AS linked_assignment_ids,
                        (TRIM(fi.title) REGEXP '^[0-9]+(st|nd|rd|th)[[:space:]]+Year[[:space:]]*-[[:space:]]*(Admission[[:space:]]*&[[:space:]]*Tuition([[:space:]]+Fee)?|Fee[[:space:]]+Package|([0-9]+(st|nd|rd|th)[[:space:]]+)?Installment|Outstanding[[:space:]]+Package[[:space:]]+Balance)$') AS is_legacy_package,
                        EXISTS (
                            SELECT 1 FROM fee_invoice_items linked_item
@@ -3352,6 +3360,18 @@ class FeeReportService {
             $assignments = $assignmentMap[$studentKey] ?? [];
             $invoices = $invoiceMap[$studentKey] ?? [];
             $receipts = $receiptMap[$studentKey] ?? [];
+            $latestReceiptByInvoice = [];
+            foreach ($receipts as $receipt) {
+                $invoiceId = (int)$receipt['invoice_id'];
+                $paymentDate = (string)$receipt['payment_date'];
+                if ($paymentDate > ($latestReceiptByInvoice[$invoiceId] ?? '')) {
+                    $latestReceiptByInvoice[$invoiceId] = $paymentDate;
+                }
+            }
+            foreach ($invoices as &$invoice) {
+                $invoice['received_date'] = (string)($latestReceiptByInvoice[(int)$invoice['id']] ?? '');
+            }
+            unset($invoice);
 
             $contractGross = $contractDiscount = $contractNet = 0.0;
             foreach ($assignments as $assignment) {
@@ -3421,7 +3441,8 @@ class FeeReportService {
                     $schedule[] = [
                         'label' => ucfirst((string)$assignment['financial_purpose']) . ($count > 1 ? ' ' . $number . '/' . $count : ''),
                         'due_date' => $dueDate, 'amount' => $amount,
-                        'source' => 'contract', 'assignment_id' => (int)$assignment['id'],
+                        'source' => 'contract', 'purpose' => strtolower(trim((string)$assignment['financial_purpose'])),
+                        'assignment_id' => (int)$assignment['id'], 'installment_no' => $number,
                     ];
                 }
             }
@@ -3443,7 +3464,34 @@ class FeeReportService {
                 }
             }
             usort($schedule, static fn(array $a, array $b): int => [$a['due_date'], $a['label']] <=> [$b['due_date'], $b['label']]);
+            $invoiceById = $invoiceByInstallment = [];
+            foreach ($invoices as $invoice) {
+                $invoiceById[(int)$invoice['id']] = $invoice;
+                if (!empty($invoice['fee_assignment_id'])) {
+                    $invoiceByInstallment[(int)$invoice['fee_assignment_id'] . ':' . max(1, (int)$invoice['installment_no'])] = $invoice;
+                }
+                foreach (array_filter(array_map('intval', explode(',', (string)($invoice['linked_assignment_ids'] ?? '')))) as $assignmentId) {
+                    $invoiceByInstallment[$assignmentId . ':1'] ??= $invoice;
+                }
+            }
             $today = date('Y-m-d');
+            $unallocatedPaid = (float)$row['paid_amount'];
+            foreach ($schedule as &$scheduleItem) {
+                $matchedInvoice = !empty($scheduleItem['invoice_id'])
+                    ? ($invoiceById[(int)$scheduleItem['invoice_id']] ?? null)
+                    : ($invoiceByInstallment[(int)($scheduleItem['assignment_id'] ?? 0) . ':' . (int)($scheduleItem['installment_no'] ?? 1)] ?? null);
+                $scheduleItem['issue_date'] = (string)($matchedInvoice['issue_date'] ?? '');
+                $scheduleItem['received_date'] = $matchedInvoice ? (string)($latestReceiptByInvoice[(int)$matchedInvoice['id']] ?? '') : '';
+                $scheduledAmount = (float)$scheduleItem['amount'];
+                $allocatedPaid = min($scheduledAmount, max(0.0, $unallocatedPaid));
+                $unallocatedPaid = round(max(0.0, $unallocatedPaid - $allocatedPaid), 2);
+                $scheduleItem['paid_amount'] = $allocatedPaid;
+                $scheduleItem['balance_amount'] = round(max(0.0, $scheduledAmount - $allocatedPaid), 2);
+                $scheduleItem['payment_status'] = $scheduleItem['balance_amount'] <= 0.009 ? 'paid'
+                    : ($allocatedPaid > 0.009 ? 'partial'
+                        : (($scheduleItem['due_date'] === '' || $scheduleItem['due_date'] <= $today) ? 'due' : 'upcoming'));
+            }
+            unset($scheduleItem);
             $row['due_to_date'] = 0.0;
             foreach ($schedule as $item) {
                 if ($item['due_date'] === '' || $item['due_date'] <= $today) $row['due_to_date'] += (float)$item['amount'];
@@ -3453,10 +3501,31 @@ class FeeReportService {
             $row['future_amount'] = max(0.0, $row['outstanding_amount'] - $row['current_arrears']);
             $row['schedule'] = $schedule;
 
-            $concessionPercent = $row['gross_billed'] > 0 ? ($row['discount_amount'] / $row['gross_billed']) * 100 : 0;
-            $row['fee_category'] = $concessionPercent < 0.01 ? 'Full Fee'
-                : (abs($concessionPercent - 50) < 0.1 ? 'Half Freeship'
-                    : (abs($concessionPercent - 25) < 0.1 ? 'Quarter Freeship' : rtrim(rtrim(number_format($concessionPercent, 2), '0'), '.') . '% Concession'));
+            $discountLabels = [];
+            foreach ($assignments as $assignment) {
+                if ((float)$assignment['contract_discount_amount'] <= 0.009) continue;
+                $snapshot = json_decode((string)($assignment['discount_policy_snapshot'] ?? ''), true);
+                $policyName = is_array($snapshot) ? trim((string)($snapshot['name'] ?? '')) : '';
+                if ($policyName !== '') {
+                    $discountLabels[] = $policyName;
+                    continue;
+                }
+                $admissionType = trim((string)($assignment['admission_concession_type'] ?? ''));
+                $friendlyType = match (strtolower($admissionType)) {
+                    'half' => 'Half Freeship (HF)',
+                    'quarter' => 'Quarter Freeship (QF)',
+                    'full' => 'Full Concession',
+                    'exempted' => 'Exempted',
+                    're-adm', 're - adm' => 'Re-Admission Concession',
+                    'custom/legacy' => 'Custom Concession',
+                    default => '',
+                };
+                if ($friendlyType !== '') $discountLabels[] = $friendlyType;
+            }
+            $discountLabels = array_values(array_unique($discountLabels));
+            $row['fee_category'] = $row['discount_amount'] <= 0.009
+                ? 'Full Fee'
+                : ($discountLabels ? implode(' + ', $discountLabels) : 'Discount');
             $row['collection_status'] = $row['outstanding_amount'] <= 0.009 ? 'cleared' : 'outstanding';
         }
         unset($row);
@@ -3774,5 +3843,50 @@ class FeeReportService {
             $stmt->close();
         }
         return $technologies;
+    }
+
+    /** Return only filter choices backed by fee records in the selected session. */
+    public static function getStudentFeePositionFilterOptions(mysqli $conn, int $institutionId, ?int $sessionId): array
+    {
+        $sql = "SELECT DISTINCT s.technology_id, COALESCE(t.name, 'Unassigned') AS technology_name,
+                               s.class_name, s.shift
+                  FROM fee_invoices fi
+                  JOIN students s ON s.id = fi.student_id AND s.institution_id = fi.institution_id
+             LEFT JOIN departments d ON d.id = s.department_id AND d.institution_id = fi.institution_id
+             LEFT JOIN technologies t ON t.id = s.technology_id AND t.dept_id = d.id
+                 WHERE fi.institution_id = ? AND fi.status NOT IN ('cancelled', 'voided')";
+        $params = [$institutionId];
+        $types = 'i';
+        if ($sessionId !== null && $sessionId > 0) {
+            $sql .= ' AND fi.session_id = ?';
+            $params[] = $sessionId;
+            $types .= 'i';
+        }
+        $sql .= ' ORDER BY technology_name, s.class_name, s.shift';
+
+        $stmt = $conn->prepare($sql);
+        if (!$stmt) throw new RuntimeException('Unable to prepare fee position filter options.');
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $result = $stmt->get_result();
+        $technologies = $classes = $shifts = [];
+        while ($row = $result->fetch_assoc()) {
+            $technologyId = (int)($row['technology_id'] ?? 0);
+            if ($technologyId > 0) $technologies[$technologyId] = (string)$row['technology_name'];
+            $className = trim((string)($row['class_name'] ?? ''));
+            if ($className !== '') $classes[$className] = $className;
+            $shift = trim((string)($row['shift'] ?? ''));
+            if ($shift !== '') $shifts[$shift] = $shift;
+        }
+        $stmt->close();
+        natcasesort($technologies);
+        natcasesort($classes);
+        natcasesort($shifts);
+
+        return [
+            'technologies' => array_map(static fn(int $id, string $name): array => ['id' => $id, 'name' => $name], array_keys($technologies), array_values($technologies)),
+            'classes' => array_map(static fn(string $name): array => ['value' => $name, 'label' => $name, 'year_no' => self::resolveClassYearFilter($name)['year_no']], array_values($classes)),
+            'shifts' => array_values($shifts),
+        ];
     }
 }

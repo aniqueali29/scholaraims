@@ -30,30 +30,48 @@ include __DIR__ . '/components/student_position_filter_fields.php';
 $filter_fields_html = ob_get_clean();
 include __DIR__ . '/components/report_filter_shell.php';
 
-$report_kpis = [
-    ['title' => 'Students', 'value' => (int)($totals['students'] ?? 0), 'subtitle' => (int)($totals['cleared_students'] ?? 0) . ' cleared · ' . (int)($totals['outstanding_students'] ?? 0) . ' outstanding', 'color' => 'primary', 'icon' => 'fas fa-users'],
-    ['title' => 'Annual Fee', 'value_html' => htmlspecialchars($currency) . ' ' . number_format((float)($totals['gross_billed'] ?? 0), 2), 'subtitle' => 'Full contract and standalone charges', 'color' => 'primary', 'icon' => 'fas fa-file-invoice-dollar'],
-    ['title' => 'Concession', 'value_html' => htmlspecialchars($currency) . ' ' . number_format((float)($totals['discount_amount'] ?? 0), 2), 'subtitle' => 'Approved annual discounts', 'color' => 'warning', 'icon' => 'fas fa-percent'],
-    ['title' => 'Net Fee', 'value_html' => htmlspecialchars($currency) . ' ' . number_format((float)($totals['net_billed'] ?? 0), 2), 'subtitle' => 'Final fee after concession', 'color' => 'info', 'icon' => 'fas fa-calculator'],
-    ['title' => 'Received', 'value_html' => htmlspecialchars($currency) . ' ' . number_format((float)($totals['paid_amount'] ?? 0), 2), 'subtitle' => number_format((float)($totals['collection_rate'] ?? 0), 2) . '% of final fee', 'color' => 'success', 'icon' => 'fas fa-money-bill-wave'],
-    ['title' => 'Closing Balance', 'value_html' => htmlspecialchars($currency) . ' ' . number_format((float)($totals['outstanding_amount'] ?? 0), 2), 'subtitle' => htmlspecialchars($currency) . ' ' . number_format((float)($totals['current_arrears'] ?? 0), 2) . ' currently due', 'color' => 'danger', 'icon' => 'fas fa-wallet'],
+$summaryItems = [
+    ['Students', number_format((int)($totals['students'] ?? 0)), (int)($totals['cleared_students'] ?? 0) . ' cleared · ' . (int)($totals['outstanding_students'] ?? 0) . ' outstanding', ''],
+    ['Total Fee', $currency . ' ' . number_format((float)($totals['gross_billed'] ?? 0), 0), '', ''],
+    ['Discount', $currency . ' ' . number_format((float)($totals['discount_amount'] ?? 0), 0), '', 'text-warning'],
+    ['Fee After Discount', $currency . ' ' . number_format((float)($totals['net_billed'] ?? 0), 0), '', ''],
+    ['Amount Paid', $currency . ' ' . number_format((float)($totals['paid_amount'] ?? 0), 0), number_format((float)($totals['collection_rate'] ?? 0), 1) . '% collected', 'text-success'],
+    ['Balance Left', $currency . ' ' . number_format((float)($totals['outstanding_amount'] ?? 0), 0), '', 'text-danger'],
 ];
-$kpi_col_class = 'col-12 col-sm-6 col-xl-4 col-xxl-2';
-include __DIR__ . '/components/report_kpi_grid.php';
+?>
+<section class="student-position-filter-summary mb-3" aria-label="Filtered report summary">
+    <?php foreach ($summaryItems as [$label, $value, $meta, $valueClass]): ?>
+        <div class="student-position-filter-summary-item">
+            <span><?= htmlspecialchars($label, ENT_QUOTES, 'UTF-8') ?></span>
+            <strong class="<?= htmlspecialchars($valueClass, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($value, ENT_QUOTES, 'UTF-8') ?></strong>
+            <?php if ($meta !== ''): ?><small><?= htmlspecialchars($meta, ENT_QUOTES, 'UTF-8') ?></small><?php endif; ?>
+        </div>
+    <?php endforeach; ?>
+</section>
+<?php
 
 ob_start();
 ?>
 <table class="table table-hover align-middle mb-0 fee-report-table w-100 student-position-table">
     <thead class="table-light"><tr>
-        <th class="ps-3">Student</th><th>Fee Category</th><th class="text-end">Annual Fee</th>
-        <th class="text-end">Concession</th><th class="text-end">Net Fee</th><th class="text-end">Received</th>
-        <th class="text-end">Closing Balance</th><th class="text-center">Records</th><th class="text-center pe-3">Position</th>
+        <th class="ps-3">Student</th><th>Fee / Discount Type</th><th class="text-end">Total Fee</th>
+        <th class="text-end">Discount</th><th class="text-end">Fee After Discount</th><th class="text-end">Amount Paid</th>
+        <th class="text-end">Balance Left</th><th class="text-center">Records</th><th class="text-center pe-3">Position</th>
     </tr></thead>
     <tbody>
     <?php if (!$rows): ?>
         <tr><td colspan="9" class="text-center text-muted py-5">No student fee positions match these filters.</td></tr>
     <?php else: foreach ($rows as $row):
         $detailId = 'studentFeeStatement' . (int)$row['student_id'];
+        $scheduleId = 'studentInstallmentSchedule' . (int)$row['student_id'];
+        $followUpCase = $row['follow_up_case'] ?? null;
+        $followUpStatus = (string)($followUpCase['status'] ?? '');
+        $followUpLabel = $followUpStatus !== '' ? ($finance_follow_up_statuses[$followUpStatus] ?? ucfirst($followUpStatus)) : 'Open case';
+        $admissionScheduleCount = count(array_filter($row['schedule'], static fn(array $item): bool => ($item['purpose'] ?? '') === 'admission'));
+        $installmentScheduleCount = count($row['schedule']) - $admissionScheduleCount;
+        $scheduleSummary = $admissionScheduleCount > 0
+            ? ($installmentScheduleCount > 0 ? 'Admission + ' . $installmentScheduleCount . ' installments' : 'Admission fee')
+            : $installmentScheduleCount . ' installments';
     ?>
         <tr class="student-position-summary-row">
             <td class="ps-3" data-label="Student">
@@ -64,61 +82,66 @@ ob_start();
                 <?php if (!empty($row['father_name'])): ?><div class="small text-muted">S/O <?= htmlspecialchars($row['father_name'], ENT_QUOTES, 'UTF-8') ?></div><?php endif; ?>
                 <div class="small text-muted"><?= htmlspecialchars($row['technology_name'], ENT_QUOTES, 'UTF-8') ?> · <?= htmlspecialchars(trim(($row['class_name'] ?? '') . ' / ' . ($row['section'] ?? ''), ' /'), ENT_QUOTES, 'UTF-8') ?></div></div></div>
             </td>
-            <td data-label="Fee Category"><span class="badge bg-light text-dark border"><?= htmlspecialchars($row['fee_category'], ENT_QUOTES, 'UTF-8') ?></span></td>
-            <td class="text-end fw-semibold" data-label="Annual Fee"><?= number_format((float)$row['gross_billed'], 2) ?></td>
-            <td class="text-end text-warning" data-label="Concession"><?= number_format((float)$row['discount_amount'], 2) ?></td>
-            <td class="text-end fw-semibold" data-label="Net Fee"><?= number_format((float)$row['net_billed'], 2) ?></td>
-            <td class="text-end text-success fw-semibold" data-label="Received"><?= number_format((float)$row['paid_amount'], 2) ?></td>
-            <td class="text-end fw-bold <?= $row['outstanding_amount'] > 0.009 ? 'text-danger' : 'text-success' ?>" data-label="Closing Balance"><?= number_format((float)$row['outstanding_amount'], 2) ?><?php if ($row['credit_amount'] > 0.009): ?><div class="small text-info">Credit <?= number_format((float)$row['credit_amount'], 2) ?></div><?php endif; ?></td>
-            <td class="text-center" data-label="Records"><div class="small text-nowrap"><?= (int)$row['invoice_count'] ?> invoice(s)</div><div class="small text-muted text-nowrap"><?= (int)$row['receipt_count'] ?> receipt(s)</div></td>
+            <td data-label="Fee / Discount Type"><span class="badge bg-light text-dark border"><?= htmlspecialchars($row['fee_category'], ENT_QUOTES, 'UTF-8') ?></span></td>
+            <td class="text-end fw-semibold" data-label="Total Fee"><?= number_format((float)$row['gross_billed'], 2) ?></td>
+            <td class="text-end text-warning" data-label="Discount"><?= number_format((float)$row['discount_amount'], 2) ?></td>
+            <td class="text-end fw-semibold" data-label="Fee After Discount"><?= number_format((float)$row['net_billed'], 2) ?></td>
+            <td class="text-end text-success fw-semibold" data-label="Amount Paid"><?= number_format((float)$row['paid_amount'], 2) ?></td>
+            <td class="text-end fw-bold <?= $row['outstanding_amount'] > 0.009 ? 'text-danger' : 'text-success' ?>" data-label="Balance Left"><?= number_format((float)$row['outstanding_amount'], 2) ?><?php if ($row['credit_amount'] > 0.009): ?><div class="small text-info">Credit <?= number_format((float)$row['credit_amount'], 2) ?></div><?php endif; ?></td>
+            <td class="text-center" data-label="Records"><div class="small text-nowrap"><?= (int)$row['invoice_count'] ?> invoice(s)</div><div class="small text-muted text-nowrap"><?= (int)$row['receipt_count'] ?> receipt(s)</div><button type="button" class="finance-case-button<?= $followUpStatus !== '' ? ' has-case' : '' ?>" data-finance-case-open data-student-id="<?= (int)$row['student_id'] ?>" data-session-id="<?= (int)($positionFilters['session_id'] ?? 0) ?>" data-student-name="<?= htmlspecialchars($row['student_name'], ENT_QUOTES, 'UTF-8') ?>"><i class="fas fa-clipboard-check"></i><span><?= htmlspecialchars($followUpLabel, ENT_QUOTES, 'UTF-8') ?></span></button></td>
             <td class="text-center pe-3" data-label="Position"><span class="badge bg-<?= $row['collection_status'] === 'cleared' ? 'success' : 'danger' ?>-subtle text-<?= $row['collection_status'] === 'cleared' ? 'success' : 'danger' ?> border text-uppercase"><?= htmlspecialchars($row['collection_status'], ENT_QUOTES, 'UTF-8') ?></span></td>
         </tr>
         <tr class="student-position-detail-row">
             <td colspan="9" class="p-0 border-0">
                 <div class="collapse" id="<?= $detailId ?>">
-                    <div class="student-annual-statement p-3 p-lg-4">
-                        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-                            <div><h6 class="fw-bold mb-1">Complete annual fee statement</h6><div class="small text-muted">All invoices, receipts, and scheduled annual dues for <?= htmlspecialchars($row['student_name'], ENT_QUOTES, 'UTF-8') ?>.</div></div>
+                    <div class="student-annual-statement p-3">
+                        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+                            <div><h6 class="fw-bold mb-0">Annual fee statement</h6><div class="small text-muted"><?= htmlspecialchars($row['student_name'], ENT_QUOTES, 'UTF-8') ?> · all invoices, receipts, and installments</div></div>
                             <span class="badge bg-primary-subtle text-primary border"><?= htmlspecialchars($row['fee_category'], ENT_QUOTES, 'UTF-8') ?></span>
                         </div>
-                        <div class="row g-2 mb-4 student-statement-totals">
+                        <div class="student-statement-totals mb-3">
                             <?php foreach ([
-                                ['Annual Fee', $row['gross_billed'], 'text-primary'], ['Concession', $row['discount_amount'], 'text-warning'],
-                                ['Final Net Fee', $row['net_billed'], 'text-dark'], ['Received', $row['paid_amount'], 'text-success'],
-                                ['Due To Date', $row['due_to_date'], 'text-info'], ['Current Arrears', $row['current_arrears'], 'text-danger'],
-                                ['Future Dues', $row['future_amount'], 'text-muted'], ['Closing Balance', $row['outstanding_amount'], 'text-danger'],
+                                ['Total Fee', $row['gross_billed'], 'text-primary'], ['Discount', $row['discount_amount'], 'text-warning'],
+                                ['Fee After Discount', $row['net_billed'], 'text-dark'], ['Amount Paid', $row['paid_amount'], 'text-success'],
+                                ['Expected By Today', $row['due_to_date'], 'text-info'], ['Late Payment', $row['current_arrears'], 'text-danger'],
+                                ['Not Yet Due', $row['future_amount'], 'text-muted'], ['Balance Left', $row['outstanding_amount'], 'text-danger'],
                             ] as $statementTotal): ?>
-                                <div class="col-6 col-md-3"><div class="statement-total-card"><span><?= htmlspecialchars($statementTotal[0], ENT_QUOTES, 'UTF-8') ?></span><strong class="<?= $statementTotal[2] ?>"><?= htmlspecialchars($currency) ?> <?= number_format((float)$statementTotal[1], 2) ?></strong></div></div>
+                                <div class="statement-total-item"><span><?= htmlspecialchars($statementTotal[0], ENT_QUOTES, 'UTF-8') ?></span><strong class="<?= $statementTotal[2] ?>"><?= htmlspecialchars($currency) ?> <?= number_format((float)$statementTotal[1], 0) ?></strong></div>
                             <?php endforeach; ?>
                         </div>
 
-                        <h6 class="statement-section-title"><i class="fas fa-file-invoice me-2"></i>Invoices (<?= count($row['invoices']) ?>)</h6>
-                        <div class="table-responsive mb-4"><table class="table table-sm statement-detail-table mb-0"><thead><tr><th>Invoice</th><th>Title</th><th>Issue Date</th><th>Due Date</th><th class="text-end">Amount</th><th class="text-end">Paid</th><th class="text-end">Balance</th><th>Status</th></tr></thead><tbody>
+                        <div class="statement-record-grid mb-3">
+                        <section><h6 class="statement-section-title"><i class="fas fa-file-invoice me-2"></i>Charges raised <span><?= count($row['invoices']) ?></span></h6><div class="statement-section-help">Each invoice is an amount charged to the student.</div>
+                        <div class="table-responsive statement-scroll"><table class="table table-sm statement-detail-table statement-invoice-table mb-0"><thead><tr><th>Invoice / Title</th><th>Dates</th><th class="text-end">Amount</th><th class="text-end">Paid</th><th>Status</th></tr></thead><tbody>
                             <?php if (!$row['invoices']): ?><tr><td colspan="8" class="text-center text-muted py-3">No invoices found.</td></tr><?php else: foreach ($row['invoices'] as $invoice): ?>
-                                <tr><td>#<?= (int)$invoice['id'] ?><?php if (!empty($invoice['consumer_number'])): ?><div class="small text-muted"><?= htmlspecialchars($invoice['consumer_number'], ENT_QUOTES, 'UTF-8') ?></div><?php endif; ?></td><td><?= htmlspecialchars($invoice['title'], ENT_QUOTES, 'UTF-8') ?></td><td><?= htmlspecialchars(formatDisplayDate($invoice['issue_date']), ENT_QUOTES, 'UTF-8') ?></td><td><?= htmlspecialchars(formatDisplayDate($invoice['due_date']), ENT_QUOTES, 'UTF-8') ?></td><td class="text-end"><?= number_format((float)$invoice['total_amount'], 2) ?></td><td class="text-end text-success"><?= number_format((float)$invoice['paid_amount'], 2) ?></td><td class="text-end"><?= number_format((float)$invoice['balance_amount'], 2) ?></td><td><span class="badge bg-light text-dark border text-uppercase"><?= htmlspecialchars($invoice['status'], ENT_QUOTES, 'UTF-8') ?></span></td></tr>
+                                <tr><td><strong>#<?= (int)$invoice['id'] ?></strong><?php if (!empty($invoice['consumer_number'])): ?><span class="small text-muted ms-1"><?= htmlspecialchars($invoice['consumer_number'], ENT_QUOTES, 'UTF-8') ?></span><?php endif; ?><div class="text-muted statement-cell-title"><?= htmlspecialchars($invoice['title'], ENT_QUOTES, 'UTF-8') ?></div></td><td class="installment-dates"><span><small>Issued</small><?= htmlspecialchars(formatDisplayDate($invoice['issue_date']), ENT_QUOTES, 'UTF-8') ?></span><span><small>Due</small><?= htmlspecialchars(formatDisplayDate($invoice['due_date']), ENT_QUOTES, 'UTF-8') ?></span><span><small>Received</small><?= !empty($invoice['received_date']) ? htmlspecialchars(formatDisplayDate($invoice['received_date']), ENT_QUOTES, 'UTF-8') : '—' ?></span></td><td class="text-end"><?= number_format((float)$invoice['total_amount'], 0) ?></td><td class="text-end text-success"><?= number_format((float)$invoice['paid_amount'], 0) ?><div class="small text-muted">Bal <?= number_format((float)$invoice['balance_amount'], 0) ?></div></td><td><span class="statement-status status-<?= htmlspecialchars(strtolower($invoice['status']), ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($invoice['status'], ENT_QUOTES, 'UTF-8') ?></span></td></tr>
                             <?php endforeach; endif; ?>
-                        </tbody></table></div>
+                        </tbody></table></div></section>
 
-                        <h6 class="statement-section-title"><i class="fas fa-receipt me-2"></i>Payment receipts (<?= count($row['receipts']) ?>)</h6>
-                        <div class="table-responsive mb-4"><table class="table table-sm statement-detail-table mb-0"><thead><tr><th>Receipt</th><th>Received Date</th><th>Invoice</th><th>Method</th><th>Reference</th><th class="text-end">Amount</th><th class="text-end">Action</th></tr></thead><tbody>
+                        <section><h6 class="statement-section-title"><i class="fas fa-receipt me-2"></i>Payments received <span><?= count($row['receipts']) ?></span></h6><div class="statement-section-help">Each receipt is one payment recorded against an invoice.</div>
+                        <div class="table-responsive statement-scroll"><table class="table table-sm statement-detail-table statement-payment-table mb-0"><thead><tr><th>Receipt / Invoice</th><th>Received / Method</th><th class="text-end">Amount</th><th class="text-end">Action</th></tr></thead><tbody>
                             <?php if (!$row['receipts']): ?><tr><td colspan="7" class="text-center text-muted py-3">No payments received.</td></tr><?php else: foreach ($row['receipts'] as $receipt): ?>
-                                <tr><td>#<?= (int)$receipt['id'] ?></td><td><?= htmlspecialchars(formatDisplayDate($receipt['payment_date']), ENT_QUOTES, 'UTF-8') ?></td><td>#<?= (int)$receipt['invoice_id'] ?></td><td><?= htmlspecialchars(ucwords(str_replace('_', ' ', $receipt['payment_method'])), ENT_QUOTES, 'UTF-8') ?></td><td><?= htmlspecialchars($receipt['transaction_ref'] ?: '—', ENT_QUOTES, 'UTF-8') ?></td><td class="text-end fw-semibold text-success"><?= number_format((float)$receipt['amount'], 2) ?></td><td class="text-end"><a class="btn btn-sm btn-outline-primary" href="<?= htmlspecialchars(getAppBaseUrl() . 'print-fee-payment-receipt?payment_id=' . (int)$receipt['id'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener"><i class="fas fa-print me-1"></i>Receipt</a></td></tr>
+                                <tr><td><strong>#<?= (int)$receipt['id'] ?></strong><div class="small text-muted statement-cell-meta"><span>Invoice #<?= (int)$receipt['invoice_id'] ?></span><?php if (!empty($receipt['transaction_ref'])): ?><span><?= htmlspecialchars($receipt['transaction_ref'], ENT_QUOTES, 'UTF-8') ?></span><?php endif; ?></div></td><td><span class="text-nowrap"><?= htmlspecialchars(formatDisplayDate($receipt['payment_date']), ENT_QUOTES, 'UTF-8') ?></span><div class="small text-muted"><?= htmlspecialchars(ucwords(str_replace('_', ' ', $receipt['payment_method'])), ENT_QUOTES, 'UTF-8') ?></div></td><td class="text-end fw-semibold text-success"><?= number_format((float)$receipt['amount'], 0) ?></td><td class="text-end"><a class="btn btn-sm btn-outline-primary statement-receipt-btn" href="<?= htmlspecialchars(getAppBaseUrl() . 'print-fee-payment-receipt?payment_id=' . (int)$receipt['id'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" aria-label="Print receipt #<?= (int)$receipt['id'] ?>"><i class="fas fa-print"></i></a></td></tr>
                             <?php endforeach; endif; ?>
-                        </tbody></table></div>
+                        </tbody></table></div></section></div>
 
-                        <h6 class="statement-section-title"><i class="fas fa-calendar-alt me-2"></i>Annual installment schedule</h6>
-                        <div class="table-responsive"><table class="table table-sm statement-detail-table mb-0"><thead><tr><th>#</th><th>Fee / Installment</th><th>Due Date</th><th>Source</th><th class="text-end">Scheduled Amount</th></tr></thead><tbody>
-                            <?php if (!$row['schedule']): ?><tr><td colspan="5" class="text-center text-muted py-3">No annual schedule found.</td></tr><?php else: foreach ($row['schedule'] as $index => $item): ?>
-                                <tr><td><?= $index + 1 ?></td><td><?= htmlspecialchars($item['label'], ENT_QUOTES, 'UTF-8') ?></td><td><?= htmlspecialchars(formatDisplayDate($item['due_date']), ENT_QUOTES, 'UTF-8') ?></td><td><span class="badge bg-light text-dark border text-capitalize"><?= htmlspecialchars($item['source'], ENT_QUOTES, 'UTF-8') ?></span></td><td class="text-end fw-semibold"><?= number_format((float)$item['amount'], 2) ?></td></tr>
-                            <?php endforeach; endif; ?>
-                        </tbody></table></div>
+                        <?php if (!$row['schedule']): ?><div class="text-center text-muted py-3">No annual schedule found.</div><?php else: ?>
+                            <button class="installment-schedule-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#<?= $scheduleId ?>" aria-expanded="false" aria-controls="<?= $scheduleId ?>">
+                                <span><i class="fas fa-calendar-alt me-2"></i><strong>Annual installment schedule</strong><small><?= htmlspecialchars($scheduleSummary, ENT_QUOTES, 'UTF-8') ?></small></span>
+                                <span class="installment-schedule-action">View details <i class="fas fa-chevron-down"></i></span>
+                            </button>
+                            <div class="collapse installment-schedule-content" id="<?= $scheduleId ?>"><div class="table-responsive installment-register-wrap"><table class="table table-sm installment-register-table mb-0"><thead><tr><th>Installment</th><th>Dates</th><th class="text-end">Amount</th><th class="text-end">Paid</th><th class="text-end">Balance</th><th>Status</th></tr></thead><tbody>
+                            <?php $installmentSequence = 0; foreach ($row['schedule'] as $item): $isAdmission = ($item['purpose'] ?? '') === 'admission'; if (!$isAdmission) $installmentSequence++; ?>
+                                <tr><td><span class="installment-sequence"><?= $isAdmission ? 'A' : $installmentSequence ?></span><strong><?= htmlspecialchars($item['label'], ENT_QUOTES, 'UTF-8') ?></strong></td><td class="installment-dates"><span><small>Issued</small><?= $item['issue_date'] !== '' ? htmlspecialchars(formatDisplayDate($item['issue_date']), ENT_QUOTES, 'UTF-8') : '—' ?></span><span><small>Due</small><?= $item['due_date'] !== '' ? htmlspecialchars(formatDisplayDate($item['due_date']), ENT_QUOTES, 'UTF-8') : '—' ?></span><span><small>Received</small><?= $item['received_date'] !== '' ? htmlspecialchars(formatDisplayDate($item['received_date']), ENT_QUOTES, 'UTF-8') : '—' ?></span></td><td class="text-end fw-semibold"><?= number_format((float)$item['amount'], 0) ?></td><td class="text-end text-success"><?= number_format((float)$item['paid_amount'], 0) ?></td><td class="text-end <?= $item['balance_amount'] > 0.009 ? 'text-danger' : 'text-muted' ?>"><?= number_format((float)$item['balance_amount'], 0) ?></td><td><span class="statement-status status-<?= htmlspecialchars($item['payment_status'], ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($item['payment_status'], ENT_QUOTES, 'UTF-8') ?></span></td></tr>
+                            <?php endforeach; ?>
+                            </tbody></table></div></div>
+                        <?php endif; ?>
                     </div>
                 </div>
             </td>
         </tr>
     <?php endforeach; endif; ?>
     </tbody>
-    <?php if ($rows): ?><tfoot><tr class="table-light fw-bold"><td class="ps-3" colspan="2">Filtered totals</td><td class="text-end"><?= number_format((float)$totals['gross_billed'], 2) ?></td><td class="text-end text-warning"><?= number_format((float)$totals['discount_amount'], 2) ?></td><td class="text-end"><?= number_format((float)$totals['net_billed'], 2) ?></td><td class="text-end text-success"><?= number_format((float)$totals['paid_amount'], 2) ?></td><td class="text-end text-danger"><?= number_format((float)$totals['outstanding_amount'], 2) ?></td><td colspan="2"></td></tr></tfoot><?php endif; ?>
 </table>
 <?php
 $content_html = ob_get_clean();
@@ -126,4 +149,138 @@ $content_shell_id = 'studentFeePositionReport';
 $content_shell_class = 'fee-report-table-card student-position-report';
 $content_shell_header_html = '<div><h6 class="mb-1 fw-bold">Annual student fee register</h6><p class="mb-0 text-muted font-size-12">One student per row. Open a row to review every invoice, receipt, and scheduled installment without losing the annual totals.</p></div>';
 include __DIR__ . '/components/report_content_shell.php';
+
+$positionPagination = $student_fee_position_pagination ?? ['page' => 1, 'pages' => 1, 'total' => count($rows), 'page_size' => 50];
+if ((int)$positionPagination['pages'] > 1):
+    $positionPageParams = [
+        'report' => 'student-fee-position',
+        'session_id' => $selected_session_val,
+        'position_date_basis' => $positionFilters['date_basis'] ?? 'issue',
+        'position_start_date' => $positionFilters['start_date'] ?? '',
+        'position_end_date' => $positionFilters['end_date'] ?? '',
+        'position_status' => $positionFilters['status'] ?? 'all',
+        'position_technology_id' => $positionFilters['technology_id'] ?? 0,
+        'position_shift' => $positionFilters['shift'] ?? 'all',
+        'position_academic_year' => $positionFilters['academic_year'] ?? 'all',
+        'position_search' => $positionFilters['search'] ?? '',
+    ];
+    $positionPageLink = static function(int $page) use ($positionPageParams): string {
+        return 'fee_reports.php?' . http_build_query(array_merge($positionPageParams, ['position_page' => $page]));
+    };
+?>
+<nav class="fee-position-pagination" aria-label="Student fee register pages">
+    <span>Showing <?= (($positionPagination['page'] - 1) * $positionPagination['page_size']) + 1 ?>–<?= min($positionPagination['total'], $positionPagination['page'] * $positionPagination['page_size']) ?> of <?= (int)$positionPagination['total'] ?> students</span>
+    <div class="btn-group btn-group-sm">
+        <a class="btn btn-outline-secondary <?= $positionPagination['page'] <= 1 ? 'disabled' : '' ?>" href="<?= htmlspecialchars($positionPageLink(max(1, $positionPagination['page'] - 1)), ENT_QUOTES, 'UTF-8') ?>" data-module="<?= htmlspecialchars($positionPageLink(max(1, $positionPagination['page'] - 1)), ENT_QUOTES, 'UTF-8') ?>" aria-label="Previous page">Previous</a>
+        <span class="btn btn-light disabled">Page <?= (int)$positionPagination['page'] ?> of <?= (int)$positionPagination['pages'] ?></span>
+        <a class="btn btn-outline-secondary <?= $positionPagination['page'] >= $positionPagination['pages'] ? 'disabled' : '' ?>" href="<?= htmlspecialchars($positionPageLink(min($positionPagination['pages'], $positionPagination['page'] + 1)), ENT_QUOTES, 'UTF-8') ?>" data-module="<?= htmlspecialchars($positionPageLink(min($positionPagination['pages'], $positionPagination['page'] + 1)), ENT_QUOTES, 'UTF-8') ?>" aria-label="Next page">Next</a>
+    </div>
+</nav>
+<?php endif; ?>
+
+?>
+<iframe class="d-none" name="studentPositionExportTarget" title="Excel export download"></iframe>
+<div class="modal fade" id="studentPositionExportModal" tabindex="-1" aria-labelledby="studentPositionExportTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 rounded-4 shadow-lg fee-position-export-modal">
+            <form id="studentPositionExportForm" method="GET" action="<?= htmlspecialchars(getAppBaseUrl() . 'student_management/fee_reports.php', ENT_QUOTES, 'UTF-8') ?>" target="studentPositionExportTarget">
+                <div class="modal-header border-bottom px-4 py-3">
+                    <div>
+                        <h5 class="modal-title fw-bold" id="studentPositionExportTitle"><i class="fas fa-file-excel me-2 text-success"></i>Export Fee Report</h5>
+                        <div class="small text-muted mt-1">Download a filtered Excel workbook with only the details you need.</div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <input type="hidden" name="action" value="export_student_fee_position_xlsx">
+                    <input type="hidden" name="ajax" value="1">
+                    <input type="hidden" name="session_id" value="<?= htmlspecialchars((string)$selected_session_val, ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="position_date_basis" value="<?= htmlspecialchars((string)($positionFilters['date_basis'] ?? 'issue'), ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="position_start_date" value="<?= htmlspecialchars((string)($positionFilters['start_date'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="position_end_date" value="<?= htmlspecialchars((string)($positionFilters['end_date'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="position_status" value="<?= htmlspecialchars((string)($positionFilters['status'] ?? 'all'), ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="position_technology_id" value="<?= (int)($positionFilters['technology_id'] ?? 0) ?>">
+                    <input type="hidden" name="position_shift" value="<?= htmlspecialchars((string)($positionFilters['shift'] ?? 'all'), ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="position_academic_year" value="<?= htmlspecialchars((string)($positionFilters['academic_year'] ?? 'all'), ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="position_search" value="<?= htmlspecialchars((string)($positionFilters['search'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                    <fieldset class="mb-3">
+                        <legend class="fee-position-export-section-title">Export format</legend>
+                        <div class="fee-position-export-format-card">
+                            <span class="fee-position-export-format-icon"><i class="fas fa-file-excel" aria-hidden="true"></i></span>
+                            <span><strong>Excel workbook</strong><small>Fee register, payments, and installments</small></span>
+                            <i class="fas fa-check-circle ms-auto text-success" aria-hidden="true"></i>
+                        </div>
+                    </fieldset>
+                    <div class="fee-position-export-record-filter mb-3">
+                        <span class="fee-position-export-section-title mb-2">Records to export</span>
+                        <div class="form-control bg-white">Current filtered student fee register</div>
+                        <div class="small text-muted mt-2">The selected session, date range, program, academic year, shift, position, and search filters will be applied automatically.</div>
+                    </div>
+                    <details class="fee-position-export-column-customizer">
+                        <summary>
+                            <span><strong>Customize columns</strong><small><span id="studentPositionExportCount"><?= count($student_position_export_default_columns ?? []) ?></span> of <?= array_sum(array_map('count', $student_position_export_columns ?? [])) ?> selected</small></span>
+                            <i class="fas fa-chevron-down fee-position-export-column-customizer-chevron" aria-hidden="true"></i>
+                        </summary>
+                        <div class="fee-position-export-column-customizer-body">
+                            <div class="d-flex justify-content-end mb-3">
+                                <div class="btn-group btn-group-sm" role="group" aria-label="Column selection controls">
+                                    <button type="button" class="btn btn-outline-primary" data-fee-position-export="select-all">Select all</button>
+                                    <button type="button" class="btn btn-outline-secondary" data-fee-position-export="clear">Clear</button>
+                                </div>
+                            </div>
+                            <div class="fee-position-export-groups">
+                                <?php foreach (($student_position_export_columns ?? []) as $group => $columns): ?>
+                                    <fieldset class="fee-position-export-group">
+                                        <legend><?= htmlspecialchars($group, ENT_QUOTES, 'UTF-8') ?></legend>
+                                        <div class="fee-position-export-grid">
+                                            <?php foreach ($columns as $key => $label): $isDefault = in_array($key, $student_position_export_default_columns ?? [], true); ?>
+                                                <label class="fee-position-export-option">
+                                                    <input class="form-check-input" type="checkbox" name="export_columns[]" value="<?= htmlspecialchars($key, ENT_QUOTES, 'UTF-8') ?>" data-default="<?= $isDefault ? '1' : '0' ?>" <?= $isDefault ? 'checked' : '' ?>>
+                                                    <span><?= htmlspecialchars($label, ENT_QUOTES, 'UTF-8') ?></span>
+                                                </label>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    </fieldset>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+                    </details>
+                </div>
+                <div class="modal-footer border-top px-4 py-3">
+                    <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-success rounded-pill px-4 fw-bold"><i class="fas fa-download me-2"></i>Download Excel</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="financeFollowUpModal" tabindex="-1" aria-labelledby="financeFollowUpTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content finance-follow-up-modal">
+            <div class="modal-header">
+                <div><h5 class="modal-title" id="financeFollowUpTitle">Finance follow-up</h5><div class="small text-muted" id="financeFollowUpStudent"></div></div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="financeFollowUpForm" method="POST" action="fee_reports.php?ajax=1" data-ajax-self="true">
+                <div class="modal-body">
+                    <input type="hidden" name="action" value="save_finance_follow_up">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($finance_follow_up_csrf ?? generateCSRFToken(), ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="student_id" id="financeCaseStudentId" value="">
+                    <input type="hidden" name="session_id" id="financeCaseSessionId" value="">
+                    <input type="hidden" name="case_id" id="financeCaseId" value="">
+                    <div class="row g-3">
+                        <div class="col-md-6"><label class="form-label" for="financeCaseIssueType">Issue type</label><select class="form-select" id="financeCaseIssueType" name="issue_type" required><?php foreach ($finance_follow_up_issue_types as $value => $label): ?><option value="<?= htmlspecialchars($value, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($label, ENT_QUOTES, 'UTF-8') ?></option><?php endforeach; ?></select></div>
+                        <div class="col-md-6"><label class="form-label" for="financeCaseStatus">Status</label><select class="form-select" id="financeCaseStatus" name="status" required><?php foreach ($finance_follow_up_statuses as $value => $label): ?><option value="<?= htmlspecialchars($value, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($label, ENT_QUOTES, 'UTF-8') ?></option><?php endforeach; ?></select></div>
+                        <div class="col-md-6"><label class="form-label" for="financeCaseAssignee">Assigned to</label><select class="form-select" id="financeCaseAssignee" name="assigned_to_user_id"><option value="">Unassigned</option><?php foreach ($finance_follow_up_users as $staff): ?><option value="<?= (int)$staff['id'] ?>"><?= htmlspecialchars($staff['name'] . (!empty($staff['designation']) ? ' · ' . $staff['designation'] : ''), ENT_QUOTES, 'UTF-8') ?></option><?php endforeach; ?></select></div>
+                        <div class="col-md-6"><label class="form-label" for="financeCaseFollowUpDate">Follow-up date</label><input class="form-control" type="date" id="financeCaseFollowUpDate" name="follow_up_date"></div>
+                        <div class="col-12"><label class="form-label" for="financeCaseNote">Note</label><textarea class="form-control" id="financeCaseNote" name="note" rows="3" maxlength="2000" placeholder="What is the issue and what should happen next?" required></textarea></div>
+                    </div>
+                    <div class="finance-case-history mt-4"><h6 class="mb-2">History</h6><div id="financeCaseHistory" class="finance-case-history-list"><div class="text-muted small">No follow-up history yet.</div></div></div>
+                </div>
+                <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary" id="financeCaseSaveButton"><i class="fas fa-check me-1"></i> Save follow-up</button></div>
+            </form>
+        </div>
+    </div>
+</div>
 

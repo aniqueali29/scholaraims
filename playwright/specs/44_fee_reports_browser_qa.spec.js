@@ -38,7 +38,8 @@ test.describe('Fee Reports dedicated pages and sidebar navigation', () => {
     await expect(reportPage).toHaveAttribute('data-active-report', 'student-fee-position');
     await expect(page.locator('.sa-page-header .sa-page-title')).toHaveCount(1);
     await expect(page.locator('.sa-page-header .sa-page-title')).toHaveText('Student Fee Position');
-    await expect(page.locator('.fee-report-kpi-card')).toHaveCount(4);
+    await expect(page.locator('.student-position-filter-summary')).toBeVisible();
+    await expect(page.locator('.student-position-filter-summary-item')).toHaveCount(6);
     await expect(page.locator('#studentFeePositionReport')).toBeVisible();
     await expect(page.locator('.fee-reports-tabs-wrap')).toHaveCount(0);
     await expect(page.locator('#reportDirectoryGrid')).toHaveCount(0);
@@ -64,19 +65,20 @@ test.describe('Fee Reports dedicated pages and sidebar navigation', () => {
     errors.assertNoErrors();
   });
 
-  test('44.03: Student Fee Position filters and CSV export preserve the requested scope', async ({ page }) => {
+  test('44.03: Student Fee Position filters and Excel export preserve the requested scope', async ({ page }) => {
     const errors = new ErrorMonitor(page);
     await page.goto('fee-reports/student-fee-position?position_status=outstanding&position_date_basis=due&position_start_date=2026-10-01&position_end_date=2026-10-31', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('.fee-reports-page-wrap')).toBeVisible({ timeout: 15000 });
     await expect(page.locator('#positionStatus')).toHaveValue('outstanding');
     await expect(page.locator('#positionDateBasis')).toHaveValue('due');
-    const exportLink = page.getByRole('link', { name: 'Export CSV' });
-    await expect(exportLink).toHaveAttribute('href', /action=export_student_fee_position_csv/);
-    const href = await exportLink.getAttribute('href');
-    expect(href).toContain('position_status=outstanding');
-    expect(href).toContain('position_date_basis=due');
-    expect(href).toContain('position_start_date=2026-10-01');
-    expect(href).toContain('position_end_date=2026-10-31');
+    await page.getByRole('button', { name: 'Export Excel' }).click();
+    const exportModal = page.locator('#studentPositionExportModal');
+    await expect(exportModal).toBeVisible();
+    await expect(exportModal.locator('input[name="position_status"]')).toHaveValue('outstanding');
+    await expect(exportModal.locator('input[name="position_date_basis"]')).toHaveValue('due');
+    await expect(exportModal.locator('input[name="position_start_date"]')).toHaveValue('2026-10-01');
+    await expect(exportModal.locator('input[name="position_end_date"]')).toHaveValue('2026-10-31');
+    await expect(exportModal.locator('input[name="export_columns[]"]')).toHaveCount(21);
     errors.assertNoErrors();
   });
 

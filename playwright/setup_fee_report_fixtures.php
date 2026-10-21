@@ -9,6 +9,14 @@ function fail(string $message): void {
 
 function cleanup(mysqli $conn, int $institutionId, string $prefix): void {
     $like = $prefix . '%';
+    $stmt = $conn->prepare('DELETE e FROM finance_follow_up_events e JOIN finance_follow_up_cases c ON c.id = e.case_id WHERE c.institution_id = ? AND c.student_name LIKE ?');
+    $stmt->bind_param('is', $institutionId, $like);
+    $stmt->execute();
+    $stmt->close();
+    $stmt = $conn->prepare('DELETE FROM finance_follow_up_cases WHERE institution_id = ? AND student_name LIKE ?');
+    $stmt->bind_param('is', $institutionId, $like);
+    $stmt->execute();
+    $stmt->close();
     $stmt = $conn->prepare('DELETE fp FROM fee_payments fp JOIN fee_invoices fi ON fi.id = fp.invoice_id WHERE fi.institution_id = ? AND fi.title LIKE ?');
     $stmt->bind_param('is', $institutionId, $like);
     $stmt->execute();
@@ -125,4 +133,4 @@ $stmt->bind_param('iiisssss', $institutionId, $sessionId, $studentId, $pendingTi
 if (!$stmt->execute()) fail('Could not create pending report fixture.');
 $stmt->close();
 
-echo json_encode(['reportDate' => $reportDate, 'emptyDate' => $emptyDate, 'collected' => 5500000, 'discount' => 1000000, 'pending' => 8000000, 'payments' => 55]) . PHP_EOL;
+echo json_encode(['reportDate' => $reportDate, 'emptyDate' => $emptyDate, 'studentId' => $studentId, 'sessionId' => $sessionId, 'collected' => 5500000, 'discount' => 1000000, 'pending' => 8000000, 'payments' => 55]) . PHP_EOL;
