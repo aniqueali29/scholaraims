@@ -319,7 +319,7 @@
                         <div class="modal-header">
                             <div>
                                 <h5 class="modal-title mb-1">Select Student Location</h5>
-                                <div class="text-muted small">Step 1: Province / State, Step 2: City, Step 3: District (when available), Step 4: Area / Town.</div>
+                                <div class="text-muted small">Step 1: Province / State, Step 2: City, then optionally select District and Area / Town.</div>
                             </div>
                             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                         </div>
@@ -364,7 +364,7 @@
                                         <input type="text" class="form-control rounded-pill" id="studentLocationManualDistrict" placeholder="District (optional)">
                                     </div>
                                     <div class="col-12 col-md-6 col-xl-3">
-                                        <input type="text" class="form-control rounded-pill" id="studentLocationManualArea" placeholder="Area / Town">
+                                        <input type="text" class="form-control rounded-pill" id="studentLocationManualArea" placeholder="Area / Town (optional)">
                                     </div>
                                 </div>
                             </div>
@@ -479,7 +479,7 @@
             : `<div class="location-picker-empty">${selectedLocation.city ? 'No district required for this city.' : 'Select city first.'}</div>`;
         areasEl.innerHTML = areaNames.length
             ? areaNames.map(name => optionButton(name, 'area', name === selectedLocation.area)).join('')
-            : `<div class="location-picker-empty">${districtNames.length && !selectedLocation.district ? 'Select district first.' : 'Select city first.'}</div>`;
+            : `<div class="location-picker-empty">${districtNames.length && !selectedLocation.district ? 'Select district first.' : (selectedLocation.city ? 'Area / Town is optional.' : 'Select city first.')}</div>`;
 
         currentEl.innerHTML = `
             <span>${activeLocationGroup === 'residential' ? 'Residential' : 'Domicile'}</span>

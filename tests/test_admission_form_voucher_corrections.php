@@ -146,14 +146,20 @@ try {
     $foreignService = new AdmissionFormVoucherService($conn, $institutionId + 99999, $sessionId, $tz);
     afv_assert(($foreignService->reissue((int)$reissueVoucher['id'], date('Y-m-d', strtotime($replacementDueDate . ' +1 day')), 'DEV_TEST cross tenant reissue', $email, $createdUserId)['status'] ?? '') === 'error', 'Admission voucher reissue fails closed across tenants');
 
+    $futureDateVoucher = $makeVoucher('FUTURE_DATE');
+    $futureDateResult = $service->markPaid((int)$futureDateVoucher['id'], $email, 'cash', null, date('Y-m-d', strtotime('+1 day')));
+    afv_assert(($futureDateResult['status'] ?? '') === 'error', 'Admission voucher collection rejects a future received date');
+
     $revertVoucher = $makeVoucher('REVERT');
     $paymentRemark = 'Admission counter receipt #42';
-    $paidResult = $service->markPaid((int)$revertVoucher['id'], $email, 'voucher', $paymentRemark);
+    $receivedDate = date('Y-m-d', strtotime('-5 days'));
+    $paidResult = $service->markPaid((int)$revertVoucher['id'], $email, 'voucher', $paymentRemark, $receivedDate);
     afv_assert(($paidResult['status'] ?? '') === 'success', 'Voucher can be marked paid for revert test');
-    $paidRow = $conn->query("SELECT payment_method, payment_notes FROM admission_form_vouchers WHERE id = " . (int)$revertVoucher['id'])->fetch_assoc();
+    $paidRow = $conn->query("SELECT payment_method, payment_notes, paid_at FROM admission_form_vouchers WHERE id = " . (int)$revertVoucher['id'])->fetch_assoc();
     $paidMethod = (string)($paidRow['payment_method'] ?? '');
     afv_assert($paidMethod === 'voucher', 'Voucher payment method is stored');
     afv_assert(($paidRow['payment_notes'] ?? '') === $paymentRemark, 'Voucher payment remarks are stored separately from issue notes');
+    afv_assert(substr((string)($paidRow['paid_at'] ?? ''), 0, 10) === $receivedDate, 'Voucher received date is stored as the financial collection date');
     $accountingVoucher = $conn->query("SELECT id, status FROM accounting_vouchers WHERE institution_id = {$institutionId} AND source_module = 'admission_form_voucher' AND source_id = " . (int)$revertVoucher['id'])->fetch_assoc();
     afv_assert(!empty($accountingVoucher) && ($accountingVoucher['status'] ?? '') === 'posted', 'Form collection posts a source-linked accounting voucher');
     $accountingVoucherId = (int)$accountingVoucher['id'];

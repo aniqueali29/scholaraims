@@ -46,10 +46,13 @@ class StudentLocationService
             $city = trim((string)$row['city']);
             $district = trim((string)$row['district']);
             $area = trim((string)$row['area']);
-            if ($province === '' || $city === '' || $area === '') {
+            if ($province === '' || $city === '') {
                 continue;
             }
-            $tree[$province][$city][$district][] = $area;
+            $tree[$province][$city][$district] ??= [];
+            if ($area !== '') {
+                $tree[$province][$city][$district][] = $area;
+            }
         }
 
         foreach ($tree as $province => $cities) {
@@ -69,8 +72,8 @@ class StudentLocationService
         $district = substr(trim((string)($data['district'] ?? '')), 0, 100);
         $area = substr(trim((string)($data['area'] ?? '')), 0, 150);
 
-        if ($province === '' || $city === '' || $area === '') {
-            return ['ok' => false, 'message' => 'Province, city, and area/town are required. District is optional.'];
+        if ($province === '' || $city === '') {
+            return ['ok' => false, 'message' => 'Province and city are required. District and area/town are optional.'];
         }
 
         $stmt = $this->conn->prepare("
@@ -111,8 +114,8 @@ class StudentLocationService
         $city = substr(trim((string)($data['city'] ?? '')), 0, 100);
         $district = substr(trim((string)($data['district'] ?? '')), 0, 100);
         $area = substr(trim((string)($data['area'] ?? '')), 0, 150);
-        if ($id <= 0 || $province === '' || $city === '' || $area === '') {
-            return ['ok' => false, 'message' => 'Province, city, and area/town are required. District is optional.'];
+        if ($id <= 0 || $province === '' || $city === '') {
+            return ['ok' => false, 'message' => 'Province and city are required. District and area/town are optional.'];
         }
 
         $stmt = $this->conn->prepare("
