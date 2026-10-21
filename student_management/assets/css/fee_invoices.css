@@ -718,7 +718,8 @@
 
 /* Student financial ledger */
 .ledger-modal .modal-dialog {
-    max-width: 900px;
+    width: calc(100% - 48px);
+    max-width: 1180px;
 }
 
 .ledger-modal .modal-content {
@@ -978,6 +979,7 @@
     }
 
     .ledger-modal .modal-dialog {
+        width: auto;
         margin: 10px;
     }
 

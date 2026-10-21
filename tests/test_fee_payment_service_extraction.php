@@ -328,7 +328,7 @@ try {
 
     // Create Students in Tenant A
     // Student A1 (with email)
-    $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, technology_id, roll_no, name, class_name, section, email, status) VALUES (?, ?, ?, ?, ?, '10th', 'A', ?, 'active')");
+    $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, technology_id, roll_no, name, father_name, class_name, section, email, status) VALUES (?, ?, ?, ?, ?, 'DEV_TEST_Father A1', '10th', 'A', ?, 'active')");
     $rollA1 = "PAY-A1-{$suffix}";
     $nameA1 = "Student A1 {$suffix}";
     $emailA1 = strtolower($prefix) . "student_a1@example.invalid";
@@ -570,6 +570,7 @@ try {
     $receipt = $payServiceA->getPaymentReceipt($payId1);
     payment_test_assert(($receipt['payment_notes'] ?? '') === $paymentRemark, "Payment receipt exposes the persisted remarks");
     payment_test_assert(!empty($receipt['payment_source']), "Payment receipt exposes a source label");
+    payment_test_assert(($receipt['father_name'] ?? '') === 'DEV_TEST_Father A1', "Payment receipt exposes the student's father name");
     payment_test_assert($payServiceB->getPaymentReceipt($payId1) === null, "Payment receipt lookup fails closed across tenants");
 
     // Verify Daybook CRV voucher posted
@@ -1158,6 +1159,7 @@ try {
     $receiptUiSource = file_get_contents(__DIR__ . '/../student_management/print_fee_payment_receipt.php');
     payment_test_assert($receiptUiSource !== false
         && str_contains($receiptUiSource, 'Official Payment Receipt')
+        && str_contains($receiptUiSource, 'Father name')
         && str_contains($receiptUiSource, 'FeeService::numberToWords')
         && str_contains($receiptUiSource, '@page{size:A4'),
         "Payment receipt keeps its official A4 print layout and amount-in-words verification");
