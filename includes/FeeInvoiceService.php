@@ -1277,7 +1277,8 @@ class FeeInvoiceService {
 
         if (!empty($studentIds)) {
             $studentPlaceholders = implode(',', array_fill(0, count($studentIds), '?'));
-            $query = "SELECT i.*, s.name as student_name, s.class_name, s.roll_no, s.section,
+            $query = "SELECT i.*, COALESCE(i.issued_at, i.created_at) AS issue_date,
+                         s.name as student_name, s.class_name, s.roll_no, s.section,
                          CASE
                              WHEN NULLIF(TRIM(i.consumer_number), '') IS NULL OR BINARY TRIM(i.consumer_number) = BINARY TRIM(s.roll_no)
                              THEN COALESCE((
@@ -1557,11 +1558,15 @@ class FeeInvoiceService {
             $unpaidCount = 0;
             $paidCount = 0;
             $nextDue = null;
+            $latestIssueDate = null;
             $lastReceivedDate = null;
             $hasOverdue = false;
             $terminalStatuses = [];
 
             foreach ($rows as $row) {
+                if (!empty($row['issue_date']) && ($latestIssueDate === null || $row['issue_date'] > $latestIssueDate)) {
+                    $latestIssueDate = $row['issue_date'];
+                }
                 $rowTotal = (float)($row['total_amount'] ?? 0);
                 $rowPaid = (float)($row['paid_amount'] ?? 0);
                 $rowStatus = (string)($row['status'] ?? '');
@@ -1679,6 +1684,7 @@ class FeeInvoiceService {
                     : ($isHistoricalInstallments
                         ? ($historicalInstallmentPayments . ' recorded installment payments')
                         : (count($rows) . ' invoice' . (count($rows) === 1 ? '' : 's'))),
+                'issue_date'           => $latestIssueDate ?? ($first['issue_date'] ?? null),
                 'due_date'             => $nextDue ?? ($first['due_date'] ?? $today),
                 'last_received_date'   => $lastReceivedDate,
                 'total_amount'         => round($totalAmount, 2),
