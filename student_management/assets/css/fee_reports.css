@@ -1342,6 +1342,73 @@
 }
 
 /* Student and technology collection reports remain readable without sideways scrolling on phones. */
+.student-position-detail-row > td {
+    background: #f8fafc;
+}
+
+.student-annual-statement {
+    border-top: 2px solid #dbeafe;
+    box-shadow: inset 0 8px 18px rgba(15, 23, 42, 0.035);
+}
+
+.student-statement-toggle {
+    width: 30px;
+    height: 30px;
+    flex: 0 0 30px;
+    color: #2563eb;
+}
+
+.student-statement-toggle[aria-expanded="true"] i {
+    transform: rotate(180deg);
+}
+
+.student-statement-toggle i {
+    transition: transform 0.2s ease;
+}
+
+.statement-total-card {
+    height: 100%;
+    padding: 0.75rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    background: #fff;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+}
+
+.statement-total-card span {
+    color: #64748b;
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.statement-section-title {
+    margin: 0 0 0.65rem;
+    color: #1e3a5f;
+    font-size: 0.9rem;
+    font-weight: 700;
+}
+
+.statement-detail-table {
+    min-width: 760px;
+    border: 1px solid #e2e8f0;
+    background: #fff;
+}
+
+.statement-detail-table th {
+    color: #64748b;
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.statement-detail-table td {
+    font-size: 0.78rem;
+    vertical-align: middle;
+}
+
 @media (max-width: 767.98px) {
     .student-position-report .fee-report-table-responsive,
     .technology-collection-summary-report .fee-report-table-responsive {
@@ -1365,7 +1432,7 @@
         width: 100%;
     }
 
-    .student-position-table tr,
+    .student-position-table .student-position-summary-row,
     .technology-summary-table tr {
         border: 1px solid #e2e8f0;
         border-radius: 10px;
@@ -1374,7 +1441,7 @@
         background: #fff;
     }
 
-    .student-position-table td,
+    .student-position-table .student-position-summary-row > td,
     .technology-summary-table td {
         display: flex;
         justify-content: space-between;
@@ -1386,12 +1453,12 @@
         text-align: right !important;
     }
 
-    .student-position-table td:last-child,
+    .student-position-table .student-position-summary-row > td:last-child,
     .technology-summary-table td:last-child {
         border-bottom: 0;
     }
 
-    .student-position-table td::before,
+    .student-position-table .student-position-summary-row > td::before,
     .technology-summary-table td::before {
         content: attr(data-label);
         flex: 0 0 38%;
@@ -1400,6 +1467,28 @@
         font-weight: 700;
         text-transform: uppercase;
         text-align: left;
+    }
+
+    .student-position-table .student-position-detail-row {
+        padding: 0;
+        margin-top: -0.75rem;
+        border-top: 0;
+        border-radius: 0 0 10px 10px;
+    }
+
+    .student-position-table .student-position-detail-row > td {
+        display: block;
+        padding: 0 !important;
+        text-align: left !important;
+        border: 0;
+    }
+
+    .student-position-table .student-position-detail-row > td::before {
+        content: none;
+    }
+
+    .student-position-table tfoot {
+        display: none;
     }
 
     .fee-report-filter-card .report-filter-row-secondary {
