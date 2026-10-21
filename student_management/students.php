@@ -13,6 +13,7 @@ require_once('../includes/DepartmentService.php');
 require_once('../includes/ProvisionalAdmissionService.php');
 require_once('../includes/RollNumberService.php');
 require_once('../includes/StudentPermanentDeletionService.php');
+require_once('../includes/SbteRegistrationService.php');
 
 // Require Login
 requireLogin($_SERVER['REQUEST_URI'] ?? null);
@@ -158,6 +159,7 @@ if (empty($_SESSION['csrf_token'])) {
 // Instantiate Service
 $studentService = new StudentService($conn, $institution_id, $active_session_id, $inst_tz);
 $permanentDeletionService = new StudentPermanentDeletionService($conn, $institution_id);
+$sbteRegistrationService = new SbteRegistrationService($conn, $institution_id);
 
 // -------------------------------------------------------------
 // 1. AJAX FETCH ENDPOINTS (JSON responses)
@@ -220,6 +222,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_fetch'])) {
         $sid = (int)($_POST['student_id'] ?? 0);
         $admissionId = (int)($_POST['admission_id'] ?? 0);
         echo json_encode($studentService->getStudentEditorData($sid, $admissionId, $user_tech_ids, $student_scope_restricted));
+        exit;
+    }
+
+    if ($fetch_action === 'sbte_registration_data') {
+        if (!$is_examination_context || !$can_view_examination_students) {
+            http_response_code(403);
+            echo json_encode(['status' => 'error', 'message' => 'Registration & Examination Students permission is required.']);
+            exit;
+        }
+        echo json_encode($sbteRegistrationService->get((int)($_POST['student_id'] ?? 0), (int)($_POST['session_id'] ?? 0)));
+        exit;
+    }
+
+    if ($fetch_action === 'sbte_registration_save') {
+        if (!$is_examination_context || !$can_manage_examination_students) {
+            http_response_code(403);
+            echo json_encode(['status' => 'error', 'message' => 'Registration & Examination Students write access is required.']);
+            exit;
+        }
+        echo json_encode($sbteRegistrationService->save(
+            (int)($_POST['student_id'] ?? 0),
+            (int)($_POST['session_id'] ?? 0),
+            $_POST,
+            $user_id,
+            $email
+        ));
         exit;
     }
 

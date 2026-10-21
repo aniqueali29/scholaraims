@@ -22,6 +22,10 @@ if (!empty($can_open_student_profile)) {
     require __DIR__ . '/modals/edit_student_modal.php';
 }
 
+if (!empty($is_examination_context) && !empty($can_view_examination_students)) {
+    require __DIR__ . '/modals/sbte_registration_modal.php';
+}
+
 // 6. Change Student Password Modal
 if (!empty($can_manage_student_credentials)) {
     require __DIR__ . '/modals/change_password_modal.php';

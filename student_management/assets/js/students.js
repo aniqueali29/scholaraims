@@ -3186,6 +3186,63 @@
     }
 
     // Global event delegation is bound once because this file can be re-executed by SPA navigation.
+    function updateSbteProgress() {
+        const fields = Array.from(document.querySelectorAll('#sbteRegistrationForm .sbte-progress-field'));
+        const completed = fields.filter((field) => String(field.value || '').trim() !== '').length;
+        const progress = document.getElementById('sbteProgress');
+        if (progress) progress.textContent = `${completed} of 6 recorded`;
+    }
+
+    async function sbteRequest(action, values) {
+        const body = new FormData();
+        body.append('action_fetch', action);
+        body.append('csrf_token', window.currentCsrfToken || '');
+        Object.entries(values).forEach(([key, value]) => body.append(key, value ?? ''));
+        const response = await fetch('students.php?context=examination', {
+            method: 'POST',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            body
+        });
+        const payload = await response.json();
+        if (!response.ok || payload.status !== 'success') throw new Error(payload.message || 'Unable to process the SBTE registration record.');
+        return payload;
+    }
+
+    window.openSbteRegistration = async function(button) {
+        const modalElement = document.getElementById('sbteRegistrationModal');
+        const form = document.getElementById('sbteRegistrationForm');
+        if (!modalElement || !form) return;
+        form.reset();
+        document.getElementById('sbteStudentId').value = button.dataset.studentId || '';
+        document.getElementById('sbteSessionId').value = button.dataset.sessionId || '';
+        updateSbteProgress();
+        const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
+        modal.show();
+        try {
+            const payload = await sbteRequest('sbte_registration_data', {
+                student_id: button.dataset.studentId,
+                session_id: button.dataset.sessionId
+            });
+            const student = payload.student || {};
+            const registration = payload.registration || {};
+            const setText = (id, value) => { const element = document.getElementById(id); if (element) element.textContent = value || '—'; };
+            setText('sbteStudentName', student.name);
+            setText('sbteStudentRoll', student.roll_no);
+            setText('sbteStudentCnic', student.cnic);
+            setText('sbteStudentFather', student.father_name);
+            setText('sbteStudentClass', [student.class_name, student.section ? `Section ${student.section}` : ''].filter(Boolean).join(' / '));
+            setText('sbteStudentSession', student.session_name);
+            ['registration_form_number', 'form_issue_date', 'total_fees', 'received_date', 'challan_number', 'sbte_forward_date'].forEach((name) => {
+                const field = document.getElementById(`sbte_${name}`);
+                if (field) field.value = registration[name] ?? '';
+            });
+            updateSbteProgress();
+        } catch (error) {
+            modal.hide();
+            if (typeof window.showToast === 'function') window.showToast(error.message, 'error');
+        }
+    };
+
     if (!window.studentsGlobalHandlersBound) {
         window.studentsGlobalHandlersBound = true;
 
@@ -3226,6 +3283,12 @@
         const editBtn = e.target.closest('.js-btn-edit-student');
         if (editBtn) {
             window.editStudent(editBtn);
+            return;
+        }
+
+        const sbteBtn = e.target.closest('.js-btn-sbte-registration');
+        if (sbteBtn) {
+            window.openSbteRegistration(sbteBtn);
             return;
         }
 
@@ -3377,12 +3440,33 @@
     });
 
     document.addEventListener('submit', function(e) {
+        if (e.target && e.target.id === 'sbteRegistrationForm') {
+            e.preventDefault();
+            if (!window.canManageSbteRegistration) return;
+            const form = e.target;
+            const button = document.getElementById('sbteRegistrationSave');
+            const values = Object.fromEntries(new FormData(form).entries());
+            if (button) button.disabled = true;
+            sbteRequest('sbte_registration_save', values).then((payload) => {
+                if (typeof window.showToast === 'function') window.showToast(payload.message || 'SBTE registration saved.', 'success');
+                bootstrap.Modal.getInstance(document.getElementById('sbteRegistrationModal'))?.hide();
+            }).catch((error) => {
+                if (typeof window.showToast === 'function') window.showToast(error.message, 'error');
+            }).finally(() => {
+                if (button) button.disabled = false;
+            });
+            return;
+        }
         if (e.target && e.target.id === 'studentExportForm') {
             window.submitStudentExport(e);
         }
     });
 
         document.addEventListener('change', function(e) {
+            if (e.target?.classList?.contains('sbte-progress-field')) {
+                updateSbteProgress();
+                return;
+            }
             if (e.target?.classList?.contains('student-export-column')) {
                 updateStudentExportCount();
                 return;

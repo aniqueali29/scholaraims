@@ -16,6 +16,7 @@ require_once __DIR__ . '/../includes/PaymentMethodService.php';
 require_once __DIR__ . '/../includes/AdmissionLifecycleService.php';
 require_once __DIR__ . '/../includes/AuditEventService.php';
 require_once __DIR__ . '/../includes/StudentFeePlanService.php';
+require_once __DIR__ . '/../includes/FeePaymentOverrideService.php';
 
 $rateLimiter = new DatabaseRateLimiter($conn);
 $securityHelper = new SecurityHelper($conn);
@@ -38,6 +39,7 @@ $admissionFormVoucherService = new AdmissionFormVoucherService($conn, $instituti
 $admissionLifecycleService = new AdmissionLifecycleService($conn, $institution_id, $active_session_id, $inst_tz);
 $paymentMethods = PaymentMethodService::all();
 $studentFeePlanService = new StudentFeePlanService($conn, $institution_id, $active_session_id, $inst_tz);
+$feePaymentOverrideService = new FeePaymentOverrideService($conn, $institution_id);
 $businessDate = (new DateTimeImmutable('now', $inst_tz))->format('Y-m-d');
 
 // Global Attendance / Finance Settings
@@ -134,6 +136,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         'delete_concession_policy' => ['approve_fee_exemption'],
         'create_invoice' => ['fee_invoice_issue'],
         'record_payment' => ['fee_payment_collect'],
+        'request_payment_override_otp' => ['fee_payment_collect'],
         'void_payment' => ['fee_payment_reverse'],
         'adjust_payment_date' => ['fee_payment_date_adjust'],
         'find_invoice_by_ref' => ['fee_invoice_view', 'fee_invoices'],
@@ -408,6 +411,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         case 'record_payment':
             $invoiceId = intval($_POST['invoice_id'] ?? 0);
             $amount = round(floatval($_POST['amount'] ?? 0), 2);
+            $override = $feePaymentOverrideService->authorize(
+                $invoiceId,
+                $userId,
+                $amount,
+                (string)($_POST['payment_override_otp'] ?? '')
+            );
+            if (empty($override['success'])) {
+                $response = ['status' => 'error', 'message' => (string)($override['message'] ?? 'Payment authorization failed.')];
+                break;
+            }
             $response = $feeService->recordPayment(
                 $invoiceId,
                 $amount,
@@ -416,8 +429,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $userEmail,
                 $institution,
                 $_POST['payment_date'] ?? null,
-                $_POST['payment_notes'] ?? null
+                $_POST['payment_notes'] ?? null,
+                !empty($override['authorized'])
             );
+            if (($response['status'] ?? '') === 'success' && !empty($override['authorized'])) {
+                $feePaymentOverrideService->consume();
+            }
+            break;
+
+        case 'request_payment_override_otp':
+            $otpResult = $feePaymentOverrideService->requestOtp(
+                intval($_POST['invoice_id'] ?? 0),
+                $userId,
+                $userEmail
+            );
+            $response = [
+                'status' => !empty($otpResult['success']) ? 'success' : 'error',
+                'message' => (string)($otpResult['message'] ?? 'Unable to request a verification code.'),
+                'otp_email' => (string)($otpResult['otp_email'] ?? ''),
+            ];
             break;
 
         case 'void_payment':

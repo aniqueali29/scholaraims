@@ -395,8 +395,8 @@ class FeeService {
     /**
      * Record Invoice Payment
      */
-    public function recordPayment(int $invoiceId, float $amount, string $method, int $userId, string $userEmail, array $institution, ?string $paymentDate = null, ?string $notes = null): array {
-        return $this->paymentService->recordPayment($invoiceId, $amount, $method, $userId, $userEmail, $institution, $paymentDate, $notes);
+    public function recordPayment(int $invoiceId, float $amount, string $method, int $userId, string $userEmail, array $institution, ?string $paymentDate = null, ?string $notes = null, bool $allowCrossInvoiceAllocation = false): array {
+        return $this->paymentService->recordPayment($invoiceId, $amount, $method, $userId, $userEmail, $institution, $paymentDate, $notes, $allowCrossInvoiceAllocation);
     }
 
     public function getPaymentReceipt(int $paymentId, ?int $studentId = null): ?array {

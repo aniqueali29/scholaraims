@@ -80,6 +80,7 @@ if (!function_exists('getCleanModuleRoute')) {
             'attendance_records'        => 'attendance-records',
             'global_attendance'         => 'global-attendance',
             'global_attendance_records' => 'global-records',
+            'student_exit_authorizations' => 'exit-authorizations',
             'student_admissions'        => 'admissions',
             'roll_number_settings'      => 'roll-number-settings',
             'payroll'                   => 'payroll',

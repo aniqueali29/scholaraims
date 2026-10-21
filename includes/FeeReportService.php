@@ -1156,7 +1156,7 @@ class FeeReportService {
         $search = substr(trim((string)($filters['search'] ?? '')), 0, 100);
         $rowLimit = isset($filters['limit']) ? max(1, min(10000, (int)$filters['limit'])) : 1000;
 
-        $where = ["i.institution_id = ?", "i.created_at >= ? AND i.created_at < DATE_ADD(?, INTERVAL 1 DAY)"];
+        $where = ["i.institution_id = ?", "COALESCE(i.issued_at, i.created_at) >= ? AND COALESCE(i.issued_at, i.created_at) < DATE_ADD(?, INTERVAL 1 DAY)"];
         $params = [$institutionId, $startDate, $endDate];
         $types = 'iss';
 
@@ -1235,7 +1235,7 @@ class FeeReportService {
 
         $rowsSql = "
             SELECT i.id AS invoice_id, i.student_id, i.consumer_number, i.challan_sequence_no, i.academic_year_no,
-                   DATE(i.created_at) AS issue_date, i.due_date, i.title, i.total_amount,
+                   DATE(COALESCE(i.issued_at, i.created_at)) AS issue_date, i.due_date, i.title, i.total_amount,
                    i.discount_amount, i.paid_amount, i.status, i.token,
                    s.name AS student_name, s.roll_no, s.class_name, s.shift, s.technology_id,
                    sess.name AS session_name, COALESCE(t.name, d.name, 'N/A') AS program_name,
@@ -1249,7 +1249,7 @@ class FeeReportService {
                      WHERE fp.invoice_id = i.id AND fp.institution_id = i.institution_id AND fp.status = 'captured') AS last_payment_date
             FROM fee_invoices i {$joins}
             WHERE {$whereSql}
-            ORDER BY i.created_at DESC, i.id DESC
+            ORDER BY COALESCE(i.issued_at, i.created_at) DESC, i.id DESC
             LIMIT {$rowLimit}";
         $rowsStmt = $conn->prepare($rowsSql);
         if (!$rowsStmt) throw new RuntimeException('Unable to prepare challan register rows.');
@@ -1830,7 +1830,7 @@ class FeeReportService {
         $search = substr(trim((string)($filters['search'] ?? '')), 0, 100);
         $rowLimit = isset($filters['limit']) ? max(1, min(20000, (int)$filters['limit'])) : 1000;
 
-        $where = ['i.institution_id = ?', 'i.created_at >= ? AND i.created_at < DATE_ADD(?, INTERVAL 1 DAY)'];
+        $where = ['i.institution_id = ?', 'COALESCE(i.issued_at, i.created_at) >= ? AND COALESCE(i.issued_at, i.created_at) < DATE_ADD(?, INTERVAL 1 DAY)'];
         $params = [$institutionId, $startDate, $endDate];
         $types = 'iss';
         if ($sessionId !== null && $sessionId > 0) {
@@ -1863,7 +1863,7 @@ class FeeReportService {
             }
         }
         $sql = "
-            SELECT i.id AS invoice_id, i.consumer_number, DATE(i.created_at) AS issue_date, i.due_date,
+            SELECT i.id AS invoice_id, i.consumer_number, DATE(COALESCE(i.issued_at, i.created_at)) AS issue_date, i.due_date,
                    i.title AS invoice_title, i.total_amount AS invoice_total,
                    COALESCE(i.discount_amount, 0) AS invoice_discount, COALESCE(i.paid_amount, 0) AS invoice_paid,
                    s.id AS student_id, s.name AS student_name, s.roll_no, s.class_name, s.shift,
@@ -1880,7 +1880,7 @@ class FeeReportService {
             LEFT JOIN departments d ON d.id = t.dept_id AND d.institution_id = i.institution_id
             LEFT JOIN fee_invoice_items fii ON fii.invoice_id = i.id AND fii.institution_id = i.institution_id
             WHERE " . implode(' AND ', $where) . "
-            ORDER BY i.created_at DESC, i.id DESC, fii.sort_order ASC, fii.id ASC";
+            ORDER BY COALESCE(i.issued_at, i.created_at) DESC, i.id DESC, fii.sort_order ASC, fii.id ASC";
         $stmt = $conn->prepare($sql);
         if (!$stmt) throw new RuntimeException('Unable to prepare other fee register.');
         $stmt->bind_param($types, ...$params);

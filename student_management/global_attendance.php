@@ -83,7 +83,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
         $roll_no = trim($_POST['roll_no'] ?? '');
         $user_role = $_SESSION['role'] ?? '';
-        $res = $attendanceService->processKioskScan($roll_no, $selected_date, $settings, $user_role);
+        $res = $attendanceService->processKioskScan($roll_no, $selected_date, $settings, $user_role, (string)($_SESSION['email'] ?? ''));
         echo json_encode($res);
         exit;
     }

@@ -149,9 +149,9 @@
                             </div>
                             <small class="text-muted d-block mt-1" id="studentEmailChangeHelp" aria-live="polite">
                                 <?php if (empty($emailChangeState['can_change'])): ?>
-                                    Email verified. You can change it again after <?php echo htmlspecialchars(date('M j, Y g:i A', strtotime((string)$emailChangeState['cooldown_until']))); ?>.
+                                    If you have any issue related to your email, please contact your IT Department.
                                 <?php else: ?>
-                                    A verification code will be sent to the new address. After verification, it cannot be changed for 24 hours.
+                                    You can set your email once. After verification, it can only be changed by your IT Department.
                                 <?php endif; ?>
                             </small>
                             <div

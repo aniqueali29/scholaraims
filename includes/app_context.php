@@ -519,6 +519,8 @@ function checkPermission($module) {
         'students', 'dashboard', 'profile', 'settings', 'staff_management', 'role_management',
         'institution_profile', 'email_administration', 'audit_logs', 'audit_admin_activity', 'audit_staff_activity', 'audit_student_activity', 'audit_login_history', 'audit_authentication', 'audit_system_events', 'audit_sensitive', 'audit_sensitive_data', 'audit_export', 'audit_dpa_export', 'audit_dpa_redact', 'security_sessions_view', 'security_sessions_revoke', 'security_alerts_view', 'security_alerts_manage', 'edit_past_attendance', 'module_management',
         'attendance_records', 'attendance_scanning', 'attendance_scan_records',
+        'student_exit_authorizations_view', 'student_exit_authorizations_create',
+        'student_exit_authorizations_revoke', 'student_exit_authorizations_recurring',
         'fee_management', 'expense_management', 'fee_reports', 'accounting_daybook', 'finance_settings', 'finance_help', 'approve_fee_exemption',
         'fee_invoice_view', 'fee_invoice_issue', 'fee_payment_collect', 'fee_payment_reverse', 'fee_payment_date_adjust', 'fee_invoice_discount',
         'fee_invoice_adjust', 'fee_invoice_delete', 'fee_plan_configure', 'fee_invoice_notify', 'fee_invoice_export',
