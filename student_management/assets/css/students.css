@@ -886,6 +886,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     align-items: flex-start;
     flex-direction: column;
     gap: 4px;
+    min-width: 0;
 }
 
 #studentsGrid.student-list-view .student-status-cell .badge-pro {
@@ -894,6 +895,16 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     font-size: 0.64rem;
     line-height: 1.05;
     white-space: nowrap;
+}
+
+#studentsGrid.student-list-view .student-status-cell .student-transferred-roll-badge {
+    gap: 4px;
+    white-space: normal;
+}
+
+#studentsGrid.student-list-view .student-transferred-roll-badge span {
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 #studentsGrid.student-list-view .student-status-cell .badge-pro .fa-circle {
