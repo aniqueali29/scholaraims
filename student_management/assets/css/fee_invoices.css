@@ -377,6 +377,34 @@
 .invoice-date-received .invoice-date-value {
     color: #15803d;
 }
+
+.invoice-group-dates {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #64748b;
+}
+
+.invoice-group-dates > i {
+    color: #2563eb;
+    font-size: 0.9rem;
+}
+
+.invoice-group-dates strong,
+.invoice-group-dates small {
+    display: block;
+    line-height: 1.25;
+}
+
+.invoice-group-dates strong {
+    color: #334155;
+    font-size: 0.74rem;
+}
+
+.invoice-group-dates small {
+    margin-top: 2px;
+    font-size: 0.64rem;
+}
 .invoice-btn-label {
     display: none;
 }
@@ -1724,6 +1752,17 @@
     .invoice-date-value {
         font-size: 0.84rem !important;
         text-align: right !important;
+    }
+    .invoice-group-dates {
+        min-height: 56px !important;
+        justify-content: center !important;
+        text-align: left !important;
+    }
+    .invoice-group-dates strong {
+        font-size: 0.82rem !important;
+    }
+    .invoice-group-dates small {
+        font-size: 0.72rem !important;
     }
     .invoice-cell-amount {
         grid-column: 1 / -1 !important;

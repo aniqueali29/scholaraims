@@ -109,6 +109,8 @@ finance_permission_assert(
         && str_contains($invoiceTableView, "'label' => 'Issued'")
         && str_contains($invoiceTableView, "'label' => 'Due'")
         && str_contains($invoiceTableView, "'label' => 'Received'")
+        && str_contains($invoiceTableView, 'Expand to view invoice dates')
+        && substr_count($invoiceTableView, '$renderGroupedDatesCell();') === 2
         && str_contains($invoiceModalView, 'name="payment_date"'),
     'Invoice UI exposes consolidated issue/due/received dates and the collection field'
 );
