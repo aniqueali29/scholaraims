@@ -32,8 +32,10 @@
                 
                 <!-- Pop-up Verification Overlay Animation -->
                 <div id="scanResultOverlay">
+                    <img id="scanResultPhoto" src="" alt="" hidden>
                     <i id="scanResultIcon" class="fas fa-check-circle text-success" style="font-size: 4rem;"></i>
                     <div id="scanResultName" style="font-size: 1.4rem;">Student Name</div>
+                    <div id="scanResultMeta"></div>
                     <div id="scanResultMsg" style="font-size: 0.9rem;">Checked In</div>
                 </div>
             </div>

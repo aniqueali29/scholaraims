@@ -36,7 +36,8 @@
                 <div id="cameraScannerContainer" class="mb-3">
                     <div id="reader"></div>
                 </div>
-                <p class="small text-muted mb-0">Present student card or barcode to the camera.</p>
+                <p class="small text-muted mb-0">Present student cards continuously. The scanner stays ready after every result.</p>
+                <div id="cameraScanFeedback" class="alert alert-light py-2 px-3 mb-0 mt-3" role="status" aria-live="polite">Ready for the next card.</div>
             </div>
         </div>
     </div>
