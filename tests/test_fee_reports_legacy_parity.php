@@ -97,7 +97,7 @@ try {
         // Create a Cashier User for each tenant
         $uName = "{$prefix}Cashier_{$tIdx}";
         $uEmail = strtolower($prefix) . "cashier{$tIdx}@example.invalid";
-        $uStmt = $conn->prepare("INSERT INTO users (name, email, username, institution_id, role, password) VALUES (?, ?, ?, ?, 'accountant', 'dummy_hash')");
+        $uStmt = $conn->prepare("INSERT INTO users (name, email, username, institution_id, role, password, permissions, is_verified) VALUES (?, ?, ?, ?, 'admin', 'dummy_hash', 'fee_reports,finance', 1)");
         $uStmt->bind_param('sssi', $uName, $uEmail, $uName, $tId);
         $uStmt->execute();
         $uId = (int)$uStmt->insert_id;
@@ -375,20 +375,20 @@ try {
     $parsedCsv = array_map('str_getcsv', $csvLines);
     test_assert(count($parsedCsv) >= 3, "CSV should contain header, data rows, and summary block");
 
-    // Verify Header has exactly 12 columns
+    // Verify Header has exactly 14 columns
     $headerCols = count($parsedCsv[0]);
-    test_assert($headerCols === 12, "Expected exactly 12 header columns, got {$headerCols}");
+    test_assert($headerCols === 14, "Expected exactly 14 header columns, got {$headerCols}");
 
-    // Verify data rows have 12 columns
+    // Verify data rows have 14 columns
     $dataRowCols = count($parsedCsv[1]);
-    test_assert($dataRowCols === 12, "Expected exactly 12 data row columns, got {$dataRowCols}");
+    test_assert($dataRowCols === 14, "Expected exactly 14 data row columns, got {$dataRowCols}");
 
-    // Verify summary rows have exactly 12 columns
+    // Verify summary rows have exactly 14 columns
     $summaryRow1 = end($parsedCsv);
     $summaryRowCols = count($summaryRow1);
-    test_assert($summaryRowCols === 12, "Expected summary row to have exactly 12 columns, got {$summaryRowCols}");
+    test_assert($summaryRowCols === 14, "Expected summary row to have exactly 14 columns, got {$summaryRowCols}");
 
-    recordPass("Daily cash tab navigation contracts, dynamic currency tokens, and exact 12-column CSV shape verified");
+    recordPass("Daily cash tab navigation contracts, dynamic currency tokens, and exact 14-column CSV shape verified");
 
     // -------------------------------------------------------------
     // TEST 6: Challan Register Service & Tenant Isolation
@@ -648,14 +648,15 @@ try {
     // -------------------------------------------------------------
     echo "\n--- Test 12: Other Fee Register UI & CSV Contract ---\n";
     $otherFeeView = file_get_contents(__DIR__ . '/../student_management/views/fee_reports/other_fee_register_tab.php');
-    test_assert(strpos($controllerContent, "'other_fees'") !== false, "Controller must allow the other_fees tab");
+    $feeHeadsView = file_get_contents(__DIR__ . '/../student_management/views/fee_reports/fee_heads_tab.php');
     test_assert(strpos($controllerContent, 'export_other_fee_csv') !== false, "Controller must expose Other Fee CSV export");
-    test_assert(FeeReportService::resolveReportSlug(null, 'other_fees') === 'other-fees', "Legacy tab=other_fees must resolve to canonical other-fees");
+    test_assert(FeeReportService::resolveReportSlug(null, 'other_fees') === 'fee-heads', "Legacy tab=other_fees must resolve to consolidated Fee Analysis");
+    test_assert(strpos($feeHeadsView, "include __DIR__ . '/other_fee_register_tab.php'") !== false, "Fee Analysis must embed the Other Fee register");
     test_assert(strpos($otherFeeView, 'id="otherFeeFilterForm"') !== false, "Other Fee filter form missing");
     test_assert(strpos($otherFeeView, 'id="otherFeeRegisterTable"') !== false, "Other Fee table missing");
     test_assert(strpos($otherFeeView, 'Invoice Issue Date') !== false, "Other Fee date basis disclosure missing");
     test_assert(strpos($otherFeeView, 'Legacy title fallback') !== false, "Other Fee fallback disclosure missing");
-    test_assert(strpos($jsContent, '#tab-other-fees-btn') !== false, "Fee Reports JavaScript must handle the lazy Other Fee tab");
+    test_assert(strpos($jsContent, '#otherFeeFilterForm') !== false, "Fee Reports JavaScript must handle the embedded Other Fee filters");
 
     $tmpOtherFeeCsv = __DIR__ . '/tmp_other_fee_csv_' . bin2hex(random_bytes(4)) . '.php';
     $otherFeeRunner = "<?php\n"
@@ -674,7 +675,7 @@ try {
     test_assert(count($otherFeeCsv[0]) === 18, "Other Fee CSV header must contain exactly 18 columns");
     test_assert(count($otherFeeCsv[1]) === 18, "Other Fee CSV data rows must contain exactly 18 columns");
     test_assert(count(end($otherFeeCsv)) === 18, "Other Fee CSV summary must contain exactly 18 columns");
-    recordPass("Other Fee lazy navigation, disclosures, filters, table, export route, and 18-column CSV verified");
+    recordPass("Consolidated Fee Analysis navigation, disclosures, filters, table, export route, and 18-column CSV verified");
 
     // -------------------------------------------------------------
     // TEST 13: Report Variants & A4 Print Layout Parity (FoxPro FRX/SCX)
@@ -1254,8 +1255,9 @@ try {
     test_assert(strpos($ledgerTabView, 'Accounting Domain Separation Notice') !== false, "Fee Reports ledger tab missing Accounting Domain Separation Notice");
     test_assert(FeeReportService::resolveReportSlug(null, 'ledger') === 'student-ledger', "Legacy tab=ledger must resolve to student-ledger");
     test_assert(strpos($layoutView, "'tab-ledger'") !== false, "Fee Reports layout must map student-ledger to tab-ledger view");
-    test_assert(strpos($ledgerTabView, 'id="subtab-trial-balance-btn"') !== false, "Fee Reports ledger tab must preserve #subtab-trial-balance-btn for E2E tests");
-    test_assert(strpos($ledgerTabView, 'General Ledger &amp; Daybook Analytics') !== false, "Fee Reports ledger tab must preserve its backward-compatible heading");
+    test_assert(strpos($ledgerTabView, 'id="subtab-trial-balance-btn"') === false, "Fee Reports must not expose authoritative accounting tabs outside Accounting Daybook");
+    test_assert(strpos($ledgerTabView, 'id="subtab-fee-recon-btn"') !== false && strpos($ledgerTabView, 'id="subtab-aging-btn"') !== false, "Fee Reports ledger tab must expose only fee audit and receivable aging navigation");
+    test_assert(strpos($ledgerTabView, 'Fee Audit &amp; Receivable Aging') !== false, "Fee Reports ledger tab must use its consolidated audit heading");
     test_assert(strpos($ledgerTabView, 'Audit bridge linking student fee payments') !== false, "Fee Reports ledger tab must identify its audit-bridge role");
 
     // 2. Accounting Daybook Module Reports Tab

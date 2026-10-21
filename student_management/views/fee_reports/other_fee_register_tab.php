@@ -37,10 +37,10 @@ $filter_form_id = 'otherFeeFilterForm';
 $filter_form_action = 'fee_reports.php';
 $filter_form_method = 'GET';
 $filter_hidden_fields = [
-    'report' => 'other-fees',
-    'tab'    => 'other_fees',
+    'report' => !empty($embedded_other_fees) ? 'fee-heads' : 'other-fees',
+    'tab'    => !empty($embedded_other_fees) ? 'fee-heads' : 'other_fees',
 ];
-$filter_reset_url = 'fee_reports.php?report=other-fees';
+$filter_reset_url = !empty($embedded_other_fees) ? 'fee_reports.php?report=fee-heads#other-charge-details' : 'fee_reports.php?report=other-fees';
 $filter_reset_id = 'otherFeeResetBtn';
 $filter_reset_title = 'Reset Filters';
 $filter_submit_title = 'Apply Filters';
@@ -202,7 +202,7 @@ ob_start();
                     $empty_icon_color = 'icon-primary';
                     $empty_title = 'No matching auxiliary or board/exam charges';
                     $empty_desc = 'No auxiliary, laboratory, or board exam charges match the selected filter criteria. Try adjusting the date range or program filters.';
-                    $empty_actions_html = '<a href="fee_reports.php?report=other-fees" class="btn btn-sm btn-outline-secondary rounded-pill px-3 py-1.5 fw-semibold">Reset Filters</a>';
+                    $empty_actions_html = '<a href="fee_reports.php?report=' . (!empty($embedded_other_fees) ? 'fee-heads#other-charge-details' : 'other-fees') . '" class="btn btn-sm btn-outline-secondary rounded-pill px-3 py-1.5 fw-semibold">Reset Filters</a>';
                     include __DIR__ . '/components/report_empty_state.php';
                     ?>
                 </td>

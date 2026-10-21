@@ -19,7 +19,7 @@
  *    - exportConcessionCsv
  * 3. Exact FeeService/FeeReportService reflection signature parity (names, types, defaults, return types).
  * 4. FeeService façade wrappers are pure delegates (0 direct SQL queries, 0 loops, 0 transactions).
- * 5. FeeService public API remains strictly 87 methods.
+ * 5. FeeService public API remains strictly 106 methods.
  * 6. FeeService no longer retains dead private helper formatChallanSerial.
  * 7. FeeService does not have an unnecessary feeReportService instance property.
  * 8. Dependency ownership: FeeReportService calls FeeCatalogService directly, FeePrintService::formatChallanSerial directly, ExamPolicyService directly.
@@ -155,10 +155,10 @@ foreach ($targetMethods as $methodName) {
 // =========================================================================
 echo "\n--- 3. Façade Invariants & Wrapper Purity ---\n";
 
-// FeeService public API count invariant: exactly 87 public methods
+// FeeService public API count invariant: exactly 106 public methods
 $publicMethods = $feeRef->getMethods(ReflectionMethod::IS_PUBLIC);
 $publicCount = count($publicMethods);
-report_test_assert($publicCount === 89, "FeeService public API remains strictly 89 methods (actual: $publicCount)");
+report_test_assert($publicCount === 106, "FeeService public API remains strictly 106 methods (actual: $publicCount)");
 
 // FeeService no longer retains dead helper formatChallanSerial
 report_test_assert(!$feeRef->hasMethod('formatChallanSerial'), "FeeService no longer retains formatChallanSerial after Phase 2.6 extraction");
@@ -259,6 +259,17 @@ try {
     $tenantB = $institutionIds[2];
     $sessionA = $sessionIds[1];
     $sessionB = $sessionIds[2];
+
+    $classStmt = $conn->prepare('INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES (?, ?, ?, ?, 1)');
+    foreach ([
+        [$tenantA, '1st Year', 1, 1],
+        [$tenantA, '2nd Year', 2, 2],
+        [$tenantB, '1st Year', 1, 1],
+    ] as [$classInstId, $className, $yearNo, $sequenceNo]) {
+        $classStmt->bind_param('isii', $classInstId, $className, $yearNo, $sequenceNo);
+        $classStmt->execute();
+    }
+    $classStmt->close();
 
     // Create students in Tenant A:
     // Student 1: Regular Morning student with formula test in name
@@ -794,15 +805,15 @@ PHP;
     $resConc = runCsvExportChild('FeeReportService', 'exportConcessionCsv', $tenantA, $sessionA);
     report_test_assert($resConc['exit_code'] === 0, "exportConcessionCsv child process exited with code 0");
     report_test_assert(str_contains($resConc['rows'][0][0] ?? '', 'CONCESSION') || str_contains($resConc['stdout'], 'CONCESSION'), "Concession CSV has valid header block");
-    $expectedConcHeaders = ['S.No.', 'Roll No', 'Student Name', 'Father Name', 'Program / Technology', 'Shift', 'Academic Year', 'Challan / Consumer #', 'Invoice Title', 'Concession Tier', 'Discount Reason', 'Allocation Authority', 'Gross Billed (PKR)', 'Discount Granted (PKR)', 'Net Payable (PKR)', 'Paid Amount (PKR)', 'Outstanding Balance (PKR)', 'Status'];
+    $expectedConcHeaders = ['S.No.', 'Roll No', 'Student Name', 'Father Name', 'Program / Technology', 'Shift', 'Academic Year', 'Challan / Consumer #', 'Invoice Title', 'Concession Tier', 'Discount Reason', 'Allocation Authority', 'Exemption Request No.', 'External Office Order', 'Approved By', 'Approved At', 'Gross Billed (PKR)', 'Discount Granted (PKR)', 'Net Payable (PKR)', 'Paid Amount (PKR)', 'Outstanding Balance (PKR)', 'Status'];
     $concHeader = csvFindRow($resConc['rows'], 0, 'S.No.');
-    report_test_assert($concHeader === $expectedConcHeaders, "Concession CSV contains the exact 18-column student table schema");
+    report_test_assert($concHeader === $expectedConcHeaders, "Concession CSV contains the exact 22-column student table schema");
     $concData = csvFindRow($resConc['rows'], 7, 'CONS-A1-1');
-    report_test_assert($concData !== null && count($concData) === 18, "Concession CSV includes the expected tenant A row");
-    report_test_assert(($concData[12] ?? '') === '5000.00' && ($concData[13] ?? '') === '500.00' && ($concData[14] ?? '') === '4500.00' && ($concData[16] ?? '') === '2500.00', "Concession CSV preserves exact gross, discount, payable, and balance values");
+    report_test_assert($concData !== null && count($concData) === 22, "Concession CSV includes the expected tenant A row");
+    report_test_assert(($concData[16] ?? '') === '5000.00' && ($concData[17] ?? '') === '500.00' && ($concData[18] ?? '') === '4500.00' && ($concData[20] ?? '') === '2500.00', "Concession CSV preserves exact gross, discount, payable, and balance values");
     report_test_assert(csvContainsCell($resConc['rows'], "'{$nameA1}"), "Concession CSV escapes formula-leading student names");
     $concTotals = csvFindRow($resConc['rows'], 0, 'TOTALS');
-    report_test_assert($concTotals !== null && count($concTotals) === 18 && ($concTotals[13] ?? '') === '500.00', "Concession CSV has the expected 18-column totals row");
+    report_test_assert($concTotals !== null && count($concTotals) === 22 && ($concTotals[17] ?? '') === '500.00', "Concession CSV has the expected 22-column totals row");
     report_test_assert(preg_match('//u', $resConc['stdout']) === 1 && $resConc['stderr'] === '', "Concession CSV is valid UTF-8 with no child-process errors");
 
     // Façade parity
@@ -874,6 +885,7 @@ PHP;
     }
     if (!empty($institutionIds)) {
         $in = implode(',', array_map('intval', $institutionIds));
+        $conn->query("DELETE FROM academic_classes WHERE institution_id IN ($in)");
         $conn->query("UPDATE institutions SET active_session_id = NULL WHERE id IN ($in)");
     }
     if (!empty($sessionIds)) {

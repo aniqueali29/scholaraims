@@ -5,7 +5,7 @@ const { ErrorMonitor } = require('../helpers/error-monitor');
 
 const credentials = getTestCredentials();
 
-test.describe('Fee Head Summary dedicated report', () => {
+test.describe('Fee Analysis dedicated report', () => {
   test.beforeEach(async ({ page }) => {
     test.skip(!credentials.accountant?.email || !credentials.accountant?.password, 'Accountant test credentials not configured');
     page.on('dialog', dialog => {
@@ -21,13 +21,16 @@ test.describe('Fee Head Summary dedicated report', () => {
     const errors = new ErrorMonitor(page);
     const report = page.locator('#tab-fee-heads');
     await expect(report).toBeVisible();
-    await expect(page.locator('.sa-page-header .sa-page-title')).toHaveText('Fee Head Summary');
+    await expect(page.locator('.sa-page-header .sa-page-title')).toHaveText('Fee Analysis');
     await expect(page.locator('#feeHeadsFilterForm')).toBeVisible();
     await expect(page.locator('#feeHeadsFilterCategory')).toBeVisible();
     await expect(report.locator('.alert-info')).toContainText('Reporting Basis');
     await expect(report.locator('.alert-info')).toContainText('fee_invoices.title');
-    await expect(report.locator('.fee-head-stat-box')).toHaveCount(4);
+    await expect(report.locator('.fee-head-stat-box')).toHaveCount(8);
     await expect(report.locator('#feeHeadsTable')).toBeVisible();
+    await expect(page.locator('#otherFeeFilterForm')).toBeVisible();
+    await expect(page.locator('#otherFeeRegisterTable')).toBeVisible();
+    await expect(page.locator('#exportOtherFeeRegisterBtn')).toHaveAttribute('href', /export_other_fee_csv/);
     await expect(page.locator('[data-module="fee_reports.php?report=fee-heads"]')).toHaveClass(/active/);
     errors.assertNoErrors();
   });
@@ -65,7 +68,7 @@ test.describe('Fee Head Summary dedicated report', () => {
   test('46.04: mobile route has no global horizontal overflow', async ({ page }) => {
     const errors = new ErrorMonitor(page);
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.locator('#tab-fee-heads .fee-head-stat-box')).toHaveCount(4);
+    await expect(page.locator('#tab-fee-heads .fee-head-stat-box')).toHaveCount(8);
     await expect(page.locator('#feeHeadsTable')).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(1);

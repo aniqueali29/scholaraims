@@ -308,7 +308,8 @@ try {
 
     // Create an itemized invoice via FeeService
     $adminEmail = 'admin@tenant1.invalid';
-    $invCreated = $feeService1->createInvoice($stud1Id, '', 0, '2026-10-15', $testPlanId, 1, $adminEmail, ['name' => 'Tenant 1']);
+    $futureDueDate = date('Y-m-d', strtotime('+7 days'));
+    $invCreated = $feeService1->createInvoice($stud1Id, '', 0, $futureDueDate, $testPlanId, 1, $adminEmail, ['name' => 'Tenant 1']);
     fee_heads_test_assert(($invCreated['status'] ?? '') === 'success', "Itemized invoice creation failed: " . ($invCreated['message'] ?? ''));
     $itemizedInvId = (int)$invCreated['invoice_id'];
     $invoiceIds[] = $itemizedInvId;
@@ -391,7 +392,7 @@ try {
     $t2PiStmt->execute();
     $t2PiStmt->close();
 
-    $t2InvCreated = $feeService2->createInvoice($stud2Id, '', 0, '2026-10-20', $t2PlanId, 1, 'admin@tenant2.invalid', ['name' => 'Tenant 2']);
+    $t2InvCreated = $feeService2->createInvoice($stud2Id, '', 0, $futureDueDate, $t2PlanId, 1, 'admin@tenant2.invalid', ['name' => 'Tenant 2']);
     fee_heads_test_assert(($t2InvCreated['status'] ?? '') === 'success', "Tenant 2 invoice creation failed: " . ($t2InvCreated['message'] ?? ''));
     $t2InvId = (int)$t2InvCreated['invoice_id'];
     $invoiceIds[] = $t2InvId;

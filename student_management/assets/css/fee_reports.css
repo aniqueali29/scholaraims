@@ -1340,3 +1340,73 @@
         margin-left: auto;
     }
 }
+
+/* Student and technology collection reports remain readable without sideways scrolling on phones. */
+@media (max-width: 767.98px) {
+    .student-position-report .fee-report-table-responsive,
+    .technology-collection-summary-report .fee-report-table-responsive {
+        overflow-x: visible;
+    }
+
+    .student-position-table thead,
+    .technology-summary-table thead {
+        display: none;
+    }
+
+    .student-position-table,
+    .student-position-table tbody,
+    .student-position-table tr,
+    .student-position-table td,
+    .technology-summary-table,
+    .technology-summary-table tbody,
+    .technology-summary-table tr,
+    .technology-summary-table td {
+        display: block;
+        width: 100%;
+    }
+
+    .student-position-table tr,
+    .technology-summary-table tr {
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        margin-bottom: 0.75rem;
+        padding: 0.4rem 0.75rem;
+        background: #fff;
+    }
+
+    .student-position-table td,
+    .technology-summary-table td {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 1rem;
+        padding: 0.55rem 0 !important;
+        border: 0;
+        border-bottom: 1px dashed #e2e8f0;
+        text-align: right !important;
+    }
+
+    .student-position-table td:last-child,
+    .technology-summary-table td:last-child {
+        border-bottom: 0;
+    }
+
+    .student-position-table td::before,
+    .technology-summary-table td::before {
+        content: attr(data-label);
+        flex: 0 0 38%;
+        color: #64748b;
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        text-align: left;
+    }
+
+    .fee-report-filter-card .report-filter-row-secondary {
+        flex-wrap: wrap !important;
+    }
+
+    .fee-report-filter-card .report-search-box {
+        flex-basis: 100%;
+    }
+}

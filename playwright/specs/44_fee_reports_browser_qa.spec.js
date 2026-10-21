@@ -6,17 +6,17 @@ const { ErrorMonitor } = require('../helpers/error-monitor');
 const credentials = getTestCredentials();
 
 const dedicatedReports = [
+  ['student-fee-position', '#studentFeePositionReport'],
+  ['technology-summary', '#technologyCollectionSummaryReport'],
   ['payments', '#reportsTable'],
   ['daily-cash', '#dailyCashTable'],
   ['challan-register', '#challanRegisterTable'],
   ['defaulters', '#defaultersTable'],
   ['installment-balances', '#installmentBalanceTable'],
   ['fee-heads', '#feeHeadsTable'],
-  ['other-fees', '#otherFeeRegisterTable'],
   ['concessions', '#concessionRegisterTable'],
   ['student-ledger', '#tab-ledger'],
   ['admit-card-clearance', '#admitCardClearanceTable'],
-  ['reconciliation', '#tab-reconciliation'],
 ];
 
 test.describe('Fee Reports dedicated pages and sidebar navigation', () => {
@@ -29,16 +29,17 @@ test.describe('Fee Reports dedicated pages and sidebar navigation', () => {
     await new AuthHelper(page).login(credentials.accountant.email, credentials.accountant.password);
   });
 
-  test('44.01: Overview renders the current report shell without retired tabs', async ({ page }) => {
+  test('44.01: the report landing page renders Student Fee Position without retired tabs', async ({ page }) => {
     const errors = new ErrorMonitor(page);
     await page.goto('fee-reports', { waitUntil: 'domcontentloaded' });
 
     const reportPage = page.locator('.fee-reports-page-wrap');
     await expect(reportPage).toBeVisible({ timeout: 15000 });
-    await expect(reportPage).toHaveAttribute('data-active-report', 'overview');
+    await expect(reportPage).toHaveAttribute('data-active-report', 'student-fee-position');
     await expect(page.locator('.sa-page-header .sa-page-title')).toHaveCount(1);
-    await expect(page.locator('.fee-report-kpi-card')).toHaveCount(5);
-    await expect(page.locator('#tab-rollup')).toBeVisible();
+    await expect(page.locator('.sa-page-header .sa-page-title')).toHaveText('Student Fee Position');
+    await expect(page.locator('.fee-report-kpi-card')).toHaveCount(4);
+    await expect(page.locator('#studentFeePositionReport')).toBeVisible();
     await expect(page.locator('.fee-reports-tabs-wrap')).toHaveCount(0);
     await expect(page.locator('#reportDirectoryGrid')).toHaveCount(0);
     errors.assertNoErrors();
@@ -53,7 +54,7 @@ test.describe('Fee Reports dedicated pages and sidebar navigation', () => {
     const submenu = page.locator('#submenu-fee-reports');
     await group.locator(':scope > a.fee-reports-toggle').click();
     await expect(submenu).toHaveClass(/show|in/);
-    await expect(submenu.locator('a.sidebar-link')).toHaveCount(12);
+    await expect(submenu.locator('a.sidebar-link')).toHaveCount(11);
 
     const dailyCash = submenu.locator('[data-module="fee_reports.php?report=daily-cash"]');
     await dailyCash.click();
@@ -63,26 +64,19 @@ test.describe('Fee Reports dedicated pages and sidebar navigation', () => {
     errors.assertNoErrors();
   });
 
-  test('44.03: Overview filters and export preview preserve the requested period', async ({ page }) => {
+  test('44.03: Student Fee Position filters and CSV export preserve the requested scope', async ({ page }) => {
     const errors = new ErrorMonitor(page);
-    await page.goto('fee-reports/overview?filter=this_month', { waitUntil: 'domcontentloaded' });
+    await page.goto('fee-reports/student-fee-position?position_status=outstanding&position_date_basis=due&position_start_date=2026-10-01&position_end_date=2026-10-31', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('.fee-reports-page-wrap')).toBeVisible({ timeout: 15000 });
-    await expect(page.locator('.fee-report-breakdown-card').first()).toContainText('Payment Methods');
-
-    await page.locator('[data-fee-reports-filter="this_week"]').click();
-    await expect(page).toHaveURL(/fee-reports\/overview/);
-    await expect(page.locator('#filterType')).toHaveValue('this_week');
-    await expect(page.locator('#module-content')).not.toHaveClass(/is-loading/);
-
-    await page.locator('.sa-btn-export').click();
-    const pdfOption = page.locator('[data-fee-reports-action="export-pdf"]');
-    const requestPromise = page.context().waitForEvent('request', {
-      predicate: request => request.url().includes('/preview') && request.method() === 'POST'
-    });
-    await pdfOption.click();
-    const request = await requestPromise;
-    expect(request.postData() || '').toContain('source=fee_reports');
-    expect(request.postData() || '').toContain('filter=this_week');
+    await expect(page.locator('#positionStatus')).toHaveValue('outstanding');
+    await expect(page.locator('#positionDateBasis')).toHaveValue('due');
+    const exportLink = page.getByRole('link', { name: 'Export CSV' });
+    await expect(exportLink).toHaveAttribute('href', /action=export_student_fee_position_csv/);
+    const href = await exportLink.getAttribute('href');
+    expect(href).toContain('position_status=outstanding');
+    expect(href).toContain('position_date_basis=due');
+    expect(href).toContain('position_start_date=2026-10-01');
+    expect(href).toContain('position_end_date=2026-10-31');
     errors.assertNoErrors();
   });
 
@@ -100,7 +94,7 @@ test.describe('Fee Reports dedicated pages and sidebar navigation', () => {
     });
   }
 
-  test('44.05: legacy tab URLs resolve to dedicated report pages', async ({ page }) => {
+  test('44.05: legacy tab and retired report URLs resolve to canonical pages', async ({ page }) => {
     await page.goto('fee-reports?tab=daily_cash', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('.fee-reports-page-wrap')).toHaveAttribute('data-active-report', 'daily-cash', { timeout: 15000 });
     await expect(page.locator('#dailyCashTable')).toBeVisible();
@@ -108,11 +102,23 @@ test.describe('Fee Reports dedicated pages and sidebar navigation', () => {
     await page.goto('fee-reports?tab=installments', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('.fee-reports-page-wrap')).toHaveAttribute('data-active-report', 'installment-balances', { timeout: 15000 });
     await expect(page.locator('#installmentBalanceTable')).toBeVisible();
+
+    await page.goto('fee-reports/overview', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.fee-reports-page-wrap')).toHaveAttribute('data-active-report', 'student-fee-position', { timeout: 15000 });
+    await expect(page.locator('#studentFeePositionReport')).toBeVisible();
+
+    await page.goto('fee-reports/other-fees', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.fee-reports-page-wrap')).toHaveAttribute('data-active-report', 'fee-heads', { timeout: 15000 });
+    await expect(page.locator('#otherFeeRegisterTable')).toBeVisible();
+
+    await page.goto('fee-reports/reconciliation', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.fee-reports-page-wrap')).toHaveAttribute('data-active-report', 'student-ledger', { timeout: 15000 });
+    await expect(page.locator('#feeReconTable')).toBeVisible();
   });
 
-  test('44.06: Overview and Daily Cash remain contained on mobile', async ({ page }) => {
+  test('44.06: Student Fee Position and Daily Cash remain contained on mobile', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    for (const path of ['fee-reports/overview', 'fee-reports/daily-cash']) {
+    for (const path of ['fee-reports/student-fee-position', 'fee-reports/daily-cash']) {
       await page.goto(path, { waitUntil: 'domcontentloaded' });
       await expect(page.locator('.fee-reports-page-wrap')).toBeVisible({ timeout: 15000 });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -144,7 +150,7 @@ test.describe('Fee Reports dedicated pages and sidebar navigation', () => {
   const exportContracts = [
     ['challan-register', '#challanRegisterFilterForm', '#challanRegisterTable', '#exportChallanRegisterBtn', /export_challan_register_csv/],
     ['installment-balances', '#installmentBalanceFilterForm', '#installmentBalanceTable', '#exportInstallmentBalancesBtn', /export_student_installment_balances_csv/],
-    ['other-fees', '#otherFeeFilterForm', '#otherFeeRegisterTable', '#exportOtherFeeRegisterBtn', /export_other_fee_csv/],
+    ['fee-heads', '#otherFeeFilterForm', '#otherFeeRegisterTable', '#exportOtherFeeRegisterBtn', /export_other_fee_csv/],
     ['concessions', '#concessionFilterForm', '#concessionRegisterTable', '#exportConcessionRegisterBtn', /export_concession_csv/],
     ['admit-card-clearance', '#admitCardClearanceFilterForm', '#admitCardClearanceTable', '#exportAdmitCardClearanceBtn', /export_admit_card_clearance_csv/],
   ];

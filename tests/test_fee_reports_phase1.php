@@ -75,6 +75,17 @@ try {
     $inst2 = $institutionIds[1];
     $sess2 = $sessionIds[1];
 
+    $classStmt = $conn->prepare('INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES (?, ?, ?, ?, 1)');
+    foreach ([
+        [$inst1, 'Class 10-A', 1, 1],
+        [$inst1, 'Class 10-B', 2, 2],
+        [$inst2, 'Foreign Class', 1, 1],
+    ] as [$classInstId, $className, $yearNo, $sequenceNo]) {
+        $classStmt->bind_param('isii', $classInstId, $className, $yearNo, $sequenceNo);
+        $classStmt->execute();
+    }
+    $classStmt->close();
+
     // Create 2 students for Tenant 1
     $s1Name = "{$prefix}Student_Alpha";
     $s1Roll = "R1-{$suffix}";
@@ -329,7 +340,7 @@ try {
 } finally {
     // Teardown
     foreach ($institutionIds as $instId) {
-        foreach (['fee_payments', 'fee_invoices', 'students', 'academic_sessions'] as $table) {
+        foreach (['fee_payments', 'fee_invoices', 'students', 'academic_sessions', 'academic_classes'] as $table) {
             $stmt = $conn->prepare("DELETE FROM {$table} WHERE institution_id = ?");
             $stmt->bind_param('i', $instId);
             $stmt->execute();

@@ -73,6 +73,7 @@ $sessA = 8801;
 $sessB = 8802;
 $techId = 1;
 $today = date('Y-m-d');
+$customClass = 'DEV_CY_Class_10';
 
 // Cleanup previous test runs
 $conn->query("DELETE FROM fee_payments WHERE invoice_id IN (9801, 9802, 9803, 9804)");
@@ -80,6 +81,10 @@ $conn->query("DELETE FROM fee_invoice_items WHERE invoice_id IN (9801, 9802, 980
 $conn->query("DELETE FROM fee_invoices WHERE id IN (9801, 9802, 9803, 9804)");
 $conn->query("DELETE FROM students WHERE roll_no LIKE 'DEV_CY_%'");
 $conn->query("DELETE FROM academic_sessions WHERE id IN ({$sessA}, {$sessB})");
+$conn->query("DELETE FROM academic_classes WHERE institution_id = {$instId} AND class_name = '{$customClass}'");
+
+$conn->query("INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active)
+    VALUES ({$instId}, '{$customClass}', NULL, 99, 1)");
 
 // Seed 2 academic sessions
 $conn->query("INSERT INTO academic_sessions (id, institution_id, name, is_active, created_at) VALUES 
@@ -96,7 +101,7 @@ $conn->query("INSERT INTO students (id, institution_id, session_id, roll_no, nam
     (9801, {$instId}, {$sessA}, 'DEV_CY_S1', 'CY Student S1', 'active', '1st Year'),
     (9802, {$instId}, {$sessA}, 'DEV_CY_S2', 'CY Student S2', 'active', '2nd Year'),
     (9803, {$instId}, {$sessB}, 'DEV_CY_S3', 'CY Student S3', 'active', '1st Year'),
-    (9804, {$instId}, {$sessA}, 'DEV_CY_S4', 'CY Student S4', 'active', 'Class 10')
+    (9804, {$instId}, {$sessA}, 'DEV_CY_S4', 'CY Student S4', 'active', '{$customClass}')
     ON DUPLICATE KEY UPDATE name=VALUES(name), session_id=VALUES(session_id), class_name=VALUES(class_name)");
 
 // Seed fee invoices
@@ -146,14 +151,14 @@ $rollsB1 = array_column($dcB1['rows'] ?? [], 'roll_no');
 test_assert(in_array('DEV_CY_S3', $rollsB1, true), "Daily Cash: Session B + 1st Year includes DEV_CY_S3");
 test_assert(!in_array('DEV_CY_S1', $rollsB1, true), "Daily Cash: Session B + 1st Year excludes DEV_CY_S1 (Session A)");
 
-// Case 4D: Session A + Custom class 'Class 10' -> Should return Student S4
+// Case 4D: Session A + custom configured class -> Should return Student S4
 $dcA4 = FeeReportService::getDailyCashCollectionReport($conn, $instId, $sessA, [
     'date' => $today,
-    'academic_year' => 'Class 10',
+    'academic_year' => $customClass,
 ]);
 $rollsA4 = array_column($dcA4['rows'] ?? [], 'roll_no');
-test_assert(in_array('DEV_CY_S4', $rollsA4, true), "Daily Cash: Session A + 'Class 10' custom class includes DEV_CY_S4");
-test_assert(!in_array('DEV_CY_S1', $rollsA4, true), "Daily Cash: Session A + 'Class 10' custom class excludes DEV_CY_S1");
+test_assert(in_array('DEV_CY_S4', $rollsA4, true), "Daily Cash: Session A + custom class includes DEV_CY_S4");
+test_assert(!in_array('DEV_CY_S1', $rollsA4, true), "Daily Cash: Session A + custom class excludes DEV_CY_S1");
 
 // -----------------------------------------------------------------------------
 // Test 5: Challan Register Dual Session & Class Filtering
@@ -194,5 +199,6 @@ $conn->query("DELETE FROM fee_invoice_items WHERE invoice_id IN (9801, 9802, 980
 $conn->query("DELETE FROM fee_invoices WHERE id IN (9801, 9802, 9803, 9804)");
 $conn->query("DELETE FROM students WHERE roll_no LIKE 'DEV_CY_%'");
 $conn->query("DELETE FROM academic_sessions WHERE id IN ({$sessA}, {$sessB})");
+$conn->query("DELETE FROM academic_classes WHERE institution_id = {$instId} AND class_name = '{$customClass}'");
 
 echo ">>> SUCCESS: ALL TESTS PASSED FOR CENTRALIZED CLASS/YEAR OPTIONS & DUAL FILTERING <<<\n";

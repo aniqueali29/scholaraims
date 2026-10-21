@@ -35,7 +35,9 @@ try {
         $conn->query("DELETE FROM fee_invoice_items WHERE institution_id = $instId");
         $conn->query("DELETE FROM fee_invoices WHERE institution_id = $instId");
         $conn->query("DELETE FROM students WHERE institution_id = $instId");
+        $conn->query("DELETE FROM academic_classes WHERE institution_id = $instId");
         $conn->query("DELETE FROM academic_sessions WHERE institution_id = $instId");
+        $conn->query("DELETE FROM audit_events WHERE institution_id = $instId");
         $conn->query("DELETE FROM institutions WHERE id = $instId");
     };
     $cleanup();
@@ -51,6 +53,10 @@ try {
     $ok2 = $conn->query("INSERT INTO academic_sessions (id, institution_id, name, start_date, end_date, is_active)
                          VALUES ($sess2, $instId, '2026-2027', '2026-01-01', '2026-12-31', 0)");
     test_assert($ok1 && $ok2, "Failed to seed academic sessions");
+
+    $okClass = $conn->query("INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active)
+        VALUES ($instId, '1st Year', 1, 1, 1)");
+    test_assert($okClass, "Failed to seed academic class");
 
     // 3. Seed Students
     $conn->query("INSERT INTO students (id, institution_id, session_id, roll_no, name, status, class_name) VALUES

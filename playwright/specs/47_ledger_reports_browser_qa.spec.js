@@ -21,18 +21,14 @@ test.describe('Student Ledger audit bridge and Accounting Daybook', () => {
     await expect(page.locator('.fee-reports-page-wrap')).toHaveAttribute('data-active-report', 'student-ledger', { timeout: 15000 });
     const ledger = page.locator('#tab-ledger');
     await expect(ledger).toBeVisible();
-    await expect(page.locator('.sa-page-header .sa-page-title')).toHaveText('Student Ledger & General Ledger Analytics');
+    await expect(page.locator('.sa-page-header .sa-page-title')).toHaveText('Fee Audit & Receivable Aging');
     await expect(ledger).toContainText('Accounting Domain Separation Notice');
-    await expect(page.locator('#ledgerSubTabs .ledger-subtab-btn')).toHaveCount(6);
+    await expect(page.locator('#ledgerSubTabs .ledger-subtab-btn')).toHaveCount(2);
     await expect(page.locator('#subtab-fee-recon')).toBeVisible();
     await expect(page.locator('#feeReconTable')).toBeVisible();
 
     const views = [
       ['#subtab-aging-btn', '#subtab-aging', '#receivableAgingTable'],
-      ['#subtab-trial-balance-btn', '#subtab-trial-balance', '#trialBalanceTable'],
-      ['#subtab-cash-book-btn', '#subtab-cash-book', '#cashBookTable'],
-      ['#subtab-bank-book-btn', '#subtab-bank-book', '#bankBookTable'],
-      ['#subtab-voucher-summary-btn', '#subtab-voucher-summary', '#voucherSummaryTable'],
       ['#subtab-fee-recon-btn', '#subtab-fee-recon', '#feeReconTable'],
     ];
     for (const [button, pane, table] of views) {
@@ -58,19 +54,20 @@ test.describe('Student Ledger audit bridge and Accounting Daybook', () => {
     const errors = new ErrorMonitor(page);
     await page.goto('fee-reports/student-ledger', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('#tab-ledger')).toBeVisible({ timeout: 15000 });
-    await page.locator('#tab-ledger .dropdown-toggle:has-text("Export Ledger")').click();
-    const pdfOption = page.locator('button[data-ledger-export="trial_balance"][data-doc-type="pdf"]');
-    await expect(pdfOption).toBeVisible();
+    await page.locator('#tab-ledger .dropdown-toggle:has-text("Export Audit")').click();
+    const csvOption = page.locator('button[data-ledger-export="fee_reconciliation"][data-doc-type="csv"]');
+    await expect(csvOption).toBeVisible();
 
-    const [previewPage] = await Promise.all([
-      page.context().waitForEvent('page'),
-      pdfOption.click()
-    ]);
-    await previewPage.waitForLoadState('domcontentloaded');
-    await expect(previewPage.locator('body')).not.toContainText('Invalid preview source requested');
-    await expect(previewPage.locator('.preview-title')).toContainText('Trial Balance Report');
-    await expect(previewPage.locator('.doc-pill-pdf')).toBeVisible();
-    await previewPage.close();
+    const requestPromise = page.context().waitForEvent('request', {
+      predicate: request => request.url().includes('/preview') && request.method() === 'POST'
+    });
+    await csvOption.click();
+    const request = await requestPromise;
+    expect(request.postData() || '').toContain('source=fee_reconciliation');
+    expect(request.postData() || '').toContain('doc_type=csv');
+    for (const candidate of page.context().pages()) {
+      if (candidate !== page) await candidate.close();
+    }
     errors.assertNoErrors();
   });
 

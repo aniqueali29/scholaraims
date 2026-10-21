@@ -117,53 +117,19 @@ include __DIR__ . '/components/report_filter_shell.php';
         <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-3">
             <div>
                 <h5 class="fw-bold text-dark mb-1 d-flex align-items-center">
-                    <i class="fas fa-book-open text-success me-2"></i>General Ledger &amp; Daybook Analytics
+                    <i class="fas fa-book-open text-success me-2"></i>Fee Audit &amp; Receivable Aging
                 </h5>
                 <p class="text-muted font-size-13 mb-0">
                     Audit bridge linking student fee payments to double-entry accounting vouchers, plus fee receivable aging.
                 </p>
             </div>
             <div class="d-flex align-items-center gap-2">
-                <?php if (!empty($trialBalance['is_balanced'])): ?>
-                    <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill font-size-12">
-                        <i class="fas fa-check-double me-1"></i> Double-Entry Reconciled
-                    </span>
-                <?php else: ?>
-                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-2 rounded-pill font-size-12">
-                        <i class="fas fa-exclamation-triangle me-1"></i> Trial Balance Variance (PKR <?= number_format(abs($trialBalance['difference']), 2) ?>)
-                    </span>
-                <?php endif; ?>
-
                 <div class="dropdown">
                     <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3 py-1.5 fw-bold dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
-                        <i class="fas fa-file-export me-1"></i> Export Ledger
+                        <i class="fas fa-file-export me-1"></i> Export Audit
                     </button>
                     <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg rounded-3">
-                        <li><h6 class="dropdown-header text-uppercase font-size-11 fw-bold text-muted">Trial Balance</h6></li>
-                        <li>
-                            <button type="button" class="dropdown-item py-1.5 font-size-13" data-ledger-export="trial_balance" data-doc-type="pdf">
-                                <i class="fas fa-file-pdf me-2 text-danger"></i>Trial Balance (PDF)
-                            </button>
-                        </li>
-                        <li>
-                            <button type="button" class="dropdown-item py-1.5 font-size-13" data-ledger-export="trial_balance" data-doc-type="csv">
-                                <i class="fas fa-file-csv me-2 text-success"></i>Trial Balance (CSV)
-                            </button>
-                        </li>
-                        <li><hr class="dropdown-divider my-1"></li>
-                        <li><h6 class="dropdown-header text-uppercase font-size-11 fw-bold text-muted">Cash & Bank Books</h6></li>
-                        <li>
-                            <button type="button" class="dropdown-item py-1.5 font-size-13" data-ledger-export="cash_book" data-doc-type="csv">
-                                <i class="fas fa-money-bill-wave me-2 text-success"></i>Cash Book (CSV)
-                            </button>
-                        </li>
-                        <li>
-                            <button type="button" class="dropdown-item py-1.5 font-size-13" data-ledger-export="bank_book" data-doc-type="csv">
-                                <i class="fas fa-university me-2 text-info"></i>Bank Book (CSV)
-                            </button>
-                        </li>
-                        <li><hr class="dropdown-divider my-1"></li>
-                        <li><h6 class="dropdown-header text-uppercase font-size-11 fw-bold text-muted">Analytics & Aging</h6></li>
+                        <li><h6 class="dropdown-header text-uppercase font-size-11 fw-bold text-muted">Audit &amp; Aging</h6></li>
                         <li>
                             <button type="button" class="dropdown-item py-1.5 font-size-13" data-ledger-export="fee_reconciliation" data-doc-type="csv">
                                 <i class="fas fa-balance-scale me-2 text-warning"></i>Fee Reconciliation (CSV)
@@ -219,26 +185,6 @@ include __DIR__ . '/components/report_filter_shell.php';
                 <li class="nav-item" role="presentation">
                     <button class="nav-link ledger-subtab-btn rounded-pill px-3 py-2 font-size-13 fw-semibold" id="subtab-aging-btn" data-bs-toggle="pill" data-bs-target="#subtab-aging" type="button" role="tab" aria-selected="false">
                         <i class="fas fa-clock-rotate-left me-1.5 text-danger"></i>Receivable Aging
-                    </button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link ledger-subtab-btn rounded-pill px-3 py-2 font-size-13 fw-semibold" id="subtab-trial-balance-btn" data-bs-toggle="pill" data-bs-target="#subtab-trial-balance" type="button" role="tab" aria-selected="false">
-                        <i class="fas fa-scale-balanced me-1.5 text-primary"></i>Trial Balance <span class="badge bg-light text-muted border ms-1 font-size-10">Mirror</span>
-                    </button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link ledger-subtab-btn rounded-pill px-3 py-2 font-size-13 fw-semibold" id="subtab-cash-book-btn" data-bs-toggle="pill" data-bs-target="#subtab-cash-book" type="button" role="tab" aria-selected="false">
-                        <i class="fas fa-wallet me-1.5 text-success"></i>Cash Book <span class="badge bg-light text-muted border ms-1 font-size-10">Mirror</span>
-                    </button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link ledger-subtab-btn rounded-pill px-3 py-2 font-size-13 fw-semibold" id="subtab-bank-book-btn" data-bs-toggle="pill" data-bs-target="#subtab-bank-book" type="button" role="tab" aria-selected="false">
-                        <i class="fas fa-landmark me-1.5 text-info"></i>Bank Book <span class="badge bg-light text-muted border ms-1 font-size-10">Mirror</span>
-                    </button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link ledger-subtab-btn rounded-pill px-3 py-2 font-size-13 fw-semibold" id="subtab-voucher-summary-btn" data-bs-toggle="pill" data-bs-target="#subtab-voucher-summary" type="button" role="tab" aria-selected="false">
-                        <i class="fas fa-receipt me-1.5 text-secondary"></i>Voucher Breakdown <span class="badge bg-light text-muted border ms-1 font-size-10">Mirror</span>
                     </button>
                 </li>
             </ul>

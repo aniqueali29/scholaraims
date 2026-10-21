@@ -361,4 +361,35 @@ include __DIR__ . '/components/report_content_shell.php';
     ?>
 </div>
 
+<?php
+$otherFeeFilters = $other_fee_report['filters'] ?? $other_fee_filters ?? [];
+$otherFeeExportController = $feeReportsExportController ?? (getAppBaseUrl() . 'student_management/fee_reports.php');
+$otherFeeExportUrl = $otherFeeExportController . '?' . http_build_query([
+    'action'                   => 'export_other_fee_csv',
+    'ajax'                     => 1,
+    'other_fee_start_date'     => $otherFeeFilters['start_date'] ?? '',
+    'other_fee_end_date'       => $otherFeeFilters['end_date'] ?? '',
+    'other_fee_category'       => $otherFeeFilters['category'] ?? 'all',
+    'other_fee_balance_status' => $otherFeeFilters['balance_status'] ?? 'all',
+    'other_fee_technology_id'  => $otherFeeFilters['technology_id'] ?? 0,
+    'other_fee_shift'          => $otherFeeFilters['shift'] ?? 'all',
+    'other_fee_academic_year'  => $otherFeeFilters['academic_year'] ?? 'all',
+    'other_fee_search'         => $otherFeeFilters['search'] ?? '',
+    'session_id'               => $selected_session_val,
+]);
+?>
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mt-4 mb-3" id="other-charge-details">
+    <div>
+        <h5 class="fw-bold text-dark mb-1"><i class="fas fa-tags text-warning me-2"></i>Other &amp; Board Charge Detail</h5>
+        <p class="text-muted font-size-13 mb-0">Itemized auxiliary, statutory, and board charges behind the fee-head totals above.</p>
+    </div>
+    <a href="<?= htmlspecialchars($otherFeeExportUrl, ENT_QUOTES, 'UTF-8') ?>" download class="btn btn-sm btn-outline-success rounded-pill px-3 py-1.5 fw-semibold" id="exportOtherFeeRegisterBtn">
+        <i class="fas fa-file-csv me-1"></i> Export Charge Detail
+    </a>
+</div>
+<?php
+$embedded_other_fees = true;
+include __DIR__ . '/other_fee_register_tab.php';
+?>
+
 ?>
