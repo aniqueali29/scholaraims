@@ -871,7 +871,7 @@
             'docs_migration_certificate'
         ].forEach(function(field) {
             const input = document.getElementById('edit_' + field);
-            if (input) input.checked = data[field] === '1';
+            if (input) input.checked = Number(data[field]) === 1;
         });
 
         const isAcadPending = (data.previous_academic_record_status === 'pending');
