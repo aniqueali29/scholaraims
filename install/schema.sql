@@ -676,6 +676,34 @@ CREATE TABLE `examination_results` (
 -- --------------------------------------------------------
 
 --
+-- Table structure for table `student_sbte_registrations`
+--
+
+CREATE TABLE `student_sbte_registrations` (
+  `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL,
+  `student_id` int(11) NOT NULL,
+  `academic_session_id` int(11) NOT NULL,
+  `registration_form_number` varchar(100) DEFAULT NULL,
+  `form_issue_date` date DEFAULT NULL,
+  `total_fees` decimal(12,2) DEFAULT NULL,
+  `received_date` date DEFAULT NULL,
+  `challan_number` varchar(100) DEFAULT NULL,
+  `sbte_forward_date` date DEFAULT NULL,
+  `created_by` int(11) DEFAULT NULL,
+  `updated_by` int(11) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_sbte_student_session` (`institution_id`,`student_id`,`academic_session_id`),
+  KEY `idx_sbte_session` (`institution_id`,`academic_session_id`),
+  KEY `idx_sbte_registration_no` (`institution_id`,`registration_form_number`),
+  KEY `idx_sbte_challan_no` (`institution_id`,`challan_number`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
 -- Table structure for table `expenses`
 --
 
@@ -5792,6 +5820,52 @@ CREATE TABLE IF NOT EXISTS `legacy_staff_tax_leaves` (
   KEY `idx_tax_leaves_staff` (`institution_id`, `staff_id`),
   KEY `idx_tax_leaves_ym` (`institution_id`, `payroll_year`, `payroll_month`),
   KEY `idx_tax_leaves_supcode` (`institution_id`, `supcode`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS `student_exit_authorizations` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `institution_id` INT NOT NULL,
+  `session_id` INT DEFAULT NULL,
+  `student_id` INT NOT NULL,
+  `authorization_type` ENUM('temporary','emergency','recurring') NOT NULL DEFAULT 'temporary',
+  `reason` VARCHAR(255) NOT NULL,
+  `notes` TEXT DEFAULT NULL,
+  `valid_from` DATETIME NOT NULL,
+  `valid_until` DATETIME DEFAULT NULL,
+  `allowed_start_time` TIME DEFAULT NULL,
+  `allowed_end_time` TIME DEFAULT NULL,
+  `allowed_weekdays` VARCHAR(20) DEFAULT NULL,
+  `expected_return_at` DATETIME DEFAULT NULL,
+  `status` ENUM('active','used','revoked') NOT NULL DEFAULT 'active',
+  `created_by` INT NOT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `revoked_by` INT DEFAULT NULL,
+  `revoked_at` DATETIME DEFAULT NULL,
+  `revocation_reason` VARCHAR(255) DEFAULT NULL,
+  `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_exit_auth_student_active` (`institution_id`,`student_id`,`status`,`valid_from`,`valid_until`),
+  KEY `idx_exit_auth_session_status` (`institution_id`,`session_id`,`status`,`valid_from`),
+  CONSTRAINT `fk_exit_auth_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_exit_auth_student` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS `student_exit_authorization_uses` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `institution_id` INT NOT NULL,
+  `authorization_id` BIGINT UNSIGNED NOT NULL,
+  `student_id` INT NOT NULL,
+  `attendance_id` INT DEFAULT NULL,
+  `used_date` DATE NOT NULL,
+  `checkout_time` TIME NOT NULL,
+  `verified_by` INT NOT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_exit_auth_daily_use` (`authorization_id`,`used_date`),
+  KEY `idx_exit_use_student_date` (`institution_id`,`student_id`,`used_date`),
+  CONSTRAINT `fk_exit_use_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_exit_use_authorization` FOREIGN KEY (`authorization_id`) REFERENCES `student_exit_authorizations` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_exit_use_student` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 ALTER TABLE `active_login_sessions`

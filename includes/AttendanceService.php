@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/MessagingQueueService.php';
+require_once __DIR__ . '/StudentExitAuthorizationService.php';
 require_once __DIR__ . '/SmsService.php';
 require_once __DIR__ . '/AcademicClassService.php';
 /**
@@ -948,7 +949,7 @@ class AttendanceService {
     /**
      * Process RFID/Barcode Kiosk Scan with duplicate throttle and SMS trigger
      */
-    public function processKioskScan(string $roll_no, string $target_date, array $settings, string $user_role = ''): array {
+    public function processKioskScan(string $roll_no, string $target_date, array $settings, string $user_role = '', string $actorEmail = ''): array {
         if (!$settings['enable_scanning']) {
             return ['success' => false, 'message' => 'Scanning is currently Disabled in Settings.'];
         }
@@ -961,6 +962,7 @@ class AttendanceService {
         $now = date('H:i:s');
         $is_checkin = false;
         $is_checkout = false;
+        $att_status = 'present';
 
         if ($target_date !== date('Y-m-d')) {
             if ($user_role !== 'super_admin' && !checkPermission('edit_past_attendance')) {
@@ -984,7 +986,6 @@ class AttendanceService {
                 $is_checkout = true;
             }
 
-            $att_status = 'present';
             $punctuality_threshold = (!empty($settings['late_starts_at'])) ? $settings['late_starts_at'] : $limit_in;
             if (!empty($settings['late_starts_at']) && $settings['late_starts_at'] > $limit_in && $limit_in !== '00:00:00') {
                 $punctuality_threshold = $limit_in;
@@ -994,9 +995,6 @@ class AttendanceService {
                 $att_status = 'late';
             }
 
-            if (!$is_checkin && !$is_checkout) {
-                return ['success' => false, 'message' => "Out of Time Window. Current Time: $now", 'roll' => $roll_no];
-            }
         }
 
         // Student lookup
@@ -1047,6 +1045,27 @@ class AttendanceService {
             $att = $stmt->get_result()->fetch_assoc();
             $stmt->close();
 
+            $exitAuthorization = null;
+            $exitAuthorizationService = new StudentExitAuthorizationService($this->conn, $this->institution_id, $this->session_id);
+            $hasOpenCheckin = $att && !empty($att['checkin_time']) && empty($att['checkout_time']);
+            $needsExitOnlyAuthorization = !$att && !$is_checkin;
+            if ($target_date === date('Y-m-d') && (($hasOpenCheckin && !$is_checkout) || $needsExitOnlyAuthorization)) {
+                $exitAuthorization = $exitAuthorizationService->findUsableForCheckout((int)$student['id'], $target_date, $now);
+                if ($exitAuthorization) {
+                    $is_checkin = false;
+                    $is_checkout = true;
+                }
+            }
+            if (!$is_checkin && !$is_checkout) {
+                return [
+                    'success' => false,
+                    'message' => $att && !empty($att['checkin_time']) && empty($att['checkout_time'])
+                        ? 'Exit not authorized for the current date and time.'
+                        : "Out of Time Window. Current Time: $now",
+                    'roll' => $roll_no,
+                ];
+            }
+
         $sName = (string)$student['name'];
         $sClass = (string)$student['class_name'] . ($student['section'] ? ' - ' . $student['section'] : '');
 
@@ -1084,25 +1103,61 @@ class AttendanceService {
 
         // Handle Check-out Only
         if ($is_checkout && !$is_checkin) {
-            if (!$att || empty($att['checkin_time'])) {
+            if ((!$att || empty($att['checkin_time'])) && !$exitAuthorization) {
                 return ['success' => false, 'message' => "Checkout DENIED: No Check-in record found for today.", 'roll' => $roll_no];
             }
 
-            $saved = $this->persistKioskMutation(function() use ($now, $att): bool {
-                $stmt = $this->conn->prepare("UPDATE global_attendance SET checkout_time = ? WHERE id = ?");
-                $stmt->bind_param("si", $now, $att['id']);
-                $ok = $stmt->execute();
-                $stmt->close();
+            $saved = $this->persistKioskMutation(function() use ($now, $att, $exitAuthorization, $exitAuthorizationService, $student, $target_date, $actorEmail): bool {
+                $ok = true;
+                $attendanceId = null;
+                if ($att && !empty($att['checkin_time'])) {
+                    $attendanceId = (int)$att['id'];
+                    $stmt = $this->conn->prepare("UPDATE global_attendance SET checkout_time = ? WHERE id = ?");
+                    $stmt->bind_param("si", $now, $attendanceId);
+                    $ok = $stmt->execute();
+                    $stmt->close();
+                }
+                if ($ok && $exitAuthorization) {
+                    $consumed = $exitAuthorizationService->consumeForCheckout(
+                        (int)$exitAuthorization['id'],
+                        (int)$student['id'],
+                        $attendanceId,
+                        $target_date,
+                        $now,
+                        $this->user_id
+                    );
+                    if (empty($consumed['success'])) throw new RuntimeException((string)$consumed['message']);
+                    if (!logAdminAction(
+                        $this->conn,
+                        $this->institution_id,
+                        $actorEmail !== '' ? $actorEmail : 'Gate Scanner',
+                        'STUDENT_EXIT_AUTHORIZATION_USED',
+                        "Used exit authorization #{$exitAuthorization['id']} for {$student['name']} ({$student['roll_no']})."
+                    )) {
+                        throw new RuntimeException('Exit authorization audit event could not be recorded.');
+                    }
+                }
                 return $ok;
-            }, !$att['checkout_time'] ? 'checkout' : null, $student, $settings, $now);
+            }, (!$att || empty($att['checkout_time'])) ? 'checkout' : null, $student, $settings, $now);
             if (empty($saved['success'])) return $saved;
-            $msg = $att['checkout_time'] ? "Checkout Time UPDATED" : "CHECKED OUT successfully!";
-            return $this->buildKioskScanResponse(
+            $msg = $exitAuthorization
+                ? strtoupper((string)$exitAuthorization['authorization_type']) . ($att ? ' EXIT AUTHORIZED — CHECKED OUT successfully!' : ' EXIT AUTHORIZED — EXIT RECORDED successfully!')
+                : ($att['checkout_time'] ? "Checkout Time UPDATED" : "CHECKED OUT successfully!");
+            $response = $this->buildKioskScanResponse(
                 ['success' => true, 'checkout' => true, 'name' => $sName, 'class' => $sClass, 'time' => $now, 'message' => $msg],
                 $student,
                 $att,
                 $target_date
             );
+            if ($exitAuthorization) {
+                $response['exit_only'] = !$att;
+                $response['exit_authorization'] = [
+                    'id' => (int)$exitAuthorization['id'],
+                    'type' => (string)$exitAuthorization['authorization_type'],
+                    'reason' => (string)$exitAuthorization['reason'],
+                ];
+            }
+            return $response;
         }
 
         // Overlapping Windows

@@ -149,7 +149,10 @@ try {
     $formVoucherSource = file_get_contents(__DIR__ . '/../includes/AdmissionFormVoucherService.php');
     email_security_assert(
         $feePaymentSource !== false
-        && str_contains($feePaymentSource, "print-fee-payment-receipt?payment_id=' . \$paymentId"),
+        && (
+            str_contains($feePaymentSource, "print-fee-payment-receipt?payment_id=' . \$paymentId")
+            || str_contains($feePaymentSource, "print-fee-payment-receipt?payment_id=' . \$allocationPaymentId")
+        ),
         'Normal payment confirmation still links to an invoice or challan.'
     );
     email_security_assert(

@@ -109,6 +109,7 @@ window.FinanceModule = window.FinanceModule || {};
     fm.scheduledBillingModal = fm.scheduledBillingModal || null;
     fm.createInvModal = fm.createInvModal || null;
     fm.vRefModal = fm.vRefModal || null;
+    fm.paymentVoucherBalance = 0;
 
     function getModal(id) {
         var el = document.querySelector('#module-content #' + id) || document.getElementById(id);
@@ -137,8 +138,14 @@ window.FinanceModule = window.FinanceModule || {};
         const ref = document.getElementById('payInvRef');
         if (ref) ref.innerText = '#' + inv.id + (inv.consumer_number ? ' (' + inv.consumer_number + ')' : '');
         const pending = Math.max(0, parseFloat(inv.balance_amount ?? (parseFloat(inv.total_amount) - parseFloat(inv.paid_amount))));
+        fm.paymentVoucherBalance = pending;
         document.getElementById('payOutstanding').innerText = window.INST_CURRENCY_SYMBOL + ' ' + pending.toFixed(2);
-        document.getElementById('payAmount').value = pending.toFixed(2);
+        const amountInput = document.getElementById('payAmount');
+        amountInput.value = pending.toFixed(2);
+        amountInput.oninput = window.updatePaymentOverridePanel;
+        const overrideOtp = document.getElementById('paymentOverrideOtp');
+        if (overrideOtp) overrideOtp.value = '';
+        window.updatePaymentOverridePanel();
         const paid = document.getElementById('payAlreadyPaid');
         if (paid) paid.innerText = window.INST_CURRENCY_SYMBOL + ' ' + parseFloat(inv.paid_amount).toFixed(2);
         const paymentDate = document.getElementById('paymentDate');
@@ -148,6 +155,48 @@ window.FinanceModule = window.FinanceModule || {};
         }
         var modal = getModal('payModal');
         if (modal) { fm.payModal = modal; modal.show(); }
+    };
+
+    window.updatePaymentOverridePanel = function() {
+        const amount = Number(document.getElementById('payAmount')?.value || 0);
+        const isExcess = amount > Number(fm.paymentVoucherBalance || 0) + 0.004;
+        const panel = document.getElementById('paymentOverridePanel');
+        const otp = document.getElementById('paymentOverrideOtp');
+        panel?.classList.toggle('d-none', !isExcess);
+        if (otp) {
+            otp.required = isExcess;
+            if (!isExcess) otp.value = '';
+        }
+    };
+
+    window.requestPaymentOverrideOtp = function() {
+        const invoiceId = Number(document.getElementById('payInvId')?.value || 0);
+        const button = document.getElementById('paymentOverrideSendOtp');
+        if (!invoiceId || !button || button.disabled) return;
+        const original = button.innerHTML;
+        button.disabled = true;
+        button.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Sending...';
+
+        const data = new FormData();
+        data.set('action', 'request_payment_override_otp');
+        data.set('invoice_id', String(invoiceId));
+        data.set('csrf_token', window.currentCsrfToken || '');
+        fetch(window.ACTION_HUB, { method: 'POST', body: data })
+            .then(parseFeeResponse)
+            .then(result => {
+                if (result.status !== 'success') throw new Error(result.message || 'Unable to send verification code.');
+                const hint = document.getElementById('paymentOverrideHint');
+                if (hint && result.otp_email) hint.textContent = `Code sent to ${result.otp_email}.`;
+                document.getElementById('paymentOverrideOtp')?.focus();
+                if (typeof showToast === 'function') showToast(result.message, 'success');
+            })
+            .catch(error => {
+                if (typeof showToast === 'function') showToast(error.message || 'Unable to send verification code.', 'danger');
+            })
+            .finally(() => {
+                button.disabled = false;
+                button.innerHTML = original;
+            });
     };
 
     window.submitPayment = function(e) {
@@ -2280,10 +2329,12 @@ window.FinanceModule = window.FinanceModule || {};
 
     // --- Student Ledger ---
     window.openLedger = function(studentId, retried) {
-        const modal = new bootstrap.Modal(document.getElementById('ledgerModal'));
+        const modalElement = document.getElementById('ledgerModal');
+        modalElement.dataset.studentId = String(studentId);
+        const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
         modal.show();
         const body = document.getElementById('ledgerTableBody');
-        body.innerHTML = '<tr><td colspan="7" class="text-center py-5"><div class="spinner-border spinner-border-sm text-primary"></div></td></tr>';
+        body.innerHTML = '<tr><td colspan="9" class="text-center py-5"><div class="spinner-border spinner-border-sm text-primary"></div></td></tr>';
         const fd = new FormData();
         fd.append('action', 'get_student_ledger');
         fd.append('student_id', studentId);
@@ -2329,10 +2380,12 @@ window.FinanceModule = window.FinanceModule || {};
                     }
                 }
                 body.innerHTML = '';
-                if (!d.history || d.history.length === 0) { body.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted small">No history found.</td></tr>'; }
+                if (!d.history || d.history.length === 0) { body.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-muted small">No history found.</td></tr>'; }
                 else {
                     d.history.forEach(row => {
-                        const date = formatDisplayDate(row.created_at, 'N/A');
+                        const issueDate = formatDisplayDate(row.issue_date || row.created_at, 'N/A');
+                        const dueDate = formatDisplayDate(row.due_date, 'N/A');
+                        const receivedDate = formatDisplayDate(row.received_date, '—');
                         const safeTitle = escapeHtml(formatDisplayPeriodText(row.title || ''));
                         const statusStyles = {
                             paid: ['bg-success', 'text-success', 'Paid'],
@@ -2346,7 +2399,7 @@ window.FinanceModule = window.FinanceModule || {};
                         const statusBadge = `<span class="badge rounded-pill ${statusStyle[0]} bg-opacity-10 ${statusStyle[1]} px-3 fees-status-small">${statusStyle[2]}</span>`;
                         const rowBalance = Math.max(0, parseFloat(row.balance_amount ?? (parseFloat(row.total_amount) - parseFloat(row.paid_amount))));
                         const tr = document.createElement('tr');
-                        tr.innerHTML = `<td class="small py-3 ps-3 text-muted">${date}</td><td><div class="fw-bold text-dark small">${safeTitle}</div></td><td class="small fw-bold text-end">${window.INST_CURRENCY_CODE} ${parseFloat(row.total_amount).toLocaleString()}</td><td class="small text-muted text-end">${window.INST_CURRENCY_CODE} ${parseFloat(row.discount_amount || 0).toLocaleString()}</td><td class="small text-success fw-bold text-end">${window.INST_CURRENCY_CODE} ${parseFloat(row.paid_amount).toLocaleString()}</td><td class="small fw-bold text-end ${rowBalance > 0 ? 'text-danger' : 'text-success'}">${window.INST_CURRENCY_CODE} ${rowBalance.toLocaleString()}</td><td class="text-center">${statusBadge}</td>`;
+                        tr.innerHTML = `<td class="small py-3 ps-3 text-muted">${issueDate}</td><td class="small py-3 text-muted">${dueDate}</td><td class="small py-3 text-muted">${receivedDate}</td><td><div class="fw-bold text-dark small">${safeTitle}</div></td><td class="small fw-bold text-end">${window.INST_CURRENCY_CODE} ${parseFloat(row.total_amount).toLocaleString()}</td><td class="small text-muted text-end">${window.INST_CURRENCY_CODE} ${parseFloat(row.discount_amount || 0).toLocaleString()}</td><td class="small text-success fw-bold text-end">${window.INST_CURRENCY_CODE} ${parseFloat(row.paid_amount).toLocaleString()}</td><td class="small fw-bold text-end ${rowBalance > 0 ? 'text-danger' : 'text-success'}">${window.INST_CURRENCY_CODE} ${rowBalance.toLocaleString()}</td><td class="text-center">${statusBadge}</td>`;
                         body.appendChild(tr);
                     });
                 }
@@ -2354,6 +2407,8 @@ window.FinanceModule = window.FinanceModule || {};
                 payBody.innerHTML = '';
                 if (d.payments && d.payments.length > 0) {
                     d.payments.forEach(pay => {
+                        const issueDate = formatDisplayDate(pay.invoice_issue_date, 'N/A');
+                        const dueDate = formatDisplayDate(pay.invoice_due_date, 'N/A');
                         const payDate = formatDisplayDate(pay.payment_date, 'N/A');
                         const safePayTitle = escapeHtml(formatDisplayPeriodText(pay.invoice_title || ''));
                         const safeMethod = escapeHtml(pay.payment_method || '');
@@ -2370,10 +2425,10 @@ window.FinanceModule = window.FinanceModule || {};
                         const receiptLink = isSnapshot
                             ? '<div class="small fw-normal text-muted">No individual receipt record</div>'
                             : `<div><a href="${window.FEE_PAYMENT_RECEIPT_URL || 'print-fee-payment-receipt'}?payment_id=${encodeURIComponent(pay.id)}" target="_blank" rel="noopener" class="small fw-normal"><i class="fas fa-print me-1"></i>Receipt #${pay.id}</a></div>`;
-                        tr.innerHTML = `<td class="py-3 ps-3 text-muted ledger-date-cell"><div>${payDate}</div>${correctDateButton}</td><td class="py-3 fw-bold text-dark">${safePayTitle} <span class="text-muted">#${pay.invoice_id}</span>${receiptLink}</td><td><span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle">${safeSource}</span><div class="small text-muted mt-1">${safeNotes}</div></td><td><span class="badge bg-light text-dark border">${safeMethod.toUpperCase()}</span></td><td class="py-3 text-end fw-bold text-success pe-3"><div class="d-flex align-items-center justify-content-end gap-3"><span>${window.INST_CURRENCY_SYMBOL} ${parseFloat(pay.amount).toLocaleString()}</span>${voidButton}</div></td>`;
+                        tr.innerHTML = `<td class="py-3 ps-3 text-muted ledger-date-cell">${issueDate}</td><td class="py-3 text-muted ledger-date-cell">${dueDate}</td><td class="py-3 text-muted ledger-date-cell"><div>${payDate}</div>${correctDateButton}</td><td class="py-3 fw-bold text-dark">${safePayTitle} <span class="text-muted">#${pay.invoice_id}</span>${receiptLink}</td><td><span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle">${safeSource}</span><div class="small text-muted mt-1">${safeNotes}</div></td><td><span class="badge bg-light text-dark border">${safeMethod.toUpperCase()}</span></td><td class="py-3 text-end fw-bold text-success pe-3"><div class="d-flex align-items-center justify-content-end gap-3"><span>${window.INST_CURRENCY_SYMBOL} ${parseFloat(pay.amount).toLocaleString()}</span>${voidButton}</div></td>`;
                         payBody.appendChild(tr);
                     });
-                } else { payBody.innerHTML = '<tr><td colspan="5" class="text-center py-5 text-muted small">No payment records found.</td></tr>'; }
+                } else { payBody.innerHTML = '<tr><td colspan="7" class="text-center py-5 text-muted small">No payment records found.</td></tr>'; }
             } else { if (typeof showToast === 'function') showToast(d.message, 'danger'); }
         })
         .catch(err => {
@@ -2437,10 +2492,21 @@ window.FinanceModule = window.FinanceModule || {};
             .then(result => {
                 if (result.new_csrf) window.updateCsrfState(result.new_csrf);
                 if (result.status !== 'success') throw new Error(result.message || 'Unable to correct the received date.');
-                bootstrap.Modal.getInstance(document.getElementById('paymentDateCorrectionModal'))?.hide();
-                bootstrap.Modal.getInstance(document.getElementById('ledgerModal'))?.hide();
                 if (typeof showToast === 'function') showToast(result.message, 'success');
-                if (typeof loadModule === 'function') loadModule(window.MODULE_SELF);
+                const correctionElement = document.getElementById('paymentDateCorrectionModal');
+                const ledgerElement = document.getElementById('ledgerModal');
+                const refreshLedger = () => {
+                    const studentId = Number(ledgerElement?.dataset.studentId || 0);
+                    if (studentId > 0) window.openLedger(studentId);
+                    else if (typeof loadModule === 'function') loadModule(window.MODULE_SELF);
+                };
+                const correctionModal = bootstrap.Modal.getInstance(correctionElement);
+                if (correctionModal) {
+                    correctionElement.addEventListener('hidden.bs.modal', refreshLedger, { once: true });
+                    correctionModal.hide();
+                } else {
+                    refreshLedger();
+                }
             })
             .catch(error => {
                 if (typeof showToast === 'function') showToast(error.message || 'Unable to correct the received date.', 'danger');
@@ -2816,6 +2882,7 @@ window.FinanceModule = window.FinanceModule || {};
             case 'sort-table': return window.sortFeeInvoicesTable(Number(trigger.dataset.column), trigger);
             case 'open-payment-modal':
                 return window.openPaymentModal(JSON.parse(trigger.dataset.invoice || '{}'));
+            case 'request-payment-override-otp': return window.requestPaymentOverrideOtp();
             case 'split-invoice':
                 return window.splitInvoice(Number(trigger.dataset.id), Number(trigger.dataset.total), trigger.dataset.dueDate);
             case 'open-voucher-reissue': return window.openVoucherReissue(trigger);

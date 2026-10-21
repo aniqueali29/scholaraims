@@ -115,10 +115,19 @@ try {
     $stmt->close();
     assertStudentEmailChange($auditCount === 1, 'Successful email change did not create one canonical audit event.');
 
-    $cooldown = $service->getStudentEmailChangeState($studentId, $userId);
-    assertStudentEmailChange(empty($cooldown['can_change']) && (int)($cooldown['cooldown_seconds'] ?? 0) > 0, 'The 24-hour cooldown was not enforced.');
+    $locked = $service->getStudentEmailChangeState($studentId, $userId);
+    assertStudentEmailChange(empty($locked['can_change']) && !empty($locked['is_locked']), 'Verified student email was not permanently locked.');
     $blocked = $service->requestStudentEmailChange($studentId, $userId, "e2e_test_later_{$suffix}@example.invalid");
-    assertStudentEmailChange(($blocked['status'] ?? '') === 'error', 'A second email change was allowed during the 24-hour cooldown.');
+    assertStudentEmailChange(($blocked['status'] ?? '') === 'error', 'A second self-service email change was allowed.');
+
+    $stmt = $conn->prepare("UPDATE student_email_change_requests SET verified_at = DATE_SUB(NOW(), INTERVAL 30 DAY) WHERE id = ? AND institution_id = ?");
+    $stmt->bind_param('ii', $requestId, $institutionId);
+    assertStudentEmailChange($stmt->execute(), 'Verified email fixture could not be aged beyond the retired cooldown.');
+    $stmt->close();
+    $stillLocked = $service->getStudentEmailChangeState($studentId, $userId);
+    assertStudentEmailChange(empty($stillLocked['can_change']) && !empty($stillLocked['is_locked']), 'Student email unlocked after the retired waiting period.');
+    $blockedAfterWaiting = $service->requestStudentEmailChange($studentId, $userId, "e2e_test_much_later_{$suffix}@example.invalid");
+    assertStudentEmailChange(($blockedAfterWaiting['status'] ?? '') === 'error', 'Backend allowed another email after the retired waiting period.');
 
     echo "Student verified-email change checks passed.\n";
 } finally {

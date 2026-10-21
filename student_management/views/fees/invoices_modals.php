@@ -210,6 +210,15 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
                                     <small class="text-muted">Remaining Balance:</small>
                                     <small class="fw-bold text-danger" id="payOutstanding"><?php echo INST_CURRENCY_SYMBOL; ?> 0.00</small>
                                 </div>
+                                <div class="alert alert-warning border-0 rounded-3 mt-3 mb-0 d-none" id="paymentOverridePanel">
+                                    <div class="small fw-semibold text-dark mb-2">This amount exceeds the selected voucher balance.</div>
+                                    <div class="small text-muted mb-2">The excess will be applied to this student's other outstanding vouchers in the same session. License-email authorization is required.</div>
+                                    <div class="input-group">
+                                        <input type="text" class="form-control rounded-end-0" id="paymentOverrideOtp" name="payment_override_otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="6-digit code">
+                                        <button type="button" class="btn btn-outline-primary rounded-start-0 border-start-0" id="paymentOverrideSendOtp" data-fee-action="request-payment-override-otp" <?php echo empty($feePaymentOverrideAvailability['available']) ? 'disabled' : ''; ?>>Send code</button>
+                                    </div>
+                                    <div class="form-text" id="paymentOverrideHint"><?php echo !empty($feePaymentOverrideAvailability['available']) ? 'Code will be sent to ' . htmlspecialchars((string)$feePaymentOverrideAvailability['otp_email'], ENT_QUOTES, 'UTF-8') . '.' : 'Registered license email is unavailable.'; ?></div>
+                                </div>
                         </div>
                         <div class="payment-form-block">
                             <label class="form-label fw-bold small text-secondary" for="paymentDate">RECEIVED DATE <span class="text-danger">*</span></label>
@@ -1081,10 +1090,10 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
                         <div class="table-responsive ledger-table-wrap"><table class="table ledger-table align-middle"><thead><tr><th>Package / Terms</th><th class="text-end">Contract</th><th class="text-end">Paid</th><th class="text-end">Issued</th><th class="text-end">Unbilled</th><th>Next payment</th></tr></thead><tbody id="ledgerArrangementBody"></tbody></table></div>
                     </div>
                     <div class="tab-pane fade show active" id="tab-invoices" role="tabpanel" aria-labelledby="ledgerInvoicesTab" tabindex="0">
-                        <div class="table-responsive ledger-table-wrap"><table id="ledgerTable" class="table ledger-table align-middle"><thead><tr><th>Date</th><th>Invoice title</th><th class="text-end">Billed</th><th class="text-end">Discount</th><th class="text-end">Paid</th><th class="text-end">Balance</th><th class="text-center">Status</th></tr></thead><tbody id="ledgerTableBody"></tbody></table></div>
+                        <div class="table-responsive ledger-table-wrap"><table id="ledgerTable" class="table ledger-table align-middle"><thead><tr><th>Issue Date</th><th>Due Date</th><th>Last Received</th><th>Invoice title</th><th class="text-end">Billed</th><th class="text-end">Discount</th><th class="text-end">Paid</th><th class="text-end">Balance</th><th class="text-center">Status</th></tr></thead><tbody id="ledgerTableBody"></tbody></table></div>
                     </div>
                     <div class="tab-pane fade" id="tab-payments" role="tabpanel" aria-labelledby="ledgerPaymentsTab" tabindex="0">
-                        <div class="table-responsive ledger-table-wrap"><table id="ledgerPaymentTable" class="table ledger-table align-middle"><thead><tr><th>Date</th><th>Invoice reference</th><th>Source / Remarks</th><th>Method</th><th class="text-end">Amount</th></tr></thead><tbody id="ledgerPaymentBody"></tbody></table></div>
+                        <div class="table-responsive ledger-table-wrap"><table id="ledgerPaymentTable" class="table ledger-table align-middle"><thead><tr><th>Issue Date</th><th>Due Date</th><th>Received Date</th><th>Invoice reference</th><th>Source / Remarks</th><th>Method</th><th class="text-end">Amount</th></tr></thead><tbody id="ledgerPaymentBody"></tbody></table></div>
                     </div>
                 </div>
             </div>

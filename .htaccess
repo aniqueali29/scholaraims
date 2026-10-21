@@ -125,6 +125,7 @@ RewriteRule ^dashboard$ student_management/index.php?module=dashboard_home.php [
 RewriteRule ^attendance-records$ student_management/index.php?module=attendance_records.php [QSA,L]
 RewriteRule ^global-attendance$ student_management/index.php?module=global_attendance.php [QSA,L]
 RewriteRule ^global-records$ student_management/index.php?module=global_attendance_records.php [QSA,L]
+RewriteRule ^exit-authorizations$ student_management/index.php?module=student_exit_authorizations.php [QSA,L]
 RewriteRule ^admissions$ student_management/index.php?module=student_admissions.php [QSA,L]
 RewriteRule ^online-admissions$ student_management/index.php?module=student_admissions.php [QSA,L]
 RewriteRule ^admission-records$ student_management/index.php?module=student_admissions.php [QSA,L]

@@ -9,9 +9,11 @@ function homework_assert(bool $condition, string $message): void {
 
 $suffix = strtoupper(bin2hex(random_bytes(4)));
 $institutionIds = [];
+$academicClassIds = [];
 $subjectIds = [];
 $homeworkId = 0;
 $studentIds = [];
+$actorUserId = 0;
 $exitCode = 0;
 
 try {
@@ -25,20 +27,35 @@ try {
         $stmt->close();
     }
     [$firstInstitutionId, $secondInstitutionId] = $institutionIds;
+    $actorEmail = 'e2e-homework-actor-' . strtolower($suffix) . '@example.invalid';
+    $actorUsername = 'e2e_homework_' . strtolower($suffix);
+    $actorStmt = $conn->prepare("INSERT INTO users (institution_id, name, email, username, password, role, is_verified, staff_status) VALUES (?, 'E2E Homework Actor', ?, ?, 'test-hash', 'admin', 1, 'active')");
+    $actorStmt->bind_param('iss', $firstInstitutionId, $actorEmail, $actorUsername);
+    homework_assert($actorStmt->execute(), 'Could not create homework actor: ' . $actorStmt->error);
+    $actorUserId = (int)$actorStmt->insert_id;
+    $actorStmt->close();
+
     $className = 'E2E Homework Class ' . $suffix;
     foreach ($institutionIds as $institutionId) {
+        $classStmt = $conn->prepare('INSERT INTO academic_classes (institution_id, class_name, is_active) VALUES (?, ?, 1)');
+        $classStmt->bind_param('is', $institutionId, $className);
+        homework_assert($classStmt->execute(), 'Could not create test academic class: ' . $classStmt->error);
+        $academicClassId = (int)$classStmt->insert_id;
+        $academicClassIds[] = $academicClassId;
+        $classStmt->close();
+
         $name = 'E2E Homework Subject ' . $institutionId;
-        $stmt = $conn->prepare('INSERT INTO subjects (institution_id, subject_name, class_name) VALUES (?, ?, ?)');
-        $stmt->bind_param('iss', $institutionId, $name, $className);
-        homework_assert($stmt->execute(), 'Could not create test subject.');
+        $stmt = $conn->prepare('INSERT INTO subjects (institution_id, subject_name, class_name, academic_class_id) VALUES (?, ?, ?, ?)');
+        $stmt->bind_param('issi', $institutionId, $name, $className, $academicClassId);
+        homework_assert($stmt->execute(), 'Could not create test subject: ' . $stmt->error);
         $subjectIds[] = (int)$stmt->insert_id;
         $stmt->close();
     }
 
     $rollNo = 'E2E_HW_' . $suffix;
     $studentName = 'E2E Homework Student ' . $suffix;
-    $studentStmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, status) VALUES (?, 0, ?, ?, ?, 'active')");
-    $studentStmt->bind_param('isss', $firstInstitutionId, $rollNo, $studentName, $className);
+    $studentStmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, academic_class_id, status) VALUES (?, 0, ?, ?, ?, ?, 'active')");
+    $studentStmt->bind_param('isssi', $firstInstitutionId, $rollNo, $studentName, $className, $academicClassIds[0]);
     homework_assert($studentStmt->execute(), 'Could not create homework audience student.');
     $studentIds[] = (int)$studentStmt->insert_id;
     $studentStmt->close();
@@ -46,13 +63,19 @@ try {
     $otherRollNo = 'E2E_HW_OTHER_' . $suffix;
     $otherName = 'E2E Homework Other Student ' . $suffix;
     $otherClass = 'E2E Other Class ' . $suffix;
-    $studentStmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, status) VALUES (?, 0, ?, ?, ?, 'active')");
-    $studentStmt->bind_param('isss', $firstInstitutionId, $otherRollNo, $otherName, $otherClass);
+    $otherClassStmt = $conn->prepare('INSERT INTO academic_classes (institution_id, class_name, is_active) VALUES (?, ?, 1)');
+    $otherClassStmt->bind_param('is', $firstInstitutionId, $otherClass);
+    homework_assert($otherClassStmt->execute(), 'Could not create non-audience academic class: ' . $otherClassStmt->error);
+    $otherAcademicClassId = (int)$otherClassStmt->insert_id;
+    $academicClassIds[] = $otherAcademicClassId;
+    $otherClassStmt->close();
+    $studentStmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, academic_class_id, status) VALUES (?, 0, ?, ?, ?, ?, 'active')");
+    $studentStmt->bind_param('isssi', $firstInstitutionId, $otherRollNo, $otherName, $otherClass, $otherAcademicClassId);
     homework_assert($studentStmt->execute(), 'Could not create non-audience student.');
     $studentIds[] = (int)$studentStmt->insert_id;
     $studentStmt->close();
 
-    $service = new HomeworkService($conn, $firstInstitutionId, -1);
+    $service = new HomeworkService($conn, $firstInstitutionId, -1, $actorUserId);
     $base = ['class_name' => $className, 'title' => 'E2E Homework ' . $suffix, 'due_date' => '2026-12-31'];
     $foreign = $service->addHomework($base + ['subject_id' => $subjectIds[1]]);
     homework_assert(($foreign['success'] ?? true) === false, 'Foreign homework subject was accepted.');
@@ -90,6 +113,18 @@ try {
     foreach ($subjectIds as $subjectId) {
         $stmt = $conn->prepare('DELETE FROM subjects WHERE id = ?');
         $stmt->bind_param('i', $subjectId);
+        $stmt->execute();
+        $stmt->close();
+    }
+    foreach ($academicClassIds as $academicClassId) {
+        $stmt = $conn->prepare('DELETE FROM academic_classes WHERE id = ?');
+        $stmt->bind_param('i', $academicClassId);
+        $stmt->execute();
+        $stmt->close();
+    }
+    if ($actorUserId > 0) {
+        $stmt = $conn->prepare('DELETE FROM users WHERE id = ?');
+        $stmt->bind_param('i', $actorUserId);
         $stmt->execute();
         $stmt->close();
     }

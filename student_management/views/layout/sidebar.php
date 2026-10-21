@@ -47,7 +47,8 @@ $can_see_attendance = $has_attendance_module && checkPermission('attendance');
 $can_see_attendance_records = $has_attendance_module && (checkPermission('attendance_records') || checkPermission('attendance'));
 $can_see_attendance_scanning = $has_attendance_module && (checkPermission('attendance_scanning') || checkPermission('attendance'));
 $can_see_attendance_scan_records = $has_attendance_module && (checkPermission('attendance_scan_records') || checkPermission('attendance'));
-$show_attendance = $can_see_attendance || $can_see_attendance_records || $can_see_attendance_scanning || $can_see_attendance_scan_records;
+$can_see_exit_authorizations = $has_attendance_module && (checkPermission('student_exit_authorizations_view') || checkPermission('student_exit_authorizations_create') || checkPermission('student_exit_authorizations_revoke'));
+$show_attendance = $can_see_attendance || $can_see_attendance_records || $can_see_attendance_scanning || $can_see_attendance_scan_records || $can_see_exit_authorizations;
 
 // 4. Learning & Performance
 $can_see_grading = isModuleEnabled('academics', $institution) && checkPermission('grading');
@@ -299,6 +300,14 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                       <a class="sidebar-link" href="global_attendance_records.php" data-module="global_attendance_records.php">
                         <span><i class="ti ti-list-check"></i></span>
                         <span class="hide-menu">Daily Records (Scan)</span>
+                      </a>
+                    </li>
+                  <?php endif; ?>
+                  <?php if ($can_see_exit_authorizations): ?>
+                    <li class="sidebar-item">
+                      <a class="sidebar-link" href="student_exit_authorizations.php" data-module="student_exit_authorizations.php">
+                        <span><i class="ti ti-door-exit"></i></span>
+                        <span class="hide-menu">Exit Authorizations</span>
                       </a>
                     </li>
                   <?php endif; ?>

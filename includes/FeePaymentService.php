@@ -98,7 +98,7 @@ class FeePaymentService {
     /**
      * Record Invoice Payment
      */
-    public function recordPayment(int $invoiceId, float $amount, string $method, int $userId, string $userEmail, array $institution, ?string $paymentDate = null, ?string $notes = null): array {
+    public function recordPayment(int $invoiceId, float $amount, string $method, int $userId, string $userEmail, array $institution, ?string $paymentDate = null, ?string $notes = null, bool $allowCrossInvoiceAllocation = false): array {
         $method = PaymentMethodService::normalize($method);
         if (!PaymentMethodService::isAllowed($method)) return ['status' => 'error', 'message' => 'Invalid payment method selected.'];
         if ($invoiceId <= 0) return ['status' => 'error', 'message' => 'Invalid invoice ID'];
@@ -132,7 +132,7 @@ class FeePaymentService {
             if ($scopeStudentId <= 0 || $scopeSessionId <= 0) throw new DomainException('This invoice is not linked to a valid admission financial scope.');
             $this->lockFinancialScopeAndAssertNoPendingConcession($scopeStudentId, $scopeSessionId);
 
-            $inv_stmt = $this->conn->prepare("SELECT i.total_amount, i.paid_amount, i.title, i.student_id, i.session_id, i.status, i.token, s.name as student_name, COALESCE(u.email, s.email) as student_email
+            $inv_stmt = $this->conn->prepare("SELECT i.total_amount, i.paid_amount, i.title, i.student_id, i.session_id, i.status, i.token, i.fee_assignment_id, i.installment_group_id, s.name as student_name, COALESCE(u.email, s.email) as student_email
                                         FROM fee_invoices i
                                         JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id
                                         LEFT JOIN users u ON u.id = (
@@ -220,129 +220,186 @@ class FeePaymentService {
                 logAdminAction($this->conn, $this->institutionId, $userEmail, 'PROVISIONAL_SEAT_RENEWED_FOR_PAYMENT', "Renewed expired provisional reservation for student ID {$studentId} for {$holdHours} hours");
             }
 
-            $outstanding = round((float)$invoice['total_amount'] - (float)$invoice['paid_amount'], 2);
-            if ($amount > $outstanding) {
-                $this->conn->rollback();
-                return ['status' => 'error', 'message' => 'Payment amount exceeds outstanding balance'];
+            $selectedOutstanding = round((float)$invoice['total_amount'] - (float)$invoice['paid_amount'], 2);
+            if ($selectedOutstanding <= 0) {
+                throw new DomainException('The selected voucher has no outstanding balance.');
+            }
+            if ($amount > $selectedOutstanding && !$allowCrossInvoiceAllocation) {
+                throw new DomainException('Payment amount exceeds outstanding balance');
             }
 
-            $new_paid = (float)$invoice['paid_amount'] + $amount;
-            $new_status = ($new_paid >= $invoice['total_amount']) ? 'paid' : (($new_paid > 0) ? 'partial' : 'unpaid');
-
-            $upd_stmt = $this->conn->prepare("UPDATE fee_invoices SET paid_amount = ?, status = ? WHERE id = ? AND institution_id = ?");
-            $upd_stmt->bind_param("dsii", $new_paid, $new_status, $invoiceId, $this->institutionId);
-            if (!$upd_stmt->execute() || $upd_stmt->affected_rows !== 1) {
-                $error = $upd_stmt->error;
-                $upd_stmt->close();
-                throw new RuntimeException('Unable to update the invoice payment state. ' . $error);
-            }
-            $upd_stmt->close();
-
-            // Waterfall-allocate payment across fee_invoice_items (sort_order ASC, id ASC).
-            // Skipped gracefully when the invoice has no item rows (manual/legacy invoices).
-            $itm_sel = $this->conn->prepare(
-                "SELECT id, amount, discount_amount, paid_amount
-                 FROM fee_invoice_items
-                 WHERE invoice_id = ? AND institution_id = ?
-                 ORDER BY sort_order ASC, id ASC
-                 FOR UPDATE"
-            );
-            $itm_sel->bind_param("ii", $invoiceId, $this->institutionId);
-            $itm_sel->execute();
-            $inv_items = $itm_sel->get_result()->fetch_all(MYSQLI_ASSOC);
-            $itm_sel->close();
-            if (!empty($inv_items)) {
-                $itm_remaining = $amount;
-                $itm_upd = $this->conn->prepare(
-                    "UPDATE fee_invoice_items SET paid_amount = ? WHERE id = ? AND institution_id = ?"
+            $allocationRows = [$invoice + ['id' => $invoiceId]];
+            if ($amount > $selectedOutstanding) {
+                $otherStmt = $this->conn->prepare(
+                    "SELECT id, total_amount, paid_amount, title, student_id, session_id, status, due_date, fee_assignment_id, installment_group_id
+                     FROM fee_invoices
+                     WHERE institution_id = ? AND student_id = ? AND session_id = ? AND id <> ?
+                       AND status IN ('unpaid', 'partial', 'overdue') AND total_amount > paid_amount
+                     ORDER BY due_date ASC, id ASC FOR UPDATE"
                 );
-                if (!$itm_upd) {
-                    throw new RuntimeException('Unable to prepare invoice-item payment allocation.');
+                if (!$otherStmt) throw new RuntimeException('Unable to lock the student outstanding vouchers.');
+                $otherStmt->bind_param('iiii', $this->institutionId, $scopeStudentId, $scopeSessionId, $invoiceId);
+                $otherStmt->execute();
+                $otherRows = $otherStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+                $otherStmt->close();
+                $selectedAssignmentId = (int)($invoice['fee_assignment_id'] ?? 0);
+                $selectedGroupId = trim((string)($invoice['installment_group_id'] ?? ''));
+                usort($otherRows, static function (array $left, array $right) use ($selectedAssignmentId, $selectedGroupId): int {
+                    $priority = static function (array $row) use ($selectedAssignmentId, $selectedGroupId): int {
+                        if ($selectedAssignmentId > 0 && (int)($row['fee_assignment_id'] ?? 0) === $selectedAssignmentId) return 0;
+                        if ($selectedGroupId !== '' && hash_equals($selectedGroupId, (string)($row['installment_group_id'] ?? ''))) return 0;
+                        return 1;
+                    };
+                    return [$priority($left), (string)$left['due_date'], (int)$left['id']]
+                        <=> [$priority($right), (string)$right['due_date'], (int)$right['id']];
+                });
+                $allocationRows = array_merge($allocationRows, $otherRows);
+
+                $totalOutstanding = $selectedOutstanding;
+                foreach ($otherRows as $otherRow) {
+                    $totalOutstanding += max(0, round((float)$otherRow['total_amount'] - (float)$otherRow['paid_amount'], 2));
                 }
-                foreach ($inv_items as $itm) {
-                    if ($itm_remaining <= 0) break;
-                    $item_balance = round(
-                        (float)$itm['amount'] - (float)$itm['discount_amount'] - (float)$itm['paid_amount'],
-                        2
-                    );
-                    if ($item_balance <= 0) continue;
-                    $apply = min($itm_remaining, $item_balance);
-                    $new_itm_paid = round((float)$itm['paid_amount'] + $apply, 2);
-                    $itm_upd->bind_param("dii", $new_itm_paid, $itm['id'], $this->institutionId);
-                    if (!$itm_upd->execute() || $itm_upd->affected_rows !== 1) {
-                        $error = $itm_upd->error;
-                        $itm_upd->close();
-                        throw new RuntimeException('Unable to allocate payment to an invoice item. ' . $error);
-                    }
-                    $itm_remaining = round($itm_remaining - $apply, 2);
-                }
-                $itm_upd->close();
-            }
-
-            $pay_stmt = $this->conn->prepare("INSERT INTO fee_payments (institution_id, session_id, invoice_id, student_id, amount, payment_method, payment_date, recorded_by, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'captured', ?)");
-            $pay_stmt->bind_param("iiiidssis", $this->institutionId, $invoiceSessionId, $invoiceId, $invoice['student_id'], $amount, $method, $actualPaymentDate, $userId, $notes);
-            if (!$pay_stmt->execute() || $pay_stmt->affected_rows !== 1) {
-                $error = $pay_stmt->error;
-                $pay_stmt->close();
-                throw new RuntimeException('Unable to record the payment. ' . $error);
-            }
-            $paymentId = (int)$this->conn->insert_id;
-            $pay_stmt->close();
-
-            if ($new_status === 'paid') {
-                $paymentGate = new AdmissionPaymentGateService($this->conn, $this->institutionId);
-                $paymentGate->reconcile((int)$invoice['student_id'], $userId, $userEmail);
-
-                $transferService = new AdmissionTransferService($this->conn, $this->institutionId, $invoiceSessionId);
-                $transferResult = $transferService->completePaidTransferForInvoice($invoiceId, $userId, $userEmail);
-                if (($transferResult['status'] ?? 'noop') === 'success') {
-                    logAdminAction($this->conn, $this->institutionId, $userEmail, "TRANSFER_PAYMENT_COMPLETE", "Applied pending transfer after full payment of invoice #$invoiceId.");
-                } elseif (($transferResult['status'] ?? 'noop') !== 'noop') {
-                    throw new DomainException((string)($transferResult['message'] ?? 'The transfer could not be applied, so the payment was not recorded.'));
+                if ($amount > round($totalOutstanding, 2)) {
+                    throw new DomainException('Payment amount exceeds this student’s total outstanding balance for the session.');
                 }
             }
 
+            $requestedAmount = $amount;
+            $remainingToAllocate = $amount;
+            $paymentIds = [];
+            $accountingResults = [];
+            $emailDeliveries = [];
+            $allocationSummary = [];
             $methodLabel = PaymentMethodService::label($method);
             $auditRemark = $notes !== null ? ' | Remarks: ' . $notes : '';
-            logAdminAction($this->conn, $this->institutionId, $userEmail, "FEE_PAYMENT_RECORD", "Recorded payment of $amount for invoice #$invoiceId via {$methodLabel} on {$actualPaymentDate} (Student: " . $invoice['student_name'] . "){$auditRemark}");
 
-            $emailDelivery = ['status' => 'skipped', 'accepted' => false, 'message' => 'No student email address.'];
-            if (!empty($invoice['student_email'])) {
-                $receiptUrl = EmailService::getAppBaseUrl('print-fee-payment-receipt?payment_id=' . $paymentId);
-                $emailDelivery = EmailService::sendPaymentConfirmation(
-                    $this->institutionId,
-                    $invoice['student_email'],
-                    $invoice['student_name'],
-                    $invoice['title'],
-                    $amount,
-                    $new_status,
-                    $invoiceId,
-                    $institution['institution_name'] ?? 'Your Institution',
-                    $receiptUrl,
-                    [
-                        'business_type' => 'payment_confirmation',
-                        'business_id' => (string)$invoiceId,
-                        'transactional_outbox' => true,
-                    ]
-                );
-                if (($emailDelivery['status'] ?? '') === 'failed') {
-                    throw new RuntimeException('Payment confirmation could not be staged for delivery.');
+            foreach ($allocationRows as $allocationInvoice) {
+                if ($remainingToAllocate <= 0) break;
+                $allocationInvoiceId = (int)($allocationInvoice['id'] ?? 0);
+                $allocationOutstanding = round((float)$allocationInvoice['total_amount'] - (float)$allocationInvoice['paid_amount'], 2);
+                if ($allocationInvoiceId <= 0 || $allocationOutstanding <= 0) continue;
+                InvoiceStatusPolicy::assertAllowed((string)($allocationInvoice['status'] ?? ''), 'collect_payment');
+
+                $allocatedAmount = min($remainingToAllocate, $allocationOutstanding);
+                $newPaid = round((float)$allocationInvoice['paid_amount'] + $allocatedAmount, 2);
+                $newStatus = $newPaid >= (float)$allocationInvoice['total_amount'] ? 'paid' : 'partial';
+
+                $updateInvoice = $this->conn->prepare('UPDATE fee_invoices SET paid_amount = ?, status = ? WHERE id = ? AND institution_id = ?');
+                if (!$updateInvoice) throw new RuntimeException('Unable to prepare the invoice payment update.');
+                $updateInvoice->bind_param('dsii', $newPaid, $newStatus, $allocationInvoiceId, $this->institutionId);
+                if (!$updateInvoice->execute() || $updateInvoice->affected_rows !== 1) {
+                    $error = $updateInvoice->error;
+                    $updateInvoice->close();
+                    throw new RuntimeException('Unable to update the invoice payment state. ' . $error);
                 }
+                $updateInvoice->close();
+
+                $itemSelect = $this->conn->prepare('SELECT id, amount, discount_amount, paid_amount FROM fee_invoice_items WHERE invoice_id = ? AND institution_id = ? ORDER BY sort_order ASC, id ASC FOR UPDATE');
+                if (!$itemSelect) throw new RuntimeException('Unable to load invoice-item balances.');
+                $itemSelect->bind_param('ii', $allocationInvoiceId, $this->institutionId);
+                $itemSelect->execute();
+                $invoiceItems = $itemSelect->get_result()->fetch_all(MYSQLI_ASSOC);
+                $itemSelect->close();
+                if ($invoiceItems) {
+                    $itemRemaining = $allocatedAmount;
+                    $itemUpdate = $this->conn->prepare('UPDATE fee_invoice_items SET paid_amount = ? WHERE id = ? AND institution_id = ?');
+                    if (!$itemUpdate) throw new RuntimeException('Unable to prepare invoice-item payment allocation.');
+                    foreach ($invoiceItems as $item) {
+                        if ($itemRemaining <= 0) break;
+                        $itemBalance = round((float)$item['amount'] - (float)$item['discount_amount'] - (float)$item['paid_amount'], 2);
+                        if ($itemBalance <= 0) continue;
+                        $itemApply = min($itemRemaining, $itemBalance);
+                        $newItemPaid = round((float)$item['paid_amount'] + $itemApply, 2);
+                        $itemId = (int)$item['id'];
+                        $itemUpdate->bind_param('dii', $newItemPaid, $itemId, $this->institutionId);
+                        if (!$itemUpdate->execute() || $itemUpdate->affected_rows !== 1) {
+                            $error = $itemUpdate->error;
+                            $itemUpdate->close();
+                            throw new RuntimeException('Unable to allocate payment to an invoice item. ' . $error);
+                        }
+                        $itemRemaining = round($itemRemaining - $itemApply, 2);
+                    }
+                    $itemUpdate->close();
+                }
+
+                $paymentNotes = $notes;
+                if ($requestedAmount > $selectedOutstanding && $allocationInvoiceId !== $invoiceId) {
+                    $systemNote = "Exceptional payment allocation from invoice #{$invoiceId}";
+                    $paymentNotes = $paymentNotes ? $paymentNotes . ' | ' . $systemNote : $systemNote;
+                }
+                $insertPayment = $this->conn->prepare("INSERT INTO fee_payments (institution_id, session_id, invoice_id, student_id, amount, payment_method, payment_date, recorded_by, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'captured', ?)");
+                if (!$insertPayment) throw new RuntimeException('Unable to prepare the payment record.');
+                $allocationSessionId = (int)$allocationInvoice['session_id'];
+                $allocationStudentId = (int)$allocationInvoice['student_id'];
+                $insertPayment->bind_param('iiiidssis', $this->institutionId, $allocationSessionId, $allocationInvoiceId, $allocationStudentId, $allocatedAmount, $method, $actualPaymentDate, $userId, $paymentNotes);
+                if (!$insertPayment->execute() || $insertPayment->affected_rows !== 1) {
+                    $error = $insertPayment->error;
+                    $insertPayment->close();
+                    throw new RuntimeException('Unable to record the payment. ' . $error);
+                }
+                $allocationPaymentId = (int)$this->conn->insert_id;
+                $insertPayment->close();
+                $paymentIds[] = $allocationPaymentId;
+                $allocationSummary[] = ['invoice_id' => $allocationInvoiceId, 'amount' => $allocatedAmount];
+
+                if ($newStatus === 'paid') {
+                    (new AdmissionPaymentGateService($this->conn, $this->institutionId))->reconcile($allocationStudentId, $userId, $userEmail);
+                    $transferResult = (new AdmissionTransferService($this->conn, $this->institutionId, $allocationSessionId))->completePaidTransferForInvoice($allocationInvoiceId, $userId, $userEmail);
+                    if (($transferResult['status'] ?? 'noop') === 'success') {
+                        logAdminAction($this->conn, $this->institutionId, $userEmail, 'TRANSFER_PAYMENT_COMPLETE', "Applied pending transfer after full payment of invoice #{$allocationInvoiceId}.");
+                    } elseif (($transferResult['status'] ?? 'noop') !== 'noop') {
+                        throw new DomainException((string)($transferResult['message'] ?? 'The transfer could not be applied, so the payment was not recorded.'));
+                    }
+                }
+
+                logAdminAction($this->conn, $this->institutionId, $userEmail, 'FEE_PAYMENT_RECORD', "Recorded payment of {$allocatedAmount} for invoice #{$allocationInvoiceId} via {$methodLabel} on {$actualPaymentDate} (Student: {$invoice['student_name']}){$auditRemark}");
+
+                $emailDelivery = ['status' => 'skipped', 'accepted' => false, 'message' => 'No student email address.'];
+                if (!empty($invoice['student_email'])) {
+                    $receiptUrl = EmailService::getAppBaseUrl('print-fee-payment-receipt?payment_id=' . $allocationPaymentId);
+                    $emailDelivery = EmailService::sendPaymentConfirmation(
+                        $this->institutionId,
+                        $invoice['student_email'],
+                        $invoice['student_name'],
+                        (string)$allocationInvoice['title'],
+                        $allocatedAmount,
+                        $newStatus,
+                        $allocationInvoiceId,
+                        $institution['institution_name'] ?? 'Your Institution',
+                        $receiptUrl,
+                        ['business_type' => 'payment_confirmation', 'business_id' => (string)$allocationInvoiceId, 'transactional_outbox' => true]
+                    );
+                    if (($emailDelivery['status'] ?? '') === 'failed') {
+                        throw new RuntimeException('Payment confirmation could not be staged for delivery.');
+                    }
+                }
+                $emailDeliveries[] = $emailDelivery;
+
+                $accountingResult = $daybookService->postFeeCollectionVoucher($allocationPaymentId, $userId, false);
+                if (empty($accountingResult['success']) && empty($accountingResult['setup_missing']) && empty($accountingResult['already_posted'])) {
+                    throw new RuntimeException($accountingResult['message'] ?? 'Accounting voucher posting failed.');
+                }
+                $accountingResults[] = $accountingResult;
+                $remainingToAllocate = round($remainingToAllocate - $allocatedAmount, 2);
             }
 
-            // Post the accounting voucher inside this transaction so a configured
-            // daybook can never diverge from the fee ledger.
-            $accountingResult = $daybookService->postFeeCollectionVoucher($paymentId, $userId, false);
-            if (empty($accountingResult['success'])
-                && empty($accountingResult['setup_missing'])
-                && empty($accountingResult['already_posted'])) {
-                throw new RuntimeException($accountingResult['message'] ?? 'Accounting voucher posting failed.');
+            if ($remainingToAllocate > 0 || !$paymentIds) {
+                throw new RuntimeException('The complete payment amount could not be allocated.');
+            }
+            $paymentId = $paymentIds[0];
+            $accountingResult = $accountingResults[0];
+            $emailDelivery = $emailDeliveries[0];
+            if (count($allocationSummary) > 1) {
+                logAdminAction($this->conn, $this->institutionId, $userEmail, 'FEE_PAYMENT_OVERRIDE_ALLOCATED', 'OTP-authorized payment of ' . number_format($requestedAmount, 2, '.', '') . ' from invoice #' . $invoiceId . ' allocated as ' . json_encode($allocationSummary, JSON_UNESCAPED_SLASHES));
             }
 
             if (!$this->conn->commit()) {
                 throw new RuntimeException('Unable to commit the fee payment.');
             }
-            $emailDelivery = EmailService::dispatchStagedResult($this->institutionId, $emailDelivery);
+            foreach ($emailDeliveries as $index => $stagedDelivery) {
+                $emailDeliveries[$index] = EmailService::dispatchStagedResult($this->institutionId, $stagedDelivery);
+            }
+            $emailDelivery = $emailDeliveries[0];
 
             $voucherNotice = '';
             if (!empty($accountingResult['voucher_no'])) {
@@ -370,8 +427,10 @@ class FeePaymentService {
 
             return [
                 'status'     => 'success',
-                'message'    => 'Payment recorded successfully' . $voucherNotice . $deliveryNotice,
+                'message'    => 'Payment recorded successfully' . (count($allocationSummary) > 1 ? ' and allocated across ' . count($allocationSummary) . ' vouchers' : '') . $voucherNotice . $deliveryNotice,
                 'payment_id' => $paymentId,
+                'payment_ids' => $paymentIds,
+                'allocations' => $allocationSummary,
                 'accounting' => $accountingResult,
                 'email_delivery' => $emailDelivery,
             ];
@@ -710,7 +769,7 @@ class FeePaymentService {
 
         $invoiceSessionSql = $ledgerSessionId !== null ? ' AND fi.session_id = ?' : '';
 
-        $i_stmt = $this->conn->prepare("SELECT fi.id, fi.title, fi.fee_plan_id, fi.installment_group_id, fi.total_amount, fi.paid_amount, GREATEST(fi.total_amount - fi.paid_amount, 0) AS balance_amount, GREATEST(COALESCE(fi.discount_amount, 0), COALESCE(it_disc.item_discount, 0)) AS discount_amount, fi.discount_reason, fi.due_date, fi.status, fi.created_at FROM fee_invoices fi LEFT JOIN (SELECT invoice_id, SUM(discount_amount) as item_discount FROM fee_invoice_items WHERE institution_id = ? GROUP BY invoice_id) it_disc ON it_disc.invoice_id = fi.id WHERE fi.student_id = ? AND fi.institution_id = ?{$invoiceSessionSql} ORDER BY fi.created_at DESC, fi.id DESC");
+        $i_stmt = $this->conn->prepare("SELECT fi.id, fi.title, fi.fee_plan_id, fi.installment_group_id, fi.total_amount, fi.paid_amount, GREATEST(fi.total_amount - fi.paid_amount, 0) AS balance_amount, GREATEST(COALESCE(fi.discount_amount, 0), COALESCE(it_disc.item_discount, 0)) AS discount_amount, fi.discount_reason, fi.due_date, fi.status, COALESCE(fi.issued_at, fi.created_at) AS issue_date, (SELECT MAX(COALESCE(fp_last.payment_date, DATE(fp_last.created_at))) FROM fee_payments fp_last WHERE fp_last.invoice_id = fi.id AND fp_last.institution_id = fi.institution_id AND fp_last.status = 'captured') AS received_date, fi.created_at FROM fee_invoices fi LEFT JOIN (SELECT invoice_id, SUM(discount_amount) as item_discount FROM fee_invoice_items WHERE institution_id = ? GROUP BY invoice_id) it_disc ON it_disc.invoice_id = fi.id WHERE fi.student_id = ? AND fi.institution_id = ?{$invoiceSessionSql} ORDER BY COALESCE(fi.issued_at, fi.created_at) DESC, fi.id DESC");
 
         if ($ledgerSessionId !== null) {
             $i_stmt->bind_param("iiii", $this->institutionId, $studentId, $this->institutionId, $ledgerSessionId);
@@ -860,7 +919,7 @@ class FeePaymentService {
         unset($sectionTotals);
 
         $paymentSessionSql = $ledgerSessionId !== null ? ' AND i.session_id = ?' : '';
-        $p_stmt = $this->conn->prepare("SELECT p.*, i.title AS invoice_title,
+        $p_stmt = $this->conn->prepare("SELECT p.*, i.title AS invoice_title, COALESCE(i.issued_at, i.created_at) AS invoice_issue_date, i.due_date AS invoice_due_date,
                                          CASE
                                            WHEN a.financial_purpose = 'admission' OR fp.plan_type = 'admission' THEN 'Admission fee'
                                            WHEN a.financial_purpose = 'tuition' OR fp.plan_type IN ('tuition', 'monthly', 'scholarship') THEN 'Tuition fee'
@@ -901,6 +960,8 @@ class FeePaymentService {
                 'amount' => $unrecordedPaid,
                 'payment_method' => 'legacy',
                 'payment_date' => (string)$invoice['created_at'],
+                'invoice_issue_date' => (string)$invoice['issue_date'],
+                'invoice_due_date' => (string)$invoice['due_date'],
                 'status' => 'captured',
                 'notes' => 'Historical paid balance; original transaction details are unavailable.',
                 'invoice_title' => (string)$invoice['title'],

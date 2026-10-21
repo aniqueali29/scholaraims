@@ -106,7 +106,7 @@
                 emailInput.disabled = true;
                 requestButton.disabled = true;
                 document.getElementById('studentEmailOtpPanel').classList.add('d-none');
-                document.getElementById('studentEmailChangeHelp').textContent = 'Email verified. You can change it again after 24 hours.';
+                document.getElementById('studentEmailChangeHelp').textContent = 'If you have any issue related to your email, please contact your IT Department.';
                 showProfileToast(data.message, 'success');
             })
             .catch((error) => showProfileToast(error.message || 'The verification code could not be confirmed.', 'danger'))

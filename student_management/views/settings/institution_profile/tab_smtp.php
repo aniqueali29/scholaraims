@@ -21,6 +21,7 @@ $emailTemplateUsage = [
     'session_delete_otp' => ['Auth & Security', 'Session deletion OTP', ['institution_name', 'otp', 'expires_in']],
     'backup_restore_otp' => ['Auth & Security', 'Backup restore OTP', ['institution_name', 'filename', 'otp', 'expires_in']],
     'lifecycle_transfer_fee_override_otp' => ['Auth & Security', 'Lifecycle transfer fee edit OTP', ['institution_name', 'transfer_type', 'student_name', 'roll_no', 'otp', 'expires_in']],
+    'fee_payment_override_otp' => ['Auth & Security', 'Exceptional payment amount OTP', ['institution_name', 'student_name', 'roll_no', 'voucher_reference', 'otp', 'expires_in']],
     'registration_received' => ['Online Admissions', 'Application receipt', ['name', 'program_title', 'tracking_id', 'track_url']],
     'admission_approved' => ['Online Admissions', 'Application approved', ['institution_name', 'name', 'username', 'setup_url', 'expires_in']],
     'admission_rejected' => ['Online Admissions', 'Application rejected', ['institution_name', 'name', 'reason']],

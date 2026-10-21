@@ -13,6 +13,7 @@ function grading_assert(bool $condition, string $message): void {
 $suffix = strtoupper(bin2hex(random_bytes(4)));
 $institutionIds = [];
 $sessionIds = [];
+$academicClassIds = [];
 $subjectIds = [];
 $studentIds = [];
 $schemeId = 0;
@@ -39,10 +40,18 @@ try {
         $sessionIds[] = (int)$stmt->insert_id;
         $stmt->close();
 
+        $className = 'E2E Grade';
+        $stmt = $conn->prepare('INSERT INTO academic_classes (institution_id, class_name, is_active) VALUES (?, ?, 1)');
+        $stmt->bind_param('is', $institutionId, $className);
+        grading_assert($stmt->execute(), 'Could not create test academic class: ' . $stmt->error);
+        $academicClassId = (int)$stmt->insert_id;
+        $academicClassIds[] = $academicClassId;
+        $stmt->close();
+
         $subjectName = 'E2E Grade Subject ' . $index . ' ' . $suffix;
-        $stmt = $conn->prepare("INSERT INTO subjects (institution_id, subject_name, class_name, section) VALUES (?, ?, 'E2E Grade', 'A')");
-        $stmt->bind_param('is', $institutionId, $subjectName);
-        grading_assert($stmt->execute(), 'Could not create test subject.');
+        $stmt = $conn->prepare("INSERT INTO subjects (institution_id, subject_name, class_name, academic_class_id, section) VALUES (?, ?, 'E2E Grade', ?, 'A')");
+        $stmt->bind_param('isi', $institutionId, $subjectName, $academicClassId);
+        grading_assert($stmt->execute(), 'Could not create test subject: ' . $stmt->error);
         $subjectIds[] = (int)$stmt->insert_id;
         $stmt->close();
     }
@@ -80,12 +89,12 @@ try {
     $stmt->close();
     grading_assert($eventId > 0, 'Created assessment event could not be found.');
 
-    foreach ([[$firstInstitutionId, $firstSessionId, 'local'], [$secondInstitutionId, $secondSessionId, 'foreign']] as [$institutionId, $sessionId, $label]) {
+    foreach ([[$firstInstitutionId, $firstSessionId, $academicClassIds[0], 'local'], [$secondInstitutionId, $secondSessionId, $academicClassIds[1], 'foreign']] as [$institutionId, $sessionId, $academicClassId, $label]) {
         $rollNo = 'E2E-GRADE-' . $label . '-' . $suffix;
         $studentName = 'E2E Grade Student ' . $label;
-        $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, section, status) VALUES (?, ?, ?, ?, 'E2E Grade', 'A', 'active')");
-        $stmt->bind_param('iiss', $institutionId, $sessionId, $rollNo, $studentName);
-        grading_assert($stmt->execute(), 'Could not create test student.');
+        $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, academic_class_id, section, status) VALUES (?, ?, ?, ?, 'E2E Grade', ?, 'A', 'active')");
+        $stmt->bind_param('iissi', $institutionId, $sessionId, $rollNo, $studentName, $academicClassId);
+        grading_assert($stmt->execute(), 'Could not create test student: ' . $stmt->error);
         $studentIds[] = (int)$stmt->insert_id;
         $stmt->close();
     }
@@ -137,6 +146,12 @@ try {
     foreach ($subjectIds as $subjectId) {
         $stmt = $conn->prepare('DELETE FROM subjects WHERE id = ?');
         $stmt->bind_param('i', $subjectId);
+        $stmt->execute();
+        $stmt->close();
+    }
+    foreach ($academicClassIds as $academicClassId) {
+        $stmt = $conn->prepare('DELETE FROM academic_classes WHERE id = ?');
+        $stmt->bind_param('i', $academicClassId);
         $stmt->execute();
         $stmt->close();
     }

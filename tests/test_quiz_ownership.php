@@ -334,7 +334,8 @@ try {
     $gradingEngineSource = file_get_contents(__DIR__ . '/../includes/GradingEngine.php');
     $dashboardServiceSource = file_get_contents(__DIR__ . '/../includes/DashboardService.php');
     quiz_assert(str_contains($quizServiceSource, 'q.institution_id = ? FOR UPDATE'), 'Answer mutation no longer locks the attempt row shared with submission.');
-    quiz_assert(str_contains($quizServiceSource, 'SELECT q.technology_id, EXISTS(SELECT 1 FROM quiz_attempts qa WHERE qa.quiz_id = q.id) AS has_attempts')
+    quiz_assert(str_contains($quizServiceSource, 'EXISTS(SELECT 1 FROM quiz_attempts qa WHERE qa.quiz_id = q.id) AS has_attempts')
+        && str_contains($quizServiceSource, 'FROM quizzes q WHERE q.id = ? AND q.institution_id = ? FOR UPDATE')
         && str_contains($quizServiceSource, "SELECT technology_id FROM quizzes WHERE id = ? AND institution_id = ? FOR UPDATE"), 'Destructive quiz scope authorization is no longer protected by the quiz-row transaction lock.');
     $notificationServiceSource = file_get_contents(__DIR__ . '/../includes/StudentNotificationService.php');
     quiz_assert(str_contains($quizServiceSource, "if (!(new StudentNotificationService(\$this->conn, \$this->institution_id))->deleteBySource('quiz', \$quiz_id))")
@@ -541,9 +542,9 @@ try {
     $quizEditorControllerSource = file_get_contents(__DIR__ . '/../student_management/create_quiz.php');
     $quizResultsControllerSource = file_get_contents(__DIR__ . '/../student_management/quiz_results.php');
     $restrictedQuizRoles = "['teacher', 'faculty', 'instructor', 'professor', 'staff', 'hod', 'coordinator']";
-    quiz_assert(str_contains($quizListControllerSource, $restrictedQuizRoles)
-        && str_contains($quizEditorControllerSource, $restrictedQuizRoles)
-        && str_contains($quizResultsControllerSource, $restrictedQuizRoles)
+    quiz_assert(str_contains($quizListControllerSource, 'hasInstitutionWideAcademicScope()')
+        && str_contains($quizEditorControllerSource, 'hasInstitutionWideAcademicScope()')
+        && str_contains($quizResultsControllerSource, 'hasInstitutionWideAcademicScope()')
         && str_contains($previewServiceSource, $restrictedQuizRoles), 'A recognized teaching-role alias bypasses quiz technology scoping in a controller or export path.');
     quiz_assert(str_contains($previewServiceSource, 'QUIZ_PDF_PREVIEW_LIMIT = 2000') && str_contains($previewServiceSource, 'QUIZ_CSV_PREVIEW_LIMIT = 5000'), 'Quiz preview safety ceilings are missing.');
     $quizResultsControllerSource = (string)file_get_contents(__DIR__ . '/../student_management/quiz_results.php');
@@ -609,6 +610,19 @@ try {
     quiz_assert((bool)array_filter($canonicalSections, static fn(array $row): bool => ($row['class_name'] ?? '') === $className
         && ($row['section'] ?? '') === 'A'
         && (int)($row['technology_id'] ?? 0) === $technologyIds[0]), 'Quiz class/section helper ignored the canonical active admission.');
+
+    $schemeName = 'E2E Quiz Grade Scheme ' . $suffix;
+    $schemeStmt = $conn->prepare("INSERT INTO grading_schemes (institution_id, name, status, created_by) VALUES (?, ?, 'Active', ?)");
+    $schemeStmt->bind_param('isi', $firstInstitutionId, $schemeName, $actorUserId);
+    quiz_assert($schemeStmt->execute(), 'Could not create quiz grade scheme fixture.');
+    $schemeId = (int)$schemeStmt->insert_id;
+    $schemeStmt->close();
+    $categoryStmt = $conn->prepare("INSERT INTO grading_categories (scheme_id, name, weight_percentage, aggregation_method) VALUES (?, 'Quizzes', 100, 'Marks-Weighted Average')");
+    $categoryStmt->bind_param('i', $schemeId);
+    quiz_assert($categoryStmt->execute(), 'Could not create quiz grade category fixture.');
+    $categoryId = (int)$categoryStmt->insert_id;
+    $categoryStmt->close();
+
     $canonicalAdmissionQuizId = $firstService->saveQuiz(array_merge($base, [
         'subject_id' => $subjectIds[0],
         'title' => 'E2E Canonical Admission Quiz ' . $suffix,
@@ -629,7 +643,7 @@ try {
         'session_id' => $canonicalSessionId,
         'department_id' => $departmentIds[0],
         'technology_id' => $technologyIds[0],
-    ]), $questions, $canonicalAdmissionQuizId) === $canonicalAdmissionQuizId, 'Legacy ungraded quiz could not be updated before grading was configured.');
+    ]), $questions, $canonicalAdmissionQuizId) === $canonicalAdmissionQuizId, 'Grade-bearing quiz could not be updated.');
     $canonicalNotificationCount = (int)$conn->query("SELECT COUNT(*) FROM student_notifications WHERE institution_id = {$firstInstitutionId} AND student_id = {$canonicalStudentId} AND source_type = 'quiz' AND source_id = {$canonicalAdmissionQuizId}")->fetch_row()[0];
     quiz_assert($canonicalNotificationCount === 1, 'Canonical active-admission student did not receive the quiz notification.');
     $canonicalWindowStmt = $conn->prepare('UPDATE quizzes SET start_time = DATE_SUB(NOW(), INTERVAL 1 MINUTE), end_time = DATE_ADD(NOW(), INTERVAL 1 HOUR) WHERE id = ?');
@@ -659,17 +673,6 @@ try {
         && (int)($canonicalSnapshot['department_id_snapshot'] ?? 0) === $departmentIds[0]
         && (int)($canonicalSnapshot['technology_id_snapshot'] ?? 0) === $technologyIds[0], 'Attempt snapshot did not use canonical active-admission placement.');
 
-    $schemeName = 'E2E Quiz Grade Scheme ' . $suffix;
-    $schemeStmt = $conn->prepare("INSERT INTO grading_schemes (institution_id, name, status, created_by) VALUES (?, ?, 'Active', ?)");
-    $schemeStmt->bind_param('isi', $firstInstitutionId, $schemeName, $actorUserId);
-    quiz_assert($schemeStmt->execute(), 'Could not create quiz grade scheme fixture.');
-    $schemeId = (int)$schemeStmt->insert_id;
-    $schemeStmt->close();
-    $categoryStmt = $conn->prepare("INSERT INTO grading_categories (scheme_id, name, weight_percentage, aggregation_method) VALUES (?, 'Quizzes', 100, 'Marks-Weighted Average')");
-    $categoryStmt->bind_param('i', $schemeId);
-    quiz_assert($categoryStmt->execute(), 'Could not create quiz grade category fixture.');
-    $categoryId = (int)$categoryStmt->insert_id;
-    $categoryStmt->close();
     $gradeQuizData = array_merge($base, [
         'subject_id' => $subjectIds[0],
         'title' => 'E2E Grade-bearing Quiz ' . $suffix,

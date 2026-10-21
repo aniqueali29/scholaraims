@@ -18,6 +18,7 @@ require_once('../includes/FeeService.php');
 require_once('../includes/AdmissionFormVoucherService.php');
 require_once('../includes/PaymentMethodService.php');
 require_once('../includes/Mail/MailConfig.php');
+require_once('../includes/FeePaymentOverrideService.php');
 
 $institution = requireInstitutionApproval($conn);
 $institution_id = (int)$institution['id'];
@@ -58,6 +59,7 @@ try {
 
 // Delegate Data Assembly to FeeService
 $feeService = new FeeService($conn, $institution_id, $active_session_id, $inst_tz);
+$feePaymentOverrideAvailability = (new FeePaymentOverrideService($conn, $institution_id))->availability();
 $admissionFormVoucherService = new AdmissionFormVoucherService($conn, $institution_id, $active_session_id, $inst_tz);
 $paymentMethods = PaymentMethodService::all();
 $sms_settings = $feeService->getFinanceSettings();

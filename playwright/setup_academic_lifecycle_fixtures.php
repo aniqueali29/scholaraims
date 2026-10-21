@@ -13,6 +13,42 @@ function cleanup(mysqli $conn, int $institutionId, string $prefix): void {
     $like = $prefix . '%';
     $broadLike = 'E2E_TEST_ACAD_%';
 
+    // Delete quizzes, generated grade events, and dependent records
+    $stmt = $conn->prepare("DELETE ae FROM assessment_events ae JOIN quizzes q ON ae.source_type = 'quiz' AND ae.source_id = q.id WHERE q.institution_id = ? AND (q.title LIKE ? OR q.class_name LIKE ? OR q.title LIKE ? OR q.class_name LIKE ?)");
+    $stmt->bind_param('issss', $institutionId, $like, $like, $broadLike, $broadLike);
+    $stmt->execute();
+    $stmt->close();
+
+    $stmt = $conn->prepare("DELETE sn FROM student_notifications sn JOIN quizzes q ON sn.source_type = 'quiz' AND sn.source_id = q.id WHERE q.institution_id = ? AND (q.title LIKE ? OR q.class_name LIKE ? OR q.title LIKE ? OR q.class_name LIKE ?)");
+    $stmt->bind_param('issss', $institutionId, $like, $like, $broadLike, $broadLike);
+    $stmt->execute();
+    $stmt->close();
+
+    $stmt = $conn->prepare('DELETE qa FROM quiz_answers qa JOIN quizzes q ON qa.quiz_id = q.id WHERE q.institution_id = ? AND (q.title LIKE ? OR q.class_name LIKE ? OR q.title LIKE ? OR q.class_name LIKE ?)');
+    $stmt->bind_param('issss', $institutionId, $like, $like, $broadLike, $broadLike);
+    $stmt->execute();
+    $stmt->close();
+
+    $stmt = $conn->prepare('DELETE qa FROM quiz_attempts qa JOIN quizzes q ON qa.quiz_id = q.id WHERE q.institution_id = ? AND (q.title LIKE ? OR q.class_name LIKE ? OR q.title LIKE ? OR q.class_name LIKE ?)');
+    $stmt->bind_param('issss', $institutionId, $like, $like, $broadLike, $broadLike);
+    $stmt->execute();
+    $stmt->close();
+
+    $stmt = $conn->prepare('DELETE qq FROM quiz_questions qq JOIN quizzes q ON qq.quiz_id = q.id WHERE q.institution_id = ? AND (q.title LIKE ? OR q.class_name LIKE ? OR q.title LIKE ? OR q.class_name LIKE ?)');
+    $stmt->bind_param('issss', $institutionId, $like, $like, $broadLike, $broadLike);
+    $stmt->execute();
+    $stmt->close();
+
+    $stmt = $conn->prepare('DELETE FROM quizzes WHERE institution_id = ? AND (title LIKE ? OR class_name LIKE ? OR title LIKE ? OR class_name LIKE ?)');
+    $stmt->bind_param('issss', $institutionId, $like, $like, $broadLike, $broadLike);
+    $stmt->execute();
+    $stmt->close();
+
+    $stmt = $conn->prepare("DELETE ae FROM assessment_events ae JOIN homework h ON ae.source_type = 'homework' AND ae.source_id = h.id WHERE h.institution_id = ? AND (h.title LIKE ? OR h.class_name LIKE ? OR h.title LIKE ? OR h.class_name LIKE ?)");
+    $stmt->bind_param('issss', $institutionId, $like, $like, $broadLike, $broadLike);
+    $stmt->execute();
+    $stmt->close();
+
     // Delete online classes
     $stmt = $conn->prepare('DELETE FROM online_classes WHERE institution_id = ? AND (title LIKE ? OR class_name LIKE ? OR title LIKE ? OR class_name LIKE ?)');
     $stmt->bind_param('issss', $institutionId, $like, $like, $broadLike, $broadLike);
@@ -114,6 +150,24 @@ if ($action === 'cleanup') {
     exit(0);
 }
 
+if ($action === 'verify') {
+    $like = $prefix . '%';
+    $quizStmt = $conn->prepare("SELECT COUNT(*) AS total FROM quizzes q JOIN assessment_events ae ON ae.id = q.assessment_event_id AND ae.source_type = 'quiz' AND ae.source_id = q.id WHERE q.institution_id = ? AND q.title LIKE ?");
+    $quizStmt->bind_param('is', $institutionId, $like);
+    $quizStmt->execute();
+    $quizLinks = (int)($quizStmt->get_result()->fetch_assoc()['total'] ?? 0);
+    $quizStmt->close();
+
+    $homeworkStmt = $conn->prepare("SELECT COUNT(*) AS total FROM homework h JOIN assessment_events ae ON ae.id = h.assessment_event_id AND ae.source_type = 'homework' AND ae.source_id = h.id WHERE h.institution_id = ? AND h.title LIKE ?");
+    $homeworkStmt->bind_param('is', $institutionId, $like);
+    $homeworkStmt->execute();
+    $homeworkLinks = (int)($homeworkStmt->get_result()->fetch_assoc()['total'] ?? 0);
+    $homeworkStmt->close();
+
+    echo json_encode(['quizLinks' => $quizLinks, 'homeworkLinks' => $homeworkLinks]);
+    exit(0);
+}
+
 if ($action !== 'setup') {
     fail("Unknown action: {$action}");
 }
@@ -181,8 +235,8 @@ $schemeName = $prefix . 'Scheme';
 $schemeRes = GradingSetupService::createGradingScheme($conn, $institutionId, $schemeName, $adminUserId);
 $schemeId = (int)($schemeRes['id'] ?? 0);
 
-GradingSetupService::addCategory($conn, $institutionId, $schemeId, 'Midterm', 50.0, 'Simple Average');
-GradingSetupService::addCategory($conn, $institutionId, $schemeId, 'Final', 50.0, 'Simple Average');
+GradingSetupService::addCategory($conn, $institutionId, $schemeId, 'Assignments', 50.0, 'Simple Average');
+GradingSetupService::addCategory($conn, $institutionId, $schemeId, 'Quizzes', 50.0, 'Marks-Weighted Average');
 GradingSetupService::updateGradingSchemeStatus($conn, $institutionId, $schemeId, 'Active');
 
 $cats = GradingSetupService::getCategories($conn, $institutionId, $schemeId);

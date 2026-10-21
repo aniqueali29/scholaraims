@@ -1,0 +1,171 @@
+.exit-auth-page { padding-bottom: 2rem; }
+
+.exit-stat-card {
+  padding: 1.15rem 1.25rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 1rem;
+  background: #fff;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, .05);
+}
+
+.exit-stat-label {
+  display: block;
+  color: #64748b;
+  font-size: .75rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.exit-stat-card strong {
+  display: block;
+  margin-top: .35rem;
+  font-size: 1.85rem;
+  line-height: 1;
+}
+
+.exit-stat-icon,
+.exit-modal-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 42px;
+  height: 42px;
+  border-radius: .8rem;
+}
+
+.exit-modal-icon {
+  width: 36px;
+  height: 36px;
+  color: #0d6efd;
+  background: rgba(13, 110, 253, .1);
+}
+
+.exit-modal-icon-danger {
+  color: #dc3545;
+  background: rgba(220, 53, 69, .1);
+}
+
+.exit-filter-control { position: relative; }
+.exit-filter-control i {
+  position: absolute;
+  top: 50%;
+  left: 1rem;
+  z-index: 2;
+  color: #94a3b8;
+  transform: translateY(-50%);
+}
+.exit-filter-control .form-control { padding-left: 2.65rem; }
+
+.exit-student-search-control { width: 100%; }
+.exit-student-search-control .form-control { width: 100%; }
+
+.exit-form-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: .65rem;
+  padding: .7rem .8rem;
+  border: 1px solid #bfdbfe;
+  border-radius: .75rem;
+  color: #1e40af;
+  background: #eff6ff;
+  font-size: .82rem;
+  line-height: 1.4;
+}
+.exit-form-hint i { margin-top: .15rem; }
+
+.exit-advanced-options {
+  border: 1px solid #e2e8f0;
+  border-radius: .8rem;
+  background: #f8fafc;
+}
+.exit-advanced-options summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: .8rem 1rem;
+  color: #334155;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 600;
+}
+.exit-advanced-options summary::-webkit-details-marker { display: none; }
+.exit-advanced-options summary::after {
+  content: '\f078';
+  margin-left: auto;
+  color: #64748b;
+  font-family: "Font Awesome 6 Free";
+  font-size: .75rem;
+  font-weight: 900;
+  transition: transform .2s ease;
+}
+.exit-advanced-options[open] summary::after { transform: rotate(180deg); }
+.exit-advanced-options summary small { color: #64748b; font-weight: 400; }
+
+.exit-auth-page .table th {
+  padding: .85rem 1rem;
+  white-space: nowrap;
+  color: #64748b;
+  font-size: .72rem;
+  letter-spacing: .025em;
+  text-transform: uppercase;
+}
+.exit-auth-page .table td { padding: 1rem; }
+.exit-auth-page .table tbody tr:last-child td { border-bottom: 0; }
+
+.exit-empty-state {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  padding: 2.75rem 1rem;
+  text-align: center;
+}
+.exit-empty-state span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  height: 54px;
+  margin-bottom: .8rem;
+  border-radius: 50%;
+  color: #2563eb;
+  background: #eff6ff;
+  font-size: 1.25rem;
+}
+.exit-empty-state strong { color: #1e293b; font-size: .95rem; }
+.exit-empty-state p { max-width: 460px; margin: .3rem 0 0; color: #64748b; font-size: .84rem; }
+
+.exit-student-results {
+  position: relative;
+  z-index: 1;
+  max-height: 260px;
+  margin-top: .5rem;
+  overflow-y: auto;
+  border: 1px solid #dbe4ef;
+  border-radius: .75rem;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, .08);
+}
+
+.exit-student-results .list-group-item { padding: .7rem .85rem; border-right: 0; border-left: 0; }
+.exit-student-results .list-group-item:first-child { border-top: 0; }
+.exit-student-results .list-group-item:last-child { border-bottom: 0; }
+
+.exit-day-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  margin: 0 .35rem .35rem 0;
+  padding: .5rem .75rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+@media (max-width: 767.98px) {
+  .exit-stats-row { --bs-gutter-x: .75rem; }
+  .exit-stat-card { padding: 1rem; }
+  .exit-auth-page .table td,
+  .exit-auth-page .table th { padding-right: .75rem; padding-left: .75rem; }
+}

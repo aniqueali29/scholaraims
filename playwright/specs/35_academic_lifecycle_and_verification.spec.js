@@ -88,7 +88,47 @@ test.describe('Phase 4.4 Track 4.4.3 — Academics & Performance Operations Veri
 
     // Assert new homework is rendered in homework table
     await expect(page.locator(`text=${hwTitle}`)).toBeVisible({ timeout: 15000 });
+    expect(runFixture('verify').homeworkLinks).toBeGreaterThanOrEqual(1);
 
+    const fatalErrors = errors.filter(e => !e.includes('favicon') && !e.includes('Chart'));
+    expect(fatalErrors).toEqual([]);
+  });
+
+  test('35.01b: Quiz builder publishes a grade-linked quiz for the selected audience', async ({ page }) => {
+    const errors = [];
+    page.on('console', msg => {
+      if (msg.type() === 'error') errors.push(msg.text());
+    });
+
+    await page.goto('student_management/index.php?module=create_quiz.php', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#quizForm')).toBeVisible({ timeout: 15000 });
+
+    await page.selectOption('#deptTechSelect', `${fixture.deptId}_${fixture.technologyId}`);
+    await page.selectOption('#classSelect', fixture.className);
+    await expect(page.locator('#sectionSelect option[value="A"]')).toHaveCount(1, { timeout: 10000 });
+    await page.selectOption('#sectionSelect', fixture.section);
+    await expect(page.locator(`#subjectSelect option[value="${fixture.subjectId}"]`)).toHaveCount(1, { timeout: 10000 });
+    await page.selectOption('#subjectSelect', String(fixture.subjectId));
+
+    const quizTitle = `${prefix}Quiz_1`;
+    await page.fill('input[name="title"]', quizTitle);
+    await page.fill('textarea[name="description"]', 'Browser-created quiz verification.');
+    await page.fill('textarea[name="questions[0][text]"]', 'Which answer is correct?');
+    await page.fill('input[name="questions[0][options][A]"]', 'Correct');
+    await page.fill('input[name="questions[0][options][B]"]', 'Incorrect B');
+    await page.fill('input[name="questions[0][options][C]"]', 'Incorrect C');
+    await page.fill('input[name="questions[0][options][D]"]', 'Incorrect D');
+    await page.check('input[name="questions[0][correct]"][value="A"]');
+
+    await expect(page.locator('#quizAudiencePreview')).toHaveClass(/is-valid/, { timeout: 10000 });
+    await expect(page.locator('#publishQuizButton')).toBeEnabled();
+    await Promise.all([
+      page.waitForURL(/\/quizzes(?:\?|$)/, { timeout: 15000 }),
+      page.locator('#publishQuizButton').click(),
+    ]);
+
+    await expect(page.getByText(quizTitle, { exact: true })).toBeVisible({ timeout: 15000 });
+    expect(runFixture('verify').quizLinks).toBeGreaterThanOrEqual(1);
     const fatalErrors = errors.filter(e => !e.includes('favicon') && !e.includes('Chart'));
     expect(fatalErrors).toEqual([]);
   });

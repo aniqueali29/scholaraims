@@ -13,7 +13,6 @@ require_once(__DIR__ . '/QuizService.php');
 require_once(__DIR__ . '/FeeInvoiceService.php');
 
 class StudentPortalService {
-    private const EMAIL_CHANGE_COOLDOWN_HOURS = 24;
     private const EMAIL_OTP_TTL_MINUTES = 10;
     private const EMAIL_OTP_MAX_ATTEMPTS = 5;
     private const EMAIL_REQUESTS_PER_HOUR = 5;
@@ -99,32 +98,30 @@ class StudentPortalService {
         ];
     }
 
-    /**
-     * Return the current student email, any active OTP request, and the server-enforced cooldown.
-     */
+    /** Return the current email, any active OTP request, and the permanent self-service lock. */
     public function getStudentEmailChangeState(int $studentId, int $userId): array {
         $identity = $this->getStudentEmailIdentity($studentId, $userId);
         if (!$identity) {
             return ['available' => false, 'can_change' => false, 'message' => 'Student email settings are unavailable.'];
         }
 
-        $cooldownSeconds = 0;
-        $cooldownUntil = null;
+        $hasVerifiedEmail = false;
         $stmt = $this->conn->prepare(
-            "SELECT DATE_ADD(verified_at, INTERVAL 24 HOUR) AS cooldown_until,
-                    GREATEST(0, TIMESTAMPDIFF(SECOND, NOW(), DATE_ADD(verified_at, INTERVAL 24 HOUR))) AS remaining_seconds
+            "SELECT id
              FROM student_email_change_requests
              WHERE institution_id = ? AND student_id = ? AND user_id = ? AND status = 'verified'
-             ORDER BY verified_at DESC LIMIT 1"
+             LIMIT 1"
         );
-        if ($stmt) {
-            $stmt->bind_param('iii', $this->institution_id, $studentId, $userId);
-            $stmt->execute();
-            $row = $stmt->get_result()->fetch_assoc();
-            $stmt->close();
-            $cooldownSeconds = max(0, (int)($row['remaining_seconds'] ?? 0));
-            $cooldownUntil = $row['cooldown_until'] ?? null;
+        if (!$stmt) {
+            return ['available' => false, 'can_change' => false, 'message' => 'Student email settings are unavailable.'];
         }
+        $stmt->bind_param('iii', $this->institution_id, $studentId, $userId);
+        if (!$stmt->execute()) {
+            $stmt->close();
+            return ['available' => false, 'can_change' => false, 'message' => 'Student email settings are unavailable.'];
+        }
+        $hasVerifiedEmail = $stmt->get_result()->num_rows > 0;
+        $stmt->close();
 
         $pending = null;
         $stmt = $this->conn->prepare(
@@ -146,9 +143,8 @@ class StudentPortalService {
         return [
             'available' => true,
             'current_email' => (string)($identity['student_email'] ?: $identity['user_email']),
-            'can_change' => $cooldownSeconds === 0,
-            'cooldown_seconds' => $cooldownSeconds,
-            'cooldown_until' => $cooldownUntil,
+            'can_change' => !$hasVerifiedEmail,
+            'is_locked' => $hasVerifiedEmail,
             'pending_request_id' => (int)($pending['id'] ?? 0),
             'pending_email' => (string)($pending['new_email'] ?? ''),
             'pending_expires_at' => $pending['expires_at'] ?? null,
@@ -172,7 +168,7 @@ class StudentPortalService {
 
         $state = $this->getStudentEmailChangeState($studentId, $userId);
         if (empty($state['can_change'])) {
-            return $this->emailChangeError('You can change your email again after the 24-hour waiting period.');
+            return $this->emailChangeError('Your email is permanently set. Please contact your IT Department for assistance.');
         }
 
         $currentEmail = strtolower(trim((string)($identity['student_email'] ?: $identity['user_email'])));
@@ -339,20 +335,20 @@ class StudentPortalService {
                 );
             }
 
-            $cooldown = $this->conn->prepare(
+            $priorVerification = $this->conn->prepare(
                 "SELECT id FROM student_email_change_requests
                  WHERE institution_id = ? AND student_id = ? AND user_id = ? AND id <> ?
-                   AND status = 'verified' AND verified_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)
-                 ORDER BY verified_at DESC LIMIT 1 FOR UPDATE"
+                   AND status = 'verified'
+                 LIMIT 1 FOR UPDATE"
             );
-            if (!$cooldown) throw new RuntimeException('Unable to validate the email-change cooldown.');
-            $cooldown->bind_param('iiii', $this->institution_id, $studentId, $userId, $requestId);
-            $cooldown->execute();
-            $cooldownActive = $cooldown->get_result()->num_rows > 0;
-            $cooldown->close();
-            if ($cooldownActive) {
+            if (!$priorVerification) throw new RuntimeException('Unable to validate the email setup status.');
+            $priorVerification->bind_param('iiii', $this->institution_id, $studentId, $userId, $requestId);
+            if (!$priorVerification->execute()) throw new RuntimeException('Unable to validate the email setup status.');
+            $emailAlreadySet = $priorVerification->get_result()->num_rows > 0;
+            $priorVerification->close();
+            if ($emailAlreadySet) {
                 $this->conn->rollback();
-                return $this->emailChangeError('You can change your email again after the 24-hour waiting period.');
+                return $this->emailChangeError('Your email is permanently set. Please contact your IT Department for assistance.');
             }
 
             $newEmail = strtolower(trim((string)$request['new_email']));
@@ -413,7 +409,7 @@ class StudentPortalService {
                 'outcome' => 'success',
                 'severity' => 'warning',
                 'retention_class' => 'critical',
-                'summary' => 'Student verified and changed their email address',
+                'summary' => 'Student verified and permanently set their email address',
                 'metadata' => ['verification_request_id' => $requestId],
                 'source_table' => 'student_email_change_requests',
                 'source_id' => $requestId,
@@ -425,9 +421,9 @@ class StudentPortalService {
             return [
                 'status' => 'success',
                 'type' => 'success',
-                'message' => 'Your email address has been verified and updated.',
+                'message' => 'Your email address has been verified and permanently saved.',
                 'email' => $newEmail,
-                'cooldown_seconds' => self::EMAIL_CHANGE_COOLDOWN_HOURS * 3600,
+                'is_locked' => true,
             ];
         } catch (Throwable $e) {
             $this->conn->rollback();

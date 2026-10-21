@@ -7,6 +7,10 @@ final class RolePermissionCatalog {
         'attendance_records'     => 'Subject Attendance Records',
         'attendance_scanning'    => 'Card Scanning Attendance',
         'attendance_scan_records'=> 'Daily Attendance Records (Scan)',
+        'student_exit_authorizations_view' => 'Student Exit Authorizations - View',
+        'student_exit_authorizations_create' => 'Student Exit Authorizations - Create',
+        'student_exit_authorizations_revoke' => 'Student Exit Authorizations - Revoke',
+        'student_exit_authorizations_recurring' => 'Student Exit Authorizations - Recurring',
         'edit_past_attendance'   => 'Edit Past Attendance (Action)',
         'performance'            => 'Performance',
         'grading'                => 'Assessment Setup',
@@ -110,6 +114,8 @@ final class RolePermissionCatalog {
         ],
         'Attendance' => [
             'attendance', 'attendance_records', 'attendance_scanning', 'attendance_scan_records',
+            'student_exit_authorizations_view', 'student_exit_authorizations_create',
+            'student_exit_authorizations_revoke', 'student_exit_authorizations_recurring',
             'edit_past_attendance',
         ],
         'Admissions & Lifecycle' => [

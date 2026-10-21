@@ -44,10 +44,12 @@ require_once __DIR__ . '/../includes/FeePrintService.php';
 require_once __DIR__ . '/../includes/FeeReportService.php';
 require_once __DIR__ . '/../includes/FeeInvoiceService.php';
 require_once __DIR__ . '/../includes/FeePaymentService.php';
+require_once __DIR__ . '/../includes/FeePaymentOverrideService.php';
 require_once __DIR__ . '/../includes/FeeService.php';
 require_once __DIR__ . '/../includes/DaybookService.php';
 
 echo "=== Phase 2.8 FeePaymentService Extraction Test Suite ===\n\n";
+if (session_status() === PHP_SESSION_NONE) session_start();
 
 $passCount = 0;
 $failCount = 0;
@@ -592,6 +594,9 @@ try {
     payment_test_assert(($dateCorrection['status'] ?? '') === 'success', 'Authorized received-date correction succeeds through FeeService façade');
     $correctedPaymentRow = $conn->query("SELECT payment_date FROM fee_payments WHERE id = {$payId1} AND institution_id = {$tenantA}")->fetch_assoc();
     payment_test_assert(($correctedPaymentRow['payment_date'] ?? '') === $correctedDate, 'Corrected date is stored on the payment');
+    $correctedLedger = $payServiceA->getStudentLedger($studentA1, $sessionA);
+    $correctedInvoiceRow = array_values(array_filter($correctedLedger['history'] ?? [], static fn(array $row): bool => (int)($row['id'] ?? 0) === $invA1))[0] ?? [];
+    payment_test_assert(($correctedInvoiceRow['received_date'] ?? '') === $correctedDate, 'Corrected received date is immediately reflected on the invoice ledger row');
     $correctedVoucherRow = $conn->query("SELECT voucher_date FROM accounting_vouchers WHERE source_module = 'fee_payment' AND source_id = {$payId1} AND institution_id = {$tenantA}")->fetch_assoc();
     payment_test_assert(($correctedVoucherRow['voucher_date'] ?? '') === $correctedDate, 'Corrected date is synchronized to the posted accounting voucher');
     $mismatchedEntryCount = (int)($conn->query("SELECT COUNT(*) AS c FROM accounting_ledger_entries WHERE voucher_id = " . (int)$vRow['id'] . " AND institution_id = {$tenantA} AND entry_date <> '{$correctedDate}'")->fetch_assoc()['c'] ?? 0);
@@ -636,6 +641,49 @@ try {
     $chkStmt->close();
     payment_test_assert((float)$invRow['paid_amount'] === 4000.00, "Invoice paid_amount remained 4000.00 after overpayment rollback");
     payment_test_assert($invRow['status'] === 'partial', "Invoice status remained 'partial' after rollback");
+
+    // ---------------------------------------------------------------------
+    // 5.4A OTP-authorized cross-voucher allocation
+    // ---------------------------------------------------------------------
+    echo "\n--- 5.4A OTP-authorized Cross-Voucher Allocation ---\n";
+    $overrideRoll = "PAY-OVR-{$suffix}";
+    $overrideStudentName = "Override Student {$suffix}";
+    $overrideStudentStmt = $conn->prepare("INSERT INTO students (institution_id, session_id, technology_id, roll_no, name, class_name, section, status) VALUES (?, ?, ?, ?, ?, '10th', 'A', 'active')");
+    $overrideStudentStmt->bind_param('iiiss', $tenantA, $sessionA, $techIds[1], $overrideRoll, $overrideStudentName);
+    $overrideStudentStmt->execute();
+    $overrideStudentId = (int)$overrideStudentStmt->insert_id;
+    $overrideStudentStmt->close();
+    $studentIds[] = $overrideStudentId;
+    $overrideInvoice1 = $createInvoiceSql($tenantA, $sessionA, $overrideStudentId, "{$prefix}Override Installment 1", 5000.00);
+    $overrideInvoice2 = $createInvoiceSql($tenantA, $sessionA, $overrideStudentId, "{$prefix}Override Installment 2", 5000.00);
+    $overrideService = new FeePaymentOverrideService($conn, $tenantA);
+    $overrideOtp = '654321';
+    $_SESSION['fee_payment_amount_override_otp'] = [
+        'institution_id' => $tenantA,
+        'actor_user_id' => $adminUserId,
+        'invoice_id' => $overrideInvoice1,
+        'hash' => password_hash($overrideOtp, PASSWORD_DEFAULT),
+        'expires' => time() + 300,
+        'attempts' => 0,
+    ];
+
+    $missingOverride = $overrideService->authorize($overrideInvoice1, $adminUserId, 10000.00, '');
+    payment_test_assert(empty($missingOverride['success']), 'Exceptional payment is rejected without the license-email OTP');
+    $authorizedOverride = $overrideService->authorize($overrideInvoice1, $adminUserId, 10000.00, $overrideOtp);
+    payment_test_assert(!empty($authorizedOverride['success']) && !empty($authorizedOverride['authorized']), 'Valid scoped OTP authorizes an exceptional payment amount');
+
+    $tooLargeOverride = $payServiceA->recordPayment($overrideInvoice1, 1000000.00, 'bank_transfer', $adminUserId, $adminEmail, $institutionDataA, null, 'Online excess transfer test', true);
+    payment_test_assert(($tooLargeOverride['status'] ?? '') === 'error' && str_contains((string)($tooLargeOverride['message'] ?? ''), 'total outstanding balance'), 'Authorized amount cannot exceed the student session balance');
+
+    $overridePayment = $payServiceA->recordPayment($overrideInvoice1, 10000.00, 'bank_transfer', $adminUserId, $adminEmail, $institutionDataA, null, 'Online excess transfer test', true);
+    payment_test_assert(($overridePayment['status'] ?? '') === 'success', 'OTP-authorized payment succeeds');
+    payment_test_assert(count($overridePayment['allocations'] ?? []) === 2, 'Exceptional payment is allocated across exactly two vouchers');
+    foreach (($overridePayment['payment_ids'] ?? []) as $overridePaymentId) $paymentIds[] = (int)$overridePaymentId;
+    $overrideRows = $conn->query("SELECT id, paid_amount, status FROM fee_invoices WHERE id IN ({$overrideInvoice1}, {$overrideInvoice2}) ORDER BY id")->fetch_all(MYSQLI_ASSOC);
+    payment_test_assert(count($overrideRows) === 2 && array_sum(array_map(static fn(array $row): float => (float)$row['paid_amount'], $overrideRows)) === 10000.00, 'Full transferred amount reduces the student outstanding balance');
+    payment_test_assert(count(array_filter($overrideRows, static fn(array $row): bool => $row['status'] === 'paid')) === 2, 'Both settled vouchers transition to paid');
+    $overrideService->consume();
+    payment_test_assert(!isset($_SESSION['fee_payment_amount_override_otp']), 'Exceptional payment OTP is consumed after successful collection');
 
     // ---------------------------------------------------------------------
     // 5.5 Full Payment & Terminal Status Transition
@@ -1031,6 +1079,7 @@ try {
     foreach ($ledger['history'] as $historyRow) {
         $expectedBalance = max(0, (float)$historyRow['total_amount'] - (float)$historyRow['paid_amount']);
         payment_test_assert(abs((float)$historyRow['balance_amount'] - $expectedBalance) < 0.01, "Ledger row balance matches total minus paid for invoice {$historyRow['id']}");
+        payment_test_assert(!empty($historyRow['issue_date']) && !empty($historyRow['due_date']), "Ledger invoice exposes issue and due dates for invoice {$historyRow['id']}");
     }
 
     // Payments (only captured, voided excluded)
@@ -1039,6 +1088,7 @@ try {
         payment_test_assert($p['status'] === 'captured', "Payment row is captured");
         payment_test_assert(!empty($p['invoice_title']), "Payment row has joined invoice_title");
         payment_test_assert(!empty($p['payment_source']), "Payment row has a source label");
+        payment_test_assert(!empty($p['invoice_issue_date']) && !empty($p['invoice_due_date']) && !empty($p['payment_date']), "Payment history exposes issue, due, and received dates");
     }
     $remarkLedgerRows = array_values(array_filter(
         $ledger['payments'],
@@ -1100,6 +1150,10 @@ try {
         && str_contains($invoiceUiSource, 'const isSnapshot = Boolean(pay.is_snapshot)')
         && str_contains($invoiceUiSource, 'No individual receipt record'),
         "Ledger UI labels historical payment snapshots without inventing receipt actions");
+    payment_test_assert($invoiceUiSource !== false
+        && str_contains($invoiceUiSource, "modalElement.dataset.studentId = String(studentId)")
+        && str_contains($invoiceUiSource, "correctionElement.addEventListener('hidden.bs.modal', refreshLedger, { once: true })"),
+        'Received-date correction reloads the same student ledger so invoice and payment dates stay synchronized');
 
     $receiptUiSource = file_get_contents(__DIR__ . '/../student_management/print_fee_payment_receipt.php');
     payment_test_assert($receiptUiSource !== false

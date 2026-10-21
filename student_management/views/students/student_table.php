@@ -424,6 +424,15 @@
                                              </button>
                                          </li>
                                          <?php endif; ?>
+                                         <?php if (!empty($is_examination_context)): ?>
+                                         <li>
+                                             <button type="button" class="dropdown-item js-btn-sbte-registration"
+                                                 data-student-id="<?php echo (int)$student['id']; ?>"
+                                                 data-session-id="<?php echo (int)$studentSessionId; ?>">
+                                                 <i class="fas fa-file-signature me-2 text-primary"></i>SBTE Registration
+                                             </button>
+                                         </li>
+                                         <?php endif; ?>
                                          <?php if ($studentToken !== '' && !empty($can_view_student_dossier)): ?>
                                          <li>
                                              <button type="button" class="dropdown-item js-btn-view-details" data-username="<?php echo htmlspecialchars($studentToken, ENT_QUOTES, 'UTF-8'); ?>">

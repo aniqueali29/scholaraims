@@ -69,6 +69,7 @@ include(__DIR__ . '/modals.php');
 <script nonce="<?php echo CSP_NONCE; ?>">
     window.currentCsrfToken = "<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>";
     window.USER_TECH_ID = "<?php echo $is_restricted_role ? (int)$user_tech_id : ''; ?>";
+    window.canManageSbteRegistration = <?php echo !empty($is_examination_context) && !empty($can_manage_examination_students) ? 'true' : 'false'; ?>;
     window.scholarStudentClassSections = <?php echo json_encode($class_sections ?? [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
     
     <?php if (!empty($message)): ?>

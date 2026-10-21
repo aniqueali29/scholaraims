@@ -14,6 +14,7 @@ $root = dirname(__DIR__);
 $catalog = RolePermissionCatalog::MODULES;
 $pagePermissions = [
     'attendance_records', 'attendance_scanning', 'attendance_scan_records',
+    'student_exit_authorizations_view',
     'fee_management', 'expense_management', 'fee_reports', 'accounting_daybook', 'finance_settings', 'finance_help',
     'library_analytics', 'library_books', 'library_transactions', 'library_audit', 'staff_library',
     'communication_logs', 'roll_number_settings', 'exam_students', 'exam_students_manage', 'exam_results',
@@ -28,6 +29,12 @@ $requiredChecks = [
     'student_management/attendance_records.php' => ['attendance_records'],
     'student_management/global_attendance.php' => ['attendance_scanning', 'attendance_scan_records'],
     'student_management/global_attendance_records.php' => ['attendance_scan_records'],
+    'student_management/student_exit_authorizations.php' => [
+        'student_exit_authorizations_view',
+        'student_exit_authorizations_create',
+        'student_exit_authorizations_revoke',
+        'student_exit_authorizations_recurring',
+    ],
     'student_management/fees.php' => ['fee_management'],
     'student_management/expense_management.php' => ['expense_management'],
     'student_management/fee_reports.php' => ['fee_reports'],
