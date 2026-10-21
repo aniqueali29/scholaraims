@@ -185,8 +185,8 @@
                                 </div>
                                 <div class="student-status-cell">
                                  <?php if ($isTransferredRollMatch): ?>
-                                     <span class="badge-pro" style="background:#fff7ed;color:#c2410c;border:1px solid #fdba74;" title="This search matched a roll previously held before a technology transfer.">
-                                         <i class="fas fa-exchange-alt me-1"></i>TRANSFERRED ROLL: <?php echo htmlspecialchars((string)$student['transferred_roll_match'], ENT_QUOTES, 'UTF-8'); ?>
+                                     <span class="badge-pro student-transferred-roll-badge" style="background:#fff7ed;color:#c2410c;border:1px solid #fdba74;" title="This search matched a roll previously held before a technology transfer.">
+                                         <i class="fas fa-exchange-alt"></i><span>TRANSFERRED ROLL: <?php echo htmlspecialchars((string)$student['transferred_roll_match'], ENT_QUOTES, 'UTF-8'); ?></span>
                                      </span>
                                  <?php endif; ?>
                                  <?php
