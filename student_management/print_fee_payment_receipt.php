@@ -126,9 +126,10 @@ body{margin:0;padding:32px;background:#edf2f8;color:var(--ink);font-family:Arial
 
 <section class="section"><h2 class="section-title">Received from</h2><div class="details">
     <div class="field"><span class="label">Student name</span><span class="value"><?= $h($receipt['student_name']) ?></span></div>
+    <div class="field"><span class="label">Father name</span><span class="value"><?= $h($receipt['father_name'] ?: 'N/A') ?></span></div>
     <div class="field"><span class="label">Roll number</span><span class="value"><?= $h($receipt['roll_no']) ?></span></div>
     <div class="field"><span class="label">Program / Class</span><span class="value"><?= $h(trim(($receipt['program_name'] ?? '') . ' / ' . ($receipt['class_name'] ?? ''))) ?></span></div>
-    <div class="field"><span class="label">Academic session / Shift</span><span class="value"><?= $h(trim(($receipt['session_name'] ?? '') . ' / ' . ($receipt['shift'] ?? ''))) ?></span></div>
+    <div class="field field-wide"><span class="label">Academic session / Shift</span><span class="value"><?= $h(trim(($receipt['session_name'] ?? '') . ' / ' . ($receipt['shift'] ?? ''))) ?></span></div>
 </div></section>
 
 <section class="section"><h2 class="section-title">Payment details</h2><div class="details">

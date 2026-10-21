@@ -699,7 +699,7 @@ class FeePaymentService {
                     p.id AS receipt_id, p.amount, p.payment_method, p.transaction_ref,
                     p.payment_date, p.created_at AS recorded_at, p.notes AS payment_notes,
                     i.id AS invoice_id, i.title AS invoice_title, i.consumer_number,
-                    s.id AS student_id, s.name AS student_name, s.roll_no, s.class_name, s.shift,
+                    s.id AS student_id, s.name AS student_name, s.father_name, s.roll_no, s.class_name, s.shift,
                     COALESCE(t.name, d.name, 'N/A') AS program_name,
                     COALESCE(sess.name, '') AS session_name,
                     COALESCE(u.name, u.username, 'System Administrator') AS cashier_name,
