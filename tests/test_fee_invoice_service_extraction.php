@@ -967,6 +967,8 @@ try {
     invoice_test_assert(isset($overview['fee_plans']) && count($overview['fee_plans']) >= 1, "getInvoicesOverview includes fee plans");
     $studentA1Groups = array_values(array_filter($overview['invoices'], fn(array $row): bool => (int)($row['student_id'] ?? 0) === $studentA1));
     $studentA1Group = $studentA1Groups[0] ?? [];
+    invoice_test_assert(!empty($studentA1Group['issue_date']), 'Invoice parent row exposes its latest issue date');
+    invoice_test_assert(!empty(($studentA1Group['invoice_children'][0] ?? [])['issue_date']), 'Invoice child rows expose their exact issue date');
     invoice_test_assert(!empty($studentA1Group['ledger_sections']['package']['count']), 'Student ledger exposes package invoices as a separate section');
     invoice_test_assert(!empty($studentA1Group['ledger_sections']['standalone']['count']), 'Student ledger exposes standalone charges as a separate section');
     $legacyPackageChild = current(array_filter($studentA1Group['invoice_children'] ?? [], fn(array $row): bool => (int)($row['id'] ?? 0) === (int)($legacyPackageRes['invoice_id'] ?? 0)));

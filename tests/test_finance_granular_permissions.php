@@ -104,10 +104,12 @@ $invoiceTableView = file_get_contents(__DIR__ . '/../student_management/views/fe
 $invoiceModalView = file_get_contents(__DIR__ . '/../student_management/views/fees/invoices_modals.php');
 finance_permission_assert($invoicePageController !== false && $invoiceTableView !== false && $invoiceModalView !== false, 'Invoice page controller and views are readable');
 finance_permission_assert(
-    str_contains($invoiceTableView, 'invoice-col-received')
+    str_contains($invoiceTableView, 'invoice-col-issue')
+        && str_contains($invoiceTableView, 'Issue Date')
+        && str_contains($invoiceTableView, 'invoice-col-received')
         && str_contains($invoiceTableView, 'Last Received')
         && str_contains($invoiceModalView, 'name="payment_date"'),
-    'Invoice UI exposes the received-date column and collection field'
+    'Invoice UI exposes issue/received-date columns and the collection field'
 );
 finance_permission_assert(
     str_contains($invoicePageController, "checkPermission('fee_payment_date_adjust')")
