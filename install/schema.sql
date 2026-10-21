@@ -859,6 +859,47 @@ CREATE TABLE `fee_exemption_assignees` (
 -- Table structure for table `fee_invoices`
 --
 
+CREATE TABLE `finance_follow_up_cases` (
+  `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL,
+  `session_id` int(11) DEFAULT NULL,
+  `student_id` int(11) NOT NULL,
+  `student_name` varchar(150) NOT NULL,
+  `roll_no` varchar(100) DEFAULT NULL,
+  `issue_type` varchar(40) NOT NULL,
+  `status` varchar(30) NOT NULL DEFAULT 'open',
+  `note` text NOT NULL,
+  `assigned_to_user_id` int(11) DEFAULT NULL,
+  `follow_up_date` date DEFAULT NULL,
+  `active_key` varchar(100) DEFAULT NULL,
+  `created_by` int(11) DEFAULT NULL,
+  `updated_by` int(11) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_finance_follow_up_active` (`institution_id`,`active_key`),
+  KEY `idx_finance_follow_up_student` (`institution_id`,`student_id`,`updated_at`),
+  KEY `idx_finance_follow_up_queue` (`institution_id`,`status`,`follow_up_date`),
+  KEY `idx_finance_follow_up_assignee` (`institution_id`,`assigned_to_user_id`,`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `finance_follow_up_events` (
+  `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL,
+  `case_id` bigint(20) UNSIGNED NOT NULL,
+  `event_type` varchar(30) NOT NULL,
+  `from_status` varchar(30) DEFAULT NULL,
+  `to_status` varchar(30) NOT NULL,
+  `note` text NOT NULL,
+  `assigned_to_user_id` int(11) DEFAULT NULL,
+  `follow_up_date` date DEFAULT NULL,
+  `created_by` int(11) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_finance_follow_up_event_case` (`institution_id`,`case_id`,`created_at`),
+  CONSTRAINT `fk_finance_follow_up_event_case` FOREIGN KEY (`case_id`) REFERENCES `finance_follow_up_cases` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE `fee_invoices` (
   `id` int(11) NOT NULL,
   `institution_id` int(11) NOT NULL,

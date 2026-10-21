@@ -19,6 +19,8 @@ require_once('../includes/FeeService.php');
 require_once('../includes/ExamPolicyService.php');
 require_once('../includes/FinanceOverviewService.php');
 require_once('../includes/FeeReportService.php');
+require_once('../includes/StudentFeePositionXlsxExportService.php');
+require_once('../includes/FinanceFollowUpService.php');
 require_once('../includes/AuditEventService.php');
 
 $securityHelper = new SecurityHelper($conn);
@@ -90,8 +92,22 @@ $institution['active_session_name'] = $active_session_name;
 $institution['active_session'] = $active_session_name;
 $institution['session_name'] = $active_session_name;
 
+// Resolve the requested report before loading optional filter dictionaries. The
+// Student Fee Position landing shell does not need those queries until its
+// deferred content request arrives.
+$catalog = FeeReportService::getReportCatalog();
+$requested_report = $_GET['report'] ?? null;
+$requested_tab = $_GET['tab'] ?? null;
+$active_report = FeeReportService::resolveReportSlug($requested_report, $requested_tab) ?? 'student-fee-position';
+$report_meta = $catalog[$active_report] ?? null;
+$student_position_content_request = $active_report === 'student-fee-position'
+    && (string)($_GET['student_position_content'] ?? '') === '1';
+$student_position_deferred = $active_report === 'student-fee-position' && !$student_position_content_request;
+
 // Centralized academic class / year options from configured setup with fallback
-$class_year_options = FeeReportService::getClassYearOptions($conn, (int)$institution_id, $active_session_id ? (int)$active_session_id : null);
+$class_year_options = $student_position_deferred
+    ? []
+    : FeeReportService::getClassYearOptions($conn, (int)$institution_id, $active_session_id ? (int)$active_session_id : null);
 
 $can_manage_finance = checkPermission('fee_reports') || checkPermission('finance') || checkPermission('fee_invoices');
 if (!$can_manage_finance) {
@@ -110,10 +126,15 @@ $inst_tz = new DateTimeZone($institution['timezone'] ?? 'Asia/Karachi');
 $filter_preset = $_GET['filter'] ?? ((!empty($_GET['start_date']) && !empty($_GET['end_date'])) ? 'custom' : 'this_month');
 $custom_start  = $_GET['start_date'] ?? '';
 $custom_end    = $_GET['end_date']   ?? '';
-$action        = trim($_GET['action'] ?? '');
+$action        = trim((string)($_POST['action'] ?? $_GET['action'] ?? ''));
 
 // Available technologies for report filter shells
-$available_technologies = FeeReportService::getAvailableTechnologies($conn, $institution_id);
+$available_technologies = $student_position_deferred
+    ? []
+    : FeeReportService::getAvailableTechnologies($conn, $institution_id);
+$student_position_filter_options = [];
+$student_position_export_columns = StudentFeePositionXlsxExportService::positionColumnGroups();
+$student_position_export_default_columns = StudentFeePositionXlsxExportService::defaultPositionColumns();
 
 $daily_filters = [
     'date'           => $_GET['daily_date'] ?? '',
@@ -209,6 +230,59 @@ $auditFeeExport = function(string $actionCode, string $summary, array $metadata 
     ]);
 };
 
+$jsonResponse = static function(array $payload, int $status = 200): never {
+    http_response_code($status);
+    header('Content-Type: application/json; charset=UTF-8');
+    echo json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    exit;
+};
+
+if ($action === 'get_finance_follow_up') {
+    try {
+        $service = new FinanceFollowUpService($conn, (int)$institution_id);
+        $studentId = (int)($_GET['student_id'] ?? 0);
+        $sessionId = isset($_GET['session_id']) && (int)$_GET['session_id'] > 0 ? (int)$_GET['session_id'] : null;
+        $jsonResponse(['status' => 'success', 'data' => $service->getStudentCaseFile($studentId, $sessionId)]);
+    } catch (InvalidArgumentException $e) {
+        $jsonResponse(['status' => 'error', 'message' => $e->getMessage()], 422);
+    } catch (Throwable $e) {
+        error_log('Finance follow-up load failed: ' . $e->getMessage());
+        $jsonResponse(['status' => 'error', 'message' => 'Unable to load the finance follow-up history.'], 500);
+    }
+}
+
+if ($action === 'save_finance_follow_up') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !verifyCSRFToken()) {
+        $jsonResponse(['status' => 'error', 'message' => 'Your session token expired. Refresh and try again.'], 403);
+    }
+    try {
+        $service = new FinanceFollowUpService($conn, (int)$institution_id);
+        $saved = $service->save($_POST, (int)($_SESSION['user_id'] ?? 0));
+        $audit = new AuditEventService($conn);
+        $audit->record([
+            'institution_id' => (int)$institution_id,
+            'actor_user_id' => isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null,
+            'actor_email' => (string)($_SESSION['email'] ?? ''),
+            'action_code' => 'FINANCE_FOLLOW_UP_SAVED',
+            'module' => 'finance',
+            'target_type' => 'finance_follow_up_case',
+            'target_id' => (int)$saved['id'],
+            'target_label' => 'Student finance follow-up',
+            'outcome' => 'success',
+            'severity' => 'notice',
+            'retention_class' => 'critical',
+            'summary' => 'Created or updated a student finance follow-up case.',
+            'metadata' => ['student_id' => (int)($_POST['student_id'] ?? 0), 'status' => $saved['status']],
+        ]);
+        $jsonResponse(['status' => 'success', 'message' => 'Finance follow-up saved.', 'data' => $saved]);
+    } catch (InvalidArgumentException $e) {
+        $jsonResponse(['status' => 'error', 'message' => $e->getMessage()], 422);
+    } catch (Throwable $e) {
+        error_log('Finance follow-up save failed: ' . $e->getMessage());
+        $jsonResponse(['status' => 'error', 'message' => 'Unable to save the finance follow-up.'], 500);
+    }
+}
+
 // Handle direct CSV export for Executive Finance Rollup
 if (in_array($action, ['export_rollup_csv', 'export_finance_rollup'], true)) {
     $auditFeeExport('FINANCE_ROLLUP_EXPORTED', 'Exported executive finance rollup CSV', ['preset' => $filter_preset]);
@@ -299,6 +373,28 @@ if ($action === 'export_student_fee_position_csv') {
     exit;
 }
 
+if ($action === 'export_student_fee_position_xlsx') {
+    $selectedExportColumns = array_values(array_filter(
+        is_array($_GET['export_columns'] ?? null) ? $_GET['export_columns'] : [],
+        static fn(mixed $column): bool => is_string($column)
+    ));
+    $auditFeeExport('STUDENT_FEE_POSITION_EXPORTED', 'Exported student fee position Excel workbook', [
+        'format' => 'xlsx', 'filters' => $student_position_filters, 'columns' => $selectedExportColumns,
+    ]);
+    $report = FeeReportService::getStudentFeePositionReport(
+        $conn,
+        (int)$institution_id,
+        $active_session_id ? (int)$active_session_id : null,
+        $student_position_filters
+    );
+    StudentFeePositionXlsxExportService::download(
+        $report,
+        $institution['institution_name'] ?? 'Institution',
+        $active_session_name,
+        $selectedExportColumns
+    );
+}
+
 if ($action === 'export_technology_collection_summary_csv') {
     $auditFeeExport('TECHNOLOGY_COLLECTION_SUMMARY_EXPORTED', 'Exported technology collection summary CSV', ['filters' => $student_position_filters]);
     FeeReportService::exportTechnologyCollectionSummaryCsv(
@@ -311,12 +407,21 @@ if ($action === 'export_technology_collection_summary_csv') {
     exit;
 }
 
-// Resolve active report slug or legacy tab key
-$catalog = FeeReportService::getReportCatalog();
-$requested_report = $_GET['report'] ?? null;
-$requested_tab = $_GET['tab'] ?? null;
-$active_report = FeeReportService::resolveReportSlug($requested_report, $requested_tab) ?? 'student-fee-position';
-$report_meta = $active_report ? ($catalog[$active_report] ?? null) : null;
+if ($student_position_content_request) {
+    // Preserve the form token, then release the session before any report queries.
+    // This prevents a long report request from blocking navigation in another request.
+    $finance_follow_up_csrf = generateCSRFToken();
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_write_close();
+    }
+}
+if ($student_position_content_request || $active_report === 'technology-summary') {
+    $student_position_filter_options = FeeReportService::getStudentFeePositionFilterOptions(
+        $conn,
+        (int)$institution_id,
+        $active_session_id ? (int)$active_session_id : null
+    );
+}
 
 // Map canonical slug to active_tab for partial and test compatibility
 $slug_to_tab = [
@@ -348,6 +453,9 @@ $admit_card_clearance_report = null;
 $other_fee_report = null;
 $concession_report = null;
 $student_fee_position_report = null;
+$finance_follow_up_users = [];
+$finance_follow_up_issue_types = FinanceFollowUpService::issueTypes();
+$finance_follow_up_statuses = FinanceFollowUpService::statuses();
 $technology_collection_summary = null;
 $summary = [
     'total_billed'      => 0.0,
@@ -553,12 +661,39 @@ if ($active_report === 'student-ledger') {
         $institution['timezone'] ?? 'Asia/Karachi'
     );
 } elseif ($active_report === 'student-fee-position') {
-    $student_fee_position_report = FeeReportService::getStudentFeePositionReport(
-        $conn,
-        (int)$institution_id,
-        $active_session_id ? (int)$active_session_id : null,
-        $student_position_filters
-    );
+    if ($student_position_content_request) {
+        $student_fee_position_report = FeeReportService::getStudentFeePositionReport(
+            $conn,
+            (int)$institution_id,
+            $active_session_id ? (int)$active_session_id : null,
+            $student_position_filters
+        );
+        $positionPageSize = 50;
+        $positionTotalRows = count($student_fee_position_report['rows']);
+        $positionTotalPages = max(1, (int)ceil($positionTotalRows / $positionPageSize));
+        $positionPage = min($positionTotalPages, max(1, (int)($_GET['position_page'] ?? 1)));
+        $student_fee_position_report['rows'] = array_slice(
+            $student_fee_position_report['rows'],
+            ($positionPage - 1) * $positionPageSize,
+            $positionPageSize
+        );
+        $student_fee_position_pagination = [
+            'page' => $positionPage,
+            'pages' => $positionTotalPages,
+            'total' => $positionTotalRows,
+            'page_size' => $positionPageSize,
+        ];
+        $followUpService = new FinanceFollowUpService($conn, (int)$institution_id);
+        $finance_follow_up_users = $followUpService->getAssignableUsers();
+        $followUpMap = $followUpService->getActiveSummaries(
+            array_column($student_fee_position_report['rows'], 'student_id'),
+            $active_session_id ? (int)$active_session_id : null
+        );
+        foreach ($student_fee_position_report['rows'] as &$positionRow) {
+            $positionRow['follow_up_case'] = $followUpMap[(int)$positionRow['student_id']] ?? null;
+        }
+        unset($positionRow);
+    }
 } elseif ($active_report === 'technology-summary') {
     $technology_collection_summary = FeeReportService::getTechnologyCollectionSummary(
         $conn,
@@ -566,6 +701,11 @@ if ($active_report === 'student-ledger') {
         $active_session_id ? (int)$active_session_id : null,
         $student_position_filters
     );
+}
+
+if ($student_position_content_request) {
+    require __DIR__ . '/views/fee_reports/student_fee_position_tab.php';
+    exit;
 }
 
 // Render Presentation Layout Shell
