@@ -19,20 +19,6 @@ class FeeReportService {
     public static function getReportCatalog(): array
     {
         return [
-            'overview' => [
-                'slug'           => 'overview',
-                'category'       => 'overview',
-                'category_label' => 'Overview',
-                'title'          => 'Fee Analytics Dashboard',
-                'subtitle'       => 'Executive KPIs, collection rates, payment method distribution, and billing overview.',
-                'icon'           => 'fas fa-chart-line',
-                'icon_color'     => 'primary',
-                'legacy_tabs'    => ['rollup', 'overview'],
-                'service'        => 'getPaymentReport',
-                'view'           => 'overview',
-                'permission'     => 'finance',
-                'exports'        => ['pdf', 'csv'],
-            ],
             'daily-cash' => [
                 'slug'           => 'daily-cash',
                 'category'       => 'collections',
@@ -61,6 +47,34 @@ class FeeReportService {
                 'permission'     => 'finance',
                 'exports'        => ['pdf', 'csv'],
             ],
+            'student-fee-position' => [
+                'slug'           => 'student-fee-position',
+                'category'       => 'collections',
+                'category_label' => 'Collections',
+                'title'          => 'Student Fee Position',
+                'subtitle'       => 'One student per row with billed, concession, collected, outstanding, and receipt-date verification. Any remaining balance is treated as outstanding.',
+                'icon'           => 'fas fa-user-check',
+                'icon_color'     => 'primary',
+                'legacy_tabs'    => ['student_fee_position', 'student_summary'],
+                'service'        => 'getStudentFeePositionReport',
+                'view'           => 'student_fee_position',
+                'permission'     => 'finance',
+                'exports'        => ['csv'],
+            ],
+            'technology-summary' => [
+                'slug'           => 'technology-summary',
+                'category'       => 'collections',
+                'category_label' => 'Collections',
+                'title'          => 'Technology Collection Summary',
+                'subtitle'       => 'Program-wise student count, billed amount, concessions, collections, outstanding balances, and collection rate.',
+                'icon'           => 'fas fa-chart-column',
+                'icon_color'     => 'info',
+                'legacy_tabs'    => ['technology_summary', 'program_summary'],
+                'service'        => 'getTechnologyCollectionSummary',
+                'view'           => 'technology_summary',
+                'permission'     => 'finance',
+                'exports'        => ['csv'],
+            ],
             'challan-register' => [
                 'slug'           => 'challan-register',
                 'category'       => 'collections',
@@ -79,8 +93,8 @@ class FeeReportService {
                 'slug'           => 'defaulters',
                 'category'       => 'receivables',
                 'category_label' => 'Receivables',
-                'title'          => 'Defaulters & Overdue Invoices',
-                'subtitle'       => 'Comprehensive receivables audit identifying overdue student accounts and unpaid challans.',
+                'title'          => 'Outstanding & Overdue Detail',
+                'subtitle'       => 'Invoice-level receivables detail for outstanding balances, overdue accounts, and unpaid challans.',
                 'icon'           => 'fas fa-user-clock',
                 'icon_color'     => 'danger',
                 'legacy_tabs'    => ['defaulters'],
@@ -91,9 +105,9 @@ class FeeReportService {
             ],
             'installment-balances' => [
                 'slug'           => 'installment-balances',
-                'category'       => 'receivables',
-                'category_label' => 'Receivables',
-                'title'          => 'Installment Balances',
+                'category'       => 'advanced',
+                'category_label' => 'Advanced Reports',
+                'title'          => 'Installment & Legacy Balances',
                 'subtitle'       => 'Structured invoice installment balances alongside historical FoxPro annual ceiling balance snapshots.',
                 'icon'           => 'fas fa-list-ol',
                 'icon_color'     => 'info',
@@ -107,8 +121,8 @@ class FeeReportService {
                 'slug'           => 'fee-heads',
                 'category'       => 'billing_analysis',
                 'category_label' => 'Billing Analysis',
-                'title'          => 'Fee Head Summary',
-                'subtitle'       => 'Classification and revenue analysis grouped by tuition, auxiliary fees, and board/statutory components.',
+                'title'          => 'Fee Analysis',
+                'subtitle'       => 'Fee-head totals with itemized auxiliary, board, and statutory charge details.',
                 'icon'           => 'fas fa-layer-group',
                 'icon_color'     => 'warning',
                 'legacy_tabs'    => ['fee-heads', 'fee_heads'],
@@ -116,20 +130,6 @@ class FeeReportService {
                 'view'           => 'fee_heads',
                 'permission'     => 'finance',
                 'exports'        => ['pdf', 'csv'],
-            ],
-            'other-fees' => [
-                'slug'           => 'other-fees',
-                'category'       => 'billing_analysis',
-                'category_label' => 'Billing Analysis',
-                'title'          => 'Other Fee Register',
-                'subtitle'       => 'Itemized register of non-tuition institutional auxiliary charges and board registration components.',
-                'icon'           => 'fas fa-tags',
-                'icon_color'     => 'warning',
-                'legacy_tabs'    => ['other_fees', 'other_fee_register'],
-                'service'        => 'getOtherFeeReport',
-                'view'           => 'other_fees',
-                'permission'     => 'finance',
-                'exports'        => ['csv'],
             ],
             'concessions' => [
                 'slug'           => 'concessions',
@@ -147,10 +147,10 @@ class FeeReportService {
             ],
             'student-ledger' => [
                 'slug'           => 'student-ledger',
-                'category'       => 'student_audit',
-                'category_label' => 'Student Audit',
-                'title'          => 'Student Ledger & General Ledger Analytics',
-                'subtitle'       => 'Comprehensive student accounting audit bridge linking fee payments with financial vouchers.',
+                'category'       => 'advanced',
+                'category_label' => 'Advanced Reports',
+                'title'          => 'Fee Audit & Receivable Aging',
+                'subtitle'       => 'Audit captured student payments against accounting vouchers and review aged receivables.',
                 'icon'           => 'fas fa-book-open',
                 'icon_color'     => 'success',
                 'legacy_tabs'    => ['ledger'],
@@ -161,8 +161,8 @@ class FeeReportService {
             ],
             'admit-card-clearance' => [
                 'slug'           => 'admit-card-clearance',
-                'category'       => 'student_audit',
-                'category_label' => 'Student Audit',
+                'category'       => 'advanced',
+                'category_label' => 'Advanced Reports',
                 'title'          => 'Admit Card Clearance Audit',
                 'subtitle'       => 'Exam clearance compliance evaluated against configured fee policy rules and item balances.',
                 'icon'           => 'fas fa-user-shield',
@@ -172,20 +172,6 @@ class FeeReportService {
                 'view'           => 'clearance',
                 'permission'     => 'finance',
                 'exports'        => ['csv'],
-            ],
-            'reconciliation' => [
-                'slug'           => 'reconciliation',
-                'category'       => 'finance_audit',
-                'category_label' => 'Finance Audit',
-                'title'          => 'Fee-to-Voucher Reconciliation',
-                'subtitle'       => 'Audit bridge comparing student fee receipts against Daybook vouchers; historical bank scroll notices.',
-                'icon'           => 'fas fa-university',
-                'icon_color'     => 'secondary',
-                'legacy_tabs'    => ['reconciliation', 'bank_scroll'],
-                'service'        => 'getPaymentReport',
-                'view'           => 'reconciliation',
-                'permission'     => 'finance',
-                'exports'        => [],
             ],
         ];
     }
@@ -198,7 +184,20 @@ class FeeReportService {
     {
         $catalog = self::getReportCatalog();
 
+        $retiredAliases = [
+            'overview'           => 'student-fee-position',
+            'rollup'             => 'student-fee-position',
+            'other-fees'         => 'fee-heads',
+            'other_fees'         => 'fee-heads',
+            'other_fee_register' => 'fee-heads',
+            'reconciliation'     => 'student-ledger',
+            'bank_scroll'        => 'student-ledger',
+        ];
+
         $candidate = trim((string)($slug ?? ''));
+        if (isset($retiredAliases[$candidate])) {
+            return $retiredAliases[$candidate];
+        }
         if ($candidate !== '' && isset($catalog[$candidate])) {
             return $candidate;
         }
@@ -218,6 +217,9 @@ class FeeReportService {
 
         // Check legacy tab
         $tab = trim((string)($legacyTab ?? ''));
+        if (isset($retiredAliases[$tab])) {
+            return $retiredAliases[$tab];
+        }
         if ($tab !== '') {
             $tabClean = str_replace('_', '-', $tab);
             if (isset($catalog[$tabClean])) {
@@ -306,10 +308,12 @@ class FeeReportService {
     ): array {
         [$startDate, $endDate] = self::resolveDateRange($filterPreset, $customStart, $customEnd);
 
-        require_once __DIR__ . '/DaybookService.php';
         $daybookService = new DaybookService($conn, $institutionId);
         $daybookService->ensureDefaultVoucherTypes();
 
+        // Keep the complete analytics payload for export/API compatibility. The
+        // report UI exposes only fee audit and aging; authoritative accounting
+        // mirrors remain available from Accounting Daybook.
         $trialBalance = $daybookService->getTrialBalance($startDate, $endDate);
         $cashBook = $daybookService->getCashBook($startDate, $endDate);
         $bankBook = $daybookService->getBankBook($startDate, $endDate);
@@ -3096,6 +3100,288 @@ class FeeReportService {
 
         fclose($out);
         exit;
+    }
+
+    /**
+     * Student-level fee position. Each matching student appears once and partial
+     * accounts deliberately collapse into the business-facing "Outstanding" state.
+     */
+    public static function getStudentFeePositionReport(
+        mysqli $conn,
+        int $institutionId,
+        ?int $sessionId = null,
+        array $filters = []
+    ): array {
+        $requestedDateBasis = (string)($filters['date_basis'] ?? 'issue');
+        $dateBasis = in_array($requestedDateBasis, ['issue', 'due', 'received'], true) ? $requestedDateBasis : 'issue';
+        $startDate = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($filters['start_date'] ?? ''))
+            ? (string)$filters['start_date'] : '';
+        $endDate = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($filters['end_date'] ?? ''))
+            ? (string)$filters['end_date'] : '';
+        if ($startDate !== '' && $endDate !== '' && $startDate > $endDate) {
+            [$startDate, $endDate] = [$endDate, $startDate];
+        }
+        $requestedStatus = (string)($filters['status'] ?? 'all');
+        $status = in_array($requestedStatus, ['all', 'cleared', 'outstanding'], true) ? $requestedStatus : 'all';
+        $technologyId = max(0, (int)($filters['technology_id'] ?? 0));
+        $requestedShift = (string)($filters['shift'] ?? 'all');
+        $shift = in_array($requestedShift, ['all', 'Morning', 'Evening', 'Weekend'], true) ? $requestedShift : 'all';
+        $academicYear = trim((string)($filters['academic_year'] ?? 'all'));
+        $search = trim((string)($filters['search'] ?? ''));
+
+        $paymentSql = "
+            SELECT fp.invoice_id,
+                   MIN(fp.payment_date) AS first_received_date,
+                   MAX(fp.payment_date) AS last_received_date,
+                   COUNT(*) AS receipt_count,
+                   MAX(fp.id) AS latest_receipt_id
+              FROM fee_payments fp
+             WHERE fp.institution_id = ? AND fp.status = 'captured'";
+        $paymentParams = [$institutionId];
+        $paymentTypes = 'i';
+        if ($dateBasis === 'received' && $startDate !== '') {
+            $paymentSql .= ' AND fp.payment_date >= ?';
+            $paymentParams[] = $startDate;
+            $paymentTypes .= 's';
+        }
+        if ($dateBasis === 'received' && $endDate !== '') {
+            $paymentSql .= ' AND fp.payment_date <= ?';
+            $paymentParams[] = $endDate;
+            $paymentTypes .= 's';
+        }
+        $paymentSql .= ' GROUP BY fp.invoice_id';
+
+        $sql = "
+            SELECT s.id AS student_id, s.roll_no, s.name AS student_name, s.father_name,
+                   s.class_name, s.section, s.shift, s.technology_id,
+                   COALESCE(t.name, 'Unassigned') AS technology_name,
+                   COUNT(DISTINCT fi.id) AS invoice_count,
+                   SUM(fi.total_amount) AS gross_billed,
+                   SUM(fi.discount_amount) AS discount_amount,
+                   SUM(GREATEST(fi.total_amount - fi.discount_amount, 0)) AS net_billed,
+                   SUM(fi.paid_amount) AS paid_amount,
+                   SUM(GREATEST(fi.total_amount - fi.discount_amount - fi.paid_amount, 0)) AS outstanding_amount,
+                   MIN(pay.first_received_date) AS first_received_date,
+                   MAX(pay.last_received_date) AS last_received_date,
+                   COALESCE(SUM(pay.receipt_count), 0) AS receipt_count,
+                   MAX(pay.latest_receipt_id) AS latest_receipt_id
+              FROM fee_invoices fi
+              JOIN students s ON s.id = fi.student_id
+                             AND s.institution_id = fi.institution_id
+         LEFT JOIN departments d ON d.id = s.department_id
+                                AND d.institution_id = fi.institution_id
+         LEFT JOIN technologies t ON t.id = s.technology_id AND t.dept_id = d.id
+         LEFT JOIN ({$paymentSql}) pay ON pay.invoice_id = fi.id
+             WHERE fi.institution_id = ?
+               AND fi.status NOT IN ('cancelled', 'voided')";
+        $params = array_merge($paymentParams, [$institutionId]);
+        $types = $paymentTypes . 'i';
+
+        if ($sessionId !== null && $sessionId > 0) {
+            $sql .= ' AND fi.session_id = ?';
+            $params[] = $sessionId;
+            $types .= 'i';
+        }
+        if ($technologyId > 0) {
+            $sql .= ' AND s.technology_id = ?';
+            $params[] = $technologyId;
+            $types .= 'i';
+        }
+        if ($shift !== 'all') {
+            $sql .= ' AND s.shift = ?';
+            $params[] = $shift;
+            $types .= 's';
+        }
+        if ($academicYear !== '' && strtolower($academicYear) !== 'all') {
+            $sql .= ' AND s.class_name = ?';
+            $params[] = $academicYear;
+            $types .= 's';
+        }
+        if ($search !== '') {
+            $needle = '%' . $search . '%';
+            $sql .= ' AND (s.name LIKE ? OR s.father_name LIKE ? OR s.roll_no LIKE ? OR t.name LIKE ?)';
+            array_push($params, $needle, $needle, $needle, $needle);
+            $types .= 'ssss';
+        }
+        if ($dateBasis === 'issue' && $startDate !== '') {
+            $sql .= ' AND fi.created_at >= ?';
+            $params[] = $startDate . ' 00:00:00';
+            $types .= 's';
+        }
+        if ($dateBasis === 'issue' && $endDate !== '') {
+            $sql .= ' AND fi.created_at < DATE_ADD(?, INTERVAL 1 DAY)';
+            $params[] = $endDate;
+            $types .= 's';
+        }
+        if ($dateBasis === 'due' && $startDate !== '') {
+            $sql .= ' AND fi.due_date >= ?';
+            $params[] = $startDate;
+            $types .= 's';
+        }
+        if ($dateBasis === 'due' && $endDate !== '') {
+            $sql .= ' AND fi.due_date <= ?';
+            $params[] = $endDate;
+            $types .= 's';
+        }
+        if ($dateBasis === 'received' && ($startDate !== '' || $endDate !== '')) {
+            $sql .= ' AND pay.invoice_id IS NOT NULL';
+        }
+
+        $sql .= ' GROUP BY s.id, s.roll_no, s.name, s.father_name, s.class_name, s.section, s.shift, s.technology_id, t.name';
+        if ($status === 'cleared') {
+            $sql .= ' HAVING outstanding_amount <= 0.009';
+        } elseif ($status === 'outstanding') {
+            $sql .= ' HAVING outstanding_amount > 0.009';
+        }
+        $sql .= ' ORDER BY t.name ASC, s.roll_no ASC, s.name ASC LIMIT 5000';
+
+        $stmt = $conn->prepare($sql);
+        if (!$stmt) {
+            throw new RuntimeException('Unable to prepare student fee position report.');
+        }
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+
+        $totals = [
+            'students' => count($rows), 'cleared_students' => 0, 'outstanding_students' => 0,
+            'gross_billed' => 0.0, 'discount_amount' => 0.0, 'net_billed' => 0.0,
+            'paid_amount' => 0.0, 'outstanding_amount' => 0.0,
+        ];
+        foreach ($rows as &$row) {
+            foreach (['gross_billed', 'discount_amount', 'net_billed', 'paid_amount', 'outstanding_amount'] as $moneyKey) {
+                $row[$moneyKey] = (float)$row[$moneyKey];
+                $totals[$moneyKey] += $row[$moneyKey];
+            }
+            $row['student_id'] = (int)$row['student_id'];
+            $row['technology_id'] = (int)$row['technology_id'];
+            $row['invoice_count'] = (int)$row['invoice_count'];
+            $row['receipt_count'] = (int)$row['receipt_count'];
+            $row['collection_status'] = $row['outstanding_amount'] <= 0.009 ? 'cleared' : 'outstanding';
+            $totals[$row['collection_status'] . '_students']++;
+        }
+        unset($row);
+        $totals['collection_rate'] = $totals['net_billed'] > 0
+            ? round(($totals['paid_amount'] / $totals['net_billed']) * 100, 2) : 0.0;
+
+        return [
+            'rows' => $rows,
+            'totals' => $totals,
+            'filters' => [
+                'date_basis' => $dateBasis, 'start_date' => $startDate, 'end_date' => $endDate,
+                'status' => $status, 'technology_id' => $technologyId, 'shift' => $shift,
+                'academic_year' => $academicYear, 'search' => $search,
+                'session_id' => $sessionId,
+            ],
+        ];
+    }
+
+    public static function getTechnologyCollectionSummary(
+        mysqli $conn,
+        int $institutionId,
+        ?int $sessionId = null,
+        array $filters = []
+    ): array {
+        $filters['status'] = 'all';
+        $position = self::getStudentFeePositionReport($conn, $institutionId, $sessionId, $filters);
+        $groups = [];
+        foreach ($position['rows'] as $row) {
+            $key = (int)$row['technology_id'];
+            if (!isset($groups[$key])) {
+                $groups[$key] = [
+                    'technology_id' => $key,
+                    'technology_name' => $row['technology_name'],
+                    'students' => 0, 'cleared_students' => 0, 'outstanding_students' => 0,
+                    'gross_billed' => 0.0, 'discount_amount' => 0.0, 'net_billed' => 0.0,
+                    'paid_amount' => 0.0, 'outstanding_amount' => 0.0, 'collection_rate' => 0.0,
+                ];
+            }
+            $groups[$key]['students']++;
+            $groups[$key][$row['collection_status'] . '_students']++;
+            foreach (['gross_billed', 'discount_amount', 'net_billed', 'paid_amount', 'outstanding_amount'] as $moneyKey) {
+                $groups[$key][$moneyKey] += (float)$row[$moneyKey];
+            }
+        }
+        foreach ($groups as &$group) {
+            $group['collection_rate'] = $group['net_billed'] > 0
+                ? round(($group['paid_amount'] / $group['net_billed']) * 100, 2) : 0.0;
+        }
+        unset($group);
+        uasort($groups, static fn(array $a, array $b): int => strcasecmp($a['technology_name'], $b['technology_name']));
+        return [
+            'rows' => array_values($groups),
+            'totals' => $position['totals'],
+            'filters' => $position['filters'],
+        ];
+    }
+
+    public static function exportStudentFeePositionCsv(
+        mysqli $conn,
+        int $institutionId,
+        ?int $sessionId,
+        array $filters,
+        string $institutionName = 'Institution'
+    ): void {
+        $report = self::getStudentFeePositionReport($conn, $institutionId, $sessionId, $filters);
+        $filename = 'student-fee-position-' . date('Ymd-His') . '.csv';
+        header('Content-Type: text/csv; charset=UTF-8');
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+        $out = fopen('php://output', 'w');
+        fwrite($out, "\xEF\xBB\xBF");
+        fputcsv($out, [$institutionName]);
+        fputcsv($out, ['Student Fee Position']);
+        fputcsv($out, []);
+        fputcsv($out, ['Roll No', 'Student', 'Father / Guardian', 'Program', 'Class', 'Section', 'Shift', 'Invoices', 'Gross Billed', 'Concession', 'Net Billed', 'Paid', 'Outstanding', 'First Received', 'Last Received', 'Receipts', 'Status']);
+        foreach ($report['rows'] as $row) {
+            fputcsv($out, [
+                self::csvSafeValue($row['roll_no']), self::csvSafeValue($row['student_name']),
+                self::csvSafeValue($row['father_name']), self::csvSafeValue($row['technology_name']),
+                self::csvSafeValue($row['class_name']), self::csvSafeValue($row['section']),
+                self::csvSafeValue($row['shift']), $row['invoice_count'],
+                number_format($row['gross_billed'], 2, '.', ''), number_format($row['discount_amount'], 2, '.', ''),
+                number_format($row['net_billed'], 2, '.', ''), number_format($row['paid_amount'], 2, '.', ''),
+                number_format($row['outstanding_amount'], 2, '.', ''), $row['first_received_date'],
+                $row['last_received_date'], $row['receipt_count'], strtoupper($row['collection_status']),
+            ]);
+        }
+        fclose($out);
+    }
+
+    public static function exportTechnologyCollectionSummaryCsv(
+        mysqli $conn,
+        int $institutionId,
+        ?int $sessionId,
+        array $filters,
+        string $institutionName = 'Institution'
+    ): void {
+        $report = self::getTechnologyCollectionSummary($conn, $institutionId, $sessionId, $filters);
+        header('Content-Type: text/csv; charset=UTF-8');
+        header('Content-Disposition: attachment; filename="technology-collection-summary-' . date('Ymd-His') . '.csv"');
+        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+        $out = fopen('php://output', 'w');
+        fwrite($out, "\xEF\xBB\xBF");
+        fputcsv($out, [$institutionName]);
+        fputcsv($out, ['Technology Collection Summary']);
+        fputcsv($out, []);
+        fputcsv($out, ['Program / Technology', 'Students', 'Cleared', 'Outstanding', 'Gross Billed', 'Concession', 'Net Billed', 'Paid', 'Balance', 'Collection Rate']);
+        foreach ($report['rows'] as $row) {
+            fputcsv($out, [
+                self::csvSafeValue($row['technology_name']), $row['students'], $row['cleared_students'],
+                $row['outstanding_students'], number_format($row['gross_billed'], 2, '.', ''),
+                number_format($row['discount_amount'], 2, '.', ''), number_format($row['net_billed'], 2, '.', ''),
+                number_format($row['paid_amount'], 2, '.', ''), number_format($row['outstanding_amount'], 2, '.', ''),
+                number_format($row['collection_rate'], 2, '.', '') . '%',
+            ]);
+        }
+        fclose($out);
+    }
+
+    private static function csvSafeValue(mixed $value): string
+    {
+        $text = (string)$value;
+        return preg_match('/^[=+\-@]/', $text) ? "'" . $text : $text;
     }
 
     /**

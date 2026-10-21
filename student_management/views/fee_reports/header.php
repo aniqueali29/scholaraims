@@ -8,11 +8,9 @@ require_once __DIR__ . '/../layout/page_header.php';
 
 ob_start();
 $feeReportsExportController = getAppBaseUrl() . 'student_management/fee_reports.php';
-$showGeneralExport = in_array($active_report ?? 'overview', [
-    'overview',
+$showGeneralExport = in_array($active_report ?? 'student-fee-position', [
     'payments',
     'defaulters',
-    'student-ledger',
 ], true);
 ?>
 <div class="d-flex align-items-center gap-2">
@@ -35,6 +33,29 @@ $showGeneralExport = in_array($active_report ?? 'overview', [
         </li>
     </ul>
 </div>
+<?php elseif (in_array(($active_report ?? ''), ['student-fee-position', 'technology-summary'], true)):
+    $positionFilters = (($active_report ?? '') === 'student-fee-position'
+        ? ($student_fee_position_report['filters'] ?? $student_position_filters ?? [])
+        : ($technology_collection_summary['filters'] ?? $student_position_filters ?? []));
+    $positionExportAction = (($active_report ?? '') === 'student-fee-position')
+        ? 'export_student_fee_position_csv'
+        : 'export_technology_collection_summary_csv';
+    $positionExportUrl = $feeReportsExportController . '?' . http_build_query([
+        'action'                 => $positionExportAction,
+        'position_date_basis'    => $positionFilters['date_basis'] ?? 'issue',
+        'position_start_date'    => $positionFilters['start_date'] ?? '',
+        'position_end_date'      => $positionFilters['end_date'] ?? '',
+        'position_status'        => $positionFilters['status'] ?? 'all',
+        'position_technology_id' => $positionFilters['technology_id'] ?? 0,
+        'position_shift'         => $positionFilters['shift'] ?? 'all',
+        'position_academic_year' => $positionFilters['academic_year'] ?? 'all',
+        'position_search'        => $positionFilters['search'] ?? '',
+        'session_id'             => $selected_session_val,
+    ]);
+?>
+<a href="<?= htmlspecialchars($positionExportUrl, ENT_QUOTES, 'UTF-8') ?>" download class="btn btn-outline-success rounded-pill shadow-sm fw-bold px-3 py-2 text-nowrap">
+    <i class="fas fa-file-csv me-1.5"></i> Export CSV
+</a>
 <?php elseif (($active_report ?? '') === 'daily-cash'):
     $dFilters = $daily_cash_report['filters'] ?? $daily_filters ?? [];
     $exportDailyCashUrl = $feeReportsExportController . '?' . http_build_query([
@@ -144,27 +165,6 @@ $showGeneralExport = in_array($active_report ?? 'overview', [
             </button>
         </li>
     </ul>
-</div>
-<?php elseif (($active_report ?? '') === 'other-fees'):
-    $oFilters = $other_fee_report['filters'] ?? $other_fee_filters ?? [];
-    $exportOtherFeeUrl = $feeReportsExportController . '?' . http_build_query([
-        'action'                   => 'export_other_fee_csv',
-        'ajax'                     => 1,
-        'other_fee_start_date'     => $oFilters['start_date'] ?? '',
-        'other_fee_end_date'       => $oFilters['end_date'] ?? '',
-        'other_fee_category'       => $oFilters['category'] ?? 'all',
-        'other_fee_balance_status' => $oFilters['balance_status'] ?? 'all',
-        'other_fee_technology_id'  => $oFilters['technology_id'] ?? 0,
-        'other_fee_shift'          => $oFilters['shift'] ?? 'all',
-        'other_fee_academic_year'  => $oFilters['academic_year'] ?? 'all',
-        'other_fee_search'         => $oFilters['search'] ?? '',
-        'session_id'               => $selected_session_val,
-    ]);
-?>
-<div class="d-flex align-items-center gap-2">
-    <a href="<?= htmlspecialchars($exportOtherFeeUrl, ENT_QUOTES, 'UTF-8') ?>" download class="btn btn-outline-success rounded-pill shadow-sm fw-bold px-3 py-2 text-nowrap" id="exportOtherFeeRegisterBtn">
-        <i class="fas fa-file-csv me-1.5"></i> Export CSV
-    </a>
 </div>
 <?php elseif (($active_report ?? '') === 'concessions'):
     $concessionFilters = $concession_report['filters'] ?? $concession_filters ?? [];

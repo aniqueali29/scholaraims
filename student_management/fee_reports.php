@@ -177,6 +177,17 @@ $concession_filters = [
     'search'              => trim($_GET['concession_search'] ?? ''),
     'session_id'          => $selected_session_val,
 ];
+$student_position_filters = [
+    'date_basis'    => $_GET['position_date_basis'] ?? 'issue',
+    'start_date'    => $_GET['position_start_date'] ?? '',
+    'end_date'      => $_GET['position_end_date'] ?? '',
+    'status'        => $_GET['position_status'] ?? 'all',
+    'technology_id' => isset($_GET['position_technology_id']) ? (int)$_GET['position_technology_id'] : 0,
+    'shift'         => $_GET['position_shift'] ?? 'all',
+    'academic_year' => $_GET['position_academic_year'] ?? 'all',
+    'search'        => trim($_GET['position_search'] ?? ''),
+    'session_id'    => $selected_session_val,
+];
 
 $overviewService = new FinanceOverviewService($conn, (int)$institution_id, $active_session_id ? (int)$active_session_id : null, $inst_tz);
 
@@ -276,27 +287,50 @@ if ($action === 'export_concession_csv') {
     exit;
 }
 
+if ($action === 'export_student_fee_position_csv') {
+    $auditFeeExport('STUDENT_FEE_POSITION_EXPORTED', 'Exported student fee position CSV', ['filters' => $student_position_filters]);
+    FeeReportService::exportStudentFeePositionCsv(
+        $conn,
+        (int)$institution_id,
+        $active_session_id ? (int)$active_session_id : null,
+        $student_position_filters,
+        $institution['institution_name'] ?? 'Institution'
+    );
+    exit;
+}
+
+if ($action === 'export_technology_collection_summary_csv') {
+    $auditFeeExport('TECHNOLOGY_COLLECTION_SUMMARY_EXPORTED', 'Exported technology collection summary CSV', ['filters' => $student_position_filters]);
+    FeeReportService::exportTechnologyCollectionSummaryCsv(
+        $conn,
+        (int)$institution_id,
+        $active_session_id ? (int)$active_session_id : null,
+        $student_position_filters,
+        $institution['institution_name'] ?? 'Institution'
+    );
+    exit;
+}
+
 // Resolve active report slug or legacy tab key
 $catalog = FeeReportService::getReportCatalog();
 $requested_report = $_GET['report'] ?? null;
 $requested_tab = $_GET['tab'] ?? null;
-$active_report = FeeReportService::resolveReportSlug($requested_report, $requested_tab) ?? 'overview';
+$active_report = FeeReportService::resolveReportSlug($requested_report, $requested_tab) ?? 'student-fee-position';
 $report_meta = $active_report ? ($catalog[$active_report] ?? null) : null;
 
 // Map canonical slug to active_tab for partial and test compatibility
 $slug_to_tab = [
-    'overview'             => 'rollup',
     'daily-cash'           => 'daily_cash',
     'payments'             => 'collections',
+    'student-fee-position' => 'student_fee_position',
+    'technology-summary'   => 'technology_summary',
     'challan-register'     => 'challans',
     'defaulters'           => 'defaulters',
     'installment-balances' => 'installments',
     'fee-heads'            => 'fee-heads',
-    'other-fees'           => 'other_fees',
     'concessions'          => 'concessions',
     'student-ledger'       => 'ledger',
     'admit-card-clearance' => 'clearance',
-    'reconciliation'       => 'reconciliation',
 ];
 $active_tab = $slug_to_tab[$active_report] ?? $active_report;
 
@@ -306,15 +340,15 @@ $defaulters = [];
 $payment_methods = [];
 $invoice_titles = [];
 $fee_heads_summary = [];
-$reconciliation = [];
 $ledger_analytics = [];
-$finance_overview = [];
 $daily_cash_report = null;
 $challan_register = null;
 $installment_balance_report = null;
 $admit_card_clearance_report = null;
 $other_fee_report = null;
 $concession_report = null;
+$student_fee_position_report = null;
+$technology_collection_summary = null;
 $summary = [
     'total_billed'      => 0.0,
     'total_collected'   => 0.0,
@@ -334,16 +368,7 @@ $collection_rate = 0.0;
 $board_label = ExamPolicyService::resolveBoardLabel($conn, (int)$institution_id);
 
 // Strictly conditional data retrieval: only execute queries required by the active report
-if ($active_report === 'overview') {
-    $report = FeeService::getPaymentReport($conn, $institution_id, $active_session_id, $filter_preset, $custom_start, $custom_end, $inst_tz, $board_label, false);
-    extract($report);
-    $finance_overview = $overviewService->getFinanceOverviewReport([
-        'filter'     => $filter_preset,
-        'start_date' => $custom_start,
-        'end_date'   => $custom_end,
-        'session_id' => $active_session_id,
-    ]);
-} elseif ($active_report === 'student-ledger') {
+if ($active_report === 'student-ledger') {
     $ledger_data = FeeReportService::getLedgerAnalyticsReport(
         $conn,
         (int)$institution_id,
@@ -353,9 +378,6 @@ if ($active_report === 'overview') {
         $custom_end
     );
     extract($ledger_data);
-} elseif ($active_report === 'reconciliation') {
-    [$start_date, $end_date] = FeeReportService::resolveDateRange($filter_preset, $custom_start, $custom_end);
-    $bank_reconciliation = FeeReportService::getBankReconciliationReport();
 } elseif (in_array($active_report, ['payments', 'defaulters', 'fee-heads'], true)) {
     $report = FeeService::getPaymentReport(
         $conn,
@@ -487,6 +509,16 @@ if ($active_report === 'overview') {
             }
             $invoice_titles = $filteredTitles;
         }
+
+        // Fee Analysis includes the former standalone Other Fee Register as its
+        // itemized auxiliary/board-charge drill-down.
+        $other_fee_report = FeeService::getOtherFeeReport(
+            $conn,
+            (int)$institution_id,
+            $active_session_id ? (int)$active_session_id : null,
+            $other_fee_filters,
+            $institution['timezone'] ?? 'Asia/Karachi'
+        );
     }
 } elseif ($active_report === 'daily-cash') {
     $daily_cash_report = FeeService::getDailyCashCollectionReport($conn, (int)$institution_id, $active_session_id ? (int)$active_session_id : null, $daily_filters, $institution['timezone'] ?? 'Asia/Karachi');
@@ -512,14 +544,6 @@ if ($active_report === 'overview') {
         $active_session_id ? (int)$active_session_id : null,
         $clearance_filters
     );
-} elseif ($active_report === 'other-fees') {
-    $other_fee_report = FeeService::getOtherFeeReport(
-        $conn,
-        (int)$institution_id,
-        $active_session_id ? (int)$active_session_id : null,
-        $other_fee_filters,
-        $institution['timezone'] ?? 'Asia/Karachi'
-    );
 } elseif ($active_report === 'concessions') {
     $concession_report = FeeService::getConcessionReport(
         $conn,
@@ -527,6 +551,20 @@ if ($active_report === 'overview') {
         $active_session_id ? (int)$active_session_id : null,
         $concession_filters,
         $institution['timezone'] ?? 'Asia/Karachi'
+    );
+} elseif ($active_report === 'student-fee-position') {
+    $student_fee_position_report = FeeReportService::getStudentFeePositionReport(
+        $conn,
+        (int)$institution_id,
+        $active_session_id ? (int)$active_session_id : null,
+        $student_position_filters
+    );
+} elseif ($active_report === 'technology-summary') {
+    $technology_collection_summary = FeeReportService::getTechnologyCollectionSummary(
+        $conn,
+        (int)$institution_id,
+        $active_session_id ? (int)$active_session_id : null,
+        $student_position_filters
     );
 }
 

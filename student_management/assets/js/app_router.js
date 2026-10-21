@@ -125,17 +125,21 @@
     'defaulters': 'defaulters',
     'installment-balances': 'installment-balances',
     'installments': 'installment-balances',
+    'student-fee-position': 'student-fee-position',
+    'student_fee_position': 'student-fee-position',
+    'technology-summary': 'technology-summary',
+    'technology_summary': 'technology-summary',
     'fee-heads': 'fee-heads',
-    'other-fees': 'other-fees',
-    'other_fees': 'other-fees',
+    'other-fees': 'fee-heads',
+    'other_fees': 'fee-heads',
     'concessions': 'concessions',
     'student-ledger': 'student-ledger',
     'ledger': 'student-ledger',
     'admit-card-clearance': 'admit-card-clearance',
     'clearance': 'admit-card-clearance',
-    'reconciliation': 'reconciliation',
-    'overview': 'overview',
-    'rollup': 'overview'
+    'reconciliation': 'student-ledger',
+    'overview': 'student-fee-position',
+    'rollup': 'student-fee-position'
   };
 
   function isTransientQueryKey(key) {
