@@ -25,6 +25,19 @@ $renderDatesCell = static function($issueDate, $dueDate, $receivedDate): void {
                 </td>
     <?php
 };
+$renderGroupedDatesCell = static function(): void {
+    ?>
+                <td class="small invoice-cell-dates invoice-cell-dates-group" data-label="Dates">
+                    <div class="invoice-group-dates">
+                        <i class="fas fa-calendar-days" aria-hidden="true"></i>
+                        <span>
+                            <strong>Multiple dates</strong>
+                            <small>Expand to view invoice dates</small>
+                        </span>
+                    </div>
+                </td>
+    <?php
+};
 $renderInvoiceRow = function(array $inv, bool $isChild = false, $parentGroupId = null, bool $isLastChild = false) use ($renderDatesCell, $is_email_enabled, $is_sms_enabled, $can_collect_payments, $can_adjust_invoices, $can_discount_invoices, $can_notify_invoices, $can_delete_invoices) {
     $status = strtolower(trim((string)($inv['status'] ?? '')));
     $st_cls = 'st-' . htmlspecialchars($status, ENT_QUOTES, 'UTF-8');
@@ -413,7 +426,7 @@ $renderLedgerSectionRow = function(array $section, string $sectionKey, $groupId)
                         </div>
                     <?php endif; ?>
                 </td>
-                <?php $renderDatesCell($inv['issue_date'] ?? null, $inv['due_date'] ?? null, $inv['last_received_date'] ?? null); ?>
+                <?php $renderGroupedDatesCell(); ?>
                 <td class="fw-bold invoice-cell-amount" data-label="Total">
                     <span class="invoice-field-label">Total Amount</span>
                     <span class="invoice-field-value invoice-val-amount"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo htmlspecialchars(number_format($inv['total_amount'], 2), ENT_QUOTES, 'UTF-8'); ?></span>
@@ -529,7 +542,7 @@ $renderLedgerSectionRow = function(array $section, string $sectionKey, $groupId)
                         <?php echo (int)$inv['installment_paid_count']; ?> paid / <?php echo (int)$inv['installment_due_count']; ?> due
                     </div>
                 </td>
-                <?php $renderDatesCell($inv['issue_date'] ?? null, $inv['due_date'] ?? null, $inv['last_received_date'] ?? null); ?>
+                <?php $renderGroupedDatesCell(); ?>
                 <td class="fw-bold invoice-cell-amount" data-label="Total">
                     <span class="invoice-field-label">Schedule Total</span>
                     <span class="invoice-field-value invoice-val-amount"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo htmlspecialchars(number_format($inv['total_amount'], 2), ENT_QUOTES, 'UTF-8'); ?></span>
