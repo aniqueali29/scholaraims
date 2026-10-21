@@ -1000,10 +1000,20 @@ class AttendanceService {
         }
 
         // Student lookup
-        $stmt = $this->conn->prepare("SELECT id, name, roll_no, status, class_name, section, session_id, department_id, technology_id, parent_phone, email 
-                                      FROM students 
-                                      WHERE institution_id = ? AND roll_no = ?");
-        $stmt->bind_param("is", $this->institution_id, $roll_no);
+        $studentSql = "SELECT s.id, s.name, s.roll_no, s.status, s.class_name, s.section, s.session_id, s.student_image,
+                              s.department_id, s.technology_id, s.parent_phone, s.email, t.name AS program_name
+                       FROM students s
+                       LEFT JOIN technologies t ON t.id = s.technology_id
+                           AND EXISTS (SELECT 1 FROM departments d WHERE d.id = t.dept_id AND d.institution_id = s.institution_id)
+                       WHERE s.institution_id = ? AND s.roll_no = ?";
+        if ($this->session_id > 0) $studentSql .= ' AND s.session_id = ?';
+        $studentSql .= ' LIMIT 1';
+        $stmt = $this->conn->prepare($studentSql);
+        if ($this->session_id > 0) {
+            $stmt->bind_param('isi', $this->institution_id, $roll_no, $this->session_id);
+        } else {
+            $stmt->bind_param('is', $this->institution_id, $roll_no);
+        }
         $stmt->execute();
         $student = $stmt->get_result()->fetch_assoc();
         $stmt->close();
@@ -1024,20 +1034,31 @@ class AttendanceService {
             return ['success' => false, 'message' => "Restricted: Student belongs to another academic session.", 'roll' => $roll_no];
         }
 
-        // Check existing global attendance record for today
-        $stmt = $this->conn->prepare("SELECT * FROM global_attendance WHERE institution_id = ? AND student_id = ? AND att_date = ?");
-        $stmt->bind_param("iis", $this->institution_id, $student['id'], $target_date);
-        $stmt->execute();
-        $att = $stmt->get_result()->fetch_assoc();
-        $stmt->close();
+        $scanLock = $this->acquireKioskScanLock((int)$student['id'], $target_date);
+        if ($scanLock === null) {
+            return ['success' => false, 'message' => 'This student scan is already being processed. Please scan again.', 'roll' => $roll_no];
+        }
 
-        $sName = htmlspecialchars($student['name']);
-        $sClass = htmlspecialchars($student['class_name'] . ($student['section'] ? ' - ' . $student['section'] : ''));
+        try {
+            // The per-student lock keeps simultaneous gates from racing this read/write decision.
+            $stmt = $this->conn->prepare("SELECT * FROM global_attendance WHERE institution_id = ? AND student_id = ? AND att_date = ?");
+            $stmt->bind_param("iis", $this->institution_id, $student['id'], $target_date);
+            $stmt->execute();
+            $att = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+
+        $sName = (string)$student['name'];
+        $sClass = (string)$student['class_name'] . ($student['section'] ? ' - ' . $student['section'] : '');
 
         // Handle Check-in Only
         if ($is_checkin && !$is_checkout) {
             if ($att && $att['checkin_time']) {
-                return ['success' => true, 'already' => true, 'name' => $sName, 'message' => "Already Checked In at {$att['checkin_time']}"];
+                return $this->buildKioskScanResponse(
+                    ['success' => true, 'already' => true, 'name' => $sName, 'message' => "Already Checked In at {$att['checkin_time']}"],
+                    $student,
+                    $att,
+                    $target_date
+                );
             } else {
                 $saved = $this->persistKioskMutation(function() use ($att, $now, $att_status, $student, $target_date): bool {
                     if ($att) {
@@ -1053,7 +1074,12 @@ class AttendanceService {
                 }, 'checkin', $student, $settings, $now);
                 if (empty($saved['success'])) return $saved;
             }
-            return ['success' => true, 'checkin' => true, 'name' => $sName, 'class' => $sClass, 'time' => $now, 'message' => "CHECKED IN successfully!"];
+            return $this->buildKioskScanResponse(
+                ['success' => true, 'checkin' => true, 'name' => $sName, 'class' => $sClass, 'time' => $now, 'message' => "CHECKED IN successfully!"],
+                $student,
+                $att,
+                $target_date
+            );
         }
 
         // Handle Check-out Only
@@ -1071,7 +1097,12 @@ class AttendanceService {
             }, !$att['checkout_time'] ? 'checkout' : null, $student, $settings, $now);
             if (empty($saved['success'])) return $saved;
             $msg = $att['checkout_time'] ? "Checkout Time UPDATED" : "CHECKED OUT successfully!";
-            return ['success' => true, 'checkout' => true, 'name' => $sName, 'class' => $sClass, 'time' => $now, 'message' => $msg];
+            return $this->buildKioskScanResponse(
+                ['success' => true, 'checkout' => true, 'name' => $sName, 'class' => $sClass, 'time' => $now, 'message' => $msg],
+                $student,
+                $att,
+                $target_date
+            );
         }
 
         // Overlapping Windows
@@ -1085,7 +1116,12 @@ class AttendanceService {
                     return $ok;
                 }, 'checkout', $student, $settings, $now);
                 if (empty($saved['success'])) return $saved;
-                return ['success' => true, 'checkout' => true, 'name' => $sName, 'class' => $sClass, 'time' => $now, 'message' => "CHECKED OUT successfully!"];
+                return $this->buildKioskScanResponse(
+                    ['success' => true, 'checkout' => true, 'name' => $sName, 'class' => $sClass, 'time' => $now, 'message' => "CHECKED OUT successfully!"],
+                    $student,
+                    $att,
+                    $target_date
+                );
             } elseif (!$att || !$att['checkin_time']) {
                 $saved = $this->persistKioskMutation(function() use ($att, $now, $att_status, $student, $target_date): bool {
                     if ($att) {
@@ -1100,17 +1136,99 @@ class AttendanceService {
                     return $ok;
                 }, 'checkin', $student, $settings, $now);
                 if (empty($saved['success'])) return $saved;
-                return ['success' => true, 'checkin' => true, 'name' => $sName, 'class' => $sClass, 'time' => $now, 'message' => "CHECKED IN successfully!"];
+                return $this->buildKioskScanResponse(
+                    ['success' => true, 'checkin' => true, 'name' => $sName, 'class' => $sClass, 'time' => $now, 'message' => "CHECKED IN successfully!"],
+                    $student,
+                    $att,
+                    $target_date
+                );
             } else {
                 $stmt = $this->conn->prepare("UPDATE global_attendance SET checkout_time = ? WHERE id = ?");
                 $stmt->bind_param("si", $now, $att['id']);
                 $stmt->execute();
                 $stmt->close();
-                return ['success' => true, 'checkout' => true, 'name' => $sName, 'class' => $sClass, 'time' => $now, 'message' => "Checkout UPDATED"];
+                return $this->buildKioskScanResponse(
+                    ['success' => true, 'checkout' => true, 'name' => $sName, 'class' => $sClass, 'time' => $now, 'message' => "Checkout UPDATED"],
+                    $student,
+                    $att,
+                    $target_date
+                );
             }
         }
 
-        return ['success' => false, 'message' => 'Scan processing completed without state change.'];
+            return ['success' => false, 'message' => 'Scan processing completed without state change.'];
+        } finally {
+            $this->releaseKioskScanLock($scanLock);
+        }
+    }
+
+    private function acquireKioskScanLock(int $studentId, string $targetDate): ?string {
+        $lockName = 'sa_att_' . substr(hash('sha256', $this->institution_id . ':' . $studentId . ':' . $targetDate), 0, 40);
+        $stmt = $this->conn->prepare('SELECT GET_LOCK(?, 2) AS acquired');
+        if (!$stmt) return null;
+        $stmt->bind_param('s', $lockName);
+        $stmt->execute();
+        $acquired = (int)($stmt->get_result()->fetch_assoc()['acquired'] ?? 0) === 1;
+        $stmt->close();
+        return $acquired ? $lockName : null;
+    }
+
+    private function releaseKioskScanLock(string $lockName): void {
+        $stmt = $this->conn->prepare('SELECT RELEASE_LOCK(?)');
+        if (!$stmt) return;
+        $stmt->bind_param('s', $lockName);
+        $stmt->execute();
+        $stmt->close();
+    }
+
+    private function buildKioskScanResponse(array $response, array $student, ?array $before, string $targetDate): array {
+        $stmt = $this->conn->prepare(
+            'SELECT id, status, checkin_time, checkout_time
+             FROM global_attendance
+             WHERE institution_id = ? AND student_id = ? AND att_date = ?
+             LIMIT 1'
+        );
+        if (!$stmt) return $response;
+        $studentId = (int)$student['id'];
+        $stmt->bind_param('iis', $this->institution_id, $studentId, $targetDate);
+        $stmt->execute();
+        $after = $stmt->get_result()->fetch_assoc() ?: null;
+        $stmt->close();
+        if (!$after) return $response;
+
+        $flags = static function(?array $row): array {
+            $status = (string)($row['status'] ?? '');
+            return [
+                'present' => in_array($status, ['present', 'late', 'leave'], true) ? 1 : 0,
+                'in_prem' => !empty($row['checkin_time']) && empty($row['checkout_time']) && in_array($status, ['present', 'late'], true) ? 1 : 0,
+                'absent' => $status === 'absent' ? 1 : 0,
+            ];
+        };
+        $beforeFlags = $flags($before);
+        $afterFlags = $flags($after);
+
+        $response['log'] = [
+            'id' => (int)$after['id'],
+            'student_id' => $studentId,
+            'att_date' => $targetDate,
+            'status' => $after['status'],
+            'checkin_time' => $after['checkin_time'],
+            'checkout_time' => $after['checkout_time'],
+            'name' => (string)$student['name'],
+            'roll_no' => (string)$student['roll_no'],
+            'class_name' => (string)($student['class_name'] ?? ''),
+            'program_name' => (string)($student['program_name'] ?? ''),
+            'photo_file' => !empty($student['student_image'])
+                && !in_array(strtolower(basename((string)$student['student_image'])), ['placeholder.png', 'student_default.png', 'user-placeholder.png'], true)
+                    ? basename((string)$student['student_image'])
+                    : '',
+        ];
+        $response['stats_delta'] = [
+            'present' => $afterFlags['present'] - $beforeFlags['present'],
+            'in_prem' => $afterFlags['in_prem'] - $beforeFlags['in_prem'],
+            'absent' => $afterFlags['absent'] - $beforeFlags['absent'],
+        ];
+        return $response;
     }
 
     /**
@@ -3388,24 +3506,25 @@ class AttendanceService {
      * Fetch live kiosk statistics chips and pending SMS counts
      */
     public function getKioskDashboardStats(string $targetDate, array $settings): array {
-        $this->triggerAutomatedAbsents($settings, $targetDate);
-
         $stmt = $this->conn->prepare("
-            SELECT 
-                (SELECT COUNT(*) FROM students WHERE institution_id = ? AND status = 'active' AND (session_id = ? OR ? = -1)) as total,
-                (SELECT COUNT(*) FROM global_attendance ga JOIN students s ON ga.student_id = s.id WHERE ga.institution_id = ? AND ga.att_date = ? AND s.status = 'active' AND ga.status IN ('present', 'late', 'leave') AND (ga.session_id = ? OR ? = -1)) as present,
-                (SELECT COUNT(*) FROM global_attendance ga JOIN students s ON ga.student_id = s.id WHERE ga.institution_id = ? AND ga.att_date = ? AND s.status = 'active' AND ga.checkin_time IS NOT NULL AND ga.checkout_time IS NULL AND ga.status IN ('present', 'late') AND (ga.session_id = ? OR ? = -1)) as in_prem,
-                (SELECT COUNT(*) FROM global_attendance ga JOIN students s ON ga.student_id = s.id WHERE ga.institution_id = ? AND ga.att_date = ? AND s.status = 'active' AND ga.status = 'absent' AND (ga.session_id = ? OR ? = -1)) as absent
+            SELECT
+                COUNT(*) AS total,
+                COALESCE(SUM(ga.status IN ('present', 'late', 'leave')), 0) AS present,
+                COALESCE(SUM(ga.checkin_time IS NOT NULL AND ga.checkout_time IS NULL AND ga.status IN ('present', 'late')), 0) AS in_prem,
+                COALESCE(SUM(ga.status = 'absent'), 0) AS absent
+            FROM students s
+            LEFT JOIN global_attendance ga
+              ON ga.student_id = s.id
+             AND ga.institution_id = s.institution_id
+             AND ga.att_date = ?
+            WHERE s.institution_id = ?
+              AND s.status = 'active'
+              AND (s.session_id = ? OR ? = -1)
         ");
         
         $total = 0; $present = 0; $in_prem = 0; $absent = 0;
         if ($stmt) {
-            $stmt->bind_param("iiiisiiisiiisii", 
-                $this->institution_id, $this->session_id, $this->session_id, 
-                $this->institution_id, $targetDate, $this->session_id, $this->session_id, 
-                $this->institution_id, $targetDate, $this->session_id, $this->session_id, 
-                $this->institution_id, $targetDate, $this->session_id, $this->session_id
-            );
+            $stmt->bind_param('siii', $targetDate, $this->institution_id, $this->session_id, $this->session_id);
             $stmt->execute();
             $res = $stmt->get_result()->fetch_assoc();
             $stmt->close();

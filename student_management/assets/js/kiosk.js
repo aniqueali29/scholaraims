@@ -10,6 +10,7 @@
     var scannerWrapper = document.getElementById('scannerWrapper');
     var scanTimeout;
     var isProcessing = false;
+    var scanQueue = [];
     var currentLogPage = 1;
     var selectedDate = document.getElementById('selectedDate')?.value || new Date().toISOString().slice(0, 10);
 
@@ -96,9 +97,7 @@
             if (e.key === 'Enter') {
                 const scannedVal = this.value.trim();
                 this.value = '';
-                if (scannedVal && !isProcessing) {
-                    processScan(scannedVal);
-                }
+                if (scannedVal) processScan(scannedVal);
             }
         });
     }
@@ -118,7 +117,19 @@
         }
         window.lastProcessedRoll = rollNo;
         window.lastProcessedTime = Date.now();
+        scanQueue.push({ rollNo, retries: 0 });
+        drainScanQueue();
+    };
+
+    function drainScanQueue() {
+        if (isProcessing || scanQueue.length === 0) return;
+        const scan = scanQueue.shift();
+        const rollNo = scan.rollNo;
         isProcessing = true;
+        const startedAt = performance.now();
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 8000);
+        let retryQueued = false;
 
         var msModal = document.getElementById('manualSearchModal');
         if (msModal && typeof bootstrap !== 'undefined') {
@@ -135,38 +146,56 @@
 
         fetch('global_attendance.php', {
             method: 'POST',
-            body: fd
+            body: fd,
+            signal: controller.signal
         })
         .then(async res => {
             const text = await res.text();
+            let data;
             try {
-                return JSON.parse(text);
+                data = JSON.parse(text);
             } catch (e) {
-                return { success: false, message: "Server Error: Malformed response." };
+                throw new Error('Server returned an invalid response.');
             }
+            if (!res.ok && res.status >= 500) throw new Error(`Server error ${res.status}`);
+            return data;
         })
         .then(data => {
+            data.elapsed_ms = Math.max(1, Math.round(performance.now() - startedAt));
             showScanResult(data);
             if (data.success) {
-                refreshLogs();
-                refreshStats();
+                if (data.log) upsertScanLog(data.log);
+                if (data.stats_delta) applyStatsDelta(data.stats_delta);
+                if (scan.retries > 0 && data.already) window.refreshStats();
             }
         })
         .catch(err => {
             console.error(err);
-            showScanResult({ success: false, message: 'Network or Server Error' });
+            if (scan.retries < 1) {
+                scan.retries++;
+                scanQueue.unshift(scan);
+                retryQueued = true;
+            } else {
+                showScanResult({ success: false, roll: rollNo, message: 'Connection failed after retry. Please scan again.' });
+            }
         })
         .finally(() => {
+            clearTimeout(timeoutId);
             isProcessing = false;
+            if (retryQueued) setTimeout(drainScanQueue, 250);
+            else drainScanQueue();
         });
-    };
+    }
 
     // Web Audio Tone Synthesizer & Pop-up Result Card
     function showScanResult(data) {
         const overlay = document.getElementById('scanResultOverlay');
         const icon = document.getElementById('scanResultIcon');
+        const photoEl = document.getElementById('scanResultPhoto');
         const nameEl = document.getElementById('scanResultName');
+        const metaEl = document.getElementById('scanResultMeta');
         const msgEl = document.getElementById('scanResultMsg');
+        const cameraFeedback = document.getElementById('cameraScanFeedback');
 
         const toneType = (window.kioskSettings && window.kioskSettings.sound_tone) || 'crystal_beep';
 
@@ -251,20 +280,38 @@
         }
 
         if (data.success) {
+            const log = data.log || {};
+            if (photoEl) {
+                photoEl.hidden = !log.photo_file;
+                photoEl.alt = log.photo_file ? `${data.name || 'Student'} photograph` : '';
+                photoEl.onerror = () => { photoEl.hidden = true; };
+                if (log.photo_file) {
+                    const base = typeof window.getAppBasePath === 'function' ? window.getAppBasePath() : '';
+                    photoEl.src = `${base}/attachment/${encodeURIComponent(log.photo_file)}`;
+                }
+            }
             if (icon) icon.className = data.already ? 'fas fa-info-circle text-warning' : 'fas fa-check-circle text-success';
             if (nameEl) {
                 nameEl.innerText = data.name || 'Success';
                 nameEl.className = 'text-dark';
             }
+            if (metaEl) metaEl.textContent = [log.roll_no, log.class_name].filter(Boolean).join(' · ');
         } else {
+            if (photoEl) photoEl.hidden = true;
             if (icon) icon.className = 'fas fa-times-circle text-danger';
             if (nameEl) {
                 nameEl.innerText = 'Scan Failed';
                 nameEl.className = 'text-danger';
             }
+            if (metaEl) metaEl.textContent = data.roll || '';
         }
 
-        if (msgEl) msgEl.innerText = data.message || '';
+        const feedbackText = `${data.message || ''}${data.elapsed_ms ? ` · ${data.elapsed_ms} ms` : ''}`;
+        if (msgEl) msgEl.innerText = feedbackText;
+        if (cameraFeedback) {
+            cameraFeedback.className = `alert py-2 px-3 mb-0 mt-3 ${data.success ? (data.already ? 'alert-warning' : 'alert-success') : 'alert-danger'}`;
+            cameraFeedback.textContent = `${data.name ? `${data.name}: ` : ''}${feedbackText}`;
+        }
         if (overlay) overlay.classList.add('show');
 
         clearTimeout(scanTimeout);
@@ -316,6 +363,52 @@
         }
     }
 
+    function renderLogRow(log) {
+        const cTime = log.checkin_time ? formatTime(log.checkin_time) : '--';
+        const oTime = log.checkout_time ? formatTime(log.checkout_time) : '--';
+        let checkinBadge = `<span class='text-muted'>${cTime}</span>`;
+        if (cTime !== '--') {
+            checkinBadge = log.status === 'late'
+                ? `<span class='badge bg-warning bg-opacity-10 text-warning fw-bold p-1 px-2 border border-warning border-opacity-25'><i class='fas fa-clock me-1'></i> ${cTime} (Late)</span>`
+                : `<span class='badge bg-success bg-opacity-10 text-success fw-bold p-1 px-2'><i class='fas fa-sign-in-alt me-1'></i> ${cTime}</span>`;
+        }
+        return `<tr data-log-id="${encodeURIComponent(log.id || '')}" data-student-id="${encodeURIComponent(log.student_id || '')}">
+            <td class="log-student-col ps-4 text-nowrap"><span class='fw-bold'>${escapeHtml(log.name)}</span><br><small class='text-muted'>${escapeHtml(log.roll_no)}</small></td>
+            <td class="log-class-col text-nowrap">
+                ${escapeHtml(log.class_name)}
+                ${log.program_name ? `<span class="text-muted"> / ${escapeHtml(log.program_name)}</span>` : ''}
+            </td>
+            <td class="log-in-col text-nowrap">${checkinBadge}</td>
+            <td class="log-out-col text-nowrap">${oTime !== '--' ? `<span class='badge bg-primary bg-opacity-10 text-primary fw-bold p-1 px-2'><i class='fas fa-sign-out-alt me-1'></i> ${oTime}</span>` : `<span class='text-muted'>${oTime}</span>`}</td>
+            <td class="log-action-col pe-4 text-end"><button type='button' class='btn btn-sm text-danger border-0 bg-transparent' data-global-attendance-action='delete-entry' data-id='${encodeURIComponent(log.id || '')}'><i class='fas fa-trash-alt'></i></button></td>
+        </tr>`;
+    }
+
+    function upsertScanLog(log) {
+        const tbody = document.getElementById('logsTableBody');
+        const query = document.getElementById('logSearchInput')?.value.trim() || '';
+        if (!tbody || currentLogPage !== 1 || query) return;
+        const existing = tbody.querySelector(`[data-log-id="${CSS.escape(String(log.id || ''))}"]`)
+            || tbody.querySelector(`[data-student-id="${CSS.escape(String(log.student_id || ''))}"]`);
+        if (existing) {
+            existing.outerHTML = renderLogRow(log);
+        } else {
+            if (tbody.querySelector('td[colspan="5"]')) tbody.innerHTML = '';
+            tbody.insertAdjacentHTML('afterbegin', renderLogRow(log));
+            while (tbody.children.length > 100) tbody.lastElementChild?.remove();
+        }
+    }
+
+    function applyStatsDelta(delta) {
+        const targets = { present: 'stat-present', in_prem: 'stat-inprem', absent: 'stat-absent' };
+        Object.entries(targets).forEach(([key, id]) => {
+            const element = document.getElementById(id);
+            if (!element) return;
+            const current = parseInt(element.textContent || '0', 10) || 0;
+            element.textContent = String(Math.max(0, current + (parseInt(delta[key], 10) || 0)));
+        });
+    }
+
     window.refreshLogs = function (pageNum = null) {
         if (pageNum !== null) currentLogPage = pageNum;
         const tbody = document.getElementById('logsTableBody');
@@ -336,30 +429,7 @@
                     return;
                 }
                 let html = '';
-                res.data.forEach(log => {
-                    const cTime = log.checkin_time ? formatTime(log.checkin_time) : '--';
-                    const oTime = log.checkout_time ? formatTime(log.checkout_time) : '--';
-
-                    let checkinBadge = `<span class='text-muted'>${cTime}</span>`;
-                    if (cTime !== '--') {
-                        if (log.status === 'late') {
-                            checkinBadge = `<span class='badge bg-warning bg-opacity-10 text-warning fw-bold p-1 px-2 border border-warning border-opacity-25'><i class='fas fa-clock me-1'></i> ${cTime} (Late)</span>`;
-                        } else {
-                            checkinBadge = `<span class='badge bg-success bg-opacity-10 text-success fw-bold p-1 px-2'><i class='fas fa-sign-in-alt me-1'></i> ${cTime}</span>`;
-                        }
-                    }
-
-                    html += `<tr>
-                        <td class="log-student-col ps-4 text-nowrap"><span class='fw-bold'>${escapeHtml(log.name)}</span><br><small class='text-muted'>${escapeHtml(log.roll_no)}</small></td>
-                        <td class="log-class-col text-nowrap">
-                            ${escapeHtml(log.class_name)}
-                            ${log.program_name ? `<span class="text-muted"> / ${escapeHtml(log.program_name)}</span>` : ''}
-                        </td>
-                        <td class="log-in-col text-nowrap">${checkinBadge}</td>
-                        <td class="log-out-col text-nowrap">${oTime !== '--' ? `<span class='badge bg-primary bg-opacity-10 text-primary fw-bold p-1 px-2'><i class='fas fa-sign-out-alt me-1'></i> ${oTime}</span>` : `<span class='text-muted'>${oTime}</span>`}</td>
-                        <td class="log-action-col pe-4 text-end"><button type='button' class='btn btn-sm text-danger border-0 bg-transparent' data-global-attendance-action='delete-entry' data-id='${encodeURIComponent(log.id || '')}'><i class='fas fa-trash-alt'></i></button></td>
-                    </tr>`;
-                });
+                res.data.forEach(log => { html += renderLogRow(log); });
                 if (tbody) tbody.innerHTML = html;
 
                 if (res.pagination) {
@@ -591,9 +661,6 @@
                     { fps: 10, qrbox: { width: 250, height: 250 } },
                     (decodedText) => {
                         window.processScan(decodedText);
-                        var inst = bootstrap.Modal.getInstance(cameraModal);
-                        if (inst) inst.hide();
-                        stopCamera();
                     },
                     () => {}
                 ).catch(() => {});
@@ -609,9 +676,8 @@
         });
     }
 
-    // Initialize logs & stats on load
+    // Statistics are already rendered server-side; only the live log needs initial loading.
     window.refreshLogs();
-    window.refreshStats();
 
     // Modal Settings AJAX Submission
     var kioskSettingsForm = document.getElementById('kioskSettingsForm');
@@ -672,12 +738,23 @@
     // Auto-polling interval
     if (window.globalScannerLogInterval) clearInterval(window.globalScannerLogInterval);
     window.globalScannerLogInterval = setInterval(() => {
-        if (document.getElementById('logsTableBody')) {
+        if (document.getElementById('logsTableBody') && !document.hidden) {
             window.refreshLogs();
             window.refreshStats();
-        } else {
+        } else if (!document.getElementById('logsTableBody')) {
             clearInterval(window.globalScannerLogInterval);
         }
-    }, 10000);
+    }, 15000);
+
+    if (window.globalScannerVisibilityHandler) {
+        document.removeEventListener('visibilitychange', window.globalScannerVisibilityHandler);
+    }
+    window.globalScannerVisibilityHandler = function () {
+        if (!document.hidden && document.getElementById('logsTableBody')) {
+            window.refreshLogs();
+            window.refreshStats();
+        }
+    };
+    document.addEventListener('visibilitychange', window.globalScannerVisibilityHandler);
 
 })();
