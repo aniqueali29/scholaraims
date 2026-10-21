@@ -4,7 +4,28 @@
  */
 if (!defined('CSP_NONCE')) exit;
 $can_manage_admissions = !empty($can_manage_admissions);
-$renderInvoiceRow = function(array $inv, bool $isChild = false, $parentGroupId = null, bool $isLastChild = false) use ($is_email_enabled, $is_sms_enabled, $can_collect_payments, $can_adjust_invoices, $can_discount_invoices, $can_notify_invoices, $can_delete_invoices) {
+$renderDatesCell = static function($issueDate, $dueDate, $receivedDate): void {
+    $dates = [
+        ['label' => 'Issued', 'value' => $issueDate, 'class' => 'invoice-date-issued'],
+        ['label' => 'Due', 'value' => $dueDate, 'class' => 'invoice-date-due'],
+        ['label' => 'Received', 'value' => $receivedDate, 'class' => 'invoice-date-received'],
+    ];
+    ?>
+                <td class="small invoice-cell-dates" data-label="Dates">
+                    <div class="invoice-dates" aria-label="Invoice dates">
+                        <?php foreach ($dates as $date): ?>
+                            <div class="invoice-date-row <?php echo $date['class']; ?>">
+                                <span class="invoice-date-label"><?php echo $date['label']; ?></span>
+                                <span class="invoice-date-value">
+                                    <?php echo !empty($date['value']) ? htmlspecialchars(formatDisplayDate($date['value']), ENT_QUOTES, 'UTF-8') : '—'; ?>
+                                </span>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </td>
+    <?php
+};
+$renderInvoiceRow = function(array $inv, bool $isChild = false, $parentGroupId = null, bool $isLastChild = false) use ($renderDatesCell, $is_email_enabled, $is_sms_enabled, $can_collect_payments, $can_adjust_invoices, $can_discount_invoices, $can_notify_invoices, $can_delete_invoices) {
     $status = strtolower(trim((string)($inv['status'] ?? '')));
     $st_cls = 'st-' . htmlspecialchars($status, ENT_QUOTES, 'UTF-8');
     $consumer_ref = htmlspecialchars($inv['voucher_number'] ?? $inv['consumer_number'] ?? '—', ENT_QUOTES, 'UTF-8');
@@ -74,24 +95,7 @@ $renderInvoiceRow = function(array $inv, bool $isChild = false, $parentGroupId =
                         </div>
                     <?php endif; ?>
                 </td>
-                <td class="small text-nowrap invoice-cell-issue" data-label="Issue Date">
-                    <span class="invoice-field-label">Issue Date</span>
-                    <span class="invoice-field-value"><?php echo !empty($inv['issue_date']) ? htmlspecialchars(formatDisplayDate($inv['issue_date']), ENT_QUOTES, 'UTF-8') : '—'; ?></span>
-                </td>
-                <td class="small text-nowrap invoice-cell-due" data-label="Due Date">
-                    <span class="invoice-field-label">Due Date</span>
-                    <span class="invoice-field-value">
-                        <?php 
-                            echo !empty($inv['due_date'])
-                                ? htmlspecialchars(formatDisplayDate($inv['due_date']), ENT_QUOTES, 'UTF-8')
-                                : '<span class="text-danger">Not Set</span>';
-                        ?>
-                    </span>
-                </td>
-                <td class="small text-nowrap invoice-cell-received" data-label="Last Received">
-                    <span class="invoice-field-label">Last Received</span>
-                    <span class="invoice-field-value"><?php echo !empty($inv['last_received_date']) ? htmlspecialchars(formatDisplayDate($inv['last_received_date']), ENT_QUOTES, 'UTF-8') : '—'; ?></span>
-                </td>
+                <?php $renderDatesCell($inv['issue_date'] ?? null, $inv['due_date'] ?? null, $inv['last_received_date'] ?? null); ?>
                 <td class="fw-bold invoice-cell-amount" data-label="Amount">
                     <span class="invoice-field-label">Total Amount</span>
                     <span class="invoice-field-value invoice-val-amount"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo htmlspecialchars(number_format($inv['total_amount'], 2), ENT_QUOTES, 'UTF-8'); ?></span>
@@ -177,7 +181,7 @@ $renderInvoiceRow = function(array $inv, bool $isChild = false, $parentGroupId =
             </tr>
     <?php
 };
-$renderAdmissionVoucherRow = function(array $row) use ($can_manage_admissions, $can_collect_payments) {
+$renderAdmissionVoucherRow = function(array $row) use ($renderDatesCell, $can_manage_admissions, $can_collect_payments) {
     $status = strtolower((string)($row['status'] ?? 'unpaid'));
     $statusClass = $status === 'paid' ? 'st-paid' : ($status === 'cancelled' ? 'st-cancelled' : 'st-unpaid');
     $isLinked = !empty($row['student_id']);
@@ -223,18 +227,7 @@ $renderAdmissionVoucherRow = function(array $row) use ($can_manage_admissions, $
                         <div class="small text-muted">Linked: <?php echo htmlspecialchars((string)$row['linked_student_name'], ENT_QUOTES, 'UTF-8'); ?></div>
                     <?php endif; ?>
                 </td>
-                <td class="small text-nowrap invoice-cell-issue" data-label="Issue Date">
-                    <span class="invoice-field-label">Issue Date</span>
-                    <span class="invoice-field-value"><?php echo !empty($row['issue_date']) ? htmlspecialchars(formatDisplayDate($row['issue_date']), ENT_QUOTES, 'UTF-8') : '—'; ?></span>
-                </td>
-                <td class="small text-nowrap invoice-cell-due" data-label="Due Date">
-                    <span class="invoice-field-label">Due Date</span>
-                    <span class="invoice-field-value"><?php echo !empty($row['due_date']) ? htmlspecialchars(formatDisplayDate($row['due_date']), ENT_QUOTES, 'UTF-8') : '<span class="text-danger">Not Set</span>'; ?></span>
-                </td>
-                <td class="small text-nowrap invoice-cell-received" data-label="Last Received">
-                    <span class="invoice-field-label">Last Received</span>
-                    <span class="invoice-field-value"><?php echo !empty($row['paid_at']) ? htmlspecialchars(formatDisplayDate($row['paid_at']), ENT_QUOTES, 'UTF-8') : '—'; ?></span>
-                </td>
+                <?php $renderDatesCell($row['issue_date'] ?? null, $row['due_date'] ?? null, $row['paid_at'] ?? null); ?>
                 <td class="fw-bold invoice-cell-amount" data-label="Amount">
                     <span class="invoice-field-label">Total Amount</span>
                     <span class="invoice-field-value invoice-val-amount"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo htmlspecialchars(number_format((float)$row['amount'], 2), ENT_QUOTES, 'UTF-8'); ?></span>
@@ -276,7 +269,7 @@ $renderGroupTotalsRow = function(array $inv, $groupId) {
     $balanceClass = $balance > 0 ? 'text-danger' : 'text-success';
     ?>
             <tr class="invoice-row invoice-installment-child invoice-installment-child-last invoice-group-total-row d-none" data-parent-group="<?php echo htmlspecialchars((string)$groupId, ENT_QUOTES, 'UTF-8'); ?>">
-                <td colspan="8" class="invoice-group-total-label"></td>
+                <td colspan="6" class="invoice-group-total-label"></td>
                 <td class="fw-bold invoice-cell-amount" data-label="Total">
                     <span class="invoice-total-head">Total</span>
                     <span class="invoice-field-value invoice-val-amount"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo htmlspecialchars(number_format($total, 2), ENT_QUOTES, 'UTF-8'); ?></span>
@@ -306,7 +299,7 @@ $renderLedgerSectionRow = function(array $section, string $sectionKey, $groupId)
     $discountLabel = trim((string)($section['discount_label'] ?? ''));
     ?>
             <tr class="invoice-installment-child invoice-ledger-section-row invoice-ledger-section-<?php echo htmlspecialchars($sectionKey, ENT_QUOTES, 'UTF-8'); ?> d-none" data-parent-group="<?php echo htmlspecialchars((string)$groupId, ENT_QUOTES, 'UTF-8'); ?>">
-                <td colspan="13">
+                <td colspan="11">
                     <div class="invoice-ledger-section-content">
                         <div class="invoice-ledger-section-title">
                             <i class="fas <?php echo $icon; ?>"></i>
@@ -339,9 +332,7 @@ $renderLedgerSectionRow = function(array $section, string $sectionKey, $groupId)
                 <th class="text-center invoice-col-consumer">Voucher</th>
                 <th class="invoice-student-header invoice-col-student" data-tour="inv-col-student">Student</th>
                 <th class="invoice-title-header invoice-col-title">Title</th>
-                <th class="text-nowrap invoice-col-issue">Issue Date</th>
-                <th class="text-nowrap invoice-col-due" data-tour="inv-col-due">Due Date</th>
-                <th class="text-nowrap invoice-col-received">Last Received</th>
+                <th class="text-nowrap invoice-col-dates invoice-col-due" data-tour="inv-col-due">Dates</th>
                 <th class="text-nowrap invoice-col-amount" data-tour="inv-col-amounts">Amount</th>
                 <th class="text-nowrap invoice-col-paid">Paid</th>
                 <th class="text-nowrap invoice-col-balance">Balance</th>
@@ -422,20 +413,7 @@ $renderLedgerSectionRow = function(array $section, string $sectionKey, $groupId)
                         </div>
                     <?php endif; ?>
                 </td>
-                <td class="small text-nowrap invoice-cell-issue" data-label="Issue Date">
-                    <span class="invoice-field-label">Issue Date</span>
-                    <span class="invoice-field-value"><?php echo !empty($inv['issue_date']) ? htmlspecialchars(formatDisplayDate($inv['issue_date']), ENT_QUOTES, 'UTF-8') : '—'; ?></span>
-                </td>
-                <td class="small text-nowrap invoice-cell-due" data-label="Next Due">
-                    <span class="invoice-field-label">Next Due</span>
-                    <span class="invoice-field-value">
-                        <?php echo !empty($inv['due_date']) ? htmlspecialchars(formatDisplayDate($inv['due_date']), ENT_QUOTES, 'UTF-8') : '<span class="text-danger">Not Set</span>'; ?>
-                    </span>
-                </td>
-                <td class="small text-nowrap invoice-cell-received" data-label="Last Received">
-                    <span class="invoice-field-label">Last Received</span>
-                    <span class="invoice-field-value"><?php echo !empty($inv['last_received_date']) ? htmlspecialchars(formatDisplayDate($inv['last_received_date']), ENT_QUOTES, 'UTF-8') : '—'; ?></span>
-                </td>
+                <?php $renderDatesCell($inv['issue_date'] ?? null, $inv['due_date'] ?? null, $inv['last_received_date'] ?? null); ?>
                 <td class="fw-bold invoice-cell-amount" data-label="Total">
                     <span class="invoice-field-label">Total Amount</span>
                     <span class="invoice-field-value invoice-val-amount"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo htmlspecialchars(number_format($inv['total_amount'], 2), ENT_QUOTES, 'UTF-8'); ?></span>
@@ -551,16 +529,7 @@ $renderLedgerSectionRow = function(array $section, string $sectionKey, $groupId)
                         <?php echo (int)$inv['installment_paid_count']; ?> paid / <?php echo (int)$inv['installment_due_count']; ?> due
                     </div>
                 </td>
-                <td class="small text-nowrap invoice-cell-due" data-label="Next Due">
-                    <span class="invoice-field-label">Next Due</span>
-                    <span class="invoice-field-value">
-                        <?php echo !empty($inv['due_date']) ? htmlspecialchars(formatDisplayDate($inv['due_date']), ENT_QUOTES, 'UTF-8') : '<span class="text-danger">Not Set</span>'; ?>
-                    </span>
-                </td>
-                <td class="small text-nowrap invoice-cell-received" data-label="Last Received">
-                    <span class="invoice-field-label">Last Received</span>
-                    <span class="invoice-field-value"><?php echo !empty($inv['last_received_date']) ? htmlspecialchars(formatDisplayDate($inv['last_received_date']), ENT_QUOTES, 'UTF-8') : '—'; ?></span>
-                </td>
+                <?php $renderDatesCell($inv['issue_date'] ?? null, $inv['due_date'] ?? null, $inv['last_received_date'] ?? null); ?>
                 <td class="fw-bold invoice-cell-amount" data-label="Total">
                     <span class="invoice-field-label">Schedule Total</span>
                     <span class="invoice-field-value invoice-val-amount"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo htmlspecialchars(number_format($inv['total_amount'], 2), ENT_QUOTES, 'UTF-8'); ?></span>
@@ -597,7 +566,7 @@ $renderLedgerSectionRow = function(array $section, string $sectionKey, $groupId)
                 <?php $renderAdmissionVoucherRow($admissionVoucher); ?>
             <?php endforeach; ?>
             <?php if (empty($invoices) && empty($admission_form_vouchers)): ?>
-            <tr class="invoice-empty-row"><td colspan="13" class="text-center py-5 text-muted"><i class="fas fa-file-invoice fa-2x mb-3 d-block opacity-25"></i>No invoices found.</td></tr>
+            <tr class="invoice-empty-row"><td colspan="11" class="text-center py-5 text-muted"><i class="fas fa-file-invoice fa-2x mb-3 d-block opacity-25"></i>No invoices found.</td></tr>
 <?php endif; ?>
         </tbody>
     </table>
