@@ -1,0 +1,42 @@
+<?php
+
+ob_start();
+require_once __DIR__ . '/../includes/bootstrap.php';
+require_once __DIR__ . '/../includes/SbteRegistrationService.php';
+
+requireLogin($_SERVER['REQUEST_URI'] ?? null);
+$institution = requireInstitutionApproval($conn);
+$institution_id = (int)$institution['id'];
+$active_session_id = (int)($institution['active_session_id'] ?? 0);
+$isAjax = isset($_GET['ajax']);
+
+if (!checkPermission('exam_students')) {
+    http_response_code(403);
+    die('Access Denied.');
+}
+
+$service = new SbteRegistrationService($conn, $institution_id);
+$input = $_GET;
+$input['registration_status'] = 'all';
+$input['search'] = '';
+if (!array_key_exists('session_id', $input) && $active_session_id > 0) {
+    $input['session_id'] = $active_session_id;
+}
+$reportValidationError = '';
+try {
+    $report = $service->buildReport($input, 50000);
+} catch (InvalidArgumentException | DomainException $e) {
+    $reportValidationError = $e->getMessage();
+    $input = $active_session_id > 0 ? ['session_id' => $active_session_id] : [];
+    $report = $service->buildReport($input, 50000);
+}
+$filterOptions = $service->getReportFilterOptions();
+$filters = $report['filters'];
+$e = static fn(mixed $value): string => htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
+
+if (!defined('CSP_NONCE')) {
+    define('CSP_NONCE', $_SESSION['csp_nonce'] ?? '');
+}
+
+require __DIR__ . '/views/sbte_registration_summary/summary_layout.php';
+ob_end_flush();

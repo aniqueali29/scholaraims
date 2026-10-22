@@ -494,32 +494,61 @@ $search_roll = trim($_GET['search_roll'] ?? '');
 $concession_filter = trim($_GET['concession'] ?? 'all');
 $academic_record_filter = strtolower(trim($_GET['academic_record'] ?? 'all'));
 $admission_queue_filter = strtolower(trim($_GET['admission_queue'] ?? ''));
+$sbte_status_filter = strtolower(trim($_GET['sbte_status'] ?? 'all'));
+if (!$is_examination_context || !in_array($sbte_status_filter, ['all', 'not_issued', 'awaiting_return', 'received', 'sent'], true)) {
+    $sbte_status_filter = 'all';
+}
 $students_page = max(1, (int)($_GET['page'] ?? 1));
 $students_limit = (int)($_GET['limit'] ?? 24);
 if (!in_array($students_limit, [12, 24, 48, 96], true)) $students_limit = 24;
 $students_results_only = ($_GET['results_only'] ?? '') === '1'
     && strtolower((string)($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest';
+$students_deferred = !$students_results_only
+    && !($students_context === 'admission' && $search_roll !== '');
 
-$filterData = $studentService->getStudentsPaginated([
-    'class'      => $class_filter,
-    'section'    => $section_filter,
-    'shift'      => $shift_filter,
-    'status'     => $status_filter,
-    'session'    => $session_filter,
-    'technology' => $technology_filter,
-    'search_roll'=> $search_roll,
-    'concession' => $concession_filter,
-    'academic_record' => $academic_record_filter,
-    'admission_queue' => $admission_queue_filter,
-    'context'    => $students_context,
-    'page'       => $students_page,
-    'limit'      => $students_limit
-], $user_tech_ids, $student_scope_restricted);
+if ($students_results_only && session_status() === PHP_SESSION_ACTIVE) {
+    session_write_close();
+}
 
-$students = $filterData['students'];
-$students_total = $filterData['total'];
-$students_total_pages = $filterData['totalPages'];
-$students_offset = $filterData['offset'];
+$sbte_status_counts = $is_examination_context && !$students_deferred
+    ? $sbteRegistrationService->getStatusCounts([
+        'session' => $session_filter,
+        'status' => $status_filter,
+        'class' => $class_filter,
+        'section' => $section_filter,
+        'shift' => $shift_filter,
+        'technology' => $technology_filter,
+    ], $user_tech_ids, $student_scope_restricted)
+    : [];
+
+if ($students_deferred) {
+    $students = [];
+    $students_total = 0;
+    $students_total_pages = 1;
+    $students_offset = 0;
+} else {
+    $filterData = $studentService->getStudentsPaginated([
+        'class'      => $class_filter,
+        'section'    => $section_filter,
+        'shift'      => $shift_filter,
+        'status'     => $status_filter,
+        'session'    => $session_filter,
+        'technology' => $technology_filter,
+        'search_roll'=> $search_roll,
+        'concession' => $concession_filter,
+        'academic_record' => $academic_record_filter,
+        'admission_queue' => $admission_queue_filter,
+        'sbte_status' => $sbte_status_filter,
+        'context'    => $students_context,
+        'page'       => $students_page,
+        'limit'      => $students_limit
+    ], $user_tech_ids, $student_scope_restricted);
+
+    $students = $filterData['students'];
+    $students_total = $filterData['total'];
+    $students_total_pages = $filterData['totalPages'];
+    $students_offset = $filterData['offset'];
+}
 
 // Admission Intake links open one exact student without an explicit queue filter.
 // Reflect that student's actual workflow stage in the queue pills without

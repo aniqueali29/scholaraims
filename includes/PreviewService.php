@@ -10,6 +10,7 @@ require_once(__DIR__ . '/AdmissionFormVoucherService.php');
 require_once(__DIR__ . '/AdmissionReportsService.php');
 require_once(__DIR__ . '/AdmissionsComparisonService.php');
 require_once(__DIR__ . '/AdmissionWorkflowReportService.php');
+require_once(__DIR__ . '/SbteRegistrationService.php');
 require_once(__DIR__ . '/PerformanceService.php');
 require_once(__DIR__ . '/AuditEventService.php');
 
@@ -34,7 +35,7 @@ class PreviewService {
      * Resolve Preview Payload for Whitelisted Sources
      */
     public function resolvePreviewData(string $source, string $docType, array $params, string $institutionName): ?array {
-        $allowedSources = ['invoices', 'fee_reports', 'fee_heads', 'trial_balance', 'cash_book', 'bank_book', 'voucher_summary', 'fee_reconciliation', 'receivable_aging', 'performance', 'student_record', 'attendance_records', 'global_attendance', 'global_session_details', 'homework_submissions', 'quiz_results', 'students_directory', 'alumni_directory', 'admission_form_vouchers', 'admission_reports', 'admissions_comparison', 'admission_workflow', 'admissions', 'library_books', 'library_transactions', 'library_analytics', 'staff_payroll', 'finance_rollup', 'student_credentials', 'audit_logs'];
+        $allowedSources = ['invoices', 'fee_reports', 'fee_heads', 'trial_balance', 'cash_book', 'bank_book', 'voucher_summary', 'fee_reconciliation', 'receivable_aging', 'performance', 'student_record', 'attendance_records', 'global_attendance', 'global_session_details', 'homework_submissions', 'quiz_results', 'students_directory', 'alumni_directory', 'admission_form_vouchers', 'admission_reports', 'admissions_comparison', 'admission_workflow', 'sbte_registration_reports', 'sbte_registration_summary', 'admissions', 'library_books', 'library_transactions', 'library_analytics', 'staff_payroll', 'finance_rollup', 'student_credentials', 'audit_logs'];
         if (!in_array($source, $allowedSources, true)) {
             return null;
         }
@@ -89,6 +90,10 @@ class PreviewService {
                 return $this->resolveAdmissionsComparisonData($docType, $params, $institutionName);
             case 'admission_workflow':
                 return $this->resolveAdmissionWorkflowData($docType, $params, $institutionName);
+            case 'sbte_registration_reports':
+                return $this->resolveSbteRegistrationReportData($docType, $params, $institutionName);
+            case 'sbte_registration_summary':
+                return $this->resolveSbteRegistrationSummaryData($docType, $params, $institutionName);
             case 'admissions':
                 return $this->resolveAdmissionsData($docType, $params, $institutionName);
             case 'library_books':
@@ -1504,6 +1509,7 @@ class PreviewService {
             'technology' => !empty($params['technology']) ? (int)$params['technology'] : '',
             'concession' => $params['concession'] ?? 'all',
             'academic_record' => $params['academic_record'] ?? 'all',
+            'sbte_status' => $params['sbte_status'] ?? 'all',
             'context' => $params['context'] ?? 'academic',
             'admission_queue' => $params['admission_queue'] ?? '',
             'search_roll' => $params['search_roll'] ?? '',
@@ -1563,6 +1569,12 @@ class PreviewService {
             $row['shift'] = trim((string)($row['admission_shift'] ?? '')) ?: (string)($row['shift'] ?? '');
             $row['admission_type_name'] = trim((string)($row['admission_type_name'] ?? '')) ?: (string)($row['admission_type'] ?? '');
             $row['admission_status'] = trim((string)($row['admission_status'] ?? '')) ?: (string)($row['status'] ?? '');
+            $row['sbte_lifecycle_status'] = [
+                'not_issued' => 'Not Issued',
+                'awaiting_return' => 'Issued — Awaiting Return',
+                'received' => 'REG Received',
+                'sent' => 'Sent to SBTE',
+            ][$row['sbte_lifecycle_status'] ?? ''] ?? '';
         }
         unset($row);
 
@@ -1589,6 +1601,10 @@ class PreviewService {
             ['key' => 'username', 'label' => 'Account Username'],
             ['key' => 'status', 'label' => 'Status', 'type' => 'status'],
             ['key' => 'admission_status', 'label' => 'Admission Status', 'type' => 'status'],
+            ['key' => 'sbte_lifecycle_status', 'label' => 'SBTE Registration Status', 'type' => 'status'],
+            ['key' => 'sbte_form_issue_date', 'label' => 'SBTE Form Issue Date', 'type' => 'date'],
+            ['key' => 'sbte_form_returned_date', 'label' => 'SBTE Form Returned Date', 'type' => 'date'],
+            ['key' => 'sbte_forward_date', 'label' => 'Sent to SBTE Date', 'type' => 'date'],
             ['key' => 'enrollment_date', 'label' => 'Enrollment Date', 'type' => 'date'],
         ];
         $columns = self::selectExportColumns($columns, $params['export_columns'] ?? null);
@@ -1992,6 +2008,129 @@ class PreviewService {
             ],
             'pdf_columns' => $pdfColumns,
             'filters' => $params
+        ];
+    }
+
+    private function resolveSbteRegistrationReportData(string $docType, array $params, string $institutionName): array {
+        $service = new SbteRegistrationService($this->conn, $this->institutionId);
+        $report = $service->buildReport($params, $docType === 'csv' ? 50000 : 2000);
+        if ($report['truncated']) {
+            throw new RuntimeException('The SBTE report is too large to preview. Narrow the filters and try again.');
+        }
+        $summaryParams = $params;
+        $summaryParams['registration_status'] = 'all';
+        $summary = $service->buildReport($summaryParams, 50000)['summary'];
+        $rows = array_map(static function (array $row): array {
+            $row['student'] = $row['name'] . ($row['father_name'] ? ' / ' . $row['father_name'] : '');
+            $row['placement'] = $row['technology_name'] . ' / ' . ($row['class_name'] ?: 'No class') . ' / ' . ($row['section'] ?: 'No section');
+            $row['pending_days_display'] = $row['pending_days'] === null ? '—' : $row['pending_days'] . ' days';
+            return $row;
+        }, $report['rows']);
+        $columns = [
+            ['key' => 'roll_no', 'label' => 'Roll No'],
+            ['key' => 'name', 'label' => 'Student'],
+            ['key' => 'father_name', 'label' => 'Father / Guardian'],
+            ['key' => 'technology_name', 'label' => 'Technology'],
+            ['key' => 'class_name', 'label' => 'Class'],
+            ['key' => 'section', 'label' => 'Section'],
+            ['key' => 'session_name', 'label' => 'Session'],
+            ['key' => 'registration_form_number', 'label' => 'Registration Form No'],
+            ['key' => 'form_issue_date', 'label' => 'Form Issue Date', 'type' => 'date'],
+            ['key' => 'total_fees', 'label' => 'SBTE REG Fees', 'type' => 'currency'],
+            ['key' => 'received_date', 'label' => 'Submitted to Bank', 'type' => 'date'],
+            ['key' => 'challan_number', 'label' => 'Challan No'],
+            ['key' => 'lifecycle_label', 'label' => 'Registration Status'],
+            ['key' => 'form_returned_date', 'label' => 'REG Received Date', 'type' => 'date'],
+            ['key' => 'sbte_forward_date', 'label' => 'Sent to SBTE Date', 'type' => 'date'],
+            ['key' => 'pending_days_display', 'label' => 'Pending'],
+            ['key' => 'aging_band', 'label' => 'Aging'],
+        ];
+        $pdfColumns = [
+            ['key' => 'roll_no', 'label' => 'Roll No'],
+            ['key' => 'student', 'label' => 'Student / Father'],
+            ['key' => 'placement', 'label' => 'Technology / Class / Section'],
+            ['key' => 'registration_form_number', 'label' => 'Form No'],
+            ['key' => 'form_issue_date', 'label' => 'Issued', 'type' => 'date'],
+            ['key' => 'lifecycle_label', 'label' => 'Status'],
+            ['key' => 'form_returned_date', 'label' => 'Received', 'type' => 'date'],
+            ['key' => 'sbte_forward_date', 'label' => 'Sent', 'type' => 'date'],
+        ];
+        $statusLabels = ['all' => 'Complete Register', 'not_issued' => 'Not Issued', 'awaiting_return' => 'Awaiting Return', 'received' => 'REG Received', 'sent' => 'Sent to SBTE', 'overdue' => 'Overdue Returns'];
+        $status = $report['filters']['status'];
+
+        return [
+            'source' => 'sbte_registration_reports',
+            'doc_type' => $docType,
+            'title' => 'SBTE Registration Report',
+            'subtitle' => $statusLabels[$status] . ' · ' . count($rows) . ' student records',
+            'institution_name' => $institutionName,
+            'filename' => 'sbte_registration_' . $status . '_' . date('Y-m-d'),
+            'columns' => $columns,
+            'rows' => $rows,
+            'total_records' => count($rows),
+            'summary_cards' => [
+                ['label' => 'Total Students', 'value' => number_format((int)$summary['total'])],
+                ['label' => 'Not Issued', 'value' => number_format((int)$summary['not_issued'])],
+                ['label' => 'Awaiting Return', 'value' => number_format((int)$summary['awaiting_return'])],
+                ['label' => 'REG Received', 'value' => number_format((int)$summary['received']), 'class' => 'text-positive'],
+                ['label' => 'Sent to SBTE', 'value' => number_format((int)$summary['sent']), 'class' => 'text-positive'],
+                ['label' => 'Overdue Returns', 'value' => number_format((int)$summary['overdue'])],
+            ],
+            'metrics' => $summary,
+            'pdf_columns' => $pdfColumns,
+            'filters' => $report['filters'],
+            'signature_labels' => ['Prepared by', 'Checked by', 'Principal / Authorized Signatory'],
+        ];
+    }
+
+    private function resolveSbteRegistrationSummaryData(string $docType, array $params, string $institutionName): array {
+        $params['registration_status'] = 'all';
+        $params['search'] = '';
+        $report = (new SbteRegistrationService($this->conn, $this->institutionId))->buildReport($params, 50000);
+        if ($report['truncated']) {
+            throw new RuntimeException('The SBTE summary is too large to export. Narrow the filters and try again.');
+        }
+        $rows = array_map(static function (array $row): array {
+            $row['returned_rate_display'] = number_format((float)$row['returned_rate'], 1) . '%';
+            $row['sent_rate_display'] = number_format((float)$row['sent_rate'], 1) . '%';
+            return $row;
+        }, $report['breakdown']);
+        $columns = [
+            ['key' => 'technology_name', 'label' => 'Technology'],
+            ['key' => 'class_name', 'label' => 'Class'],
+            ['key' => 'total', 'label' => 'Total Students'],
+            ['key' => 'not_issued', 'label' => 'Not Issued'],
+            ['key' => 'awaiting_return', 'label' => 'Awaiting Return'],
+            ['key' => 'received', 'label' => 'REG Received'],
+            ['key' => 'sent', 'label' => 'Sent to SBTE'],
+            ['key' => 'overdue', 'label' => 'Overdue Returns'],
+            ['key' => 'returned_rate_display', 'label' => 'Return Rate'],
+            ['key' => 'sent_rate_display', 'label' => 'Sent Rate'],
+        ];
+
+        return [
+            'source' => 'sbte_registration_summary',
+            'doc_type' => $docType,
+            'title' => 'SBTE Technology & Class Summary',
+            'subtitle' => count($rows) . ' technology/class groups · overdue after ' . (int)$report['filters']['overdueDays'] . ' days',
+            'institution_name' => $institutionName,
+            'filename' => 'sbte_technology_class_summary_' . date('Y-m-d'),
+            'columns' => $columns,
+            'rows' => $rows,
+            'total_records' => count($rows),
+            'record_label' => 'technology/class groups',
+            'summary_cards' => [
+                ['label' => 'Total Students', 'value' => number_format((int)$report['summary']['total'])],
+                ['label' => 'Not Issued', 'value' => number_format((int)$report['summary']['not_issued'])],
+                ['label' => 'Awaiting Return', 'value' => number_format((int)$report['summary']['awaiting_return'])],
+                ['label' => 'REG Received', 'value' => number_format((int)$report['summary']['received']), 'class' => 'text-positive'],
+                ['label' => 'Sent to SBTE', 'value' => number_format((int)$report['summary']['sent']), 'class' => 'text-positive'],
+                ['label' => 'Overdue Returns', 'value' => number_format((int)$report['summary']['overdue'])],
+            ],
+            'metrics' => $report['summary'],
+            'pdf_columns' => array_slice($columns, 0, 8),
+            'filters' => $report['filters'],
+            'signature_labels' => ['Prepared by', 'Checked by', 'Principal / Authorized Signatory'],
         ];
     }
 

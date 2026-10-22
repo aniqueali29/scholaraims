@@ -1878,6 +1878,23 @@ actual Brevo outcome is supplied; the tool does not guess or resend them.
   evidence. The centralized email transport security suite and template render check
   also pass.
 
+#### EMAIL-113 - Exceptional fee-payment OTP targeted the license owner instead of the acting staff member (`P2`, `RESOLVED`)
+
+- **Problem:** An account officer collecting more than the selected voucher balance
+  had to obtain the verification code from the portal-license email, even though the
+  challenge was already bound to the signed-in actor.
+- **Resolution (2026-10-22):** The recipient is now resolved from the canonical
+  tenant-scoped `users` row for the signed-in non-student/non-parent actor. Blocked or
+  departed staff and invalid email addresses fail closed. The controller supplies only
+  the authenticated user ID; a session/browser email cannot select the recipient.
+- **Policy:** Delivery still uses the centralized immediate `AUTH_SEC` template. Queue
+  context records the user recipient owner and an institution/actor/invoice business
+  identity. The five-minute hashed, actor-bound, invoice-bound challenge, request
+  throttling, attempt limit, and post-commit consumption remain unchanged.
+- **Verification:** `tests/test_fee_payment_service_extraction.php` proves the logged-in
+  staff recipient selection and cross-tenant failure, while the complete payment suite
+  passes 231 checks.
+
 ---
 
 ## 4. Current Flow Classification

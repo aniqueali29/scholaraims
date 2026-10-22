@@ -689,6 +689,7 @@ CREATE TABLE `student_sbte_registrations` (
   `total_fees` decimal(12,2) DEFAULT NULL,
   `received_date` date DEFAULT NULL,
   `challan_number` varchar(100) DEFAULT NULL,
+  `form_returned_date` date DEFAULT NULL,
   `sbte_forward_date` date DEFAULT NULL,
   `created_by` int(11) DEFAULT NULL,
   `updated_by` int(11) DEFAULT NULL,

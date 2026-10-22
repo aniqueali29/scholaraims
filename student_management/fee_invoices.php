@@ -23,6 +23,7 @@ require_once('../includes/FeePaymentOverrideService.php');
 $institution = requireInstitutionApproval($conn);
 $institution_id = (int)$institution['id'];
 $active_session_id = isset($institution['active_session_id']) ? (int)$institution['active_session_id'] : null;
+$userId = (int)($_SESSION['user_id'] ?? 0);
 
 // Permission Check
 $can_manage_finance = checkPermission('fee_invoice_view') || checkPermission('fee_invoices');
@@ -59,17 +60,11 @@ try {
 
 // Delegate Data Assembly to FeeService
 $feeService = new FeeService($conn, $institution_id, $active_session_id, $inst_tz);
-$feePaymentOverrideAvailability = (new FeePaymentOverrideService($conn, $institution_id))->availability();
-$admissionFormVoucherService = new AdmissionFormVoucherService($conn, $institution_id, $active_session_id, $inst_tz);
 $paymentMethods = PaymentMethodService::all();
-$sms_settings = $feeService->getFinanceSettings();
-$due_date_defaults = $feeService->getDueDateDefaults($inst_tz);
-$due_period_defaults = $feeService->getDuePeriodDefaults();
-
-$is_email_enabled = MailConfig::isEnabled('FINANCE');
-$is_sms_enabled = !empty($sms_settings['enable_sms']) && ($sms_settings['enable_sms_fees'] ?? 1);
 $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']);
 $isListFragment = $isAjax && (($_GET['fragment'] ?? '') === 'invoice-list');
+$isInvoiceContentRequest = $isAjax && (($_GET['invoice_content'] ?? '') === '1');
+$invoiceDeferred = !$isListFragment && !$isInvoiceContentRequest;
 
 // Safely reject retired bank scroll actions (must precede tab redirect for API safety)
 $requestedAction = trim($_POST['action'] ?? $_GET['action'] ?? '');
@@ -96,60 +91,104 @@ $requestedPage = isset($_GET['page']) ? max(1, intval($_GET['page'])) : 1;
 $page = $requestedPage;
 $limit = isset($_GET['limit']) ? max(5, min(200, intval($_GET['limit']))) : 25;
 
-$overview = $feeService->getInvoicesOverview($_GET, $page, $limit);
+$invoices = $admission_form_vouchers = $structures = $fee_heads = $fee_plans = $class_list = $sessions = $departments = [];
+$total_records = 0;
+$total_pages = 1;
+$offset = 0;
+$q_inv = trim((string)($_GET['q_inv'] ?? ''));
+$f_sess = $_GET['f_sess'] ?? 'all';
+$f_status = $_GET['f_status'] ?? 'all';
+$f_type = $_GET['f_type'] ?? 'all';
+$filter_dt = $_GET['filter_dt'] ?? '';
+$feePaymentOverrideAvailability = [];
+$sms_settings = [];
+$due_date_defaults = [];
+$due_period_defaults = [];
+$is_email_enabled = false;
+$is_sms_enabled = false;
 
-$invoices          = $overview['invoices'];
-$total_records     = $overview['total_records'];
-$total_pages       = $overview['total_pages'];
-$page              = $overview['page'];
-$limit             = $overview['limit'];
-$offset            = $overview['offset'];
-$structures        = $overview['structures'];
-$fee_heads         = $overview['fee_heads'] ?? [];
-$fee_plans         = $overview['fee_plans'];
-$class_list        = $overview['class_list'];
-$sessions          = $overview['sessions'];
-$departments       = $overview['departments'];
-$q_inv             = $overview['q_inv'];
-$f_sess            = $overview['f_sess'];
-$f_status          = $overview['f_status'];
-$f_type            = $overview['f_type'] ?? 'all';
-$filter_dt         = $overview['filter_dt'];
-$admissionVoucherStatus = in_array($f_status, ['paid', 'unpaid', 'cancelled'], true) ? $f_status : 'all';
-$admissionVoucherSession = $f_sess === 'all'
-    ? ''
-    : (!empty($f_sess) ? (int)$f_sess : ($active_session_id > 0 ? $active_session_id : ''));
-$admissionVoucherFilterParts = explode('_', (string)$filter_dt, 2);
-$admissionVoucherDepartmentId = (int)($admissionVoucherFilterParts[0] ?? 0);
-$admissionVoucherTechnologyId = (int)($admissionVoucherFilterParts[1] ?? 0);
-$admissionVoucherFilters = [
-    'q' => $_GET['q_inv'] ?? '',
-    'status' => $admissionVoucherStatus,
-    'session_id' => $admissionVoucherSession,
-    'department_id' => $admissionVoucherTechnologyId > 0 ? 0 : $admissionVoucherDepartmentId,
-    'technology_id' => $admissionVoucherTechnologyId,
-];
-$includeAdmissionVouchers = in_array($f_type, ['all', 'admission_forms'], true)
-    && in_array($f_status, ['all', '', 'paid', 'unpaid', 'cancelled'], true);
-$invoiceRecordCount = $total_records;
-$admissionVoucherCount = $includeAdmissionVouchers ? $admissionFormVoucherService->count($admissionVoucherFilters) : 0;
-$total_records = $invoiceRecordCount + $admissionVoucherCount;
-$total_pages = max(1, (int)ceil($total_records / $limit));
-$page = min($requestedPage, $total_pages);
-$globalOffset = ($page - 1) * $limit;
-if ($globalOffset >= $invoiceRecordCount) {
-    $invoices = [];
+if (!$invoiceDeferred) {
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_write_close();
+    }
+    $feePaymentOverrideAvailability = (new FeePaymentOverrideService($conn, $institution_id))->availability($userId);
+    $admissionFormVoucherService = new AdmissionFormVoucherService($conn, $institution_id, $active_session_id, $inst_tz);
+    $sms_settings = $feeService->getFinanceSettings();
+    $due_date_defaults = $feeService->getDueDateDefaults($inst_tz);
+    $due_period_defaults = $feeService->getDuePeriodDefaults();
+    $is_email_enabled = MailConfig::isEnabled('FINANCE');
+    $is_sms_enabled = !empty($sms_settings['enable_sms']) && ($sms_settings['enable_sms_fees'] ?? 1);
+
+    $overview = $feeService->getInvoicesOverview($_GET, $page, $limit);
+    $invoices          = $overview['invoices'];
+    $total_records     = $overview['total_records'];
+    $total_pages       = $overview['total_pages'];
+    $page              = $overview['page'];
+    $limit             = $overview['limit'];
+    $offset            = $overview['offset'];
+    $structures        = $overview['structures'];
+    $fee_heads         = $overview['fee_heads'] ?? [];
+    $fee_plans         = $overview['fee_plans'];
+    $class_list        = $overview['class_list'];
+    $sessions          = $overview['sessions'];
+    $departments       = $overview['departments'];
+    $q_inv             = $overview['q_inv'];
+    $f_sess            = $overview['f_sess'];
+    $f_status          = $overview['f_status'];
+    $f_type            = $overview['f_type'] ?? 'all';
+    $filter_dt         = $overview['filter_dt'];
+    $admissionVoucherStatus = in_array($f_status, ['paid', 'unpaid', 'cancelled'], true) ? $f_status : 'all';
+    $admissionVoucherSession = $f_sess === 'all'
+        ? ''
+        : (!empty($f_sess) ? (int)$f_sess : ($active_session_id > 0 ? $active_session_id : ''));
+    $admissionVoucherFilterParts = explode('_', (string)$filter_dt, 2);
+    $admissionVoucherDepartmentId = (int)($admissionVoucherFilterParts[0] ?? 0);
+    $admissionVoucherTechnologyId = (int)($admissionVoucherFilterParts[1] ?? 0);
+    $admissionVoucherFilters = [
+        'q' => $_GET['q_inv'] ?? '',
+        'status' => $admissionVoucherStatus,
+        'session_id' => $admissionVoucherSession,
+        'department_id' => $admissionVoucherTechnologyId > 0 ? 0 : $admissionVoucherDepartmentId,
+        'technology_id' => $admissionVoucherTechnologyId,
+    ];
+    $includeAdmissionVouchers = in_array($f_type, ['all', 'admission_forms'], true)
+        && in_array($f_status, ['all', '', 'paid', 'unpaid', 'cancelled'], true);
+    $invoiceRecordCount = $total_records;
+    $admissionVoucherCount = $includeAdmissionVouchers ? $admissionFormVoucherService->count($admissionVoucherFilters) : 0;
+    $total_records = $invoiceRecordCount + $admissionVoucherCount;
+    $total_pages = max(1, (int)ceil($total_records / $limit));
+    $page = min($requestedPage, $total_pages);
+    $globalOffset = ($page - 1) * $limit;
+    if ($globalOffset >= $invoiceRecordCount) {
+        $invoices = [];
+    }
+    $voucherOffset = max(0, $globalOffset - $invoiceRecordCount);
+    $voucherLimit = max(0, $limit - count($invoices));
+    $admission_form_vouchers = $includeAdmissionVouchers && $voucherLimit > 0
+        ? $admissionFormVoucherService->list($admissionVoucherFilters, 1, $voucherLimit, $voucherOffset)
+        : [];
+    $offset = $globalOffset;
 }
-$voucherOffset = max(0, $globalOffset - $invoiceRecordCount);
-$voucherLimit = max(0, $limit - count($invoices));
-$admission_form_vouchers = $includeAdmissionVouchers && $voucherLimit > 0
-    ? $admissionFormVoucherService->list($admissionVoucherFilters, 1, $voucherLimit, $voucherOffset)
-    : [];
-$offset = $globalOffset;
 $feeInvoicesCssFile = __DIR__ . '/assets/css/fee_invoices.css';
 $feeInvoicesCssVersion = getAssetVersion() . '_' . (file_exists($feeInvoicesCssFile) ? filemtime($feeInvoicesCssFile) : '1');
 $feeInvoicesJsFile = __DIR__ . '/assets/js/fee_invoices.js';
 $feeInvoicesJsVersion = getAssetVersion() . '_' . (file_exists($feeInvoicesJsFile) ? filemtime($feeInvoicesJsFile) : '1');
+
+if ($isInvoiceContentRequest) {
+    ?>
+    <div id="invoice-list-fragment" data-current-page="<?php echo (int)$page; ?>" data-current-limit="<?php echo (int)$limit; ?>">
+        <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+            <div class="card-body p-0">
+                <div class="p-4 pb-2"><?php include(__DIR__ . '/views/fees/invoices_toolbar.php'); ?></div>
+                <?php include(__DIR__ . '/views/fees/invoices_table.php'); ?>
+            </div>
+        </div>
+    </div>
+    <?php
+    include(__DIR__ . '/views/fees/invoices_action_bar.php');
+    include(__DIR__ . '/views/fees/invoices_modals.php');
+    exit;
+}
 
 if (!$isAjax): ?>
 <!DOCTYPE html>
@@ -184,6 +223,22 @@ if (!$isAjax): ?>
     <?php include(__DIR__ . '/views/fees/invoices_header.php'); ?>
 <?php endif; ?>
 
+<?php if (!empty($invoiceDeferred)):
+    $invoiceLazyParams = $_GET;
+    unset($invoiceLazyParams['action'], $invoiceLazyParams['fragment']);
+    $invoiceLazyParams['ajax'] = 1;
+    $invoiceLazyParams['invoice_content'] = 1;
+    $invoiceLazyUrl = 'fee_invoices.php?' . http_build_query($invoiceLazyParams);
+?>
+    <div id="invoiceDeferredRoot" class="invoice-loading-shell placeholder-glow" data-url="<?php echo htmlspecialchars($invoiceLazyUrl, ENT_QUOTES, 'UTF-8'); ?>" aria-live="polite" aria-busy="true">
+        <div class="invoice-loading-filters"><?php for ($i = 0; $i < 6; $i++): ?><span class="placeholder"></span><?php endfor; ?></div>
+        <div class="invoice-loading-head"><?php for ($i = 0; $i < 8; $i++): ?><span class="placeholder"></span><?php endfor; ?></div>
+        <?php for ($row = 0; $row < 7; $row++): ?>
+            <div class="invoice-loading-row"><?php for ($i = 0; $i < 8; $i++): ?><span class="placeholder"></span><?php endfor; ?></div>
+        <?php endfor; ?>
+        <div class="small text-muted text-center py-3">Loading invoices…</div>
+    </div>
+<?php else: ?>
     <div id="invoice-list-fragment" data-current-page="<?php echo (int)$page; ?>" data-current-limit="<?php echo (int)$limit; ?>">
     <!-- Invoice Table Card -->
     <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
@@ -198,15 +253,16 @@ if (!$isAjax): ?>
         </div>
     </div>
     </div>
+<?php endif; ?>
 
 <?php if (!$isListFragment): ?>
 </div><!-- end finance-container -->
 
 <!-- Multi-Select Action Bar Partial -->
-<?php include(__DIR__ . '/views/fees/invoices_action_bar.php'); ?>
+<?php if (empty($invoiceDeferred)) include(__DIR__ . '/views/fees/invoices_action_bar.php'); ?>
 
 <!-- Modals Partial -->
-<?php include(__DIR__ . '/views/fees/invoices_modals.php'); ?>
+<?php if (empty($invoiceDeferred)) include(__DIR__ . '/views/fees/invoices_modals.php'); ?>
 
 <!-- Client JavaScript Assets -->
 <script nonce="<?php echo CSP_NONCE; ?>">

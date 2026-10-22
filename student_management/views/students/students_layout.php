@@ -54,7 +54,22 @@ if (!empty($import_details)) {
     }
     echo '</ul></div>';
 }
-include(__DIR__ . '/student_table.php');
+if (!empty($students_deferred)) {
+    ?>
+    <div id="studentsResultsRegion" class="students-loading-shell placeholder-glow" aria-live="polite" aria-busy="true">
+        <div class="students-loading-toolbar"><span class="placeholder col-3"></span></div>
+        <?php for ($i = 0; $i < 7; $i++): ?>
+            <div class="students-loading-row">
+                <span class="placeholder"></span><span class="placeholder"></span><span class="placeholder"></span>
+                <span class="placeholder"></span><span class="placeholder"></span><span class="placeholder"></span>
+            </div>
+        <?php endfor; ?>
+        <div class="small text-muted text-center py-2">Loading students…</div>
+    </div>
+    <?php
+} else {
+    include(__DIR__ . '/student_table.php');
+}
 echo '</form><!-- End Bulk Form --></div>';
 include(__DIR__ . '/modals.php');
 ?>

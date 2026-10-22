@@ -102,6 +102,8 @@ if (!function_exists('getCleanModuleRoute')) {
             'admission_collect_fees'     => 'admission-collect-fees',
             'provisional_admission'      => 'admissions/provisional',
             'admission_reports'         => 'admission-reports',
+            'sbte_registration_reports' => 'sbte-registration-reports',
+            'sbte_registration_summary' => 'sbte-registration-summary',
             'student_locations'         => 'admission-locations',
             'fee_reports'               => 'fee-reports',
             'finance_settings'          => 'finance-settings',

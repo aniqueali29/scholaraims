@@ -253,14 +253,72 @@ class FeePaymentService {
                     return [$priority($left), (string)$left['due_date'], (int)$left['id']]
                         <=> [$priority($right), (string)$right['due_date'], (int)$right['id']];
                 });
-                $allocationRows = array_merge($allocationRows, $otherRows);
+
+                $sameArrangementRows = [];
+                $otherAllocationRows = [];
+                foreach ($otherRows as $otherRow) {
+                    $belongsToSelectedArrangement = $selectedAssignmentId > 0
+                        && (int)($otherRow['fee_assignment_id'] ?? 0) === $selectedAssignmentId;
+                    if ($belongsToSelectedArrangement) {
+                        $sameArrangementRows[] = $otherRow;
+                    } else {
+                        $otherAllocationRows[] = $otherRow;
+                    }
+                }
+
+                $sameArrangementOutstanding = $selectedOutstanding;
+                foreach ($sameArrangementRows as $sameArrangementRow) {
+                    $sameArrangementOutstanding += max(0, round((float)$sameArrangementRow['total_amount'] - (float)$sameArrangementRow['paid_amount'], 2));
+                }
+
+                $advancedRows = [];
+                if ($selectedAssignmentId > 0 && $amount > round($sameArrangementOutstanding, 2)) {
+                    require_once __DIR__ . '/FeeInstallmentAdvanceService.php';
+                    $advance = (new FeeInstallmentAdvanceService(
+                        $this->conn,
+                        $this->institutionId,
+                        $this->activeSessionId,
+                        $this->instTz
+                    ))->issueToCover(
+                        $scopeStudentId,
+                        $scopeSessionId,
+                        $selectedAssignmentId,
+                        round($amount - $sameArrangementOutstanding, 2),
+                        $userId,
+                        $userEmail,
+                        $institution
+                    );
+
+                    $advancedInvoiceIds = array_values(array_filter(array_map('intval', $advance['invoice_ids'] ?? []), static fn(int $id): bool => $id > 0));
+                    if ($advancedInvoiceIds) {
+                        $idList = implode(',', $advancedInvoiceIds);
+                        $advancedStmt = $this->conn->prepare("SELECT id, total_amount, paid_amount, title, student_id, session_id, status, due_date, fee_assignment_id, installment_group_id
+                            FROM fee_invoices
+                            WHERE institution_id = ? AND student_id = ? AND session_id = ?
+                              AND id IN ({$idList})
+                            ORDER BY due_date ASC, id ASC FOR UPDATE");
+                        if (!$advancedStmt) throw new RuntimeException('Unable to lock the newly issued installments.');
+                        $advancedStmt->bind_param('iii', $this->institutionId, $scopeStudentId, $scopeSessionId);
+                        $advancedStmt->execute();
+                        $advancedRows = $advancedStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+                        $advancedStmt->close();
+                        if (count($advancedRows) !== count($advancedInvoiceIds)) {
+                            throw new RuntimeException('One or more newly issued installments could not be loaded.');
+                        }
+                    }
+                }
+
+                $allocationRows = array_merge($allocationRows, $sameArrangementRows, $advancedRows, $otherAllocationRows);
 
                 $totalOutstanding = $selectedOutstanding;
-                foreach ($otherRows as $otherRow) {
+                foreach (array_merge($sameArrangementRows, $advancedRows, $otherAllocationRows) as $otherRow) {
                     $totalOutstanding += max(0, round((float)$otherRow['total_amount'] - (float)$otherRow['paid_amount'], 2));
                 }
                 if ($amount > round($totalOutstanding, 2)) {
-                    throw new DomainException('Payment amount exceeds this student’s total outstanding balance for the session.');
+                    $message = $selectedAssignmentId > 0
+                        ? 'Payment amount exceeds this student’s remaining fee-plan balance for the session.'
+                        : 'Payment amount exceeds this student’s total outstanding balance for the session.';
+                    throw new DomainException($message);
                 }
             }
 

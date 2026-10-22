@@ -1824,6 +1824,7 @@
         addInput('technology', params.get('technology') || document.getElementById('techFilter')?.value || window.USER_TECH_ID || '');
         addInput('concession', params.get('concession') || document.getElementById('concessionFilter')?.value || 'all');
         addInput('academic_record', params.get('academic_record') || document.getElementById('academicRecordFilter')?.value || 'all');
+        addInput('sbte_status', params.get('sbte_status') || document.getElementById('sbteStatusFilter')?.value || 'all');
         addInput('context', params.get('context') || document.getElementById('studentsContext')?.value || 'academic');
         addInput('admission_queue', params.get('admission_queue') || document.getElementById('admissionQueueFilter')?.value || '');
         addInput('search_roll', params.get('search_roll') || document.getElementById('liveSearch')?.value || '');
@@ -1876,6 +1877,7 @@
         const sessionVal = document.getElementById('sessionFilter')?.value || '';
         const concessionVal = document.getElementById('concessionFilter')?.value || 'all';
         const academicRecordVal = document.getElementById('academicRecordFilter')?.value || 'all';
+        const sbteStatusVal = document.getElementById('sbteStatusFilter')?.value || 'all';
         const admissionQueueVal = document.getElementById('admissionQueueFilter')?.value || '';
         const techFilterEl = document.getElementById('techFilter');
         const techVal = techFilterEl ? techFilterEl.value : (window.USER_TECH_ID || '');
@@ -1895,6 +1897,7 @@
         if (techVal) params.append('technology', techVal);
         if (concessionVal && concessionVal !== 'all') params.append('concession', concessionVal);
         if (academicRecordVal && academicRecordVal !== 'all') params.append('academic_record', academicRecordVal);
+        if (sbteStatusVal && sbteStatusVal !== 'all') params.append('sbte_status', sbteStatusVal);
         if (admissionQueueVal) params.append('admission_queue', admissionQueueVal);
         if (searchVal) params.append('search_roll', searchVal);
         if (limitVal) params.append('limit', limitVal);
@@ -1960,6 +1963,13 @@
                 window.setTimeout(() => topLoader?.classList.remove('finished'), 700);
             }
         }
+    };
+
+    window.loadInitialStudents = function() {
+        const region = document.getElementById('studentsResultsRegion');
+        if (!region?.classList.contains('students-loading-shell') || region.dataset.loading === '1') return;
+        region.dataset.loading = '1';
+        window.filterStudents(parseInt(new URLSearchParams(window.location.search).get('page') || '1', 10) || 1);
     };
 
     window.viewStudentDetails = function(studentToken) {
@@ -3186,11 +3196,65 @@
     }
 
     // Global event delegation is bound once because this file can be re-executed by SPA navigation.
+    const sbtePrerequisiteFields = ['registration_form_number', 'form_issue_date'];
+    const sbteCoreFields = ['registration_form_number', 'form_issue_date', 'total_fees', 'received_date', 'challan_number'];
+
+    function localIsoDate() {
+        const now = new Date();
+        const offset = now.getTimezoneOffset() * 60000;
+        return new Date(now.getTime() - offset).toISOString().slice(0, 10);
+    }
+
+    function syncSbteMilestones() {
+        const returnedToggle = document.getElementById('sbteFormReturnedToggle');
+        const returnedDate = document.getElementById('sbte_form_returned_date');
+        const returnedWrap = document.getElementById('sbteFormReturnedDateWrap');
+        const returnedHelp = document.getElementById('sbteFormReturnedHelp');
+        const sentToggle = document.getElementById('sbteSentToggle');
+        const sentDate = document.getElementById('sbte_sbte_forward_date');
+        const sentWrap = document.getElementById('sbteSentDateWrap');
+        const sentHelp = document.getElementById('sbteSentHelp');
+        const status = document.getElementById('sbteLifecycleStatus');
+        if (!returnedToggle || !returnedDate || !sentToggle || !sentDate) return;
+
+        const canManage = window.canManageSbteRegistration === true;
+        const prerequisitesComplete = sbtePrerequisiteFields.every((name) => String(document.getElementById(`sbte_${name}`)?.value || '').trim() !== '');
+        document.querySelectorAll('#sbteRegistrationForm [data-sbte-requires-prerequisites="true"]').forEach((field) => {
+            field.disabled = !canManage || !prerequisitesComplete;
+        });
+        const progressiveHelp = document.getElementById('sbteProgressiveHelp');
+        if (progressiveHelp) progressiveHelp.textContent = prerequisitesComplete
+            ? 'Steps 3–5 are now available.'
+            : 'Complete steps 1 and 2 to unlock steps 3–5.';
+        const coreComplete = sbteCoreFields.every((name) => String(document.getElementById(`sbte_${name}`)?.value || '').trim() !== '');
+        returnedToggle.disabled = !canManage || (!coreComplete && !returnedToggle.checked);
+        returnedWrap?.classList.toggle('d-none', !returnedToggle.checked);
+        returnedDate.required = returnedToggle.checked && canManage;
+        if (returnedHelp) returnedHelp.textContent = coreComplete
+            ? 'Record the date the completed form was received from the student.'
+            : 'Complete the first five fields to enable this status.';
+
+        sentToggle.disabled = !canManage || !returnedToggle.checked;
+        sentWrap?.classList.toggle('d-none', !sentToggle.checked);
+        sentDate.required = sentToggle.checked && canManage;
+        if (sentHelp) sentHelp.textContent = returnedToggle.checked
+            ? 'Record the date the registration dossier was sent to SBTE.'
+            : 'Mark the form as returned before sending it to SBTE.';
+
+        if (status) {
+            if (sentToggle.checked) status.textContent = 'Sent to SBTE';
+            else if (returnedToggle.checked) status.textContent = 'REG Received';
+            else if (document.getElementById('sbte_form_issue_date')?.value) status.textContent = 'Issued — Awaiting Return';
+            else status.textContent = 'Not Issued';
+        }
+    }
+
     function updateSbteProgress() {
         const fields = Array.from(document.querySelectorAll('#sbteRegistrationForm .sbte-progress-field'));
         const completed = fields.filter((field) => String(field.value || '').trim() !== '').length;
         const progress = document.getElementById('sbteProgress');
-        if (progress) progress.textContent = `${completed} of 6 recorded`;
+        if (progress) progress.textContent = `${completed} of 7 recorded`;
+        syncSbteMilestones();
     }
 
     async function sbteRequest(action, values) {
@@ -3213,6 +3277,8 @@
         const form = document.getElementById('sbteRegistrationForm');
         if (!modalElement || !form) return;
         form.reset();
+        document.getElementById('sbteFormReturnedToggle').checked = false;
+        document.getElementById('sbteSentToggle').checked = false;
         document.getElementById('sbteStudentId').value = button.dataset.studentId || '';
         document.getElementById('sbteSessionId').value = button.dataset.sessionId || '';
         updateSbteProgress();
@@ -3232,10 +3298,12 @@
             setText('sbteStudentFather', student.father_name);
             setText('sbteStudentClass', [student.class_name, student.section ? `Section ${student.section}` : ''].filter(Boolean).join(' / '));
             setText('sbteStudentSession', student.session_name);
-            ['registration_form_number', 'form_issue_date', 'total_fees', 'received_date', 'challan_number', 'sbte_forward_date'].forEach((name) => {
+            ['registration_form_number', 'form_issue_date', 'total_fees', 'received_date', 'challan_number', 'form_returned_date', 'sbte_forward_date'].forEach((name) => {
                 const field = document.getElementById(`sbte_${name}`);
                 if (field) field.value = registration[name] ?? '';
             });
+            document.getElementById('sbteFormReturnedToggle').checked = Boolean(registration.form_returned_date);
+            document.getElementById('sbteSentToggle').checked = Boolean(registration.sbte_forward_date);
             updateSbteProgress();
         } catch (error) {
             modal.hide();
@@ -3308,6 +3376,17 @@
             });
             const queueInput = document.getElementById('admissionQueueFilter');
             if (queueInput) queueInput.value = selectedQueue;
+            window.filterStudents(1);
+            return;
+        }
+
+        const sbteStatusBtn = e.target.closest('.js-sbte-status-filter');
+        if (sbteStatusBtn) {
+            const filter = document.getElementById('sbteStatusFilter');
+            const selectedStatus = sbteStatusBtn.classList.contains('is-active')
+                ? 'all'
+                : (sbteStatusBtn.dataset.sbteStatus || 'all');
+            if (filter) filter.value = selectedStatus;
             window.filterStudents(1);
             return;
         }
@@ -3463,6 +3542,26 @@
     });
 
         document.addEventListener('change', function(e) {
+            if (e.target?.id === 'sbteFormReturnedToggle') {
+                const returnedDate = document.getElementById('sbte_form_returned_date');
+                if (e.target.checked && returnedDate && !returnedDate.value) returnedDate.value = localIsoDate();
+                if (!e.target.checked && returnedDate) {
+                    returnedDate.value = '';
+                    const sentToggle = document.getElementById('sbteSentToggle');
+                    const sentDate = document.getElementById('sbte_sbte_forward_date');
+                    if (sentToggle) sentToggle.checked = false;
+                    if (sentDate) sentDate.value = '';
+                }
+                updateSbteProgress();
+                return;
+            }
+            if (e.target?.id === 'sbteSentToggle') {
+                const sentDate = document.getElementById('sbte_sbte_forward_date');
+                if (e.target.checked && sentDate && !sentDate.value) sentDate.value = localIsoDate();
+                if (!e.target.checked && sentDate) sentDate.value = '';
+                updateSbteProgress();
+                return;
+            }
             if (e.target?.classList?.contains('sbte-progress-field')) {
                 updateSbteProgress();
                 return;
@@ -3503,7 +3602,7 @@
         if (e.target && e.target.id === 'sa_type') {
             window.toggleSuspendReason();
         }
-        if (e.target && ['classFilter', 'sectionFilter', 'shiftFilter', 'statusFilter', 'sessionFilter', 'techFilter', 'concessionFilter', 'academicRecordFilter', 'studentLimitFilter'].includes(e.target.id)) {
+        if (e.target && ['classFilter', 'sectionFilter', 'shiftFilter', 'statusFilter', 'sessionFilter', 'techFilter', 'concessionFilter', 'academicRecordFilter', 'sbteStatusFilter', 'studentLimitFilter'].includes(e.target.id)) {
             if (e.target.id === 'statusFilter') {
                 const queueInput = document.getElementById('admissionQueueFilter');
                 if (queueInput) queueInput.value = '';
@@ -3519,6 +3618,12 @@
         if (e.target && e.target.id === 'csvFileInput') {
             window.handleStudentCSV(e.target);
         }
+        });
+
+        document.addEventListener('input', function(e) {
+            if (e.target?.id === 'sbte_registration_form_number' || e.target?.id === 'sbte_form_issue_date') {
+                updateSbteProgress();
+            }
         });
 
         document.addEventListener('dragover', function(e) {
@@ -3539,6 +3644,7 @@
     }
 
     window.setStudentLayout();
+    window.loadInitialStudents();
     mobileStudentLayout.addEventListener?.('change', () => window.setStudentLayout());
 
     // Initial Department Filter Sync

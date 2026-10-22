@@ -480,7 +480,10 @@ class FeeInvoiceService {
         $fullyWaived = $amount <= 0.009 && $grossAmount > 0 && $discountAmount + 0.009 >= $grossAmount;
         if (($amount <= 0 && !$fullyWaived) || $amount > 10000000) return ['status' => 'error', 'message' => 'Amount must be between 0 and 10,000,000'];
 
-        if (!$this->isValidNewDueDate($dueDate)) {
+        $isInternalScheduledCharge = $hasActiveTransaction && $contextAssignmentId !== null;
+        $parsedDueDate = DateTimeImmutable::createFromFormat('!Y-m-d', $dueDate, $this->instTz);
+        $hasValidDueDate = $parsedDueDate !== false && $parsedDueDate->format('Y-m-d') === $dueDate;
+        if ((!$isInternalScheduledCharge && !$this->isValidNewDueDate($dueDate)) || ($isInternalScheduledCharge && !$hasValidDueDate)) {
             return ['status' => 'error', 'message' => 'Due date must be today or a future date.'];
         }
 

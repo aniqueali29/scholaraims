@@ -600,6 +600,18 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                         <span class="hide-menu">Students</span>
                       </a>
                     </li>
+                    <li class="sidebar-item">
+                      <a class="sidebar-link" href="sbte_registration_reports.php" data-module="sbte_registration_reports.php">
+                        <span><i class="ti ti-report-analytics"></i></span>
+                        <span class="hide-menu">SBTE Reports</span>
+                      </a>
+                    </li>
+                    <li class="sidebar-item">
+                      <a class="sidebar-link" href="sbte_registration_summary.php" data-module="sbte_registration_summary.php">
+                        <span><i class="ti ti-chart-bar"></i></span>
+                        <span class="hide-menu">SBTE Summary</span>
+                      </a>
+                    </li>
                     <?php endif; ?>
                   <?php if ($can_see_roll_numbers): ?>
                     <li class="sidebar-item">

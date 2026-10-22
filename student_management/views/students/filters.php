@@ -156,6 +156,16 @@ require_once __DIR__ . '/../layout/page_header.php';
                     <option value="pending" <?php echo ($academic_record_filter ?? '') === 'pending' ? 'selected' : ''; ?>>Record Pending</option>
                 </select>
 
+                <?php if ($isExaminationStudents): ?>
+                <select id="sbteStatusFilter" class="filter-select" aria-label="Filter by SBTE registration status">
+                    <option value="all" <?php echo ($sbte_status_filter ?? 'all') === 'all' ? 'selected' : ''; ?>>All SBTE Statuses</option>
+                    <option value="not_issued" <?php echo ($sbte_status_filter ?? '') === 'not_issued' ? 'selected' : ''; ?>>Form Not Issued</option>
+                    <option value="awaiting_return" <?php echo ($sbte_status_filter ?? '') === 'awaiting_return' ? 'selected' : ''; ?>>Issued — Awaiting Return</option>
+                    <option value="received" <?php echo ($sbte_status_filter ?? '') === 'received' ? 'selected' : ''; ?>>REG Received</option>
+                    <option value="sent" <?php echo ($sbte_status_filter ?? '') === 'sent' ? 'selected' : ''; ?>>Sent to SBTE</option>
+                </select>
+                <?php endif; ?>
+
                 <?php if (!$is_restricted_role || count($user_tech_ids) > 1): ?>
                 <select id="techFilter" class="filter-select" aria-label="Filter by technology">
                     <option value="">All Techs</option>

@@ -658,6 +658,10 @@ try {
     $overrideInvoice1 = $createInvoiceSql($tenantA, $sessionA, $overrideStudentId, "{$prefix}Override Installment 1", 5000.00);
     $overrideInvoice2 = $createInvoiceSql($tenantA, $sessionA, $overrideStudentId, "{$prefix}Override Installment 2", 5000.00);
     $overrideService = new FeePaymentOverrideService($conn, $tenantA);
+    $staffOtpAvailability = $overrideService->availability($adminUserId);
+    payment_test_assert(!empty($staffOtpAvailability['available']) && str_contains((string)$staffOtpAvailability['otp_email'], '@example.invalid'), 'Exceptional payment OTP targets the logged-in staff account email');
+    $foreignStaffOtpAvailability = (new FeePaymentOverrideService($conn, $tenantB))->availability($adminUserId);
+    payment_test_assert(empty($foreignStaffOtpAvailability['available']), 'Exceptional payment OTP recipient lookup fails closed across tenants');
     $overrideOtp = '654321';
     $_SESSION['fee_payment_amount_override_otp'] = [
         'institution_id' => $tenantA,
@@ -669,7 +673,7 @@ try {
     ];
 
     $missingOverride = $overrideService->authorize($overrideInvoice1, $adminUserId, 10000.00, '');
-    payment_test_assert(empty($missingOverride['success']), 'Exceptional payment is rejected without the license-email OTP');
+    payment_test_assert(empty($missingOverride['success']), 'Exceptional payment is rejected without the staff-email OTP');
     $authorizedOverride = $overrideService->authorize($overrideInvoice1, $adminUserId, 10000.00, $overrideOtp);
     payment_test_assert(!empty($authorizedOverride['success']) && !empty($authorizedOverride['authorized']), 'Valid scoped OTP authorizes an exceptional payment amount');
 

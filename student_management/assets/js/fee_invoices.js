@@ -104,6 +104,54 @@ window.FinanceModule = window.FinanceModule || {};
     const MAX_BULK_INVOICE_ACTIONS = 200;
     window.invoiceNavInflight = false;
 
+    window.openDeferredInvoicePayment = function() {
+        const autoOpenPaymentId = Number(window.AUTO_OPEN_PAYMENT_INVOICE_ID || 0);
+        if (autoOpenPaymentId <= 0) return;
+        const paymentButton = Array.from(document.querySelectorAll('.invoice-btn-pay[data-invoice]')).find(button => {
+            try {
+                return Number(JSON.parse(button.dataset.invoice || '{}').id || 0) === autoOpenPaymentId;
+            } catch (_) {
+                return false;
+            }
+        });
+        if (!paymentButton) return;
+        window.AUTO_OPEN_PAYMENT_INVOICE_ID = 0;
+        try {
+            window.openPaymentModal(JSON.parse(paymentButton.dataset.invoice || '{}'));
+        } catch (_) {
+            if (typeof showToast === 'function') showToast('Unable to open this invoice for payment.', 'error');
+        }
+    };
+
+    window.loadInitialInvoices = async function() {
+        const root = document.getElementById('invoiceDeferredRoot');
+        if (!root || root.dataset.loading === '1' || root.dataset.loaded === '1') return;
+        root.dataset.loading = '1';
+        try {
+            const response = await fetch(root.dataset.url, {
+                credentials: 'same-origin',
+                headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'text/html' }
+            });
+            if (!response.ok) throw new Error(`Invoices request failed (${response.status}).`);
+            if (!root.isConnected) return;
+            root.innerHTML = await response.text();
+            root.dataset.loaded = '1';
+            root.classList.remove('invoice-loading-shell', 'placeholder-glow');
+            root.removeAttribute('aria-busy');
+            const fragment = root.querySelector('#invoice-list-fragment');
+            window.currentPage = Number(fragment?.dataset.currentPage || window.currentPage || 1);
+            window.currentLimit = Number(fragment?.dataset.currentLimit || window.currentLimit || 25);
+            document.querySelectorAll('[data-invoice-deferred-action]').forEach(button => { button.disabled = false; });
+            if (typeof window.enhanceSearchBoxes === 'function') window.enhanceSearchBoxes(root);
+            window.openDeferredInvoicePayment();
+        } catch (error) {
+            if (!root.isConnected) return;
+            root.innerHTML = `<div class="alert alert-danger d-flex align-items-center justify-content-between gap-3"><span>${escapeHtml(error.message || 'Unable to load invoices.')}</span><button type="button" class="btn btn-sm btn-outline-danger" data-fee-action="retry-invoice-content">Retry</button></div>`;
+        } finally {
+            if (root.isConnected) root.dataset.loading = '0';
+        }
+    };
+
     fm.payModal = fm.payModal || null;
     fm.bulkModal = fm.bulkModal || null;
     fm.scheduledBillingModal = fm.scheduledBillingModal || null;
@@ -2878,6 +2926,7 @@ window.FinanceModule = window.FinanceModule || {};
             case 'show-create-invoice-modal': return window.showCreateInvoiceModal();
             case 'open-scanner-modal': return window.openScannerModal();
             case 'start-scanner-scan': return window.startScannerScan();
+            case 'retry-invoice-content': return window.loadInitialInvoices();
             case 'refresh-module': return window.searchInvoices(null, window.currentPage || 1);
             case 'sort-table': return window.sortFeeInvoicesTable(Number(trigger.dataset.column), trigger);
             case 'open-payment-modal':
@@ -3044,22 +3093,6 @@ window.FinanceModule = window.FinanceModule || {};
         }
     }
 
-    const autoOpenPaymentId = Number(window.AUTO_OPEN_PAYMENT_INVOICE_ID || 0);
-    if (autoOpenPaymentId > 0) {
-        window.AUTO_OPEN_PAYMENT_INVOICE_ID = 0;
-        const paymentButton = Array.from(document.querySelectorAll('.invoice-btn-pay[data-invoice]')).find(button => {
-            try {
-                return Number(JSON.parse(button.dataset.invoice || '{}').id || 0) === autoOpenPaymentId;
-            } catch (_) {
-                return false;
-            }
-        });
-        if (paymentButton) {
-            try {
-                window.openPaymentModal(JSON.parse(paymentButton.dataset.invoice || '{}'));
-            } catch (_) {
-                if (typeof showToast === 'function') showToast('Unable to open this invoice for payment.', 'error');
-            }
-        }
-    }
+    window.openDeferredInvoicePayment();
+    window.loadInitialInvoices();
 })(window.FinanceModule);

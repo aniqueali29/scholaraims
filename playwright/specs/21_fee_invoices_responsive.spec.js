@@ -21,6 +21,7 @@ async function openInvoices(page, width = 1280, search = prefix, limit = 25) {
   const query = new URLSearchParams({ module: 'fee_invoices.php', q_inv: search, f_sess: 'all', limit: String(limit) });
   await page.goto(`student_management/index.php?${query}`, { waitUntil: 'domcontentloaded' });
   await expect(page.locator('.finance-container')).toBeVisible({ timeout: 15000 });
+  await expect(page.locator('#invoice-list-fragment')).toBeVisible({ timeout: 15000 });
 }
 
 async function expectModalFrom(page, action, modalId) {

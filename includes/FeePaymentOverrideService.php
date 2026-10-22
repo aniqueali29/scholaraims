@@ -1,7 +1,6 @@
 <?php
 declare(strict_types=1);
 
-require_once __DIR__ . '/license_helper.php';
 require_once __DIR__ . '/email_service.php';
 require_once __DIR__ . '/database_rate_limiter.php';
 require_once __DIR__ . '/audit_helpers.php';
@@ -17,9 +16,9 @@ final class FeePaymentOverrideService
         }
     }
 
-    public function availability(): array
+    public function availability(int $actorUserId): array
     {
-        $email = $this->licenseEmail();
+        $email = $this->staffEmail($actorUserId);
         return ['available' => $email !== '', 'otp_email' => $this->maskEmail($email)];
     }
 
@@ -34,9 +33,9 @@ final class FeePaymentOverrideService
             return ['success' => false, 'message' => 'Only an outstanding voucher can request an amount override.'];
         }
 
-        $email = $this->licenseEmail();
+        $email = $this->staffEmail($actorUserId);
         if ($email === '') {
-            return ['success' => false, 'message' => 'The registered license email is unavailable.'];
+            return ['success' => false, 'message' => 'Your staff account email is unavailable.'];
         }
 
         unset($_SESSION[self::OTP_SESSION_KEY]);
@@ -56,11 +55,16 @@ final class FeePaymentOverrideService
             'roll_no' => (string)($invoice['roll_no'] ?: '-'),
             'voucher_reference' => (string)($invoice['consumer_number'] ?: '#' . $invoiceId),
             'expires_in' => '5 minutes',
-        ], 'AUTH_SEC', 'high');
+        ], 'AUTH_SEC', 'high', [
+            'business_type' => 'fee_payment_override_otp',
+            'business_id' => $this->institutionId . ':' . $actorUserId . ':' . $invoiceId,
+            'recipient_owner_type' => 'user',
+            'recipient_owner_id' => $actorUserId,
+        ]);
 
         if (empty($delivery['accepted'])) {
             logAdminAction($this->conn, $this->institutionId, $actorEmail, 'FEE_PAYMENT_OVERRIDE_OTP_FAILED', "OTP delivery failed for invoice #{$invoiceId}.");
-            return ['success' => false, 'message' => 'Unable to deliver the verification code to the registered license email.'];
+            return ['success' => false, 'message' => 'Unable to deliver the verification code to your staff email.'];
         }
 
         $_SESSION[self::OTP_SESSION_KEY] = [
@@ -137,15 +141,20 @@ final class FeePaymentOverrideService
             && !empty($state['hash']);
     }
 
-    private function licenseEmail(): string
+    private function staffEmail(int $actorUserId): string
     {
-        try {
-            $data = LicenseHelper::getLicenseData();
-            $email = strtolower(trim((string)($data['email'] ?? $data['envato_username'] ?? '')));
-            return filter_var($email, FILTER_VALIDATE_EMAIL) ? $email : '';
-        } catch (Throwable) {
-            return '';
-        }
+        if ($actorUserId <= 0) return '';
+        $stmt = $this->conn->prepare("SELECT email FROM users
+            WHERE id = ? AND institution_id = ? AND blocked = 0
+              AND COALESCE(staff_status, 'active') <> 'left'
+              AND role NOT IN ('student', 'parent')
+            LIMIT 1");
+        if (!$stmt) return '';
+        $stmt->bind_param('ii', $actorUserId, $this->institutionId);
+        $stmt->execute();
+        $email = strtolower(trim((string)($stmt->get_result()->fetch_assoc()['email'] ?? '')));
+        $stmt->close();
+        return filter_var($email, FILTER_VALIDATE_EMAIL) ? $email : '';
     }
 
     private function maskEmail(string $email): string

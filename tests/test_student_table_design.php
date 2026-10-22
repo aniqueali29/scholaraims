@@ -49,6 +49,7 @@ $checks = [
     str_contains($styles, '#studentsGrid.student-list-view .student-missing-details-cell'),
     str_contains($styles, '.student-results-wrap.is-list-view.has-missing-details .students-list-header'),
     str_contains($styles, '.student-results-wrap.is-list-view.has-awaiting-payment .students-list-header'),
+    str_contains($styles, '.student-results-wrap.is-list-view.has-sbte-columns {') && str_contains($styles, 'overflow-x: auto;'),
     str_contains($styles, '#studentsGrid.student-list-view .student-payment-due-cell'),
     str_contains($styles, '.student-status-cell .student-transferred-roll-badge'),
     str_contains($styles, 'overflow-wrap: anywhere;'),
