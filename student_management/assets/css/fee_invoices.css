@@ -8,6 +8,48 @@
     padding-bottom: 90px;
 }
 
+.invoice-loading-shell {
+    overflow: hidden;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.05);
+}
+
+.invoice-loading-filters,
+.invoice-loading-head,
+.invoice-loading-row {
+    display: grid;
+    gap: 1rem;
+    padding: 1rem 1.25rem;
+}
+
+.invoice-loading-filters {
+    grid-template-columns: 1.6fr repeat(5, 1fr);
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.invoice-loading-head,
+.invoice-loading-row {
+    grid-template-columns: 0.5fr 0.8fr 1.7fr 1.2fr repeat(3, 0.9fr) 0.6fr;
+    border-bottom: 1px solid #edf1f5;
+}
+
+.invoice-loading-filters .placeholder,
+.invoice-loading-head .placeholder,
+.invoice-loading-row .placeholder {
+    height: 1.1rem;
+    border-radius: 6px;
+}
+
+@media (max-width: 767.98px) {
+    .invoice-loading-filters,
+    .invoice-loading-head,
+    .invoice-loading-row {
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
 /* ==========================================================================
    1. Status Badges & Inputs
    ========================================================================== */

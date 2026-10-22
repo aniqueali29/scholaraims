@@ -7,7 +7,7 @@ $sbteReadOnly = empty($can_manage_examination_students);
             <div class="modal-header px-4 py-3">
                 <div>
                     <h5 class="modal-title fw-bold" id="sbteRegistrationModalLabel"><i class="fas fa-file-signature text-primary me-2"></i>SBTE Registration</h5>
-                    <div class="small text-muted">Complete the registration record progressively; every field is optional.</div>
+                    <div class="small text-muted">Complete steps 1 and 2 to unlock the remaining registration details.</div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -29,7 +29,10 @@ $sbteReadOnly = empty($can_manage_examination_students);
 
                     <div class="d-flex align-items-center justify-content-between mb-3">
                         <h6 class="fw-bold mb-0">Registration Progress</h6>
-                        <span class="badge rounded-pill text-bg-primary" id="sbteProgress">0 of 6 recorded</span>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge rounded-pill text-bg-light border text-dark" id="sbteLifecycleStatus">Not Issued</span>
+                            <span class="badge rounded-pill text-bg-primary" id="sbteProgress">0 of 7 recorded</span>
+                        </div>
                     </div>
                     <div class="row g-3">
                         <?php
@@ -39,9 +42,9 @@ $sbteReadOnly = empty($can_manage_examination_students);
                             ['total_fees', 'SBTE REG Fees', 'number', '0.00'],
                             ['received_date', 'Submitted To Bank Date', 'date', ''],
                             ['challan_number', 'Challan Number', 'text', 'e.g. CH-1024'],
-                            ['sbte_forward_date', 'SBTE Forward Date', 'date', ''],
                         ];
                         foreach ($sbteFields as $index => [$name, $label, $type, $placeholder]):
+                            $requiresPrerequisites = $index >= 2;
                         ?>
                         <div class="col-md-6">
                             <label class="form-label fw-semibold" for="sbte_<?php echo $name; ?>">
@@ -51,9 +54,38 @@ $sbteReadOnly = empty($can_manage_examination_students);
                             <input type="<?php echo $type; ?>" class="form-control sbte-progress-field" id="sbte_<?php echo $name; ?>" name="<?php echo $name; ?>"
                                 <?php echo $placeholder !== '' ? 'placeholder="' . htmlspecialchars($placeholder, ENT_QUOTES, 'UTF-8') . '"' : ''; ?>
                                 <?php echo $type === 'number' ? 'min="0" max="10000000" step="0.01"' : ''; ?>
-                                <?php echo $sbteReadOnly ? 'disabled' : ''; ?>>
+                                <?php echo $requiresPrerequisites ? 'data-sbte-requires-prerequisites="true" aria-describedby="sbteProgressiveHelp"' : ''; ?>
+                                <?php echo ($sbteReadOnly || $requiresPrerequisites) ? 'disabled' : ''; ?>>
                         </div>
                         <?php endforeach; ?>
+                    </div>
+                    <div class="small text-muted mt-2" id="sbteProgressiveHelp">Complete steps 1 and 2 to unlock steps 3–5.</div>
+                    <div class="border-top mt-4 pt-4">
+                        <h6 class="fw-bold mb-3">Registration Status</h6>
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input sbte-milestone-toggle" type="checkbox" role="switch" id="sbteFormReturnedToggle" <?php echo $sbteReadOnly ? 'disabled' : ''; ?>>
+                                    <label class="form-check-label fw-semibold" for="sbteFormReturnedToggle">Form Returned by Student</label>
+                                </div>
+                                <div class="small text-muted mt-1" id="sbteFormReturnedHelp">Complete the first five fields to enable this status.</div>
+                                <div class="mt-2 d-none" id="sbteFormReturnedDateWrap">
+                                    <label class="form-label" for="sbte_form_returned_date">Return Received Date</label>
+                                    <input type="date" class="form-control sbte-progress-field" id="sbte_form_returned_date" name="form_returned_date" <?php echo $sbteReadOnly ? 'disabled' : ''; ?>>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input sbte-milestone-toggle" type="checkbox" role="switch" id="sbteSentToggle" <?php echo $sbteReadOnly ? 'disabled' : ''; ?>>
+                                    <label class="form-check-label fw-semibold" for="sbteSentToggle">Sent to SBTE</label>
+                                </div>
+                                <div class="small text-muted mt-1" id="sbteSentHelp">Mark the form as returned before sending it to SBTE.</div>
+                                <div class="mt-2 d-none" id="sbteSentDateWrap">
+                                    <label class="form-label" for="sbte_sbte_forward_date">Sent to SBTE Date</label>
+                                    <input type="date" class="form-control sbte-progress-field" id="sbte_sbte_forward_date" name="sbte_forward_date" <?php echo $sbteReadOnly ? 'disabled' : ''; ?>>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                     <?php if ($sbteReadOnly): ?>
                     <div class="alert alert-light border mt-4 mb-0"><i class="fas fa-eye me-2 text-primary"></i>This SBTE record is read-only for your account.</div>

@@ -98,6 +98,8 @@ $allowedSources = [
     'admission_reports' => ['permission' => 'students'],
     'admissions_comparison' => ['permission' => 'students'],
     'admission_workflow' => ['permission' => 'students'],
+    'sbte_registration_reports' => ['permission' => 'exam_students'],
+    'sbte_registration_summary' => ['permission' => 'exam_students'],
     'admissions' => ['permission' => 'admission_reports'],
     'library_books' => ['permission' => 'library'],
     'library_transactions' => ['permission' => 'library'],
@@ -150,6 +152,8 @@ if (in_array($source, $financeSources, true)) {
         || checkPermission('fee_invoices')
         || checkPermission('finance')
         || in_array($userRole, ['admin', 'super_admin', 'accountant'], true);
+} elseif (in_array($source, ['sbte_registration_reports', 'sbte_registration_summary'], true)) {
+    $hasPreviewPermission = checkPermission('exam_students') || in_array($userRole, ['admin', 'super_admin'], true);
 } elseif ($source === 'admission_form_vouchers') {
     $hasPreviewPermission = checkPermission('admission_intake')
         || checkPermission('fee_invoices')
@@ -262,7 +266,7 @@ try {
         if (!$auditRecorded) {
             throw new RuntimeException('Unable to record the invoice export audit event.');
         }
-    } elseif ($source === 'students_directory' && $previewData) {
+    } elseif (in_array($source, ['students_directory', 'sbte_registration_reports', 'sbte_registration_summary'], true) && $previewData) {
         $auditService = new AuditEventService($conn);
         $auditRecorded = $auditService->record([
             'institution_id' => $institution_id,
@@ -274,7 +278,7 @@ try {
             'outcome' => 'success',
             'severity' => 'notice',
             'retention_class' => 'critical',
-            'summary' => 'Prepared student directory ' . strtoupper($doc_type) . ' export',
+            'summary' => 'Prepared ' . ($source === 'students_directory' ? 'student directory' : ($source === 'sbte_registration_summary' ? 'SBTE technology summary' : 'SBTE registration')) . ' ' . strtoupper($doc_type) . ' export',
             'metadata' => [
                 'format' => $doc_type,
                 'row_count' => (int)($previewData['total_records'] ?? 0),
@@ -284,7 +288,9 @@ try {
                 )),
                 'filters' => array_intersect_key($params, array_flip([
                     'class', 'section', 'shift', 'status', 'session', 'technology', 'concession',
-                    'academic_record', 'context', 'admission_queue', 'search_roll',
+                    'academic_record', 'context', 'admission_queue', 'sbte_status', 'search_roll',
+                    'session_id', 'technology_id', 'class_name', 'registration_status',
+                    'date_basis', 'date_from', 'date_to', 'overdue_days', 'search',
                 ])),
             ],
         ]);

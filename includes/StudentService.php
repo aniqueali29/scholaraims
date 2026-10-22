@@ -3639,6 +3639,11 @@ class StudentService {
         $search_roll = trim($filters['search_roll'] ?? '');
         $studentsContext = strtolower(trim((string)($filters['context'] ?? 'academic')));
         $isAdmissionContext = $studentsContext === 'admission';
+        $isExaminationContext = $studentsContext === 'examination';
+        $sbteStatus = strtolower(trim((string)($filters['sbte_status'] ?? 'all')));
+        if (!$isExaminationContext || !in_array($sbteStatus, ['all', 'not_issued', 'awaiting_return', 'received', 'sent'], true)) {
+            $sbteStatus = 'all';
+        }
         $admissionQueue = strtolower(trim((string)($filters['admission_queue'] ?? '')));
         if (!$isAdmissionContext || !in_array($admissionQueue, ['awaiting_payment', 'details_missing', 'ready', 'confirmed'], true)) {
             $admissionQueue = '';
@@ -3679,12 +3684,19 @@ class StudentService {
             }
         }
 
+        $sbteJoinSql = $isExaminationContext
+            ? " LEFT JOIN student_sbte_registrations sbte_scope
+                  ON sbte_scope.student_id = students.id
+                 AND sbte_scope.institution_id = students.institution_id
+                 AND sbte_scope.academic_session_id = sa_scope.academic_session_id"
+            : '';
         if ($sessionScopedLifecycle) {
             $where = " FROM students
                        JOIN student_admissions sa_scope
                          ON sa_scope.student_id = students.id
                         AND sa_scope.institution_id = students.institution_id
                         AND sa_scope.academic_session_id = ?
+                       {$sbteJoinSql}
                        WHERE students.institution_id = ?";
             $params = [(int)$querySessionId, $this->institutionId];
             $types = 'ii';
@@ -3797,6 +3809,29 @@ class StudentService {
             $where .= " AND (students.previous_academic_record_status = 'complete' OR students.previous_academic_record_status IS NULL)";
         }
 
+        if ($sbteStatus !== 'all') {
+            if ($sessionScopedLifecycle) {
+                $sbteConditions = [
+                    'not_issued' => 'sbte_scope.form_issue_date IS NULL',
+                    'awaiting_return' => 'sbte_scope.form_issue_date IS NOT NULL AND sbte_scope.form_returned_date IS NULL',
+                    'received' => 'sbte_scope.form_returned_date IS NOT NULL AND sbte_scope.sbte_forward_date IS NULL',
+                    'sent' => 'sbte_scope.sbte_forward_date IS NOT NULL',
+                ];
+                $where .= ' AND (' . $sbteConditions[$sbteStatus] . ')';
+            } else {
+                $recordCondition = [
+                    'awaiting_return' => 'r.form_issue_date IS NOT NULL AND r.form_returned_date IS NULL',
+                    'received' => 'r.form_returned_date IS NOT NULL AND r.sbte_forward_date IS NULL',
+                    'sent' => 'r.sbte_forward_date IS NOT NULL',
+                ];
+                if ($sbteStatus === 'not_issued') {
+                    $where .= ' AND NOT EXISTS (SELECT 1 FROM student_sbte_registrations r WHERE r.institution_id = students.institution_id AND r.student_id = students.id AND r.academic_session_id = students.session_id AND r.form_issue_date IS NOT NULL)';
+                } else {
+                    $where .= ' AND EXISTS (SELECT 1 FROM student_sbte_registrations r WHERE r.institution_id = students.institution_id AND r.student_id = students.id AND r.academic_session_id = students.session_id AND ' . $recordCondition[$sbteStatus] . ')';
+                }
+            }
+        }
+
         if ($use_multi_tech) {
             $tech_ph = implode(',', array_fill(0, count($userTechIds), '?'));
             $where .= " AND students.technology_id IN ($tech_ph)";
@@ -3868,6 +3903,43 @@ class StudentService {
             $selectTypes = 's';
         }
 
+        $sbteSelectSql = !$isExaminationContext
+            ? "NULL AS sbte_registration_form_number,
+               NULL AS sbte_total_fees,
+               NULL AS sbte_bank_date,
+               NULL AS sbte_challan_number,
+               NULL AS sbte_form_issue_date,
+               NULL AS sbte_form_returned_date,
+               NULL AS sbte_forward_date,
+               NULL AS sbte_lifecycle_status"
+            : ($sessionScopedLifecycle
+            ? "sbte_scope.registration_form_number AS sbte_registration_form_number,
+               sbte_scope.total_fees AS sbte_total_fees,
+               sbte_scope.received_date AS sbte_bank_date,
+               sbte_scope.challan_number AS sbte_challan_number,
+               sbte_scope.form_issue_date AS sbte_form_issue_date,
+               sbte_scope.form_returned_date AS sbte_form_returned_date,
+               sbte_scope.sbte_forward_date AS sbte_forward_date,
+               CASE
+                   WHEN sbte_scope.sbte_forward_date IS NOT NULL THEN 'sent'
+                   WHEN sbte_scope.form_returned_date IS NOT NULL THEN 'received'
+                   WHEN sbte_scope.form_issue_date IS NOT NULL THEN 'awaiting_return'
+                   ELSE 'not_issued'
+               END AS sbte_lifecycle_status"
+            : "(SELECT r.registration_form_number FROM student_sbte_registrations r WHERE r.institution_id = students.institution_id AND r.student_id = students.id AND r.academic_session_id = students.session_id LIMIT 1) AS sbte_registration_form_number,
+               (SELECT r.total_fees FROM student_sbte_registrations r WHERE r.institution_id = students.institution_id AND r.student_id = students.id AND r.academic_session_id = students.session_id LIMIT 1) AS sbte_total_fees,
+               (SELECT r.received_date FROM student_sbte_registrations r WHERE r.institution_id = students.institution_id AND r.student_id = students.id AND r.academic_session_id = students.session_id LIMIT 1) AS sbte_bank_date,
+               (SELECT r.challan_number FROM student_sbte_registrations r WHERE r.institution_id = students.institution_id AND r.student_id = students.id AND r.academic_session_id = students.session_id LIMIT 1) AS sbte_challan_number,
+               (SELECT r.form_issue_date FROM student_sbte_registrations r WHERE r.institution_id = students.institution_id AND r.student_id = students.id AND r.academic_session_id = students.session_id LIMIT 1) AS sbte_form_issue_date,
+               (SELECT r.form_returned_date FROM student_sbte_registrations r WHERE r.institution_id = students.institution_id AND r.student_id = students.id AND r.academic_session_id = students.session_id LIMIT 1) AS sbte_form_returned_date,
+               (SELECT r.sbte_forward_date FROM student_sbte_registrations r WHERE r.institution_id = students.institution_id AND r.student_id = students.id AND r.academic_session_id = students.session_id LIMIT 1) AS sbte_forward_date,
+               COALESCE((SELECT CASE
+                   WHEN r.sbte_forward_date IS NOT NULL THEN 'sent'
+                   WHEN r.form_returned_date IS NOT NULL THEN 'received'
+                   WHEN r.form_issue_date IS NOT NULL THEN 'awaiting_return'
+                   ELSE 'not_issued'
+               END FROM student_sbte_registrations r WHERE r.institution_id = students.institution_id AND r.student_id = students.id AND r.academic_session_id = students.session_id LIMIT 1), 'not_issued') AS sbte_lifecycle_status");
+
         // Fetch Records (Admission Domain Data when available, otherwise clean legacy students query)
         if ($sessionScopedLifecycle) {
             $historicalAdmissionSql = "CASE WHEN sa_scope.id = (
@@ -3897,7 +3969,8 @@ class StudentService {
                              sa_scope.seat_reserved_until,
                              sa_scope.confirmed_at,
                              sa_scope.freeze_date,
-                             sa_scope.cancellation_date
+                             sa_scope.cancellation_date,
+                             {$sbteSelectSql}
                       " . $where . " ORDER BY sa_scope.class_name, sa_scope.section, LENGTH(sa_scope.roll_number), sa_scope.roll_number LIMIT ? OFFSET ?";
         } elseif ($hasLifecycle) {
             $query = "SELECT students.*,
@@ -3916,7 +3989,8 @@ class StudentService {
                              sa.seat_reserved_until,
                              sa.confirmed_at,
                              sa.freeze_date,
-                             sa.cancellation_date
+                             sa.cancellation_date,
+                             {$sbteSelectSql}
                       FROM students
                       LEFT JOIN student_admissions sa ON sa.id = (
                           SELECT sa2.id FROM student_admissions sa2
@@ -3925,7 +3999,7 @@ class StudentService {
                           LIMIT 1
                       ) " . strstr($where, 'WHERE') . " ORDER BY students.class_name, students.section, LENGTH(students.roll_no), students.roll_no LIMIT ? OFFSET ?";
         } else {
-            $query = "SELECT students.* " . $where . " ORDER BY students.class_name, students.section, LENGTH(students.roll_no), students.roll_no LIMIT ? OFFSET ?";
+            $query = "SELECT students.*, {$sbteSelectSql} " . $where . " ORDER BY students.class_name, students.section, LENGTH(students.roll_no), students.roll_no LIMIT ? OFFSET ?";
         }
         $page_params = array_merge($selectParams, $params, [$limit, $offset]);
         $page_types = $selectTypes . $types . 'ii';

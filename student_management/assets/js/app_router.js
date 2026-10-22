@@ -11,6 +11,47 @@
   var activeModuleRequest = null;
   var moduleRequestSerial = 0;
 
+  const SKELETON_MODULES = new Set([
+    'students.php',
+    'student_admissions.php',
+    'admission_form_vouchers.php',
+    'admission_reports.php',
+    'sbte_registration_reports.php',
+    'sbte_registration_summary.php',
+    'fee_invoices.php',
+    'fee_reports.php',
+    'attendance.php',
+    'attendance_records.php',
+    'global_attendance.php',
+    'global_attendance_records.php',
+    'examination_dashboard.php',
+    'exam_results.php',
+    'admit_card_builder.php',
+    'sms_report.php',
+    'email_center.php',
+    'sms_debug.php'
+  ]);
+
+  function shouldShowModuleSkeleton(fileUrl) {
+    const parts = String(fileUrl || '').split('?');
+    const file = parts[0].split('/').pop();
+    if (SKELETON_MODULES.has(file)) return true;
+    return file === 'dashboard_home.php' && new URLSearchParams(parts[1] || '').get('view') === 'admissions';
+  }
+
+  function moduleSkeletonMarkup() {
+    const cells = '<span class="placeholder"></span>'.repeat(6);
+    const rows = `<div class="sa-route-skeleton-row">${cells}</div>`.repeat(7);
+    return `<div class="sa-route-skeleton placeholder-glow" role="status" aria-live="polite" aria-label="Loading page content">
+      <div class="sa-route-skeleton-title"><span class="placeholder"></span><span class="placeholder"></span></div>
+      <div class="sa-route-skeleton-filters">${'<span class="placeholder"></span>'.repeat(5)}</div>
+      <div class="sa-route-skeleton-table">
+        <div class="sa-route-skeleton-head">${cells}</div>${rows}
+      </div>
+      <span class="visually-hidden">Loading page content…</span>
+    </div>`;
+  }
+
   if (typeof window.currentCsrfToken === 'undefined') {
     const metaCsrf = document.querySelector('meta[name="csrf-token"]');
     window.currentCsrfToken = metaCsrf ? metaCsrf.getAttribute('content') : '';
@@ -49,6 +90,10 @@
     'admission_collect_fees.php': 'admission-collect-fees',
     'admission_reports': 'admission-reports',
     'admission_reports.php': 'admission-reports',
+    'sbte_registration_reports': 'sbte-registration-reports',
+    'sbte_registration_reports.php': 'sbte-registration-reports',
+    'sbte_registration_summary': 'sbte-registration-summary',
+    'sbte_registration_summary.php': 'sbte-registration-summary',
     'student_locations': 'admission-locations',
     'student_locations.php': 'admission-locations',
     'fee_reports': 'fee-reports',
@@ -342,7 +387,7 @@
       '<i class="ti ti-lock"></i><span>' + safeMessage + '</span>' +
       '</div>'
     );
-    $('#module-content').removeClass('is-loading');
+    $('#module-content').removeClass('is-loading has-route-skeleton');
     setTimeout(() => { $('#top-loader').removeClass('finished'); }, 700);
   }
 
@@ -409,7 +454,9 @@
 
     // Show loader
     $('#top-loader').removeClass('finished').addClass('loading');
-    $('#module-content').addClass('is-loading');
+    const showSkeleton = shouldShowModuleSkeleton(fileUrl);
+    $('#module-content').toggleClass('has-route-skeleton', showSkeleton).addClass('is-loading');
+    if (showSkeleton) $('#module-content').html(moduleSkeletonMarkup());
 
     // Commit browser history only after the requested module loads successfully.
     const pendingDisplayUrl = pushState ? getCleanDisplayUrl(url) : null;
@@ -464,7 +511,7 @@
             window.enhanceSearchBoxes($('#module-content')[0]);
           }
           $('#top-loader').removeClass('loading').addClass('finished');
-          $('#module-content').removeClass('is-loading');
+          $('#module-content').removeClass('is-loading has-route-skeleton');
 
           // Restore sidebar scroll position
           if (sidebarScrollContainer) {
@@ -500,7 +547,7 @@
         console.error("Error loading module:", error);
         $('#top-loader').removeClass('loading').addClass('finished');
         $('#module-content').html('<div class="alert alert-danger">Error loading content. Please refresh the page and try again.</div>');
-        $('#module-content').removeClass('is-loading');
+        $('#module-content').removeClass('is-loading has-route-skeleton');
       },
       complete: function () {
         if (requestSerial === moduleRequestSerial) activeModuleRequest = null;

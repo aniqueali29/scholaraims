@@ -6,6 +6,27 @@
 ?>
 
 <div id="studentsResultsRegion" aria-live="polite">
+<?php if (!empty($is_examination_context)): ?>
+    <?php
+        $sbteSummaryCards = [
+            'not_issued' => ['Form Not Issued', 'fa-file-alt', 'secondary'],
+            'awaiting_return' => ['Awaiting Return', 'fa-clock', 'warning'],
+            'received' => ['REG Received', 'fa-check-circle', 'success'],
+            'sent' => ['Sent to SBTE', 'fa-paper-plane', 'primary'],
+        ];
+    ?>
+    <div class="sbte-summary-grid mb-4" aria-label="SBTE registration summary">
+        <?php foreach ($sbteSummaryCards as $statusKey => [$statusLabel, $statusIcon, $statusTone]): ?>
+            <button type="button"
+                class="sbte-summary-card is-<?php echo $statusTone; ?> js-sbte-status-filter<?php echo ($sbte_status_filter ?? 'all') === $statusKey ? ' is-active' : ''; ?>"
+                data-sbte-status="<?php echo $statusKey; ?>"
+                aria-pressed="<?php echo ($sbte_status_filter ?? 'all') === $statusKey ? 'true' : 'false'; ?>">
+                <span class="sbte-summary-icon"><i class="fas <?php echo $statusIcon; ?>" aria-hidden="true"></i></span>
+                <span><strong><?php echo (int)($sbte_status_counts[$statusKey] ?? 0); ?></strong><small><?php echo $statusLabel; ?></small></span>
+            </button>
+        <?php endforeach; ?>
+    </div>
+<?php endif; ?>
 <!-- Students Grid -->
 <?php if (empty($students)): ?>
     <div class="text-center py-5 glass-panel">
@@ -18,9 +39,9 @@
         <p class="text-secondary small">Ask an administrator to open Staff Management &gt; Edit Profile and assign the permitted program(s).</p>
         <?php else: ?>
         <h4 class="text-muted">No students found</h4>
-        <p class="text-secondary">Start an admission from a paid form voucher.</p>
+        <p class="text-secondary"><?php echo !empty($is_examination_context) ? 'No students match the selected SBTE registration filters.' : 'Start an admission from a paid form voucher.'; ?></p>
         <?php endif; ?>
-        <?php if (!empty($can_access_admission_form)): ?>
+        <?php if (empty($is_examination_context) && !empty($can_access_admission_form)): ?>
         <a href="admission-form-vouchers" class="btn btn-primary rounded-pill mt-2 js-btn-load-module" data-module="admission_form_vouchers.php">
             <i class="fas fa-clipboard-list me-2"></i>Admission Intake
         </a>
@@ -47,7 +68,7 @@
         $showMissingDetailsColumn = ($admission_queue_filter ?? '') === 'details_missing';
         $showAwaitingPaymentColumns = ($admission_queue_filter ?? '') === 'awaiting_payment';
     ?>
-    <div class="student-results-wrap<?php echo $showMissingDetailsColumn ? ' has-missing-details' : ($showAwaitingPaymentColumns ? ' has-awaiting-payment' : ''); ?>" id="studentResultsWrap">
+    <div class="student-results-wrap<?php echo !empty($is_examination_context) ? ' has-sbte-columns' : ($showMissingDetailsColumn ? ' has-missing-details' : ($showAwaitingPaymentColumns ? ' has-awaiting-payment' : '')); ?>" id="studentResultsWrap">
         <div class="students-table-toolbar">
             <strong>Students <span>(<?php echo (int)$students_from; ?>-<?php echo (int)$students_to; ?> of <?php echo (int)$students_total; ?>)</span></strong>
         </div>
@@ -58,6 +79,14 @@
             </label>
             <span class="list-head-student">Student</span>
             <span>Roll No.</span>
+            <?php if (!empty($is_examination_context)): ?>
+            <span>Class / Session</span>
+            <span>Form Details</span>
+            <span>Bank Details</span>
+            <span>SBTE Status</span>
+            <span>Returned</span>
+            <span>Sent to SBTE</span>
+            <?php else: ?>
             <span>Status</span>
             <span><?php echo $showMissingDetailsColumn ? 'Class' : 'Account / Class'; ?></span>
             <?php if ($showMissingDetailsColumn): ?>
@@ -69,6 +98,7 @@
             <span>Session</span>
             <?php endif; ?>
             <span>Contact</span>
+            <?php endif; ?>
             <span class="text-end">Actions</span>
         </div>
     <div class="row g-3" id="studentsGrid" data-layout="card">
@@ -144,6 +174,13 @@
                 $studentEmail = trim((string)($student['email'] ?? ''));
                 $studentSessionId = (int)($student['admission_session_id'] ?? $student['session_id'] ?? 0);
                 $studentSessionLabel = $sessionLabels[$studentSessionId] ?? '-';
+                $sbteFormNumber = trim((string)($student['sbte_registration_form_number'] ?? ''));
+                $sbteChallanNumber = trim((string)($student['sbte_challan_number'] ?? ''));
+                $sbteFormIssueDate = formatDisplayDate($student['sbte_form_issue_date'] ?? null);
+                $sbteBankDate = formatDisplayDate($student['sbte_bank_date'] ?? null);
+                $sbteFees = $student['sbte_total_fees'] !== null ? number_format((float)$student['sbte_total_fees'], 2) : '—';
+                $sbteReturnedDate = formatDisplayDate($student['sbte_form_returned_date'] ?? null);
+                $sbteForwardDate = formatDisplayDate($student['sbte_forward_date'] ?? null);
             ?>
             <div class="col-md-6 col-lg-4 student-item" data-name="<?php echo strtolower($student['name']); ?>" data-roll="<?php echo strtolower($displayRoll); ?>">
                 <div class="student-card">
@@ -184,6 +221,7 @@
                                     <?php if ($studentCnic !== ''): ?><span class="student-cell-subtext">CNIC: <?php echo htmlspecialchars($studentCnic, ENT_QUOTES, 'UTF-8'); ?></span><?php endif; ?>
                                 </div>
                                 <div class="student-status-cell">
+                                 <?php if (empty($is_examination_context)): ?>
                                  <?php if ($isTransferredRollMatch): ?>
                                      <span class="badge-pro student-transferred-roll-badge" style="background:#fff7ed;color:#c2410c;border:1px solid #fdba74;" title="This search matched a roll previously held before a technology transfer.">
                                          <i class="fas fa-exchange-alt"></i><span>TRANSFERRED ROLL: <?php echo htmlspecialchars((string)$student['transferred_roll_match'], ENT_QUOTES, 'UTF-8'); ?></span>
@@ -216,13 +254,28 @@
                                  <?php if (($student['previous_academic_record_status'] ?? '') === 'pending'): ?>
                                      <span class="badge-pro badge-pro-academic-pending" title="Previous Academic Record Pending"><i class="fas fa-clock me-1"></i>Acad. Pending</span>
                                  <?php endif; ?>
+                                 <?php endif; ?>
+                                 <?php if (!empty($is_examination_context) && isset($student['sbte_lifecycle_status'])): ?>
+                                     <?php
+                                         $sbteStatusMeta = [
+                                             'not_issued' => ['Not Issued', 'fa-minus-circle', '#f8fafc', '#475569', '#cbd5e1'],
+                                             'awaiting_return' => ['Awaiting Return', 'fa-clock', '#fff7ed', '#c2410c', '#fdba74'],
+                                             'received' => ['REG Received', 'fa-check-circle', '#ecfdf5', '#047857', '#6ee7b7'],
+                                             'sent' => ['Sent to SBTE', 'fa-paper-plane', '#eff6ff', '#1d4ed8', '#93c5fd'],
+                                         ];
+                                         [$sbteStatusLabel, $sbteStatusIcon, $sbteStatusBg, $sbteStatusColor, $sbteStatusBorder] = $sbteStatusMeta[$student['sbte_lifecycle_status']] ?? $sbteStatusMeta['not_issued'];
+                                     ?>
+                                     <span class="badge-pro" style="background:<?php echo $sbteStatusBg; ?>;color:<?php echo $sbteStatusColor; ?>;border:1px solid <?php echo $sbteStatusBorder; ?>;">
+                                         <i class="fas <?php echo $sbteStatusIcon; ?> me-1"></i><?php echo $sbteStatusLabel; ?>
+                                     </span>
+                                 <?php endif; ?>
                                 </div>
                             </div>
 
                             <!-- Unified Info Pill -->
                             <div class="d-flex gap-2 mb-3 student-info">
                                 <div class="info-pill">
-                                 <?php if (!$showMissingDetailsColumn && !$showAwaitingPaymentColumns): ?>
+                                 <?php if (empty($is_examination_context) && !$showMissingDetailsColumn && !$showAwaitingPaymentColumns): ?>
                                  <div class="meta-text" title="Username">
                                     <i class="fas fa-user-circle"></i>
                                     <?php echo htmlspecialchars($student['username'] ?? '-'); ?>
@@ -234,13 +287,15 @@
                                         <i class="fas fa-users student-section-icon" aria-hidden="true"></i>
                                         Sec <?php echo htmlspecialchars($displaySection); ?>
                                     </span>
-                                    <?php if ($displayShift !== ''): ?>
+                                    <?php if (!empty($is_examination_context)): ?>
+                                        <span class="student-shift-line"><i class="fas fa-calendar-alt student-shift-icon" aria-hidden="true"></i><?php echo htmlspecialchars($studentSessionLabel, ENT_QUOTES, 'UTF-8'); ?></span>
+                                    <?php elseif ($displayShift !== ''): ?>
                                         <span class="student-shift-line">
                                             <i class="fas <?php echo $shiftIcon; ?> student-shift-icon" aria-hidden="true"></i>
                                             Shift <?php echo htmlspecialchars($displayShift); ?>
                                         </span>
                                     <?php endif; ?>
-                                    <?php if ($concessionLabel !== ''): ?>
+                                    <?php if (empty($is_examination_context) && $concessionLabel !== ''): ?>
                                         <span class="student-concession-inline">
                                             <i class="fas fa-award student-concession-icon" aria-hidden="true"></i>
                                             <?php echo htmlspecialchars($concessionLabel, ENT_QUOTES, 'UTF-8'); ?>
@@ -249,7 +304,25 @@
                                 </div>
                             </div>
 
-                            <?php if ($showMissingDetailsColumn): ?>
+                            <?php if (!empty($is_examination_context)): ?>
+                            <div class="sbte-form-cell">
+                                <strong><?php echo htmlspecialchars($sbteFormNumber !== '' ? $sbteFormNumber : 'Not assigned', ENT_QUOTES, 'UTF-8'); ?></strong>
+                                <span>Issued: <?php echo htmlspecialchars($sbteFormIssueDate, ENT_QUOTES, 'UTF-8'); ?></span>
+                            </div>
+                            <div class="sbte-bank-cell">
+                                <strong>Rs. <?php echo htmlspecialchars($sbteFees, ENT_QUOTES, 'UTF-8'); ?></strong>
+                                <span><i class="fas fa-receipt"></i><?php echo htmlspecialchars($sbteChallanNumber !== '' ? $sbteChallanNumber : 'No challan', ENT_QUOTES, 'UTF-8'); ?></span>
+                                <span>Bank: <?php echo htmlspecialchars($sbteBankDate, ENT_QUOTES, 'UTF-8'); ?></span>
+                            </div>
+                            <div class="sbte-returned-cell">
+                                <strong><?php echo htmlspecialchars($sbteReturnedDate, ENT_QUOTES, 'UTF-8'); ?></strong>
+                                <span>From student</span>
+                            </div>
+                            <div class="sbte-sent-cell">
+                                <strong><?php echo htmlspecialchars($sbteForwardDate, ENT_QUOTES, 'UTF-8'); ?></strong>
+                                <span>Board dispatch</span>
+                            </div>
+                            <?php elseif ($showMissingDetailsColumn): ?>
                             <div class="student-missing-details-cell" aria-label="Missing admission details">
                                 <span class="missing-detail-pill is-complete"><i class="fas fa-check-circle"></i>Payment</span>
                                 <?php $personalMissing = empty($admissionReadiness['personal_complete']) || empty($admissionReadiness['placement_complete']); ?>
@@ -290,10 +363,12 @@
                             </div>
                             <?php endif; ?>
 
+                            <?php if (empty($is_examination_context)): ?>
                             <div class="student-contact-cell">
                                 <span title="<?php echo htmlspecialchars($studentPhone, ENT_QUOTES, 'UTF-8'); ?>"><i class="fas fa-phone"></i><?php echo htmlspecialchars($studentPhone !== '' ? $studentPhone : '-', ENT_QUOTES, 'UTF-8'); ?></span>
                                 <span title="<?php echo htmlspecialchars($studentEmail, ENT_QUOTES, 'UTF-8'); ?>"><i class="fas fa-envelope"></i><?php echo htmlspecialchars($studentEmail !== '' ? $studentEmail : '-', ENT_QUOTES, 'UTF-8'); ?></span>
                             </div>
+                            <?php endif; ?>
 
                             <?php if (!$showAwaitingPaymentColumns && ($student['status'] ?? '') === 'pending_payment'): ?>
                             <div class="small border-top pt-2 mb-2 d-flex flex-wrap gap-2 admission-payment-progress" aria-label="Required admission payment progress">
