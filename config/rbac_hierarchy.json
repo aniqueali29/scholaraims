@@ -19,7 +19,7 @@
     "accounts_full": {
       "label": "Complete Accounts and Finance",
       "includes": ["accounts_operations"],
-      "permissions": ["finance_settings", "fee_payment_reverse", "fee_payment_date_adjust", "fee_invoice_discount", "fee_invoice_adjust", "fee_invoice_delete", "fee_plan_configure", "approve_fee_exemption"],
+      "permissions": ["finance_settings", "fee_payment_reverse", "fee_payment_date_adjust", "admission_form_payment_date_adjust", "fee_invoice_discount", "fee_invoice_adjust", "fee_invoice_delete", "fee_plan_configure", "approve_fee_exemption"],
       "scope_requirements": ["active_staff_account", "finance_hod_or_super_admin_approval"]
     },
     "admissions_operations": {

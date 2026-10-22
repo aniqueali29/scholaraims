@@ -44,6 +44,7 @@ final class RolePermissionCatalog {
         'fee_payment_collect'    => 'Fee Invoices - Collect Payments',
         'fee_payment_reverse'    => 'Fee Invoices - Reverse Payments',
         'fee_payment_date_adjust'=> 'Fee Invoices - Correct Received Dates',
+        'admission_form_payment_date_adjust' => 'Admission Forms - Correct Payment Received Date',
         'fee_invoice_discount'   => 'Fee Invoices - Apply Discounts',
         'fee_invoice_adjust'     => 'Fee Invoices - Adjust Schedules',
         'fee_invoice_delete'     => 'Fee Invoices - Delete',
@@ -134,6 +135,7 @@ final class RolePermissionCatalog {
         'Finance & Payroll' => [
             'finance', 'fee_management', 'expense_management', 'fee_invoices', 'fee_reports',
             'fee_invoice_view', 'fee_invoice_issue', 'fee_payment_collect', 'fee_payment_reverse', 'fee_payment_date_adjust',
+            'admission_form_payment_date_adjust',
             'fee_invoice_discount', 'fee_invoice_adjust', 'fee_invoice_delete', 'fee_plan_configure',
             'fee_invoice_notify', 'fee_invoice_export',
             'approve_fee_exemption', 'accounting_daybook', 'finance_settings', 'finance_help', 'payroll',

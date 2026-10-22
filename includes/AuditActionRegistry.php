@@ -2020,6 +2020,15 @@ final class AuditActionRegistry {
             'actor_categories' => ['admin', 'staff'],
             'filter_visible' => true,
         ],
+        'ADMISSION_FORM_PAYMENT_DATE_CORRECTED' => [
+            'module' => 'admissions',
+            'label' => 'Admission Form Payment Received Date Corrected',
+            'severity' => 'warning',
+            'retention_class' => 'critical',
+            'target_type' => 'admission_form_voucher',
+            'actor_categories' => ['admin', 'staff'],
+            'filter_visible' => true,
+        ],
         'ADMISSION_FORM_VOUCHER_CREATE' => [
             'module' => 'admissions',
             'label' => 'Admission Form Voucher Create',

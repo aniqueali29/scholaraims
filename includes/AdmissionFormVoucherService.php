@@ -1049,6 +1049,99 @@ class AdmissionFormVoucherService {
         return $this->markPaid((int)$voucher['id'], $userEmail, $method, $paymentNotes, $paymentDate);
     }
 
+    /** Correct only the received date of a paid admission-form voucher and its daybook posting. */
+    public function adjustPaymentDate(int $voucherId, string $newDate, string $reason, int $actorUserId, string $actorEmail): array {
+        if ($voucherId <= 0) return ['status' => 'error', 'message' => 'Invalid admission form voucher ID.'];
+        $reason = trim($reason);
+        if (mb_strlen($reason) < 5 || mb_strlen($reason) > 500) {
+            return ['status' => 'error', 'message' => 'Enter a correction reason between 5 and 500 characters.'];
+        }
+        try {
+            $newDate = $this->validatePaymentDate($newDate);
+        } catch (DomainException $e) {
+            return ['status' => 'error', 'message' => $e->getMessage()];
+        }
+
+        $this->conn->begin_transaction();
+        try {
+            $stmt = $this->conn->prepare("SELECT voucher_no, candidate_name, paid_amount, paid_at, status
+                FROM admission_form_vouchers
+                WHERE id = ? AND institution_id = ? FOR UPDATE");
+            if (!$stmt) throw new RuntimeException('Unable to prepare the admission-form date correction.');
+            $stmt->bind_param('ii', $voucherId, $this->institutionId);
+            $stmt->execute();
+            $voucher = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+
+            if (!$voucher) throw new DomainException('Admission form voucher not found or access denied.');
+            if (($voucher['status'] ?? '') !== 'paid' || empty($voucher['paid_at'])) {
+                throw new DomainException('Only a paid admission form received date can be corrected.');
+            }
+            $oldPaidAt = (string)$voucher['paid_at'];
+            $oldDate = substr($oldPaidAt, 0, 10);
+            if ($oldDate === $newDate) throw new DomainException('The selected received date is already recorded.');
+
+            $voucherStmt = $this->conn->prepare("SELECT id, fiscal_year FROM accounting_vouchers
+                WHERE institution_id = ? AND source_module = 'admission_form_voucher' AND source_id = ? AND status = 'posted'
+                LIMIT 1 FOR UPDATE");
+            if (!$voucherStmt) throw new RuntimeException('Unable to verify the linked accounting voucher.');
+            $voucherStmt->bind_param('ii', $this->institutionId, $voucherId);
+            $voucherStmt->execute();
+            $accountingVoucher = $voucherStmt->get_result()->fetch_assoc();
+            $voucherStmt->close();
+            if ($accountingVoucher && (string)$accountingVoucher['fiscal_year'] !== substr($newDate, 0, 4)) {
+                throw new DomainException('A posted payment cannot be moved to another fiscal year.');
+            }
+
+            $time = preg_match('/\s(\d{2}:\d{2}:\d{2})$/', $oldPaidAt, $match) ? $match[1] : '00:00:00';
+            $newPaidAt = $newDate . ' ' . $time;
+            $update = $this->conn->prepare("UPDATE admission_form_vouchers SET paid_at = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE id = ? AND institution_id = ? AND status = 'paid'");
+            if (!$update) throw new RuntimeException('Unable to prepare the received-date update.');
+            $update->bind_param('sii', $newPaidAt, $voucherId, $this->institutionId);
+            if (!$update->execute() || $update->affected_rows !== 1) {
+                $update->close();
+                throw new RuntimeException('Unable to update the admission-form received date.');
+            }
+            $update->close();
+
+            if ($accountingVoucher) {
+                $accountingVoucherId = (int)$accountingVoucher['id'];
+                $updateVoucher = $this->conn->prepare("UPDATE accounting_vouchers SET voucher_date = ?, updated_at = CURRENT_TIMESTAMP
+                    WHERE id = ? AND institution_id = ? AND status = 'posted'");
+                $updateVoucher->bind_param('sii', $newDate, $accountingVoucherId, $this->institutionId);
+                if (!$updateVoucher->execute() || $updateVoucher->affected_rows !== 1) {
+                    $updateVoucher->close();
+                    throw new RuntimeException('Unable to synchronize the accounting voucher date.');
+                }
+                $updateVoucher->close();
+
+                $updateEntries = $this->conn->prepare("UPDATE accounting_ledger_entries SET entry_date = ?
+                    WHERE voucher_id = ? AND institution_id = ?");
+                $updateEntries->bind_param('sii', $newDate, $accountingVoucherId, $this->institutionId);
+                if (!$updateEntries->execute()) {
+                    $updateEntries->close();
+                    throw new RuntimeException('Unable to synchronize the accounting ledger date.');
+                }
+                $updateEntries->close();
+            }
+
+            $details = "Corrected admission form voucher {$voucher['voucher_no']} received date for {$voucher['candidate_name']}, amount {$voucher['paid_amount']}: {$oldDate} -> {$newDate}. Actor user ID: {$actorUserId}. Reason: {$reason}";
+            if (!logAdminAction($this->conn, $this->institutionId, $actorEmail, 'ADMISSION_FORM_PAYMENT_DATE_CORRECTED', $details)) {
+                throw new RuntimeException('Admission-form date correction audit evidence could not be recorded.');
+            }
+            if (!$this->conn->commit()) throw new RuntimeException('Unable to commit the admission-form received-date correction.');
+            return ['status' => 'success', 'message' => 'Admission form received date corrected successfully.'];
+        } catch (DomainException $e) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => $e->getMessage()];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            error_log('Admission form payment date correction failed: ' . $e->getMessage());
+            return ['status' => 'error', 'message' => 'Unable to correct the admission form received date.'];
+        }
+    }
+
     public function checkVoucherNo(string $voucherNo): array {
         $voucherNo = substr(trim($voucherNo), 0, 50);
         if ($voucherNo === '') {

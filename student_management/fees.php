@@ -85,7 +85,7 @@ if (empty($_SESSION['csrf_token'])) {
 // RBAC Permission Check
 $financePermissions = [
     'fee_invoice_view', 'fee_invoice_issue',
-    'fee_payment_collect', 'fee_payment_reverse', 'fee_payment_date_adjust', 'fee_invoice_discount', 'fee_invoice_adjust',
+    'fee_payment_collect', 'fee_payment_reverse', 'fee_payment_date_adjust', 'admission_form_payment_date_adjust', 'fee_invoice_discount', 'fee_invoice_adjust',
     'fee_invoice_delete', 'fee_plan_configure', 'fee_invoice_notify', 'fee_invoice_export',
     'approve_fee_exemption', 'finance_settings',
 ];
@@ -139,6 +139,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         'request_payment_override_otp' => ['fee_payment_collect'],
         'void_payment' => ['fee_payment_reverse'],
         'adjust_payment_date' => ['fee_payment_date_adjust'],
+        'adjust_admission_form_payment_date' => ['admission_form_payment_date_adjust'],
         'find_invoice_by_ref' => ['fee_invoice_view', 'fee_invoices'],
         'collect_admission_form_voucher' => ['fee_payment_collect', 'admission_collect_fees'],
         'search_students' => ['fee_invoice_view', 'fee_invoices'],
@@ -457,6 +458,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         case 'adjust_payment_date':
             $response = $feeService->adjustPaymentDate(
                 intval($_POST['payment_id'] ?? 0),
+                trim((string)($_POST['payment_date'] ?? '')),
+                trim((string)($_POST['reason'] ?? '')),
+                $userId,
+                $userEmail
+            );
+            break;
+
+        case 'adjust_admission_form_payment_date':
+            $response = $admissionFormVoucherService->adjustPaymentDate(
+                intval($_POST['voucher_id'] ?? 0),
                 trim((string)($_POST['payment_date'] ?? '')),
                 trim((string)($_POST['reason'] ?? '')),
                 $userId,

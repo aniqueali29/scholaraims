@@ -17,6 +17,7 @@ $required = [
     'fee_payment_collect',
     'fee_payment_reverse',
     'fee_payment_date_adjust',
+    'admission_form_payment_date_adjust',
     'fee_invoice_discount',
     'fee_invoice_adjust',
     'fee_invoice_delete',
@@ -34,6 +35,7 @@ finance_permission_assert(in_array('fee_invoice_issue', $accountant, true), 'Acc
 finance_permission_assert(in_array('fee_payment_collect', $accountant, true), 'Accountant can collect payments');
 finance_permission_assert(!in_array('fee_payment_reverse', $accountant, true), 'Accountant cannot reverse payments by default');
 finance_permission_assert(!in_array('fee_payment_date_adjust', $accountant, true), 'Accountant cannot correct historical received dates by default');
+finance_permission_assert(!in_array('admission_form_payment_date_adjust', $accountant, true), 'Accountant cannot correct admission-form received dates unless explicitly granted');
 finance_permission_assert(!in_array('fee_invoice_delete', $accountant, true), 'Accountant cannot delete invoices by default');
 finance_permission_assert(!in_array('fee_invoice_discount', $accountant, true), 'Accountant cannot discount invoices by default');
 
@@ -47,6 +49,7 @@ finance_permission_assert(RolePermissionCatalog::hasPermission($legacyOverride, 
 finance_permission_assert(!RolePermissionCatalog::hasPermission($legacyOverride, 'fee_invoice_delete'), 'Legacy invoice permission does not imply deletion');
 finance_permission_assert(!RolePermissionCatalog::hasPermission($legacyOverride, 'fee_payment_reverse'), 'Legacy invoice permission does not imply payment reversal');
 finance_permission_assert(!RolePermissionCatalog::hasPermission($legacyOverride, 'fee_payment_date_adjust'), 'Legacy invoice permission does not imply historical date correction');
+finance_permission_assert(!RolePermissionCatalog::hasPermission($legacyOverride, 'admission_form_payment_date_adjust'), 'Legacy invoice permission does not imply admission-form date correction');
 
 $feesController = file_get_contents(__DIR__ . '/../student_management/fees.php');
 finance_permission_assert($feesController !== false, 'Finance controller is readable');
@@ -54,6 +57,7 @@ $actionContracts = [
     "'record_payment' => ['fee_payment_collect']",
     "'void_payment' => ['fee_payment_reverse']",
     "'adjust_payment_date' => ['fee_payment_date_adjust']",
+    "'adjust_admission_form_payment_date' => ['admission_form_payment_date_adjust']",
     "'delete_invoice' => ['fee_invoice_delete']",
     "'apply_discount' => ['fee_invoice_discount']",
     "'split_invoice' => ['fee_invoice_adjust']",
@@ -119,6 +123,12 @@ finance_permission_assert(
         && str_contains($invoiceModalView, 'adjust_payment_date')
         && str_contains($invoiceModalView, 'name="reason"'),
     'Historical received-date correction requires its dedicated permission and audit reason'
+);
+finance_permission_assert(
+    str_contains($invoicePageController, "checkPermission('admission_form_payment_date_adjust')")
+        && str_contains($invoiceTableView, 'open-admission-form-payment-date-correction')
+        && str_contains($invoiceModalView, 'adjust_admission_form_payment_date'),
+    'Admission-form received-date correction has its own assignable permission and UI action'
 );
 finance_permission_assert(
     str_contains($invoicePageController, "\$can_manage_admissions = checkPermission('admission_lifecycle');"),
