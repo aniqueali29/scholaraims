@@ -106,7 +106,8 @@ finance_permission_assert(
 $invoicePageController = file_get_contents(__DIR__ . '/../student_management/fee_invoices.php');
 $invoiceTableView = file_get_contents(__DIR__ . '/../student_management/views/fees/invoices_table.php');
 $invoiceModalView = file_get_contents(__DIR__ . '/../student_management/views/fees/invoices_modals.php');
-finance_permission_assert($invoicePageController !== false && $invoiceTableView !== false && $invoiceModalView !== false, 'Invoice page controller and views are readable');
+$invoiceScript = file_get_contents(__DIR__ . '/../student_management/assets/js/fee_invoices.js');
+finance_permission_assert($invoicePageController !== false && $invoiceTableView !== false && $invoiceModalView !== false && $invoiceScript !== false, 'Invoice page controller, views, and script are readable');
 finance_permission_assert(
     str_contains($invoiceTableView, 'invoice-col-dates')
         && str_contains($invoiceTableView, 'invoice-cell-dates')
@@ -129,6 +130,10 @@ finance_permission_assert(
         && str_contains($invoiceTableView, 'open-admission-form-payment-date-correction')
         && str_contains($invoiceModalView, 'adjust_admission_form_payment_date'),
     'Admission-form received-date correction has its own assignable permission and UI action'
+);
+finance_permission_assert(
+    str_contains($invoiceScript, "window.searchInvoices(null, window.currentPage || 1)"),
+    'Admission-form received-date correction refreshes the current filtered invoice page'
 );
 finance_permission_assert(
     str_contains($invoicePageController, "\$can_manage_admissions = checkPermission('admission_lifecycle');"),
