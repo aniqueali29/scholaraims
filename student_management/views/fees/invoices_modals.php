@@ -291,6 +291,45 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
     </div>
 </div>
 
+<?php if (!empty($can_adjust_admission_form_payment_dates)): ?>
+<!-- Admission Form Payment Received Date Correction Modal -->
+<div class="modal fade" id="admissionFormPaymentDateCorrectionModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 rounded-4 shadow-lg">
+            <div class="modal-header border-0 pb-0">
+                <div>
+                    <div class="small text-uppercase fw-bold text-primary mb-1">Admission form payment</div>
+                    <h5 class="modal-title fw-bold"><i class="fas fa-calendar-check me-2 text-primary"></i>Correct Payment Received Date</h5>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="admissionFormPaymentDateCorrectionForm" data-fee-submit="submit-admission-form-payment-date-correction">
+                <div class="modal-body">
+                    <input type="hidden" name="action" value="adjust_admission_form_payment_date">
+                    <input type="hidden" name="voucher_id" id="admissionFormPaymentDateCorrectionId">
+                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                    <div class="alert alert-warning border-0 small">Only the payment received date will change. The linked Daybook date will be synchronized and the correction will be audited.</div>
+                    <div class="small text-muted mb-3">Voucher: <strong id="admissionFormPaymentDateCorrectionVoucher">—</strong></div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold" for="correctedAdmissionFormPaymentDate">Payment Received Date</label>
+                        <input type="date" class="form-control" id="correctedAdmissionFormPaymentDate" name="payment_date" required max="<?php echo htmlspecialchars((new DateTimeImmutable('today', $inst_tz))->format('Y-m-d'), ENT_QUOTES, 'UTF-8'); ?>">
+                    </div>
+                    <div>
+                        <label class="form-label fw-bold" for="admissionFormPaymentDateCorrectionReason">Correction Reason</label>
+                        <textarea class="form-control" id="admissionFormPaymentDateCorrectionReason" name="reason" rows="3" minlength="5" maxlength="500" required placeholder="Explain why the received date is being corrected"></textarea>
+                        <div class="form-text">Required for the financial audit trail.</div>
+                    </div>
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-check me-2"></i>Save Received Date</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
 <!-- Collect by Voucher Ref Modal -->
 <div class="modal fade" id="voucherRefModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">

@@ -44,6 +44,7 @@ $can_issue_invoices = checkPermission('fee_invoice_issue');
 $can_collect_payments = checkPermission('fee_payment_collect');
 $can_reverse_payments = checkPermission('fee_payment_reverse');
 $can_adjust_payment_dates = checkPermission('fee_payment_date_adjust');
+$can_adjust_admission_form_payment_dates = checkPermission('admission_form_payment_date_adjust');
 $can_discount_invoices = checkPermission('fee_invoice_discount');
 $can_adjust_invoices = checkPermission('fee_invoice_adjust');
 $can_delete_invoices = checkPermission('fee_invoice_delete');

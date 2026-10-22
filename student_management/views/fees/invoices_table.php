@@ -194,7 +194,7 @@ $renderInvoiceRow = function(array $inv, bool $isChild = false, $parentGroupId =
             </tr>
     <?php
 };
-$renderAdmissionVoucherRow = function(array $row) use ($renderDatesCell, $can_manage_admissions, $can_collect_payments) {
+$renderAdmissionVoucherRow = function(array $row) use ($renderDatesCell, $can_manage_admissions, $can_collect_payments, $can_adjust_admission_form_payment_dates) {
     $status = strtolower((string)($row['status'] ?? 'unpaid'));
     $statusClass = $status === 'paid' ? 'st-paid' : ($status === 'cancelled' ? 'st-cancelled' : 'st-unpaid');
     $isLinked = !empty($row['student_id']);
@@ -266,6 +266,11 @@ $renderAdmissionVoucherRow = function(array $row) use ($renderDatesCell, $can_ma
                             <a class="btn btn-sm btn-white text-primary border rounded-circle shadow-sm btn-action-sm" href="<?php echo htmlspecialchars('admissions/provisional?voucher_ref=' . rawurlencode((string)$row['voucher_no']), ENT_QUOTES, 'UTF-8'); ?>" data-module="<?php echo htmlspecialchars('provisional_admission.php?voucher_ref=' . rawurlencode((string)$row['voucher_no']), ENT_QUOTES, 'UTF-8'); ?>" title="Start Provisional Admission">
                                 <i class="fas fa-user-plus"></i><span class="invoice-btn-label">Use</span>
                             </a>
+                        <?php endif; ?>
+                        <?php if ($status === 'paid' && $can_adjust_admission_form_payment_dates): ?>
+                            <button type="button" class="btn btn-sm btn-white text-primary border rounded-circle shadow-sm btn-action-sm" data-fee-action="open-admission-form-payment-date-correction" data-id="<?php echo (int)$row['id']; ?>" data-date="<?php echo htmlspecialchars(substr((string)($row['paid_at'] ?? ''), 0, 10), ENT_QUOTES, 'UTF-8'); ?>" data-voucher="<?php echo htmlspecialchars((string)$row['voucher_no'], ENT_QUOTES, 'UTF-8'); ?>" title="Correct Payment Received Date">
+                                <i class="fas fa-calendar-check"></i><span class="invoice-btn-label">Received Date</span>
+                            </button>
                         <?php endif; ?>
                         <a class="btn btn-sm btn-white text-dark border rounded-circle shadow-sm btn-action-sm invoice-btn-print" href="<?php echo htmlspecialchars(getAppBaseUrl() . 'print-admission-form-voucher?token=' . rawurlencode((string)$row['token']), ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener" title="Print Challan">
                             <i class="fas fa-print"></i><span class="invoice-btn-label">Challan</span>

@@ -2567,6 +2567,50 @@ window.FinanceModule = window.FinanceModule || {};
             });
     };
 
+    window.openAdmissionFormPaymentDateCorrection = function(voucherId, currentDate, voucherNo) {
+        const form = document.getElementById('admissionFormPaymentDateCorrectionForm');
+        if (!form) return;
+        form.reset();
+        document.getElementById('admissionFormPaymentDateCorrectionId').value = voucherId;
+        document.getElementById('admissionFormPaymentDateCorrectionVoucher').textContent = voucherNo || `#${voucherId}`;
+        const dateInput = document.getElementById('correctedAdmissionFormPaymentDate');
+        dateInput.value = String(currentDate || '').slice(0, 10);
+        dateInput.max = window.INSTITUTION_TODAY || dateInput.max;
+        getModal('admissionFormPaymentDateCorrectionModal')?.show();
+    };
+
+    window.submitAdmissionFormPaymentDateCorrection = function(e) {
+        e.preventDefault();
+        const form = e.target;
+        if (!form.reportValidity()) return;
+        const button = form.querySelector('button[type="submit"]');
+        const original = button?.innerHTML || '';
+        if (button) {
+            button.disabled = true;
+            button.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Saving...';
+        }
+        const data = new FormData(form);
+        data.set('csrf_token', window.currentCsrfToken);
+        fetch(window.ACTION_HUB, { method: 'POST', body: data })
+            .then(parseFeeResponse)
+            .then(result => {
+                if (result.new_csrf) window.updateCsrfState(result.new_csrf);
+                if (result.status !== 'success') throw new Error(result.message || 'Unable to correct the admission form received date.');
+                if (typeof showToast === 'function') showToast(result.message, 'success');
+                bootstrap.Modal.getInstance(document.getElementById('admissionFormPaymentDateCorrectionModal'))?.hide();
+                if (typeof loadModule === 'function') loadModule(window.MODULE_SELF);
+            })
+            .catch(error => {
+                if (typeof showToast === 'function') showToast(error.message || 'Unable to correct the admission form received date.', 'danger');
+            })
+            .finally(() => {
+                if (button) {
+                    button.disabled = false;
+                    button.innerHTML = original;
+                }
+            });
+    };
+
     window.printLedger = function() {
         const escapeHtml = (unsafe) => {
             return String(unsafe || '').replace(/[&<"'>]/g, function (m) {
@@ -2958,6 +3002,7 @@ window.FinanceModule = window.FinanceModule || {};
             case 'print-ledger': return window.printLedger();
             case 'void-payment': return window.voidPayment(Number(trigger.dataset.id), Number(trigger.dataset.amount));
             case 'open-payment-date-correction': return window.openPaymentDateCorrection(Number(trigger.dataset.id), trigger.dataset.date || '');
+            case 'open-admission-form-payment-date-correction': return window.openAdmissionFormPaymentDateCorrection(Number(trigger.dataset.id), trigger.dataset.date || '', trigger.dataset.voucher || '');
         }
     };
 
@@ -2969,6 +3014,7 @@ window.FinanceModule = window.FinanceModule || {};
             case 'submit-invoice-export': return window.submitInvoiceExport(e);
             case 'submit-payment': return window.submitPayment(e);
             case 'submit-payment-date-correction': return window.submitPaymentDateCorrection(e);
+            case 'submit-admission-form-payment-date-correction': return window.submitAdmissionFormPaymentDateCorrection(e);
             case 'find-invoice-by-ref': return window.findInvoiceByRef(e);
             case 'submit-bulk-gen': return window.submitBulkGen(e);
             case 'submit-create-invoice': return window.submitCreateInvoice(e);
