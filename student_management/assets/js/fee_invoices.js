@@ -2598,7 +2598,7 @@ window.FinanceModule = window.FinanceModule || {};
                 if (result.status !== 'success') throw new Error(result.message || 'Unable to correct the admission form received date.');
                 if (typeof showToast === 'function') showToast(result.message, 'success');
                 bootstrap.Modal.getInstance(document.getElementById('admissionFormPaymentDateCorrectionModal'))?.hide();
-                if (typeof loadModule === 'function') loadModule(window.MODULE_SELF);
+                if (typeof window.searchInvoices === 'function') window.searchInvoices(null, window.currentPage || 1);
             })
             .catch(error => {
                 if (typeof showToast === 'function') showToast(error.message || 'Unable to correct the admission form received date.', 'danger');
