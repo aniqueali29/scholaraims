@@ -31,7 +31,7 @@ $sbteReadOnly = empty($can_manage_examination_students);
                         <h6 class="fw-bold mb-0">Registration Progress</h6>
                         <div class="d-flex align-items-center gap-2">
                             <span class="badge rounded-pill text-bg-light border text-dark" id="sbteLifecycleStatus">Not Issued</span>
-                            <span class="badge rounded-pill text-bg-primary" id="sbteProgress">0 of 7 recorded</span>
+                            <span class="badge rounded-pill text-bg-primary" id="sbteProgress">0 of 7 core fields</span>
                         </div>
                     </div>
                     <div class="row g-3">
@@ -39,12 +39,8 @@ $sbteReadOnly = empty($can_manage_examination_students);
                         $sbteFields = [
                             ['registration_form_number', 'Registration Form Number', 'text', 'e.g. SBTE-REG-1024'],
                             ['form_issue_date', 'Form Issue Date', 'date', ''],
-                            ['total_fees', 'SBTE REG Fees', 'number', '0.00'],
-                            ['received_date', 'Submitted To Bank Date', 'date', ''],
-                            ['challan_number', 'Challan Number', 'text', 'e.g. CH-1024'],
                         ];
                         foreach ($sbteFields as $index => [$name, $label, $type, $placeholder]):
-                            $requiresPrerequisites = $index >= 2;
                         ?>
                         <div class="col-md-6">
                             <label class="form-label fw-semibold" for="sbte_<?php echo $name; ?>">
@@ -53,13 +49,32 @@ $sbteReadOnly = empty($can_manage_examination_students);
                             </label>
                             <input type="<?php echo $type; ?>" class="form-control sbte-progress-field" id="sbte_<?php echo $name; ?>" name="<?php echo $name; ?>"
                                 <?php echo $placeholder !== '' ? 'placeholder="' . htmlspecialchars($placeholder, ENT_QUOTES, 'UTF-8') . '"' : ''; ?>
-                                <?php echo $type === 'number' ? 'min="0" max="10000000" step="0.01"' : ''; ?>
-                                <?php echo $requiresPrerequisites ? 'data-sbte-requires-prerequisites="true" aria-describedby="sbteProgressiveHelp"' : ''; ?>
-                                <?php echo ($sbteReadOnly || $requiresPrerequisites) ? 'disabled' : ''; ?>>
+                                <?php echo $sbteReadOnly ? 'disabled' : ''; ?>>
                         </div>
                         <?php endforeach; ?>
                     </div>
-                    <div class="small text-muted mt-2" id="sbteProgressiveHelp">Complete steps 1 and 2 to unlock steps 3–5.</div>
+
+                    <div class="border-top mt-4 pt-4">
+                        <div class="d-flex align-items-center justify-content-between gap-3 mb-3">
+                            <div><h6 class="fw-bold mb-1">SBTE Fee &amp; Challan History</h6><div class="small text-muted" id="sbteProgressiveHelp">Complete steps 1 and 2 to unlock the registration fee.</div></div>
+                            <?php if (!$sbteReadOnly): ?><button type="button" class="btn btn-sm btn-outline-primary rounded-pill" id="sbteAddLateFee" disabled><i class="fas fa-plus me-1"></i>Add Late Fee</button><?php endif; ?>
+                        </div>
+                        <div id="sbtePaymentEntries" data-max-payments="4">
+                            <?php for ($paymentIndex = 0; $paymentIndex < 4; $paymentIndex++): $isLateFee = $paymentIndex > 0; ?>
+                            <section class="sbte-payment-entry rounded-3 border p-3 mb-3<?php echo $isLateFee ? ' d-none' : ''; ?>" data-payment-index="<?php echo $paymentIndex; ?>">
+                                <div class="d-flex align-items-center justify-content-between mb-2">
+                                    <strong><?php echo $isLateFee ? 'Late Fee ' . $paymentIndex : 'Registration Fee'; ?></strong>
+                                    <?php if ($isLateFee && !$sbteReadOnly): ?><button type="button" class="btn btn-sm btn-link text-danger text-decoration-none js-remove-sbte-payment" data-payment-index="<?php echo $paymentIndex; ?>"><i class="fas fa-times me-1"></i>Remove</button><?php endif; ?>
+                                </div>
+                                <div class="row g-3">
+                                    <div class="col-md-4"><label class="form-label fw-semibold" for="sbte_payment_<?php echo $paymentIndex; ?>_amount"><?php echo $paymentIndex === 0 ? '<span class="badge rounded-circle text-bg-light border text-primary me-1">3</span>' : ''; ?>SBTE REG Fees</label><input type="number" min="0" max="10000000" step="0.01" class="form-control sbte-progress-field sbte-payment-field" id="sbte_payment_<?php echo $paymentIndex; ?>_amount" name="payments[<?php echo $paymentIndex; ?>][amount]" placeholder="0.00" data-sbte-requires-prerequisites="true" <?php echo $sbteReadOnly || $paymentIndex > 0 ? 'disabled' : ''; ?>></div>
+                                    <div class="col-md-4"><label class="form-label fw-semibold" for="sbte_payment_<?php echo $paymentIndex; ?>_bank_submission_date"><?php echo $paymentIndex === 0 ? '<span class="badge rounded-circle text-bg-light border text-primary me-1">4</span>' : ''; ?>Submitted To Bank Date</label><input type="date" class="form-control sbte-progress-field sbte-payment-field" id="sbte_payment_<?php echo $paymentIndex; ?>_bank_submission_date" name="payments[<?php echo $paymentIndex; ?>][bank_submission_date]" data-sbte-requires-prerequisites="true" <?php echo $sbteReadOnly || $paymentIndex > 0 ? 'disabled' : ''; ?>></div>
+                                    <div class="col-md-4"><label class="form-label fw-semibold" for="sbte_payment_<?php echo $paymentIndex; ?>_challan_number"><?php echo $paymentIndex === 0 ? '<span class="badge rounded-circle text-bg-light border text-primary me-1">5</span>' : ''; ?>Challan Number</label><input type="text" class="form-control sbte-progress-field sbte-payment-field" id="sbte_payment_<?php echo $paymentIndex; ?>_challan_number" name="payments[<?php echo $paymentIndex; ?>][challan_number]" placeholder="e.g. CH-1024" data-sbte-requires-prerequisites="true" <?php echo $sbteReadOnly || $paymentIndex > 0 ? 'disabled' : ''; ?>></div>
+                                </div>
+                            </section>
+                            <?php endfor; ?>
+                        </div>
+                    </div>
                     <div class="border-top mt-4 pt-4">
                         <h6 class="fw-bold mb-3">Registration Status</h6>
                         <div class="row g-3">

@@ -705,6 +705,31 @@ CREATE TABLE `student_sbte_registrations` (
 -- --------------------------------------------------------
 
 --
+-- Table structure for table `student_sbte_fee_entries`
+--
+
+CREATE TABLE `student_sbte_fee_entries` (
+  `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL,
+  `registration_id` bigint(20) UNSIGNED NOT NULL,
+  `sequence_no` tinyint(3) UNSIGNED NOT NULL,
+  `fee_type` enum('registration','late_fee') NOT NULL DEFAULT 'late_fee',
+  `amount` decimal(12,2) DEFAULT NULL,
+  `bank_submission_date` date DEFAULT NULL,
+  `challan_number` varchar(100) DEFAULT NULL,
+  `created_by` int(11) DEFAULT NULL,
+  `updated_by` int(11) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_sbte_fee_round` (`institution_id`,`registration_id`,`sequence_no`),
+  KEY `idx_sbte_fee_registration` (`institution_id`,`registration_id`),
+  KEY `idx_sbte_fee_challan` (`institution_id`,`challan_number`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
 -- Table structure for table `expenses`
 --
 

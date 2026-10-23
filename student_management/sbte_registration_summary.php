@@ -32,6 +32,7 @@ try {
 }
 $filterOptions = $service->getReportFilterOptions();
 $filters = $report['filters'];
+$currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
 $e = static fn(mixed $value): string => htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
 
 if (!defined('CSP_NONCE')) {

@@ -55,6 +55,8 @@ studentExportAssert(str_contains($controller, "'action_code' => 'STUDENT_DIRECTO
 studentExportAssert(str_contains($auditRegistry, "'STUDENT_DIRECTORY_EXPORTED' => ["), 'Student directory export action is registered');
 studentExportAssert(str_contains($previewLayout, 'preview-columns-ultra-wide'), 'Preview marks exports with more than 18 columns as ultra wide');
 studentExportAssert(str_contains($previewStyles, '.preview-source-students_directory.preview-columns-ultra-wide'), 'All-column student previews receive a readable wide-screen layout');
+studentExportAssert(str_contains($previewStyles, '.col-sbte_lifecycle_status { width: 124px; }'), 'SBTE status column keeps readable spacing from adjacent dates');
+studentExportAssert(str_contains($previewStyles, '.col-sbte_form_returned_date,'), 'SBTE date columns receive dedicated readable widths');
 studentExportAssert(str_contains($previewStyles, '@page students-wide'), 'Wide student PDF exports print on A3 landscape');
 studentExportAssert(str_contains($previewScript, ".preview-source-students_directory.preview-columns-ultra-wide"), 'All-column student previews automatically fit the wide sheet to the screen');
 

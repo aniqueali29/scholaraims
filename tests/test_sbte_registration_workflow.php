@@ -78,23 +78,48 @@ try {
         'challan_number' => "CH-{$suffix}",
     ], 0, 'dev_test@example.invalid');
     sbte_assert(($saved['registration']['lifecycle_status']['key'] ?? '') === 'awaiting_return', 'Issued form without a return date is reported as awaiting return');
+    sbte_assert(count($saved['registration']['payments'] ?? []) === 1, 'Legacy fee fields are stored as the primary registration fee round');
+
+    $paymentEntries = [
+        ['amount' => '4500', 'bank_submission_date' => '2026-10-02', 'challan_number' => "CH-{$suffix}"],
+        ['amount' => '750', 'bank_submission_date' => '2026-10-03', 'challan_number' => "LATE-CH-{$suffix}"],
+    ];
+    $tooManyPayments = array_fill(0, 5, ['amount' => '100', 'bank_submission_date' => '2026-10-03', 'challan_number' => "EXTRA-{$suffix}"]);
+    sbte_assert(($serviceA->save($studentIds['A'], $sessionIds['A'], [
+        'registration_form_number' => $registrationNumber,
+        'form_issue_date' => '2026-10-01',
+        'payments' => $tooManyPayments,
+    ], 0, 'dev_test@example.invalid')['status'] ?? '') === 'error', 'A registration cannot exceed the primary fee plus three late-fee rounds');
+    $duplicateChallans = $paymentEntries;
+    $duplicateChallans[1]['challan_number'] = $duplicateChallans[0]['challan_number'];
+    sbte_assert(($serviceA->save($studentIds['A'], $sessionIds['A'], [
+        'registration_form_number' => $registrationNumber,
+        'form_issue_date' => '2026-10-01',
+        'payments' => $duplicateChallans,
+    ], 0, 'dev_test@example.invalid')['status'] ?? '') === 'error', 'Duplicate challan numbers are rejected within one registration');
+    $incompleteLateFee = $paymentEntries;
+    $incompleteLateFee[1]['challan_number'] = '';
+    sbte_assert(($serviceA->save($studentIds['A'], $sessionIds['A'], [
+        'registration_form_number' => $registrationNumber,
+        'form_issue_date' => '2026-10-01',
+        'payments' => $incompleteLateFee,
+        'form_returned_date' => '2026-10-04',
+        'sbte_forward_date' => '2026-10-05',
+    ], 0, 'dev_test@example.invalid')['status'] ?? '') === 'error', 'A registration cannot be sent to SBTE with an incomplete late-fee round');
 
     $saved = $serviceA->save($studentIds['A'], $sessionIds['A'], [
         'registration_form_number' => $registrationNumber,
         'form_issue_date' => '2026-10-01',
-        'total_fees' => '4500',
-        'received_date' => '2026-10-02',
-        'challan_number' => "CH-{$suffix}",
+        'payments' => $paymentEntries,
         'form_returned_date' => '2026-10-04',
     ], 0, 'dev_test@example.invalid');
     sbte_assert(($saved['registration']['lifecycle_status']['key'] ?? '') === 'received', 'Returned form not yet forwarded is reported as REG Received');
+    sbte_assert(count($saved['registration']['payments'] ?? []) === 2 && ($saved['registration']['payments'][1]['fee_type'] ?? '') === 'late_fee', 'A late fee round is stored after the primary registration fee');
 
     $saved = $serviceA->save($studentIds['A'], $sessionIds['A'], [
         'registration_form_number' => $registrationNumber,
         'form_issue_date' => '2026-10-01',
-        'total_fees' => '4500',
-        'received_date' => '2026-10-02',
-        'challan_number' => "CH-{$suffix}",
+        'payments' => $paymentEntries,
         'form_returned_date' => '2026-10-04',
         'sbte_forward_date' => '2026-10-05',
     ], 0, 'dev_test@example.invalid');
@@ -104,7 +129,13 @@ try {
     sbte_assert(($statusCounts['sent'] ?? 0) === 1 && ($statusCounts['total'] ?? 0) === 1, 'SBTE summary counts the sent registration in the selected session');
     $report = $serviceA->buildReport(['session_id' => $sessionIds['A'], 'registration_status' => 'sent']);
     sbte_assert(count($report['rows']) === 1 && ($report['rows'][0]['lifecycle_status'] ?? '') === 'sent', 'SBTE report returns the matching sent registration');
+    sbte_assert((float)($report['rows'][0]['total_fees'] ?? 0) === 5250.0 && (float)($report['rows'][0]['late_fee_total'] ?? 0) === 750.0 && (int)($report['rows'][0]['payment_rounds'] ?? 0) === 2, 'SBTE report totals the registration and late fee rounds');
+    $challanSearch = $serviceA->buildReport(['session_id' => $sessionIds['A'], 'search' => "LATE-CH-{$suffix}"]);
+    sbte_assert(($challanSearch['total'] ?? 0) === 1, 'SBTE report search finds a student by any late-fee challan number');
+    $pagedReport = $serviceA->buildReport(['session_id' => $sessionIds['A'], 'registration_status' => 'sent'], 1, 0);
+    sbte_assert(($pagedReport['total'] ?? 0) === 1 && ($pagedReport['limit'] ?? 0) === 1 && ($pagedReport['offset'] ?? -1) === 0, 'SBTE report returns server-side pagination metadata');
     sbte_assert(($report['summary']['sent'] ?? 0) === 1 && count($report['breakdown']) === 1, 'SBTE report builds lifecycle and cohort summaries');
+    sbte_assert((float)($report['summary']['late_fees'] ?? 0) === 750.0 && (int)($report['summary']['students_with_late_fees'] ?? 0) === 1, 'SBTE report summary includes late-fee amounts and affected students');
     sbte_assert(array_key_exists('technology_name', $report['breakdown'][0]) && array_key_exists('sent_rate', $report['breakdown'][0]) && array_key_exists('overdue', $report['breakdown'][0]), 'SBTE cohort summary provides export-ready technology, rates, and overdue totals');
     $summaryExport = (new PreviewService($conn, $institutionIds['A'], $sessionIds['A'], new DateTimeZone('Asia/Karachi')))->resolvePreviewData(
         'sbte_registration_summary',
@@ -113,6 +144,13 @@ try {
         'DEV TEST Institution'
     );
     sbte_assert(($summaryExport['source'] ?? '') === 'sbte_registration_summary' && count($summaryExport['rows'] ?? []) === 1, 'SBTE technology and class summary produces a dedicated CSV preview payload');
+    $registrationExport = (new PreviewService($conn, $institutionIds['A'], $sessionIds['A'], new DateTimeZone('Asia/Karachi')))->resolvePreviewData(
+        'sbte_registration_reports',
+        'csv',
+        ['session_id' => $sessionIds['A'], 'registration_status' => 'sent'],
+        'DEV TEST Institution'
+    );
+    sbte_assert(count($registrationExport['rows'] ?? []) === 2 && ($registrationExport['rows'][1]['fee_round'] ?? '') === 'Late Fee 1', 'SBTE register export outputs one auditable row per fee challan');
     sbte_assert(($serviceA->save($studentIds['A'], $sessionIds['A'], ['form_issue_date' => '2026-02-31'], 0, 'dev_test@example.invalid')['status'] ?? '') === 'error', 'Invalid SBTE dates are rejected');
     sbte_assert(($serviceB->get($studentIds['A'], $sessionIds['A'])['status'] ?? '') === 'error', 'SBTE registration reads fail closed across tenants');
     sbte_assert(count($serviceB->buildReport(['session_id' => $sessionIds['A']])['rows']) === 0, 'SBTE report returns no cross-tenant session records');
@@ -135,9 +173,23 @@ try {
         'limit' => 24,
     ], [], false);
     sbte_assert(($allSessionDirectory['total'] ?? 0) === 1 && ($allSessionDirectory['students'][0]['sbte_lifecycle_status'] ?? '') === 'sent', 'Sent to SBTE report returns the matching tenant student and derived status');
+    $academicReceivedDirectory = (new StudentService($conn, $institutionIds['A'], null, new DateTimeZone('Asia/Karachi')))->getStudentsPaginated([
+        'session' => 'all',
+        'status' => 'all',
+        'context' => 'academic',
+        'sbte_status' => 'received',
+        'page' => 1,
+        'limit' => 24,
+    ], [], false);
+    sbte_assert(
+        ($academicReceivedDirectory['total'] ?? 0) === 1
+        && ($academicReceivedDirectory['students'][0]['sbte_lifecycle_status'] ?? '') === 'sent',
+        'Academic registration received filter includes forms already forwarded to SBTE'
+    );
 
     $controller = file_get_contents(__DIR__ . '/../student_management/students.php') ?: '';
     $table = file_get_contents(__DIR__ . '/../student_management/views/students/student_table.php') ?: '';
+    $exportModal = file_get_contents(__DIR__ . '/../student_management/views/students/modals/student_export_modal.php') ?: '';
     $modal = file_get_contents(__DIR__ . '/../student_management/views/students/modals/sbte_registration_modal.php') ?: '';
     $studentsJs = file_get_contents(__DIR__ . '/../student_management/assets/js/students.js') ?: '';
     $reportController = file_get_contents(__DIR__ . '/../student_management/sbte_registration_reports.php') ?: '';
@@ -148,18 +200,28 @@ try {
     $sidebar = file_get_contents(__DIR__ . '/../student_management/views/layout/sidebar.php') ?: '';
     sbte_assert(str_contains($controller, "checkPermission('exam_students_manage')") && str_contains($controller, 'sbte_registration_save'), 'SBTE writes use Examination Students write access');
     sbte_assert(str_contains($table, 'js-btn-sbte-registration') && str_contains($table, 'SBTE Registration'), 'Examination student actions expose SBTE Registration');
-    sbte_assert(str_contains($table, 'sbte-summary-grid') && str_contains($table, 'Bank Details') && str_contains($table, 'Sent to SBTE'), 'Examination roster exposes SBTE summary cards and registration-specific columns');
+    sbte_assert(str_contains($table, "'all' => ['Total Students'") && str_contains($table, 'sbte-summary-grid is-five') && str_contains($table, 'Bank Details') && str_contains($table, 'Sent to SBTE'), 'Examination roster exposes five responsive SBTE summary cards and registration-specific columns');
+    $academicCardStart = strpos($table, '$academicSbteSummaryCards');
+    $academicCardEnd = strpos($table, '<?php if (!empty($is_examination_context))', $academicCardStart ?: 0);
+    $academicCardBlock = $academicCardStart !== false && $academicCardEnd !== false
+        ? substr($table, $academicCardStart, $academicCardEnd - $academicCardStart)
+        : '';
+    sbte_assert(str_contains($academicCardBlock, 'Total Students') && str_contains($academicCardBlock, 'Registration Received') && !str_contains($academicCardBlock, "'sent'"), 'Academic roster exposes only the requested four registration cards');
+    sbte_assert(str_contains($exportModal, "(\$students_context ?? 'academic') !== 'admission'") && str_contains($exportModal, 'SBTE Registration Status'), 'Academic student exports offer registration status and lifecycle dates');
     $modalFieldsPresent = true;
-    foreach (['registration_form_number', 'form_issue_date', 'total_fees', 'received_date', 'challan_number', 'form_returned_date', 'sbte_forward_date'] as $field) {
+    foreach (['registration_form_number', 'form_issue_date', 'payments[', '[amount]', '[bank_submission_date]', '[challan_number]', 'form_returned_date', 'sbte_forward_date'] as $field) {
         $modalFieldsPresent = $modalFieldsPresent && str_contains($modal, $field);
     }
-    sbte_assert($modalFieldsPresent, 'SBTE modal defines all seven progressive milestones');
-    sbte_assert(str_contains($modal, 'data-sbte-requires-prerequisites') && str_contains($modal, 'Complete steps 1 and 2 to unlock steps 3–5'), 'SBTE modal locks steps 3–5 behind steps 1 and 2');
+    sbte_assert($modalFieldsPresent, 'SBTE modal defines the lifecycle fields and repeatable fee details');
+    sbte_assert(str_contains($modal, 'col-md-4') && str_contains($modal, 'Registration Fee') && str_contains($modal, 'Late Fee'), 'SBTE modal places each three-field fee round in one row');
+    sbte_assert(str_contains($modal, 'data-max-payments="4"') && str_contains($studentsJs, 'sbteAddLateFee'), 'SBTE modal supports one registration fee and up to three late-fee rounds');
+    sbte_assert(str_contains($modal, 'data-sbte-requires-prerequisites') && str_contains($modal, 'Complete steps 1 and 2 to unlock the registration fee'), 'SBTE modal locks fee rounds behind steps 1 and 2');
     sbte_assert(str_contains($studentsJs, 'sbtePrerequisiteFields') && str_contains($studentsJs, 'data-sbte-requires-prerequisites'), 'SBTE modal unlocks steps 3–5 when steps 1 and 2 are complete');
     sbte_assert(str_contains($modal, 'sbteFormReturnedToggle') && str_contains($modal, 'sbteSentToggle'), 'SBTE modal exposes returned and sent status controls');
     sbte_assert(str_contains($reportController, "checkPermission('exam_students')") && str_contains($reportController, 'buildReport'), 'SBTE reports enforce examination access and use the domain service');
     sbte_assert(str_contains($reportView, 'admission_reports.css') && str_contains($reportView, 'Overdue Returns') && str_contains($reportView, 'sbte_registration_summary.php'), 'SBTE register reuses the Admission Reports UI and links its separate summary page');
     sbte_assert(str_contains($reportView, 'search-input-wrapper w-100') && str_contains($reportView, 'sbteReportSearch'), 'SBTE report search enhancer is contained without breaking the filter grid');
+    sbte_assert(str_contains($reportView, 'sbteReportPerPage') && str_contains($reportView, 'SBTE registration report pagination') && !str_contains($reportView, 'Showing the first'), 'SBTE report provides filter-preserving pagination and page-size controls');
     sbte_assert(str_contains($summaryController, "checkPermission('exam_students')") && str_contains($summaryView, 'Export Summary') && str_contains($summaryView, 'Sent Rate'), 'Technology and class summary has its own permission-gated page and export UI');
     sbte_assert(str_contains($preview, "'sbte_registration_summary'") && str_contains($sidebar, 'sbte_registration_summary.php'), 'SBTE summary is available from the examination sidebar and its export is audited');
 
@@ -173,6 +235,7 @@ try {
     }
     if ($studentIds) {
         $ids = implode(',', array_map('intval', array_values($studentIds)));
+        $conn->query("DELETE sfe FROM student_sbte_fee_entries sfe JOIN student_sbte_registrations r ON r.id = sfe.registration_id AND r.institution_id = sfe.institution_id WHERE r.student_id IN ({$ids})");
         $conn->query("DELETE FROM student_sbte_registrations WHERE student_id IN ({$ids})");
         $conn->query("DELETE FROM students WHERE id IN ({$ids})");
     }

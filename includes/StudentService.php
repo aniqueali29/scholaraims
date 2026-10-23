@@ -3639,9 +3639,13 @@ class StudentService {
         $search_roll = trim($filters['search_roll'] ?? '');
         $studentsContext = strtolower(trim((string)($filters['context'] ?? 'academic')));
         $isAdmissionContext = $studentsContext === 'admission';
+        $isAcademicContext = $studentsContext === 'academic';
         $isExaminationContext = $studentsContext === 'examination';
         $sbteStatus = strtolower(trim((string)($filters['sbte_status'] ?? 'all')));
-        if (!$isExaminationContext || !in_array($sbteStatus, ['all', 'not_issued', 'awaiting_return', 'received', 'sent'], true)) {
+        $allowedSbteStatuses = $isExaminationContext
+            ? ['all', 'not_issued', 'awaiting_return', 'received', 'sent']
+            : ($isAcademicContext ? ['all', 'not_issued', 'awaiting_return', 'received'] : ['all']);
+        if (!in_array($sbteStatus, $allowedSbteStatuses, true)) {
             $sbteStatus = 'all';
         }
         $admissionQueue = strtolower(trim((string)($filters['admission_queue'] ?? '')));
@@ -3684,11 +3688,18 @@ class StudentService {
             }
         }
 
-        $sbteJoinSql = $isExaminationContext
+        $sbteJoinSql = ($isExaminationContext || $isAcademicContext)
             ? " LEFT JOIN student_sbte_registrations sbte_scope
                   ON sbte_scope.student_id = students.id
                  AND sbte_scope.institution_id = students.institution_id
-                 AND sbte_scope.academic_session_id = sa_scope.academic_session_id"
+                 AND sbte_scope.academic_session_id = sa_scope.academic_session_id
+                LEFT JOIN (
+                    SELECT institution_id, registration_id, SUM(COALESCE(amount, 0)) AS total_amount,
+                           SUM(CASE WHEN sequence_no > 1 THEN COALESCE(amount, 0) ELSE 0 END) AS late_fee_total,
+                           COUNT(*) AS payment_rounds, MAX(bank_submission_date) AS latest_bank_date,
+                           SUBSTRING_INDEX(GROUP_CONCAT(NULLIF(challan_number, '') ORDER BY sequence_no DESC SEPARATOR '||'), '||', 1) AS latest_challan
+                    FROM student_sbte_fee_entries GROUP BY institution_id, registration_id
+                ) sbte_fee_scope ON sbte_fee_scope.institution_id = sbte_scope.institution_id AND sbte_fee_scope.registration_id = sbte_scope.id"
             : '';
         if ($sessionScopedLifecycle) {
             $where = " FROM students
@@ -3814,14 +3825,18 @@ class StudentService {
                 $sbteConditions = [
                     'not_issued' => 'sbte_scope.form_issue_date IS NULL',
                     'awaiting_return' => 'sbte_scope.form_issue_date IS NOT NULL AND sbte_scope.form_returned_date IS NULL',
-                    'received' => 'sbte_scope.form_returned_date IS NOT NULL AND sbte_scope.sbte_forward_date IS NULL',
+                    'received' => $isAcademicContext
+                        ? 'sbte_scope.form_returned_date IS NOT NULL'
+                        : 'sbte_scope.form_returned_date IS NOT NULL AND sbte_scope.sbte_forward_date IS NULL',
                     'sent' => 'sbte_scope.sbte_forward_date IS NOT NULL',
                 ];
                 $where .= ' AND (' . $sbteConditions[$sbteStatus] . ')';
             } else {
                 $recordCondition = [
                     'awaiting_return' => 'r.form_issue_date IS NOT NULL AND r.form_returned_date IS NULL',
-                    'received' => 'r.form_returned_date IS NOT NULL AND r.sbte_forward_date IS NULL',
+                    'received' => $isAcademicContext
+                        ? 'r.form_returned_date IS NOT NULL'
+                        : 'r.form_returned_date IS NOT NULL AND r.sbte_forward_date IS NULL',
                     'sent' => 'r.sbte_forward_date IS NOT NULL',
                 ];
                 if ($sbteStatus === 'not_issued') {
@@ -3834,11 +3849,13 @@ class StudentService {
 
         if ($use_multi_tech) {
             $tech_ph = implode(',', array_fill(0, count($userTechIds), '?'));
-            $where .= " AND students.technology_id IN ($tech_ph)";
+            $technologyColumn = $sessionScopedLifecycle ? 'sa_scope.technology_id' : 'students.technology_id';
+            $where .= " AND {$technologyColumn} IN ($tech_ph)";
             $params = array_merge($params, $userTechIds);
             $types .= str_repeat('i', count($userTechIds));
         } elseif (!empty($technology_filter)) {
-            $where .= " AND students.technology_id = ?";
+            $technologyColumn = $sessionScopedLifecycle ? 'sa_scope.technology_id' : 'students.technology_id';
+            $where .= " AND {$technologyColumn} = ?";
             $params[] = $technology_filter;
             $types .= 'i';
         }
@@ -3918,9 +3935,11 @@ class StudentService {
         $sessionTechnologyTransferSql = $technologyTransferFromRollSql('sa_scope');
         $currentTechnologyTransferSql = $technologyTransferFromRollSql('sa');
 
-        $sbteSelectSql = !$isExaminationContext
+        $sbteSelectSql = !($isExaminationContext || $isAcademicContext)
             ? "NULL AS sbte_registration_form_number,
                NULL AS sbte_total_fees,
+               NULL AS sbte_late_fee_total,
+               NULL AS sbte_payment_rounds,
                NULL AS sbte_bank_date,
                NULL AS sbte_challan_number,
                NULL AS sbte_form_issue_date,
@@ -3929,9 +3948,11 @@ class StudentService {
                NULL AS sbte_lifecycle_status"
             : ($sessionScopedLifecycle
             ? "sbte_scope.registration_form_number AS sbte_registration_form_number,
-               sbte_scope.total_fees AS sbte_total_fees,
-               sbte_scope.received_date AS sbte_bank_date,
-               sbte_scope.challan_number AS sbte_challan_number,
+               COALESCE(sbte_fee_scope.total_amount, sbte_scope.total_fees) AS sbte_total_fees,
+               COALESCE(sbte_fee_scope.late_fee_total, 0) AS sbte_late_fee_total,
+               COALESCE(sbte_fee_scope.payment_rounds, 0) AS sbte_payment_rounds,
+               COALESCE(sbte_fee_scope.latest_bank_date, sbte_scope.received_date) AS sbte_bank_date,
+               COALESCE(sbte_fee_scope.latest_challan, sbte_scope.challan_number) AS sbte_challan_number,
                sbte_scope.form_issue_date AS sbte_form_issue_date,
                sbte_scope.form_returned_date AS sbte_form_returned_date,
                sbte_scope.sbte_forward_date AS sbte_forward_date,
@@ -3942,9 +3963,11 @@ class StudentService {
                    ELSE 'not_issued'
                END AS sbte_lifecycle_status"
             : "(SELECT r.registration_form_number FROM student_sbte_registrations r WHERE r.institution_id = students.institution_id AND r.student_id = students.id AND r.academic_session_id = students.session_id LIMIT 1) AS sbte_registration_form_number,
-               (SELECT r.total_fees FROM student_sbte_registrations r WHERE r.institution_id = students.institution_id AND r.student_id = students.id AND r.academic_session_id = students.session_id LIMIT 1) AS sbte_total_fees,
-               (SELECT r.received_date FROM student_sbte_registrations r WHERE r.institution_id = students.institution_id AND r.student_id = students.id AND r.academic_session_id = students.session_id LIMIT 1) AS sbte_bank_date,
-               (SELECT r.challan_number FROM student_sbte_registrations r WHERE r.institution_id = students.institution_id AND r.student_id = students.id AND r.academic_session_id = students.session_id LIMIT 1) AS sbte_challan_number,
+               (SELECT COALESCE(SUM(sfe.amount), r.total_fees) FROM student_sbte_registrations r LEFT JOIN student_sbte_fee_entries sfe ON sfe.institution_id = r.institution_id AND sfe.registration_id = r.id WHERE r.institution_id = students.institution_id AND r.student_id = students.id AND r.academic_session_id = students.session_id GROUP BY r.id LIMIT 1) AS sbte_total_fees,
+               (SELECT COALESCE(SUM(CASE WHEN sfe.sequence_no > 1 THEN sfe.amount ELSE 0 END), 0) FROM student_sbte_registrations r LEFT JOIN student_sbte_fee_entries sfe ON sfe.institution_id = r.institution_id AND sfe.registration_id = r.id WHERE r.institution_id = students.institution_id AND r.student_id = students.id AND r.academic_session_id = students.session_id GROUP BY r.id LIMIT 1) AS sbte_late_fee_total,
+               (SELECT COUNT(sfe.id) FROM student_sbte_registrations r LEFT JOIN student_sbte_fee_entries sfe ON sfe.institution_id = r.institution_id AND sfe.registration_id = r.id WHERE r.institution_id = students.institution_id AND r.student_id = students.id AND r.academic_session_id = students.session_id GROUP BY r.id LIMIT 1) AS sbte_payment_rounds,
+               (SELECT COALESCE(MAX(sfe.bank_submission_date), r.received_date) FROM student_sbte_registrations r LEFT JOIN student_sbte_fee_entries sfe ON sfe.institution_id = r.institution_id AND sfe.registration_id = r.id WHERE r.institution_id = students.institution_id AND r.student_id = students.id AND r.academic_session_id = students.session_id GROUP BY r.id LIMIT 1) AS sbte_bank_date,
+               (SELECT COALESCE(SUBSTRING_INDEX(GROUP_CONCAT(NULLIF(sfe.challan_number, '') ORDER BY sfe.sequence_no DESC SEPARATOR '||'), '||', 1), r.challan_number) FROM student_sbte_registrations r LEFT JOIN student_sbte_fee_entries sfe ON sfe.institution_id = r.institution_id AND sfe.registration_id = r.id WHERE r.institution_id = students.institution_id AND r.student_id = students.id AND r.academic_session_id = students.session_id GROUP BY r.id LIMIT 1) AS sbte_challan_number,
                (SELECT r.form_issue_date FROM student_sbte_registrations r WHERE r.institution_id = students.institution_id AND r.student_id = students.id AND r.academic_session_id = students.session_id LIMIT 1) AS sbte_form_issue_date,
                (SELECT r.form_returned_date FROM student_sbte_registrations r WHERE r.institution_id = students.institution_id AND r.student_id = students.id AND r.academic_session_id = students.session_id LIMIT 1) AS sbte_form_returned_date,
                (SELECT r.sbte_forward_date FROM student_sbte_registrations r WHERE r.institution_id = students.institution_id AND r.student_id = students.id AND r.academic_session_id = students.session_id LIMIT 1) AS sbte_forward_date,

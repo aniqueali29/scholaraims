@@ -717,7 +717,6 @@ try {
     assertTest(strpos($filtersContent, 'admission-form-vouchers') === false, "Students header omits the duplicate Admission Intake button");
     assertTest(strpos($filtersContent, 'student_create.php') === false, "filters.php does not expose direct student creation");
     assertTest(strpos($filtersContent, 'id="addStudentCollapse"') === false, "filters.php has retired the inline addStudentCollapse accordion");
-    assertTest(strpos($filtersContent, 'js-admission-queue-filter') !== false, "Admission page renders work queue filters and counts");
     assertTest(strpos($filtersContent, 'id="shiftFilter"') !== false, "Students page renders the shift filter");
 
     $studentCreateController = file_get_contents(__DIR__ . '/../student_management/student_create.php');
@@ -726,6 +725,9 @@ try {
 
     $studentTableContent = file_get_contents(__DIR__ . '/../student_management/views/students/student_table.php');
     $studentStylesContent = file_get_contents(__DIR__ . '/../student_management/assets/css/students.css');
+    assertTest(strpos($studentTableContent, 'js-admission-queue-filter') !== false, "Admission page renders work queue filters and counts");
+    assertTest(strpos($studentTableContent, 'sbte-summary-grid mb-4 admission-queue-filters') !== false, "Admission work queues reuse the responsive student summary card layout");
+    assertTest(strpos($studentTableContent, 'sbte-summary-card is-') !== false, "Admission work queue filters render as summary cards");
     assertTest(strpos($studentTableContent, 'admission-form-vouchers') !== false, "Empty-state guidance still links to admission form vouchers");
     assertTest(strpos($studentTableContent, 'admission-readiness') !== false, "Admission list renders the readiness checklist");
     assertTest(strpos($studentTableContent, 'admission-payment-progress') !== false, "Admission list renders required payment progress");

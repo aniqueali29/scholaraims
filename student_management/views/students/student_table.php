@@ -6,16 +6,59 @@
 ?>
 
 <div id="studentsResultsRegion" aria-live="polite">
+<?php if (($students_context ?? 'academic') === 'admission'): ?>
+    <?php
+        $admissionSummaryCards = [
+            'awaiting_payment' => ['Awaiting Payments', 'fa-receipt', 'secondary'],
+            'details_missing' => ['Details Missing', 'fa-clipboard-list', 'warning'],
+            'ready' => ['Ready to Confirm', 'fa-check-circle', 'success'],
+            'confirmed' => ['Confirmed', 'fa-user-check', 'primary'],
+        ];
+    ?>
+    <div class="sbte-summary-grid mb-4 admission-queue-filters" aria-label="Admission work queues">
+        <?php foreach ($admissionSummaryCards as $queueKey => [$queueLabel, $queueIcon, $queueTone]): ?>
+            <button type="button"
+                class="sbte-summary-card is-<?php echo $queueTone; ?> js-admission-queue-filter<?php echo ($admission_queue_filter ?? '') === $queueKey ? ' is-active' : ''; ?>"
+                data-admission-queue="<?php echo htmlspecialchars($queueKey, ENT_QUOTES, 'UTF-8'); ?>"
+                aria-pressed="<?php echo ($admission_queue_filter ?? '') === $queueKey ? 'true' : 'false'; ?>">
+                <span class="sbte-summary-icon"><i class="fas <?php echo htmlspecialchars($queueIcon, ENT_QUOTES, 'UTF-8'); ?>" aria-hidden="true"></i></span>
+                <span><strong><?php echo (int)($admission_queue_counts[$queueKey] ?? 0); ?></strong><small><?php echo htmlspecialchars($queueLabel, ENT_QUOTES, 'UTF-8'); ?></small></span>
+            </button>
+        <?php endforeach; ?>
+    </div>
+<?php endif; ?>
+<?php if (($students_context ?? 'academic') === 'academic'): ?>
+    <?php
+        $academicSbteSummaryCards = [
+            'all' => ['Total Students', 'fa-users', 'primary', (int)($sbte_status_counts['total'] ?? 0)],
+            'not_issued' => ['Form Not Issued', 'fa-file-alt', 'secondary', (int)($sbte_status_counts['not_issued'] ?? 0)],
+            'awaiting_return' => ['Awaiting Return', 'fa-clock', 'warning', (int)($sbte_status_counts['awaiting_return'] ?? 0)],
+            'received' => ['Registration Received', 'fa-check-circle', 'success', (int)($sbte_status_counts['received'] ?? 0)],
+        ];
+    ?>
+    <div class="sbte-summary-grid mb-4 academic-sbte-summary" aria-label="Student registration summary">
+        <?php foreach ($academicSbteSummaryCards as $statusKey => [$statusLabel, $statusIcon, $statusTone, $statusCount]): ?>
+            <button type="button"
+                class="sbte-summary-card is-<?php echo $statusTone; ?> js-sbte-status-filter<?php echo ($sbte_status_filter ?? 'all') === $statusKey ? ' is-active' : ''; ?>"
+                data-sbte-status="<?php echo $statusKey; ?>"
+                aria-pressed="<?php echo ($sbte_status_filter ?? 'all') === $statusKey ? 'true' : 'false'; ?>">
+                <span class="sbte-summary-icon"><i class="fas <?php echo $statusIcon; ?>" aria-hidden="true"></i></span>
+                <span><strong><?php echo $statusCount; ?></strong><small><?php echo $statusLabel; ?></small></span>
+            </button>
+        <?php endforeach; ?>
+    </div>
+<?php endif; ?>
 <?php if (!empty($is_examination_context)): ?>
     <?php
         $sbteSummaryCards = [
+            'all' => ['Total Students', 'fa-users', 'primary'],
             'not_issued' => ['Form Not Issued', 'fa-file-alt', 'secondary'],
             'awaiting_return' => ['Awaiting Return', 'fa-clock', 'warning'],
             'received' => ['REG Received', 'fa-check-circle', 'success'],
             'sent' => ['Sent to SBTE', 'fa-paper-plane', 'primary'],
         ];
     ?>
-    <div class="sbte-summary-grid mb-4" aria-label="SBTE registration summary">
+    <div class="sbte-summary-grid is-five mb-4" aria-label="SBTE registration summary">
         <?php foreach ($sbteSummaryCards as $statusKey => [$statusLabel, $statusIcon, $statusTone]): ?>
             <button type="button"
                 class="sbte-summary-card is-<?php echo $statusTone; ?> js-sbte-status-filter<?php echo ($sbte_status_filter ?? 'all') === $statusKey ? ' is-active' : ''; ?>"
@@ -180,6 +223,8 @@
                 $sbteFormIssueDate = formatDisplayDate($student['sbte_form_issue_date'] ?? null);
                 $sbteBankDate = formatDisplayDate($student['sbte_bank_date'] ?? null);
                 $sbteFees = $student['sbte_total_fees'] !== null ? number_format((float)$student['sbte_total_fees'], 2) : '—';
+                $sbteLateFees = (float)($student['sbte_late_fee_total'] ?? 0);
+                $sbtePaymentRounds = (int)($student['sbte_payment_rounds'] ?? 0);
                 $sbteReturnedDate = formatDisplayDate($student['sbte_form_returned_date'] ?? null);
                 $sbteForwardDate = formatDisplayDate($student['sbte_forward_date'] ?? null);
             ?>
@@ -316,9 +361,10 @@
                                 <span>Issued: <?php echo htmlspecialchars($sbteFormIssueDate, ENT_QUOTES, 'UTF-8'); ?></span>
                             </div>
                             <div class="sbte-bank-cell">
-                                <strong>Rs. <?php echo htmlspecialchars($sbteFees, ENT_QUOTES, 'UTF-8'); ?></strong>
+                                <strong>Rs. <?php echo htmlspecialchars($sbteFees, ENT_QUOTES, 'UTF-8'); ?> total</strong>
+                                <?php if ($sbteLateFees > 0): ?><span class="text-danger">Late: Rs. <?php echo number_format($sbteLateFees, 2); ?></span><?php endif; ?>
                                 <span><i class="fas fa-receipt"></i><?php echo htmlspecialchars($sbteChallanNumber !== '' ? $sbteChallanNumber : 'No challan', ENT_QUOTES, 'UTF-8'); ?></span>
-                                <span>Bank: <?php echo htmlspecialchars($sbteBankDate, ENT_QUOTES, 'UTF-8'); ?></span>
+                                <span>Bank: <?php echo htmlspecialchars($sbteBankDate, ENT_QUOTES, 'UTF-8'); ?><?php echo $sbtePaymentRounds > 0 ? ' · ' . $sbtePaymentRounds . ' round' . ($sbtePaymentRounds === 1 ? '' : 's') : ''; ?></span>
                             </div>
                             <div class="sbte-returned-cell">
                                 <strong><?php echo htmlspecialchars($sbteReturnedDate, ENT_QUOTES, 'UTF-8'); ?></strong>

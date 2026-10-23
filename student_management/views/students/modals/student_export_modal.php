@@ -36,7 +36,7 @@ $studentExportColumns = [
         'enrollment_date' => 'Enrollment Date',
     ],
 ];
-if (!empty($is_examination_context)) {
+if (($students_context ?? 'academic') !== 'admission') {
     $studentExportColumns['SBTE registration'] = [
         'sbte_lifecycle_status' => 'SBTE Registration Status',
         'sbte_form_issue_date' => 'Form Issue Date',
@@ -48,7 +48,7 @@ $studentExportDefaultColumns = [
     'roll_no', 'technology_transfer_from_roll', 'name', 'father_name', 'cnic', 'session_name', 'technology_name',
     'class_name', 'section', 'shift', 'phone', 'email', 'status',
 ];
-if (!empty($is_examination_context)) {
+if (($students_context ?? 'academic') !== 'admission') {
     array_push($studentExportDefaultColumns, 'sbte_lifecycle_status', 'sbte_form_issue_date', 'sbte_form_returned_date', 'sbte_forward_date');
 }
 $studentExportColumnCount = array_sum(array_map('count', $studentExportColumns));

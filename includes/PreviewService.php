@@ -2017,6 +2017,7 @@ class PreviewService {
 
     private function resolveSbteRegistrationReportData(string $docType, array $params, string $institutionName): array {
         $service = new SbteRegistrationService($this->conn, $this->institutionId);
+        $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
         $report = $service->buildReport($params, $docType === 'csv' ? 50000 : 2000);
         if ($report['truncated']) {
             throw new RuntimeException('The SBTE report is too large to preview. Narrow the filters and try again.');
@@ -2024,12 +2025,26 @@ class PreviewService {
         $summaryParams = $params;
         $summaryParams['registration_status'] = 'all';
         $summary = $service->buildReport($summaryParams, 50000)['summary'];
-        $rows = array_map(static function (array $row): array {
-            $row['student'] = $row['name'] . ($row['father_name'] ? ' / ' . $row['father_name'] : '');
-            $row['placement'] = $row['technology_name'] . ' / ' . ($row['class_name'] ?: 'No class') . ' / ' . ($row['section'] ?: 'No section');
-            $row['pending_days_display'] = $row['pending_days'] === null ? '—' : $row['pending_days'] . ' days';
-            return $row;
-        }, $report['rows']);
+        $rows = [];
+        foreach ($report['rows'] as $studentRow) {
+            $payments = $studentRow['payments'] ?: [[
+                'sequence_no' => null, 'fee_type' => null, 'amount' => null,
+                'bank_submission_date' => null, 'challan_number' => null,
+            ]];
+            foreach ($payments as $payment) {
+                $row = $studentRow;
+                $row['student'] = $row['name'] . ($row['father_name'] ? ' / ' . $row['father_name'] : '');
+                $row['placement'] = $row['technology_name'] . ' / ' . ($row['class_name'] ?: 'No class') . ' / ' . ($row['section'] ?: 'No section');
+                $row['pending_days_display'] = $row['pending_days'] === null ? '—' : $row['pending_days'] . ' days';
+                $sequence = (int)($payment['sequence_no'] ?? 0);
+                $row['fee_round'] = $sequence > 0 ? ($sequence === 1 ? 'Registration Fee' : 'Late Fee ' . ($sequence - 1)) : 'No fee recorded';
+                $row['fee_type_label'] = ($payment['fee_type'] ?? '') === 'late_fee' ? 'Late Fee' : 'Registration Fee';
+                $row['payment_amount'] = $payment['amount'] ?? null;
+                $row['payment_bank_date'] = $payment['bank_submission_date'] ?? null;
+                $row['payment_challan'] = $payment['challan_number'] ?? null;
+                $rows[] = $row;
+            }
+        }
         $columns = [
             ['key' => 'roll_no', 'label' => 'Roll No'],
             ['key' => 'name', 'label' => 'Student'],
@@ -2040,9 +2055,11 @@ class PreviewService {
             ['key' => 'session_name', 'label' => 'Session'],
             ['key' => 'registration_form_number', 'label' => 'Registration Form No'],
             ['key' => 'form_issue_date', 'label' => 'Form Issue Date', 'type' => 'date'],
-            ['key' => 'total_fees', 'label' => 'SBTE REG Fees', 'type' => 'currency'],
-            ['key' => 'received_date', 'label' => 'Submitted to Bank', 'type' => 'date'],
-            ['key' => 'challan_number', 'label' => 'Challan No'],
+            ['key' => 'fee_round', 'label' => 'Fee Round'],
+            ['key' => 'payment_amount', 'label' => 'Fee Amount', 'type' => 'currency'],
+            ['key' => 'payment_bank_date', 'label' => 'Submitted to Bank', 'type' => 'date'],
+            ['key' => 'payment_challan', 'label' => 'Challan No'],
+            ['key' => 'total_fees', 'label' => 'Student Total Fees', 'type' => 'currency'],
             ['key' => 'lifecycle_label', 'label' => 'Registration Status'],
             ['key' => 'form_returned_date', 'label' => 'REG Received Date', 'type' => 'date'],
             ['key' => 'sbte_forward_date', 'label' => 'Sent to SBTE Date', 'type' => 'date'],
@@ -2055,6 +2072,9 @@ class PreviewService {
             ['key' => 'placement', 'label' => 'Technology / Class / Section'],
             ['key' => 'registration_form_number', 'label' => 'Form No'],
             ['key' => 'form_issue_date', 'label' => 'Issued', 'type' => 'date'],
+            ['key' => 'fee_round', 'label' => 'Fee Round'],
+            ['key' => 'payment_amount', 'label' => 'Amount', 'type' => 'currency'],
+            ['key' => 'payment_challan', 'label' => 'Challan'],
             ['key' => 'lifecycle_label', 'label' => 'Status'],
             ['key' => 'form_returned_date', 'label' => 'Received', 'type' => 'date'],
             ['key' => 'sbte_forward_date', 'label' => 'Sent', 'type' => 'date'],
@@ -2066,7 +2086,7 @@ class PreviewService {
             'source' => 'sbte_registration_reports',
             'doc_type' => $docType,
             'title' => 'SBTE Registration Report',
-            'subtitle' => $statusLabels[$status] . ' · ' . count($rows) . ' student records',
+            'subtitle' => $statusLabels[$status] . ' · ' . count($report['rows']) . ' students · ' . count($rows) . ' fee records',
             'institution_name' => $institutionName,
             'filename' => 'sbte_registration_' . $status . '_' . date('Y-m-d'),
             'columns' => $columns,
@@ -2079,6 +2099,9 @@ class PreviewService {
                 ['label' => 'REG Received', 'value' => number_format((int)$summary['received']), 'class' => 'text-positive'],
                 ['label' => 'Sent to SBTE', 'value' => number_format((int)$summary['sent']), 'class' => 'text-positive'],
                 ['label' => 'Overdue Returns', 'value' => number_format((int)$summary['overdue'])],
+                ['label' => 'Late Fee Students', 'value' => number_format((int)$summary['students_with_late_fees'])],
+                ['label' => 'Late Fees', 'value' => $currency . ' ' . number_format((float)$summary['late_fees'], 2)],
+                ['label' => 'Total Fees', 'value' => $currency . ' ' . number_format((float)$summary['total_fees'], 2)],
             ],
             'metrics' => $summary,
             'pdf_columns' => $pdfColumns,
@@ -2088,6 +2111,7 @@ class PreviewService {
     }
 
     private function resolveSbteRegistrationSummaryData(string $docType, array $params, string $institutionName): array {
+        $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
         $params['registration_status'] = 'all';
         $params['search'] = '';
         $report = (new SbteRegistrationService($this->conn, $this->institutionId))->buildReport($params, 50000);
@@ -2108,6 +2132,10 @@ class PreviewService {
             ['key' => 'received', 'label' => 'REG Received'],
             ['key' => 'sent', 'label' => 'Sent to SBTE'],
             ['key' => 'overdue', 'label' => 'Overdue Returns'],
+            ['key' => 'students_with_late_fees', 'label' => 'Late Fee Students'],
+            ['key' => 'registration_fees', 'label' => 'Registration Fees', 'type' => 'currency'],
+            ['key' => 'late_fees', 'label' => 'Late Fees', 'type' => 'currency'],
+            ['key' => 'total_fees', 'label' => 'Total Fees', 'type' => 'currency'],
             ['key' => 'returned_rate_display', 'label' => 'Return Rate'],
             ['key' => 'sent_rate_display', 'label' => 'Sent Rate'],
         ];
@@ -2130,9 +2158,21 @@ class PreviewService {
                 ['label' => 'REG Received', 'value' => number_format((int)$report['summary']['received']), 'class' => 'text-positive'],
                 ['label' => 'Sent to SBTE', 'value' => number_format((int)$report['summary']['sent']), 'class' => 'text-positive'],
                 ['label' => 'Overdue Returns', 'value' => number_format((int)$report['summary']['overdue'])],
+                ['label' => 'Late Fee Students', 'value' => number_format((int)$report['summary']['students_with_late_fees'])],
+                ['label' => 'Late Fees', 'value' => $currency . ' ' . number_format((float)$report['summary']['late_fees'], 2)],
+                ['label' => 'Total Fees', 'value' => $currency . ' ' . number_format((float)$report['summary']['total_fees'], 2)],
             ],
             'metrics' => $report['summary'],
-            'pdf_columns' => array_slice($columns, 0, 8),
+            'pdf_columns' => [
+                ['key' => 'technology_name', 'label' => 'Technology'],
+                ['key' => 'class_name', 'label' => 'Class'],
+                ['key' => 'total', 'label' => 'Students'],
+                ['key' => 'students_with_late_fees', 'label' => 'Late Fee Students'],
+                ['key' => 'registration_fees', 'label' => 'Registration Fees', 'type' => 'currency'],
+                ['key' => 'late_fees', 'label' => 'Late Fees', 'type' => 'currency'],
+                ['key' => 'total_fees', 'label' => 'Total Fees', 'type' => 'currency'],
+                ['key' => 'sent_rate_display', 'label' => 'Sent Rate'],
+            ],
             'filters' => $report['filters'],
             'signature_labels' => ['Prepared by', 'Checked by', 'Principal / Authorized Signatory'],
         ];
