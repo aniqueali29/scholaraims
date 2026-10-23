@@ -3200,7 +3200,18 @@
 
     // Global event delegation is bound once because this file can be re-executed by SPA navigation.
     const sbtePrerequisiteFields = ['registration_form_number', 'form_issue_date'];
-    const sbteCoreFields = ['registration_form_number', 'form_issue_date', 'total_fees', 'received_date', 'challan_number'];
+    const sbtePrimaryPaymentFields = ['amount', 'bank_submission_date', 'challan_number'];
+
+    function sbtePaymentField(index, name) {
+        return document.getElementById(`sbte_payment_${index}_${name}`);
+    }
+
+    function resetSbtePaymentRows() {
+        document.querySelectorAll('#sbtePaymentEntries .sbte-payment-entry').forEach((row, index) => {
+            row.classList.toggle('d-none', index > 0);
+            row.querySelectorAll('.sbte-payment-field').forEach((field) => { field.value = ''; });
+        });
+    }
 
     function localIsoDate() {
         const now = new Date();
@@ -3223,25 +3234,31 @@
         const canManage = window.canManageSbteRegistration === true;
         const prerequisitesComplete = sbtePrerequisiteFields.every((name) => String(document.getElementById(`sbte_${name}`)?.value || '').trim() !== '');
         document.querySelectorAll('#sbteRegistrationForm [data-sbte-requires-prerequisites="true"]').forEach((field) => {
-            field.disabled = !canManage || !prerequisitesComplete;
+            field.disabled = !canManage || !prerequisitesComplete || field.closest('.sbte-payment-entry')?.classList.contains('d-none');
         });
+        const primaryPaymentComplete = sbtePrimaryPaymentFields.every((name) => String(sbtePaymentField(0, name)?.value || '').trim() !== '');
+        const visiblePaymentRows = Array.from(document.querySelectorAll('#sbtePaymentEntries .sbte-payment-entry:not(.d-none)'));
+        const allVisiblePaymentsComplete = visiblePaymentRows.every((row) =>
+            sbtePrimaryPaymentFields.every((name) => String(sbtePaymentField(Number(row.dataset.paymentIndex), name)?.value || '').trim() !== '')
+        );
+        const addLateFee = document.getElementById('sbteAddLateFee');
+        if (addLateFee) addLateFee.disabled = !canManage || !prerequisitesComplete || !allVisiblePaymentsComplete || visiblePaymentRows.length >= 4;
         const progressiveHelp = document.getElementById('sbteProgressiveHelp');
         if (progressiveHelp) progressiveHelp.textContent = prerequisitesComplete
-            ? 'Steps 3–5 are now available.'
-            : 'Complete steps 1 and 2 to unlock steps 3–5.';
-        const coreComplete = sbteCoreFields.every((name) => String(document.getElementById(`sbte_${name}`)?.value || '').trim() !== '');
-        returnedToggle.disabled = !canManage || (!coreComplete && !returnedToggle.checked);
+            ? (allVisiblePaymentsComplete ? `${visiblePaymentRows.length} fee round${visiblePaymentRows.length === 1 ? '' : 's'} recorded; add a late fee when required.` : 'Complete the current fee amount, bank date, and challan number before adding another round.')
+            : 'Complete steps 1 and 2 to unlock the registration fee.';
+        returnedToggle.disabled = !canManage || (!primaryPaymentComplete && !returnedToggle.checked);
         returnedWrap?.classList.toggle('d-none', !returnedToggle.checked);
         returnedDate.required = returnedToggle.checked && canManage;
-        if (returnedHelp) returnedHelp.textContent = coreComplete
+        if (returnedHelp) returnedHelp.textContent = primaryPaymentComplete
             ? 'Record the date the completed form was received from the student.'
             : 'Complete the first five fields to enable this status.';
 
-        sentToggle.disabled = !canManage || !returnedToggle.checked;
+        sentToggle.disabled = !canManage || !returnedToggle.checked || (!allVisiblePaymentsComplete && !sentToggle.checked);
         sentWrap?.classList.toggle('d-none', !sentToggle.checked);
         sentDate.required = sentToggle.checked && canManage;
         if (sentHelp) sentHelp.textContent = returnedToggle.checked
-            ? 'Record the date the registration dossier was sent to SBTE.'
+            ? (allVisiblePaymentsComplete ? 'Record the date the registration dossier was sent to SBTE.' : 'Complete every added fee round before sending it to SBTE.')
             : 'Mark the form as returned before sending it to SBTE.';
 
         if (status) {
@@ -3253,10 +3270,15 @@
     }
 
     function updateSbteProgress() {
-        const fields = Array.from(document.querySelectorAll('#sbteRegistrationForm .sbte-progress-field'));
+        const fields = [
+            ...sbtePrerequisiteFields.map((name) => document.getElementById(`sbte_${name}`)),
+            ...sbtePrimaryPaymentFields.map((name) => sbtePaymentField(0, name)),
+            document.getElementById('sbte_form_returned_date'),
+            document.getElementById('sbte_sbte_forward_date')
+        ].filter(Boolean);
         const completed = fields.filter((field) => String(field.value || '').trim() !== '').length;
         const progress = document.getElementById('sbteProgress');
-        if (progress) progress.textContent = `${completed} of 7 recorded`;
+        if (progress) progress.textContent = `${completed} of 7 core fields`;
         syncSbteMilestones();
     }
 
@@ -3280,6 +3302,7 @@
         const form = document.getElementById('sbteRegistrationForm');
         if (!modalElement || !form) return;
         form.reset();
+        resetSbtePaymentRows();
         document.getElementById('sbteFormReturnedToggle').checked = false;
         document.getElementById('sbteSentToggle').checked = false;
         document.getElementById('sbteStudentId').value = button.dataset.studentId || '';
@@ -3301,9 +3324,17 @@
             setText('sbteStudentFather', student.father_name);
             setText('sbteStudentClass', [student.class_name, student.section ? `Section ${student.section}` : ''].filter(Boolean).join(' / '));
             setText('sbteStudentSession', student.session_name);
-            ['registration_form_number', 'form_issue_date', 'total_fees', 'received_date', 'challan_number', 'form_returned_date', 'sbte_forward_date'].forEach((name) => {
+            ['registration_form_number', 'form_issue_date', 'form_returned_date', 'sbte_forward_date'].forEach((name) => {
                 const field = document.getElementById(`sbte_${name}`);
                 if (field) field.value = registration[name] ?? '';
+            });
+            (registration.payments || []).slice(0, 4).forEach((payment, index) => {
+                const row = document.querySelector(`#sbtePaymentEntries .sbte-payment-entry[data-payment-index="${index}"]`);
+                if (row) row.classList.remove('d-none');
+                sbtePrimaryPaymentFields.forEach((name) => {
+                    const field = sbtePaymentField(index, name);
+                    if (field) field.value = payment[name] ?? '';
+                });
             });
             document.getElementById('sbteFormReturnedToggle').checked = Boolean(registration.form_returned_date);
             document.getElementById('sbteSentToggle').checked = Boolean(registration.sbte_forward_date);
@@ -3363,19 +3394,37 @@
             return;
         }
 
+        const addSbtePayment = e.target.closest('#sbteAddLateFee');
+        if (addSbtePayment) {
+            const nextRow = document.querySelector('#sbtePaymentEntries .sbte-payment-entry.d-none');
+            if (nextRow) nextRow.classList.remove('d-none');
+            updateSbteProgress();
+            return;
+        }
+
+        const removeSbtePayment = e.target.closest('.js-remove-sbte-payment');
+        if (removeSbtePayment) {
+            const visibleRows = Array.from(document.querySelectorAll('#sbtePaymentEntries .sbte-payment-entry:not(.d-none)'));
+            const row = removeSbtePayment.closest('.sbte-payment-entry');
+            if (row !== visibleRows[visibleRows.length - 1]) {
+                if (typeof window.showToast === 'function') window.showToast('Remove the latest late-fee round first.', 'warning');
+                return;
+            }
+            row.querySelectorAll('.sbte-payment-field').forEach((field) => { field.value = ''; });
+            row.classList.add('d-none');
+            updateSbteProgress();
+            return;
+        }
+
         const admissionQueueBtn = e.target.closest('.js-admission-queue-filter');
         if (admissionQueueBtn) {
-            const selectedQueue = admissionQueueBtn.dataset.admissionQueue || '';
+            const selectedQueue = admissionQueueBtn.classList.contains('is-active')
+                ? ''
+                : (admissionQueueBtn.dataset.admissionQueue || '');
             document.querySelectorAll('.admission-queue-filters .js-admission-queue-filter[data-admission-queue]').forEach((button) => {
                 const isActive = selectedQueue !== '' && button.dataset.admissionQueue === selectedQueue;
-                button.classList.toggle('btn-primary', isActive);
-                button.classList.toggle('btn-outline-secondary', !isActive && button.dataset.admissionQueue !== '');
+                button.classList.toggle('is-active', isActive);
                 button.setAttribute('aria-pressed', isActive ? 'true' : 'false');
-                const badge = button.querySelector('.badge');
-                badge?.classList.toggle('bg-white', isActive);
-                badge?.classList.toggle('text-primary', isActive);
-                badge?.classList.toggle('bg-secondary-subtle', !isActive);
-                badge?.classList.toggle('text-secondary', !isActive);
             });
             const queueInput = document.getElementById('admissionQueueFilter');
             if (queueInput) queueInput.value = selectedQueue;
@@ -3624,7 +3673,7 @@
         });
 
         document.addEventListener('input', function(e) {
-            if (e.target?.id === 'sbte_registration_form_number' || e.target?.id === 'sbte_form_issue_date') {
+            if (e.target?.classList?.contains('sbte-progress-field')) {
                 updateSbteProgress();
             }
         });

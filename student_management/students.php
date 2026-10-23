@@ -495,7 +495,10 @@ $concession_filter = trim($_GET['concession'] ?? 'all');
 $academic_record_filter = strtolower(trim($_GET['academic_record'] ?? 'all'));
 $admission_queue_filter = strtolower(trim($_GET['admission_queue'] ?? ''));
 $sbte_status_filter = strtolower(trim($_GET['sbte_status'] ?? 'all'));
-if (!$is_examination_context || !in_array($sbte_status_filter, ['all', 'not_issued', 'awaiting_return', 'received', 'sent'], true)) {
+$allowed_sbte_statuses = $is_examination_context
+    ? ['all', 'not_issued', 'awaiting_return', 'received', 'sent']
+    : ($students_context === 'academic' ? ['all', 'not_issued', 'awaiting_return', 'received'] : ['all']);
+if (!in_array($sbte_status_filter, $allowed_sbte_statuses, true)) {
     $sbte_status_filter = 'all';
 }
 $students_page = max(1, (int)($_GET['page'] ?? 1));
@@ -510,7 +513,8 @@ if ($students_results_only && session_status() === PHP_SESSION_ACTIVE) {
     session_write_close();
 }
 
-$sbte_status_counts = $is_examination_context && !$students_deferred
+$show_sbte_summary = in_array($students_context, ['academic', 'examination'], true);
+$sbte_status_counts = $show_sbte_summary && !$students_deferred
     ? $sbteRegistrationService->getStatusCounts([
         'session' => $session_filter,
         'status' => $status_filter,
@@ -520,6 +524,9 @@ $sbte_status_counts = $is_examination_context && !$students_deferred
         'technology' => $technology_filter,
     ], $user_tech_ids, $student_scope_restricted)
     : [];
+if ($students_context === 'academic') {
+    $sbte_status_counts['received'] = (int)($sbte_status_counts['received'] ?? 0) + (int)($sbte_status_counts['sent'] ?? 0);
+}
 
 if ($students_deferred) {
     $students = [];

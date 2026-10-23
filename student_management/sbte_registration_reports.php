@@ -20,9 +20,13 @@ $input = $_GET;
 if (!array_key_exists('session_id', $input) && $active_session_id > 0) {
     $input['session_id'] = $active_session_id;
 }
+$allowedPageSizes = [25, 50, 100, 250];
+$perPage = (int)($input['per_page'] ?? 50);
+if (!in_array($perPage, $allowedPageSizes, true)) $perPage = 50;
+$page = max(1, (int)($input['page'] ?? 1));
 $reportValidationError = '';
 try {
-    $report = $service->buildReport($input, 500);
+    $report = $service->buildReport($input, $perPage, ($page - 1) * $perPage);
     $summaryInput = $input;
     $summaryInput['registration_status'] = 'all';
     $summaryReport = $service->buildReport($summaryInput, 50000);
@@ -31,8 +35,11 @@ try {
 } catch (InvalidArgumentException | DomainException $e) {
     $reportValidationError = $e->getMessage();
     $input = $active_session_id > 0 ? ['session_id' => $active_session_id] : [];
-    $report = $service->buildReport($input, 500);
+    $page = 1;
+    $report = $service->buildReport($input, $perPage);
 }
+$page = $report['total'] > 0 ? intdiv((int)$report['offset'], $perPage) + 1 : 1;
+$totalPages = max(1, (int)ceil((int)$report['total'] / $perPage));
 $filterOptions = $service->getReportFilterOptions();
 $filters = $report['filters'];
 $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';

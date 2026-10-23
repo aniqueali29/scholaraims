@@ -17,6 +17,7 @@ require_once __DIR__ . '/../layout/page_header.php';
     <?php
     $studentsHeaderActions = ob_get_clean();
     $isExaminationStudents = ($students_context ?? 'academic') === 'examination';
+    $isAcademicStudents = ($students_context ?? 'academic') === 'academic';
     renderPageHeader([
         'icon' => 'fas fa-users',
         'title' => 'Students',
@@ -37,35 +38,6 @@ require_once __DIR__ . '/../layout/page_header.php';
                 </div>
             </div>
         </div>
-    <?php endif; ?>
-
-    <?php if (($students_context ?? 'academic') === 'admission'): ?>
-    <div class="d-flex flex-wrap align-items-center gap-2 mb-3 admission-queue-filters" aria-label="Admission work queues">
-        <?php
-        $queueOptions = [
-            'awaiting_payment' => ['Awaiting Payments', 'fa-receipt'],
-            'details_missing' => ['Details Missing', 'fa-clipboard-list'],
-            'ready' => ['Ready to Confirm', 'fa-check-circle'],
-            'confirmed' => ['Confirmed', 'fa-user-check'],
-        ];
-        foreach ($queueOptions as $queueKey => [$queueLabel, $queueIcon]):
-            $queueActive = ($admission_queue_filter ?? '') === $queueKey;
-        ?>
-        <button type="button"
-            class="btn btn-sm <?php echo $queueActive ? 'btn-primary' : 'btn-outline-secondary'; ?> rounded-pill px-3 js-admission-queue-filter"
-            data-admission-queue="<?php echo htmlspecialchars($queueKey, ENT_QUOTES, 'UTF-8'); ?>"
-            aria-pressed="<?php echo $queueActive ? 'true' : 'false'; ?>">
-            <i class="fas <?php echo htmlspecialchars($queueIcon, ENT_QUOTES, 'UTF-8'); ?> me-1"></i>
-            <?php echo htmlspecialchars($queueLabel, ENT_QUOTES, 'UTF-8'); ?>
-            <span class="badge <?php echo $queueActive ? 'bg-white text-primary' : 'bg-secondary-subtle text-secondary'; ?> ms-1"><?php echo (int)($admission_queue_counts[$queueKey] ?? 0); ?></span>
-        </button>
-        <?php endforeach; ?>
-        <?php if (($admission_queue_filter ?? '') !== ''): ?>
-        <button type="button" class="btn btn-sm btn-link text-secondary js-admission-queue-filter" data-admission-queue="" title="Clear admission queue filter">
-            <i class="fas fa-times"></i><span class="visually-hidden">Clear queue filter</span>
-        </button>
-        <?php endif; ?>
-    </div>
     <?php endif; ?>
 
     <!-- Student Filter Toolbar (One Row Responsive) -->
@@ -164,6 +136,8 @@ require_once __DIR__ . '/../layout/page_header.php';
                     <option value="received" <?php echo ($sbte_status_filter ?? '') === 'received' ? 'selected' : ''; ?>>REG Received</option>
                     <option value="sent" <?php echo ($sbte_status_filter ?? '') === 'sent' ? 'selected' : ''; ?>>Sent to SBTE</option>
                 </select>
+                <?php elseif ($isAcademicStudents): ?>
+                <input type="hidden" id="sbteStatusFilter" value="<?php echo htmlspecialchars($sbte_status_filter ?? 'all', ENT_QUOTES, 'UTF-8'); ?>">
                 <?php endif; ?>
 
                 <?php if (!$is_restricted_role || count($user_tech_ids) > 1): ?>
