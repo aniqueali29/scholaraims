@@ -220,6 +220,11 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
                                     <div class="form-text" id="paymentOverrideHint"><?php echo !empty($feePaymentOverrideAvailability['available']) ? 'Code will be sent to ' . htmlspecialchars((string)$feePaymentOverrideAvailability['otp_email'], ENT_QUOTES, 'UTF-8') . '.' : 'Your staff account email is unavailable.'; ?></div>
                                 </div>
                         </div>
+                        <div class="payment-form-block" id="paymentReferenceBlock">
+                            <label class="form-label fw-bold small text-secondary" for="paymentTransactionRef">TRANSACTION / DEPOSIT REFERENCE <span id="paymentReferenceRequired" class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="paymentTransactionRef" name="transaction_ref" maxlength="90" autocomplete="off" placeholder="Bank transaction, voucher, or deposit slip number">
+                            <div class="form-text">Required for voucher, deposit slip, and bank/online payments. Cash may be left blank.</div>
+                        </div>
                         <div class="payment-form-block">
                             <label class="form-label fw-bold small text-secondary" for="paymentDate">RECEIVED DATE <span class="text-danger">*</span></label>
                             <input type="date" class="form-control" id="paymentDate" name="payment_date" required value="<?php echo htmlspecialchars((new DateTimeImmutable('today', $inst_tz))->format('Y-m-d'), ENT_QUOTES, 'UTF-8'); ?>" max="<?php echo htmlspecialchars((new DateTimeImmutable('today', $inst_tz))->format('Y-m-d'), ENT_QUOTES, 'UTF-8'); ?>">

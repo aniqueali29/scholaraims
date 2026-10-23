@@ -453,15 +453,14 @@ class FeeReportService {
             $collTypes .= "i";
         }
         $stmt = $conn->prepare($collSql);
-        if ($stmt) {
-            $stmt->bind_param($collTypes, ...$collParams);
-            $stmt->execute();
-            $row = $stmt->get_result()->fetch_assoc();
-            $collected = (float)($row['total_amount'] ?? 0);
-            $result['total_collected'] = $collected;
-            $result['summary']['total_collected'] = $collected;
-            $stmt->close();
-        }
+        if (!$stmt) throw new RuntimeException('Unable to prepare collected-payment totals.');
+        $stmt->bind_param($collTypes, ...$collParams);
+        if (!$stmt->execute()) throw new RuntimeException('Unable to load collected-payment totals.');
+        $row = $stmt->get_result()->fetch_assoc();
+        $collected = (float)($row['total_amount'] ?? 0);
+        $result['total_collected'] = $collected;
+        $result['summary']['total_collected'] = $collected;
+        $stmt->close();
 
         // 2. Total billed in period (invoices created in period)
         $billedSql = "
@@ -469,6 +468,7 @@ class FeeReportService {
             FROM fee_invoices
             WHERE institution_id = ?
               AND created_at >= ? AND created_at <= ?
+              AND status NOT IN ('cancelled', 'exempted')
         ";
         $billedParams = [$institutionId, $startTs, $endTs];
         $billedTypes = "iss";
@@ -478,15 +478,14 @@ class FeeReportService {
             $billedTypes .= "i";
         }
         $stmt = $conn->prepare($billedSql);
-        if ($stmt) {
-            $stmt->bind_param($billedTypes, ...$billedParams);
-            $stmt->execute();
-            $row = $stmt->get_result()->fetch_assoc();
-            $billed = (float)($row['total_billed'] ?? 0);
-            $result['total_billed'] = $billed;
-            $result['summary']['total_billed'] = $billed;
-            $stmt->close();
-        }
+        if (!$stmt) throw new RuntimeException('Unable to prepare billed totals.');
+        $stmt->bind_param($billedTypes, ...$billedParams);
+        if (!$stmt->execute()) throw new RuntimeException('Unable to load billed totals.');
+        $row = $stmt->get_result()->fetch_assoc();
+        $billed = (float)($row['total_billed'] ?? 0);
+        $result['total_billed'] = $billed;
+        $result['summary']['total_billed'] = $billed;
+        $stmt->close();
 
         // 3. Total discounts granted in period
         $discSql = "
@@ -494,6 +493,7 @@ class FeeReportService {
             FROM fee_invoices
             WHERE institution_id = ?
               AND created_at >= ? AND created_at <= ?
+              AND status NOT IN ('cancelled', 'exempted')
         ";
         $discParams = [$institutionId, $startTs, $endTs];
         $discTypes = "iss";
@@ -503,15 +503,14 @@ class FeeReportService {
             $discTypes .= "i";
         }
         $stmt = $conn->prepare($discSql);
-        if ($stmt) {
-            $stmt->bind_param($discTypes, ...$discParams);
-            $stmt->execute();
-            $row = $stmt->get_result()->fetch_assoc();
-            $discount = (float)($row['total_disc'] ?? 0);
-            $result['total_discount'] = $discount;
-            $result['summary']['total_discount'] = $discount;
-            $stmt->close();
-        }
+        if (!$stmt) throw new RuntimeException('Unable to prepare discount totals.');
+        $stmt->bind_param($discTypes, ...$discParams);
+        if (!$stmt->execute()) throw new RuntimeException('Unable to load discount totals.');
+        $row = $stmt->get_result()->fetch_assoc();
+        $discount = (float)($row['total_disc'] ?? 0);
+        $result['total_discount'] = $discount;
+        $result['summary']['total_discount'] = $discount;
+        $stmt->close();
 
         // 4. Total outstanding / pending balance (all active unpaid/partial/overdue invoices, NOT limited by created_at)
         $outSql = "
@@ -528,20 +527,19 @@ class FeeReportService {
             $outTypes .= "i";
         }
         $stmt = $conn->prepare($outSql);
-        if ($stmt) {
-            $stmt->bind_param($outTypes, ...$outParams);
-            $stmt->execute();
-            $row = $stmt->get_result()->fetch_assoc();
-            $pending = (float)($row['total_pending'] ?? 0);
-            $result['total_pending'] = $pending;
-            $result['total_outstanding'] = $pending;
-            $result['summary']['total_pending'] = $pending;
-            $result['summary']['total_outstanding'] = $pending;
-            $stmt->close();
-        }
+        if (!$stmt) throw new RuntimeException('Unable to prepare outstanding totals.');
+        $stmt->bind_param($outTypes, ...$outParams);
+        if (!$stmt->execute()) throw new RuntimeException('Unable to load outstanding totals.');
+        $row = $stmt->get_result()->fetch_assoc();
+        $pending = (float)($row['total_pending'] ?? 0);
+        $result['total_pending'] = $pending;
+        $result['total_outstanding'] = $pending;
+        $result['summary']['total_pending'] = $pending;
+        $result['summary']['total_outstanding'] = $pending;
+        $stmt->close();
 
-        // 5. Collection Rate % calculation (Collected vs Net Billed)
-        $netBilled = max(0.0, $result['total_billed'] - $result['total_discount']);
+        // total_amount is the canonical net receivable; discount is disclosure only.
+        $netBilled = max(0.0, $result['total_billed']);
         if ($netBilled > 0.0) {
             $rate = round(($result['total_collected'] / $netBilled) * 100, 1);
         } elseif ($result['total_billed'] > 0.0) {
@@ -560,37 +558,38 @@ class FeeReportService {
                 COALESCE(NULLIF(TRIM(payment_method), ''), 'Unspecified') AS method,
                 COUNT(*) AS transaction_count,
                 SUM(amount) AS total_amount
-            FROM fee_payments
-            WHERE institution_id = ?
-              AND status = 'captured'
-              AND payment_date BETWEEN ? AND ?
+            FROM fee_payments p
+            LEFT JOIN fee_invoices i ON i.id = p.invoice_id AND i.institution_id = p.institution_id
+            LEFT JOIN students s ON s.id = i.student_id AND s.institution_id = p.institution_id
+            WHERE p.institution_id = ?
+              AND p.status = 'captured'
+              AND p.payment_date BETWEEN ? AND ?
         ";
         $pmParams = [$institutionId, $startDate, $endDate];
         $pmTypes = "iss";
         if ($active_session_id !== null) {
-            $payMethodSql .= " AND session_id = ?";
+            $payMethodSql .= " AND COALESCE(p.session_id, i.session_id, s.session_id) = ?";
             $pmParams[] = $active_session_id;
             $pmTypes .= "i";
         }
         $payMethodSql .= " GROUP BY method ORDER BY total_amount DESC";
         $stmt = $conn->prepare($payMethodSql);
-        if ($stmt) {
-            $stmt->bind_param($pmTypes, ...$pmParams);
-            $stmt->execute();
-            $res = $stmt->get_result();
-            while ($row = $res->fetch_assoc()) {
-                $mTotal = (float)($row['total_amount'] ?? 0);
-                $pct = $result['total_collected'] > 0 ? round(($mTotal / $result['total_collected']) * 100, 1) : 0.0;
-                $row['percentage'] = $pct;
-                $row['total'] = $mTotal;
-                $row['total_amount'] = $mTotal;
-                $row['count'] = (int)($row['transaction_count'] ?? 0);
-                $row['transaction_count'] = (int)($row['transaction_count'] ?? 0);
-                $row['label'] = ucwords(str_replace('_', ' ', $row['method']));
-                $result['payment_methods'][] = $row;
-            }
-            $stmt->close();
+        if (!$stmt) throw new RuntimeException('Unable to prepare payment-method totals.');
+        $stmt->bind_param($pmTypes, ...$pmParams);
+        if (!$stmt->execute()) throw new RuntimeException('Unable to load payment-method totals.');
+        $res = $stmt->get_result();
+        while ($row = $res->fetch_assoc()) {
+            $mTotal = (float)($row['total_amount'] ?? 0);
+            $pct = $result['total_collected'] > 0 ? round(($mTotal / $result['total_collected']) * 100, 1) : 0.0;
+            $row['percentage'] = $pct;
+            $row['total'] = $mTotal;
+            $row['total_amount'] = $mTotal;
+            $row['count'] = (int)($row['transaction_count'] ?? 0);
+            $row['transaction_count'] = (int)($row['transaction_count'] ?? 0);
+            $row['label'] = ucwords(str_replace('_', ' ', $row['method']));
+            $result['payment_methods'][] = $row;
         }
+        $stmt->close();
 
         // 7. Fee-Head / True Itemization & Invoice Title Breakdown for Period (Phase 4)
         $itemsSql = "
@@ -610,6 +609,7 @@ class FeeReportService {
             LEFT JOIN fee_invoice_items it ON i.id = it.invoice_id AND it.institution_id = i.institution_id
             WHERE i.institution_id = ?
               AND i.created_at >= ? AND i.created_at <= ?
+              AND i.status NOT IN ('cancelled', 'exempted')
         ";
         $itemsParams = [$institutionId, $startTs, $endTs];
         $itemsTypes = "iss";
@@ -621,9 +621,10 @@ class FeeReportService {
         $itemsSql .= " ORDER BY i.id ASC, it.sort_order ASC, it.id ASC";
 
         $stmt = $conn->prepare($itemsSql);
+        if (!$stmt) throw new RuntimeException('Unable to prepare fee-head totals.');
         if ($stmt) {
             $stmt->bind_param($itemsTypes, ...$itemsParams);
-            $stmt->execute();
+            if (!$stmt->execute()) throw new RuntimeException('Unable to load fee-head totals.');
             $res = $stmt->get_result();
 
             // Group rows by invoice
@@ -894,16 +895,15 @@ class FeeReportService {
         }
         $payListSql .= " ORDER BY p.payment_date DESC, p.id DESC";
         $stmt = $conn->prepare($payListSql);
-        if ($stmt) {
-            $stmt->bind_param($plTypes, ...$plParams);
-            $stmt->execute();
-            $res = $stmt->get_result();
-            while ($row = $res->fetch_assoc()) {
-                $row['amount'] = (float)$row['amount'];
-                $result['payments'][] = $row;
-            }
-            $stmt->close();
+        if (!$stmt) throw new RuntimeException('Unable to prepare payment detail.');
+        $stmt->bind_param($plTypes, ...$plParams);
+        if (!$stmt->execute()) throw new RuntimeException('Unable to load payment detail.');
+        $res = $stmt->get_result();
+        while ($row = $res->fetch_assoc()) {
+            $row['amount'] = (float)$row['amount'];
+            $result['payments'][] = $row;
         }
+        $stmt->close();
 
         // 9. Defaulters & Outstanding Register (active unpaid/partial/overdue invoices across session)
         $defSql = "
@@ -939,23 +939,22 @@ class FeeReportService {
             $defParams[] = $active_session_id;
             $defTypes .= "i";
         }
-        $defSql .= " ORDER BY balance DESC, days_overdue DESC LIMIT 500";
+        $defSql .= " ORDER BY balance DESC, days_overdue DESC";
         $stmt = $conn->prepare($defSql);
-        if ($stmt) {
-            $stmt->bind_param($defTypes, ...$defParams);
-            $stmt->execute();
-            $res = $stmt->get_result();
-            while ($row = $res->fetch_assoc()) {
-                $row['balance'] = (float)$row['balance'];
-                $row['total_amount'] = (float)$row['total_amount'];
-                $row['paid_amount'] = (float)$row['paid_amount'];
-                $row['discount_amount'] = (float)$row['discount_amount'];
-                $row['days_overdue'] = (int)$row['days_overdue'];
-                $row['challan_no'] = !empty($row['challan_no']) ? $row['challan_no'] : (!empty($row['consumer_number']) ? $row['consumer_number'] : ('INV-' . $row['invoice_id']));
-                $result['defaulters'][] = $row;
-            }
-            $stmt->close();
+        if (!$stmt) throw new RuntimeException('Unable to prepare outstanding detail.');
+        $stmt->bind_param($defTypes, ...$defParams);
+        if (!$stmt->execute()) throw new RuntimeException('Unable to load outstanding detail.');
+        $res = $stmt->get_result();
+        while ($row = $res->fetch_assoc()) {
+            $row['balance'] = (float)$row['balance'];
+            $row['total_amount'] = (float)$row['total_amount'];
+            $row['paid_amount'] = (float)$row['paid_amount'];
+            $row['discount_amount'] = (float)$row['discount_amount'];
+            $row['days_overdue'] = (int)$row['days_overdue'];
+            $row['challan_no'] = !empty($row['challan_no']) ? $row['challan_no'] : (!empty($row['consumer_number']) ? $row['consumer_number'] : ('INV-' . $row['invoice_id']));
+            $result['defaulters'][] = $row;
         }
+        $stmt->close();
 
         // 10. Bank Reconciliation & Bank Scroll Reporting (Phase 2)
         $result['bank_reconciliation'] = self::getBankReconciliationReport();
@@ -1158,7 +1157,8 @@ class FeeReportService {
         $academicYear = trim((string)($filters['academic_year'] ?? 'all'));
         if ($academicYear === '') $academicYear = 'all';
         $search = substr(trim((string)($filters['search'] ?? '')), 0, 100);
-        $rowLimit = isset($filters['limit']) ? max(1, min(10000, (int)$filters['limit'])) : 1000;
+        $requestedLimit = isset($filters['limit']) ? (int)$filters['limit'] : 1000;
+        $rowLimit = $requestedLimit === 0 ? 0 : max(1, min(10000, $requestedLimit));
 
         $where = ["i.institution_id = ?", "COALESCE(i.issued_at, i.created_at) >= ? AND COALESCE(i.issued_at, i.created_at) < DATE_ADD(?, INTERVAL 1 DAY)"];
         $params = [$institutionId, $startDate, $endDate];
@@ -1173,6 +1173,8 @@ class FeeReportService {
             $where[] = 'i.status = ?';
             $params[] = $status;
             $types .= 's';
+        } else {
+            $where[] = "i.status NOT IN ('cancelled', 'exempted')";
         }
         if ($technologyId > 0) {
             $where[] = 's.technology_id = ?';
@@ -1233,7 +1235,7 @@ class FeeReportService {
         $summaryStmt = $conn->prepare($summarySql);
         if (!$summaryStmt) throw new RuntimeException('Unable to prepare challan register summary.');
         $summaryStmt->bind_param($types, ...$params);
-        $summaryStmt->execute();
+        if (!$summaryStmt->execute()) throw new RuntimeException('Unable to load challan register summary.');
         $summary = $summaryStmt->get_result()->fetch_assoc() ?: [];
         $summaryStmt->close();
 
@@ -1253,12 +1255,12 @@ class FeeReportService {
                      WHERE fp.invoice_id = i.id AND fp.institution_id = i.institution_id AND fp.status = 'captured') AS last_payment_date
             FROM fee_invoices i {$joins}
             WHERE {$whereSql}
-            ORDER BY COALESCE(i.issued_at, i.created_at) DESC, i.id DESC
-            LIMIT {$rowLimit}";
+            ORDER BY COALESCE(i.issued_at, i.created_at) DESC, i.id DESC";
+        if ($rowLimit > 0) $rowsSql .= " LIMIT {$rowLimit}";
         $rowsStmt = $conn->prepare($rowsSql);
         if (!$rowsStmt) throw new RuntimeException('Unable to prepare challan register rows.');
         $rowsStmt->bind_param($types, ...$params);
-        $rowsStmt->execute();
+        if (!$rowsStmt->execute()) throw new RuntimeException('Unable to load challan register rows.');
         $rows = $rowsStmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $rowsStmt->close();
 
@@ -1337,8 +1339,8 @@ class FeeReportService {
         ];
     }
 
-    public static function exportChallanRegisterCsv(mysqli $conn, int $institutionId, ?int $sessionId = null, array $filters = [], string $instTz = 'Asia/Karachi'): void {
-        $filters['limit'] = 10000;
+    public static function exportChallanRegisterCsv(mysqli $conn, int $institutionId, ?int $sessionId = null, array $filters = [], string $instTz = 'Asia/Karachi', ?callable $onPrepared = null): void {
+        $filters['limit'] = 0;
         $report = self::getChallanRegisterReport($conn, $institutionId, $sessionId, $filters, $instTz);
         $currencyCode = defined('INST_CURRENCY_CODE') && INST_CURRENCY_CODE !== '' ? INST_CURRENCY_CODE : 'PKR';
         $safe = static function ($value): string {
@@ -1346,6 +1348,7 @@ class FeeReportService {
             return preg_match('/^[=+\-@\t\r]/', $value) ? "'" . $value : $value;
         };
 
+        if ($onPrepared !== null) $onPrepared();
         while (ob_get_level()) ob_end_clean();
         header('Content-Type: text/csv; charset=UTF-8');
         header('Content-Disposition: attachment; filename="challan_register_' . $report['filters']['start_date'] . '_to_' . $report['filters']['end_date'] . '.csv"');
@@ -1761,7 +1764,7 @@ class FeeReportService {
         ];
     }
 
-    public static function exportStudentInstallmentBalanceCsv(mysqli $conn, int $institutionId, ?int $sessionId = null, array $filters = [], string $instTz = 'Asia/Karachi'): void {
+    public static function exportStudentInstallmentBalanceCsv(mysqli $conn, int $institutionId, ?int $sessionId = null, array $filters = [], string $instTz = 'Asia/Karachi', ?callable $onPrepared = null): void {
         $filters['limit'] = 20000;
         $report = self::getStudentInstallmentBalanceReport($conn, $institutionId, $sessionId, $filters, $instTz);
         $currencyCode = defined('INST_CURRENCY_CODE') && INST_CURRENCY_CODE !== '' ? INST_CURRENCY_CODE : 'PKR';
@@ -1770,6 +1773,7 @@ class FeeReportService {
             return preg_match('/^[=+\-@\t\r]/', $value) ? "'" . $value : $value;
         };
 
+        if ($onPrepared !== null) $onPrepared();
         while (ob_get_level()) ob_end_clean();
         header('Content-Type: text/csv; charset=UTF-8');
         header('Content-Disposition: attachment; filename="student_installment_balances_' . date('Y-m-d') . '.csv"');
@@ -1990,7 +1994,7 @@ class FeeReportService {
         ];
     }
 
-    public static function exportOtherFeeCsv(mysqli $conn, int $institutionId, ?int $sessionId = null, array $filters = [], string $instTz = 'Asia/Karachi'): void {
+    public static function exportOtherFeeCsv(mysqli $conn, int $institutionId, ?int $sessionId = null, array $filters = [], string $instTz = 'Asia/Karachi', ?callable $onPrepared = null): void {
         $filters['limit'] = 20000;
         $report = self::getOtherFeeReport($conn, $institutionId, $sessionId, $filters, $instTz);
         $currencyCode = defined('INST_CURRENCY_CODE') && INST_CURRENCY_CODE !== '' ? INST_CURRENCY_CODE : 'PKR';
@@ -1998,6 +2002,7 @@ class FeeReportService {
             $value = (string)$value;
             return preg_match('/^[=+\-@\t\r]/', $value) ? "'" . $value : $value;
         };
+        if ($onPrepared !== null) $onPrepared();
         while (ob_get_level()) ob_end_clean();
         header('Content-Type: text/csv; charset=UTF-8');
         header('Content-Disposition: attachment; filename="other_fee_register_' . $report['filters']['start_date'] . '_to_' . $report['filters']['end_date'] . '.csv"');
@@ -2350,7 +2355,7 @@ class FeeReportService {
     /**
      * FoxPro Finance Reports: Export Daily Cash Collection Register CSV
      */
-    public static function exportDailyCashCollectionCsv(mysqli $conn, int $institutionId, ?int $sessionId = null, array $filters = [], string $instTz = 'Asia/Karachi', string $institutionName = ''): void {
+    public static function exportDailyCashCollectionCsv(mysqli $conn, int $institutionId, ?int $sessionId = null, array $filters = [], string $instTz = 'Asia/Karachi', string $institutionName = '', ?callable $onPrepared = null): void {
         $report = self::getDailyCashCollectionReport($conn, $institutionId, $sessionId, $filters, $instTz);
         $dateStr = $report['target_date'];
         $safe = static function ($value): string {
@@ -2377,6 +2382,7 @@ class FeeReportService {
             }
         }
 
+        if ($onPrepared !== null) $onPrepared();
         while (ob_get_level()) {
             ob_end_clean();
         }
@@ -2975,7 +2981,7 @@ class FeeReportService {
      * FoxPro Legacy Parity: Export Concession / Freeship Register CSV
      * RFC-4180 CSV export with defense-in-depth formula-injection protection.
      */
-    public static function exportConcessionCsv(mysqli $conn, int $institutionId, ?int $sessionId = null, array $filters = [], string $instTz = 'Asia/Karachi', string $institutionName = 'Institution'): void {
+    public static function exportConcessionCsv(mysqli $conn, int $institutionId, ?int $sessionId = null, array $filters = [], string $instTz = 'Asia/Karachi', string $institutionName = 'Institution', ?callable $onPrepared = null): void {
         $filters['limit'] = 20000;
         $report = self::getConcessionReport($conn, $institutionId, $sessionId, $filters, $instTz);
         $dateStr = date('Y-m-d');
@@ -2985,6 +2991,7 @@ class FeeReportService {
             $currencyCode = INST_CURRENCY_CODE;
         }
 
+        if ($onPrepared !== null) $onPrepared();
         while (ob_get_level()) {
             ob_end_clean();
         }
@@ -3129,6 +3136,12 @@ class FeeReportService {
             ? 'all' : $requestedShift;
         $academicYear = trim((string)($filters['academic_year'] ?? 'all'));
         $search = trim((string)($filters['search'] ?? ''));
+        try {
+            $institutionTimezone = new DateTimeZone((string)($filters['timezone'] ?? 'Asia/Karachi'));
+        } catch (Throwable $e) {
+            $institutionTimezone = new DateTimeZone('Asia/Karachi');
+        }
+        $businessToday = (new DateTimeImmutable('today', $institutionTimezone))->format('Y-m-d');
 
         $paymentSql = "
             SELECT fp.invoice_id,
@@ -3157,11 +3170,11 @@ class FeeReportService {
                    s.class_name, s.section, s.shift, s.technology_id,
                    COALESCE(t.name, 'Unassigned') AS technology_name,
                    COUNT(DISTINCT fi.id) AS invoice_count,
-                   SUM(fi.total_amount) AS gross_billed,
+                   SUM(fi.total_amount + COALESCE(fi.discount_amount, 0)) AS gross_billed,
                    SUM(fi.discount_amount) AS discount_amount,
-                   SUM(GREATEST(fi.total_amount - fi.discount_amount, 0)) AS net_billed,
+                   SUM(fi.total_amount) AS net_billed,
                    SUM(fi.paid_amount) AS paid_amount,
-                   SUM(GREATEST(fi.total_amount - fi.discount_amount - fi.paid_amount, 0)) AS outstanding_amount,
+                   SUM(GREATEST(fi.total_amount - fi.paid_amount, 0)) AS outstanding_amount,
                    MIN(pay.first_received_date) AS first_received_date,
                    MAX(pay.last_received_date) AS last_received_date,
                    COALESCE(SUM(pay.receipt_count), 0) AS receipt_count,
@@ -3174,7 +3187,7 @@ class FeeReportService {
          LEFT JOIN technologies t ON t.id = s.technology_id AND t.dept_id = d.id
          LEFT JOIN ({$paymentSql}) pay ON pay.invoice_id = fi.id
              WHERE fi.institution_id = ?
-               AND fi.status NOT IN ('cancelled', 'voided')";
+               AND fi.status NOT IN ('cancelled', 'exempted')";
         $params = array_merge($paymentParams, [$institutionId]);
         $types = $paymentTypes . 'i';
 
@@ -3236,9 +3249,74 @@ class FeeReportService {
             throw new RuntimeException('Unable to prepare student fee position report.');
         }
         $stmt->bind_param($types, ...$params);
-        $stmt->execute();
+        if (!$stmt->execute()) {
+            $error = $stmt->error;
+            $stmt->close();
+            throw new RuntimeException('Unable to generate student fee position report. ' . $error);
+        }
         $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
+
+        // Active annual contracts are receivables even before their first invoice exists.
+        $knownStudentIds = array_fill_keys(array_map(static fn(array $row): int => (int)$row['student_id'], $rows), true);
+        $contractSql = "SELECT s.id AS student_id, s.roll_no, s.name AS student_name, s.father_name,
+                              s.class_name, s.section, s.shift, s.technology_id,
+                              COALESCE(t.name, 'Unassigned') AS technology_name,
+                              0 AS invoice_count, 0 AS gross_billed, 0 AS discount_amount,
+                              0 AS net_billed, 0 AS paid_amount, 0 AS outstanding_amount,
+                              NULL AS first_received_date, NULL AS last_received_date,
+                              0 AS receipt_count, NULL AS latest_receipt_id
+                         FROM student_fee_plan_assignments a
+                         JOIN students s ON s.id = a.student_id AND s.institution_id = a.institution_id
+                    LEFT JOIN departments d ON d.id = s.department_id AND d.institution_id = a.institution_id
+                    LEFT JOIN technologies t ON t.id = s.technology_id AND t.dept_id = d.id
+                        WHERE a.institution_id = ? AND a.status = 'active'
+                          AND a.contract_net_amount IS NOT NULL";
+        $contractParams = [$institutionId];
+        $contractTypes = 'i';
+        if ($sessionId !== null && $sessionId > 0) {
+            $contractSql .= ' AND a.session_id = ?';
+            $contractParams[] = $sessionId;
+            $contractTypes .= 'i';
+        }
+        if ($technologyId > 0) {
+            $contractSql .= ' AND s.technology_id = ?';
+            $contractParams[] = $technologyId;
+            $contractTypes .= 'i';
+        }
+        if ($shift !== 'all') {
+            $contractSql .= ' AND s.shift = ?';
+            $contractParams[] = $shift;
+            $contractTypes .= 's';
+        }
+        if ($academicYear !== '' && strtolower($academicYear) !== 'all') {
+            $contractSql .= ' AND s.class_name = ?';
+            $contractParams[] = $academicYear;
+            $contractTypes .= 's';
+        }
+        if ($search !== '') {
+            $needle = '%' . $search . '%';
+            $contractSql .= ' AND (s.name LIKE ? OR s.father_name LIKE ? OR s.roll_no LIKE ? OR t.name LIKE ?)';
+            array_push($contractParams, $needle, $needle, $needle, $needle);
+            $contractTypes .= 'ssss';
+        }
+        $contractSql .= ' GROUP BY s.id, s.roll_no, s.name, s.father_name, s.class_name, s.section, s.shift, s.technology_id, t.name';
+        $contractStmt = $conn->prepare($contractSql);
+        if (!$contractStmt) throw new RuntimeException('Unable to prepare active receivables contracts.');
+        $contractStmt->bind_param($contractTypes, ...$contractParams);
+        if (!$contractStmt->execute()) {
+            $error = $contractStmt->error;
+            $contractStmt->close();
+            throw new RuntimeException('Unable to load active receivables contracts. ' . $error);
+        }
+        foreach ($contractStmt->get_result()->fetch_all(MYSQLI_ASSOC) as $contractRow) {
+            $studentId = (int)$contractRow['student_id'];
+            if (!isset($knownStudentIds[$studentId])) {
+                $rows[] = $contractRow;
+                $knownStudentIds[$studentId] = true;
+            }
+        }
+        $contractStmt->close();
 
         // Load the complete annual account in three tenant/session-scoped bulk queries.
         // Contract totals represent the full year (including future installments), while
@@ -3269,7 +3347,11 @@ class FeeReportService {
             $assignmentStmt = $conn->prepare($assignmentSql);
             if (!$assignmentStmt) throw new RuntimeException('Unable to prepare annual fee contracts.');
             $assignmentStmt->bind_param($assignmentTypes, ...$assignmentParams);
-            $assignmentStmt->execute();
+            if (!$assignmentStmt->execute()) {
+                $error = $assignmentStmt->error;
+                $assignmentStmt->close();
+                throw new RuntimeException('Unable to load annual fee contracts. ' . $error);
+            }
             foreach ($assignmentStmt->get_result()->fetch_all(MYSQLI_ASSOC) as $assignment) {
                 $assignmentMap[(int)$assignment['student_id']][] = $assignment;
             }
@@ -3302,11 +3384,52 @@ class FeeReportService {
                 $invoiceParams[] = $sessionId;
                 $invoiceTypes .= 'i';
             }
+            if ($dateBasis === 'issue' && $startDate !== '') {
+                $invoiceSql .= ' AND COALESCE(fi.issued_at, fi.created_at) >= ?';
+                $invoiceParams[] = $startDate . ' 00:00:00';
+                $invoiceTypes .= 's';
+            }
+            if ($dateBasis === 'issue' && $endDate !== '') {
+                $invoiceSql .= ' AND COALESCE(fi.issued_at, fi.created_at) < DATE_ADD(?, INTERVAL 1 DAY)';
+                $invoiceParams[] = $endDate;
+                $invoiceTypes .= 's';
+            }
+            if ($dateBasis === 'due' && $startDate !== '') {
+                $invoiceSql .= ' AND fi.due_date >= ?';
+                $invoiceParams[] = $startDate;
+                $invoiceTypes .= 's';
+            }
+            if ($dateBasis === 'due' && $endDate !== '') {
+                $invoiceSql .= ' AND fi.due_date <= ?';
+                $invoiceParams[] = $endDate;
+                $invoiceTypes .= 's';
+            }
+            if ($dateBasis === 'received' && ($startDate !== '' || $endDate !== '')) {
+                $invoiceSql .= " AND EXISTS (SELECT 1 FROM fee_payments period_payment
+                                               WHERE period_payment.institution_id = fi.institution_id
+                                                 AND period_payment.invoice_id = fi.id
+                                                 AND period_payment.status = 'captured'";
+                if ($startDate !== '') {
+                    $invoiceSql .= ' AND period_payment.payment_date >= ?';
+                    $invoiceParams[] = $startDate;
+                    $invoiceTypes .= 's';
+                }
+                if ($endDate !== '') {
+                    $invoiceSql .= ' AND period_payment.payment_date <= ?';
+                    $invoiceParams[] = $endDate;
+                    $invoiceTypes .= 's';
+                }
+                $invoiceSql .= ')';
+            }
             $invoiceSql .= ' ORDER BY fi.student_id, issue_date, fi.id';
             $invoiceStmt = $conn->prepare($invoiceSql);
             if (!$invoiceStmt) throw new RuntimeException('Unable to prepare annual fee invoices.');
             $invoiceStmt->bind_param($invoiceTypes, ...$invoiceParams);
-            $invoiceStmt->execute();
+            if (!$invoiceStmt->execute()) {
+                $error = $invoiceStmt->error;
+                $invoiceStmt->close();
+                throw new RuntimeException('Unable to load annual fee invoices. ' . $error);
+            }
             $invoiceIds = [];
             foreach ($invoiceStmt->get_result()->fetch_all(MYSQLI_ASSOC) as $invoice) {
                 $studentKey = (int)$invoice['student_id'];
@@ -3316,7 +3439,7 @@ class FeeReportService {
                 foreach (['total_amount', 'discount_amount', 'paid_amount'] as $moneyKey) {
                     $invoice[$moneyKey] = (float)$invoice[$moneyKey];
                 }
-                $invoice['balance_amount'] = max(0.0, $invoice['total_amount'] - $invoice['discount_amount'] - $invoice['paid_amount']);
+                $invoice['balance_amount'] = max(0.0, $invoice['total_amount'] - $invoice['paid_amount']);
                 $invoiceMap[$studentKey][] = $invoice;
                 $invoiceIds[] = $invoiceKey;
             }
@@ -3329,14 +3452,28 @@ class FeeReportService {
                                  FROM fee_payments fp
                                  JOIN fee_invoices fi ON fi.id = fp.invoice_id AND fi.institution_id = fp.institution_id
                                 WHERE fp.institution_id = ? AND fp.invoice_id IN ({$invoicePlaceholders})
-                                  AND fp.status = 'captured'
-                                ORDER BY fp.student_id, fp.payment_date, fp.id";
+                                  AND fp.status = 'captured'";
                 $receiptParams = array_merge([$institutionId], $invoiceIds);
                 $receiptTypes = 'i' . str_repeat('i', count($invoiceIds));
+                if ($dateBasis === 'received' && $startDate !== '') {
+                    $receiptSql .= ' AND fp.payment_date >= ?';
+                    $receiptParams[] = $startDate;
+                    $receiptTypes .= 's';
+                }
+                if ($dateBasis === 'received' && $endDate !== '') {
+                    $receiptSql .= ' AND fp.payment_date <= ?';
+                    $receiptParams[] = $endDate;
+                    $receiptTypes .= 's';
+                }
+                $receiptSql .= ' ORDER BY fp.student_id, fp.payment_date, fp.id';
                 $receiptStmt = $conn->prepare($receiptSql);
                 if (!$receiptStmt) throw new RuntimeException('Unable to prepare annual fee receipts.');
                 $receiptStmt->bind_param($receiptTypes, ...$receiptParams);
-                $receiptStmt->execute();
+                if (!$receiptStmt->execute()) {
+                    $error = $receiptStmt->error;
+                    $receiptStmt->close();
+                    throw new RuntimeException('Unable to load annual fee receipts. ' . $error);
+                }
                 foreach ($receiptStmt->get_result()->fetch_all(MYSQLI_ASSOC) as $receipt) {
                     $receipt['id'] = (int)$receipt['id'];
                     $receipt['invoice_id'] = (int)$receipt['invoice_id'];
@@ -3383,14 +3520,14 @@ class FeeReportService {
             $standaloneGross = $standaloneDiscount = $standalonePaid = 0.0;
             $invoiceGross = $invoiceDiscount = $invoicePaid = 0.0;
             foreach ($invoices as $invoice) {
-                $invoiceGross += $invoice['total_amount'];
+                $invoiceGross += $invoice['total_amount'] + $invoice['discount_amount'];
                 $invoiceDiscount += $invoice['discount_amount'];
                 $invoicePaid += $invoice['paid_amount'];
-                $isStandalone = empty($invoice['fee_assignment_id']) && empty($invoice['fee_plan_id'])
+                $isStandalone = empty($invoice['fee_assignment_id'])
                     && empty($invoice['installment_group_id']) && empty($invoice['has_assignment_item'])
                     && empty($invoice['is_legacy_package']);
                 if ($isStandalone) {
-                    $standaloneGross += $invoice['total_amount'];
+                    $standaloneGross += $invoice['total_amount'] + $invoice['discount_amount'];
                     $standaloneDiscount += $invoice['discount_amount'];
                     $standalonePaid += $invoice['paid_amount'];
                 }
@@ -3429,7 +3566,7 @@ class FeeReportService {
                     $dueDate = $baseDate;
                     if ($baseDate !== '' && $number > 1) {
                         try {
-                            $baseDue = new DateTimeImmutable($baseDate);
+                            $baseDue = new DateTimeImmutable($baseDate, $institutionTimezone);
                             $monthOffset = ($number - 1) * max(1, (int)$assignment['interval_months']);
                             $targetMonth = $baseDue->modify('first day of this month')->modify('+' . $monthOffset . ' months');
                             $targetDay = min((int)$baseDue->format('d'), (int)$targetMonth->format('t'));
@@ -3443,23 +3580,28 @@ class FeeReportService {
                         'due_date' => $dueDate, 'amount' => $amount,
                         'source' => 'contract', 'purpose' => strtolower(trim((string)$assignment['financial_purpose'])),
                         'assignment_id' => (int)$assignment['id'], 'installment_no' => $number,
+                        'installment_count' => $count,
                     ];
                 }
             }
             if (!$hasContracts) {
                 foreach ($invoices as $invoice) {
                     $schedule[] = ['label' => $invoice['title'], 'due_date' => $invoice['due_date'],
-                        'amount' => max(0.0, $invoice['total_amount'] - $invoice['discount_amount']),
-                        'source' => 'invoice', 'invoice_id' => $invoice['id']];
+                        'amount' => max(0.0, $invoice['total_amount']),
+                        'source' => 'invoice', 'invoice_id' => $invoice['id'],
+                        'installment_no' => (int)($invoice['installment_no'] ?? 0),
+                        'installment_count' => (int)($invoice['installment_count'] ?? 0)];
                 }
             } else {
                 foreach ($invoices as $invoice) {
-                    if (empty($invoice['fee_assignment_id']) && empty($invoice['fee_plan_id'])
+                    if (empty($invoice['fee_assignment_id'])
                         && empty($invoice['installment_group_id']) && empty($invoice['has_assignment_item'])
                         && empty($invoice['is_legacy_package'])) {
                         $schedule[] = ['label' => $invoice['title'], 'due_date' => $invoice['due_date'],
-                            'amount' => max(0.0, $invoice['total_amount'] - $invoice['discount_amount']),
-                            'source' => 'standalone', 'invoice_id' => $invoice['id']];
+                            'amount' => max(0.0, $invoice['total_amount']),
+                            'source' => 'standalone', 'invoice_id' => $invoice['id'],
+                            'installment_no' => (int)($invoice['installment_no'] ?? 0),
+                            'installment_count' => (int)($invoice['installment_count'] ?? 0)];
                     }
                 }
             }
@@ -3474,17 +3616,25 @@ class FeeReportService {
                     $invoiceByInstallment[$assignmentId . ':1'] ??= $invoice;
                 }
             }
-            $today = date('Y-m-d');
-            $unallocatedPaid = (float)$row['paid_amount'];
+            $today = $businessToday;
+            $remainingPaidByInvoice = [];
+            foreach ($invoices as $invoice) $remainingPaidByInvoice[(int)$invoice['id']] = max(0.0, (float)$invoice['paid_amount']);
             foreach ($schedule as &$scheduleItem) {
                 $matchedInvoice = !empty($scheduleItem['invoice_id'])
                     ? ($invoiceById[(int)$scheduleItem['invoice_id']] ?? null)
                     : ($invoiceByInstallment[(int)($scheduleItem['assignment_id'] ?? 0) . ':' . (int)($scheduleItem['installment_no'] ?? 1)] ?? null);
                 $scheduleItem['issue_date'] = (string)($matchedInvoice['issue_date'] ?? '');
                 $scheduleItem['received_date'] = $matchedInvoice ? (string)($latestReceiptByInvoice[(int)$matchedInvoice['id']] ?? '') : '';
+                $scheduleItem['invoice_id'] = (int)($matchedInvoice['id'] ?? 0);
+                $scheduleItem['consumer_number'] = (string)($matchedInvoice['consumer_number'] ?? '');
                 $scheduledAmount = (float)$scheduleItem['amount'];
-                $allocatedPaid = min($scheduledAmount, max(0.0, $unallocatedPaid));
-                $unallocatedPaid = round(max(0.0, $unallocatedPaid - $allocatedPaid), 2);
+                $matchedInvoiceId = (int)($matchedInvoice['id'] ?? 0);
+                $allocatedPaid = $matchedInvoiceId > 0
+                    ? min($scheduledAmount, $remainingPaidByInvoice[$matchedInvoiceId] ?? 0.0)
+                    : 0.0;
+                if ($matchedInvoiceId > 0) {
+                    $remainingPaidByInvoice[$matchedInvoiceId] = round(max(0.0, ($remainingPaidByInvoice[$matchedInvoiceId] ?? 0.0) - $allocatedPaid), 2);
+                }
                 $scheduleItem['paid_amount'] = $allocatedPaid;
                 $scheduleItem['balance_amount'] = round(max(0.0, $scheduledAmount - $allocatedPaid), 2);
                 $scheduleItem['payment_status'] = $scheduleItem['balance_amount'] <= 0.009 ? 'paid'
@@ -3551,6 +3701,7 @@ class FeeReportService {
                 'date_basis' => $dateBasis, 'start_date' => $startDate, 'end_date' => $endDate,
                 'status' => $status, 'technology_id' => $technologyId, 'shift' => $shift,
                 'academic_year' => $academicYear, 'search' => $search,
+                'timezone' => $institutionTimezone->getName(),
                 'session_id' => $sessionId,
             ],
         ];
@@ -3600,10 +3751,12 @@ class FeeReportService {
         int $institutionId,
         ?int $sessionId,
         array $filters,
-        string $institutionName = 'Institution'
+        string $institutionName = 'Institution',
+        ?callable $onPrepared = null
     ): void {
         $report = self::getStudentFeePositionReport($conn, $institutionId, $sessionId, $filters);
         $filename = 'student-fee-position-' . date('Ymd-His') . '.csv';
+        if ($onPrepared !== null) $onPrepared();
         header('Content-Type: text/csv; charset=UTF-8');
         header('Content-Disposition: attachment; filename="' . $filename . '"');
         header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
@@ -3647,9 +3800,11 @@ class FeeReportService {
         int $institutionId,
         ?int $sessionId,
         array $filters,
-        string $institutionName = 'Institution'
+        string $institutionName = 'Institution',
+        ?callable $onPrepared = null
     ): void {
         $report = self::getTechnologyCollectionSummary($conn, $institutionId, $sessionId, $filters);
+        if ($onPrepared !== null) $onPrepared();
         header('Content-Type: text/csv; charset=UTF-8');
         header('Content-Disposition: attachment; filename="technology-collection-summary-' . date('Ymd-His') . '.csv"');
         header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');

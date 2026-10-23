@@ -98,7 +98,7 @@ class FeePaymentService {
     /**
      * Record Invoice Payment
      */
-    public function recordPayment(int $invoiceId, float $amount, string $method, int $userId, string $userEmail, array $institution, ?string $paymentDate = null, ?string $notes = null, bool $allowCrossInvoiceAllocation = false): array {
+    public function recordPayment(int $invoiceId, float $amount, string $method, int $userId, string $userEmail, array $institution, ?string $paymentDate = null, ?string $notes = null, bool $allowCrossInvoiceAllocation = false, ?string $transactionRef = null): array {
         $method = PaymentMethodService::normalize($method);
         if (!PaymentMethodService::isAllowed($method)) return ['status' => 'error', 'message' => 'Invalid payment method selected.'];
         if ($invoiceId <= 0) return ['status' => 'error', 'message' => 'Invalid invoice ID'];
@@ -106,6 +106,12 @@ class FeePaymentService {
         $notes = trim((string)$notes);
         if (mb_strlen($notes) > 500) return ['status' => 'error', 'message' => 'Payment remarks cannot exceed 500 characters.'];
         $notes = $notes !== '' ? $notes : null;
+        $transactionRef = trim((string)$transactionRef);
+        if (mb_strlen($transactionRef) > 90) return ['status' => 'error', 'message' => 'Transaction reference cannot exceed 90 characters.'];
+        if (PaymentMethodService::isBankMethod($method) && $transactionRef === '') {
+            return ['status' => 'error', 'message' => 'Transaction reference is required for voucher, deposit slip, and bank transfer payments.'];
+        }
+        $transactionRef = $transactionRef !== '' ? $transactionRef : null;
         try {
             $actualPaymentDate = $this->validatePaymentDate($paymentDate);
         } catch (DomainException $e) {
@@ -130,6 +136,15 @@ class FeePaymentService {
             $scopeStudentId = (int)($invoiceScope['student_id'] ?? 0);
             $scopeSessionId = (int)($invoiceScope['session_id'] ?? 0);
             if ($scopeStudentId <= 0 || $scopeSessionId <= 0) throw new DomainException('This invoice is not linked to a valid admission financial scope.');
+            if ($transactionRef !== null) {
+                $duplicateRef = $this->conn->prepare('SELECT id FROM fee_payments WHERE institution_id = ? AND transaction_ref = ? LIMIT 1 FOR UPDATE');
+                if (!$duplicateRef) throw new RuntimeException('Unable to verify the transaction reference.');
+                $duplicateRef->bind_param('is', $this->institutionId, $transactionRef);
+                if (!$duplicateRef->execute()) throw new RuntimeException('Unable to verify the transaction reference.');
+                $existingReference = $duplicateRef->get_result()->fetch_assoc();
+                $duplicateRef->close();
+                if ($existingReference) throw new DomainException('This transaction reference has already been recorded.');
+            }
             $this->lockFinancialScopeAndAssertNoPendingConcession($scopeStudentId, $scopeSessionId);
 
             $inv_stmt = $this->conn->prepare("SELECT i.total_amount, i.paid_amount, i.title, i.student_id, i.session_id, i.status, i.token, i.fee_assignment_id, i.installment_group_id, s.name as student_name, COALESCE(u.email, s.email) as student_email
@@ -385,11 +400,12 @@ class FeePaymentService {
                     $systemNote = "Exceptional payment allocation from invoice #{$invoiceId}";
                     $paymentNotes = $paymentNotes ? $paymentNotes . ' | ' . $systemNote : $systemNote;
                 }
-                $insertPayment = $this->conn->prepare("INSERT INTO fee_payments (institution_id, session_id, invoice_id, student_id, amount, payment_method, payment_date, recorded_by, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'captured', ?)");
+                $insertPayment = $this->conn->prepare("INSERT INTO fee_payments (institution_id, session_id, invoice_id, student_id, amount, payment_method, transaction_ref, payment_date, recorded_by, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'captured', ?)");
                 if (!$insertPayment) throw new RuntimeException('Unable to prepare the payment record.');
                 $allocationSessionId = (int)$allocationInvoice['session_id'];
                 $allocationStudentId = (int)$allocationInvoice['student_id'];
-                $insertPayment->bind_param('iiiidssis', $this->institutionId, $allocationSessionId, $allocationInvoiceId, $allocationStudentId, $allocatedAmount, $method, $actualPaymentDate, $userId, $paymentNotes);
+                $allocationReference = $transactionRef === null || !$paymentIds ? $transactionRef : $transactionRef . '#' . (count($paymentIds) + 1);
+                $insertPayment->bind_param('iiiidsssis', $this->institutionId, $allocationSessionId, $allocationInvoiceId, $allocationStudentId, $allocatedAmount, $method, $allocationReference, $actualPaymentDate, $userId, $paymentNotes);
                 if (!$insertPayment->execute() || $insertPayment->affected_rows !== 1) {
                     $error = $insertPayment->error;
                     $insertPayment->close();
@@ -410,7 +426,9 @@ class FeePaymentService {
                     }
                 }
 
-                logAdminAction($this->conn, $this->institutionId, $userEmail, 'FEE_PAYMENT_RECORD', "Recorded payment of {$allocatedAmount} for invoice #{$allocationInvoiceId} via {$methodLabel} on {$actualPaymentDate} (Student: {$invoice['student_name']}){$auditRemark}");
+                if (!logAdminAction($this->conn, $this->institutionId, $userEmail, 'FEE_PAYMENT_RECORD', "Recorded payment of {$allocatedAmount} for invoice #{$allocationInvoiceId} via {$methodLabel} on {$actualPaymentDate} (Student: {$invoice['student_name']}){$auditRemark}")) {
+                    throw new RuntimeException('Payment audit evidence could not be recorded.');
+                }
 
                 $emailDelivery = ['status' => 'skipped', 'accepted' => false, 'message' => 'No student email address.'];
                 if (!empty($invoice['student_email'])) {
@@ -708,7 +726,9 @@ class FeePaymentService {
             $get_meta->close();
             $s_name = $inv_meta['name'] ?? 'Unknown Student';
 
-            logAdminAction($this->conn, $this->institutionId, $userEmail, "FEE_PAYMENT_VOID", "Voided payment ID $paymentId of amount $amount for invoice #$invoice_id (Student: $s_name)");
+            if (!logAdminAction($this->conn, $this->institutionId, $userEmail, "FEE_PAYMENT_VOID", "Voided payment ID $paymentId of amount $amount for invoice #$invoice_id (Student: $s_name)")) {
+                throw new RuntimeException('Payment reversal audit evidence could not be recorded.');
+            }
 
             // Automated Daybook hook: reverse/void associated accounting voucher if one was posted
             $daybookNotice = '';
@@ -827,7 +847,7 @@ class FeePaymentService {
 
         $invoiceSessionSql = $ledgerSessionId !== null ? ' AND fi.session_id = ?' : '';
 
-        $i_stmt = $this->conn->prepare("SELECT fi.id, fi.title, fi.fee_plan_id, fi.installment_group_id, fi.total_amount, fi.paid_amount, GREATEST(fi.total_amount - fi.paid_amount, 0) AS balance_amount, GREATEST(COALESCE(fi.discount_amount, 0), COALESCE(it_disc.item_discount, 0)) AS discount_amount, fi.discount_reason, fi.due_date, fi.status, COALESCE(fi.issued_at, fi.created_at) AS issue_date, (SELECT MAX(COALESCE(fp_last.payment_date, DATE(fp_last.created_at))) FROM fee_payments fp_last WHERE fp_last.invoice_id = fi.id AND fp_last.institution_id = fi.institution_id AND fp_last.status = 'captured') AS received_date, fi.created_at FROM fee_invoices fi LEFT JOIN (SELECT invoice_id, SUM(discount_amount) as item_discount FROM fee_invoice_items WHERE institution_id = ? GROUP BY invoice_id) it_disc ON it_disc.invoice_id = fi.id WHERE fi.student_id = ? AND fi.institution_id = ?{$invoiceSessionSql} ORDER BY COALESCE(fi.issued_at, fi.created_at) DESC, fi.id DESC");
+        $i_stmt = $this->conn->prepare("SELECT fi.id, fi.title, fi.fee_plan_id, fi.fee_assignment_id, fi.installment_group_id, fi.total_amount, fi.paid_amount, GREATEST(fi.total_amount - fi.paid_amount, 0) AS balance_amount, GREATEST(COALESCE(fi.discount_amount, 0), COALESCE(it_disc.item_discount, 0)) AS discount_amount, fi.discount_reason, fi.due_date, fi.status, COALESCE(fi.issued_at, fi.created_at) AS issue_date, (SELECT MAX(COALESCE(fp_last.payment_date, DATE(fp_last.created_at))) FROM fee_payments fp_last WHERE fp_last.invoice_id = fi.id AND fp_last.institution_id = fi.institution_id AND fp_last.status = 'captured') AS received_date, fi.created_at, EXISTS (SELECT 1 FROM fee_invoice_items linked_item WHERE linked_item.institution_id = fi.institution_id AND linked_item.invoice_id = fi.id AND linked_item.fee_assignment_id IS NOT NULL) AS has_assignment_item FROM fee_invoices fi LEFT JOIN (SELECT invoice_id, SUM(discount_amount) as item_discount FROM fee_invoice_items WHERE institution_id = ? GROUP BY invoice_id) it_disc ON it_disc.invoice_id = fi.id WHERE fi.student_id = ? AND fi.institution_id = ?{$invoiceSessionSql} ORDER BY COALESCE(fi.issued_at, fi.created_at) DESC, fi.id DESC");
 
         if ($ledgerSessionId !== null) {
             $i_stmt->bind_param("iiii", $this->institutionId, $studentId, $this->institutionId, $ledgerSessionId);
@@ -839,6 +859,7 @@ class FeePaymentService {
         $total_billed = 0;
         $total_paid = 0;
         $total_discount = 0;
+        $standaloneDiscount = 0.0;
         $total_balance = 0;
         $ledger_sections = [
             'package' => ['label' => 'Fee Package', 'count' => 0, 'total_amount' => 0.0, 'paid_amount' => 0.0, 'balance' => 0.0],
@@ -852,7 +873,7 @@ class FeePaymentService {
                 '/^\d+(?:st|nd|rd|th)\s+Year\s*-\s*(?:Admission\s*&\s*Tuition(?:\s+Fee)?|Fee\s+Package|(?:\d+(?:st|nd|rd|th)\s+)?Installment|Outstanding\s+Package\s+Balance)$/i',
                 trim((string)($row['title'] ?? ''))
             );
-            $section = (!empty($row['fee_plan_id']) || !empty($row['installment_group_id']) || $isLegacyPackage)
+            $section = (!empty($row['fee_assignment_id']) || !empty($row['installment_group_id']) || !empty($row['has_assignment_item']) || $isLegacyPackage)
                 ? 'package'
                 : 'standalone';
             $row['ledger_section'] = $section;
@@ -863,6 +884,7 @@ class FeePaymentService {
                 $total_billed += $row['total_amount'];
                 $total_paid += $row['paid_amount'];
                 $total_discount += ($row['discount_amount'] ?? 0);
+                if ($section === 'standalone') $standaloneDiscount += (float)($row['discount_amount'] ?? 0);
                 $total_balance += $row['balance_amount'];
                 $ledger_sections[$section]['total_amount'] += (float)$row['total_amount'];
                 $ledger_sections[$section]['paid_amount'] += (float)$row['paid_amount'];
@@ -904,7 +926,7 @@ class FeePaymentService {
             $ledger_sections['package']['balance'] = round(max(0, $ledger_sections['package']['total_amount'] - $ledger_sections['package']['paid_amount']), 2);
             $total_billed = $ledger_sections['package']['total_amount'] + $ledger_sections['standalone']['total_amount'];
             $total_paid = $ledger_sections['package']['paid_amount'] + $ledger_sections['standalone']['paid_amount'];
-            $total_discount = round((float)$contract['contract_discount'], 2);
+            $total_discount = round((float)$contract['contract_discount'] + $standaloneDiscount, 2);
             $total_balance = $ledger_sections['package']['balance'] + $ledger_sections['standalone']['balance'];
         }
 

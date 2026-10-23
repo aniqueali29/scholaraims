@@ -183,11 +183,11 @@ if ((int)$positionPagination['pages'] > 1):
 <div class="modal fade" id="studentPositionExportModal" tabindex="-1" aria-labelledby="studentPositionExportTitle" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content border-0 rounded-4 shadow-lg fee-position-export-modal">
-            <form id="studentPositionExportForm" method="GET" action="<?= htmlspecialchars(getAppBaseUrl() . 'student_management/fee_reports.php', ENT_QUOTES, 'UTF-8') ?>" target="studentPositionExportTarget">
+            <form id="studentPositionExportForm" class="student-fee-excel-export-form" method="POST" action="<?= htmlspecialchars(getAppBaseUrl() . 'student_management/fee_reports.php', ENT_QUOTES, 'UTF-8') ?>" target="studentPositionExportTarget">
                 <div class="modal-header border-bottom px-4 py-3">
                     <div>
-                        <h5 class="modal-title fw-bold" id="studentPositionExportTitle"><i class="fas fa-file-excel me-2 text-success"></i>Export Fee Report</h5>
-                        <div class="small text-muted mt-1">Download a filtered Excel workbook with only the details you need.</div>
+                        <h5 class="modal-title fw-bold" id="studentPositionExportTitle"><i class="fas fa-file-excel me-2 text-success"></i>Export Consolidated Fee Position</h5>
+                        <div class="small text-muted mt-1">Download the filtered student-level summary workbook.</div>
                     </div>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -248,8 +248,138 @@ if ((int)$positionPagination['pages'] > 1):
                 </div>
                 <div class="modal-footer border-top px-4 py-3">
                     <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-success rounded-pill px-4 fw-bold"><i class="fas fa-download me-2"></i>Download Excel</button>
+                    <button type="submit" class="btn btn-success rounded-pill px-4 fw-bold" data-excel-download><i class="fas fa-download me-2"></i>Download Excel</button>
                 </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="studentReceivablesMasterExportModal" tabindex="-1" aria-labelledby="studentReceivablesMasterExportTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 rounded-4 shadow-lg fee-position-export-modal">
+            <form id="studentReceivablesMasterExportForm" class="student-fee-excel-export-form" method="POST" action="<?= htmlspecialchars(getAppBaseUrl() . 'student_management/fee_reports.php', ENT_QUOTES, 'UTF-8') ?>" target="studentPositionExportTarget">
+                <div class="modal-header border-bottom px-4 py-3">
+                    <div>
+                        <h5 class="modal-title fw-bold" id="studentReceivablesMasterExportTitle"><i class="fas fa-file-invoice-dollar me-2 text-success"></i>Export Student Receivables Master</h5>
+                        <div class="small text-muted mt-1">Choose the invoice columns for the detailed receivables workbook.</div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <input type="hidden" name="action" value="export_student_receivables_master_xlsx">
+                    <input type="hidden" name="ajax" value="1">
+                    <input type="hidden" name="session_id" value="<?= htmlspecialchars((string)$selected_session_val, ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="position_date_basis" value="<?= htmlspecialchars((string)($positionFilters['date_basis'] ?? 'issue'), ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="position_start_date" value="<?= htmlspecialchars((string)($positionFilters['start_date'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="position_end_date" value="<?= htmlspecialchars((string)($positionFilters['end_date'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="position_status" value="<?= htmlspecialchars((string)($positionFilters['status'] ?? 'all'), ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="position_technology_id" value="<?= (int)($positionFilters['technology_id'] ?? 0) ?>">
+                    <input type="hidden" name="position_shift" value="<?= htmlspecialchars((string)($positionFilters['shift'] ?? 'all'), ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="position_academic_year" value="<?= htmlspecialchars((string)($positionFilters['academic_year'] ?? 'all'), ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="position_search" value="<?= htmlspecialchars((string)($positionFilters['search'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                    <fieldset class="mb-3">
+                        <legend class="fee-position-export-section-title">Export format</legend>
+                        <div class="fee-position-export-format-card">
+                            <span class="fee-position-export-format-icon"><i class="fas fa-file-excel" aria-hidden="true"></i></span>
+                            <span><strong>Excel workbook</strong><small>Invoice receivables, receipt allocations, and installment schedule</small></span>
+                            <i class="fas fa-check-circle ms-auto text-success" aria-hidden="true"></i>
+                        </div>
+                    </fieldset>
+                    <div class="fee-position-export-record-filter mb-3">
+                        <span class="fee-position-export-section-title mb-2">Records to export</span>
+                        <div class="form-control bg-white">Current filtered student receivables</div>
+                        <div class="small text-muted mt-2">The current session, date, program, academic year, shift, position, and search filters are applied automatically.</div>
+                    </div>
+                    <details class="fee-position-export-column-customizer">
+                        <summary>
+                            <span><strong>Customize invoice columns</strong><small><span id="studentReceivablesExportCount"><?= count($student_receivables_export_default_columns ?? []) ?></span> of <?= array_sum(array_map('count', $student_receivables_export_columns ?? [])) ?> selected</small></span>
+                            <i class="fas fa-chevron-down fee-position-export-column-customizer-chevron" aria-hidden="true"></i>
+                        </summary>
+                        <div class="fee-position-export-column-customizer-body">
+                            <div class="d-flex justify-content-end mb-3">
+                                <div class="btn-group btn-group-sm" role="group" aria-label="Receivables column selection controls">
+                                    <button type="button" class="btn btn-outline-primary" data-receivables-export="recommended">Recommended</button>
+                                    <button type="button" class="btn btn-outline-primary" data-receivables-export="select-all">Select all</button>
+                                    <button type="button" class="btn btn-outline-secondary" data-receivables-export="clear">Clear</button>
+                                </div>
+                            </div>
+                            <div class="fee-position-export-groups">
+                                <?php foreach (($student_receivables_export_columns ?? []) as $group => $columns): ?>
+                                    <fieldset class="fee-position-export-group">
+                                        <legend><?= htmlspecialchars($group, ENT_QUOTES, 'UTF-8') ?></legend>
+                                        <div class="fee-position-export-grid">
+                                            <?php foreach ($columns as $key => $label): $isDefault = in_array($key, $student_receivables_export_default_columns ?? [], true); ?>
+                                                <label class="fee-position-export-option">
+                                                    <input class="form-check-input" type="checkbox" name="master_columns[]" value="<?= htmlspecialchars($key, ENT_QUOTES, 'UTF-8') ?>" data-default="<?= $isDefault ? '1' : '0' ?>" <?= $isDefault ? 'checked' : '' ?>>
+                                                    <span><?= htmlspecialchars($label, ENT_QUOTES, 'UTF-8') ?></span>
+                                                </label>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    </fieldset>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+                    </details>
+                </div>
+                <div class="modal-footer border-top px-4 py-3">
+                    <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-success rounded-pill px-4 fw-bold" data-excel-download><i class="fas fa-download me-2"></i>Download Excel</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<?php
+$studentFeeReportCommonFields = [
+    'ajax' => '1',
+    'session_id' => (string)$selected_session_val,
+    'position_date_basis' => (string)($positionFilters['date_basis'] ?? 'issue'),
+    'position_start_date' => (string)($positionFilters['start_date'] ?? ''),
+    'position_end_date' => (string)($positionFilters['end_date'] ?? ''),
+    'position_status' => (string)($positionFilters['status'] ?? 'all'),
+    'position_technology_id' => (string)(int)($positionFilters['technology_id'] ?? 0),
+    'position_shift' => (string)($positionFilters['shift'] ?? 'all'),
+    'position_academic_year' => (string)($positionFilters['academic_year'] ?? 'all'),
+    'position_search' => (string)($positionFilters['search'] ?? ''),
+];
+?>
+<div class="modal fade" id="studentCollectionsReconciliationExportModal" tabindex="-1" aria-labelledby="studentCollectionsReconciliationExportTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0 rounded-4 shadow-lg fee-position-export-modal">
+            <form id="studentCollectionsReconciliationExportForm" class="student-fee-excel-export-form" method="POST" action="<?= htmlspecialchars(getAppBaseUrl() . 'student_management/fee_reports.php', ENT_QUOTES, 'UTF-8') ?>" target="studentPositionExportTarget">
+                <div class="modal-header border-bottom px-4 py-3">
+                    <div><h5 class="modal-title fw-bold" id="studentCollectionsReconciliationExportTitle"><i class="fas fa-building-columns me-2 text-info"></i>Collections &amp; Bank Reconciliation</h5><div class="small text-muted mt-1">Receipt-level collections prepared for matching against a bank statement.</div></div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <input type="hidden" name="action" value="export_collections_reconciliation_xlsx">
+                    <?php foreach ($studentFeeReportCommonFields as $name => $value): ?><input type="hidden" name="<?= htmlspecialchars($name, ENT_QUOTES, 'UTF-8') ?>" value="<?= htmlspecialchars($value, ENT_QUOTES, 'UTF-8') ?>"><?php endforeach; ?>
+                    <div class="fee-position-export-format-card mb-3"><span class="fee-position-export-format-icon"><i class="fas fa-file-excel"></i></span><span><strong>Excel workbook</strong><small>Collections register and payment-method control summary</small></span><i class="fas fa-check-circle ms-auto text-success"></i></div>
+                    <div class="fee-position-export-record-filter"><span class="fee-position-export-section-title mb-2">Reconciliation scope</span><div class="form-control bg-white">Current filtered receipts and student fee records</div><div class="small text-muted mt-2">System transaction references are exported. Bank statement reference, value date, match status, variance, and remarks remain ready for reconciliation without inventing a bank match.</div></div>
+                </div>
+                <div class="modal-footer border-top px-4 py-3"><button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-success rounded-pill px-4 fw-bold" data-excel-download><i class="fas fa-download me-2"></i>Download Excel</button></div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="studentOutstandingAgingExportModal" tabindex="-1" aria-labelledby="studentOutstandingAgingExportTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0 rounded-4 shadow-lg fee-position-export-modal">
+            <form id="studentOutstandingAgingExportForm" class="student-fee-excel-export-form" method="POST" action="<?= htmlspecialchars(getAppBaseUrl() . 'student_management/fee_reports.php', ENT_QUOTES, 'UTF-8') ?>" target="studentPositionExportTarget">
+                <div class="modal-header border-bottom px-4 py-3">
+                    <div><h5 class="modal-title fw-bold" id="studentOutstandingAgingExportTitle"><i class="fas fa-clock-rotate-left me-2 text-danger"></i>Outstanding Receivables &amp; Aging</h5><div class="small text-muted mt-1">One student summary row with separate unpaid invoice detail.</div></div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <input type="hidden" name="action" value="export_outstanding_aging_xlsx">
+                    <?php foreach ($studentFeeReportCommonFields as $name => $value): ?><input type="hidden" name="<?= htmlspecialchars($name, ENT_QUOTES, 'UTF-8') ?>" value="<?= htmlspecialchars($value, ENT_QUOTES, 'UTF-8') ?>"><?php endforeach; ?>
+                    <div class="fee-position-export-format-card mb-3"><span class="fee-position-export-format-icon"><i class="fas fa-file-excel"></i></span><span><strong>Excel workbook</strong><small>Outstanding summary, aging, and unpaid invoice detail</small></span><i class="fas fa-check-circle ms-auto text-success"></i></div>
+                    <div class="fee-position-export-record-filter"><span class="fee-position-export-section-title mb-2">Records to export</span><div class="form-control bg-white">Students with a remaining package balance</div><div class="small text-muted mt-2">Overdue and future amounts remain separate. Package balances are counted once per student.</div></div>
+                </div>
+                <div class="modal-footer border-top px-4 py-3"><button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-success rounded-pill px-4 fw-bold" data-excel-download><i class="fas fa-download me-2"></i>Download Excel</button></div>
             </form>
         </div>
     </div>

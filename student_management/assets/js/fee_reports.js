@@ -276,6 +276,57 @@
         return count;
     }
 
+    function updateStudentReceivablesExportCount() {
+        const count = document.querySelectorAll('#studentReceivablesMasterExportForm input[name="master_columns[]"]:checked').length;
+        const countElement = document.getElementById('studentReceivablesExportCount');
+        if (countElement) countElement.textContent = String(count);
+        return count;
+    }
+
+    async function downloadExcelExport(form) {
+        const submitButton = form.querySelector('[data-excel-download]');
+        if (!submitButton || submitButton.disabled || form.dataset.downloading === '1') return;
+        const originalHtml = submitButton.innerHTML;
+        form.dataset.downloading = '1';
+        submitButton.disabled = true;
+        submitButton.setAttribute('aria-busy', 'true');
+        submitButton.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Preparing Excel...';
+        try {
+            const response = await fetch(form.getAttribute('action'), {
+                method: 'POST',
+                body: new URLSearchParams(new FormData(form)),
+                credentials: 'same-origin',
+                headers: { Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }
+            });
+            if (!response.ok) throw new Error('The Excel workbook could not be prepared.');
+            const contentType = response.headers.get('Content-Type') || '';
+            if (!contentType.includes('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')) {
+                throw new Error('The server returned an invalid Excel response. Refresh the page and try again.');
+            }
+            const blob = await response.blob();
+            const disposition = response.headers.get('Content-Disposition') || '';
+            const filenameMatch = disposition.match(/filename="?([^";]+)"?/i);
+            const downloadUrl = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = downloadUrl;
+            link.download = filenameMatch ? filenameMatch[1] : 'fee-report.xlsx';
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.setTimeout(function() { URL.revokeObjectURL(downloadUrl); }, 1000);
+            const modal = form.closest('.modal');
+            if (modal && typeof bootstrap !== 'undefined') bootstrap.Modal.getOrCreateInstance(modal).hide();
+            if (typeof window.showToast === 'function') window.showToast('Excel workbook downloaded.', 'success');
+        } catch (error) {
+            if (typeof window.showToast === 'function') window.showToast(error.message || 'Unable to download the Excel workbook.', 'error');
+        } finally {
+            delete form.dataset.downloading;
+            submitButton.disabled = false;
+            submitButton.removeAttribute('aria-busy');
+            submitButton.innerHTML = originalHtml;
+        }
+    }
+
     window.loadStudentFeePositionContent = async function() {
         const root = document.getElementById('studentFeePositionLazyRoot');
         if (!root || root.dataset.loading === '1' || root.dataset.loaded === '1') return;
@@ -290,9 +341,11 @@
             if (!root.isConnected) return;
             root.innerHTML = html;
             root.dataset.loaded = '1';
-            const exportButton = document.getElementById('studentPositionExportButton');
-            if (exportButton) exportButton.disabled = false;
+            document.querySelectorAll('[data-student-fee-report-export]').forEach(function(button) {
+                button.disabled = false;
+            });
             updateStudentPositionExportCount();
+            updateStudentReceivablesExportCount();
             window.initFeeReportsTable();
         } catch (error) {
             if (!root.isConnected) return;
@@ -312,32 +365,47 @@
                 return;
             }
             const shortcut = event.target.closest('[data-fee-position-export]');
-            if (!shortcut) return;
-            const mode = shortcut.dataset.feePositionExport;
-            document.querySelectorAll('#studentPositionExportForm input[name="export_columns[]"]').forEach(function(input) {
+            if (shortcut) {
+                const mode = shortcut.dataset.feePositionExport;
+                document.querySelectorAll('#studentPositionExportForm input[name="export_columns[]"]').forEach(function(input) {
+                    input.checked = mode === 'select-all' || (mode === 'recommended' && input.dataset.default === '1');
+                });
+                updateStudentPositionExportCount();
+                return;
+            }
+            const receivablesShortcut = event.target.closest('[data-receivables-export]');
+            if (!receivablesShortcut) return;
+            const mode = receivablesShortcut.dataset.receivablesExport;
+            document.querySelectorAll('#studentReceivablesMasterExportForm input[name="master_columns[]"]').forEach(function(input) {
                 input.checked = mode === 'select-all' || (mode === 'recommended' && input.dataset.default === '1');
             });
-            updateStudentPositionExportCount();
+            updateStudentReceivablesExportCount();
         });
         document.addEventListener('change', function(event) {
             if (event.target.matches('#studentPositionExportForm input[name="export_columns[]"]')) {
                 updateStudentPositionExportCount();
             }
+            if (event.target.matches('#studentReceivablesMasterExportForm input[name="master_columns[]"]')) {
+                updateStudentReceivablesExportCount();
+            }
         });
         document.addEventListener('shown.bs.modal', function(event) {
             if (event.target && event.target.id === 'studentPositionExportModal') updateStudentPositionExportCount();
+            if (event.target && event.target.id === 'studentReceivablesMasterExportModal') updateStudentReceivablesExportCount();
         });
-        document.addEventListener('submit', function(event) {
-            const form = event.target.closest('#studentPositionExportForm');
+        document.addEventListener('submit', async function(event) {
+            const form = event.target.closest('.student-fee-excel-export-form');
             if (!form) return;
-            if (updateStudentPositionExportCount() === 0) {
+            const selectedCount = form.id === 'studentPositionExportForm'
+                ? updateStudentPositionExportCount()
+                : (form.id === 'studentReceivablesMasterExportForm' ? updateStudentReceivablesExportCount() : null);
+            if (selectedCount !== null && selectedCount === 0) {
                 event.preventDefault();
                 if (typeof window.showToast === 'function') window.showToast('Select at least one column to export.', 'warning');
                 return;
             }
-            const modal = document.getElementById('studentPositionExportModal');
-            if (modal && typeof bootstrap !== 'undefined') bootstrap.Modal.getOrCreateInstance(modal).hide();
-            if (typeof window.showToast === 'function') window.showToast('Preparing Excel workbook...', 'info');
+            event.preventDefault();
+            await downloadExcelExport(form);
         });
     }
 

@@ -431,7 +431,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $institution,
                 $_POST['payment_date'] ?? null,
                 $_POST['payment_notes'] ?? null,
-                !empty($override['authorized'])
+                !empty($override['authorized']),
+                $_POST['transaction_ref'] ?? null
             );
             if (($response['status'] ?? '') === 'success' && !empty($override['authorized'])) {
                 $feePaymentOverrideService->consume();

@@ -13,7 +13,8 @@ $showGeneralExport = in_array($active_report ?? 'student-fee-position', [
     'defaulters',
 ], true);
 ?>
-<div class="d-flex align-items-center gap-2">
+<div class="d-flex align-items-center justify-content-end flex-wrap gap-2">
+<?php if (!empty($can_export_fee_reports)): ?>
 <?php if ($showGeneralExport): ?>
 <div class="dropdown">
     <button type="button" class="btn btn-outline-primary rounded-pill shadow-sm fw-bold px-3 py-2 text-nowrap dropdown-toggle sa-btn-export" data-bs-toggle="dropdown" data-bs-display="static" data-bs-auto-close="true" aria-expanded="false" data-tour="reports-btn-export">
@@ -55,9 +56,19 @@ $showGeneralExport = in_array($active_report ?? 'student-fee-position', [
     ]);
 ?>
 <?php if (($active_report ?? '') === 'student-fee-position'): ?>
-<button type="button" id="studentPositionExportButton" class="btn btn-outline-success rounded-pill shadow-sm fw-bold px-3 py-2 text-nowrap" data-bs-toggle="modal" data-bs-target="#studentPositionExportModal" <?= !empty($student_position_deferred) ? 'disabled' : '' ?>>
-    <i class="fas fa-file-excel me-1.5"></i> Export Excel
-</button>
+<div class="dropdown">
+    <button type="button" class="btn btn-success rounded-pill shadow-sm fw-bold px-3 py-2 text-nowrap dropdown-toggle sa-btn-export" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false" data-tour="reports-btn-export">
+        <i class="fas fa-file-lines me-1.5"></i> Reports
+    </button>
+    <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg rounded-4 mt-2 sa-export-menu student-fee-report-menu">
+        <li><h6 class="dropdown-header">Student fee reports</h6></li>
+        <li><button type="button" id="studentPositionExportButton" class="dropdown-item py-2" data-student-fee-report-export data-bs-toggle="modal" data-bs-target="#studentPositionExportModal" <?= !empty($student_position_deferred) ? 'disabled' : '' ?>><i class="fas fa-layer-group me-2 text-primary"></i>Consolidated Student Fee Position</button></li>
+        <li><button type="button" id="studentReceivablesMasterExportButton" class="dropdown-item py-2" data-student-fee-report-export data-bs-toggle="modal" data-bs-target="#studentReceivablesMasterExportModal" <?= !empty($student_position_deferred) ? 'disabled' : '' ?>><i class="fas fa-file-invoice-dollar me-2 text-success"></i>Student Receivables Master Register</button></li>
+        <li><hr class="dropdown-divider"></li>
+        <li><button type="button" id="studentCollectionsReconciliationExportButton" class="dropdown-item py-2" data-student-fee-report-export data-bs-toggle="modal" data-bs-target="#studentCollectionsReconciliationExportModal" <?= !empty($student_position_deferred) ? 'disabled' : '' ?>><i class="fas fa-building-columns me-2 text-info"></i>Collections &amp; Bank Reconciliation</button></li>
+        <li><button type="button" id="studentOutstandingAgingExportButton" class="dropdown-item py-2" data-student-fee-report-export data-bs-toggle="modal" data-bs-target="#studentOutstandingAgingExportModal" <?= !empty($student_position_deferred) ? 'disabled' : '' ?>><i class="fas fa-clock-rotate-left me-2 text-danger"></i>Outstanding Receivables &amp; Aging</button></li>
+    </ul>
+</div>
 <?php else: ?>
 <a href="<?= htmlspecialchars($positionExportUrl, ENT_QUOTES, 'UTF-8') ?>" download class="btn btn-outline-success rounded-pill shadow-sm fw-bold px-3 py-2 text-nowrap">
     <i class="fas fa-file-csv me-1.5"></i> Export CSV
@@ -213,6 +224,7 @@ $showGeneralExport = in_array($active_report ?? 'student-fee-position', [
         <i class="fas fa-file-csv me-1.5"></i> Export CSV
     </a>
 </div>
+<?php endif; ?>
 <?php endif; ?>
 </div>
 <?php

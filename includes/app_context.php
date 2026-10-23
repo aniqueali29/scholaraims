@@ -521,7 +521,7 @@ function checkPermission($module) {
         'attendance_records', 'attendance_scanning', 'attendance_scan_records',
         'student_exit_authorizations_view', 'student_exit_authorizations_create',
         'student_exit_authorizations_revoke', 'student_exit_authorizations_recurring',
-        'fee_management', 'expense_management', 'fee_reports', 'accounting_daybook', 'finance_settings', 'finance_help', 'approve_fee_exemption',
+        'fee_management', 'expense_management', 'fee_reports', 'fee_report_export', 'accounting_daybook', 'finance_settings', 'finance_help', 'approve_fee_exemption',
         'fee_invoice_view', 'fee_invoice_issue', 'fee_payment_collect', 'fee_payment_reverse', 'fee_payment_date_adjust', 'admission_form_payment_date_adjust', 'fee_invoice_discount',
         'fee_invoice_adjust', 'fee_invoice_delete', 'fee_plan_configure', 'fee_invoice_notify', 'fee_invoice_export',
         'library_analytics', 'library_books', 'library_transactions', 'library_audit', 'staff_library',

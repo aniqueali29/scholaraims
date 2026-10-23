@@ -28,6 +28,40 @@ final class StudentFeePositionXlsxExportService
         'position' => ['label' => 'Position', 'index' => 20, 'width' => 13, 'group' => 'Records'],
     ];
 
+    private const RECEIVABLES_COLUMNS = [
+        'serial' => ['label' => 'S No', 'index' => 0, 'width' => 6, 'group' => 'Student'],
+        'student' => ['label' => 'Student', 'index' => 1, 'width' => 25, 'group' => 'Student'],
+        'father_name' => ['label' => 'Father / Guardian', 'index' => 2, 'width' => 25, 'group' => 'Student'],
+        'roll_no' => ['label' => 'Roll No', 'index' => 3, 'width' => 18, 'group' => 'Student'],
+        'program' => ['label' => 'Program', 'index' => 4, 'width' => 22, 'group' => 'Student'],
+        'class' => ['label' => 'Class', 'index' => 5, 'width' => 14, 'group' => 'Student'],
+        'section' => ['label' => 'Section', 'index' => 6, 'width' => 10, 'group' => 'Student'],
+        'shift' => ['label' => 'Shift', 'index' => 7, 'width' => 12, 'group' => 'Student'],
+        'fee_category' => ['label' => 'Fee / Discount Type', 'index' => 8, 'width' => 24, 'group' => 'Invoice'],
+        'invoice_no' => ['label' => 'Invoice No', 'index' => 9, 'width' => 13, 'group' => 'Invoice'],
+        'challan_no' => ['label' => 'Challan / Consumer No', 'index' => 10, 'width' => 20, 'group' => 'Invoice'],
+        'invoice_title' => ['label' => 'Invoice Title', 'index' => 11, 'width' => 28, 'group' => 'Invoice'],
+        'installment' => ['label' => 'Installment', 'index' => 12, 'width' => 12, 'group' => 'Invoice'],
+        'issue_date' => ['label' => 'Issue Date', 'index' => 13, 'width' => 14, 'group' => 'Dates'],
+        'due_date' => ['label' => 'Due Date', 'index' => 14, 'width' => 14, 'group' => 'Dates'],
+        'gross' => ['label' => 'Gross Amount', 'index' => 15, 'width' => 15, 'group' => 'Receivable', 'money' => true],
+        'discount' => ['label' => 'Discount', 'index' => 16, 'width' => 14, 'group' => 'Receivable', 'money' => true],
+        'net' => ['label' => 'Net Receivable', 'index' => 17, 'width' => 16, 'group' => 'Receivable', 'money' => true],
+        'received' => ['label' => 'Amount Received', 'index' => 18, 'width' => 16, 'group' => 'Receivable', 'money' => true],
+        'balance' => ['label' => 'Invoice Balance', 'index' => 19, 'width' => 16, 'group' => 'Receivable', 'money' => true],
+        'package_balance' => ['label' => 'Package Balance Remaining', 'index' => 20, 'width' => 20, 'group' => 'Receivable', 'money' => true],
+        'first_received' => ['label' => 'First Received Date', 'index' => 21, 'width' => 16, 'group' => 'Receipt'],
+        'last_received' => ['label' => 'Last Received Date', 'index' => 22, 'width' => 16, 'group' => 'Receipt'],
+        'latest_receipt' => ['label' => 'Latest Receipt No', 'index' => 23, 'width' => 16, 'group' => 'Receipt'],
+        'receipt_count' => ['label' => 'Receipt Count', 'index' => 24, 'width' => 12, 'group' => 'Receipt'],
+        'invoice_status' => ['label' => 'Invoice Status', 'index' => 25, 'width' => 14, 'group' => 'Status'],
+        'days_overdue' => ['label' => 'Days Overdue', 'index' => 26, 'width' => 13, 'group' => 'Status'],
+        'aging' => ['label' => 'Aging Bucket', 'index' => 27, 'width' => 15, 'group' => 'Status'],
+        'position' => ['label' => 'Payment Position', 'index' => 28, 'width' => 16, 'group' => 'Status'],
+        'payment_method' => ['label' => 'First Payment Method', 'index' => 29, 'width' => 20, 'group' => 'Receipt'],
+        'transaction_ref' => ['label' => 'Latest Transaction Reference', 'index' => 30, 'width' => 26, 'group' => 'Receipt'],
+    ];
+
     public static function positionColumnGroups(): array
     {
         $groups = [];
@@ -43,7 +77,24 @@ final class StudentFeePositionXlsxExportService
             'discount', 'final_fee', 'paid', 'remaining', 'invoices', 'receipts', 'position'];
     }
 
-    public static function download(array $report, string $institutionName, string $sessionName, array $selectedColumns = []): never
+    public static function receivablesColumnGroups(): array
+    {
+        $groups = [];
+        foreach (self::RECEIVABLES_COLUMNS as $key => $column) {
+            $groups[$column['group']][$key] = $column['label'];
+        }
+        return $groups;
+    }
+
+    public static function defaultReceivablesColumns(): array
+    {
+        return ['serial', 'student', 'father_name', 'roll_no', 'program', 'class', 'shift', 'fee_category',
+            'invoice_no', 'challan_no', 'invoice_title', 'installment', 'issue_date', 'due_date', 'gross',
+            'discount', 'net', 'received', 'balance', 'package_balance', 'last_received', 'latest_receipt', 'receipt_count',
+            'invoice_status', 'days_overdue', 'aging', 'position'];
+    }
+
+    public static function download(array $report, string $institutionName, string $sessionName, array $selectedColumns = [], ?callable $onPrepared = null, ?callable $onFailure = null): never
     {
         $path = tempnam(sys_get_temp_dir(), 'sa-fee-position-');
         if ($path === false) {
@@ -52,12 +103,41 @@ final class StudentFeePositionXlsxExportService
 
         try {
             self::build($path, $report, $institutionName, $sessionName, $selectedColumns);
+            if ($onPrepared) $onPrepared();
             while (ob_get_level() > 0) ob_end_clean();
             header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
             header('Content-Disposition: attachment; filename="student-fee-position-' . date('Ymd-His') . '.xlsx"');
             header('Content-Length: ' . filesize($path));
             header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
             readfile($path);
+        } catch (Throwable $e) {
+            if ($onFailure) $onFailure($e);
+            throw $e;
+        } finally {
+            @unlink($path);
+        }
+        exit;
+    }
+
+    public static function downloadReceivablesMaster(array $report, string $institutionName, string $sessionName, array $selectedColumns = [], ?callable $onPrepared = null, ?callable $onFailure = null): never
+    {
+        $path = tempnam(sys_get_temp_dir(), 'sa-receivables-master-');
+        if ($path === false) {
+            throw new RuntimeException('Unable to create the receivables master export.');
+        }
+
+        try {
+            self::buildReceivablesMaster($path, $report, $institutionName, $sessionName, $selectedColumns);
+            if ($onPrepared) $onPrepared();
+            while (ob_get_level() > 0) ob_end_clean();
+            header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+            header('Content-Disposition: attachment; filename="student-receivables-master-' . date('Ymd-His') . '.xlsx"');
+            header('Content-Length: ' . filesize($path));
+            header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+            readfile($path);
+        } catch (Throwable $e) {
+            if ($onFailure) $onFailure($e);
+            throw $e;
         } finally {
             @unlink($path);
         }
@@ -66,11 +146,76 @@ final class StudentFeePositionXlsxExportService
 
     public static function build(string $path, array $report, string $institutionName, string $sessionName, array $selectedColumns = []): void
     {
+        self::buildWorkbook($path, self::makeSheets($report, $institutionName, $sessionName, $selectedColumns));
+    }
+
+    public static function buildReceivablesMaster(string $path, array $report, string $institutionName, string $sessionName, array $selectedColumns = []): void
+    {
+        self::buildWorkbook($path, self::makeReceivablesMasterSheets($report, $institutionName, $sessionName, $selectedColumns));
+    }
+
+    public static function downloadCollectionsReconciliation(array $report, string $institutionName, string $sessionName, ?callable $onPrepared = null, ?callable $onFailure = null): never
+    {
+        self::downloadPreparedWorkbook(
+            static function (string $path) use ($report, $institutionName, $sessionName): void {
+                self::buildCollectionsReconciliation($path, $report, $institutionName, $sessionName);
+            },
+            'collections-bank-reconciliation-',
+            $onPrepared,
+            $onFailure
+        );
+    }
+
+    public static function downloadOutstandingAging(array $report, string $institutionName, string $sessionName, ?callable $onPrepared = null, ?callable $onFailure = null): never
+    {
+        self::downloadPreparedWorkbook(
+            static function (string $path) use ($report, $institutionName, $sessionName): void {
+                self::buildOutstandingAging($path, $report, $institutionName, $sessionName);
+            },
+            'outstanding-receivables-aging-',
+            $onPrepared,
+            $onFailure
+        );
+    }
+
+    public static function buildCollectionsReconciliation(string $path, array $report, string $institutionName, string $sessionName): void
+    {
+        self::buildWorkbook($path, self::makeCollectionsReconciliationSheets($report, $institutionName, $sessionName));
+    }
+
+    public static function buildOutstandingAging(string $path, array $report, string $institutionName, string $sessionName): void
+    {
+        self::buildWorkbook($path, self::makeOutstandingAgingSheets($report, $institutionName, $sessionName));
+    }
+
+    private static function downloadPreparedWorkbook(callable $builder, string $filenamePrefix, ?callable $onPrepared = null, ?callable $onFailure = null): never
+    {
+        $path = tempnam(sys_get_temp_dir(), 'sa-fee-report-');
+        if ($path === false) throw new RuntimeException('Unable to create the Excel export.');
+        try {
+            $builder($path);
+            if ($onPrepared) $onPrepared();
+            while (ob_get_level() > 0) ob_end_clean();
+            header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+            header('Content-Disposition: attachment; filename="' . $filenamePrefix . date('Ymd-His') . '.xlsx"');
+            header('Content-Length: ' . filesize($path));
+            header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+            readfile($path);
+        } catch (Throwable $e) {
+            if ($onFailure) $onFailure($e);
+            throw $e;
+        } finally {
+            @unlink($path);
+        }
+        exit;
+    }
+
+    private static function buildWorkbook(string $path, array $sheets): void
+    {
         if (!class_exists(ZipArchive::class) || !class_exists(XMLWriter::class)) {
             throw new RuntimeException('Excel export requires the PHP ZIP and XMLWriter extensions.');
         }
 
-        $sheets = self::makeSheets($report, $institutionName, $sessionName, $selectedColumns);
         $workDir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'sa-xlsx-' . bin2hex(random_bytes(6));
         if (!mkdir($workDir, 0700, true) && !is_dir($workDir)) {
             throw new RuntimeException('Unable to prepare the Excel export.');
@@ -83,10 +228,11 @@ final class StudentFeePositionXlsxExportService
                 throw new RuntimeException('Unable to package the Excel export.');
             }
             $zipOpen = true;
+            [$sharedStrings, $sharedStringIndexes, $sharedStringCount] = self::collectSharedStrings($sheets);
 
             foreach ($sheets as $index => $sheet) {
                 $sheetPath = $workDir . DIRECTORY_SEPARATOR . 'sheet' . ($index + 1) . '.xml';
-                self::writeWorksheet($sheetPath, $sheet);
+                self::writeWorksheet($sheetPath, $sheet, $sharedStringIndexes);
                 $zip->addFile($sheetPath, 'xl/worksheets/sheet' . ($index + 1) . '.xml');
             }
 
@@ -95,6 +241,7 @@ final class StudentFeePositionXlsxExportService
             $zip->addFromString('xl/workbook.xml', self::workbook($sheets));
             $zip->addFromString('xl/_rels/workbook.xml.rels', self::workbookRelationships(count($sheets)));
             $zip->addFromString('xl/styles.xml', self::styles());
+            $zip->addFromString('xl/sharedStrings.xml', self::sharedStringsXml($sharedStrings, $sharedStringCount));
             $zip->addFromString('docProps/core.xml', self::coreProperties());
             $zip->addFromString('docProps/app.xml', self::appProperties($sheets));
             $zip->close();
@@ -104,6 +251,319 @@ final class StudentFeePositionXlsxExportService
             foreach (glob($workDir . DIRECTORY_SEPARATOR . '*') ?: [] as $file) @unlink($file);
             @rmdir($workDir);
         }
+    }
+
+    private static function makeReceivablesMasterSheets(array $report, string $institutionName, string $sessionName, array $selectedColumns): array
+    {
+        $filters = $report['filters'] ?? [];
+        $scope = 'Session: ' . $sessionName
+            . ' | Date basis: ' . ucfirst((string)($filters['date_basis'] ?? 'issue'))
+            . ' | From: ' . (($filters['start_date'] ?? '') ?: 'Any')
+            . ' | To: ' . (($filters['end_date'] ?? '') ?: 'Any')
+            . ' | Position: ' . ucfirst((string)($filters['status'] ?? 'all'));
+        $title = 'Student Receivables Master Register';
+        $today = self::reportToday($report);
+        $studentSummaryRows = $invoiceRows = $receiptRows = $installmentRows = [];
+        $studentSummaryTotals = array_fill(0, 11, '');
+        $studentSummaryTotals[0] = 'FILTERED TOTALS';
+        $invoiceTotals = array_fill(0, 31, '');
+        $invoiceTotals[1] = 'FILTERED TOTALS';
+
+        foreach (($report['rows'] ?? []) as $studentIndex => $student) {
+            $studentSummaryRows[] = [
+                $student['student_name'], $student['roll_no'], $student['technology_name'], $student['fee_category'],
+                (float)$student['gross_billed'], (float)$student['discount_amount'], (float)$student['net_billed'],
+                (float)$student['paid_amount'], (float)$student['current_arrears'], (float)$student['future_amount'],
+                (float)$student['outstanding_amount'],
+            ];
+            foreach ([4 => 'gross_billed', 5 => 'discount_amount', 6 => 'net_billed', 7 => 'paid_amount',
+                8 => 'current_arrears', 9 => 'future_amount', 10 => 'outstanding_amount'] as $index => $key) {
+                $studentSummaryTotals[$index] = (float)$studentSummaryTotals[$index] + (float)($student[$key] ?? 0);
+            }
+            if (!empty($student['invoices'])) {
+                $invoiceTotals[20] = (float)$invoiceTotals[20] + (float)($student['outstanding_amount'] ?? 0);
+            }
+            $receiptsByInvoice = [];
+            foreach (($student['receipts'] ?? []) as $receipt) {
+                $receiptsByInvoice[(int)$receipt['invoice_id']][] = $receipt;
+            }
+            $invoicesById = [];
+            foreach (($student['invoices'] ?? []) as $invoice) {
+                $invoiceId = (int)$invoice['id'];
+                $invoicesById[$invoiceId] = $invoice;
+                $receipts = $receiptsByInvoice[$invoiceId] ?? [];
+                $firstReceipt = $receipts ? reset($receipts) : null;
+                $latestReceipt = $receipts ? end($receipts) : null;
+                $net = (float)$invoice['total_amount'];
+                $discount = (float)$invoice['discount_amount'];
+                $gross = $net + $discount;
+                $paid = (float)$invoice['paid_amount'];
+                $balance = max(0.0, $net - $paid);
+                $dueDate = (string)($invoice['due_date'] ?? '');
+                $daysOverdue = 0;
+                if ($balance > 0.009 && $dueDate !== '') {
+                    try {
+                        $due = new DateTimeImmutable($dueDate);
+                        if ($due < $today) $daysOverdue = (int)$due->diff($today)->format('%a');
+                    } catch (Exception $ignored) {
+                        $daysOverdue = 0;
+                    }
+                }
+                $aging = $balance <= 0.009 ? 'Cleared'
+                    : ($daysOverdue === 0 ? 'Not Due'
+                        : ($daysOverdue <= 30 ? '1-30 Days'
+                            : ($daysOverdue <= 60 ? '31-60 Days'
+                                : ($daysOverdue <= 90 ? '61-90 Days' : '90+ Days'))));
+                $installment = !empty($invoice['installment_count'])
+                    ? max(1, (int)$invoice['installment_no']) . '/' . (int)$invoice['installment_count'] : '';
+                $invoiceRows[] = [
+                    $studentIndex + 1, $student['student_name'], $student['father_name'], $student['roll_no'],
+                    $student['technology_name'], $student['class_name'], $student['section'], $student['shift'],
+                    $student['fee_category'], '#' . $invoiceId, (string)($invoice['consumer_number'] ?? ''),
+                    (string)$invoice['title'], $installment, substr((string)$invoice['issue_date'], 0, 10), $dueDate,
+                    $gross, $discount, $net, $paid, $balance, (float)($student['outstanding_amount'] ?? 0),
+                    $firstReceipt['payment_date'] ?? '', $latestReceipt['payment_date'] ?? '',
+                    $latestReceipt ? '#' . (int)$latestReceipt['id'] : '', count($receipts),
+                    strtoupper((string)$invoice['status']), $daysOverdue, $aging,
+                    $balance <= 0.009 ? 'CLEARED' : ($paid > 0.009 ? 'PARTIAL' : 'OUTSTANDING'),
+                    (string)($firstReceipt['payment_method'] ?? ''), (string)($latestReceipt['transaction_ref'] ?? ''),
+                ];
+                foreach ([15 => $gross, 16 => $discount, 17 => $net, 18 => $paid, 19 => $balance] as $index => $amount) {
+                    $invoiceTotals[$index] = (float)$invoiceTotals[$index] + $amount;
+                }
+
+                foreach ($receipts as $receipt) {
+                    $receiptRows[] = [
+                        '#' . (int)$receipt['id'], $receipt['payment_date'], '#' . $invoiceId,
+                        (string)($invoice['consumer_number'] ?? ''), $student['student_name'], $student['father_name'],
+                        $student['roll_no'], $student['technology_name'],
+                        ucwords(str_replace('_', ' ', (string)$receipt['payment_method'])),
+                        (string)($receipt['transaction_ref'] ?? ''), (float)$receipt['amount'],
+                    ];
+                }
+            }
+
+            $firstScheduleLine = true;
+            foreach (($student['schedule'] ?? []) as $item) {
+                $invoiceId = (int)($item['invoice_id'] ?? 0);
+                $linkedInvoice = $invoicesById[$invoiceId] ?? null;
+                $installmentNo = (int)($item['installment_no'] ?? 0);
+                $installmentCount = (int)($item['installment_count'] ?? 0);
+                $installmentRows[] = [
+                    $firstScheduleLine ? $student['student_name'] : '',
+                    $firstScheduleLine ? $student['father_name'] : '',
+                    $firstScheduleLine ? $student['roll_no'] : '',
+                    $firstScheduleLine ? $student['technology_name'] : '',
+                    $firstScheduleLine ? $student['class_name'] : '',
+                    $firstScheduleLine ? $student['shift'] : '',
+                    $firstScheduleLine ? $student['fee_category'] : '',
+                    (string)$item['label'],
+                    $installmentNo ?: '', $installmentCount ?: '', ucfirst((string)($item['source'] ?? 'schedule')),
+                    (string)($item['due_date'] ?? ''), $invoiceId > 0 ? 'Yes' : 'No',
+                    $invoiceId > 0 ? '#' . $invoiceId : '',
+                    (string)($item['consumer_number'] ?? ($linkedInvoice['consumer_number'] ?? '')),
+                    substr((string)($item['issue_date'] ?? ''), 0, 10), (string)($item['received_date'] ?? ''),
+                    (float)$item['amount'], (float)$item['paid_amount'], (float)$item['balance_amount'],
+                    strtoupper((string)$item['payment_status']),
+                ];
+                $firstScheduleLine = false;
+            }
+        }
+
+        $selectedColumns = array_values(array_unique(array_filter(
+            $selectedColumns,
+            static fn(string $key): bool => isset(self::RECEIVABLES_COLUMNS[$key])
+        )));
+        if (!$selectedColumns) $selectedColumns = array_keys(self::RECEIVABLES_COLUMNS);
+        $selectedIndexes = array_map(static fn(string $key): int => self::RECEIVABLES_COLUMNS[$key]['index'], $selectedColumns);
+        $invoiceHeaders = array_map(static fn(string $key): string => self::RECEIVABLES_COLUMNS[$key]['label'], $selectedColumns);
+        $invoiceRows = array_map(static fn(array $row): array => array_map(
+            static fn(int $index): mixed => $row[$index],
+            $selectedIndexes
+        ), $invoiceRows);
+        $invoiceTotals = array_map(static fn(int $index): mixed => $invoiceTotals[$index], $selectedIndexes);
+        $invoiceWidths = array_map(static fn(string $key): int => self::RECEIVABLES_COLUMNS[$key]['width'], $selectedColumns);
+        $invoiceMoneyColumns = [];
+        foreach ($selectedColumns as $index => $key) {
+            if (!empty(self::RECEIVABLES_COLUMNS[$key]['money'])) $invoiceMoneyColumns[] = $index;
+        }
+
+        return [
+            self::sheet('Student Summary', $institutionName, $scope,
+                ['Student', 'Roll No', 'Program', 'Fee / Discount Type', 'Total Package', 'Discount', 'Net Fee',
+                    'Amount Paid', 'Overdue', 'Not Yet Due', 'Package Balance'],
+                $studentSummaryRows, $studentSummaryTotals,
+                [25, 18, 22, 24, 16, 14, 16, 16, 15, 15, 18], [4, 5, 6, 7, 8, 9, 10], $title, 3),
+            self::sheet('Invoice Details', $institutionName, $scope,
+                $invoiceHeaders,
+                $invoiceRows, $invoiceTotals,
+                $invoiceWidths, $invoiceMoneyColumns, $title, 3),
+            self::sheet('Receipt Details', $institutionName, $scope,
+                ['Receipt / Voucher No', 'Received Date', 'Invoice No', 'Challan / Consumer No', 'Student',
+                    'Father / Guardian', 'Roll No', 'Program', 'Payment Method', 'Transaction Reference', 'Amount'],
+                $receiptRows, null, [20, 16, 14, 20, 25, 25, 18, 22, 18, 26, 15], [10], $title, 3),
+            self::sheet('Installment Schedule', $institutionName, $scope,
+                ['Student', 'Father / Guardian', 'Roll No', 'Program', 'Class', 'Shift', 'Fee / Discount Type',
+                    'Installment / Fee', 'Installment No', 'Total Installments', 'Source', 'Due Date',
+                    'Invoice Generated', 'Invoice No', 'Challan / Consumer No', 'Issue Date', 'Received Date',
+                    'Scheduled Amount', 'Paid Amount', 'Balance', 'Status'],
+                $installmentRows, null,
+                [25, 25, 18, 22, 14, 12, 24, 26, 13, 15, 16, 14, 16, 14, 20, 14, 16, 17, 15, 15, 14],
+                [17, 18, 19], $title, 3),
+        ];
+    }
+
+    private static function makeCollectionsReconciliationSheets(array $report, string $institutionName, string $sessionName): array
+    {
+        $scope = self::reportScope($report, $sessionName);
+        $matchingRows = $detailRows = [];
+        $methodSummary = [];
+        $total = 0.0;
+        foreach (($report['rows'] ?? []) as $student) {
+            $invoices = [];
+            foreach (($student['invoices'] ?? []) as $invoice) $invoices[(int)$invoice['id']] = $invoice;
+            foreach (($student['receipts'] ?? []) as $receipt) {
+                $invoice = $invoices[(int)$receipt['invoice_id']] ?? [];
+                $method = ucwords(str_replace('_', ' ', (string)($receipt['payment_method'] ?? 'Unspecified')));
+                $reference = trim((string)($receipt['transaction_ref'] ?? ''));
+                $amount = (float)$receipt['amount'];
+                $referenceCheck = strtolower($method) === 'cash'
+                    ? 'Cash - Deposit Check Required'
+                    : ($reference !== '' ? 'Reference Available' : 'Missing Transaction Reference');
+                $matchingRows[] = [
+                    (string)$receipt['payment_date'], '#' . (int)$receipt['id'], $student['student_name'],
+                    $method, $reference, $amount, '', '', '', '',
+                ];
+                $detailRows[] = [
+                    '#' . (int)$receipt['id'], (string)$receipt['payment_date'], $student['student_name'],
+                    $student['father_name'], $student['roll_no'], $student['technology_name'],
+                    $student['class_name'], $student['shift'], '#' . (int)$receipt['invoice_id'],
+                    (string)($invoice['consumer_number'] ?? ''), (string)($invoice['title'] ?? ''),
+                    $method, $reference, $amount, $referenceCheck, (string)($receipt['notes'] ?? ''),
+                ];
+                $total += $amount;
+                if (!isset($methodSummary[$method])) $methodSummary[$method] = ['count' => 0, 'amount' => 0.0, 'missing' => 0];
+                $methodSummary[$method]['count']++;
+                $methodSummary[$method]['amount'] += $amount;
+                if (strtolower($method) !== 'cash' && $reference === '') $methodSummary[$method]['missing']++;
+            }
+        }
+
+        $summaryRows = [];
+        ksort($methodSummary);
+        foreach ($methodSummary as $method => $summary) {
+            $summaryRows[] = [$method, $summary['count'], $summary['amount'], $summary['missing']];
+        }
+        return [
+            self::sheet('Collection Summary', $institutionName, $scope,
+                ['Payment Method', 'Receipt Count', 'Amount Received', 'Missing References'],
+                $summaryRows, ['TOTAL', '', $total, ''], [22, 15, 18, 18], [2],
+                'Collections & Bank Reconciliation Register'),
+            self::sheet('Bank Matching', $institutionName, $scope,
+                ['Receipt Date', 'Receipt No', 'Student', 'Payment Method', 'System Reference', 'Amount',
+                    'Bank Reference', 'Bank Value Date', 'Match Status', 'Variance'],
+                $matchingRows, ['', '', 'TOTAL COLLECTIONS', '', '', $total, '', '', '', ''],
+                [15, 14, 25, 18, 26, 16, 24, 16, 16, 14], [5, 9],
+                'Manual Bank Reconciliation Working Paper', 3),
+            self::sheet('Receipt Detail', $institutionName, $scope,
+                ['Receipt No', 'Receipt Date', 'Student', 'Father / Guardian', 'Roll No', 'Program', 'Class', 'Shift',
+                    'Invoice No', 'Challan / Consumer No', 'Invoice Title', 'Payment Method', 'System Transaction Reference',
+                    'Amount Received', 'Reference Check', 'Notes'],
+                $detailRows, ['', '', 'TOTAL COLLECTIONS', '', '', '', '', '', '', '', '', '', '', $total, '', ''],
+                [14, 14, 25, 25, 18, 22, 14, 12, 14, 20, 28, 18, 26, 16, 26, 28], [13],
+                'Collections & Bank Reconciliation Register', 3),
+        ];
+    }
+
+    private static function makeOutstandingAgingSheets(array $report, string $institutionName, string $sessionName): array
+    {
+        $scope = self::reportScope($report, $sessionName);
+        $today = self::reportToday($report);
+        $summaryRows = $invoiceRows = [];
+        $totals = array_fill(0, 11, '');
+        $totals[0] = 'FILTERED TOTALS';
+        foreach (($report['rows'] ?? []) as $student) {
+            $packageBalance = (float)($student['outstanding_amount'] ?? 0);
+            if ($packageBalance <= 0.009) continue;
+            $unpaidInvoices = [];
+            foreach (($student['invoices'] ?? []) as $invoice) {
+                $invoiceBalance = max(0.0, (float)$invoice['total_amount'] - (float)$invoice['paid_amount']);
+                if ($invoiceBalance <= 0.009) continue;
+                $invoice['balance'] = $invoiceBalance;
+                $unpaidInvoices[] = $invoice;
+            }
+            $dueDates = array_values(array_filter(array_map(static fn(array $invoice): string => (string)($invoice['due_date'] ?? ''), $unpaidInvoices)));
+            sort($dueDates);
+            $oldestDue = $dueDates[0] ?? '';
+            $nextDue = '';
+            foreach (($student['schedule'] ?? []) as $item) {
+                if ((float)($item['balance_amount'] ?? 0) <= 0.009 || empty($item['due_date'])) continue;
+                if ($nextDue === '' || (string)$item['due_date'] < $nextDue) $nextDue = (string)$item['due_date'];
+            }
+            $daysOverdue = 0;
+            if ($oldestDue !== '') {
+                try {
+                    $due = new DateTimeImmutable($oldestDue);
+                    if ($due < $today) $daysOverdue = (int)$due->diff($today)->format('%a');
+                } catch (Exception $ignored) {}
+            }
+            $aging = $daysOverdue === 0 ? 'Not Due'
+                : ($daysOverdue <= 30 ? '1-30 Days' : ($daysOverdue <= 60 ? '31-60 Days' : ($daysOverdue <= 90 ? '61-90 Days' : '90+ Days')));
+            $summaryRows[] = [
+                $student['student_name'], $student['roll_no'], $student['technology_name'],
+                (float)$student['gross_billed'], (float)$student['paid_amount'],
+                (float)$student['current_arrears'], (float)$student['future_amount'], $packageBalance,
+                $nextDue, $aging, strtoupper((string)$student['collection_status']),
+            ];
+            foreach ([3 => 'gross_billed', 4 => 'paid_amount', 5 => 'current_arrears', 6 => 'future_amount', 7 => 'outstanding_amount'] as $index => $key) {
+                $totals[$index] = (float)$totals[$index] + (float)($student[$key] ?? 0);
+            }
+            $firstInvoice = true;
+            foreach ($unpaidInvoices as $invoice) {
+                $invoiceRows[] = [
+                    $firstInvoice ? $student['student_name'] : '', $firstInvoice ? $student['father_name'] : '',
+                    $firstInvoice ? $student['roll_no'] : '', $firstInvoice ? $student['technology_name'] : '',
+                    '#' . (int)$invoice['id'], (string)($invoice['consumer_number'] ?? ''), (string)$invoice['title'],
+                    substr((string)$invoice['issue_date'], 0, 10), (string)($invoice['due_date'] ?? ''),
+                    (float)$invoice['total_amount'] + (float)$invoice['discount_amount'],
+                    (float)$invoice['discount_amount'], (float)$invoice['paid_amount'],
+                    (float)$invoice['balance'], strtoupper((string)$invoice['status']),
+                ];
+                $firstInvoice = false;
+            }
+        }
+        return [
+            self::sheet('Outstanding Summary', $institutionName, $scope,
+                ['Student', 'Roll No', 'Program', 'Total Package', 'Amount Paid', 'Overdue', 'Not Yet Due',
+                    'Package Balance', 'Next Due Date', 'Aging', 'Position'],
+                $summaryRows, $totals, [25, 18, 22, 16, 16, 15, 15, 18, 16, 15, 14],
+                [3, 4, 5, 6, 7], 'Outstanding Receivables & Aging Report', 3),
+            self::sheet('Outstanding Invoice Detail', $institutionName, $scope,
+                ['Student', 'Father / Guardian', 'Roll No', 'Program', 'Invoice No', 'Challan / Consumer No',
+                    'Invoice Title', 'Issue Date', 'Due Date', 'Gross Amount', 'Discount', 'Amount Received', 'Invoice Balance', 'Status'],
+                $invoiceRows, null, [25, 25, 18, 22, 14, 20, 28, 14, 14, 16, 14, 16, 16, 14], [9, 10, 11, 12],
+                'Outstanding Receivables & Aging Report', 3),
+        ];
+    }
+
+    private static function reportScope(array $report, string $sessionName): string
+    {
+        $filters = $report['filters'] ?? [];
+        return 'Session: ' . $sessionName
+            . ' | Date basis: ' . ucfirst((string)($filters['date_basis'] ?? 'issue'))
+            . ' | From: ' . (($filters['start_date'] ?? '') ?: 'Any')
+            . ' | To: ' . (($filters['end_date'] ?? '') ?: 'Any')
+            . ' | Position: ' . ucfirst((string)($filters['status'] ?? 'all'));
+    }
+
+    private static function reportToday(array $report): DateTimeImmutable
+    {
+        try {
+            $timezone = new DateTimeZone((string)($report['filters']['timezone'] ?? 'Asia/Karachi'));
+        } catch (Throwable $e) {
+            $timezone = new DateTimeZone('Asia/Karachi');
+        }
+        return new DateTimeImmutable('today', $timezone);
     }
 
     private static function makeSheets(array $report, string $institutionName, string $sessionName, array $selectedColumns): array
@@ -170,22 +630,22 @@ final class StudentFeePositionXlsxExportService
 
         return [
             self::sheet('Fee Position', $institutionName, $scope, $positionHeaders, $positionRows, $positionTotal,
-                $positionWidths, $positionMoneyColumns),
+                $positionWidths, $positionMoneyColumns, 'Consolidated Student Fee Position', 3),
             self::sheet('Payments', $institutionName, $scope,
                 ['Receipt No', 'Student', 'Father / Guardian', 'Roll No', 'Program', 'Invoice No', 'Received Date', 'Method', 'Reference', 'Amount'],
-                $paymentRows, null, [14, 25, 25, 18, 22, 14, 15, 18, 28, 15], [9]),
+                $paymentRows, null, [14, 25, 25, 18, 22, 14, 15, 18, 28, 15], [9], 'Consolidated Student Fee Position', 3),
             self::sheet('Installments', $institutionName, $scope,
                 ['Student', 'Roll No', 'Program', 'Fee / Installment', 'Issue Date', 'Due Date', 'Received Date', 'Amount', 'Paid', 'Balance', 'Status'],
-                $installmentRows, null, [25, 18, 22, 24, 15, 15, 15, 15, 15, 15, 13], [7, 8, 9]),
+                $installmentRows, null, [25, 18, 22, 24, 15, 15, 15, 15, 15, 15, 13], [7, 8, 9], 'Consolidated Student Fee Position', 3),
         ];
     }
 
-    private static function sheet(string $name, string $institutionName, string $scope, array $headers, array $data, ?array $total, array $widths, array $moneyColumns): array
+    private static function sheet(string $name, string $institutionName, string $scope, array $headers, array $data, ?array $total, array $widths, array $moneyColumns, string $reportTitle = 'Consolidated Student Fee Position', int $freezeColumns = 0): array
     {
-        return compact('name', 'institutionName', 'scope', 'headers', 'data', 'total', 'widths', 'moneyColumns');
+        return compact('name', 'institutionName', 'scope', 'headers', 'data', 'total', 'widths', 'moneyColumns', 'reportTitle', 'freezeColumns');
     }
 
-    private static function writeWorksheet(string $path, array $sheet): void
+    private static function writeWorksheet(string $path, array $sheet, array $sharedStringIndexes): void
     {
         $xml = new XMLWriter();
         if (!$xml->openUri($path)) throw new RuntimeException('Unable to write an Excel worksheet.');
@@ -200,7 +660,15 @@ final class StudentFeePositionXlsxExportService
         $xml->startElement('dimension'); $xml->writeAttribute('ref', 'A1:' . $lastColumn . max(5, $lastRow)); $xml->endElement();
         $xml->startElement('sheetViews');
         $xml->startElement('sheetView'); $xml->writeAttribute('workbookViewId', '0');
-        $xml->startElement('pane'); $xml->writeAttribute('ySplit', '5'); $xml->writeAttribute('topLeftCell', 'A6'); $xml->writeAttribute('activePane', 'bottomLeft'); $xml->writeAttribute('state', 'frozen'); $xml->endElement();
+        $xml->writeAttribute('showGridLines', '0');
+        $xml->writeAttribute('zoomScale', '90');
+        $freezeColumns = min(max(0, (int)($sheet['freezeColumns'] ?? 0)), max(0, count($sheet['headers']) - 1));
+        $activePane = $freezeColumns > 0 ? 'bottomRight' : 'bottomLeft';
+        $topLeftCell = self::columnName($freezeColumns + 1) . '6';
+        $xml->startElement('pane');
+        if ($freezeColumns > 0) $xml->writeAttribute('xSplit', (string)$freezeColumns);
+        $xml->writeAttribute('ySplit', '5'); $xml->writeAttribute('topLeftCell', $topLeftCell); $xml->writeAttribute('activePane', $activePane); $xml->writeAttribute('state', 'frozen'); $xml->endElement();
+        $xml->startElement('selection'); $xml->writeAttribute('pane', $activePane); $xml->writeAttribute('activeCell', $topLeftCell); $xml->writeAttribute('sqref', $topLeftCell); $xml->endElement();
         $xml->endElement(); $xml->endElement();
 
         $xml->startElement('cols');
@@ -210,15 +678,16 @@ final class StudentFeePositionXlsxExportService
         $xml->endElement();
 
         $xml->startElement('sheetData');
-        self::writeRow($xml, 1, [$sheet['institutionName']], 1);
-        self::writeRow($xml, 2, ['Student Fee Position'], 2);
-        self::writeRow($xml, 3, [$sheet['scope']], 6);
-        self::writeRow($xml, 5, $sheet['headers'], 3);
+        self::writeRow($xml, 1, [$sheet['institutionName']], 1, [], null, $sharedStringIndexes);
+        self::writeRow($xml, 2, [$sheet['reportTitle']], 2, [], null, $sharedStringIndexes);
+        self::writeRow($xml, 3, [$sheet['scope']], 6, [], null, $sharedStringIndexes);
+        self::writeRow($xml, 5, $sheet['headers'], 3, [], null, $sharedStringIndexes);
         foreach ($sheet['data'] as $offset => $row) {
-            self::writeRow($xml, 6 + $offset, $row, 4, $sheet['moneyColumns']);
+            $banded = $offset % 2 === 1;
+            self::writeRow($xml, 6 + $offset, $row, $banded ? 9 : 4, $sheet['moneyColumns'], $banded ? 10 : 5, $sharedStringIndexes);
         }
         if ($sheet['total'] !== null) {
-            self::writeRow($xml, $lastRow, $sheet['total'], 7, $sheet['moneyColumns'], 8);
+            self::writeRow($xml, $lastRow, $sheet['total'], 7, $sheet['moneyColumns'], 8, $sharedStringIndexes);
         }
         $xml->endElement();
 
@@ -235,26 +704,79 @@ final class StudentFeePositionXlsxExportService
         $xml->flush();
     }
 
-    private static function writeRow(XMLWriter $xml, int $rowNumber, array $values, int $style, array $moneyColumns = [], ?int $moneyStyle = null): void
+    private static function writeRow(XMLWriter $xml, int $rowNumber, array $values, int $style, array $moneyColumns, ?int $moneyStyle, array $sharedStringIndexes): void
     {
         $xml->startElement('row'); $xml->writeAttribute('r', (string)$rowNumber);
+        if ($style === 3) {
+            $xml->writeAttribute('ht', '36');
+            $xml->writeAttribute('customHeight', '1');
+        }
         foreach ($values as $index => $value) {
             $cellStyle = in_array($index, $moneyColumns, true) ? ($moneyStyle ?? 5) : $style;
-            self::writeCell($xml, self::columnName($index + 1) . $rowNumber, $value, $cellStyle);
+            self::writeCell($xml, self::columnName($index + 1) . $rowNumber, $value, $cellStyle, $sharedStringIndexes);
         }
         $xml->endElement();
     }
 
-    private static function writeCell(XMLWriter $xml, string $reference, mixed $value, int $style): void
+    private static function writeCell(XMLWriter $xml, string $reference, mixed $value, int $style, array $sharedStringIndexes): void
     {
         $xml->startElement('c'); $xml->writeAttribute('r', $reference); $xml->writeAttribute('s', (string)$style);
         if (is_int($value) || is_float($value)) {
             $xml->writeAttribute('t', 'n'); $xml->writeElement('v', (string)$value);
         } else {
-            $xml->writeAttribute('t', 'inlineStr'); $xml->startElement('is'); $xml->startElement('t');
-            $xml->writeAttribute('xml:space', 'preserve'); $xml->text((string)$value); $xml->endElement(); $xml->endElement();
+            $xml->writeAttribute('t', 's');
+            $xml->writeElement('v', (string)$sharedStringIndexes["\0" . (string)$value]);
         }
         $xml->endElement();
+    }
+
+    private static function collectSharedStrings(array $sheets): array
+    {
+        $strings = [];
+        $indexes = [];
+        $count = 0;
+        $add = static function (mixed $value) use (&$strings, &$indexes, &$count): void {
+            if (is_int($value) || is_float($value)) return;
+            $text = (string)$value;
+            $key = "\0" . $text;
+            if (!array_key_exists($key, $indexes)) {
+                $indexes[$key] = count($strings);
+                $strings[] = $text;
+            }
+            $count++;
+        };
+
+        foreach ($sheets as $sheet) {
+            $add($sheet['institutionName']);
+            $add($sheet['reportTitle']);
+            $add($sheet['scope']);
+            foreach ($sheet['headers'] as $value) $add($value);
+            foreach ($sheet['data'] as $row) foreach ($row as $value) $add($value);
+            if ($sheet['total'] !== null) foreach ($sheet['total'] as $value) $add($value);
+        }
+        return [$strings, $indexes, $count];
+    }
+
+    private static function sharedStringsXml(array $strings, int $count): string
+    {
+        $xml = new XMLWriter();
+        $xml->openMemory();
+        $xml->startDocument('1.0', 'UTF-8', 'yes');
+        $xml->startElement('sst');
+        $xml->writeAttribute('xmlns', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+        $xml->writeAttribute('count', (string)$count);
+        $xml->writeAttribute('uniqueCount', (string)count($strings));
+        foreach ($strings as $text) {
+            $xml->startElement('si');
+            $xml->startElement('t');
+            $xml->writeAttribute('xml:space', 'preserve');
+            $xml->text($text);
+            $xml->endElement();
+            $xml->endElement();
+        }
+        $xml->endElement();
+        $xml->endDocument();
+        return $xml->outputMemory();
     }
 
     private static function columnName(int $number): string
@@ -268,7 +790,7 @@ final class StudentFeePositionXlsxExportService
     {
         $sheets = '';
         for ($i = 1; $i <= $sheetCount; $i++) $sheets .= '<Override PartName="/xl/worksheets/sheet' . $i . '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
-        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>' . $sheets . '</Types>';
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>' . $sheets . '</Types>';
     }
 
     private static function rootRelationships(): string
@@ -288,12 +810,13 @@ final class StudentFeePositionXlsxExportService
         $items = '';
         for ($i = 1; $i <= $sheetCount; $i++) $items .= '<Relationship Id="rId' . $i . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' . $i . '.xml"/>';
         $items .= '<Relationship Id="rId' . ($sheetCount + 1) . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>';
+        $items .= '<Relationship Id="rId' . ($sheetCount + 2) . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>';
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' . $items . '</Relationships>';
     }
 
     private static function styles(): string
     {
-        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="16"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FF17324D"/><name val="Calibri"/></font></fonts><fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF173F73"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF2F6FED"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEAF1FB"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFD9E2EC"/></left><right style="thin"><color rgb="FFD9E2EC"/></right><top style="thin"><color rgb="FFD9E2EC"/></top><bottom style="thin"><color rgb="FFD9E2EC"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="9"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="3" fillId="4" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"><alignment vertical="center" wrapText="1"/></xf><xf numFmtId="4" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"><alignment wrapText="1"/></xf><xf numFmtId="0" fontId="3" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="4" fontId="3" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyNumberFormat="1"><alignment horizontal="right"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="16"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FF17324D"/><name val="Calibri"/></font></fonts><fills count="6"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF173F73"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF2F6FED"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEAF1FB"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF4F8FD"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFD9E2EC"/></left><right style="thin"><color rgb="FFD9E2EC"/></right><top style="thin"><color rgb="FFD9E2EC"/></top><bottom style="thin"><color rgb="FFD9E2EC"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="11"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="3" fillId="4" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1" indent="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"><alignment vertical="center" wrapText="1"/></xf><xf numFmtId="4" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"><alignment wrapText="1"/></xf><xf numFmtId="0" fontId="3" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="4" fontId="3" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyNumberFormat="1"><alignment horizontal="right"/></xf><xf numFmtId="0" fontId="0" fillId="5" borderId="1" xfId="0" applyFill="1" applyBorder="1"><alignment vertical="center" wrapText="1"/></xf><xf numFmtId="4" fontId="0" fillId="5" borderId="1" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1"><alignment horizontal="right" vertical="center"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
     }
 
     private static function coreProperties(): string

@@ -820,6 +820,12 @@
 .sa-export-menu {
     min-width: 220px;
 }
+.student-fee-report-menu {
+    min-width: 330px;
+}
+.student-fee-report-menu .dropdown-item {
+    white-space: normal;
+}
 .report-col-date {
     width: 120px;
 }
@@ -1668,11 +1674,14 @@
 }
 
 #studentPositionExportModal .modal-header,
-#studentPositionExportModal .modal-footer {
+#studentPositionExportModal .modal-footer,
+#studentReceivablesMasterExportModal .modal-header,
+#studentReceivablesMasterExportModal .modal-footer {
     flex: 0 0 auto;
 }
 
-#studentPositionExportForm {
+#studentPositionExportForm,
+#studentReceivablesMasterExportForm {
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
@@ -1680,12 +1689,31 @@
     overflow: hidden;
 }
 
-#studentPositionExportModal .modal-body {
+#studentPositionExportModal .modal-body,
+#studentReceivablesMasterExportModal .modal-body {
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
+    scrollbar-gutter: stable;
     scrollbar-color: #94a3b8 #eef2f7;
-    scrollbar-width: thin;
+    scrollbar-width: auto;
+}
+
+#studentPositionExportModal .modal-body::-webkit-scrollbar,
+#studentReceivablesMasterExportModal .modal-body::-webkit-scrollbar {
+    width: 10px;
+}
+
+#studentPositionExportModal .modal-body::-webkit-scrollbar-track,
+#studentReceivablesMasterExportModal .modal-body::-webkit-scrollbar-track {
+    background: #eef2f7;
+}
+
+#studentPositionExportModal .modal-body::-webkit-scrollbar-thumb,
+#studentReceivablesMasterExportModal .modal-body::-webkit-scrollbar-thumb {
+    border: 2px solid #eef2f7;
+    border-radius: 999px;
+    background: #94a3b8;
 }
 
 .fee-position-export-section-title {
