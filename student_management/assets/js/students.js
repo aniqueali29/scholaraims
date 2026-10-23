@@ -1815,7 +1815,10 @@
 
         addInput('source', 'students_directory');
         addInput('doc_type', format);
-        addInput('csrf_token', document.querySelector('input[name="csrf_token"]')?.value || '');
+        addInput('csrf_token', window.currentCsrfToken
+            || document.querySelector('meta[name="csrf-token"]')?.content
+            || document.querySelector('input[name="csrf_token"]')?.value
+            || '');
         addInput('class', params.get('class') || document.getElementById('classFilter')?.value || '');
         addInput('section', params.get('section') || document.getElementById('sectionFilter')?.value || '');
         addInput('shift', params.get('shift') || document.getElementById('shiftFilter')?.value || '');

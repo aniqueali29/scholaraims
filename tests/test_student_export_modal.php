@@ -36,6 +36,10 @@ studentExportAssert(str_contains($modal, 'Current filtered student directory'), 
 studentExportAssert(str_contains($script, "addInput('export_columns[]', column)"), 'Selected columns are submitted to preview');
 studentExportAssert(str_contains($script, "addInput('admission_queue'"), 'Admission queue scope is preserved');
 studentExportAssert(str_contains($script, "addInput('academic_record'"), 'Academic-record scope is preserved');
+studentExportAssert(
+    preg_match("/addInput\('csrf_token',\s*window\.currentCsrfToken[\s\S]*?meta\[name=\\\"csrf-token\\\"\]/", $script) === 1,
+    'Student preview submits the synchronized application CSRF token'
+);
 studentExportAssert(str_contains($preview, "selectExportColumns(\$columns, \$params['export_columns'] ?? null)"), 'Preview service applies the export-column allowlist');
 studentExportAssert(str_contains($preview, "['key' => 'technology_name'"), 'Student preview exposes detailed academic placement columns');
 studentExportAssert(str_contains($preview, "['key' => 'technology_transfer_from_roll', 'label' => 'Technology Transfer From Roll No']"), 'PDF and CSV preview schemas expose the completed technology-transfer source roll');
