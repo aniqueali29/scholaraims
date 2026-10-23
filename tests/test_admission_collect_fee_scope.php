@@ -48,6 +48,8 @@ admission_collect_scope_assert(strpos($page, 'admission_collect_student_invoices
 admission_collect_scope_assert(strpos($page, '$canCollectStudentInvoices = $allowStudentInvoiceCollection && checkPermission(\'fee_payment_collect\')') !== false, 'Student invoice collection requires both the setting and payment RBAC permission');
 admission_collect_scope_assert(strpos($page, '$invoiceCollectionAllowed') !== false, 'Configured standard invoices can pass the Admission desk scope guard');
 admission_collect_scope_assert(strpos($page, '$feeService->recordPayment(') !== false, 'Admission collect page uses centralized invoice payment recording');
+admission_collect_scope_assert(strpos($page, 'name="transaction_ref"') !== false, 'Student invoice collection captures the required transaction reference');
+admission_collect_scope_assert(strpos($page, '$_POST[\'transaction_ref\'] ?? null') !== false, 'Student invoice collection submits the transaction reference to the payment service');
 admission_collect_scope_assert(substr_count($page, 'name="payment_date"') === 2, 'Both Admission desk collection forms require a received date');
 admission_collect_scope_assert(substr_count($page, '$_POST[\'payment_date\'] ?? null') === 2, 'Both Admission desk payment paths submit the received date to their services');
 admission_collect_scope_assert(strpos($page, "checkPermission('admission_lifecycle')") !== false, 'Admission lifecycle permission can access configured admission-desk collection');

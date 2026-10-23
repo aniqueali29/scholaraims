@@ -111,7 +111,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $currentUserEmail,
                     $institution,
                     $_POST['payment_date'] ?? null,
-                    $_POST['payment_notes'] ?? null
+                    $_POST['payment_notes'] ?? null,
+                    false,
+                    $_POST['transaction_ref'] ?? null
                 );
             }
         } elseif ($action === 'collect_admission_form_voucher') {
@@ -254,7 +256,7 @@ if (empty($_GET['ajax'])):
                         </div>
                         <div class="col-md-4">
                             <label class="form-label small fw-bold text-muted">Method</label>
-                            <select name="method" class="form-select rounded-pill">
+                            <select name="method" class="form-select rounded-pill" data-payment-method>
                                 <?php foreach ($paymentMethods as $methodKey => $methodMeta): ?>
                                     <option value="<?php echo htmlspecialchars($methodKey, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($methodMeta['label'], ENT_QUOTES, 'UTF-8'); ?></option>
                                 <?php endforeach; ?>
@@ -264,6 +266,11 @@ if (empty($_GET['ajax'])):
                             <label class="form-label small fw-bold text-muted">Received Date <span class="text-danger">*</span></label>
                             <input type="date" name="payment_date" class="form-control rounded-pill" value="<?php echo htmlspecialchars($institutionToday, ENT_QUOTES, 'UTF-8'); ?>" max="<?php echo htmlspecialchars($institutionToday, ENT_QUOTES, 'UTF-8'); ?>" required>
                             <div class="form-text">The actual date the institution received this payment. Future dates are not allowed.</div>
+                        </div>
+                        <div class="col-md-4" data-transaction-reference>
+                            <label class="form-label small fw-bold text-muted">Transaction / Deposit Reference <span class="text-danger" data-reference-required>*</span></label>
+                            <input type="text" name="transaction_ref" class="form-control rounded-pill" maxlength="90" autocomplete="off" placeholder="Voucher, deposit slip, or bank transaction number">
+                            <div class="form-text">Required for voucher, deposit slip, and bank/online payments.</div>
                         </div>
                         <div class="col-12">
                             <label class="form-label small fw-bold text-muted">Payment Remarks <span class="fw-normal">(optional)</span></label>
@@ -361,6 +368,25 @@ if (empty($_GET['ajax'])):
 <?php if (empty($_GET['ajax'])): ?>
 <?php include('../includes/toast_notifications.php'); ?>
 <?php endif; ?>
+<script nonce="<?php echo CSP_NONCE; ?>">
+(function () {
+    document.querySelectorAll('select[data-payment-method]').forEach(function (method) {
+        var form = method.closest('form');
+        var reference = form ? form.querySelector('input[name="transaction_ref"]') : null;
+        var required = form ? form.querySelector('[data-reference-required]') : null;
+        if (!reference) return;
+
+        function syncReferenceRequirement() {
+            var isRequired = method.value !== 'cash';
+            reference.required = isRequired;
+            if (required) required.classList.toggle('d-none', !isRequired);
+        }
+
+        method.addEventListener('change', syncReferenceRequirement);
+        syncReferenceRequirement();
+    });
+})();
+</script>
 <?php if ($notice): ?>
 <script nonce="<?php echo CSP_NONCE; ?>">
 (function () {
