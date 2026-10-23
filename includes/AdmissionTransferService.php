@@ -116,6 +116,452 @@ class AdmissionTransferService {
         return max(0.0, (float)$amount);
     }
 
+    private function resolveTechnologyPackageChanges(array $admission, int $newTechnologyId, int $newDepartmentId): array {
+        $studentId = (int)$admission['student_id'];
+        $sessionId = (int)$admission['academic_session_id'];
+        $className = trim((string)($admission['class_name'] ?? ''));
+        $assignments = $this->conn->prepare("SELECT a.*, fp.name AS plan_name, fp.plan_type
+            FROM student_fee_plan_assignments a
+            JOIN fee_plans fp ON fp.id = a.fee_plan_id AND fp.institution_id = a.institution_id
+            WHERE a.institution_id = ? AND a.student_id = ? AND a.session_id = ? AND a.admission_id = ?
+              AND a.status = 'active' AND a.financial_purpose = 'tuition'
+            FOR UPDATE");
+        if (!$assignments) throw new RuntimeException('Unable to inspect the active tuition package.');
+        $admissionId = (int)$admission['id'];
+        $assignments->bind_param('iiii', $this->institutionId, $studentId, $sessionId, $admissionId);
+        $assignments->execute();
+        $rows = $assignments->get_result()->fetch_all(MYSQLI_ASSOC);
+        $assignments->close();
+        if (!$rows) {
+            $legacy = $this->conn->prepare('SELECT fee_plan_id FROM students WHERE id = ? AND institution_id = ? LIMIT 1');
+            if (!$legacy) throw new RuntimeException('Unable to verify the student fee package.');
+            $legacy->bind_param('ii', $studentId, $this->institutionId);
+            $legacy->execute();
+            $legacyPlanId = (int)($legacy->get_result()->fetch_assoc()['fee_plan_id'] ?? 0);
+            $legacy->close();
+            if ($legacyPlanId > 0) {
+                throw new DomainException('This student has a legacy fee package without an active contract. Finance must reconcile it before technology transfer.');
+            }
+            return [];
+        }
+        if (count($rows) !== 1) {
+            throw new DomainException('This student has multiple active tuition packages. Finance must reconcile the packages before technology transfer.');
+        }
+
+        $current = $rows[0];
+        if ((float)($current['contract_net_amount'] ?? 0) <= 0) {
+            throw new DomainException('This tuition package predates contract snapshots. Run fee-arrangement reconciliation before technology transfer.');
+        }
+        $candidateSql = "SELECT fp.id, fp.name, fp.plan_type, fp.total_amount, fp.technology_id, fp.department_id
+            FROM fee_plans fp
+            WHERE fp.institution_id = ? AND fp.is_active = 1 AND fp.plan_type = ?
+              AND (fp.session_id IS NULL OR fp.session_id = ?)
+              AND (fp.applies_to_class IS NULL OR fp.applies_to_class = '' OR LOWER(fp.applies_to_class) = LOWER(?))
+              AND (fp.technology_id = ? OR (fp.technology_id IS NULL AND (fp.department_id IS NULL OR fp.department_id = ?)))
+            ORDER BY (fp.technology_id = ?) DESC, (fp.department_id = ?) DESC,
+                     (fp.session_id = ?) DESC, fp.id DESC
+            LIMIT 1";
+        $candidate = $this->conn->prepare($candidateSql);
+        if (!$candidate) throw new RuntimeException('Unable to resolve the target technology fee package.');
+        $planType = (string)$current['plan_type'];
+        $candidate->bind_param(
+            'isisiiiii',
+            $this->institutionId,
+            $planType,
+            $sessionId,
+            $className,
+            $newTechnologyId,
+            $newDepartmentId,
+            $newTechnologyId,
+            $newDepartmentId,
+            $sessionId
+        );
+        $candidate->execute();
+        $target = $candidate->get_result()->fetch_assoc();
+        $candidate->close();
+        if (!$target) {
+            throw new DomainException('No eligible tuition package is configured for the target technology, class, and session.');
+        }
+        if ((int)$target['id'] === (int)$current['fee_plan_id']) return [];
+
+        $academicYearNo = !empty($current['academic_year_no']) ? (int)$current['academic_year_no'] : null;
+        $amountStmt = $this->conn->prepare("SELECT COALESCE(SUM(pi.amount), 0) AS gross_amount
+            FROM fee_plan_items pi
+            JOIN fee_plans fp ON fp.id = pi.plan_id AND fp.institution_id = ?
+            WHERE pi.plan_id = ? AND (? IS NULL OR pi.academic_year_no IS NULL OR pi.academic_year_no = ?)");
+        if (!$amountStmt) throw new RuntimeException('Unable to calculate the target technology package amount.');
+        $targetPlanId = (int)$target['id'];
+        $amountStmt->bind_param('iiii', $this->institutionId, $targetPlanId, $academicYearNo, $academicYearNo);
+        $amountStmt->execute();
+        $targetGross = round((float)($amountStmt->get_result()->fetch_assoc()['gross_amount'] ?? 0), 2);
+        $amountStmt->close();
+        if ($targetGross <= 0) $targetGross = round((float)$target['total_amount'], 2);
+        if ($targetGross <= 0) throw new DomainException('The target technology tuition package has no payable amount.');
+
+        $oldGross = round((float)$current['contract_gross_amount'], 2);
+        $oldDiscount = round((float)$current['contract_discount_amount'], 2);
+        $targetDiscount = 0.0;
+        $resolvedDiscountSnapshot = $current['discount_policy_snapshot'] ?? null;
+        if ($oldDiscount > 0.004 || !empty($current['discount_policy_id'])) {
+            $snapshot = json_decode((string)($current['discount_policy_snapshot'] ?? ''), true);
+            $discountType = is_array($snapshot) ? (string)($snapshot['discount_type'] ?? '') : '';
+            $discountValue = is_array($snapshot) ? (float)($snapshot['discount_value'] ?? 0) : 0.0;
+            if ($discountType === 'percent' && $discountValue >= 0 && $discountValue <= 100) {
+                $targetDiscount = round($targetGross * $discountValue / 100, 2);
+            } elseif ($discountType === 'fixed' && $discountValue >= 0) {
+                $targetDiscount = round(min($discountValue, $targetGross), 2);
+            } elseif ($discountType === 'fixed_contract_amount' && $oldGross > 0) {
+                $targetDiscount = round(min($targetGross, $targetGross * $oldDiscount / $oldGross), 2);
+            } else {
+                $legacyRate = match (trim((string)($admission['concession_type'] ?? ''))) {
+                    'Quarter' => 0.25,
+                    'Half' => 0.50,
+                    'Full' => 0.75,
+                    'Exempted' => 1.00,
+                    default => null,
+                };
+                if ($legacyRate === null || $oldGross <= 0 || abs($oldDiscount - round($oldGross * $legacyRate, 2)) >= 0.01) {
+                    throw new DomainException('This discounted tuition contract has no reliable concession snapshot. Finance must reconcile it before technology transfer.');
+                }
+                $targetDiscount = round($targetGross * $legacyRate, 2);
+                $resolvedDiscountSnapshot = json_encode([
+                    'name' => (string)$admission['concession_type'] . ' Freeship',
+                    'source' => 'legacy_admission_concession',
+                    'discount_type' => 'percent',
+                    'discount_value' => $legacyRate * 100,
+                    'discount_scope' => 'package',
+                    'academic_year_no' => $academicYearNo,
+                ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+                if ($resolvedDiscountSnapshot === false) throw new RuntimeException('Unable to preserve the concession snapshot.');
+            }
+        }
+        $targetNet = round(max(0.0, $targetGross - $targetDiscount), 2);
+
+        $billedStmt = $this->conn->prepare("SELECT
+                COALESCE((SELECT SUM(i.total_amount) FROM fee_invoices i
+                    WHERE i.institution_id = ? AND i.fee_assignment_id = ? AND i.status NOT IN ('cancelled','exempted')), 0)
+              + COALESCE((SELECT SUM(fii.amount - fii.discount_amount)
+                    FROM fee_invoice_items fii
+                    JOIN fee_invoices i ON i.id = fii.invoice_id AND i.institution_id = fii.institution_id
+                    WHERE fii.institution_id = ? AND fii.fee_assignment_id = ? AND i.fee_assignment_id IS NULL
+                      AND i.status NOT IN ('cancelled','exempted')), 0) AS billed_amount");
+        if (!$billedStmt) throw new RuntimeException('Unable to inspect billed tuition before package transfer.');
+        $assignmentId = (int)$current['id'];
+        $billedStmt->bind_param('iiii', $this->institutionId, $assignmentId, $this->institutionId, $assignmentId);
+        $billedStmt->execute();
+        $billedAmount = round((float)($billedStmt->get_result()->fetch_assoc()['billed_amount'] ?? 0), 2);
+        $billedStmt->close();
+
+        $oldNet = round((float)$current['contract_net_amount'], 2);
+        if ($targetNet + 0.004 < $billedAmount) {
+            throw new DomainException('The target package is below the amount already billed. Finance must review this transfer; invoices and payments were not changed.');
+        }
+
+        return [[
+            'assignment_id' => $assignmentId,
+            'old_fee_plan_id' => (int)$current['fee_plan_id'],
+            'old_plan_name' => (string)$current['plan_name'],
+            'new_fee_plan_id' => $targetPlanId,
+            'new_plan_name' => (string)$target['name'],
+            'old_contract_gross' => $oldGross,
+            'old_contract_discount' => $oldDiscount,
+            'old_contract_net' => $oldNet,
+            'new_contract_gross' => $targetGross,
+            'new_contract_discount' => $targetDiscount,
+            'new_contract_net' => $targetNet,
+            'discount_policy_snapshot' => $resolvedDiscountSnapshot,
+            'difference' => round($targetNet - $oldNet, 2),
+            'billed_before_transfer' => $billedAmount,
+        ]];
+    }
+
+    private function attachPackageDifferenceToTransferInvoice(int $invoiceId, array $change, float $administrativeFee): void {
+        $difference = round(max(0.0, (float)$change['difference']), 2);
+        if ($invoiceId <= 0 || $difference <= 0) return;
+
+        $item = $this->conn->prepare("SELECT id FROM fee_invoice_items WHERE institution_id = ? AND invoice_id = ? ORDER BY id LIMIT 1 FOR UPDATE");
+        if (!$item) throw new RuntimeException('Unable to load the transfer voucher line item.');
+        $item->bind_param('ii', $this->institutionId, $invoiceId);
+        $item->execute();
+        $itemId = (int)($item->get_result()->fetch_assoc()['id'] ?? 0);
+        $item->close();
+        if ($itemId <= 0) throw new RuntimeException('The transfer voucher has no line item to reconcile.');
+
+        $assignmentId = (int)$change['assignment_id'];
+        $label = 'Technology Package Upgrade Difference';
+        if ($administrativeFee > 0.004) {
+            $update = $this->conn->prepare("UPDATE fee_invoice_items SET amount = ? WHERE id = ? AND institution_id = ?");
+            $update->bind_param('dii', $administrativeFee, $itemId, $this->institutionId);
+            if (!$update->execute() || $update->affected_rows !== 1) {
+                throw new RuntimeException('Unable to preserve the administrative transfer fee line.');
+            }
+            $update->close();
+
+            $insert = $this->conn->prepare("INSERT INTO fee_invoice_items
+                (institution_id, invoice_id, fee_plan_item_id, fee_assignment_id, fee_head_id, fee_head_code,
+                 fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order)
+                VALUES (?, ?, NULL, ?, NULL, NULL, ?, 'tuition_academic', ?, 0.00, 0.00, 1)");
+            if (!$insert) throw new RuntimeException('Unable to prepare the package difference line item.');
+            $insert->bind_param('iiisd', $this->institutionId, $invoiceId, $assignmentId, $label, $difference);
+            if (!$insert->execute() || $insert->affected_rows !== 1) {
+                throw new RuntimeException('Unable to add the package difference line item.');
+            }
+            $insert->close();
+        } else {
+            $update = $this->conn->prepare("UPDATE fee_invoice_items
+                SET fee_assignment_id = ?, fee_head_title = ?, category_type = 'tuition_academic', amount = ?
+                WHERE id = ? AND institution_id = ?");
+            $update->bind_param('isdii', $assignmentId, $label, $difference, $itemId, $this->institutionId);
+            if (!$update->execute() || $update->affected_rows !== 1) {
+                throw new RuntimeException('Unable to classify the package difference voucher.');
+            }
+            $update->close();
+        }
+    }
+
+    private function applyTechnologyPackageChanges(array $request): array {
+        $changes = json_decode((string)($request['fee_package_change_snapshot'] ?? ''), true);
+        if (!is_array($changes) || !$changes) return [];
+
+        $applied = [];
+        foreach ($changes as $change) {
+            $assignmentId = (int)($change['assignment_id'] ?? 0);
+            $oldPlanId = (int)($change['old_fee_plan_id'] ?? 0);
+            $newPlanId = (int)($change['new_fee_plan_id'] ?? 0);
+            $newGross = round((float)($change['new_contract_gross'] ?? 0), 2);
+            $newDiscount = round((float)($change['new_contract_discount'] ?? 0), 2);
+            $newNet = round((float)($change['new_contract_net'] ?? 0), 2);
+            $discountSnapshot = isset($change['discount_policy_snapshot']) ? (string)$change['discount_policy_snapshot'] : null;
+            if ($assignmentId <= 0 || $oldPlanId <= 0 || $newPlanId <= 0 || $newNet <= 0) {
+                throw new RuntimeException('The saved fee-package transfer snapshot is incomplete.');
+            }
+
+            $lock = $this->conn->prepare("SELECT fee_plan_id, billing_mode, installment_count, first_installment_amount,
+                       recurring_amount, contract_gross_amount, contract_discount_amount, contract_net_amount
+                FROM student_fee_plan_assignments
+                WHERE id = ? AND institution_id = ? AND student_id = ? AND admission_id = ? AND status = 'active'
+                FOR UPDATE");
+            if (!$lock) throw new RuntimeException('Unable to lock the tuition package for transfer.');
+            $studentId = (int)$request['student_id'];
+            $admissionId = (int)$request['admission_id'];
+            $lock->bind_param('iiii', $assignmentId, $this->institutionId, $studentId, $admissionId);
+            $lock->execute();
+            $current = $lock->get_result()->fetch_assoc();
+            $lock->close();
+            if (!$current) throw new DomainException('The active tuition package changed after the transfer request. Finance review is required.');
+            if ((int)$current['fee_plan_id'] === $newPlanId && abs((float)$current['contract_net_amount'] - $newNet) < 0.01) continue;
+            if ((int)$current['fee_plan_id'] !== $oldPlanId || abs((float)$current['contract_net_amount'] - (float)$change['old_contract_net']) >= 0.01) {
+                throw new DomainException('The tuition package changed after the transfer request. Finance review is required.');
+            }
+
+            $newFirstInstallment = (float)($current['first_installment_amount'] ?? 0);
+            $newRecurringAmount = (float)($current['recurring_amount'] ?? 0);
+            $installmentCount = max(1, (int)($current['installment_count'] ?? 1));
+            if ((string)($current['billing_mode'] ?? '') === 'installments') {
+                $newFirstInstallment = min($newNet, $newFirstInstallment > 0
+                    ? $newFirstInstallment : round($newNet / $installmentCount, 2));
+                $newRecurringAmount = $installmentCount > 1
+                    ? round(max(0.0, $newNet - $newFirstInstallment) / ($installmentCount - 1), 2)
+                    : 0.0;
+            }
+
+            $note = 'Technology transfer package change: ' . (string)$change['old_plan_name'] . ' -> ' . (string)$change['new_plan_name'];
+            $update = $this->conn->prepare("UPDATE student_fee_plan_assignments
+                SET fee_plan_id = ?, contract_gross_amount = ?, contract_discount_amount = ?, contract_net_amount = ?,
+                    first_installment_amount = ?, recurring_amount = ?,
+                    discount_policy_snapshot = COALESCE(?, discount_policy_snapshot),
+                    arrangement_notes = LEFT(CONCAT_WS(' ', NULLIF(arrangement_notes, ''), ?), 500)
+                WHERE id = ? AND institution_id = ? AND student_id = ? AND fee_plan_id = ? AND status = 'active'");
+            if (!$update) throw new RuntimeException('Unable to prepare the tuition package change.');
+            $update->bind_param('idddddssiiii', $newPlanId, $newGross, $newDiscount, $newNet,
+                $newFirstInstallment, $newRecurringAmount, $discountSnapshot, $note,
+                $assignmentId, $this->institutionId, $studentId, $oldPlanId);
+            if (!$update->execute() || $update->affected_rows !== 1) {
+                throw new RuntimeException('Unable to apply the target technology tuition package.');
+            }
+            $update->close();
+
+            $sync = $this->conn->prepare("UPDATE students SET fee_plan_id = ? WHERE id = ? AND institution_id = ? AND fee_plan_id = ?");
+            if (!$sync) throw new RuntimeException('Unable to prepare the student package synchronization.');
+            $sync->bind_param('iiii', $newPlanId, $studentId, $this->institutionId, $oldPlanId);
+            if (!$sync->execute()) throw new RuntimeException('Unable to synchronize the student fee package.');
+            $sync->close();
+            $applied[] = $change;
+        }
+        return $applied;
+    }
+
+    public function previewTechnologyPackageChange(int $admissionId, int $newTechnologyId): array {
+        if ($admissionId <= 0 || $newTechnologyId <= 0) {
+            return ['success' => false, 'message' => 'Select a valid target technology.'];
+        }
+        $admissionStmt = $this->conn->prepare("SELECT * FROM student_admissions WHERE id = ? AND institution_id = ? AND status = 'active' LIMIT 1");
+        $technologyStmt = $this->conn->prepare("SELECT t.dept_id FROM technologies t JOIN departments d ON d.id = t.dept_id AND d.institution_id = ? WHERE t.id = ? LIMIT 1");
+        if (!$admissionStmt || !$technologyStmt) return ['success' => false, 'message' => 'Unable to preview the target fee package.'];
+        $admissionStmt->bind_param('ii', $admissionId, $this->institutionId);
+        $admissionStmt->execute();
+        $admission = $admissionStmt->get_result()->fetch_assoc();
+        $admissionStmt->close();
+        $technologyStmt->bind_param('ii', $this->institutionId, $newTechnologyId);
+        $technologyStmt->execute();
+        $departmentId = (int)($technologyStmt->get_result()->fetch_assoc()['dept_id'] ?? 0);
+        $technologyStmt->close();
+        if (!$admission || $departmentId <= 0) return ['success' => false, 'message' => 'The admission or target technology is unavailable.'];
+
+        try {
+            $changes = $this->resolveTechnologyPackageChanges($admission, $newTechnologyId, $departmentId);
+            $difference = round(array_sum(array_map(static fn(array $change): float => (float)$change['difference'], $changes)), 2);
+            return [
+                'success' => true,
+                'package_difference_amount' => $difference,
+                'package_changes' => $changes,
+            ];
+        } catch (Throwable $e) {
+            return ['success' => false, 'message' => $e->getMessage()];
+        }
+    }
+
+    public function auditCompletedTechnologyTransferPackages(int $limit = 500): array {
+        $limit = max(1, min(2000, $limit));
+        $stmt = $this->conn->prepare("SELECT r.id, r.admission_id, r.student_id, r.old_technology_id, r.new_technology_id,
+                   r.completed_at, s.name AS student_name, s.roll_no
+            FROM student_transfer_requests r
+            JOIN student_admissions a ON a.id = r.admission_id AND a.institution_id = r.institution_id
+            JOIN students s ON s.id = r.student_id AND s.institution_id = r.institution_id
+            WHERE r.institution_id = ? AND r.transfer_type = 'technology' AND r.status = 'completed'
+              AND a.status = 'active' AND a.technology_id = r.new_technology_id
+            ORDER BY r.id DESC LIMIT ?");
+        if (!$stmt) throw new RuntimeException('Unable to audit completed technology transfers.');
+        $stmt->bind_param('ii', $this->institutionId, $limit);
+        $stmt->execute();
+        $requests = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+
+        $rows = [];
+        foreach ($requests as $request) {
+            $preview = $this->previewTechnologyPackageChange((int)$request['admission_id'], (int)$request['new_technology_id']);
+            if (empty($preview['success'])) {
+                $rows[] = $request + ['status' => 'manual_review', 'message' => (string)($preview['message'] ?? 'Unable to preview package change.')];
+                continue;
+            }
+            if (empty($preview['package_changes'])) continue;
+            $rows[] = $request + [
+                'status' => 'repairable',
+                'package_difference_amount' => (float)$preview['package_difference_amount'],
+                'package_changes' => $preview['package_changes'],
+            ];
+        }
+        return $rows;
+    }
+
+    public function repairCompletedTechnologyTransferPackage(int $requestId, int $userId, string $userEmail): array {
+        if ($requestId <= 0 || $userId <= 0 || trim($userEmail) === '') {
+            return ['success' => false, 'message' => 'A transfer request, actor user, and actor email are required.'];
+        }
+
+        $actor = $this->conn->prepare('SELECT email FROM users WHERE id = ? AND institution_id = ? LIMIT 1');
+        if (!$actor) return ['success' => false, 'message' => 'Unable to verify the repair actor.'];
+        $actor->bind_param('ii', $userId, $this->institutionId);
+        $actor->execute();
+        $actorEmail = trim((string)($actor->get_result()->fetch_assoc()['email'] ?? ''));
+        $actor->close();
+        if ($actorEmail === '' || strcasecmp($actorEmail, trim($userEmail)) !== 0) {
+            return ['success' => false, 'message' => 'The repair actor does not belong to this institution or the email does not match.'];
+        }
+        $userEmail = $actorEmail;
+
+        $this->conn->begin_transaction();
+        try {
+            $stmt = $this->conn->prepare("SELECT r.*, a.academic_session_id, a.class_name, a.status AS admission_status,
+                       a.technology_id AS current_technology_id
+                FROM student_transfer_requests r
+                JOIN student_admissions a ON a.id = r.admission_id AND a.institution_id = r.institution_id
+                WHERE r.id = ? AND r.institution_id = ? AND r.transfer_type = 'technology' AND r.status = 'completed'
+                LIMIT 1 FOR UPDATE");
+            if (!$stmt) throw new RuntimeException('Unable to load the completed technology transfer.');
+            $stmt->bind_param('ii', $requestId, $this->institutionId);
+            $stmt->execute();
+            $request = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            if (!$request) throw new DomainException('Completed technology transfer not found.');
+            if (($request['admission_status'] ?? '') !== 'active' || (int)$request['current_technology_id'] !== (int)$request['new_technology_id']) {
+                throw new DomainException('The student has moved again or the admission is inactive. Manual finance review is required.');
+            }
+
+            $admissionStmt = $this->conn->prepare("SELECT * FROM student_admissions WHERE id = ? AND institution_id = ? FOR UPDATE");
+            $admissionId = (int)$request['admission_id'];
+            $admissionStmt->bind_param('ii', $admissionId, $this->institutionId);
+            $admissionStmt->execute();
+            $admission = $admissionStmt->get_result()->fetch_assoc();
+            $admissionStmt->close();
+            $changes = $this->resolveTechnologyPackageChanges($admission, (int)$request['new_technology_id'], (int)$request['new_department_id']);
+            if (!$changes) {
+                $this->conn->commit();
+                return ['success' => true, 'unchanged' => true, 'message' => 'The technology transfer fee package is already correct.'];
+            }
+
+            $difference = round(array_sum(array_map(static fn(array $change): float => (float)$change['difference'], $changes)), 2);
+            $snapshot = json_encode($changes, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            if ($snapshot === false) throw new RuntimeException('Unable to preserve the repair snapshot.');
+            $invoiceId = null;
+            $printUrl = null;
+            if ($difference > 0.004) {
+                require_once __DIR__ . '/FeeInvoiceService.php';
+                $invoiceService = new FeeInvoiceService($this->conn, $this->institutionId, (int)$request['academic_session_id']);
+                $invoice = $invoiceService->createLifecycleTransferInvoice(
+                    (int)$request['student_id'],
+                    (int)$request['academic_session_id'],
+                    'Technology Package Upgrade Reconciliation',
+                    $difference,
+                    $userId,
+                    $userEmail,
+                    true,
+                    $this->currentDatabaseDate()
+                );
+                if (($invoice['status'] ?? '') !== 'success') {
+                    throw new RuntimeException((string)($invoice['message'] ?? 'Unable to create the package difference invoice.'));
+                }
+                $invoiceId = (int)$invoice['invoice_id'];
+                $printUrl = (string)$invoice['print_url'];
+                $this->attachPackageDifferenceToTransferInvoice($invoiceId, $changes[0], 0.0);
+            }
+
+            $save = $this->conn->prepare("UPDATE student_transfer_requests
+                SET fee_package_change_snapshot = ?, package_difference_amount = ?
+                WHERE id = ? AND institution_id = ?");
+            $save->bind_param('sdii', $snapshot, $difference, $requestId, $this->institutionId);
+            if (!$save->execute() || $save->affected_rows !== 1) throw new RuntimeException('Unable to save the package repair snapshot.');
+            $save->close();
+
+            $request['fee_package_change_snapshot'] = $snapshot;
+            $request['package_difference_amount'] = $difference;
+            $applied = $this->applyTechnologyPackageChanges($request);
+            $details = json_encode([
+                'request_id' => $requestId,
+                'invoice_id' => $invoiceId,
+                'package_difference_amount' => $difference,
+                'changes' => $applied,
+            ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            if (!logAdminAction($this->conn, $this->institutionId, $userEmail, 'TECHNOLOGY_TRANSFER_PACKAGE_RECONCILED', $details ?: 'Technology transfer package reconciled.')) {
+                throw new RuntimeException('Unable to record the package reconciliation audit event.');
+            }
+            if (!$this->conn->commit()) throw new RuntimeException('Unable to commit the package reconciliation.');
+            return [
+                'success' => true,
+                'unchanged' => false,
+                'package_difference_amount' => $difference,
+                'invoice_id' => $invoiceId,
+                'print_url' => $printUrl,
+                'message' => $difference > 0
+                    ? 'Fee package corrected and the package difference invoice was created.'
+                    : 'Fee package corrected. No refund or cash payment was created.',
+            ];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            return ['success' => false, 'message' => $e->getMessage()];
+        }
+    }
+
     private function normalizeShiftName(string $shift): string {
         $shift = strtolower(trim($shift));
         $shift = preg_replace('/^shift\s+/', '', $shift);
@@ -626,6 +1072,8 @@ class AdmissionTransferService {
             throw new Exception('The student is already enrolled in the selected technology.');
         }
 
+        $packageChanges = $this->applyTechnologyPackageChanges($request);
+
         $oldRollNumber = (string)$currentAdm['roll_number'];
         $historyOldRollNumber = (string)($request['old_roll_number'] ?? $oldRollNumber);
         $newRollNumber = trim((string)($request['new_roll_number'] ?? ''));
@@ -752,8 +1200,14 @@ class AdmissionTransferService {
                 'technology_id' => ['before' => $oldTechId, 'after' => $newTechId],
                 'roll_number' => ['before' => $historyOldRollNumber, 'after' => $newRollNumber],
                 'username' => ['before' => $credentialSync['old_username'], 'after' => $credentialSync['new_username']],
+                'fee_packages' => $packageChanges,
             ],
-            'metadata' => ['admission_id' => $admissionId, 'student_id' => $studentId, 'reason' => $reason],
+            'metadata' => [
+                'admission_id' => $admissionId,
+                'student_id' => $studentId,
+                'reason' => $reason,
+                'package_difference_amount' => (float)($request['package_difference_amount'] ?? 0),
+            ],
             'idempotency_key' => "admission-technology-transfer-completed:{$requestId}",
         ]);
 
@@ -1176,6 +1630,20 @@ class AdmissionTransferService {
             $feeToCharge = (float)$feeResolution['fee'];
             $feeOverrideApplied = !empty($feeResolution['overridden']);
 
+            $packageChanges = $this->resolveTechnologyPackageChanges($currentAdm, $newTechId, $newDeptId);
+            $packageDifference = round(array_sum(array_map(
+                static fn(array $change): float => (float)($change['difference'] ?? 0),
+                $packageChanges
+            )), 2);
+            $packageUpgradeCharge = max(0.0, $packageDifference);
+            $totalVoucherAmount = round($feeToCharge + $packageUpgradeCharge, 2);
+            $packageSnapshot = $packageChanges
+                ? json_encode($packageChanges, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
+                : null;
+            if ($packageChanges && $packageSnapshot === false) {
+                throw new RuntimeException('Unable to preserve the fee-package transfer snapshot.');
+            }
+
             if ($remarks === '') {
                 $remarks = "Requested technology transfer. Payment voucher must be collected before applying transfer.";
                 if ($newRollNumber !== $oldRollNumber) {
@@ -1184,14 +1652,17 @@ class AdmissionTransferService {
             }
 
             $voucherData = null;
-            if ($feeToCharge > 0) {
+            if ($totalVoucherAmount > 0) {
                 require_once __DIR__ . '/FeeInvoiceService.php';
                 $invoiceService = new FeeInvoiceService($this->conn, $this->institutionId, (int)$currentAdm['academic_session_id']);
+                $voucherTitle = $packageUpgradeCharge > 0
+                    ? 'Technology Transfer & Package Upgrade'
+                    : 'Technology Transfer Fee';
                 $invRes = $invoiceService->createLifecycleTransferInvoice(
                     $studentId,
                     (int)$currentAdm['academic_session_id'],
-                    'Technology Transfer Fee',
-                    $feeToCharge,
+                    $voucherTitle,
+                    $totalVoucherAmount,
                     $userId,
                     $userEmail,
                     true,
@@ -1201,6 +1672,9 @@ class AdmissionTransferService {
                     throw new Exception("Failed to create transfer fee voucher: " . ($invRes['message'] ?? 'Unknown error'));
                 }
                 $voucherData = $invRes;
+                if ($packageUpgradeCharge > 0 && $packageChanges) {
+                    $this->attachPackageDifferenceToTransferInvoice((int)$invRes['invoice_id'], $packageChanges[0], $feeToCharge);
+                }
             }
 
             $invoiceId = $voucherData !== null ? (int)$voucherData['invoice_id'] : null;
@@ -1208,15 +1682,16 @@ class AdmissionTransferService {
                 INSERT INTO student_transfer_requests (
                     institution_id, student_id, admission_id, invoice_id, transfer_type,
                     old_department_id, new_department_id, old_technology_id, new_technology_id,
+                    fee_package_change_snapshot, package_difference_amount,
                     old_roll_number, new_roll_number,
                     effective_date, reason, remarks, status, requested_by_user_id
-                ) VALUES (?, ?, ?, ?, 'technology', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_payment', ?)
+                ) VALUES (?, ?, ?, ?, 'technology', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_payment', ?)
             ");
             if (!$requestStmt) {
                 throw new Exception("Failed to prepare technology transfer request: " . $this->conn->error);
             }
             $requestStmt->bind_param(
-                "iiiiiiiisssssi",
+                "iiiiiiiisdsssssi",
                 $this->institutionId,
                 $studentId,
                 $admissionId,
@@ -1225,6 +1700,8 @@ class AdmissionTransferService {
                 $newDeptId,
                 $oldTechId,
                 $newTechId,
+                $packageSnapshot,
+                $packageDifference,
                 $oldRollNumber,
                 $newRollNumber,
                 $effectiveDate,
@@ -1279,18 +1756,27 @@ class AdmissionTransferService {
                     'technology_id' => ['before' => $oldTechId, 'after' => $newTechId],
                     'roll_number' => ['before' => $oldRollNumber, 'after' => $newRollNumber],
                     'transfer_fee' => ['before' => $configuredFee, 'after' => $feeToCharge, 'otp_authorized' => $feeOverrideApplied],
+                    'fee_packages' => $packageChanges,
                 ],
-                'metadata' => ['admission_id' => $admissionId, 'student_id' => $studentId, 'invoice_id' => $invoiceId, 'fee' => $feeToCharge, 'reason' => $reason],
+                'metadata' => [
+                    'admission_id' => $admissionId,
+                    'student_id' => $studentId,
+                    'invoice_id' => $invoiceId,
+                    'administrative_fee' => $feeToCharge,
+                    'package_difference_amount' => $packageDifference,
+                    'voucher_total' => $totalVoucherAmount,
+                    'reason' => $reason,
+                ],
                 'idempotency_key' => "admission-technology-transfer-requested:{$requestId}",
             ]);
 
-            if ($feeToCharge <= 0) {
+            if ($totalVoucherAmount <= 0) {
                 $this->completeTechnologyTransferRequest($requestId, $userId, $userEmail);
             }
 
             $this->conn->commit();
             if ($feeOverrideApplied) $feeOverrideService->consume();
-            $isPending = $feeToCharge > 0;
+            $isPending = $totalVoucherAmount > 0;
             $res = [
                 'success' => true,
                 'admission_id' => $admissionId,
@@ -1300,6 +1786,9 @@ class AdmissionTransferService {
                 'voucher_created' => ($voucherData !== null),
                 'transfer_pending' => $isPending,
                 'request_id' => $requestId,
+                'administrative_fee' => $feeToCharge,
+                'package_difference_amount' => $packageDifference,
+                'voucher_total' => $totalVoucherAmount,
                 'message' => $isPending
                     ? 'Technology transfer request recorded. Collect the generated voucher before the technology is applied.'
                     : 'Technology transfer completed successfully.'

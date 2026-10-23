@@ -3322,11 +3322,47 @@ class FeeReportService {
         // Contract totals represent the full year (including future installments), while
         // unassigned standalone invoices remain additive charges. This mirrors the
         // canonical student account summary and avoids counting legacy package invoices twice.
-        $assignmentMap = $invoiceMap = $receiptMap = [];
+        $assignmentMap = $invoiceMap = $receiptMap = $transferMap = [];
         if ($rows) {
             $studentIds = array_values(array_unique(array_map(static fn(array $row): int => (int)$row['student_id'], $rows)));
             $placeholders = implode(',', array_fill(0, count($studentIds), '?'));
             $idTypes = str_repeat('i', count($studentIds));
+
+            $transferSql = "SELECT r.student_id, r.old_roll_number, r.new_roll_number, r.completed_at,
+                       r.fee_package_change_snapshot,
+                       CASE WHEN old_department.id IS NULL THEN NULL ELSE old_technology.name END AS old_technology_name,
+                       CASE WHEN new_department.id IS NULL THEN NULL ELSE new_technology.name END AS new_technology_name
+                  FROM student_transfer_requests r
+                  JOIN student_admissions transfer_admission ON transfer_admission.id = r.admission_id
+                       AND transfer_admission.institution_id = r.institution_id
+             LEFT JOIN technologies old_technology ON old_technology.id = r.old_technology_id
+             LEFT JOIN departments old_department ON old_department.id = old_technology.dept_id
+                       AND old_department.institution_id = r.institution_id
+             LEFT JOIN technologies new_technology ON new_technology.id = r.new_technology_id
+             LEFT JOIN departments new_department ON new_department.id = new_technology.dept_id
+                       AND new_department.institution_id = r.institution_id
+                 WHERE r.institution_id = ? AND r.student_id IN ({$placeholders})
+                   AND r.transfer_type = 'technology' AND r.status = 'completed'";
+            $transferParams = array_merge([$institutionId], $studentIds);
+            $transferTypes = 'i' . $idTypes;
+            if ($sessionId !== null && $sessionId > 0) {
+                $transferSql .= ' AND transfer_admission.academic_session_id = ?';
+                $transferParams[] = $sessionId;
+                $transferTypes .= 'i';
+            }
+            $transferSql .= ' ORDER BY r.completed_at DESC, r.id DESC';
+            $transferStmt = $conn->prepare($transferSql);
+            if (!$transferStmt) throw new RuntimeException('Unable to prepare technology-transfer report context.');
+            $transferStmt->bind_param($transferTypes, ...$transferParams);
+            if (!$transferStmt->execute()) {
+                $error = $transferStmt->error;
+                $transferStmt->close();
+                throw new RuntimeException('Unable to load technology-transfer report context. ' . $error);
+            }
+            foreach ($transferStmt->get_result()->fetch_all(MYSQLI_ASSOC) as $transfer) {
+                $transferMap[(int)$transfer['student_id']] ??= $transfer;
+            }
+            $transferStmt->close();
 
             $assignmentSql = "SELECT a.id, a.student_id, a.financial_purpose, a.billing_mode, a.installment_count,
                        a.first_installment_amount, a.recurring_amount, a.interval_months, a.start_date, a.first_due_date,
@@ -3367,6 +3403,15 @@ class FeeReportService {
                          WHERE linked_item.institution_id = fi.institution_id
                            AND linked_item.invoice_id = fi.id
                            AND linked_item.fee_assignment_id IS NOT NULL) AS linked_assignment_ids,
+                       COALESCE((SELECT SUM(CASE WHEN mixed_item.fee_assignment_id IS NULL THEN mixed_item.amount ELSE 0 END)
+                           FROM fee_invoice_items mixed_item
+                          WHERE mixed_item.institution_id = fi.institution_id AND mixed_item.invoice_id = fi.id), 0) AS standalone_item_gross,
+                       COALESCE((SELECT SUM(CASE WHEN mixed_item.fee_assignment_id IS NULL THEN mixed_item.discount_amount ELSE 0 END)
+                           FROM fee_invoice_items mixed_item
+                          WHERE mixed_item.institution_id = fi.institution_id AND mixed_item.invoice_id = fi.id), 0) AS standalone_item_discount,
+                       COALESCE((SELECT SUM(CASE WHEN mixed_item.fee_assignment_id IS NULL THEN mixed_item.paid_amount ELSE 0 END)
+                           FROM fee_invoice_items mixed_item
+                          WHERE mixed_item.institution_id = fi.institution_id AND mixed_item.invoice_id = fi.id), 0) AS standalone_item_paid,
                        (TRIM(fi.title) REGEXP '^[0-9]+(st|nd|rd|th)[[:space:]]+Year[[:space:]]*-[[:space:]]*(Admission[[:space:]]*&[[:space:]]*Tuition([[:space:]]+Fee)?|Fee[[:space:]]+Package|([0-9]+(st|nd|rd|th)[[:space:]]+)?Installment|Outstanding[[:space:]]+Package[[:space:]]+Balance)$') AS is_legacy_package,
                        EXISTS (
                            SELECT 1 FROM fee_invoice_items linked_item
@@ -3436,7 +3481,8 @@ class FeeReportService {
                 $invoiceKey = (int)$invoice['id'];
                 $invoice['id'] = $invoiceKey;
                 $invoice['student_id'] = $studentKey;
-                foreach (['total_amount', 'discount_amount', 'paid_amount'] as $moneyKey) {
+                foreach (['total_amount', 'discount_amount', 'paid_amount', 'standalone_item_gross',
+                             'standalone_item_discount', 'standalone_item_paid'] as $moneyKey) {
                     $invoice[$moneyKey] = (float)$invoice[$moneyKey];
                 }
                 $invoice['balance_amount'] = max(0.0, $invoice['total_amount'] - $invoice['paid_amount']);
@@ -3526,7 +3572,11 @@ class FeeReportService {
                 $isStandalone = empty($invoice['fee_assignment_id'])
                     && empty($invoice['installment_group_id']) && empty($invoice['has_assignment_item'])
                     && empty($invoice['is_legacy_package']);
-                if ($isStandalone) {
+                if (!empty($invoice['has_assignment_item'])) {
+                    $standaloneGross += (float)$invoice['standalone_item_gross'];
+                    $standaloneDiscount += (float)$invoice['standalone_item_discount'];
+                    $standalonePaid += (float)$invoice['standalone_item_paid'];
+                } elseif ($isStandalone) {
                     $standaloneGross += $invoice['total_amount'] + $invoice['discount_amount'];
                     $standaloneDiscount += $invoice['discount_amount'];
                     $standalonePaid += $invoice['paid_amount'];
@@ -3546,6 +3596,30 @@ class FeeReportService {
             $row['receipt_count'] = count($receipts);
             $row['invoices'] = $invoices;
             $row['receipts'] = $receipts;
+
+            $row['account_context'] = '';
+            if (!empty($transferMap[$studentKey])) {
+                $transfer = $transferMap[$studentKey];
+                $completedDate = substr((string)($transfer['completed_at'] ?? ''), 0, 10);
+                $oldTechnology = trim((string)($transfer['old_technology_name'] ?? 'Previous technology'));
+                $newTechnology = trim((string)($transfer['new_technology_name'] ?? $row['technology_name']));
+                $oldRoll = trim((string)($transfer['old_roll_number'] ?? ''));
+                $newRoll = trim((string)($transfer['new_roll_number'] ?? ''));
+                $context = 'Change of Technology completed' . ($completedDate !== '' ? ' on ' . $completedDate : '')
+                    . ': ' . $oldTechnology . ' -> ' . $newTechnology;
+                if ($oldRoll !== '' || $newRoll !== '') {
+                    $context .= '; roll ' . ($oldRoll ?: '-') . ' -> ' . ($newRoll ?: '-');
+                }
+                $packageChanges = json_decode((string)($transfer['fee_package_change_snapshot'] ?? ''), true);
+                $packageChange = is_array($packageChanges) && isset($packageChanges[0]) && is_array($packageChanges[0])
+                    ? $packageChanges[0] : null;
+                if ($packageChange) {
+                    $oldNet = (float)($packageChange['old_contract_net'] ?? 0);
+                    $newNet = (float)($packageChange['new_contract_net'] ?? 0);
+                    $context .= '; tuition net Rs. ' . number_format($oldNet, 2) . ' -> Rs. ' . number_format($newNet, 2);
+                }
+                $row['account_context'] = $context . '.';
+            }
 
             $schedule = [];
             foreach ($assignments as $assignment) {
