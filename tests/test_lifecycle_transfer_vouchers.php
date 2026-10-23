@@ -51,6 +51,8 @@ echo "==========================================================================
 
 $institutionId = 1;
 $userId = 1;
+$actorEmail = (string)($conn->query("SELECT email FROM users WHERE id = {$userId} AND institution_id = {$institutionId} LIMIT 1")->fetch_assoc()['email'] ?? '');
+if ($actorEmail === '') throw new RuntimeException('A valid tenant actor is required for lifecycle transfer tests.');
 $testPrefix = 'DEV_TEST_TRF_' . substr(md5(uniqid()), 0, 6);
 if (session_status() === PHP_SESSION_NONE) session_start();
 
@@ -59,6 +61,8 @@ $createdStudentIds = [];
 $createdInvoiceIds = [];
 $createdLogIds = [];
 $createdTechnologyIds = [];
+$createdPlanIds = [];
+$createdAssignmentIds = [];
 
 $fixtureStmt = $conn->prepare("
     SELECT
@@ -256,7 +260,7 @@ try {
     assert_test($invCountBefore === $invCountAfter, "No new invoice was created for duplicate pending request");
 
     $paymentService = new FeePaymentService($conn, $institutionId, 1);
-    $payRes = $paymentService->recordPayment($invId2, 3500.00, 'cash', $userId, 'dev-test@example.invalid', ['institution_name' => 'DEV_TEST Institution']);
+    $payRes = $paymentService->recordPayment($invId2, 3500.00, 'cash', $userId, $actorEmail, ['institution_name' => 'DEV_TEST Institution']);
     assert_test(($payRes['status'] ?? '') === 'success', "Payment collection succeeded for shift transfer voucher");
 
     $studentShiftAfterPay = $conn->query("SELECT shift FROM students WHERE id = {$st1['student_id']} AND institution_id = $institutionId")->fetch_assoc()['shift'] ?? '';
@@ -267,7 +271,7 @@ try {
     $pendingAfterPay = $transferService->getPendingShiftTransferForStudent($st1['student_id']);
     assert_test($pendingAfterPay === null, "Pending transfer disappears after payment completion");
 
-    $voidAppliedTransfer = $paymentService->voidPayment((int)$payRes['payment_id'], 'dev-test@example.invalid');
+    $voidAppliedTransfer = $paymentService->voidPayment((int)$payRes['payment_id'], $actorEmail);
     assert_test(($voidAppliedTransfer['status'] ?? '') === 'error', "Applied shift transfer payment cannot be voided directly");
     assert_test(str_contains((string)$voidAppliedTransfer['message'], 'transfer has already been applied'), "Void error explains applied transfer protection");
 
@@ -341,7 +345,46 @@ try {
     $targetTechStmt->close();
     $createdTechnologyIds[] = $targetTechId;
 
+    $createTechnologyPlan = function(int $technologyId, string $suffix, float $amount) use (
+        $conn, $institutionId, $sessionId, $className, $fixtureDeptId, $testPrefix, &$createdPlanIds
+    ): int {
+        $name = "{$testPrefix}_{$suffix}";
+        $stmt = $conn->prepare("INSERT INTO fee_plans
+            (institution_id, name, plan_type, total_amount, applies_to_class, department_id, technology_id, session_id, is_active)
+            VALUES (?, ?, 'tuition', ?, ?, ?, ?, ?, 1)");
+        $stmt->bind_param('isdsiii', $institutionId, $name, $amount, $className, $fixtureDeptId, $technologyId, $sessionId);
+        if (!$stmt->execute()) throw new RuntimeException('Technology fee-plan fixture failed: ' . $stmt->error);
+        $planId = (int)$stmt->insert_id;
+        $stmt->close();
+        $createdPlanIds[] = $planId;
+        $item = $conn->prepare("INSERT INTO fee_plan_items (plan_id, label, amount, academic_year_no) VALUES (?, 'DEV_TEST Tuition', ?, 1)");
+        $item->bind_param('id', $planId, $amount);
+        if (!$item->execute()) throw new RuntimeException('Technology fee-plan item fixture failed: ' . $item->error);
+        $item->close();
+        return $planId;
+    };
+    $assignTechnologyPlan = function(array $student, int $planId, float $amount) use (
+        $conn, $institutionId, $sessionId, &$createdAssignmentIds
+    ): int {
+        $stmt = $conn->prepare("INSERT INTO student_fee_plan_assignments
+            (institution_id, session_id, admission_id, student_id, fee_plan_id, financial_purpose,
+             billing_mode, installment_count, academic_year_no, start_date, first_due_date,
+             contract_gross_amount, contract_discount_amount, contract_net_amount, status)
+            VALUES (?, ?, ?, ?, ?, 'tuition', 'annual', 8, 1, CURDATE(), CURDATE(), ?, 0.00, ?, 'active')");
+        $stmt->bind_param('iiiiidd', $institutionId, $sessionId, $student['admission_id'], $student['student_id'], $planId, $amount, $amount);
+        if (!$stmt->execute()) throw new RuntimeException('Technology fee assignment fixture failed: ' . $stmt->error);
+        $assignmentId = (int)$stmt->insert_id;
+        $stmt->close();
+        $createdAssignmentIds[] = $assignmentId;
+        $conn->query("UPDATE students SET fee_plan_id = {$planId} WHERE id = {$student['student_id']} AND institution_id = {$institutionId}");
+        return $assignmentId;
+    };
+
+    $normalPlanId = $createTechnologyPlan($sourceTechnologyId, 'NORMAL_40000', 40000.00);
+    $aiPlanId = $createTechnologyPlan($targetTechId, 'AI_48000', 48000.00);
+
     $st3 = $createStudent($testPrefix . '_T1', 'Morning');
+    $upgradeAssignmentId = $assignTechnologyPlan($st3, $normalPlanId, 40000.00);
 
     $res6 = $transferService->transferTechnology($st3['admission_id'], [
         'new_technology_id' => $targetTechId,
@@ -353,6 +396,7 @@ try {
     assert_test(!empty($res6['voucher_created']), "Voucher created for technology transfer");
     assert_test(!empty($res6['voucher_token']), "Voucher token is present");
     assert_test(!empty($res6['transfer_pending']), "Technology transfer is pending until payment");
+    assert_test(abs((float)($res6['package_difference_amount'] ?? 0) - 8000.00) < 0.01, 'Normal-to-AI package difference is Rs. 8,000');
     $invId6 = (int)$res6['invoice_id'];
     $createdInvoiceIds[] = $invId6;
 
@@ -365,18 +409,67 @@ try {
 
     assert_test((bool)$invRow6, "Technology transfer invoice found in DB");
     assert_test($invRow6['fee_plan_id'] === null, "fee_plan_id is NULL");
-    assert_test(abs((float)$invRow6['total_amount'] - 1500.00) < 0.01, "Invoice total matches configured tech fee (1500.00)");
-    assert_test($invRow6['title'] === 'Technology Transfer Fee', "Invoice title is 'Technology Transfer Fee'");
+    assert_test(abs((float)$invRow6['total_amount'] - 9500.00) < 0.01, "Voucher combines Rs. 1,500 transfer fee and Rs. 8,000 upgrade");
+    assert_test($invRow6['title'] === 'Technology Transfer & Package Upgrade', "Upgrade voucher has an explicit title");
+    $upgradeItems = $conn->query("SELECT fee_head_title, amount FROM fee_invoice_items WHERE invoice_id = {$invId6} AND institution_id = {$institutionId} ORDER BY sort_order, id")->fetch_all(MYSQLI_ASSOC);
+    assert_test(count($upgradeItems) === 2, 'Upgrade voucher keeps administrative and package charges separate');
+    assert_test(abs((float)$upgradeItems[1]['amount'] - 8000.00) < 0.01, 'Upgrade voucher contains the Rs. 8,000 package line');
 
     $studentTechBeforePay = (int)$conn->query("SELECT technology_id FROM students WHERE id = {$st3['student_id']} AND institution_id = $institutionId")->fetch_assoc()['technology_id'];
     assert_test($studentTechBeforePay === $sourceTechnologyId, "Student technology remains unchanged before voucher payment");
 
-    $payTechRes = $paymentService->recordPayment($invId6, 1500.00, 'cash', $userId, 'dev-test@example.invalid', ['institution_name' => 'DEV_TEST Institution']);
+    $payTechRes = $paymentService->recordPayment($invId6, 9500.00, 'cash', $userId, $actorEmail, ['institution_name' => 'DEV_TEST Institution']);
     assert_test(($payTechRes['status'] ?? '') === 'success', "Payment collection succeeded for technology transfer voucher");
     $studentTechAfterPay = (int)$conn->query("SELECT technology_id FROM students WHERE id = {$st3['student_id']} AND institution_id = $institutionId")->fetch_assoc()['technology_id'];
     assert_test($studentTechAfterPay === $targetTechId, "Student technology updated after voucher payment");
     $techReqStatus = $conn->query("SELECT status FROM student_transfer_requests WHERE invoice_id = $invId6 AND institution_id = $institutionId")->fetch_assoc()['status'] ?? '';
     assert_test($techReqStatus === 'completed', "Technology transfer request marked completed");
+    $upgradeContract = $conn->query("SELECT fee_plan_id, contract_net_amount FROM student_fee_plan_assignments WHERE id = {$upgradeAssignmentId} AND institution_id = {$institutionId}")->fetch_assoc();
+    assert_test((int)$upgradeContract['fee_plan_id'] === $aiPlanId, 'Paid normal-to-AI transfer switches to the AI package');
+    assert_test(abs((float)$upgradeContract['contract_net_amount'] - 48000.00) < 0.01, 'Paid normal-to-AI transfer sets the Rs. 48,000 tuition contract');
+
+    echo "\n--- TEST 6B: AI-to-Normal Package Reduction ---\n";
+    $st3b = $createStudent($testPrefix . '_T1_DOWN', 'Morning', $targetTechId);
+    $downgradeAssignmentId = $assignTechnologyPlan($st3b, $aiPlanId, 48000.00);
+    $downgrade = $transferService->transferTechnology($st3b['admission_id'], [
+        'new_technology_id' => $sourceTechnologyId,
+        'effective_date' => date('Y-m-d'),
+        'reason' => 'DEV_TEST AI to normal transfer',
+    ], $userId);
+    assert_test(($downgrade['success'] ?? false) === true, 'AI-to-normal transfer request succeeded');
+    assert_test(abs((float)($downgrade['package_difference_amount'] ?? 0) + 8000.00) < 0.01, 'AI-to-normal package reduction is Rs. 8,000');
+    $downgradeInvoiceId = (int)$downgrade['invoice_id'];
+    $createdInvoiceIds[] = $downgradeInvoiceId;
+    $downgradeInvoice = $conn->query("SELECT total_amount FROM fee_invoices WHERE id = {$downgradeInvoiceId} AND institution_id = {$institutionId}")->fetch_assoc();
+    assert_test(abs((float)$downgradeInvoice['total_amount'] - 1500.00) < 0.01, 'Downgrade voucher charges only the administrative transfer fee');
+    $downgradePayment = $paymentService->recordPayment($downgradeInvoiceId, 1500.00, 'cash', $userId, $actorEmail, ['institution_name' => 'DEV_TEST Institution']);
+    assert_test(($downgradePayment['status'] ?? '') === 'success', 'AI-to-normal transfer completes after fee payment');
+    $downgradeContract = $conn->query("SELECT fee_plan_id, contract_net_amount FROM student_fee_plan_assignments WHERE id = {$downgradeAssignmentId} AND institution_id = {$institutionId}")->fetch_assoc();
+    assert_test((int)$downgradeContract['fee_plan_id'] === $normalPlanId, 'Paid AI-to-normal transfer switches to the normal package');
+    assert_test(abs((float)$downgradeContract['contract_net_amount'] - 40000.00) < 0.01, 'Paid AI-to-normal transfer reduces tuition contract to Rs. 40,000');
+
+    echo "\n--- TEST 6C: Discounted AI-to-Normal Package Reduction ---\n";
+    $st3c = $createStudent($testPrefix . '_T1_DISC', 'Morning', $targetTechId);
+    $discountedAssignmentId = $assignTechnologyPlan($st3c, $aiPlanId, 48000.00);
+    assert_test($conn->query("UPDATE student_admissions SET concession_type = 'Half' WHERE id = {$st3c['admission_id']} AND institution_id = {$institutionId}"), 'Legacy Half concession fixture configured');
+    assert_test($conn->query("UPDATE student_fee_plan_assignments SET contract_discount_amount = 24000.00, contract_net_amount = 24000.00, discount_policy_snapshot = NULL WHERE id = {$discountedAssignmentId} AND institution_id = {$institutionId}"), 'Legacy discounted contract without snapshot configured');
+    $discountedTransfer = $transferService->transferTechnology($st3c['admission_id'], [
+        'new_technology_id' => $sourceTechnologyId,
+        'effective_date' => date('Y-m-d'),
+        'reason' => 'DEV_TEST discounted AI to normal transfer',
+    ], $userId);
+    assert_test(($discountedTransfer['success'] ?? false) === true, 'Legacy discounted COT succeeds when the stored concession and contract amounts prove the rate');
+    assert_test(abs((float)($discountedTransfer['package_difference_amount'] ?? 0) + 4000.00) < 0.01, 'Half-freeship AI-to-normal reduction is Rs. 4,000 net');
+    $discountedInvoiceId = (int)$discountedTransfer['invoice_id'];
+    $createdInvoiceIds[] = $discountedInvoiceId;
+    $discountedPayment = $paymentService->recordPayment($discountedInvoiceId, 1500.00, 'cash', $userId, $actorEmail, ['institution_name' => 'DEV_TEST Institution']);
+    assert_test(($discountedPayment['status'] ?? '') === 'success', 'Discounted COT completes after transfer-fee payment');
+    $discountedContract = $conn->query("SELECT fee_plan_id, contract_gross_amount, contract_discount_amount, contract_net_amount, discount_policy_snapshot FROM student_fee_plan_assignments WHERE id = {$discountedAssignmentId} AND institution_id = {$institutionId}")->fetch_assoc();
+    assert_test((int)$discountedContract['fee_plan_id'] === $normalPlanId, 'Discounted COT switches to the normal package');
+    assert_test(abs((float)$discountedContract['contract_gross_amount'] - 40000.00) < 0.01, 'Discounted target gross is Rs. 40,000');
+    assert_test(abs((float)$discountedContract['contract_discount_amount'] - 20000.00) < 0.01, 'Half-freeship concession scales to Rs. 20,000');
+    assert_test(abs((float)$discountedContract['contract_net_amount'] - 20000.00) < 0.01, 'Discounted target net is Rs. 20,000');
+    assert_test(str_contains((string)$discountedContract['discount_policy_snapshot'], 'legacy_admission_concession'), 'Legacy concession is snapshotted during the paid transfer');
 
     // -------------------------------------------------------------------------
     // TEST 7: Same-Technology Transfer Guard Rejection (P1 Finding)
@@ -455,7 +548,7 @@ try {
     assert_test($crossTypeBefore === $crossTypeAfter, 'Cross-type pending guard creates no duplicate voucher');
 
     $invoiceGuardService = new FeeInvoiceService($conn, $institutionId, $sessionId);
-    $deletePending = $invoiceGuardService->deleteInvoice($invId5, $userId, 'dev-test@example.invalid');
+    $deletePending = $invoiceGuardService->deleteInvoice($invId5, $userId, $actorEmail);
     assert_test(($deletePending['status'] ?? '') === 'error', 'Pending transfer voucher cannot be deleted');
     assert_test(str_contains((string)($deletePending['message'] ?? ''), 'pending admission transfer'), 'Voucher deletion explains the transfer integrity guard');
 
@@ -652,7 +745,7 @@ try {
         'Shift Transfer Fee',
         3500.00,
         $userId,
-        'dev-test@example.invalid',
+        $actorEmail,
         false
     );
     assert_test(($orphanInv['status'] ?? '') === 'success', "Orphan shift transfer invoice fixture created");
@@ -673,7 +766,7 @@ try {
     assert_test($bulkTransfer['success'] === true && !empty($bulkTransfer['invoice_id']), "Bulk payment transfer request created");
     $bulkTransferInvId = (int)$bulkTransfer['invoice_id'];
     $createdInvoiceIds[] = $bulkTransferInvId;
-    $bulkPay = $invoiceService->bulkMarkPaid([$bulkTransferInvId], $userId, 'dev-test@example.invalid', ['institution_name' => 'DEV_TEST Institution'], 'cash');
+    $bulkPay = $invoiceService->bulkMarkPaid([$bulkTransferInvId], $userId, $actorEmail, ['institution_name' => 'DEV_TEST Institution'], 'cash');
     assert_test(($bulkPay['status'] ?? '') === 'success', "Bulk mark paid succeeded for transfer invoice");
     $bulkShift = $conn->query("SELECT shift FROM students WHERE id = {$st9['student_id']} AND institution_id = $institutionId")->fetch_assoc()['shift'] ?? '';
     assert_test($bulkShift === 'Evening', "Bulk-paid transfer updated student shift");
@@ -693,7 +786,7 @@ try {
     assert_test($bulkTechTransfer['success'] === true && !empty($bulkTechTransfer['invoice_id']), "Bulk payment technology transfer request created");
     $bulkTechInvId = (int)$bulkTechTransfer['invoice_id'];
     $createdInvoiceIds[] = $bulkTechInvId;
-    $bulkTechPay = $invoiceService->bulkMarkPaid([$bulkTechInvId], $userId, 'dev-test@example.invalid', ['institution_name' => 'DEV_TEST Institution'], 'cash');
+    $bulkTechPay = $invoiceService->bulkMarkPaid([$bulkTechInvId], $userId, $actorEmail, ['institution_name' => 'DEV_TEST Institution'], 'cash');
     assert_test(($bulkTechPay['status'] ?? '') === 'success', "Bulk mark paid succeeded for technology transfer invoice");
     $bulkTech = (int)($conn->query("SELECT technology_id FROM students WHERE id = {$st10['student_id']} AND institution_id = $institutionId")->fetch_assoc()['technology_id'] ?? 0);
     assert_test($bulkTech === $targetTechId, "Bulk-paid transfer updated student technology");
@@ -724,7 +817,7 @@ try {
     $blockedInvoiceId = (int)$blockedTransfer['invoice_id'];
     $createdInvoiceIds[] = $blockedInvoiceId;
 
-    $blockedPayment = $paymentService->recordPayment($blockedInvoiceId, 1500.00, 'cash', $userId, 'dev-test@example.invalid', ['institution_name' => 'DEV_TEST Institution']);
+    $blockedPayment = $paymentService->recordPayment($blockedInvoiceId, 1500.00, 'cash', $userId, $actorEmail, ['institution_name' => 'DEV_TEST Institution']);
     assert_test(($blockedPayment['status'] ?? '') === 'error', 'Transfer payment is rejected when target capacity is full');
     $blockedStudentTech = (int)$conn->query("SELECT technology_id FROM students WHERE id = {$blockedCandidate['student_id']} AND institution_id = $institutionId")->fetch_assoc()['technology_id'];
     assert_test($blockedStudentTech === $sourceTechnologyId, 'Full target program did not receive the transferring student');
@@ -758,7 +851,7 @@ try {
         $dateInvoiceTotal,
         'cash',
         $userId,
-        'dev-test@example.invalid',
+        $actorEmail,
         ['institution_name' => 'DEV_TEST Institution'],
         $authoritativePaymentDate
     );
@@ -787,12 +880,12 @@ try {
     assert_test($overdueShift === 'Morning', 'Overdue voucher leaves the transfer unapplied');
 
     $foreignTransferService = new AdmissionTransferService($conn, 99999, $sessionId);
-    $foreignCancel = $foreignTransferService->cancelPendingTransfer((int)$cancelTransfer['request_id'], $userId, 'dev-test@example.invalid', 'Cross-tenant cancellation attempt');
+    $foreignCancel = $foreignTransferService->cancelPendingTransfer((int)$cancelTransfer['request_id'], $userId, $actorEmail, 'Cross-tenant cancellation attempt');
     assert_test(($foreignCancel['success'] ?? true) === false, 'Cross-tenant transfer cancellation fails closed');
     $cancelResult = $transferService->cancelPendingTransfer(
         (int)$cancelTransfer['request_id'],
         $userId,
-        'dev-test@example.invalid',
+        $actorEmail,
         'Student withdrew the transfer request'
     );
     assert_test(($cancelResult['success'] ?? false) === true, 'Unpaid transfer request cancelled successfully: ' . json_encode($cancelResult));
@@ -822,7 +915,7 @@ try {
     $retryCancel = $transferService->cancelPendingTransfer(
         (int)$retryTransfer['request_id'],
         $userId,
-        'dev-test@example.invalid',
+        $actorEmail,
         'Release roll after replacement-request test'
     );
     assert_test(($retryCancel['success'] ?? false) === true, 'Replacement request can be cancelled normally');
@@ -880,9 +973,9 @@ try {
     assert_test($partialTransfer['success'] === true && !empty($partialTransfer['invoice_id']), 'Partial-payment transfer request created');
     $partialInvoiceId = (int)$partialTransfer['invoice_id'];
     $createdInvoiceIds[] = $partialInvoiceId;
-    $partialPayment = $paymentService->recordPayment($partialInvoiceId, 500.00, 'cash', $userId, 'dev-test@example.invalid', ['institution_name' => 'DEV_TEST Institution']);
+    $partialPayment = $paymentService->recordPayment($partialInvoiceId, 500.00, 'cash', $userId, $actorEmail, ['institution_name' => 'DEV_TEST Institution']);
     assert_test(($partialPayment['status'] ?? '') === 'success', 'Partial transfer voucher payment recorded');
-    $partialCancel = $transferService->cancelPendingTransfer((int)$partialTransfer['request_id'], $userId, 'dev-test@example.invalid', 'Attempt after partial payment');
+    $partialCancel = $transferService->cancelPendingTransfer((int)$partialTransfer['request_id'], $userId, $actorEmail, 'Attempt after partial payment');
     assert_test(($partialCancel['success'] ?? true) === false, 'Partially paid transfer request cannot be cancelled');
     $partialState = $conn->query("SELECT r.status AS request_status, i.status AS invoice_status FROM student_transfer_requests r JOIN fee_invoices i ON i.id = r.invoice_id AND i.institution_id = r.institution_id WHERE r.id = " . (int)$partialTransfer['request_id'] . " AND r.institution_id = $institutionId")->fetch_assoc();
     assert_test(($partialState['request_status'] ?? '') === 'pending_payment' && ($partialState['invoice_status'] ?? '') === 'partial', 'Failed cancellation leaves partial voucher and pending request unchanged');
@@ -919,6 +1012,10 @@ try {
         $conn->query("DELETE FROM fee_invoices WHERE id IN ($idList)");
         $conn->query("DELETE FROM admin_logs WHERE institution_id = {$institutionId} AND details REGEXP 'invoice #(" . implode('|', array_map('intval', $createdInvoiceIds)) . ")([^0-9]|$)'");
     }
+    if (!empty($createdAssignmentIds)) {
+        $assignmentIdList = implode(',', array_map('intval', $createdAssignmentIds));
+        $conn->query("DELETE FROM student_fee_plan_assignments WHERE id IN ($assignmentIdList) AND institution_id = {$institutionId}");
+    }
     if (!empty($createdStudentIds)) {
         $sidList = implode(',', array_map('intval', $createdStudentIds));
         $conn->query("DELETE FROM student_transfer_requests WHERE student_id IN ($sidList)");
@@ -933,6 +1030,11 @@ try {
     $conn->query("DELETE FROM accounting_vouchers WHERE institution_id = {$institutionId} AND description LIKE '%{$testPrefixSql}%'");
     $conn->query("DELETE FROM admin_logs WHERE institution_id = {$institutionId} AND admin_email = 'dev-test@example.invalid'");
     $conn->query("DELETE FROM admin_logs WHERE institution_id = {$institutionId} AND details LIKE '%Test Transfer Student%'");
+    if (!empty($createdPlanIds)) {
+        $planIdList = implode(',', array_map('intval', $createdPlanIds));
+        $conn->query("DELETE FROM fee_plan_items WHERE plan_id IN ($planIdList)");
+        $conn->query("DELETE FROM fee_plans WHERE id IN ($planIdList) AND institution_id = {$institutionId}");
+    }
     if (!empty($createdTechnologyIds)) {
         $technologyIdList = implode(',', array_map('intval', $createdTechnologyIds));
         $conn->query("DELETE FROM technologies WHERE id IN ($technologyIdList)");

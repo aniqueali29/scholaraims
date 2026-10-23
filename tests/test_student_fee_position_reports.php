@@ -31,6 +31,10 @@ position_report_assert(str_contains($service, 'discount_policy_snapshot') && str
 position_report_assert(!str_contains($service, "'% Concession'"), 'Fee category does not invent percentage concession labels');
 position_report_assert(str_contains($service, "'current_arrears'"), 'Annual position separates current arrears from future dues');
 position_report_assert(str_contains($service, "\$row['receipts'] = \$receipts"), 'Every captured receipt is exposed in the annual statement');
+position_report_assert(str_contains($service, 'student_transfer_requests')
+    && str_contains($service, "\$row['account_context']")
+    && str_contains($xlsxService, "'Account Context'"),
+    'All four Excel reports explain completed technology transfers without rewriting historical invoices');
 position_report_assert(str_contains($service, "['all', 'cleared', 'outstanding']"), 'Student position uses only Cleared and Outstanding business states');
 position_report_assert(str_contains($service, "GREATEST(fi.total_amount - fi.paid_amount, 0)"), 'Outstanding balance uses the canonical net invoice amount once');
 position_report_assert(str_contains($controller, 'export_student_fee_position_csv'), 'Controller exposes audited student position CSV export');

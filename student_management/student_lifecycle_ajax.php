@@ -154,7 +154,16 @@ try {
 
             $admissionId = (int)($_POST['admission_id'] ?? 0);
             $newTechId = (int)($_POST['new_technology_id'] ?? 0);
-            echo json_encode($lifecycleService->previewTechnologyTransferRoll($admissionId, $newTechId));
+            $preview = $lifecycleService->previewTechnologyTransferRoll($admissionId, $newTechId);
+            if (!empty($preview['success'])) {
+                $packagePreview = $transferService->previewTechnologyPackageChange($admissionId, $newTechId);
+                if (empty($packagePreview['success'])) {
+                    echo json_encode($packagePreview);
+                    exit;
+                }
+                $preview = array_merge($preview, $packagePreview);
+            }
+            echo json_encode($preview);
             exit;
         }
 

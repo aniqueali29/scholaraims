@@ -5680,6 +5680,8 @@ CREATE TABLE IF NOT EXISTS `student_transfer_requests` (
   `new_department_id` INT NULL,
   `old_technology_id` INT NULL,
   `new_technology_id` INT NULL,
+  `fee_package_change_snapshot` LONGTEXT NULL,
+  `package_difference_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
   `old_roll_number` VARCHAR(50) NULL,
   `new_roll_number` VARCHAR(50) NULL,
   `effective_date` DATE NOT NULL,

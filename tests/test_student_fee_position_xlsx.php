@@ -33,6 +33,7 @@ $row = [
     'net_billed' => 60000, 'paid_amount' => 25000, 'due_to_date' => 30000,
     'current_arrears' => 5000, 'future_amount' => 30000, 'outstanding_amount' => 35000,
     'credit_amount' => 0, 'invoice_count' => 1, 'receipt_count' => 2, 'collection_status' => 'outstanding',
+    'account_context' => 'Change of Technology completed on 2026-08-01: Software -> C.I.T; roll DEV-AI-001 -> DEV-CIT-001; tuition net Rs. 48,000.00 -> Rs. 40,000.00.',
     'invoices' => [
         ['id' => 201, 'title' => 'Tuition 1/8', 'consumer_number' => 'DEV-V-201',
             'installment_no' => 1, 'installment_count' => 8, 'issue_date' => '2026-06-24 09:00:00',
@@ -82,7 +83,7 @@ try {
     xlsx_assert(str_contains($contentTypes, '/xl/sharedStrings.xml')
         && str_contains($workbookRels, '/relationships/sharedStrings'),
         'Workbook declares the shared-string package for Excel compatibility');
-    xlsx_assert(str_contains($position, 'state="frozen"') && str_contains($position, 'autoFilter ref="A5:U6"'), 'Annual register freezes headings and filters every column');
+    xlsx_assert(str_contains($position, 'state="frozen"') && str_contains($position, 'autoFilter ref="A5:V6"'), 'Annual register freezes headings and filters every column');
     xlsx_assert(strpos($position, '<autoFilter') < strpos($position, '<mergeCells'), 'Worksheet elements follow Excel schema order');
     xlsx_assert(str_contains($position, 'FILTERED TOTALS') && str_contains($position, '<v>68000</v>') && str_contains($position, '<v>35000</v>'), 'Annual register exports authoritative totals');
     xlsx_assert(str_contains($payments, '#101') && str_contains($payments, '#102') && str_contains($payments, 'DEV-B'), 'Payments sheet keeps every receipt without a fixed receipt limit');
@@ -139,7 +140,7 @@ try {
         && str_contains($workbook, 'name="Receipt Details"')
         && str_contains($workbook, 'name="Installment Schedule"'),
         'Receivables master opens with a concise summary and keeps audit detail on separate sheets');
-    xlsx_assert(str_contains($summary, 'autoFilter ref="A5:K6"')
+    xlsx_assert(str_contains($summary, 'autoFilter ref="A5:L6"')
         && str_contains($summary, 'Package Balance') && str_contains($summary, '<v>35000</v>'),
         'Receivables summary is limited to decision-useful student columns');
     xlsx_assert(str_contains($invoices, 'Student Receivables Master Register')
@@ -223,7 +224,7 @@ try {
     xlsx_assert(str_contains($bankMatching, '#101') && str_contains($bankMatching, '#102')
         && str_contains($bankMatching, 'Bank Reference') && str_contains($bankMatching, 'Match Status')
         && str_contains($bankMatching, '<v>20000</v>') && str_contains($bankMatching, '<v>5000</v>')
-        && str_contains($bankMatching, 'autoFilter ref="A5:J7"'),
+        && str_contains($bankMatching, 'autoFilter ref="A5:K7"'),
         'Compact bank matching sheet preserves receipts and provides reconciliation-entry columns');
     xlsx_assert(str_contains($receiptDetail, 'Father / Guardian') && str_contains($receiptDetail, 'Reference Check'),
         'Receipt detail sheet preserves the audit trail without crowding bank matching');
@@ -251,10 +252,13 @@ try {
         'Outstanding workbook separates student aging from unpaid invoice detail');
     xlsx_assert(str_contains($outstanding, 'Package Balance')
         && str_contains($outstanding, '>Overdue<') && str_contains($outstanding, 'Not Yet Due')
-        && str_contains($outstanding, 'autoFilter ref="A5:K6"')
+        && str_contains($outstanding, 'autoFilter ref="A5:L6"')
         && str_contains($outstanding, '<v>35000</v>') && str_contains($outstanding, '<v>5000</v>')
         && str_contains($outstanding, '<v>30000</v>'),
         'Outstanding summary counts each student package once and separates overdue from future amounts');
+    xlsx_assert(str_contains($outstanding, 'Change of Technology completed')
+        && str_contains($unpaidInvoices, 'DEV-AI-001 -> DEV-CIT-001'),
+        'Outstanding workbook explains the completed technology transfer alongside current balances');
     xlsx_assert(str_contains($unpaidInvoices, 'DEV-V-201') && str_contains($unpaidInvoices, 'Invoice Balance')
         && str_contains($unpaidInvoices, '<v>5000</v>'),
         'Outstanding invoice detail includes only the unpaid invoice balance');

@@ -26,6 +26,7 @@ final class StudentFeePositionXlsxExportService
         'invoices' => ['label' => 'Invoices', 'index' => 18, 'width' => 10, 'group' => 'Records'],
         'receipts' => ['label' => 'Receipts', 'index' => 19, 'width' => 10, 'group' => 'Records'],
         'position' => ['label' => 'Position', 'index' => 20, 'width' => 13, 'group' => 'Records'],
+        'account_context' => ['label' => 'Account Context', 'index' => 21, 'width' => 55, 'group' => 'Records'],
     ];
 
     private const RECEIVABLES_COLUMNS = [
@@ -60,6 +61,7 @@ final class StudentFeePositionXlsxExportService
         'position' => ['label' => 'Payment Position', 'index' => 28, 'width' => 16, 'group' => 'Status'],
         'payment_method' => ['label' => 'First Payment Method', 'index' => 29, 'width' => 20, 'group' => 'Receipt'],
         'transaction_ref' => ['label' => 'Latest Transaction Reference', 'index' => 30, 'width' => 26, 'group' => 'Receipt'],
+        'account_context' => ['label' => 'Account Context', 'index' => 31, 'width' => 55, 'group' => 'Status'],
     ];
 
     public static function positionColumnGroups(): array
@@ -74,7 +76,7 @@ final class StudentFeePositionXlsxExportService
     public static function defaultPositionColumns(): array
     {
         return ['serial', 'student', 'father_name', 'roll_no', 'program', 'fee_category', 'annual_fee',
-            'discount', 'final_fee', 'paid', 'remaining', 'invoices', 'receipts', 'position'];
+            'discount', 'final_fee', 'paid', 'remaining', 'invoices', 'receipts', 'position', 'account_context'];
     }
 
     public static function receivablesColumnGroups(): array
@@ -91,7 +93,7 @@ final class StudentFeePositionXlsxExportService
         return ['serial', 'student', 'father_name', 'roll_no', 'program', 'class', 'shift', 'fee_category',
             'invoice_no', 'challan_no', 'invoice_title', 'installment', 'issue_date', 'due_date', 'gross',
             'discount', 'net', 'received', 'balance', 'package_balance', 'last_received', 'latest_receipt', 'receipt_count',
-            'invoice_status', 'days_overdue', 'aging', 'position'];
+            'invoice_status', 'days_overdue', 'aging', 'position', 'account_context'];
     }
 
     public static function download(array $report, string $institutionName, string $sessionName, array $selectedColumns = [], ?callable $onPrepared = null, ?callable $onFailure = null): never
@@ -264,9 +266,9 @@ final class StudentFeePositionXlsxExportService
         $title = 'Student Receivables Master Register';
         $today = self::reportToday($report);
         $studentSummaryRows = $invoiceRows = $receiptRows = $installmentRows = [];
-        $studentSummaryTotals = array_fill(0, 11, '');
+        $studentSummaryTotals = array_fill(0, 12, '');
         $studentSummaryTotals[0] = 'FILTERED TOTALS';
-        $invoiceTotals = array_fill(0, 31, '');
+        $invoiceTotals = array_fill(0, 32, '');
         $invoiceTotals[1] = 'FILTERED TOTALS';
 
         foreach (($report['rows'] ?? []) as $studentIndex => $student) {
@@ -274,7 +276,7 @@ final class StudentFeePositionXlsxExportService
                 $student['student_name'], $student['roll_no'], $student['technology_name'], $student['fee_category'],
                 (float)$student['gross_billed'], (float)$student['discount_amount'], (float)$student['net_billed'],
                 (float)$student['paid_amount'], (float)$student['current_arrears'], (float)$student['future_amount'],
-                (float)$student['outstanding_amount'],
+                (float)$student['outstanding_amount'], (string)($student['account_context'] ?? ''),
             ];
             foreach ([4 => 'gross_billed', 5 => 'discount_amount', 6 => 'net_billed', 7 => 'paid_amount',
                 8 => 'current_arrears', 9 => 'future_amount', 10 => 'outstanding_amount'] as $index => $key) {
@@ -327,6 +329,7 @@ final class StudentFeePositionXlsxExportService
                     strtoupper((string)$invoice['status']), $daysOverdue, $aging,
                     $balance <= 0.009 ? 'CLEARED' : ($paid > 0.009 ? 'PARTIAL' : 'OUTSTANDING'),
                     (string)($firstReceipt['payment_method'] ?? ''), (string)($latestReceipt['transaction_ref'] ?? ''),
+                    (string)($student['account_context'] ?? ''),
                 ];
                 foreach ([15 => $gross, 16 => $discount, 17 => $net, 18 => $paid, 19 => $balance] as $index => $amount) {
                     $invoiceTotals[$index] = (float)$invoiceTotals[$index] + $amount;
@@ -339,6 +342,7 @@ final class StudentFeePositionXlsxExportService
                         $student['roll_no'], $student['technology_name'],
                         ucwords(str_replace('_', ' ', (string)$receipt['payment_method'])),
                         (string)($receipt['transaction_ref'] ?? ''), (float)$receipt['amount'],
+                        (string)($student['account_context'] ?? ''),
                     ];
                 }
             }
@@ -365,6 +369,7 @@ final class StudentFeePositionXlsxExportService
                     substr((string)($item['issue_date'] ?? ''), 0, 10), (string)($item['received_date'] ?? ''),
                     (float)$item['amount'], (float)$item['paid_amount'], (float)$item['balance_amount'],
                     strtoupper((string)$item['payment_status']),
+                    $firstScheduleLine ? (string)($student['account_context'] ?? '') : '',
                 ];
                 $firstScheduleLine = false;
             }
@@ -391,24 +396,24 @@ final class StudentFeePositionXlsxExportService
         return [
             self::sheet('Student Summary', $institutionName, $scope,
                 ['Student', 'Roll No', 'Program', 'Fee / Discount Type', 'Total Package', 'Discount', 'Net Fee',
-                    'Amount Paid', 'Overdue', 'Not Yet Due', 'Package Balance'],
+                    'Amount Paid', 'Overdue', 'Not Yet Due', 'Package Balance', 'Account Context'],
                 $studentSummaryRows, $studentSummaryTotals,
-                [25, 18, 22, 24, 16, 14, 16, 16, 15, 15, 18], [4, 5, 6, 7, 8, 9, 10], $title, 3),
+                [25, 18, 22, 24, 16, 14, 16, 16, 15, 15, 18, 55], [4, 5, 6, 7, 8, 9, 10], $title, 3),
             self::sheet('Invoice Details', $institutionName, $scope,
                 $invoiceHeaders,
                 $invoiceRows, $invoiceTotals,
                 $invoiceWidths, $invoiceMoneyColumns, $title, 3),
             self::sheet('Receipt Details', $institutionName, $scope,
                 ['Receipt / Voucher No', 'Received Date', 'Invoice No', 'Challan / Consumer No', 'Student',
-                    'Father / Guardian', 'Roll No', 'Program', 'Payment Method', 'Transaction Reference', 'Amount'],
-                $receiptRows, null, [20, 16, 14, 20, 25, 25, 18, 22, 18, 26, 15], [10], $title, 3),
+                    'Father / Guardian', 'Roll No', 'Program', 'Payment Method', 'Transaction Reference', 'Amount', 'Account Context'],
+                $receiptRows, null, [20, 16, 14, 20, 25, 25, 18, 22, 18, 26, 15, 55], [10], $title, 3),
             self::sheet('Installment Schedule', $institutionName, $scope,
                 ['Student', 'Father / Guardian', 'Roll No', 'Program', 'Class', 'Shift', 'Fee / Discount Type',
                     'Installment / Fee', 'Installment No', 'Total Installments', 'Source', 'Due Date',
                     'Invoice Generated', 'Invoice No', 'Challan / Consumer No', 'Issue Date', 'Received Date',
-                    'Scheduled Amount', 'Paid Amount', 'Balance', 'Status'],
+                    'Scheduled Amount', 'Paid Amount', 'Balance', 'Status', 'Account Context'],
                 $installmentRows, null,
-                [25, 25, 18, 22, 14, 12, 24, 26, 13, 15, 16, 14, 16, 14, 20, 14, 16, 17, 15, 15, 14],
+                [25, 25, 18, 22, 14, 12, 24, 26, 13, 15, 16, 14, 16, 14, 20, 14, 16, 17, 15, 15, 14, 55],
                 [17, 18, 19], $title, 3),
         ];
     }
@@ -432,7 +437,7 @@ final class StudentFeePositionXlsxExportService
                     : ($reference !== '' ? 'Reference Available' : 'Missing Transaction Reference');
                 $matchingRows[] = [
                     (string)$receipt['payment_date'], '#' . (int)$receipt['id'], $student['student_name'],
-                    $method, $reference, $amount, '', '', '', '',
+                    $method, $reference, $amount, '', '', '', '', (string)($student['account_context'] ?? ''),
                 ];
                 $detailRows[] = [
                     '#' . (int)$receipt['id'], (string)$receipt['payment_date'], $student['student_name'],
@@ -440,6 +445,7 @@ final class StudentFeePositionXlsxExportService
                     $student['class_name'], $student['shift'], '#' . (int)$receipt['invoice_id'],
                     (string)($invoice['consumer_number'] ?? ''), (string)($invoice['title'] ?? ''),
                     $method, $reference, $amount, $referenceCheck, (string)($receipt['notes'] ?? ''),
+                    (string)($student['account_context'] ?? ''),
                 ];
                 $total += $amount;
                 if (!isset($methodSummary[$method])) $methodSummary[$method] = ['count' => 0, 'amount' => 0.0, 'missing' => 0];
@@ -461,16 +467,16 @@ final class StudentFeePositionXlsxExportService
                 'Collections & Bank Reconciliation Register'),
             self::sheet('Bank Matching', $institutionName, $scope,
                 ['Receipt Date', 'Receipt No', 'Student', 'Payment Method', 'System Reference', 'Amount',
-                    'Bank Reference', 'Bank Value Date', 'Match Status', 'Variance'],
-                $matchingRows, ['', '', 'TOTAL COLLECTIONS', '', '', $total, '', '', '', ''],
-                [15, 14, 25, 18, 26, 16, 24, 16, 16, 14], [5, 9],
+                    'Bank Reference', 'Bank Value Date', 'Match Status', 'Variance', 'Account Context'],
+                $matchingRows, ['', '', 'TOTAL COLLECTIONS', '', '', $total, '', '', '', '', ''],
+                [15, 14, 25, 18, 26, 16, 24, 16, 16, 14, 55], [5, 9],
                 'Manual Bank Reconciliation Working Paper', 3),
             self::sheet('Receipt Detail', $institutionName, $scope,
                 ['Receipt No', 'Receipt Date', 'Student', 'Father / Guardian', 'Roll No', 'Program', 'Class', 'Shift',
                     'Invoice No', 'Challan / Consumer No', 'Invoice Title', 'Payment Method', 'System Transaction Reference',
-                    'Amount Received', 'Reference Check', 'Notes'],
-                $detailRows, ['', '', 'TOTAL COLLECTIONS', '', '', '', '', '', '', '', '', '', '', $total, '', ''],
-                [14, 14, 25, 25, 18, 22, 14, 12, 14, 20, 28, 18, 26, 16, 26, 28], [13],
+                    'Amount Received', 'Reference Check', 'Notes', 'Account Context'],
+                $detailRows, ['', '', 'TOTAL COLLECTIONS', '', '', '', '', '', '', '', '', '', '', $total, '', '', ''],
+                [14, 14, 25, 25, 18, 22, 14, 12, 14, 20, 28, 18, 26, 16, 26, 28, 55], [13],
                 'Collections & Bank Reconciliation Register', 3),
         ];
     }
@@ -480,7 +486,7 @@ final class StudentFeePositionXlsxExportService
         $scope = self::reportScope($report, $sessionName);
         $today = self::reportToday($report);
         $summaryRows = $invoiceRows = [];
-        $totals = array_fill(0, 11, '');
+        $totals = array_fill(0, 12, '');
         $totals[0] = 'FILTERED TOTALS';
         foreach (($report['rows'] ?? []) as $student) {
             $packageBalance = (float)($student['outstanding_amount'] ?? 0);
@@ -514,6 +520,7 @@ final class StudentFeePositionXlsxExportService
                 (float)$student['gross_billed'], (float)$student['paid_amount'],
                 (float)$student['current_arrears'], (float)$student['future_amount'], $packageBalance,
                 $nextDue, $aging, strtoupper((string)$student['collection_status']),
+                (string)($student['account_context'] ?? ''),
             ];
             foreach ([3 => 'gross_billed', 4 => 'paid_amount', 5 => 'current_arrears', 6 => 'future_amount', 7 => 'outstanding_amount'] as $index => $key) {
                 $totals[$index] = (float)$totals[$index] + (float)($student[$key] ?? 0);
@@ -528,6 +535,7 @@ final class StudentFeePositionXlsxExportService
                     (float)$invoice['total_amount'] + (float)$invoice['discount_amount'],
                     (float)$invoice['discount_amount'], (float)$invoice['paid_amount'],
                     (float)$invoice['balance'], strtoupper((string)$invoice['status']),
+                    $firstInvoice ? (string)($student['account_context'] ?? '') : '',
                 ];
                 $firstInvoice = false;
             }
@@ -535,13 +543,13 @@ final class StudentFeePositionXlsxExportService
         return [
             self::sheet('Outstanding Summary', $institutionName, $scope,
                 ['Student', 'Roll No', 'Program', 'Total Package', 'Amount Paid', 'Overdue', 'Not Yet Due',
-                    'Package Balance', 'Next Due Date', 'Aging', 'Position'],
-                $summaryRows, $totals, [25, 18, 22, 16, 16, 15, 15, 18, 16, 15, 14],
+                    'Package Balance', 'Next Due Date', 'Aging', 'Position', 'Account Context'],
+                $summaryRows, $totals, [25, 18, 22, 16, 16, 15, 15, 18, 16, 15, 14, 55],
                 [3, 4, 5, 6, 7], 'Outstanding Receivables & Aging Report', 3),
             self::sheet('Outstanding Invoice Detail', $institutionName, $scope,
                 ['Student', 'Father / Guardian', 'Roll No', 'Program', 'Invoice No', 'Challan / Consumer No',
-                    'Invoice Title', 'Issue Date', 'Due Date', 'Gross Amount', 'Discount', 'Amount Received', 'Invoice Balance', 'Status'],
-                $invoiceRows, null, [25, 25, 18, 22, 14, 20, 28, 14, 14, 16, 14, 16, 16, 14], [9, 10, 11, 12],
+                    'Invoice Title', 'Issue Date', 'Due Date', 'Gross Amount', 'Discount', 'Amount Received', 'Invoice Balance', 'Status', 'Account Context'],
+                $invoiceRows, null, [25, 25, 18, 22, 14, 20, 28, 14, 14, 16, 14, 16, 16, 14, 55], [9, 10, 11, 12],
                 'Outstanding Receivables & Aging Report', 3),
         ];
     }
@@ -585,6 +593,7 @@ final class StudentFeePositionXlsxExportService
                 (float)$row['paid_amount'], (float)$row['due_to_date'], (float)$row['current_arrears'],
                 (float)$row['future_amount'], (float)$row['outstanding_amount'], (float)$row['credit_amount'],
                 (int)$row['invoice_count'], (int)$row['receipt_count'], strtoupper((string)$row['collection_status']),
+                (string)($row['account_context'] ?? ''),
             ];
         }
         $totals = $report['totals'] ?? [];
@@ -593,7 +602,7 @@ final class StudentFeePositionXlsxExportService
             (float)($totals['net_billed'] ?? 0), (float)($totals['paid_amount'] ?? 0),
             (float)($totals['due_to_date'] ?? 0), (float)($totals['current_arrears'] ?? 0),
             (float)($totals['future_amount'] ?? 0), (float)($totals['outstanding_amount'] ?? 0),
-            (float)($totals['credit_amount'] ?? 0), '', '', ''];
+            (float)($totals['credit_amount'] ?? 0), '', '', '', ''];
 
         $selectedColumns = array_values(array_unique(array_filter($selectedColumns, static fn(string $key): bool => isset(self::POSITION_COLUMNS[$key]))));
         if (!$selectedColumns) $selectedColumns = array_keys(self::POSITION_COLUMNS);
@@ -616,6 +625,7 @@ final class StudentFeePositionXlsxExportService
                     $row['technology_name'], '#' . (int)$receipt['invoice_id'], $receipt['payment_date'],
                     ucwords(str_replace('_', ' ', (string)$receipt['payment_method'])),
                     $receipt['transaction_ref'] ?: '', (float)$receipt['amount'],
+                    (string)($row['account_context'] ?? ''),
                 ];
             }
             foreach (($row['schedule'] ?? []) as $item) {
@@ -623,7 +633,7 @@ final class StudentFeePositionXlsxExportService
                     $row['student_name'], $row['roll_no'], $row['technology_name'], $item['label'],
                     $item['issue_date'] ?? '', $item['due_date'] ?? '', $item['received_date'] ?? '',
                     (float)$item['amount'], (float)$item['paid_amount'], (float)$item['balance_amount'],
-                    strtoupper((string)$item['payment_status']),
+                    strtoupper((string)$item['payment_status']), (string)($row['account_context'] ?? ''),
                 ];
             }
         }
@@ -632,11 +642,11 @@ final class StudentFeePositionXlsxExportService
             self::sheet('Fee Position', $institutionName, $scope, $positionHeaders, $positionRows, $positionTotal,
                 $positionWidths, $positionMoneyColumns, 'Consolidated Student Fee Position', 3),
             self::sheet('Payments', $institutionName, $scope,
-                ['Receipt No', 'Student', 'Father / Guardian', 'Roll No', 'Program', 'Invoice No', 'Received Date', 'Method', 'Reference', 'Amount'],
-                $paymentRows, null, [14, 25, 25, 18, 22, 14, 15, 18, 28, 15], [9], 'Consolidated Student Fee Position', 3),
+                ['Receipt No', 'Student', 'Father / Guardian', 'Roll No', 'Program', 'Invoice No', 'Received Date', 'Method', 'Reference', 'Amount', 'Account Context'],
+                $paymentRows, null, [14, 25, 25, 18, 22, 14, 15, 18, 28, 15, 55], [9], 'Consolidated Student Fee Position', 3),
             self::sheet('Installments', $institutionName, $scope,
-                ['Student', 'Roll No', 'Program', 'Fee / Installment', 'Issue Date', 'Due Date', 'Received Date', 'Amount', 'Paid', 'Balance', 'Status'],
-                $installmentRows, null, [25, 18, 22, 24, 15, 15, 15, 15, 15, 15, 13], [7, 8, 9], 'Consolidated Student Fee Position', 3),
+                ['Student', 'Roll No', 'Program', 'Fee / Installment', 'Issue Date', 'Due Date', 'Received Date', 'Amount', 'Paid', 'Balance', 'Status', 'Account Context'],
+                $installmentRows, null, [25, 18, 22, 24, 15, 15, 15, 15, 15, 15, 13, 55], [7, 8, 9], 'Consolidated Student Fee Position', 3),
         ];
     }
 
