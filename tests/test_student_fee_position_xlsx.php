@@ -65,6 +65,53 @@ $report = [
     ],
 ];
 
+$previewSheets = StudentFeePositionXlsxExportService::previewSheets(
+    'student_receivables_master',
+    $report,
+    'DEV_TEST_INSTITUTE',
+    '2026-2027',
+    ['student', 'invoice_no', 'net', 'received', 'balance']
+);
+xlsx_assert(
+    array_column($previewSheets, 'name') === ['Student Summary', 'Invoice Details', 'Receipt Details', 'Installment Schedule'],
+    'Portal preview reuses all receivables workbook sheets in Excel order'
+);
+xlsx_assert(
+    ($previewSheets[1]['headers'] ?? []) === ['Student', 'Invoice No', 'Net Receivable', 'Amount Received', 'Invoice Balance']
+        && (float)($previewSheets[1]['data'][0][4] ?? -1) === 5000.0,
+    'Portal preview respects selected columns and the authoritative invoice balance'
+);
+$previewVariants = [
+    'student_fee_position' => ['Fee Position', 'Payments', 'Installments'],
+    'collections_reconciliation' => ['Collection Summary', 'Bank Matching', 'Receipt Detail'],
+    'outstanding_aging' => ['Outstanding Summary', 'Outstanding Invoice Detail'],
+];
+foreach ($previewVariants as $type => $expectedSheets) {
+    xlsx_assert(
+        array_column(StudentFeePositionXlsxExportService::previewSheets($type, $report, 'DEV_TEST_INSTITUTE', '2026-2027'), 'name') === $expectedSheets,
+        str_replace('_', ' ', ucfirst($type)) . ' portal preview keeps the Excel sheet order'
+    );
+}
+
+$previewController = (string)file_get_contents(__DIR__ . '/../student_management/preview.php');
+$previewLayout = (string)file_get_contents(__DIR__ . '/../student_management/views/preview/preview_layout.php');
+$workbookGrid = (string)file_get_contents(__DIR__ . '/../student_management/views/preview/workbook_grid.php');
+$previewScript = (string)file_get_contents(__DIR__ . '/../student_management/assets/js/document_preview.js');
+$reportView = (string)file_get_contents(__DIR__ . '/../student_management/views/fee_reports/student_fee_position_tab.php');
+xlsx_assert(str_contains($previewController, "['pdf', 'csv', 'workbook']") && str_contains($previewLayout, "workbook_grid.php"), 'Standalone preview page accepts workbook mode');
+xlsx_assert(substr_count($reportView, 'data-report-preview') === 4, 'All four fee workbooks offer Preview in Portal');
+xlsx_assert(str_contains($workbookGrid, "if (\$group && !\$group['first']) continue")
+    && str_contains($workbookGrid, 'data-installment-data')
+    && str_contains($previewScript, 'data-installment-generated'),
+    'Installment preview renders detail rows only when a student is expanded');
+xlsx_assert(str_contains($workbookGrid, "\$sheetCount = count(array_filter("), 'Installment tab count uses student groups instead of detail lines');
+xlsx_assert(str_contains($workbookGrid, "['Installment Schedule', 'Installments']"), 'Both receivables and consolidated installment sheets use grouped lazy rendering');
+xlsx_assert(str_contains($workbookGrid, 'workbook-sticky-identity')
+    && str_contains($workbookGrid, "'outstanding' => 'Outstanding'")
+    && str_contains($previewScript, 'refreshStickyColumns')
+    && str_contains($previewScript, 'activeFinanceFilter'),
+    'Workbook preview provides sticky identity columns and active-sheet finance filters');
+
 $path = tempnam(sys_get_temp_dir(), 'sa-xlsx-test-');
 try {
     StudentFeePositionXlsxExportService::build($path, $report, 'DEV_TEST_INSTITUTE', '2026-2027');
@@ -86,8 +133,16 @@ try {
     xlsx_assert(str_contains($position, 'state="frozen"') && str_contains($position, 'autoFilter ref="A5:V6"'), 'Annual register freezes headings and filters every column');
     xlsx_assert(strpos($position, '<autoFilter') < strpos($position, '<mergeCells'), 'Worksheet elements follow Excel schema order');
     xlsx_assert(str_contains($position, 'FILTERED TOTALS') && str_contains($position, '<v>68000</v>') && str_contains($position, '<v>35000</v>'), 'Annual register exports authoritative totals');
-    xlsx_assert(str_contains($payments, '#101') && str_contains($payments, '#102') && str_contains($payments, 'DEV-B'), 'Payments sheet keeps every receipt without a fixed receipt limit');
-    xlsx_assert(str_contains($installments, 'Tuition 1/8') && str_contains($installments, 'Tuition 2/8') && str_contains($installments, '2026-08-01'), 'Installment sheet exports issue, due, and received dates');
+    xlsx_assert(str_contains($payments, '>S No<') && str_contains($payments, '#101') && str_contains($payments, '#102') && str_contains($payments, 'DEV-B'), 'Payments sheet keeps every receipt with a serial number and no fixed receipt limit');
+    xlsx_assert(str_contains($payments, 'FILTERED TOTALS') && str_contains($payments, '<v>25000</v>'), 'Payments sheet includes the filtered collection total used by portal preview and Excel');
+    xlsx_assert(str_contains($installments, '>S No<') && str_contains($installments, 'Tuition 1/8') && str_contains($installments, 'Tuition 2/8') && str_contains($installments, '2026-08-01'), 'Installment sheet exports serial numbers and issue, due, and received dates');
+    preg_match('/<row r="6".*?<\/row>/s', $installments, $firstConsolidatedScheduleRow);
+    preg_match('/<row r="7".*?<\/row>/s', $installments, $continuationConsolidatedScheduleRow);
+    xlsx_assert(str_contains($firstConsolidatedScheduleRow[0] ?? '', 'DEV_TEST_STUDENT')
+        && str_contains($firstConsolidatedScheduleRow[0] ?? '', 'Tuition 1/8')
+        && !str_contains($continuationConsolidatedScheduleRow[0] ?? '', 'DEV_TEST_STUDENT')
+        && str_contains($continuationConsolidatedScheduleRow[0] ?? '', 'Tuition 2/8'),
+        'Consolidated installments print student details once and keep following installments underneath');
 } finally {
     if (is_string($path)) @unlink($path);
 }
@@ -140,7 +195,7 @@ try {
         && str_contains($workbook, 'name="Receipt Details"')
         && str_contains($workbook, 'name="Installment Schedule"'),
         'Receivables master opens with a concise summary and keeps audit detail on separate sheets');
-    xlsx_assert(str_contains($summary, 'autoFilter ref="A5:L6"')
+    xlsx_assert(str_contains($summary, 'autoFilter ref="A5:M6"')
         && str_contains($summary, 'Package Balance') && str_contains($summary, '<v>35000</v>'),
         'Receivables summary is limited to decision-useful student columns');
     xlsx_assert(str_contains($invoices, 'Student Receivables Master Register')
@@ -165,6 +220,10 @@ try {
     xlsx_assert(str_contains($receipts, '#101') && str_contains($receipts, '#102')
         && str_contains($receipts, 'DEV-B'),
         'Receipt allocation sheet preserves every captured receipt');
+    xlsx_assert(substr_count($summary, '>S No<') === 1
+        && substr_count($receipts, '>S No<') === 1
+        && substr_count($schedule, '>S No<') === 1,
+        'Student summary, receipt details, and installment schedule include serial numbers');
     xlsx_assert(str_contains($schedule, 'Invoice Generated') && str_contains($schedule, 'Tuition 1/8')
         && str_contains($schedule, 'Tuition 2/8') && str_contains($schedule, '>No<'),
         'Installment schedule distinguishes invoiced and scheduled-unbilled lines');

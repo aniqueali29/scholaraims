@@ -178,6 +178,9 @@ if ((int)$positionPagination['pages'] > 1):
 </nav>
 <?php endif; ?>
 
+<?php
+$feeReportPreviewUrl = getAppBaseUrl() . 'student_management/preview';
+$feeReportPreviewCsrf = (string)($_SESSION['csrf_token'] ?? generateCSRFToken());
 ?>
 <iframe class="d-none" name="studentPositionExportTarget" title="Excel export download"></iframe>
 <div class="modal fade" id="studentPositionExportModal" tabindex="-1" aria-labelledby="studentPositionExportTitle" aria-hidden="true">
@@ -194,6 +197,10 @@ if ((int)$positionPagination['pages'] > 1):
                 <div class="modal-body p-4">
                     <input type="hidden" name="action" value="export_student_fee_position_xlsx">
                     <input type="hidden" name="ajax" value="1">
+                    <input type="hidden" name="source" value="fee_reports">
+                    <input type="hidden" name="doc_type" value="workbook">
+                    <input type="hidden" name="workbook_type" value="student_fee_position">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($feeReportPreviewCsrf, ENT_QUOTES, 'UTF-8') ?>">
                     <input type="hidden" name="session_id" value="<?= htmlspecialchars((string)$selected_session_val, ENT_QUOTES, 'UTF-8') ?>">
                     <input type="hidden" name="position_date_basis" value="<?= htmlspecialchars((string)($positionFilters['date_basis'] ?? 'issue'), ENT_QUOTES, 'UTF-8') ?>">
                     <input type="hidden" name="position_start_date" value="<?= htmlspecialchars((string)($positionFilters['start_date'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
@@ -248,6 +255,7 @@ if ((int)$positionPagination['pages'] > 1):
                 </div>
                 <div class="modal-footer border-top px-4 py-3">
                     <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-outline-primary rounded-pill px-4 fw-bold" data-report-preview formaction="<?= htmlspecialchars($feeReportPreviewUrl, ENT_QUOTES, 'UTF-8') ?>" formtarget="_blank"><i class="fas fa-eye me-2"></i>Preview in Portal</button>
                     <button type="submit" class="btn btn-success rounded-pill px-4 fw-bold" data-excel-download><i class="fas fa-download me-2"></i>Download Excel</button>
                 </div>
             </form>
@@ -269,6 +277,10 @@ if ((int)$positionPagination['pages'] > 1):
                 <div class="modal-body p-4">
                     <input type="hidden" name="action" value="export_student_receivables_master_xlsx">
                     <input type="hidden" name="ajax" value="1">
+                    <input type="hidden" name="source" value="fee_reports">
+                    <input type="hidden" name="doc_type" value="workbook">
+                    <input type="hidden" name="workbook_type" value="student_receivables_master">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($feeReportPreviewCsrf, ENT_QUOTES, 'UTF-8') ?>">
                     <input type="hidden" name="session_id" value="<?= htmlspecialchars((string)$selected_session_val, ENT_QUOTES, 'UTF-8') ?>">
                     <input type="hidden" name="position_date_basis" value="<?= htmlspecialchars((string)($positionFilters['date_basis'] ?? 'issue'), ENT_QUOTES, 'UTF-8') ?>">
                     <input type="hidden" name="position_start_date" value="<?= htmlspecialchars((string)($positionFilters['start_date'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
@@ -324,6 +336,7 @@ if ((int)$positionPagination['pages'] > 1):
                 </div>
                 <div class="modal-footer border-top px-4 py-3">
                     <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-outline-primary rounded-pill px-4 fw-bold" data-report-preview formaction="<?= htmlspecialchars($feeReportPreviewUrl, ENT_QUOTES, 'UTF-8') ?>" formtarget="_blank"><i class="fas fa-eye me-2"></i>Preview in Portal</button>
                     <button type="submit" class="btn btn-success rounded-pill px-4 fw-bold" data-excel-download><i class="fas fa-download me-2"></i>Download Excel</button>
                 </div>
             </form>
@@ -334,6 +347,9 @@ if ((int)$positionPagination['pages'] > 1):
 <?php
 $studentFeeReportCommonFields = [
     'ajax' => '1',
+    'source' => 'fee_reports',
+    'doc_type' => 'workbook',
+    'csrf_token' => $feeReportPreviewCsrf,
     'session_id' => (string)$selected_session_val,
     'position_date_basis' => (string)($positionFilters['date_basis'] ?? 'issue'),
     'position_start_date' => (string)($positionFilters['start_date'] ?? ''),
@@ -355,11 +371,12 @@ $studentFeeReportCommonFields = [
                 </div>
                 <div class="modal-body p-4">
                     <input type="hidden" name="action" value="export_collections_reconciliation_xlsx">
+                    <input type="hidden" name="workbook_type" value="collections_reconciliation">
                     <?php foreach ($studentFeeReportCommonFields as $name => $value): ?><input type="hidden" name="<?= htmlspecialchars($name, ENT_QUOTES, 'UTF-8') ?>" value="<?= htmlspecialchars($value, ENT_QUOTES, 'UTF-8') ?>"><?php endforeach; ?>
                     <div class="fee-position-export-format-card mb-3"><span class="fee-position-export-format-icon"><i class="fas fa-file-excel"></i></span><span><strong>Excel workbook</strong><small>Collections register and payment-method control summary</small></span><i class="fas fa-check-circle ms-auto text-success"></i></div>
                     <div class="fee-position-export-record-filter"><span class="fee-position-export-section-title mb-2">Reconciliation scope</span><div class="form-control bg-white">Current filtered receipts and student fee records</div><div class="small text-muted mt-2">System transaction references are exported. Bank statement reference, value date, match status, variance, and remarks remain ready for reconciliation without inventing a bank match.</div></div>
                 </div>
-                <div class="modal-footer border-top px-4 py-3"><button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-success rounded-pill px-4 fw-bold" data-excel-download><i class="fas fa-download me-2"></i>Download Excel</button></div>
+                <div class="modal-footer border-top px-4 py-3"><button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-outline-primary rounded-pill px-4 fw-bold" data-report-preview formaction="<?= htmlspecialchars($feeReportPreviewUrl, ENT_QUOTES, 'UTF-8') ?>" formtarget="_blank"><i class="fas fa-eye me-2"></i>Preview in Portal</button><button type="submit" class="btn btn-success rounded-pill px-4 fw-bold" data-excel-download><i class="fas fa-download me-2"></i>Download Excel</button></div>
             </form>
         </div>
     </div>
@@ -375,11 +392,12 @@ $studentFeeReportCommonFields = [
                 </div>
                 <div class="modal-body p-4">
                     <input type="hidden" name="action" value="export_outstanding_aging_xlsx">
+                    <input type="hidden" name="workbook_type" value="outstanding_aging">
                     <?php foreach ($studentFeeReportCommonFields as $name => $value): ?><input type="hidden" name="<?= htmlspecialchars($name, ENT_QUOTES, 'UTF-8') ?>" value="<?= htmlspecialchars($value, ENT_QUOTES, 'UTF-8') ?>"><?php endforeach; ?>
                     <div class="fee-position-export-format-card mb-3"><span class="fee-position-export-format-icon"><i class="fas fa-file-excel"></i></span><span><strong>Excel workbook</strong><small>Outstanding summary, aging, and unpaid invoice detail</small></span><i class="fas fa-check-circle ms-auto text-success"></i></div>
                     <div class="fee-position-export-record-filter"><span class="fee-position-export-section-title mb-2">Records to export</span><div class="form-control bg-white">Students with a remaining package balance</div><div class="small text-muted mt-2">Overdue and future amounts remain separate. Package balances are counted once per student.</div></div>
                 </div>
-                <div class="modal-footer border-top px-4 py-3"><button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-success rounded-pill px-4 fw-bold" data-excel-download><i class="fas fa-download me-2"></i>Download Excel</button></div>
+                <div class="modal-footer border-top px-4 py-3"><button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-outline-primary rounded-pill px-4 fw-bold" data-report-preview formaction="<?= htmlspecialchars($feeReportPreviewUrl, ENT_QUOTES, 'UTF-8') ?>" formtarget="_blank"><i class="fas fa-eye me-2"></i>Preview in Portal</button><button type="submit" class="btn btn-success rounded-pill px-4 fw-bold" data-excel-download><i class="fas fa-download me-2"></i>Download Excel</button></div>
             </form>
         </div>
     </div>

@@ -196,7 +196,7 @@ if (!$hasPreviewPermission) {
     die("<div class='container py-5 text-center'><div class='alert alert-danger shadow-sm fw-bold'>Access Denied: You do not have permission to view or export {$source} records.</div></div>");
 }
 
-if (!in_array($doc_type, ['pdf', 'csv'], true)) {
+if (!in_array($doc_type, ['pdf', 'csv', 'workbook'], true)) {
     $doc_type = 'pdf';
 }
 
@@ -330,6 +330,8 @@ $report_details  = $previewData['report_details'] ?? [];
 $signature_labels = $previewData['signature_labels'] ?? [];
 $csv_notice      = $previewData['csv_notice'] ?? '';
 $server_csv_download = $previewData['server_csv_download'] ?? null;
+$workbook_sheets = $previewData['workbook_sheets'] ?? [];
+$workbook_download = $previewData['workbook_download'] ?? null;
 
 // Render Presentation Layout Shell
 require_once(__DIR__ . '/views/preview/preview_layout.php');
