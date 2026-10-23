@@ -13,6 +13,8 @@ require_once(__DIR__ . '/AdmissionWorkflowReportService.php');
 require_once(__DIR__ . '/SbteRegistrationService.php');
 require_once(__DIR__ . '/PerformanceService.php');
 require_once(__DIR__ . '/AuditEventService.php');
+require_once(__DIR__ . '/FeeReportService.php');
+require_once(__DIR__ . '/StudentFeePositionXlsxExportService.php');
 
 class PreviewService {
     private const QUIZ_PDF_PREVIEW_LIMIT = 2000;
@@ -41,7 +43,7 @@ class PreviewService {
         }
 
         $docType = strtolower($docType);
-        if (!in_array($docType, ['pdf', 'csv'], true)) {
+        if (!in_array($docType, ['pdf', 'csv', 'workbook'], true)) {
             return null;
         }
 
@@ -357,6 +359,10 @@ class PreviewService {
      * Resolve Fee Reports Preview Payload
      */
     private function resolveFeeReportsData(string $docType, array $params, string $institutionName): array {
+        if ($docType === 'workbook') {
+            return $this->resolveFeeWorkbookData($params, $institutionName);
+        }
+
         $filter = (string)($params['filter'] ?? 'this_month');
         $startDate = (string)($params['start_date'] ?? '');
         $endDate = (string)($params['end_date'] ?? '');
@@ -406,6 +412,96 @@ class PreviewService {
             ],
             'pdf_columns' => $columns,
             'filters' => $params
+        ];
+    }
+
+    private function resolveFeeWorkbookData(array $params, string $institutionName): array
+    {
+        $reportType = strtolower(trim((string)($params['workbook_type'] ?? '')));
+        $definitions = [
+            'student_fee_position' => ['title' => 'Consolidated Student Fee Position', 'filename' => 'student-fee-position', 'action' => 'export_student_fee_position_xlsx', 'columns' => 'export_columns'],
+            'student_receivables_master' => ['title' => 'Student Receivables Master Register', 'filename' => 'student-receivables-master', 'action' => 'export_student_receivables_master_xlsx', 'columns' => 'master_columns'],
+            'collections_reconciliation' => ['title' => 'Collections & Bank Reconciliation', 'filename' => 'collections-bank-reconciliation', 'action' => 'export_collections_reconciliation_xlsx', 'columns' => ''],
+            'outstanding_aging' => ['title' => 'Outstanding Receivables & Aging', 'filename' => 'outstanding-receivables-aging', 'action' => 'export_outstanding_aging_xlsx', 'columns' => ''],
+        ];
+        if (!isset($definitions[$reportType])) {
+            throw new InvalidArgumentException('Invalid fee report preview requested.');
+        }
+
+        $filters = [
+            'date_basis' => (string)($params['position_date_basis'] ?? 'issue'),
+            'start_date' => (string)($params['position_start_date'] ?? ''),
+            'end_date' => (string)($params['position_end_date'] ?? ''),
+            'status' => (string)($params['position_status'] ?? 'all'),
+            'technology_id' => (int)($params['position_technology_id'] ?? 0),
+            'shift' => (string)($params['position_shift'] ?? 'all'),
+            'academic_year' => (string)($params['position_academic_year'] ?? 'all'),
+            'search' => (string)($params['position_search'] ?? ''),
+            'timezone' => $this->timezone->getName(),
+        ];
+        $report = FeeReportService::getStudentFeePositionReport(
+            $this->conn,
+            $this->institutionId,
+            $this->activeSessionId,
+            $filters
+        );
+
+        $sessionName = 'All Sessions';
+        if ($this->activeSessionId !== null) {
+            $stmt = $this->conn->prepare('SELECT COALESCE(NULLIF(session_name, \'\'), name) FROM academic_sessions WHERE institution_id = ? AND id = ? LIMIT 1');
+            $stmt->bind_param('ii', $this->institutionId, $this->activeSessionId);
+            $stmt->execute();
+            $sessionName = (string)($stmt->get_result()->fetch_row()[0] ?? ('Session #' . $this->activeSessionId));
+            $stmt->close();
+        }
+
+        $columnField = $definitions[$reportType]['columns'];
+        $selectedColumns = $columnField !== '' && isset($params[$columnField]) && is_array($params[$columnField])
+            ? array_values(array_filter($params[$columnField], 'is_string'))
+            : [];
+        $sheets = StudentFeePositionXlsxExportService::previewSheets(
+            $reportType,
+            $report,
+            $institutionName,
+            $sessionName,
+            $selectedColumns
+        );
+
+        $downloadFields = [
+            'action' => $definitions[$reportType]['action'],
+            'ajax' => '1',
+            'csrf_token' => (string)($_SESSION['csrf_token'] ?? ''),
+            'session_id' => (string)($params['session_id'] ?? 'all'),
+            'position_date_basis' => $filters['date_basis'],
+            'position_start_date' => $filters['start_date'],
+            'position_end_date' => $filters['end_date'],
+            'position_status' => $filters['status'],
+            'position_technology_id' => (string)$filters['technology_id'],
+            'position_shift' => $filters['shift'],
+            'position_academic_year' => $filters['academic_year'],
+            'position_search' => $filters['search'],
+        ];
+        if ($columnField !== '') {
+            $downloadFields[$columnField] = $selectedColumns;
+        }
+
+        $firstSheet = $sheets[0] ?? ['headers' => [], 'data' => []];
+        return [
+            'source' => 'fee_reports',
+            'doc_type' => 'workbook',
+            'title' => $definitions[$reportType]['title'],
+            'subtitle' => $sessionName . ' • Live portal preview',
+            'institution_name' => $institutionName,
+            'filename' => $definitions[$reportType]['filename'] . '-' . date('Ymd-His'),
+            'columns' => array_map(static fn(string $label, int $index): array => ['key' => $index, 'label' => $label], $firstSheet['headers'], array_keys($firstSheet['headers'])),
+            'rows' => $firstSheet['data'],
+            'total_records' => count($firstSheet['data']),
+            'filters' => $filters,
+            'workbook_sheets' => $sheets,
+            'workbook_download' => [
+                'action' => getAppBaseUrl() . 'student_management/fee_reports.php',
+                'fields' => $downloadFields,
+            ],
         ];
     }
 

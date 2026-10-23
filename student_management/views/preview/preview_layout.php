@@ -42,7 +42,7 @@ $previewColumnLayoutClass .= $previewColumnCount > 18 ? ' preview-columns-ultra-
                         <?= htmlspecialchars($doc_title, ENT_QUOTES, 'UTF-8') ?>
                     </h1>
                     <span class="doc-pill <?= $doc_type === 'pdf' ? 'doc-pill-pdf' : 'doc-pill-csv' ?>">
-                        <?= strtoupper($doc_type) ?>
+                        <?= $doc_type === 'workbook' ? 'LIVE REPORT' : strtoupper($doc_type) ?>
                     </span>
                 </div>
                 <div class="preview-meta preview-meta-limit text-truncate">
@@ -88,6 +88,8 @@ $previewColumnLayoutClass .= $previewColumnCount > 18 ? ' preview-columns-ultra-
     <main class="preview-workbench">
         <?php if ($doc_type === 'pdf'): ?>
             <?php include __DIR__ . '/pdf_canvas.php'; ?>
+        <?php elseif ($doc_type === 'workbook'): ?>
+            <?php include __DIR__ . '/workbook_grid.php'; ?>
         <?php else: ?>
             <?php include __DIR__ . '/csv_grid.php'; ?>
         <?php endif; ?>

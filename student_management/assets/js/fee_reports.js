@@ -404,6 +404,7 @@
                 if (typeof window.showToast === 'function') window.showToast('Select at least one column to export.', 'warning');
                 return;
             }
+            if (event.submitter && event.submitter.matches('[data-report-preview]')) return;
             event.preventDefault();
             await downloadExcelExport(form);
         });
