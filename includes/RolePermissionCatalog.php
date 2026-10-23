@@ -53,6 +53,7 @@ final class RolePermissionCatalog {
         'fee_invoice_export'     => 'Fee Invoices - Export',
         'approve_fee_exemption'  => 'Approve Fee Concessions (Action)',
         'fee_reports'            => 'Fee Reports',
+        'fee_report_export'      => 'Fee Reports - Export',
         'accounting_daybook'     => 'Accounting Daybook',
         'finance_settings'       => 'Finance Settings',
         'finance_help'           => 'Finance Help',
@@ -133,7 +134,7 @@ final class RolePermissionCatalog {
             'staff_library',
         ],
         'Finance & Payroll' => [
-            'finance', 'fee_management', 'expense_management', 'fee_invoices', 'fee_reports',
+            'finance', 'fee_management', 'expense_management', 'fee_invoices', 'fee_reports', 'fee_report_export',
             'fee_invoice_view', 'fee_invoice_issue', 'fee_payment_collect', 'fee_payment_reverse', 'fee_payment_date_adjust',
             'admission_form_payment_date_adjust',
             'fee_invoice_discount', 'fee_invoice_adjust', 'fee_invoice_delete', 'fee_plan_configure',

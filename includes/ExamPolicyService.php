@@ -706,7 +706,7 @@ class ExamPolicyService {
         ];
     }
 
-    public function exportAdmitCardClearanceCsv(?int $sessionId = null, array $filters = []): void {
+    public function exportAdmitCardClearanceCsv(?int $sessionId = null, array $filters = [], ?callable $onPrepared = null): void {
         $filters['limit'] = 20000;
         $report = $this->getAdmitCardClearanceReport($sessionId, $filters);
         $currencyCode = defined('INST_CURRENCY_CODE') ? INST_CURRENCY_CODE : 'PKR';
@@ -714,6 +714,7 @@ class ExamPolicyService {
             $value = (string)$value;
             return preg_match('/^[=+\-@]/', $value) ? "'" . $value : $value;
         };
+        if ($onPrepared !== null) $onPrepared();
         header('Content-Type: text/csv; charset=utf-8');
         header('Content-Disposition: attachment; filename="admit-card-clearance-' . date('Y-m-d-His') . '.csv"');
         $out = fopen('php://output', 'w');

@@ -12,6 +12,20 @@ function xlsx_assert(bool $condition, string $message): void
     if (!$condition) $failures[] = $message;
 }
 
+function xlsx_resolve_shared_strings(string $sheetXml, string $sharedStringsXml): string
+{
+    preg_match_all('/<si><t[^>]*>(.*?)<\/t><\/si>/s', $sharedStringsXml, $matches);
+    $strings = array_map(
+        static fn(string $value): string => html_entity_decode($value, ENT_QUOTES | ENT_XML1, 'UTF-8'),
+        $matches[1] ?? []
+    );
+    return (string)preg_replace_callback(
+        '/<c([^>]*)t="s"([^>]*)><v>(\d+)<\/v><\/c>/',
+        static fn(array $match): string => '<c' . $match[1] . $match[2] . '>' . ($strings[(int)$match[3]] ?? '') . '</c>',
+        $sheetXml
+    );
+}
+
 $row = [
     'student_name' => 'DEV_TEST_STUDENT', 'father_name' => 'DEV_TEST_FATHER', 'roll_no' => 'DEV-001',
     'technology_name' => 'Software', 'class_name' => '1st Year', 'section' => 'A', 'shift' => 'Morning',
@@ -19,13 +33,25 @@ $row = [
     'net_billed' => 60000, 'paid_amount' => 25000, 'due_to_date' => 30000,
     'current_arrears' => 5000, 'future_amount' => 30000, 'outstanding_amount' => 35000,
     'credit_amount' => 0, 'invoice_count' => 1, 'receipt_count' => 2, 'collection_status' => 'outstanding',
+    'invoices' => [
+        ['id' => 201, 'title' => 'Tuition 1/8', 'consumer_number' => 'DEV-V-201',
+            'installment_no' => 1, 'installment_count' => 8, 'issue_date' => '2026-06-24 09:00:00',
+            'due_date' => '2026-07-01', 'total_amount' => 30000, 'discount_amount' => 0,
+            'paid_amount' => 25000, 'status' => 'partial'],
+    ],
     'receipts' => [
         ['id' => 101, 'invoice_id' => 201, 'payment_date' => '2026-07-01', 'payment_method' => 'cash', 'transaction_ref' => 'DEV-A', 'amount' => 20000],
         ['id' => 102, 'invoice_id' => 201, 'payment_date' => '2026-08-01', 'payment_method' => 'bank_transfer', 'transaction_ref' => 'DEV-B', 'amount' => 5000],
     ],
     'schedule' => [
-        ['label' => 'Tuition 1/8', 'issue_date' => '2026-06-24', 'due_date' => '2026-07-01', 'received_date' => '2026-07-01', 'amount' => 20000, 'paid_amount' => 20000, 'balance_amount' => 0, 'payment_status' => 'paid'],
-        ['label' => 'Tuition 2/8', 'issue_date' => '2026-07-25', 'due_date' => '2026-08-01', 'received_date' => '2026-08-01', 'amount' => 10000, 'paid_amount' => 5000, 'balance_amount' => 5000, 'payment_status' => 'due'],
+        ['label' => 'Tuition 1/8', 'source' => 'contract', 'installment_no' => 1, 'installment_count' => 8,
+            'invoice_id' => 201, 'consumer_number' => 'DEV-V-201', 'issue_date' => '2026-06-24',
+            'due_date' => '2026-07-01', 'received_date' => '2026-08-01', 'amount' => 30000,
+            'paid_amount' => 25000, 'balance_amount' => 5000, 'payment_status' => 'partial'],
+        ['label' => 'Tuition 2/8', 'source' => 'contract', 'installment_no' => 2, 'installment_count' => 8,
+            'invoice_id' => 0, 'consumer_number' => '', 'issue_date' => '', 'due_date' => '2026-08-01',
+            'received_date' => '', 'amount' => 10000, 'paid_amount' => 0, 'balance_amount' => 10000,
+            'payment_status' => 'due'],
     ],
 ];
 $report = [
@@ -44,12 +70,18 @@ try {
     $zip = new ZipArchive();
     xlsx_assert($zip->open($path) === true, 'Generated export is a valid XLSX ZIP package');
     $workbook = (string)$zip->getFromName('xl/workbook.xml');
-    $position = (string)$zip->getFromName('xl/worksheets/sheet1.xml');
-    $payments = (string)$zip->getFromName('xl/worksheets/sheet2.xml');
-    $installments = (string)$zip->getFromName('xl/worksheets/sheet3.xml');
+    $sharedStrings = (string)$zip->getFromName('xl/sharedStrings.xml');
+    $contentTypes = (string)$zip->getFromName('[Content_Types].xml');
+    $workbookRels = (string)$zip->getFromName('xl/_rels/workbook.xml.rels');
+    $position = xlsx_resolve_shared_strings((string)$zip->getFromName('xl/worksheets/sheet1.xml'), $sharedStrings);
+    $payments = xlsx_resolve_shared_strings((string)$zip->getFromName('xl/worksheets/sheet2.xml'), $sharedStrings);
+    $installments = xlsx_resolve_shared_strings((string)$zip->getFromName('xl/worksheets/sheet3.xml'), $sharedStrings);
     $zip->close();
 
     xlsx_assert(str_contains($workbook, 'name="Fee Position"') && str_contains($workbook, 'name="Payments"') && str_contains($workbook, 'name="Installments"'), 'Workbook contains the three maintained report sheets');
+    xlsx_assert(str_contains($contentTypes, '/xl/sharedStrings.xml')
+        && str_contains($workbookRels, '/relationships/sharedStrings'),
+        'Workbook declares the shared-string package for Excel compatibility');
     xlsx_assert(str_contains($position, 'state="frozen"') && str_contains($position, 'autoFilter ref="A5:U6"'), 'Annual register freezes headings and filters every column');
     xlsx_assert(strpos($position, '<autoFilter') < strpos($position, '<mergeCells'), 'Worksheet elements follow Excel schema order');
     xlsx_assert(str_contains($position, 'FILTERED TOTALS') && str_contains($position, '<v>68000</v>') && str_contains($position, '<v>35000</v>'), 'Annual register exports authoritative totals');
@@ -70,13 +102,164 @@ try {
     );
     $zip = new ZipArchive();
     xlsx_assert($zip->open($selectedPath) === true, 'Selected-column export is a valid XLSX ZIP package');
-    $selectedPosition = (string)$zip->getFromName('xl/worksheets/sheet1.xml');
+    $selectedPosition = xlsx_resolve_shared_strings(
+        (string)$zip->getFromName('xl/worksheets/sheet1.xml'),
+        (string)$zip->getFromName('xl/sharedStrings.xml')
+    );
     $zip->close();
     xlsx_assert(str_contains($selectedPosition, 'autoFilter ref="A5:G6"'), 'Selected columns control the annual register width');
     xlsx_assert(str_contains($selectedPosition, 'Fee / Discount Type') && str_contains($selectedPosition, 'Fee After Discount') && str_contains($selectedPosition, 'Balance Left'), 'Selected export uses clear financial headings');
     xlsx_assert(!str_contains($selectedPosition, 'Father / Guardian') && !str_contains($selectedPosition, '>Shift<'), 'Unselected columns are omitted from the annual register');
 } finally {
     if (is_string($selectedPath)) @unlink($selectedPath);
+}
+
+$masterPath = tempnam(sys_get_temp_dir(), 'sa-receivables-test-');
+try {
+    StudentFeePositionXlsxExportService::buildReceivablesMaster(
+        $masterPath,
+        $report,
+        'DEV_TEST_INSTITUTE',
+        '2026-2027'
+    );
+    $zip = new ZipArchive();
+    xlsx_assert($zip->open($masterPath) === true, 'Receivables master is a valid XLSX ZIP package');
+    $workbook = (string)$zip->getFromName('xl/workbook.xml');
+    $styles = (string)$zip->getFromName('xl/styles.xml');
+    $sharedStrings = (string)$zip->getFromName('xl/sharedStrings.xml');
+    $summary = xlsx_resolve_shared_strings((string)$zip->getFromName('xl/worksheets/sheet1.xml'), $sharedStrings);
+    $rawInvoices = (string)$zip->getFromName('xl/worksheets/sheet2.xml');
+    $invoices = xlsx_resolve_shared_strings($rawInvoices, $sharedStrings);
+    $receipts = xlsx_resolve_shared_strings((string)$zip->getFromName('xl/worksheets/sheet3.xml'), $sharedStrings);
+    $schedule = xlsx_resolve_shared_strings((string)$zip->getFromName('xl/worksheets/sheet4.xml'), $sharedStrings);
+    $zip->close();
+
+    xlsx_assert(str_contains($workbook, 'name="Student Summary"')
+        && str_contains($workbook, 'name="Invoice Details"')
+        && str_contains($workbook, 'name="Receipt Details"')
+        && str_contains($workbook, 'name="Installment Schedule"'),
+        'Receivables master opens with a concise summary and keeps audit detail on separate sheets');
+    xlsx_assert(str_contains($summary, 'autoFilter ref="A5:K6"')
+        && str_contains($summary, 'Package Balance') && str_contains($summary, '<v>35000</v>'),
+        'Receivables summary is limited to decision-useful student columns');
+    xlsx_assert(str_contains($invoices, 'Student Receivables Master Register')
+        && str_contains($invoices, 'DEV-V-201') && str_contains($invoices, 'Invoice Balance')
+        && str_contains($invoices, 'Package Balance Remaining')
+        && str_contains($invoices, '<v>5000</v>') && str_contains($invoices, '<v>35000</v>'),
+        'Invoice sheet separates invoice balance from the remaining student package balance');
+    xlsx_assert(str_contains($invoices, '<row r="5" ht="36" customHeight="1">')
+        && str_contains($invoices, 'activeCell="D6"')
+        && str_contains($invoices, 'xSplit="3"')
+        && str_contains($invoices, 'showGridLines="0"')
+        && str_contains($styles, 'horizontal="left" vertical="center" wrapText="1" indent="1"')
+        && str_contains($styles, 'fgColor rgb="FFF4F8FD"')
+        && str_contains($invoices, '>S No<') && str_contains($invoices, '>Student<')
+        && str_contains($invoices, '>Father / Guardian<') && str_contains($invoices, '>Roll No<'),
+        'Receivables headings, key identity columns, and alternating row bands remain visible');
+    xlsx_assert(str_contains($sharedStrings, 'Gross Amount')
+        && str_contains($sharedStrings, 'Invoice Status')
+        && str_contains($rawInvoices, 't="s"')
+        && !str_contains($rawInvoices, 'inlineStr'),
+        'Excel text uses the compatible shared-string table without fragile inline headers');
+    xlsx_assert(str_contains($receipts, '#101') && str_contains($receipts, '#102')
+        && str_contains($receipts, 'DEV-B'),
+        'Receipt allocation sheet preserves every captured receipt');
+    xlsx_assert(str_contains($schedule, 'Invoice Generated') && str_contains($schedule, 'Tuition 1/8')
+        && str_contains($schedule, 'Tuition 2/8') && str_contains($schedule, '>No<'),
+        'Installment schedule distinguishes invoiced and scheduled-unbilled lines');
+    preg_match('/<row r="6".*?<\/row>/s', $schedule, $firstScheduleRow);
+    preg_match('/<row r="7".*?<\/row>/s', $schedule, $continuationScheduleRow);
+    xlsx_assert(str_contains($firstScheduleRow[0] ?? '', 'DEV_TEST_STUDENT')
+        && str_contains($firstScheduleRow[0] ?? '', 'Tuition 1/8')
+        && !str_contains($continuationScheduleRow[0] ?? '', 'DEV_TEST_STUDENT')
+        && !str_contains($continuationScheduleRow[0] ?? '', 'DEV_TEST_FATHER')
+        && str_contains($continuationScheduleRow[0] ?? '', 'Tuition 2/8'),
+        'Installment schedule prints student details once and keeps following installments underneath');
+} finally {
+    if (is_string($masterPath)) @unlink($masterPath);
+}
+
+$masterSelectedPath = tempnam(sys_get_temp_dir(), 'sa-receivables-selected-');
+try {
+    StudentFeePositionXlsxExportService::buildReceivablesMaster(
+        $masterSelectedPath,
+        $report,
+        'DEV_TEST_INSTITUTE',
+        '2026-2027',
+        ['student', 'invoice_no', 'issue_date', 'due_date', 'net', 'received', 'balance']
+    );
+    $zip = new ZipArchive();
+    xlsx_assert($zip->open($masterSelectedPath) === true, 'Selected receivables columns produce a valid XLSX package');
+    $selectedInvoices = xlsx_resolve_shared_strings(
+        (string)$zip->getFromName('xl/worksheets/sheet2.xml'),
+        (string)$zip->getFromName('xl/sharedStrings.xml')
+    );
+    $zip->close();
+    xlsx_assert(str_contains($selectedInvoices, 'autoFilter ref="A5:G6"')
+        && str_contains($selectedInvoices, 'Net Receivable')
+        && !str_contains($selectedInvoices, 'Father / Guardian'),
+        'Receivables column selection controls the invoice sheet without changing detail sheets');
+} finally {
+    if (is_string($masterSelectedPath)) @unlink($masterSelectedPath);
+}
+
+$collectionsPath = tempnam(sys_get_temp_dir(), 'sa-collections-reconciliation-');
+try {
+    StudentFeePositionXlsxExportService::buildCollectionsReconciliation(
+        $collectionsPath, $report, 'DEV_TEST_INSTITUTE', '2026-2027'
+    );
+    $zip = new ZipArchive();
+    xlsx_assert($zip->open($collectionsPath) === true, 'Collections reconciliation export is a valid XLSX package');
+    $workbook = (string)$zip->getFromName('xl/workbook.xml');
+    $sharedStrings = (string)$zip->getFromName('xl/sharedStrings.xml');
+    $collectionSummary = xlsx_resolve_shared_strings((string)$zip->getFromName('xl/worksheets/sheet1.xml'), $sharedStrings);
+    $bankMatching = xlsx_resolve_shared_strings((string)$zip->getFromName('xl/worksheets/sheet2.xml'), $sharedStrings);
+    $receiptDetail = xlsx_resolve_shared_strings((string)$zip->getFromName('xl/worksheets/sheet3.xml'), $sharedStrings);
+    $zip->close();
+    xlsx_assert(str_contains($workbook, 'name="Collection Summary"')
+        && str_contains($workbook, 'name="Bank Matching"')
+        && str_contains($workbook, 'name="Receipt Detail"'),
+        'Collections reconciliation opens with controls and separates matching from audit detail');
+    xlsx_assert(str_contains($bankMatching, '#101') && str_contains($bankMatching, '#102')
+        && str_contains($bankMatching, 'Bank Reference') && str_contains($bankMatching, 'Match Status')
+        && str_contains($bankMatching, '<v>20000</v>') && str_contains($bankMatching, '<v>5000</v>')
+        && str_contains($bankMatching, 'autoFilter ref="A5:J7"'),
+        'Compact bank matching sheet preserves receipts and provides reconciliation-entry columns');
+    xlsx_assert(str_contains($receiptDetail, 'Father / Guardian') && str_contains($receiptDetail, 'Reference Check'),
+        'Receipt detail sheet preserves the audit trail without crowding bank matching');
+    xlsx_assert(str_contains($collectionSummary, 'Bank Transfer')
+        && str_contains($collectionSummary, 'Cash') && str_contains($collectionSummary, '<v>25000</v>'),
+        'Collection summary reconciles receipt totals by payment method');
+} finally {
+    if (is_string($collectionsPath)) @unlink($collectionsPath);
+}
+
+$outstandingPath = tempnam(sys_get_temp_dir(), 'sa-outstanding-aging-');
+try {
+    StudentFeePositionXlsxExportService::buildOutstandingAging(
+        $outstandingPath, $report, 'DEV_TEST_INSTITUTE', '2026-2027'
+    );
+    $zip = new ZipArchive();
+    xlsx_assert($zip->open($outstandingPath) === true, 'Outstanding aging export is a valid XLSX package');
+    $workbook = (string)$zip->getFromName('xl/workbook.xml');
+    $sharedStrings = (string)$zip->getFromName('xl/sharedStrings.xml');
+    $outstanding = xlsx_resolve_shared_strings((string)$zip->getFromName('xl/worksheets/sheet1.xml'), $sharedStrings);
+    $unpaidInvoices = xlsx_resolve_shared_strings((string)$zip->getFromName('xl/worksheets/sheet2.xml'), $sharedStrings);
+    $zip->close();
+    xlsx_assert(str_contains($workbook, 'name="Outstanding Summary"')
+        && str_contains($workbook, 'name="Outstanding Invoice Detail"'),
+        'Outstanding workbook separates student aging from unpaid invoice detail');
+    xlsx_assert(str_contains($outstanding, 'Package Balance')
+        && str_contains($outstanding, '>Overdue<') && str_contains($outstanding, 'Not Yet Due')
+        && str_contains($outstanding, 'autoFilter ref="A5:K6"')
+        && str_contains($outstanding, '<v>35000</v>') && str_contains($outstanding, '<v>5000</v>')
+        && str_contains($outstanding, '<v>30000</v>'),
+        'Outstanding summary counts each student package once and separates overdue from future amounts');
+    xlsx_assert(str_contains($unpaidInvoices, 'DEV-V-201') && str_contains($unpaidInvoices, 'Invoice Balance')
+        && str_contains($unpaidInvoices, '<v>5000</v>'),
+        'Outstanding invoice detail includes only the unpaid invoice balance');
+} finally {
+    if (is_string($outstandingPath)) @unlink($outstandingPath);
 }
 
 if ($failures) {

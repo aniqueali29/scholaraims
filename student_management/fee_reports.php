@@ -127,6 +127,11 @@ $filter_preset = $_GET['filter'] ?? ((!empty($_GET['start_date']) && !empty($_GE
 $custom_start  = $_GET['start_date'] ?? '';
 $custom_end    = $_GET['end_date']   ?? '';
 $action        = trim((string)($_POST['action'] ?? $_GET['action'] ?? ''));
+$can_export_fee_reports = checkPermission('fee_report_export');
+if (str_starts_with($action, 'export_') && !$can_export_fee_reports) {
+    http_response_code(403);
+    die('Access Denied. Fee report export permission is required.');
+}
 
 // Available technologies for report filter shells
 $available_technologies = $student_position_deferred
@@ -135,6 +140,8 @@ $available_technologies = $student_position_deferred
 $student_position_filter_options = [];
 $student_position_export_columns = StudentFeePositionXlsxExportService::positionColumnGroups();
 $student_position_export_default_columns = StudentFeePositionXlsxExportService::defaultPositionColumns();
+$student_receivables_export_columns = StudentFeePositionXlsxExportService::receivablesColumnGroups();
+$student_receivables_export_default_columns = StudentFeePositionXlsxExportService::defaultReceivablesColumns();
 
 $daily_filters = [
     'date'           => $_GET['daily_date'] ?? '',
@@ -198,23 +205,25 @@ $concession_filters = [
     'search'              => trim($_GET['concession_search'] ?? ''),
     'session_id'          => $selected_session_val,
 ];
+$studentPositionRequest = static fn(string $key, mixed $default = ''): mixed => $_POST[$key] ?? $_GET[$key] ?? $default;
 $student_position_filters = [
-    'date_basis'    => $_GET['position_date_basis'] ?? 'issue',
-    'start_date'    => $_GET['position_start_date'] ?? '',
-    'end_date'      => $_GET['position_end_date'] ?? '',
-    'status'        => $_GET['position_status'] ?? 'all',
-    'technology_id' => isset($_GET['position_technology_id']) ? (int)$_GET['position_technology_id'] : 0,
-    'shift'         => $_GET['position_shift'] ?? 'all',
-    'academic_year' => $_GET['position_academic_year'] ?? 'all',
-    'search'        => trim($_GET['position_search'] ?? ''),
+    'date_basis'    => $studentPositionRequest('position_date_basis', 'issue'),
+    'start_date'    => $studentPositionRequest('position_start_date'),
+    'end_date'      => $studentPositionRequest('position_end_date'),
+    'status'        => $studentPositionRequest('position_status', 'all'),
+    'technology_id' => (int)$studentPositionRequest('position_technology_id', 0),
+    'shift'         => $studentPositionRequest('position_shift', 'all'),
+    'academic_year' => $studentPositionRequest('position_academic_year', 'all'),
+    'search'        => trim((string)$studentPositionRequest('position_search')),
     'session_id'    => $selected_session_val,
+    'timezone'      => $institution['timezone'] ?? 'Asia/Karachi',
 ];
 
 $overviewService = new FinanceOverviewService($conn, (int)$institution_id, $active_session_id ? (int)$active_session_id : null, $inst_tz);
 
-$auditFeeExport = function(string $actionCode, string $summary, array $metadata = []) use ($conn, $institution_id) {
+$auditFeeExport = function(string $actionCode, string $summary, array $metadata = [], string $outcome = 'success') use ($conn, $institution_id): bool {
     $auditService = new AuditEventService($conn);
-    $auditService->record([
+    return $auditService->record([
         'institution_id' => (int)$institution_id,
         'actor_user_id' => isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null,
         'actor_email' => (string)($_SESSION['email'] ?? ''),
@@ -222,12 +231,25 @@ $auditFeeExport = function(string $actionCode, string $summary, array $metadata 
         'module' => 'finance',
         'target_type' => 'report',
         'target_label' => $summary,
-        'outcome' => 'success',
+        'outcome' => $outcome,
         'severity' => 'notice',
         'retention_class' => 'critical',
         'summary' => $summary,
         'metadata' => $metadata,
     ]);
+};
+
+$runAuditedCsvExport = function(string $actionCode, string $label, array $metadata, callable $exporter) use ($auditFeeExport): void {
+    try {
+        $exporter(static function () use ($auditFeeExport, $actionCode, $label, $metadata): void {
+            if (!$auditFeeExport($actionCode, 'Prepared ' . $label, ['format' => 'csv'] + $metadata)) {
+                throw new RuntimeException('The CSV was prepared but its audit evidence could not be recorded.');
+            }
+        });
+    } catch (Throwable $error) {
+        $auditFeeExport($actionCode, ucfirst($label) . ' failed', ['format' => 'csv', 'error_class' => get_class($error)] + $metadata, 'failure');
+        throw $error;
+    }
 };
 
 $jsonResponse = static function(array $payload, int $status = 200): never {
@@ -285,102 +307,105 @@ if ($action === 'save_finance_follow_up') {
 
 // Handle direct CSV export for Executive Finance Rollup
 if (in_array($action, ['export_rollup_csv', 'export_finance_rollup'], true)) {
-    $auditFeeExport('FINANCE_ROLLUP_EXPORTED', 'Exported executive finance rollup CSV', ['preset' => $filter_preset]);
-    $overviewService->exportFinanceOverviewCsv([
-        'filter'     => $filter_preset,
-        'start_date' => $custom_start,
-        'end_date'   => $custom_end,
-        'session_id' => $active_session_id,
-    ], $institution['institution_name'] ?? '');
+    $runAuditedCsvExport('FINANCE_ROLLUP_EXPORTED', 'executive finance rollup CSV', ['preset' => $filter_preset],
+        static function (callable $prepared) use ($overviewService, $filter_preset, $custom_start, $custom_end, $active_session_id, $institution): void {
+            $overviewService->exportFinanceOverviewCsv([
+                'filter' => $filter_preset, 'start_date' => $custom_start,
+                'end_date' => $custom_end, 'session_id' => $active_session_id,
+            ], $institution['institution_name'] ?? '', $prepared);
+        });
     exit;
 }
 
 // Handle direct CSV export for Daily Cash Collection Register
 if ($action === 'export_daily_cash_csv') {
-    $auditFeeExport('DAILY_CASH_REGISTER_EXPORTED', 'Exported daily cash collection register CSV', ['filters' => $daily_filters]);
-    FeeService::exportDailyCashCollectionCsv($conn, (int)$institution_id, $active_session_id ? (int)$active_session_id : null, $daily_filters, $institution['timezone'] ?? 'Asia/Karachi', $institution['institution_name'] ?? '');
+    $runAuditedCsvExport('DAILY_CASH_REGISTER_EXPORTED', 'daily cash collection register CSV', ['filters' => $daily_filters],
+        static fn(callable $prepared) => FeeService::exportDailyCashCollectionCsv($conn, (int)$institution_id, $active_session_id ? (int)$active_session_id : null, $daily_filters, $institution['timezone'] ?? 'Asia/Karachi', $institution['institution_name'] ?? '', $prepared));
     exit;
 }
 
 if ($action === 'export_challan_register_csv') {
-    $auditFeeExport('CHALLAN_REGISTER_EXPORTED', 'Exported fee challan register CSV', ['filters' => $challan_filters]);
-    FeeService::exportChallanRegisterCsv(
+    $runAuditedCsvExport('CHALLAN_REGISTER_EXPORTED', 'fee challan register CSV', ['filters' => $challan_filters],
+        static fn(callable $prepared) => FeeService::exportChallanRegisterCsv(
         $conn,
         (int)$institution_id,
         $active_session_id ? (int)$active_session_id : null,
         $challan_filters,
-        $institution['timezone'] ?? 'Asia/Karachi'
-    );
+        $institution['timezone'] ?? 'Asia/Karachi',
+        $prepared
+    ));
     exit;
 }
 
 if ($action === 'export_student_installment_balances_csv') {
-    $auditFeeExport('INSTALLMENT_BALANCE_REPORT_EXPORTED', 'Exported student installment balances report CSV', ['filters' => $installment_filters]);
-    FeeService::exportStudentInstallmentBalanceCsv(
+    $runAuditedCsvExport('INSTALLMENT_BALANCE_REPORT_EXPORTED', 'student installment balances report CSV', ['filters' => $installment_filters],
+        static fn(callable $prepared) => FeeService::exportStudentInstallmentBalanceCsv(
         $conn,
         (int)$institution_id,
         $active_session_id ? (int)$active_session_id : null,
         $installment_filters,
-        $institution['timezone'] ?? 'Asia/Karachi'
-    );
+        $institution['timezone'] ?? 'Asia/Karachi',
+        $prepared
+    ));
     exit;
 }
 
 if ($action === 'export_admit_card_clearance_csv') {
-    $auditFeeExport('ADMIT_CARD_CLEARANCE_EXPORTED', 'Exported admit card clearance report CSV', ['filters' => $clearance_filters]);
-    $examPolicyService = new ExamPolicyService($conn, (int)$institution_id);
-    $examPolicyService->exportAdmitCardClearanceCsv(
-        $active_session_id ? (int)$active_session_id : null,
-        $clearance_filters
-    );
+    $runAuditedCsvExport('ADMIT_CARD_CLEARANCE_EXPORTED', 'admit card clearance report CSV', ['filters' => $clearance_filters],
+        static function (callable $prepared) use ($conn, $institution_id, $active_session_id, $clearance_filters): void {
+            $examPolicyService = new ExamPolicyService($conn, (int)$institution_id);
+            $examPolicyService->exportAdmitCardClearanceCsv($active_session_id ? (int)$active_session_id : null, $clearance_filters, $prepared);
+        });
     exit;
 }
 
 if ($action === 'export_other_fee_csv') {
-    $auditFeeExport('OTHER_FEE_REGISTER_EXPORTED', 'Exported other fee register CSV', ['filters' => $other_fee_filters]);
-    FeeService::exportOtherFeeCsv(
+    $runAuditedCsvExport('OTHER_FEE_REGISTER_EXPORTED', 'other fee register CSV', ['filters' => $other_fee_filters],
+        static fn(callable $prepared) => FeeService::exportOtherFeeCsv(
         $conn,
         (int)$institution_id,
         $active_session_id ? (int)$active_session_id : null,
         $other_fee_filters,
-        $institution['timezone'] ?? 'Asia/Karachi'
-    );
+        $institution['timezone'] ?? 'Asia/Karachi',
+        $prepared
+    ));
     exit;
 }
 
 if ($action === 'export_concession_csv') {
-    $auditFeeExport('FEE_CONCESSION_REPORT_EXPORTED', 'Exported fee concession / freeship register CSV', ['filters' => $concession_filters]);
-    FeeService::exportConcessionCsv(
+    $runAuditedCsvExport('FEE_CONCESSION_REPORT_EXPORTED', 'fee concession / freeship register CSV', ['filters' => $concession_filters],
+        static fn(callable $prepared) => FeeService::exportConcessionCsv(
         $conn,
         (int)$institution_id,
         $active_session_id ? (int)$active_session_id : null,
         $concession_filters,
         $institution['timezone'] ?? 'Asia/Karachi',
-        $institution['institution_name'] ?? 'Institution'
-    );
+        $institution['institution_name'] ?? 'Institution',
+        $prepared
+    ));
     exit;
 }
 
 if ($action === 'export_student_fee_position_csv') {
-    $auditFeeExport('STUDENT_FEE_POSITION_EXPORTED', 'Exported student fee position CSV', ['filters' => $student_position_filters]);
-    FeeReportService::exportStudentFeePositionCsv(
+    $runAuditedCsvExport('STUDENT_FEE_POSITION_EXPORTED', 'student fee position CSV', ['filters' => $student_position_filters],
+        static fn(callable $prepared) => FeeReportService::exportStudentFeePositionCsv(
         $conn,
         (int)$institution_id,
         $active_session_id ? (int)$active_session_id : null,
         $student_position_filters,
-        $institution['institution_name'] ?? 'Institution'
-    );
+        $institution['institution_name'] ?? 'Institution',
+        $prepared
+    ));
     exit;
 }
 
 if ($action === 'export_student_fee_position_xlsx') {
+    $requestedExportColumns = $_POST['export_columns'] ?? $_GET['export_columns'] ?? null;
     $selectedExportColumns = array_values(array_filter(
-        is_array($_GET['export_columns'] ?? null) ? $_GET['export_columns'] : [],
+        is_array($requestedExportColumns) ? $requestedExportColumns : [],
         static fn(mixed $column): bool => is_string($column)
     ));
-    $auditFeeExport('STUDENT_FEE_POSITION_EXPORTED', 'Exported student fee position Excel workbook', [
-        'format' => 'xlsx', 'filters' => $student_position_filters, 'columns' => $selectedExportColumns,
-    ]);
+    $exportMetadata = ['format' => 'xlsx', 'filters' => $student_position_filters, 'columns' => $selectedExportColumns];
     $report = FeeReportService::getStudentFeePositionReport(
         $conn,
         (int)$institution_id,
@@ -391,19 +416,103 @@ if ($action === 'export_student_fee_position_xlsx') {
         $report,
         $institution['institution_name'] ?? 'Institution',
         $active_session_name,
-        $selectedExportColumns
+        $selectedExportColumns,
+        static function () use ($auditFeeExport, $exportMetadata): void {
+            if (!$auditFeeExport('STUDENT_FEE_POSITION_EXPORTED', 'Prepared student fee position Excel workbook', $exportMetadata)) {
+                throw new RuntimeException('The workbook was prepared but its audit evidence could not be recorded.');
+            }
+        },
+        static function (Throwable $error) use ($auditFeeExport, $exportMetadata): void {
+            $auditFeeExport('STUDENT_FEE_POSITION_EXPORTED', 'Student fee position Excel workbook failed', $exportMetadata + ['error_class' => get_class($error)], 'failure');
+        }
+    );
+}
+
+if ($action === 'export_student_receivables_master_xlsx') {
+    $requestedMasterColumns = $_POST['master_columns'] ?? $_GET['master_columns'] ?? null;
+    $selectedMasterColumns = array_values(array_filter(
+        is_array($requestedMasterColumns) ? $requestedMasterColumns : [],
+        static fn(mixed $column): bool => is_string($column)
+    ));
+    $exportMetadata = ['format' => 'xlsx', 'filters' => $student_position_filters, 'columns' => $selectedMasterColumns];
+    $report = FeeReportService::getStudentFeePositionReport(
+        $conn,
+        (int)$institution_id,
+        $active_session_id ? (int)$active_session_id : null,
+        $student_position_filters
+    );
+    StudentFeePositionXlsxExportService::downloadReceivablesMaster(
+        $report,
+        $institution['institution_name'] ?? 'Institution',
+        $active_session_name,
+        $selectedMasterColumns,
+        static function () use ($auditFeeExport, $exportMetadata): void {
+            if (!$auditFeeExport('STUDENT_RECEIVABLES_MASTER_EXPORTED', 'Prepared student receivables master workbook', $exportMetadata)) {
+                throw new RuntimeException('The workbook was prepared but its audit evidence could not be recorded.');
+            }
+        },
+        static function (Throwable $error) use ($auditFeeExport, $exportMetadata): void {
+            $auditFeeExport('STUDENT_RECEIVABLES_MASTER_EXPORTED', 'Student receivables master workbook failed', $exportMetadata + ['error_class' => get_class($error)], 'failure');
+        }
+    );
+}
+
+if ($action === 'export_collections_reconciliation_xlsx') {
+    $exportMetadata = ['format' => 'xlsx', 'report_type' => 'collections_reconciliation', 'filters' => $student_position_filters];
+    $report = FeeReportService::getStudentFeePositionReport(
+        $conn,
+        (int)$institution_id,
+        $active_session_id ? (int)$active_session_id : null,
+        $student_position_filters
+    );
+    StudentFeePositionXlsxExportService::downloadCollectionsReconciliation(
+        $report,
+        $institution['institution_name'] ?? 'Institution',
+        $active_session_name,
+        static function () use ($auditFeeExport, $exportMetadata): void {
+            if (!$auditFeeExport('FEE_REPORTS_EXPORTED', 'Prepared collections and bank reconciliation workbook', $exportMetadata)) {
+                throw new RuntimeException('The workbook was prepared but its audit evidence could not be recorded.');
+            }
+        },
+        static function (Throwable $error) use ($auditFeeExport, $exportMetadata): void {
+            $auditFeeExport('FEE_REPORTS_EXPORTED', 'Collections and bank reconciliation workbook failed', $exportMetadata + ['error_class' => get_class($error)], 'failure');
+        }
+    );
+}
+
+if ($action === 'export_outstanding_aging_xlsx') {
+    $exportMetadata = ['format' => 'xlsx', 'report_type' => 'outstanding_aging', 'filters' => $student_position_filters];
+    $report = FeeReportService::getStudentFeePositionReport(
+        $conn,
+        (int)$institution_id,
+        $active_session_id ? (int)$active_session_id : null,
+        $student_position_filters
+    );
+    StudentFeePositionXlsxExportService::downloadOutstandingAging(
+        $report,
+        $institution['institution_name'] ?? 'Institution',
+        $active_session_name,
+        static function () use ($auditFeeExport, $exportMetadata): void {
+            if (!$auditFeeExport('FEE_REPORTS_EXPORTED', 'Prepared outstanding receivables and aging workbook', $exportMetadata)) {
+                throw new RuntimeException('The workbook was prepared but its audit evidence could not be recorded.');
+            }
+        },
+        static function (Throwable $error) use ($auditFeeExport, $exportMetadata): void {
+            $auditFeeExport('FEE_REPORTS_EXPORTED', 'Outstanding receivables and aging workbook failed', $exportMetadata + ['error_class' => get_class($error)], 'failure');
+        }
     );
 }
 
 if ($action === 'export_technology_collection_summary_csv') {
-    $auditFeeExport('TECHNOLOGY_COLLECTION_SUMMARY_EXPORTED', 'Exported technology collection summary CSV', ['filters' => $student_position_filters]);
-    FeeReportService::exportTechnologyCollectionSummaryCsv(
+    $runAuditedCsvExport('TECHNOLOGY_COLLECTION_SUMMARY_EXPORTED', 'technology collection summary CSV', ['filters' => $student_position_filters],
+        static fn(callable $prepared) => FeeReportService::exportTechnologyCollectionSummaryCsv(
         $conn,
         (int)$institution_id,
         $active_session_id ? (int)$active_session_id : null,
         $student_position_filters,
-        $institution['institution_name'] ?? 'Institution'
-    );
+        $institution['institution_name'] ?? 'Institution',
+        $prepared
+    ));
     exit;
 }
 

@@ -79,6 +79,16 @@ try {
         $upd->bind_param('ii', $sId, $tId);
         $upd->execute();
         $upd->close();
+
+        $classStmt = $conn->prepare("INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES (?, '1st Year', 1, 1, 1)");
+        if (!$classStmt) {
+            throw new RuntimeException("Prepare academic class failed: " . $conn->error);
+        }
+        $classStmt->bind_param('i', $tId);
+        if (!$classStmt->execute()) {
+            throw new RuntimeException("Insert academic class failed: " . $classStmt->error);
+        }
+        $classStmt->close();
     }
 
     $t1Id = $institutionIds[1];
@@ -87,12 +97,14 @@ try {
     $s2Id = $sessionIds[2];
 
     // 2. Setup Student in Tenant 1
-    $studStmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, section, status) VALUES (?, ?, 'R-101', 'Recon Student 1', 'Class 10', 'A', 'active')");
+    $studStmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, section, status) VALUES (?, ?, 'R-101', 'Recon Student 1', '1st Year', 'A', 'active')");
     if (!$studStmt) {
         throw new RuntimeException("Prepare student failed: " . $conn->error);
     }
     $studStmt->bind_param('ii', $t1Id, $s1Id);
-    $studStmt->execute();
+    if (!$studStmt->execute()) {
+        throw new RuntimeException("Insert student failed: " . $studStmt->error);
+    }
     $stud1Id = (int)$studStmt->insert_id;
     $studentIds[] = $stud1Id;
     $studStmt->close();
@@ -204,6 +216,7 @@ try {
             $conn->query("DELETE FROM fee_payments WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM fee_invoices WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM students WHERE institution_id = {$tId}");
+            $conn->query("DELETE FROM academic_classes WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM academic_sessions WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM institutions WHERE id = {$tId}");
         }

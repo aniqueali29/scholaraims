@@ -69,7 +69,7 @@ try {
 
     $firstPayment = $service->recordPayment($invoiceId, 40.00, 'cash', $actorUserId, $actorEmail, ['institution_name' => $institutionName]);
     finance_assert(($firstPayment['status'] ?? '') === 'success', 'Partial payment failed.');
-    $secondPayment = $service->recordPayment($invoiceId, 60.00, 'bank_transfer', $actorUserId, $actorEmail, ['institution_name' => $institutionName]);
+    $secondPayment = $service->recordPayment($invoiceId, 60.00, 'bank_transfer', $actorUserId, $actorEmail, ['institution_name' => $institutionName], null, null, false, 'DEV_TEST_FLOW_' . $suffix);
     finance_assert(($secondPayment['status'] ?? '') === 'success', 'Final payment failed.');
 
     $state = $conn->prepare('SELECT session_id, paid_amount, status FROM fee_invoices WHERE id = ? AND institution_id = ?');

@@ -176,6 +176,9 @@ window.FinanceModule = window.FinanceModule || {};
         const form = document.getElementById('recordPaymentForm');
         if (form) form.reset();
         const defaultMethod = document.getElementById('selectedMethod')?.value || 'voucher';
+        const transactionReference = document.getElementById('paymentTransactionRef');
+        if (transactionReference) transactionReference.required = defaultMethod !== 'cash';
+        document.getElementById('paymentReferenceRequired')?.classList.toggle('d-none', defaultMethod === 'cash');
         document.querySelectorAll('#payModal .method-card').forEach(card => {
             card.classList.toggle('active', card.dataset.method === defaultMethod);
         });
@@ -1763,6 +1766,10 @@ window.FinanceModule = window.FinanceModule || {};
         document.getElementById('selectedMethod').value = val;
         document.querySelectorAll('.method-card').forEach(c => c.classList.remove('active'));
         el.classList.add('active');
+        const reference = document.getElementById('paymentTransactionRef');
+        const required = val !== 'cash';
+        if (reference) reference.required = required;
+        document.getElementById('paymentReferenceRequired')?.classList.toggle('d-none', !required);
     };
 
     // --- Sort Table ---

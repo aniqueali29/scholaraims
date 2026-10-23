@@ -851,7 +851,7 @@ try {
         $emailB
     );
     assertCondition(($crossTenantPromise['status'] ?? '') === 'error', 'Bulk promise-date assignment fails closed across tenants');
-    $monthBeforePromise = (new DateTimeImmutable($promiseDue))->modify('-1 month')->format('Y-m');
+    $monthBeforePromise = (new DateTimeImmutable($promiseDue))->modify('first day of this month')->modify('-1 month')->format('Y-m');
     $promiseMonth = substr($promiseDue, 0, 7);
     $conn->query("UPDATE global_attendance_settings SET billing_cycle_start_month = 1, billing_final_settlement_month = 12 WHERE institution_id = {$instIdA}");
     $financeSettingsCache->setValue(null, []);

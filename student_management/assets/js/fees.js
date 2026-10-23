@@ -1698,6 +1698,10 @@
         document.getElementById('selectedMethod').value = val;
         document.querySelectorAll('.method-card').forEach(c => c.classList.remove('active'));
         el.classList.add('active');
+        const reference = document.getElementById('paymentTransactionRef');
+        const required = val !== 'cash';
+        if (reference) reference.required = required;
+        document.getElementById('paymentReferenceRequired')?.classList.toggle('d-none', !required);
     };
 
     window.openPaymentModal = function(inv) {
@@ -1705,6 +1709,12 @@
         const defaultMethod = firstMethodCard?.dataset.method || 'voucher';
         const selectedMethod = document.getElementById('selectedMethod');
         if (selectedMethod) selectedMethod.value = defaultMethod;
+        const reference = document.getElementById('paymentTransactionRef');
+        if (reference) {
+            reference.value = '';
+            reference.required = defaultMethod !== 'cash';
+        }
+        document.getElementById('paymentReferenceRequired')?.classList.toggle('d-none', defaultMethod === 'cash');
         document.querySelectorAll('#payModal .method-card').forEach(card => {
             card.classList.toggle('active', card.dataset.method === defaultMethod);
         });

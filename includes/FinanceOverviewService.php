@@ -918,7 +918,7 @@ class FinanceOverviewService {
     /**
      * Export Finance Overview Rollup to CSV (Formula-Injection Protected)
      */
-    public function exportFinanceOverviewCsv(array $filters = [], string $institutionName = ''): void {
+    public function exportFinanceOverviewCsv(array $filters = [], string $institutionName = '', ?callable $onPrepared = null): void {
         $report = $this->getFinanceOverviewReport($filters);
         $period = $report['period'];
         $kpis = $report['kpis'];
@@ -932,6 +932,7 @@ class FinanceOverviewService {
 
         $filename = 'finance_rollup_' . $period['start_date'] . '_to_' . $period['end_date'] . '_' . date('Ymd_His') . '.csv';
 
+        if ($onPrepared !== null) $onPrepared();
         if (ob_get_length()) {
             ob_end_clean();
         }

@@ -395,8 +395,8 @@ class FeeService {
     /**
      * Record Invoice Payment
      */
-    public function recordPayment(int $invoiceId, float $amount, string $method, int $userId, string $userEmail, array $institution, ?string $paymentDate = null, ?string $notes = null, bool $allowCrossInvoiceAllocation = false): array {
-        return $this->paymentService->recordPayment($invoiceId, $amount, $method, $userId, $userEmail, $institution, $paymentDate, $notes, $allowCrossInvoiceAllocation);
+    public function recordPayment(int $invoiceId, float $amount, string $method, int $userId, string $userEmail, array $institution, ?string $paymentDate = null, ?string $notes = null, bool $allowCrossInvoiceAllocation = false, ?string $transactionRef = null): array {
+        return $this->paymentService->recordPayment($invoiceId, $amount, $method, $userId, $userEmail, $institution, $paymentDate, $notes, $allowCrossInvoiceAllocation, $transactionRef);
     }
 
     public function getPaymentReceipt(int $paymentId, ?int $studentId = null): ?array {
@@ -1225,8 +1225,8 @@ class FeeService {
         return FeeReportService::getChallanRegisterReport($conn, $institutionId, $sessionId, $filters, $instTz);
     }
 
-    public static function exportChallanRegisterCsv(mysqli $conn, int $institutionId, ?int $sessionId = null, array $filters = [], string $instTz = 'Asia/Karachi'): void {
-        FeeReportService::exportChallanRegisterCsv($conn, $institutionId, $sessionId, $filters, $instTz);
+    public static function exportChallanRegisterCsv(mysqli $conn, int $institutionId, ?int $sessionId = null, array $filters = [], string $instTz = 'Asia/Karachi', ?callable $onPrepared = null): void {
+        FeeReportService::exportChallanRegisterCsv($conn, $institutionId, $sessionId, $filters, $instTz, $onPrepared);
     }
 
     /**
@@ -1236,8 +1236,8 @@ class FeeService {
         return FeeReportService::getStudentInstallmentBalanceReport($conn, $institutionId, $sessionId, $filters, $instTz);
     }
 
-    public static function exportStudentInstallmentBalanceCsv(mysqli $conn, int $institutionId, ?int $sessionId = null, array $filters = [], string $instTz = 'Asia/Karachi'): void {
-        FeeReportService::exportStudentInstallmentBalanceCsv($conn, $institutionId, $sessionId, $filters, $instTz);
+    public static function exportStudentInstallmentBalanceCsv(mysqli $conn, int $institutionId, ?int $sessionId = null, array $filters = [], string $instTz = 'Asia/Karachi', ?callable $onPrepared = null): void {
+        FeeReportService::exportStudentInstallmentBalanceCsv($conn, $institutionId, $sessionId, $filters, $instTz, $onPrepared);
     }
 
     /**
@@ -1247,8 +1247,8 @@ class FeeService {
         return FeeReportService::getOtherFeeReport($conn, $institutionId, $sessionId, $filters, $instTz);
     }
 
-    public static function exportOtherFeeCsv(mysqli $conn, int $institutionId, ?int $sessionId = null, array $filters = [], string $instTz = 'Asia/Karachi'): void {
-        FeeReportService::exportOtherFeeCsv($conn, $institutionId, $sessionId, $filters, $instTz);
+    public static function exportOtherFeeCsv(mysqli $conn, int $institutionId, ?int $sessionId = null, array $filters = [], string $instTz = 'Asia/Karachi', ?callable $onPrepared = null): void {
+        FeeReportService::exportOtherFeeCsv($conn, $institutionId, $sessionId, $filters, $instTz, $onPrepared);
     }
 
     /**
@@ -1261,8 +1261,8 @@ class FeeService {
     /**
      * FoxPro Phase 6.1: Export Daily Cash Collection CSV
      */
-    public static function exportDailyCashCollectionCsv(mysqli $conn, int $institutionId, ?int $sessionId = null, array $filters = [], string $instTz = 'Asia/Karachi', string $institutionName = ''): void {
-        FeeReportService::exportDailyCashCollectionCsv($conn, $institutionId, $sessionId, $filters, $instTz, $institutionName);
+    public static function exportDailyCashCollectionCsv(mysqli $conn, int $institutionId, ?int $sessionId = null, array $filters = [], string $instTz = 'Asia/Karachi', string $institutionName = '', ?callable $onPrepared = null): void {
+        FeeReportService::exportDailyCashCollectionCsv($conn, $institutionId, $sessionId, $filters, $instTz, $institutionName, $onPrepared);
     }
 
     /**
@@ -1276,8 +1276,8 @@ class FeeService {
      * FoxPro Legacy Parity: Export Concession / Freeship Register CSV
      * RFC-4180 CSV export with defense-in-depth formula-injection protection.
      */
-    public static function exportConcessionCsv(mysqli $conn, int $institutionId, ?int $sessionId = null, array $filters = [], string $instTz = 'Asia/Karachi', string $institutionName = 'Institution'): void {
-        FeeReportService::exportConcessionCsv($conn, $institutionId, $sessionId, $filters, $instTz, $institutionName);
+    public static function exportConcessionCsv(mysqli $conn, int $institutionId, ?int $sessionId = null, array $filters = [], string $instTz = 'Asia/Karachi', string $institutionName = 'Institution', ?callable $onPrepared = null): void {
+        FeeReportService::exportConcessionCsv($conn, $institutionId, $sessionId, $filters, $instTz, $institutionName, $onPrepared);
     }
 
     /**

@@ -51,6 +51,13 @@ $userEmail = 'concession_test@scholaraims.test';
 $conn->query("INSERT INTO institutions (institution_name, email, approval_status, currency_code, challan_sequence_scope) VALUES ('{$prefix}Inst', '{$prefix}@test.com', 'approved', 'PKR', 'institution')");
 $instId = (int)$conn->insert_id;
 
+$actorPassword = password_hash('DEV_TEST_password', PASSWORD_DEFAULT);
+$actorStmt = $conn->prepare("INSERT INTO users (institution_id, name, email, password, role) VALUES (?, 'Concession Test Admin', ?, ?, 'admin')");
+$actorStmt->bind_param('iss', $instId, $userEmail, $actorPassword);
+$actorStmt->execute();
+$userId = (int)$actorStmt->insert_id;
+$actorStmt->close();
+
 $conn->query("INSERT INTO academic_sessions (institution_id, session_name, name, start_date, end_date, is_active) VALUES ({$instId}, '{$prefix}Session', '{$prefix}Session', '2026-01-01', '2026-12-31', 1)");
 $sessId = (int)$conn->insert_id;
 $conn->query("UPDATE institutions SET active_session_id = {$sessId} WHERE id = {$instId}");
@@ -157,7 +164,7 @@ try {
         $halfStudentId,
         'Tuition Fee Package',
         40000.00,
-        '2026-10-15',
+        date('Y-m-d', strtotime('+30 days')),
         $tuiPlanId,
         1,
         $userEmail,
@@ -180,7 +187,7 @@ try {
         $halfStudentId,
         'Special Scholarship Package',
         25000.00,
-        '2026-10-20',
+        date('Y-m-d', strtotime('+35 days')),
         $schPlanId,
         1,
         $userEmail,
@@ -234,7 +241,7 @@ try {
     concession_test_assert(abs((float)$summary['balance'] - 50000.00) < 0.01, "balance is strictly total_billed - total_paid (50,000.00, got: {$summary['balance']})");
 
     // Record partial payment of 15,000 on tuition invoice
-    $payRes = $paymentService->recordPayment($tuiInv['id'], 15000.00, 'cash', 1, $userEmail, $instArray, '2026-10-02');
+    $payRes = $paymentService->recordPayment($tuiInv['id'], 15000.00, 'cash', $userId, $userEmail, $instArray, '2026-10-02');
     concession_test_assert(($payRes['status'] ?? '') === 'success', "Payment recorded on tuition invoice");
 
     $ledgerAfter = $paymentService->getStudentLedger($quarterStudentId);
@@ -331,6 +338,12 @@ try {
 } finally {
     // Teardown test fixtures
     echo "\n--- 6. Clean Fixture Teardown ---\n";
+    $conn->query("DELETE FROM accounting_ledger_entries WHERE institution_id = {$instId}");
+    $conn->query("DELETE FROM accounting_vouchers WHERE institution_id = {$instId}");
+    $conn->query("DELETE FROM accounting_account_mappings WHERE institution_id = {$instId}");
+    $conn->query("DELETE FROM accounting_accounts WHERE institution_id = {$instId}");
+    $conn->query("DELETE FROM accounting_voucher_sequences WHERE institution_id = {$instId}");
+    $conn->query("DELETE FROM accounting_voucher_types WHERE institution_id = {$instId}");
     $conn->query("DELETE FROM fee_payments WHERE institution_id = {$instId}");
     $conn->query("DELETE FROM fee_invoice_items WHERE institution_id = {$instId}");
     $conn->query("DELETE FROM fee_invoices WHERE institution_id = {$instId}");
@@ -340,6 +353,9 @@ try {
     $conn->query("DELETE FROM fee_plan_items WHERE plan_id IN (SELECT id FROM fee_plans WHERE institution_id = {$instId})");
     $conn->query("DELETE FROM fee_plans WHERE institution_id = {$instId}");
     $conn->query("DELETE FROM academic_classes WHERE institution_id = {$instId}");
+    $conn->query("DELETE FROM audit_events WHERE institution_id = {$instId}");
+    $conn->query("DELETE FROM admin_logs WHERE institution_id = {$instId}");
+    $conn->query("DELETE FROM users WHERE institution_id = {$instId}");
     $conn->query("DELETE FROM technologies WHERE dept_id = {$deptId}");
     $conn->query("DELETE FROM departments WHERE institution_id = {$instId}");
     $conn->query("DELETE FROM academic_sessions WHERE institution_id = {$instId}");

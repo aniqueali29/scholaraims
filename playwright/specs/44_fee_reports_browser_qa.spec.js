@@ -71,7 +71,8 @@ test.describe('Fee Reports dedicated pages and sidebar navigation', () => {
     await expect(page.locator('.fee-reports-page-wrap')).toBeVisible({ timeout: 15000 });
     await expect(page.locator('#positionStatus')).toHaveValue('outstanding');
     await expect(page.locator('#positionDateBasis')).toHaveValue('due');
-    await page.getByRole('button', { name: 'Export Excel' }).click();
+    await page.getByRole('button', { name: 'Reports' }).click();
+    await page.getByRole('button', { name: 'Consolidated Student Fee Position' }).click();
     const exportModal = page.locator('#studentPositionExportModal');
     await expect(exportModal).toBeVisible();
     await expect(exportModal.locator('input[name="position_status"]')).toHaveValue('outstanding');

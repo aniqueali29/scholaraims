@@ -452,6 +452,12 @@ try {
     };
 
     $invA1 = $createInvoiceSql($tenantA, $sessionA, $studentA1, "{$prefix}Tuition Fee A1", 6000.00);
+    $missingBankReference = $payServiceA->recordPayment($invA1, 1.00, 'bank_transfer', $adminUserId, $adminEmail, $institutionDataA);
+    payment_test_assert(
+        ($missingBankReference['status'] ?? '') === 'error'
+        && str_contains((string)($missingBankReference['message'] ?? ''), 'reference is required'),
+        'Bank payments fail closed when the reconciliation reference is missing'
+    );
 
     $boundaryTimezone = new DateTimeZone('Pacific/Pago_Pago');
     $boundaryBusinessDate = (new DateTimeImmutable('now', $boundaryTimezone))->format('Y-m-d');
@@ -677,10 +683,10 @@ try {
     $authorizedOverride = $overrideService->authorize($overrideInvoice1, $adminUserId, 10000.00, $overrideOtp);
     payment_test_assert(!empty($authorizedOverride['success']) && !empty($authorizedOverride['authorized']), 'Valid scoped OTP authorizes an exceptional payment amount');
 
-    $tooLargeOverride = $payServiceA->recordPayment($overrideInvoice1, 1000000.00, 'bank_transfer', $adminUserId, $adminEmail, $institutionDataA, null, 'Online excess transfer test', true);
+    $tooLargeOverride = $payServiceA->recordPayment($overrideInvoice1, 1000000.00, 'bank_transfer', $adminUserId, $adminEmail, $institutionDataA, null, 'Online excess transfer test', true, 'DEV_TEST_LIMIT_' . $suffix);
     payment_test_assert(($tooLargeOverride['status'] ?? '') === 'error' && str_contains((string)($tooLargeOverride['message'] ?? ''), 'total outstanding balance'), 'Authorized amount cannot exceed the student session balance');
 
-    $overridePayment = $payServiceA->recordPayment($overrideInvoice1, 10000.00, 'bank_transfer', $adminUserId, $adminEmail, $institutionDataA, null, 'Online excess transfer test', true);
+    $overridePayment = $payServiceA->recordPayment($overrideInvoice1, 10000.00, 'bank_transfer', $adminUserId, $adminEmail, $institutionDataA, null, 'Online excess transfer test', true, 'DEV_TEST_OVERRIDE_' . $suffix);
     payment_test_assert(($overridePayment['status'] ?? '') === 'success', 'OTP-authorized payment succeeds');
     payment_test_assert(count($overridePayment['allocations'] ?? []) === 2, 'Exceptional payment is allocated across exactly two vouchers');
     foreach (($overridePayment['payment_ids'] ?? []) as $overridePaymentId) $paymentIds[] = (int)$overridePaymentId;
@@ -696,7 +702,7 @@ try {
     echo "\n--- 5.5 Full Payment & Terminal Status Transition ---\n";
 
     // Pay remaining exact balance 2000.00 via bank_transfer
-    $resFull = $payServiceA->recordPayment($invA1, 2000.00, 'bank_transfer', $adminUserId, $adminEmail, $institutionDataA);
+    $resFull = $payServiceA->recordPayment($invA1, 2000.00, 'bank_transfer', $adminUserId, $adminEmail, $institutionDataA, null, null, false, 'DEV_TEST_FULL_' . $suffix);
     payment_test_assert($resFull['status'] === 'success', "Full clearance payment of 2000.00 succeeded");
     $payId3 = (int)($resFull['payment_id'] ?? 0);
     payment_test_assert($payId3 > 0, "Full payment ID: #{$payId3}");
@@ -715,6 +721,25 @@ try {
     payment_test_assert(!empty($resFull['accounting']['voucher_no']), "Accounting voucher generated: {$resFull['accounting']['voucher_no']}");
     $voucherNo3 = $resFull['accounting']['voucher_no'] ?? '';
     payment_test_assert(strpos($voucherNo3, 'BRV') === 0, "Bank transfer generated BRV voucher");
+
+    $duplicateReferenceInvoice = $createInvoiceSql($tenantA, $sessionA, $studentA2, "{$prefix}Duplicate Reference Guard", 100.00);
+    $duplicateReference = $payServiceA->recordPayment(
+        $duplicateReferenceInvoice,
+        100.00,
+        'bank_transfer',
+        $adminUserId,
+        $adminEmail,
+        $institutionDataA,
+        null,
+        null,
+        false,
+        'DEV_TEST_FULL_' . $suffix
+    );
+    payment_test_assert(
+        ($duplicateReference['status'] ?? '') === 'error'
+        && str_contains((string)($duplicateReference['message'] ?? ''), 'already been recorded'),
+        'Duplicate tenant transaction references are rejected before collection'
+    );
 
     // Attempt subsequent payment on fully paid invoice -> Overpayment guard
     $resSubsequent = $payServiceA->recordPayment($invA1, 1.00, 'cash', $adminUserId, $adminEmail, $institutionDataA);
@@ -762,7 +787,7 @@ try {
     payment_test_assert($sumItemsPaid === 6500.00, "Sum of item paid amounts ($sumItemsPaid) strictly equals payment (6500.00)");
 
     // Complete payment: Pay remaining 3500.00
-    $resItemPay2 = $payServiceA->recordPayment($invA2, 3500.00, 'bank_transfer', $adminUserId, $adminEmail, $institutionDataA);
+    $resItemPay2 = $payServiceA->recordPayment($invA2, 3500.00, 'bank_transfer', $adminUserId, $adminEmail, $institutionDataA, null, null, false, 'DEV_TEST_ITEM_' . $suffix);
     payment_test_assert($resItemPay2['status'] === 'success', "Recorded final itemized payment of 3500.00");
     $payIdItem2 = (int)($resItemPay2['payment_id'] ?? 0);
     $paymentIds[] = $payIdItem2;

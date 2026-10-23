@@ -1165,7 +1165,6 @@ class FeeInvoiceService {
                     WHERE package_invoice.status NOT IN ('cancelled','exempted')" . $packagePaymentScope . "
                       AND (
                           package_invoice.fee_assignment_id IS NOT NULL
-                          OR package_invoice.fee_plan_id IS NOT NULL
                           OR COALESCE(package_invoice.installment_group_id, 0) > 0
                           OR TRIM(package_invoice.title) REGEXP '" . $legacyPackageTitlePattern . "'
                           OR EXISTS (
@@ -1303,10 +1302,25 @@ class FeeInvoiceService {
                              WHERE sfpa.institution_id = i.institution_id
                                AND sfpa.student_id = i.student_id
                                AND sfpa.fee_plan_id = i.fee_plan_id
-                               AND (sfpa.id = i.fee_assignment_id OR (i.fee_assignment_id IS NULL AND sfpa.id IS NOT NULL))
+                               AND (
+                                   sfpa.id = i.fee_assignment_id
+                                   OR (COALESCE(i.installment_group_id, 0) > 0 AND i.fee_assignment_id IS NULL)
+                                   OR EXISTS (
+                                       SELECT 1 FROM fee_invoice_items linked_item
+                                       WHERE linked_item.institution_id = i.institution_id
+                                         AND linked_item.invoice_id = i.id
+                                         AND linked_item.fee_assignment_id = sfpa.id
+                                   )
+                               )
                                AND sfpa.status = 'active'
                                AND (sfpa.session_id IS NULL OR sfpa.session_id = i.session_id)
                          ) AS has_active_plan_assignment,
+                         EXISTS (
+                             SELECT 1 FROM fee_invoice_items linked_item
+                             WHERE linked_item.institution_id = i.institution_id
+                               AND linked_item.invoice_id = i.id
+                               AND linked_item.fee_assignment_id IS NOT NULL
+                         ) AS has_assignment_item,
                          EXISTS (
                              SELECT 1 FROM fee_payments fp
                              WHERE fp.institution_id = i.institution_id AND fp.invoice_id = i.id
@@ -1385,7 +1399,6 @@ class FeeInvoiceService {
                         WHERE package_invoice.status NOT IN ('cancelled','exempted')" . $summaryPackagePaymentScope . "
                           AND (
                               package_invoice.fee_assignment_id IS NOT NULL
-                              OR package_invoice.fee_plan_id IS NOT NULL
                               OR COALESCE(package_invoice.installment_group_id, 0) > 0
                               OR TRIM(package_invoice.title) REGEXP '" . $legacyPackageTitlePattern . "'
                               OR EXISTS (
@@ -1493,7 +1506,8 @@ class FeeInvoiceService {
                     '/^\d+(?:st|nd|rd|th)\s+Year\s*-\s*(?:Admission\s*&\s*Tuition(?:\s+Fee)?|Fee\s+Package|(?:\d+(?:st|nd|rd|th)\s+)?Installment|Outstanding\s+Package\s+Balance)$/i',
                     $title
                 );
-                $section = (!empty($row['fee_assignment_id']) || !empty($row['fee_plan_id']) || !empty($row['installment_group_id']) || $isLegacyPackage)
+                $section = (!empty($row['fee_assignment_id']) || !empty($row['installment_group_id'])
+                    || !empty($row['has_assignment_item']) || $isLegacyPackage)
                     ? 'package'
                     : 'standalone';
                 $row['ledger_section'] = $section;
@@ -2993,17 +3007,13 @@ class FeeInvoiceService {
                     $base = new DateTimeImmutable((string)$current['next_due_date'], $this->instTz);
                     if ($runType === 'monthly_installments'
                         && ($preview['catch_up_policy'] ?? 'one_current_charge') === 'one_current_charge') {
-                        $issuedDue = new DateTimeImmutable((string)$row['due_date'], $this->instTz);
                         $selectedMonth = new DateTimeImmutable($billingMonth . '-01', $this->instTz);
-                        if ($issuedDue < $selectedMonth) {
-                            $day = (int)$issuedDue->format('d');
-                            $issuedDue = $selectedMonth->setDate(
-                                (int)$selectedMonth->format('Y'),
-                                (int)$selectedMonth->format('m'),
-                                min($day, (int)$selectedMonth->format('t'))
-                            );
-                        }
-                        $base = $issuedDue;
+                        $scheduleDay = (int)$base->format('d');
+                        $base = $selectedMonth->setDate(
+                            (int)$selectedMonth->format('Y'),
+                            (int)$selectedMonth->format('m'),
+                            min($scheduleDay, (int)$selectedMonth->format('t'))
+                        );
                     }
                     $day = (int)$base->format('d');
                     $monthsToAdvance = max(1, (int)$current['interval_months']) * $advanceCount;
@@ -3761,8 +3771,10 @@ class FeeInvoiceService {
             }
             $del->close();
 
+            if (!logAdminAction($this->conn, $this->institutionId, $userEmail, "INVOICE_DELETE", "Deleted invoice #$id ({$inv_data['title']})")) {
+                throw new RuntimeException('Invoice deletion audit evidence could not be recorded.');
+            }
             if (!$this->conn->commit()) throw new RuntimeException('Unable to commit invoice deletion.');
-            logAdminAction($this->conn, $this->institutionId, $userEmail, "INVOICE_DELETE", "Deleted invoice #$id ({$inv_data['title']})");
             return ['status' => 'success', 'message' => 'Invoice deleted successfully.'];
         } catch (Throwable $e) {
             $this->conn->rollback();
@@ -3839,8 +3851,10 @@ class FeeInvoiceService {
                 throw new RuntimeException('One or more selected invoices changed before deletion.');
             }
 
+            if (!logAdminAction($this->conn, $this->institutionId, $userEmail, "BULK_INVOICES_DELETED", "Deleted $deleted unpaid invoices.")) {
+                throw new RuntimeException('Bulk invoice deletion audit evidence could not be recorded.');
+            }
             if (!$this->conn->commit()) throw new RuntimeException('Unable to commit bulk invoice deletion.');
-            logAdminAction($this->conn, $this->institutionId, $userEmail, "BULK_INVOICES_DELETED", "Deleted $deleted unpaid invoices.");
             return ['status' => 'success', 'message' => "Successfully deleted $deleted unpaid invoices."];
         } catch (Throwable $e) {
             $this->conn->rollback();
@@ -3853,6 +3867,9 @@ class FeeInvoiceService {
         $method = PaymentMethodService::normalize($method);
         if (!PaymentMethodService::isAllowed($method)) {
             return ['status' => 'error', 'message' => 'Invalid payment method selected.'];
+        }
+        if (PaymentMethodService::isBankMethod($method)) {
+            return ['status' => 'error', 'message' => 'Bank and voucher payments require an individual transaction reference. Record them from the invoice payment form.'];
         }
         $sanitized_ids = array_values(array_unique(array_map('intval', $ids)));
         if (empty($sanitized_ids) || count($sanitized_ids) !== count($ids) || min($sanitized_ids) <= 0) {
@@ -3978,8 +3995,10 @@ class FeeInvoiceService {
                 }
             }
 
+            if (!logAdminAction($this->conn, $this->institutionId, $userEmail, "BULK_MARK_PAID", "Marked $count invoices as paid via " . PaymentMethodService::label($method) . ".")) {
+                throw new RuntimeException('Bulk payment audit evidence could not be recorded.');
+            }
             if (!$this->conn->commit()) throw new RuntimeException('Unable to commit bulk invoice payments.');
-            logAdminAction($this->conn, $this->institutionId, $userEmail, "BULK_MARK_PAID", "Marked $count invoices as paid via " . PaymentMethodService::label($method) . ".");
 
             return ['status' => 'success', 'message' => "Successfully marked $count invoices as paid."];
         } catch (DomainException $e) {
@@ -4421,8 +4440,10 @@ class FeeInvoiceService {
             $upd->close();
             $this->concessionService->allocateInvoiceDiscountToItems($id, $amount);
 
+            if (!logAdminAction($this->conn, $this->institutionId, $userEmail, "INVOICE_DISCOUNT_APPLIED", "Applied discount of $amount on invoice #$id. Reason: $reason")) {
+                throw new RuntimeException('Invoice discount audit evidence could not be recorded.');
+            }
             if (!$this->conn->commit()) throw new RuntimeException('Unable to commit the invoice discount.');
-            logAdminAction($this->conn, $this->institutionId, $userEmail, "INVOICE_DISCOUNT_APPLIED", "Applied discount of $amount on invoice #$id. Reason: $reason");
             return ['status' => 'success', 'message' => 'Discount applied successfully.'];
         } catch (DomainException $e) {
             $this->conn->rollback();
@@ -4446,20 +4467,21 @@ class FeeInvoiceService {
     private static function splitMoneyByWeights(float $amount, array $weights): array {
         $cents = (int)round($amount * 100);
         $weightTotal = array_sum($weights);
-        if ($weightTotal <= 0) {
+        if ($cents < 0 || $weightTotal <= 0 || array_filter($weights, static fn($weight): bool => (float)$weight < 0)) {
             throw new InvalidArgumentException('Installment allocation weights must be greater than zero.');
         }
         $allocated = 0;
-        $result = [];
-        $last = count($weights) - 1;
+        $parts = [];
         foreach ($weights as $index => $weight) {
-            $partCents = $index === $last
-                ? $cents - $allocated
-                : (int)round($cents * ((float)$weight / $weightTotal));
-            $result[] = $partCents / 100;
-            $allocated += $partCents;
+            $exact = $cents * ((float)$weight / $weightTotal);
+            $parts[$index] = ['cents' => (int)floor($exact), 'remainder' => $exact - floor($exact)];
+            $allocated += $parts[$index]['cents'];
         }
-        return $result;
+        $order = array_keys($parts);
+        usort($order, static fn(int $a, int $b): int => ($parts[$b]['remainder'] <=> $parts[$a]['remainder']) ?: ($a <=> $b));
+        for ($i = 0; $i < $cents - $allocated; $i++) $parts[$order[$i % count($order)]]['cents']++;
+        ksort($parts);
+        return array_map(static fn(array $part): float => $part['cents'] / 100, $parts);
     }
 
     public function splitInvoice(int $id, int $parts, array $dueDates, string $userEmail, bool $hasActiveTransaction = false, ?array $partAmounts = null): array {
@@ -4669,10 +4691,10 @@ class FeeInvoiceService {
             }
             $insertItem->close();
 
-            if (!$hasActiveTransaction) {
-                if (!$this->conn->commit()) throw new RuntimeException('Unable to commit the invoice split.');
+            if (!logAdminAction($this->conn, $this->institutionId, $userEmail, "INVOICE_SPLIT", "Split invoice #$id into $parts installments.")) {
+                throw new RuntimeException('Invoice split audit evidence could not be recorded.');
             }
-            logAdminAction($this->conn, $this->institutionId, $userEmail, "INVOICE_SPLIT", "Split invoice #$id into $parts installments.");
+            if (!$hasActiveTransaction && !$this->conn->commit()) throw new RuntimeException('Unable to commit the invoice split.');
             return ['status' => 'success', 'message' => "Invoice split into $parts installments successfully.", 'invoice_ids' => $invoiceIds];
         } catch (DomainException $e) {
             if (!$hasActiveTransaction) {
@@ -4957,7 +4979,16 @@ class FeeInvoiceService {
                                WHERE sfpa.institution_id = i.institution_id
                                  AND sfpa.student_id = i.student_id
                                  AND sfpa.fee_plan_id = i.fee_plan_id
-                                 AND (sfpa.id = i.fee_assignment_id OR (i.fee_assignment_id IS NULL AND sfpa.id IS NOT NULL))
+                                 AND (
+                                     sfpa.id = i.fee_assignment_id
+                                     OR (COALESCE(i.installment_group_id, 0) > 0 AND i.fee_assignment_id IS NULL)
+                                     OR EXISTS (
+                                         SELECT 1 FROM fee_invoice_items linked_item
+                                         WHERE linked_item.institution_id = i.institution_id
+                                           AND linked_item.invoice_id = i.id
+                                           AND linked_item.fee_assignment_id = sfpa.id
+                                     )
+                                 )
                                  AND sfpa.status = 'active'
                                  AND (sfpa.session_id IS NULL OR sfpa.session_id = i.session_id)
                            ) AS has_active_plan_assignment,
@@ -5005,15 +5036,16 @@ class FeeInvoiceService {
             $update->close();
 
             if (!$changes) throw new DomainException('No due dates were changed.');
-            if (!$this->conn->commit()) throw new RuntimeException('Unable to commit invoice rescheduling.');
-
             $auditDetail = json_encode([
                 'student_id' => $studentId,
                 'roll_no' => $student['roll_no'] ?? '',
                 'reason' => $reason,
                 'changes' => $changes,
             ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-            logAdminAction($this->conn, $this->institutionId, $userEmail, 'PACKAGE_INVOICE_DUE_DATES_RESCHEDULED', $auditDetail ?: $reason);
+            if (!logAdminAction($this->conn, $this->institutionId, $userEmail, 'PACKAGE_INVOICE_DUE_DATES_RESCHEDULED', $auditDetail ?: $reason)) {
+                throw new RuntimeException('Invoice rescheduling audit evidence could not be recorded.');
+            }
+            if (!$this->conn->commit()) throw new RuntimeException('Unable to commit invoice rescheduling.');
 
             return [
                 'status' => 'success',
@@ -5092,7 +5124,7 @@ class FeeInvoiceService {
                 return ['status' => 'error', 'message' => 'Late fee penalty rate is set to 0 in Finance Settings.'];
             }
 
-            $eligible = $this->conn->prepare("SELECT id, total_amount
+            $eligible = $this->conn->prepare("SELECT id, total_amount, paid_amount
                 FROM fee_invoices
                 WHERE institution_id = ?
                   AND (session_id = ? OR ? IS NULL)
@@ -5124,7 +5156,7 @@ class FeeInvoiceService {
             $applied_count = 0;
             foreach ($eligibleRows as $invoice) {
                 $lateFee = $fee_type === 'percentage'
-                    ? round((float)$invoice['total_amount'] * ($fee_val / 100), 2)
+                    ? round(max(0.0, (float)$invoice['total_amount'] - (float)$invoice['paid_amount']) * ($fee_val / 100), 2)
                     : round($fee_val, 2);
                 if ($lateFee <= 0) continue;
 
@@ -5142,8 +5174,10 @@ class FeeInvoiceService {
             $updateInvoice->close();
             $insertItem->close();
 
+            if (!logAdminAction($this->conn, $this->institutionId, $userEmail, "LATE_FEES_PROCESSED", "Processed automatic late fees on $applied_count overdue invoices.")) {
+                throw new RuntimeException('Late-fee audit evidence could not be recorded.');
+            }
             if (!$this->conn->commit()) throw new RuntimeException('Unable to commit late fee penalties.');
-            logAdminAction($this->conn, $this->institutionId, $userEmail, "LATE_FEES_PROCESSED", "Processed automatic late fees on $applied_count overdue invoices.");
             return ['status' => 'success', 'message' => "Successfully applied late fee penalties to $applied_count overdue invoices."];
         } catch (Throwable $e) {
             $this->conn->rollback();
@@ -5171,7 +5205,7 @@ class FeeInvoiceService {
         header('Pragma: no-cache');
 
         $output = fopen('php://output', 'w');
-        fputcsv($output, ['ID', 'Reference', 'Session', 'Record Category', 'Student Name', 'Class', 'Technology/Program', 'Total Amount', 'Paid Amount', 'Balance', 'Account Status', 'Invoice Status', 'Due Date', 'Created At']);
+        fputcsv($output, ['ID', 'Reference', 'Session', 'Record Category', 'Student Name', 'Class', 'Technology/Program', 'Gross Amount', 'Discount', 'Net Amount', 'Paid Amount', 'Balance', 'Account Status', 'Invoice Status', 'Due Date', 'Created At']);
 
         $sanitize = function($val) {
             $str = (string)$val;
@@ -5190,6 +5224,8 @@ class FeeInvoiceService {
                 $sanitize($r['student_name']),
                 $sanitize($r['class_name']),
                 $sanitize($r['prog_name']),
+                number_format((float)$r['total_amount'] + (float)($r['discount_amount'] ?? 0), 2, '.', ''),
+                number_format((float)($r['discount_amount'] ?? 0), 2, '.', ''),
                 number_format((float)$r['total_amount'], 2, '.', ''),
                 number_format((float)$r['paid_amount'], 2, '.', ''),
                 number_format((float)$r['balance_amount'], 2, '.', ''),
@@ -5365,7 +5401,6 @@ class FeeInvoiceService {
               AND i.status NOT IN ('cancelled','exempted'){$sessionSql}
               AND (
                   i.fee_assignment_id IS NOT NULL
-                  OR i.fee_plan_id IS NOT NULL
                   OR COALESCE(i.installment_group_id, 0) > 0
                   OR TRIM(i.title) REGEXP '{$legacyPattern}'
                   OR EXISTS (

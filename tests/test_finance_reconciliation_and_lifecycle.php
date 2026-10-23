@@ -502,7 +502,7 @@ try {
     fin_test_assert($pay1Status === 'captured', "Recorded payment did not persist explicit captured status.");
 
     // Pay remaining balance (400.00) via bank_transfer
-    $pay2 = $feeServiceA->recordPayment($inv1Id, 400.00, 'bank_transfer', $adminUserA, $uEmailA, ['institution_name' => $nameA]);
+    $pay2 = $feeServiceA->recordPayment($inv1Id, 400.00, 'bank_transfer', $adminUserA, $uEmailA, ['institution_name' => $nameA], null, null, false, 'DEV_TEST_FINAL_' . $inv1Id);
     fin_test_assert(($pay2['status'] ?? '') === 'success', "Final payment failed: " . ($pay2['message'] ?? ''));
 
     $invChk = $conn->prepare("SELECT total_amount, paid_amount, status FROM fee_invoices WHERE id = ?");
@@ -542,7 +542,7 @@ try {
     $deleteVoidedHistory = $feeServiceA->deleteInvoice($inv1Id, $adminUserA, $uEmailA);
     fin_test_assert(($deleteVoidedHistory['status'] ?? '') === 'error', "Invoice with voided payment history was allowed to be deleted.");
 
-    $decimalInv = $feeServiceA->createInvoice($studentA2, 'Decimal Precision Invoice', 100.01, '2026-10-15', null, $adminUserA, $uEmailA, ['institution_name' => $nameA], null);
+    $decimalInv = $feeServiceA->createInvoice($studentA2, 'Decimal Precision Invoice', 100.01, date('Y-m-d', strtotime('+20 days')), null, $adminUserA, $uEmailA, ['institution_name' => $nameA], null);
     fin_test_assert(($decimalInv['status'] ?? '') === 'success', "Decimal invoice creation failed: " . ($decimalInv['message'] ?? ''));
     $decimalInvId = (int)$decimalInv['invoice_id'];
     $decimalPay1 = $feeServiceA->recordPayment($decimalInvId, 33.34, 'cash', $adminUserA, $uEmailA, ['institution_name' => $nameA]);
@@ -720,7 +720,7 @@ try {
     echo "  [PASS] getBankScrollBatches and exportBankScrollExceptions return empty/null results\n";
 
     // 4. Verify standard invoice payment via bank_transfer still works and triggers Daybook BRV
-    $payRes = $feeServiceA->recordPayment($invA1Id, 500.00, 'bank_transfer', $adminUserA, $uEmailA, ['institution_name' => $nameA]);
+    $payRes = $feeServiceA->recordPayment($invA1Id, 500.00, 'bank_transfer', $adminUserA, $uEmailA, ['institution_name' => $nameA], null, null, false, 'DEV_TEST_RECON_' . $invA1Id);
     fin_test_assert(($payRes['status'] ?? '') === 'success', "Standard bank_transfer fee payment failed");
     $payRowA1 = $conn->query("SELECT id, payment_method FROM fee_payments WHERE invoice_id = {$invA1Id} AND status = 'captured'")->fetch_assoc();
     fin_test_assert($payRowA1 !== null && $payRowA1['payment_method'] === 'bank_transfer', "Fee payment record not found or wrong method");
@@ -788,7 +788,7 @@ try {
 
     // --- Full payment: pay the remaining balance ---
     $remaining = round($totalItemBilled - $firstItemAmt, 2);
-    $fullRes = $feeServiceA->recordPayment($itemInvId, $remaining, 'bank_transfer', $adminUserA, $uEmailA, ['institution_name' => $nameA]);
+    $fullRes = $feeServiceA->recordPayment($itemInvId, $remaining, 'bank_transfer', $adminUserA, $uEmailA, ['institution_name' => $nameA], null, null, false, 'DEV_TEST_ITEM_' . $itemInvId);
     fin_test_assert(($fullRes['status'] ?? '') === 'success', "Full item payment failed: " . ($fullRes['message'] ?? ''));
 
     $chkAfterFull = $conn->query("SELECT SUM(paid_amount) as total_paid FROM fee_invoice_items WHERE invoice_id = {$itemInvId}");

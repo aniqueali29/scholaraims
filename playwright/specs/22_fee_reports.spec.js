@@ -56,10 +56,14 @@ test.describe('Student Fee Position report', () => {
     });
     await page.goto(`fee-reports/student-fee-position?${query}`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('#studentFeePositionLazyRoot')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Export Excel' })).toBeDisabled();
+    await expect(page.locator('#studentPositionExportButton')).toBeDisabled();
+    await expect(page.locator('#studentReceivablesMasterExportButton')).toBeDisabled();
     await expect(page.locator('#studentFeePositionReport')).toHaveCount(0);
     await expect(page.locator('#studentFeePositionReport')).toBeVisible({ timeout: 15000 });
-    await expect(page.getByRole('button', { name: 'Export Excel' })).toBeEnabled();
+    await expect(page.locator('#studentPositionExportButton')).toBeEnabled();
+    await expect(page.locator('#studentReceivablesMasterExportButton')).toBeEnabled();
+    await expect(page.locator('#studentCollectionsReconciliationExportButton')).toBeEnabled();
+    await expect(page.locator('#studentOutstandingAgingExportButton')).toBeEnabled();
   });
 
   test('22.01: one student row reconciles all controlled invoices and receipts', async ({ page }) => {
@@ -165,7 +169,8 @@ test.describe('Student Fee Position report', () => {
     await openReport(page, 1280, fixture.reportDate, fixture.reportDate, 'outstanding');
     await expect(page.locator('#positionStatus')).toHaveValue('outstanding');
     await expect(page.locator('#studentFeePositionSearch')).toHaveValue(prefix);
-    await page.getByRole('button', { name: 'Export Excel' }).click();
+    await page.getByRole('button', { name: 'Reports' }).click();
+    await page.getByRole('button', { name: 'Consolidated Student Fee Position' }).click();
     const exportModal = page.locator('#studentPositionExportModal');
     await expect(exportModal).toBeVisible();
     await expect(exportModal.locator('input[name="position_start_date"]')).toHaveValue(fixture.reportDate);
@@ -189,6 +194,32 @@ test.describe('Student Fee Position report', () => {
     ]);
     expect(download.suggestedFilename()).toMatch(/^student-fee-position-\d{8}-\d{6}\.xlsx$/);
     await download.saveAs(testInfo.outputPath('student-fee-position.xlsx'));
+
+    await page.getByRole('button', { name: 'Reports' }).click();
+    await page.getByRole('button', { name: 'Student Receivables Master Register' }).click();
+    const masterModal = page.locator('#studentReceivablesMasterExportModal');
+    await expect(masterModal).toBeVisible();
+    await expect(masterModal.locator('input[name="position_status"]')).toHaveValue('outstanding');
+    await expect(masterModal.locator('input[name="master_columns[]"]:checked')).toHaveCount(27);
+    await masterModal.getByRole('button', { name: 'Select all' }).click();
+    await expect(masterModal.locator('input[name="master_columns[]"]:checked')).toHaveCount(31);
+    const [masterDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      masterModal.getByRole('button', { name: 'Download Excel' }).click(),
+    ]);
+    expect(masterDownload.suggestedFilename()).toMatch(/^student-receivables-master-\d{8}-\d{6}\.xlsx$/);
+    await masterDownload.saveAs(testInfo.outputPath('student-receivables-master.xlsx'));
+
+    await page.getByRole('button', { name: 'Reports' }).click();
+    await page.getByRole('button', { name: 'Collections & Bank Reconciliation' }).click();
+    await expect(page.locator('#studentCollectionsReconciliationExportModal')).toBeVisible();
+    await expect(page.locator('#studentCollectionsReconciliationExportForm input[name="action"]')).toHaveValue('export_collections_reconciliation_xlsx');
+    await page.locator('#studentCollectionsReconciliationExportModal').getByRole('button', { name: 'Cancel' }).click();
+
+    await page.getByRole('button', { name: 'Reports' }).click();
+    await page.getByRole('button', { name: 'Outstanding Receivables & Aging' }).click();
+    await expect(page.locator('#studentOutstandingAgingExportModal')).toBeVisible();
+    await expect(page.locator('#studentOutstandingAgingExportForm input[name="action"]')).toHaveValue('export_outstanding_aging_xlsx');
   });
 
   test('22.03: mobile results become readable cards without page overflow', async ({ page }) => {

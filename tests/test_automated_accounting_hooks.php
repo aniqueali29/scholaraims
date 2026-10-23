@@ -54,25 +54,55 @@ $stmt->close();
 
 assertHook($instIdA > 0 && $instIdB > 0, "Created isolated test institutions (A: {$instIdA}, B: {$instIdB})");
 
+$sessionIds = [];
+$userIds = [];
+foreach ([$instIdA => 'A', $instIdB => 'B'] as $institutionId => $label) {
+    $sessionName = "DEV_TEST_AutoHook_{$label}_{$suffix}";
+    $stmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 1)");
+    $stmt->bind_param('iss', $institutionId, $sessionName, $sessionName);
+    $stmt->execute();
+    $sessionIds[$label] = (int)$stmt->insert_id;
+    $stmt->close();
+
+    $stmt = $conn->prepare("UPDATE institutions SET active_session_id = ? WHERE id = ?");
+    $stmt->bind_param('ii', $sessionIds[$label], $institutionId);
+    $stmt->execute();
+    $stmt->close();
+
+    $adminName = "DEV_TEST_AutoHook_Admin_{$label}_{$suffix}";
+    $adminEmail = strtolower($adminName) . '@example.invalid';
+    $stmt = $conn->prepare("INSERT INTO users (institution_id, username, email, password, role, name) VALUES (?, ?, ?, 'hash', 'admin', ?)");
+    $stmt->bind_param('isss', $institutionId, $adminName, $adminEmail, $adminName);
+    $stmt->execute();
+    $userIds[$label] = (int)$stmt->insert_id;
+    $stmt->close();
+}
+
+$sessionIdA = $sessionIds['A'];
+$sessionIdB = $sessionIds['B'];
+$userIdA = $userIds['A'];
+$userIdB = $userIds['B'];
+$adminEmailA = strtolower("DEV_TEST_AutoHook_Admin_A_{$suffix}") . '@example.invalid';
+
 try {
-    $daybookA = new DaybookService($conn, $instIdA);
-    $daybookB = new DaybookService($conn, $instIdB);
-    $feeServiceA = new FeeService($conn, $instIdA);
-    $payrollServiceA = new PayrollService($conn);
+    $daybookA = new DaybookService($conn, $instIdA, $userIdA);
+    $daybookB = new DaybookService($conn, $instIdB, $userIdB);
+    $feeServiceA = new FeeService($conn, $instIdA, $sessionIdA);
+    $payrollServiceA = new PayrollService($conn, $userIdA);
 
     // Create a student in Tenant A
-    $stmt = $conn->prepare("INSERT INTO students (institution_id, roll_no, name, email) VALUES (?, ?, ?, ?)");
+    $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, email) VALUES (?, ?, ?, ?, ?)");
     $rollA = "RN-{$suffix}-01";
     $studNameA = "Test Student A";
     $studEmailA = "student_a_{$suffix}@example.invalid";
-    $stmt->bind_param('isss', $instIdA, $rollA, $studNameA, $studEmailA);
+    $stmt->bind_param('iisss', $instIdA, $sessionIdA, $rollA, $studNameA, $studEmailA);
     $stmt->execute();
     $studentIdA = (int)$conn->insert_id;
     $stmt->close();
 
     // Create a fee invoice in Tenant A
-    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, student_id, title, due_date, total_amount, paid_amount, status) VALUES (?, ?, 'Fall Tuition Fee', CURDATE(), 25000.00, 0.00, 'unpaid')");
-    $stmt->bind_param('ii', $instIdA, $studentIdA);
+    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, due_date, total_amount, paid_amount, status) VALUES (?, ?, ?, 'Fall Tuition Fee', CURDATE(), 25000.00, 0.00, 'unpaid')");
+    $stmt->bind_param('iii', $instIdA, $sessionIdA, $studentIdA);
     $stmt->execute();
     $invoiceIdA = (int)$conn->insert_id;
     $stmt->close();
@@ -82,7 +112,7 @@ try {
     // --------------------------------------------------------------------------
     // Record payment when NO chart of accounts or voucher types exist for Tenant A
     $institutionAData = ['institution_name' => $nameA];
-    $payResult1 = $feeServiceA->recordPayment($invoiceIdA, 5000.00, 'cash', 1, 'admin@example.invalid', $institutionAData);
+    $payResult1 = $feeServiceA->recordPayment($invoiceIdA, 5000.00, 'cash', $userIdA, $adminEmailA, $institutionAData);
 
     assertHook($payResult1['status'] === 'success', "Operational fee payment succeeds even when Chart of Accounts is missing");
     assertHook(!empty($payResult1['payment_id']), "Payment ID generated and recorded: #{$payResult1['payment_id']}");
@@ -156,7 +186,7 @@ try {
     // 3. Post Fee Collection Voucher (Cash -> CRV)
     // --------------------------------------------------------------------------
     // Post voucher for the earlier cash payment now that accounts are ready
-    $postVoucher1 = $daybookA->postFeeCollectionVoucher($cashPayIdA, 1);
+    $postVoucher1 = $daybookA->postFeeCollectionVoucher($cashPayIdA, $userIdA);
     assertHook($postVoucher1['success'] === true, "postFeeCollectionVoucher posted successfully for cash payment");
     assertHook(str_starts_with($postVoucher1['voucher_no'], 'CRV-'), "Cash fee collection generated CRV voucher ({$postVoucher1['voucher_no']})");
 
@@ -168,14 +198,14 @@ try {
     // --------------------------------------------------------------------------
     // 4. Duplicate Posting Prevention on Fee Collection
     // --------------------------------------------------------------------------
-    $dupVoucher1 = $daybookA->postFeeCollectionVoucher($cashPayIdA, 1);
+    $dupVoucher1 = $daybookA->postFeeCollectionVoucher($cashPayIdA, $userIdA);
     assertHook($dupVoucher1['success'] === false && !empty($dupVoucher1['already_posted']), "Duplicate fee payment posting prevented atomically (already_posted = true)");
     assertHook($dupVoucher1['voucher_no'] === $postVoucher1['voucher_no'], "Returns existing voucher number without creating new records");
 
     // --------------------------------------------------------------------------
     // 5. Automated Fee Collection Hook (Bank -> BRV)
     // --------------------------------------------------------------------------
-    $payResult2 = $feeServiceA->recordPayment($invoiceIdA, 8000.00, 'bank_transfer', 1, 'admin@example.invalid', $institutionAData);
+    $payResult2 = $feeServiceA->recordPayment($invoiceIdA, 8000.00, 'bank_transfer', $userIdA, $adminEmailA, $institutionAData, null, null, false, 'DEV_TEST_HOOK_' . $invoiceIdA);
     assertHook($payResult2['status'] === 'success', "Recorded bank transfer fee payment of Rs. 8,000.00");
     assertHook(!empty($payResult2['accounting']['voucher_no']), "FeeService auto-hook triggered and returned voucher: {$payResult2['accounting']['voucher_no']}");
     assertHook(str_starts_with($payResult2['accounting']['voucher_no'], 'BRV-'), "Bank transfer fee payment auto-posted as BRV");
@@ -207,8 +237,8 @@ try {
     // Create a draft payroll run in Tenant A
     $monthName = 'September';
     $yearNum = 2026;
-    $stmt = $conn->prepare("INSERT INTO staff_payroll_runs (institution_id, payroll_month, payroll_year, status, created_by) VALUES (?, ?, ?, 'draft', 1)");
-    $stmt->bind_param('isi', $instIdA, $monthName, $yearNum);
+    $stmt = $conn->prepare("INSERT INTO staff_payroll_runs (institution_id, payroll_month, payroll_year, status, created_by) VALUES (?, ?, ?, 'draft', ?)");
+    $stmt->bind_param('isii', $instIdA, $monthName, $yearNum, $userIdA);
     $stmt->execute();
     $payrollRunIdA = (int)$conn->insert_id;
     $stmt->close();
@@ -226,7 +256,7 @@ try {
     $stmt->close();
 
     // Finalize payroll run: triggers automated accounting vouchers
-    $finOk = $payrollServiceA->finalizePayrollRun($instIdA, $payrollRunIdA, 1);
+    $finOk = $payrollServiceA->finalizePayrollRun($instIdA, $payrollRunIdA, $userIdA);
     assertHook($finOk === true, "Payroll run #{$payrollRunIdA} finalized successfully");
 
     // Verify posted vouchers in Daybook
@@ -257,7 +287,7 @@ try {
     assertHook((int)$bankVDetails['entries'][1]['account_id'] === $bankAccIdA && (float)$bankVDetails['entries'][1]['credit'] === 45000.00, "BPV credits Bank Account for Rs. 45,000.00");
 
     // Duplicate payroll voucher posting prevention
-    $dupPayroll = $daybookA->postPayrollDisbursementVouchers($payrollRunIdA, 1);
+    $dupPayroll = $daybookA->postPayrollDisbursementVouchers($payrollRunIdA, $userIdA);
     assertHook($dupPayroll['success'] === true, "Calling postPayrollDisbursementVouchers again handles already posted runs cleanly");
     assertHook(!empty($dupPayroll['vouchers'][0]['already_posted']), "Flags cash voucher as already_posted");
     assertHook(!empty($dupPayroll['vouchers'][1]['already_posted']), "Flags bank voucher as already_posted");
@@ -294,14 +324,14 @@ try {
     assertHook($summaryB['cash_closing'] === 0.00 && $summaryB['bank_closing'] === 0.00, "Tenant B daybook summary is completely isolated (0.00 balances)");
 
     // Tenant B attempting to post Tenant A's payment ID must fail closed
-    $crossPay = $daybookB->postFeeCollectionVoucher($cashPayIdA, 1);
+    $crossPay = $daybookB->postFeeCollectionVoucher($cashPayIdA, $userIdB);
     assertHook($crossPay['success'] === false, "Tenant B cannot post vouchers for Tenant A fee payments (fail-closed)");
 
     // --------------------------------------------------------------------------
     // 9. Fee Payment Void Reversal in Daybook
     // --------------------------------------------------------------------------
     // Void the cash fee payment ($cashPayIdA: Rs. 5,000)
-    $voidRes = $feeServiceA->voidPayment($cashPayIdA, 'admin@example.invalid');
+    $voidRes = $feeServiceA->voidPayment($cashPayIdA, $adminEmailA, $userIdA);
     assertHook(($voidRes['status'] ?? '') === 'success', "Voided cash fee payment #{$cashPayIdA} via FeeService");
     assertHook(str_contains($voidRes['message'] ?? '', 'voided'), "FeeService void payment returned confirmation notice with Daybook voucher info");
 
@@ -327,13 +357,13 @@ try {
     // 10. Bulk Mark Paid Automated Daybook Posting
     // --------------------------------------------------------------------------
     // Create a new unpaid fee invoice in Tenant A
-    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, student_id, title, due_date, total_amount, paid_amount, status) VALUES (?, ?, 'Spring Examination Fee', CURDATE(), 6000.00, 0.00, 'unpaid')");
-    $stmt->bind_param('ii', $instIdA, $studentIdA);
+    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, due_date, total_amount, paid_amount, status) VALUES (?, ?, ?, 'Spring Examination Fee', CURDATE(), 6000.00, 0.00, 'unpaid')");
+    $stmt->bind_param('iii', $instIdA, $sessionIdA, $studentIdA);
     $stmt->execute();
     $bulkInvIdA = (int)$conn->insert_id;
     $stmt->close();
 
-    $bulkPayRes = $feeServiceA->bulkMarkPaid([$bulkInvIdA], 1, 'admin@example.invalid', $institutionAData);
+    $bulkPayRes = $feeServiceA->bulkMarkPaid([$bulkInvIdA], $userIdA, $adminEmailA, $institutionAData);
     assertHook(($bulkPayRes['status'] ?? '') === 'success', "bulkMarkPaid succeeded for invoice #{$bulkInvIdA}");
 
     // Verify automated CRV voucher posted in Daybook for bulk payment
@@ -384,7 +414,11 @@ try {
     $conn->query("DELETE FROM fee_payments WHERE institution_id IN ({$instIdA}, {$instIdB})");
     $conn->query("DELETE FROM fee_invoices WHERE institution_id IN ({$instIdA}, {$instIdB})");
     $conn->query("DELETE FROM students WHERE institution_id IN ({$instIdA}, {$instIdB})");
+    $conn->query("DELETE FROM audit_events WHERE institution_id IN ({$instIdA}, {$instIdB})");
+    $conn->query("DELETE FROM admin_logs WHERE institution_id IN ({$instIdA}, {$instIdB})");
     $conn->query("DELETE FROM users WHERE institution_id IN ({$instIdA}, {$instIdB})");
+    $conn->query("UPDATE institutions SET active_session_id = NULL WHERE id IN ({$instIdA}, {$instIdB})");
+    $conn->query("DELETE FROM academic_sessions WHERE institution_id IN ({$instIdA}, {$instIdB})");
     $conn->query("DELETE FROM institutions WHERE id IN ({$instIdA}, {$instIdB})");
     echo "Teardown complete.\n";
 }
