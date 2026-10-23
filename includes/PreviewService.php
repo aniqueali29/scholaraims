@@ -1192,6 +1192,9 @@ class PreviewService {
         $add('Admission & Program Record', 'Section', $student['section'] ?? '');
         $add('Admission & Program Record', 'Program Group', $student['department_name'] ?? '');
         $add('Admission & Program Record', 'Technology / Program', $student['technology_name'] ?? '');
+        if (trim((string)($student['technology_transfer_from_roll'] ?? '')) !== '') {
+            $add('Admission & Program Record', 'Technology Transfer From Roll No', $student['technology_transfer_from_roll']);
+        }
         $add('Admission & Program Record', 'Admission Type', $student['admission_type'] ?? '');
         $add('Admission & Program Record', 'Shift', $student['shift'] ?? '');
         $add('Admission & Program Record', 'Concession / Scholarship', $student['concession_type'] ?? 'None');
@@ -1581,6 +1584,7 @@ class PreviewService {
         $columns = [
             ['key' => 'roll_no', 'label' => 'Roll No'],
             ['key' => 'old_roll_no', 'label' => 'Previous Roll No'],
+            ['key' => 'technology_transfer_from_roll', 'label' => 'Technology Transfer From Roll No'],
             ['key' => 'name', 'label' => 'Student Name'],
             ['key' => 'father_name', 'label' => 'Father / Guardian Name'],
             ['key' => 'cnic', 'label' => 'CNIC'],

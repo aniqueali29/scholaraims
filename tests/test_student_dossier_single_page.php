@@ -1,6 +1,9 @@
 <?php
 
 $layout = file_get_contents(__DIR__ . '/../student_management/views/student_performance_view/print_dossier_layout.php');
+$screen = file_get_contents(__DIR__ . '/../student_management/views/student_performance_view/student_record_details.php');
+$service = file_get_contents(__DIR__ . '/../includes/PerformanceService.php');
+$preview = file_get_contents(__DIR__ . '/../includes/PreviewService.php');
 
 $checks = [
     strpos($layout, 'class="dossier-sheet dossier-single-page"') !== false,
@@ -14,6 +17,10 @@ $checks = [
     strpos($layout, 'height: 36px;') !== false,
     strpos($layout, 'fee-overview-table') !== false,
     substr_count($layout, '<col style="width: 30%;">') === 2,
+    strpos($layout, "['Technology Transfer From Roll No']") !== false,
+    strpos($screen, "['Technology Transfer From Roll No']") !== false,
+    strpos($service, "sh.action_type = 'transfer_technology'") !== false,
+    strpos($preview, "'Technology Transfer From Roll No'") !== false,
 ];
 
 if (in_array(false, $checks, true)) {

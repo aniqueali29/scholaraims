@@ -28,6 +28,20 @@ $docChecks = [
     'docs_cnic_bform' => 'CNIC / Form-B',
     'docs_migration_certificate' => 'Migration Certificate',
 ];
+$admissionDetails = [
+    'Admission / Form No' => $field('admission_form_no'),
+    'Session' => $field('session_name'),
+    'Enrollment Date' => $dateField('enrollment_date'),
+    'Shift' => $field('shift'),
+    'Program Group' => $field('department_name'),
+    'Technology / Program' => $field('technology_name'),
+];
+$technologyTransferFromRoll = trim((string)($student['technology_transfer_from_roll'] ?? ''));
+if ($technologyTransferFromRoll !== '') {
+    $admissionDetails['Technology Transfer From Roll No'] = $technologyTransferFromRoll;
+}
+$admissionDetails['Concession / Scholarship'] = $field('concession_type', 'None');
+$admissionDetails['Remarks'] = $field('admission_remarks');
 $detailGroups = [
     'Personal & Contact' => [
         'Date of Birth' => $dateField('dob'),
@@ -40,16 +54,7 @@ $detailGroups = [
         'Residential Address' => $field('address'),
         'Permanent Address' => $field('permanent_address'),
     ],
-    'Admission & Program' => [
-        'Admission / Form No' => $field('admission_form_no'),
-        'Session' => $field('session_name'),
-        'Enrollment Date' => $dateField('enrollment_date'),
-        'Shift' => $field('shift'),
-        'Program Group' => $field('department_name'),
-        'Technology / Program' => $field('technology_name'),
-        'Concession / Scholarship' => $field('concession_type', 'None'),
-        'Remarks' => $field('admission_remarks'),
-    ],
+    'Admission & Program' => $admissionDetails,
     'Previous Academic Record' => [
         'Record Status' => (($student['previous_academic_record_status'] ?? '') === 'pending' ? 'Pending (Documents Awaited)' : 'Complete'),
         'Exam Passed' => $field('ssc_exam_passed'),
