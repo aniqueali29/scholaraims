@@ -10,6 +10,12 @@ class MailConfig
         'SMTP_FINANCE',
         'SMTP_LIBRARY',
         'SMTP_STAFF_MGMT',
+        'SECURITY_ALERT_EMAILS_ENABLED',
+        'SECURITY_ALERT_NEW_DEVICE',
+        'SECURITY_ALERT_NEW_NETWORK',
+        'SECURITY_ALERT_REPEATED_LOGIN_FAILURE',
+        'SECURITY_ALERT_MASS_EXPORT',
+        'SECURITY_ALERT_PERMISSION_CHANGE',
         'MAIL_MODE',
         'MAIL_HOST',
         'MAIL_PORT',
@@ -113,6 +119,22 @@ class MailConfig
         }
 
         return true;
+    }
+
+    public static function isSecurityAlertEmailEnabled(string $alertType): bool
+    {
+        $flags = [
+            'new_device' => 'SECURITY_ALERT_NEW_DEVICE',
+            'new_network' => 'SECURITY_ALERT_NEW_NETWORK',
+            'repeated_login_failure' => 'SECURITY_ALERT_REPEATED_LOGIN_FAILURE',
+            'mass_export' => 'SECURITY_ALERT_MASS_EXPORT',
+            'permission_change' => 'SECURITY_ALERT_PERMISSION_CHANGE',
+        ];
+        if (!isset($flags[$alertType])) {
+            return false;
+        }
+        return strtolower(self::value('SECURITY_ALERT_EMAILS_ENABLED', 'true')) === 'true'
+            && strtolower(self::value($flags[$alertType], 'true')) === 'true';
     }
 
     public static function smtp(): array

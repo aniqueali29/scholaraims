@@ -234,7 +234,7 @@ final class SecurityAlertService
     public function dispatchPending(int $limit = 20, ?int $institutionId = null): array
     {
         $limit = max(1, min(100, $limit));
-        $result = ['processed' => 0, 'accepted' => 0, 'failed' => 0];
+        $result = ['processed' => 0, 'accepted' => 0, 'failed' => 0, 'skipped' => 0];
         if (!$this->isAvailable()) return $result;
         if ($institutionId !== null && $institutionId > 0) {
             $stmt = $this->conn->prepare(
@@ -258,6 +258,11 @@ final class SecurityAlertService
         }
         while ($alert = $query->fetch_assoc()) {
             $result['processed']++;
+            if (!MailConfig::isSecurityAlertEmailEnabled((string)$alert['alert_type'])) {
+                $this->setEmailState((int)$alert['id'], 'disabled', null);
+                $result['skipped']++;
+                continue;
+            }
             $locationParts = array_values(array_filter([
                 trim((string)($alert['location_city'] ?? '')),
                 trim((string)($alert['location_region'] ?? '')),
