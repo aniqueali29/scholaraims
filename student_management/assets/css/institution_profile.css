@@ -599,6 +599,8 @@
 .iph-toggle-desc { font-size: 0.68rem; color: #64748b; }
 .iph-toggle-small { transform: scale(0.85); }
 .iph-toggle-mini { transform: scale(0.75); }
+.iph-security-email-master { margin-bottom: 16px; padding-bottom: 16px; }
+.iph-email-summary-item small { color: #94a3b8; font-size: .62rem; font-weight: 600; }
 .iph-password-wrap { position: relative; }
 .iph-password-wrap .iph-input { padding-right: 54px; }
 .iph-password-eye {

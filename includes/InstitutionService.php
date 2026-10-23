@@ -755,6 +755,12 @@ class InstitutionService {
             'SMTP_FINANCE' => isset($data['smtp_finance']) ? 'true' : 'false',
             'SMTP_LIBRARY' => isset($data['smtp_library']) ? 'true' : 'false',
             'SMTP_STAFF_MGMT' => isset($data['smtp_staff_mgmt']) ? 'true' : 'false',
+            'SECURITY_ALERT_EMAILS_ENABLED' => isset($data['security_alert_emails_enabled']) ? 'true' : 'false',
+            'SECURITY_ALERT_NEW_DEVICE' => isset($data['security_alert_new_device']) ? 'true' : 'false',
+            'SECURITY_ALERT_NEW_NETWORK' => isset($data['security_alert_new_network']) ? 'true' : 'false',
+            'SECURITY_ALERT_REPEATED_LOGIN_FAILURE' => isset($data['security_alert_repeated_login_failure']) ? 'true' : 'false',
+            'SECURITY_ALERT_MASS_EXPORT' => isset($data['security_alert_mass_export']) ? 'true' : 'false',
+            'SECURITY_ALERT_PERMISSION_CHANGE' => isset($data['security_alert_permission_change']) ? 'true' : 'false',
             'MAIL_MODE' => $mode,
             'MAIL_HOST' => $host,
             'MAIL_PORT' => (string)$port,
@@ -763,6 +769,41 @@ class InstitutionService {
             'MAIL_FROM' => $from,
             'MAIL_FROM_NAME' => $fromName,
         ];
+    }
+
+    public function getSecurityEmailSummary(int $institutionId): array {
+        $summary = ['detected' => 0, 'attempted' => 0, 'delivered' => 0, 'attention' => 0];
+        $tables = $this->conn->query(
+            "SELECT COUNT(*) AS total FROM information_schema.tables
+             WHERE table_schema = DATABASE() AND table_name IN ('security_alerts','security_alert_deliveries')"
+        );
+        if (!$tables || (int)($tables->fetch_assoc()['total'] ?? 0) !== 2) return $summary;
+        $alerts = $this->conn->prepare(
+            "SELECT COUNT(*) AS total FROM security_alerts
+             WHERE institution_id = ? AND last_detected_at >= UTC_TIMESTAMP() - INTERVAL 30 DAY"
+        );
+        if (!$alerts) return $summary;
+        $alerts->bind_param('i', $institutionId);
+        $alerts->execute();
+        $summary['detected'] = (int)($alerts->get_result()->fetch_assoc()['total'] ?? 0);
+        $alerts->close();
+
+        $deliveries = $this->conn->prepare(
+            "SELECT COUNT(*) AS attempted,
+                    COALESCE(SUM(delivery_state = 'delivered'), 0) AS delivered,
+                    COALESCE(SUM(delivery_state IN ('failed','dead_letter','bounced','uncertain','suppressed')), 0) AS attention
+             FROM security_alert_deliveries
+             WHERE institution_id = ? AND created_at >= UTC_TIMESTAMP() - INTERVAL 30 DAY"
+        );
+        if (!$deliveries) return $summary;
+        $deliveries->bind_param('i', $institutionId);
+        $deliveries->execute();
+        $row = $deliveries->get_result()->fetch_assoc() ?: [];
+        $deliveries->close();
+        $summary['attempted'] = (int)($row['attempted'] ?? 0);
+        $summary['delivered'] = (int)($row['delivered'] ?? 0);
+        $summary['attention'] = (int)($row['attention'] ?? 0);
+        return $summary;
     }
 
     private function saveEmailTemplateOverrides(int $institutionId, array $templates, string $userEmail, bool $ownTransaction = true): array {

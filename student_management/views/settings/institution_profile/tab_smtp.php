@@ -20,8 +20,10 @@ $emailTemplateUsage = [
     'student_email_change_otp' => ['Auth & Security', 'Student email change OTP', ['institution_name', 'otp', 'expires_in']],
     'session_delete_otp' => ['Auth & Security', 'Session deletion OTP', ['institution_name', 'otp', 'expires_in']],
     'backup_restore_otp' => ['Auth & Security', 'Backup restore OTP', ['institution_name', 'filename', 'otp', 'expires_in']],
+    'student_permanent_delete_otp' => ['Auth & Security', 'Permanent student removal OTP', ['institution_name', 'student_name', 'roll_no', 'otp', 'expires_in']],
     'lifecycle_transfer_fee_override_otp' => ['Auth & Security', 'Lifecycle transfer fee edit OTP', ['institution_name', 'transfer_type', 'student_name', 'roll_no', 'otp', 'expires_in']],
     'fee_payment_override_otp' => ['Auth & Security', 'Exceptional payment amount OTP', ['institution_name', 'student_name', 'roll_no', 'voucher_reference', 'otp', 'expires_in']],
+    'security_alert' => ['Auth & Security', 'Security alert notification', ['institution_name', 'alert_type', 'severity', 'account', 'ip_address', 'location', 'device', 'occurrences', 'detected_at', 'button_url']],
     'registration_received' => ['Online Admissions', 'Application receipt', ['name', 'program_title', 'tracking_id', 'track_url']],
     'admission_approved' => ['Online Admissions', 'Application approved', ['institution_name', 'name', 'username', 'setup_url', 'expires_in']],
     'admission_rejected' => ['Online Admissions', 'Application rejected', ['institution_name', 'name', 'reason']],
@@ -114,7 +116,7 @@ foreach ($emailTemplateUsage as $key => [$channel, $usage, $extraTags]) {
                 <div class="iph-toggle-grid">
                     <?php
                     $moduleToggles = [
-                        ['smtp_auth_sec', 'AUTH_SEC', 'Auth & Security', 'OTPs, password resets'],
+                        ['smtp_auth_sec', 'AUTH_SEC', 'Essential Security', 'OTPs, recovery and protected actions'],
                         ['smtp_enrollment', 'ENROLLMENT', 'Online Admissions', 'Registration receipts'],
                         ['smtp_admissions', 'ADMISSIONS', 'Admissions', 'Reservations, confirmations'],
                         ['smtp_finance', 'FINANCE', 'Fee & Finance', 'Invoices, receipts'],
@@ -125,6 +127,34 @@ foreach ($emailTemplateUsage as $key => [$channel, $usage, $extraTags]) {
                         <div class="iph-toggle-card"><div><div class="iph-toggle-title"><?php echo htmlspecialchars($title); ?></div><div class="iph-toggle-desc"><?php echo htmlspecialchars($description); ?></div></div><label class="global-toggle-switch iph-toggle-small"><input type="checkbox" name="<?php echo htmlspecialchars($name); ?>" value="true" <?php echo MailConfig::isEnabled($scope) ? 'checked' : ''; ?>><span class="global-toggle-slider"></span></label></div>
                     <?php endforeach; ?>
                 </div>
+            </div>
+            <div class="iph-toggle-section">
+                <div class="iph-section-toggle iph-security-email-master">
+                    <div><h6 class="iph-section-title"><i class="fas fa-shield-alt text-primary"></i> Security Alert Emails</h6><p class="iph-hint iph-hint-tight">Controls alert notifications only. Security events are always recorded in Security Center.</p></div>
+                    <label class="global-toggle-switch"><input type="checkbox" name="security_alert_emails_enabled" value="true" <?php echo MailConfig::value('SECURITY_ALERT_EMAILS_ENABLED', 'true') === 'true' ? 'checked' : ''; ?>><span class="global-toggle-slider"></span></label>
+                </div>
+                <div class="iph-email-summary" aria-label="Security email activity for the last 30 days">
+                    <?php foreach ([
+                        ['shield-alt', 'Alerts detected', $securityEmailSummary['detected']],
+                        ['paper-plane', 'Email attempts', $securityEmailSummary['attempted']],
+                        ['check-circle', 'Delivered', $securityEmailSummary['delivered']],
+                        ['exclamation-triangle', 'Needs attention', $securityEmailSummary['attention']],
+                    ] as [$icon, $label, $value]): ?>
+                        <div class="iph-email-summary-item"><span class="iph-email-summary-icon"><i class="fas fa-<?php echo $icon; ?>"></i></span><div><span><?php echo htmlspecialchars($label); ?></span><strong><?php echo number_format((int)$value); ?> <small>last 30 days</small></strong></div></div>
+                    <?php endforeach; ?>
+                </div>
+                <div class="iph-toggle-grid">
+                    <?php foreach ([
+                        ['security_alert_new_device', 'SECURITY_ALERT_NEW_DEVICE', 'New device', 'Affected verified user'],
+                        ['security_alert_new_network', 'SECURITY_ALERT_NEW_NETWORK', 'New network / IP', 'Affected verified user'],
+                        ['security_alert_repeated_login_failure', 'SECURITY_ALERT_REPEATED_LOGIN_FAILURE', 'Repeated login failures', 'Verified Super Administrators'],
+                        ['security_alert_mass_export', 'SECURITY_ALERT_MASS_EXPORT', 'Mass data export', 'Verified Super Administrators'],
+                        ['security_alert_permission_change', 'SECURITY_ALERT_PERMISSION_CHANGE', 'Permission or role change', 'Verified Super Administrators'],
+                    ] as [$name, $key, $title, $recipient]): ?>
+                        <div class="iph-toggle-card"><div><div class="iph-toggle-title"><?php echo htmlspecialchars($title); ?></div><div class="iph-toggle-desc">Recipient: <?php echo htmlspecialchars($recipient); ?></div></div><label class="global-toggle-switch iph-toggle-small"><input type="checkbox" name="<?php echo htmlspecialchars($name); ?>" value="true" <?php echo MailConfig::value($key, 'true') === 'true' ? 'checked' : ''; ?>><span class="global-toggle-slider"></span></label></div>
+                    <?php endforeach; ?>
+                </div>
+                <p class="iph-hint iph-hint-spaced"><a href="security_center.php" class="js-load-module" data-module="security_center.php">Review security events</a> · <a href="email_center.php" class="js-load-module" data-module="email_center.php">Open delivery activity</a></p>
             </div>
             <?php if (empty($canManageGlobalSmtp)): ?></fieldset><?php endif; ?>
             <div class="iph-email-actions">

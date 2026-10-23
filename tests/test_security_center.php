@@ -20,6 +20,9 @@ $deliveryMigration = $read('includes/migrations/list/m221_security_alert_deliver
 $schema = $read('install/schema.sql');
 $sessionService = $read('includes/AuthSessionService.php');
 $alertService = $read('includes/SecurityAlertService.php');
+$mailConfig = $read('includes/Mail/MailConfig.php');
+$institutionService = $read('includes/InstitutionService.php');
+$smtpView = $read('student_management/views/settings/institution_profile/tab_smtp.php');
 $endpoint = $read('student_management/security_center_ajax.php');
 $controller = $read('student_management/security_center.php');
 $catalog = $read('includes/RolePermissionCatalog.php');
@@ -38,6 +41,19 @@ $clientScript = $read('student_management/assets/js/security_center.js');
 $routeAudit = $read('tools/audit_route_security.php');
 $retention = $read('includes/AuditRetentionService.php');
 $htaccess = $read('.htaccess');
+
+require_once $root . '/includes/Mail/MailConfig.php';
+$mailConfigValues = new ReflectionProperty(MailConfig::class, 'databaseValues');
+$mailConfigValues->setValue(null, [
+    'SECURITY_ALERT_EMAILS_ENABLED' => 'true',
+    'SECURITY_ALERT_NEW_DEVICE' => 'false',
+    'SECURITY_ALERT_NEW_NETWORK' => 'true',
+]);
+securityCenterAssert(!MailConfig::isSecurityAlertEmailEnabled('new_device'), 'A disabled alert type fails closed.');
+securityCenterAssert(MailConfig::isSecurityAlertEmailEnabled('new_network'), 'An enabled alert type remains deliverable.');
+$mailConfigValues->setValue(null, ['SECURITY_ALERT_EMAILS_ENABLED' => 'false', 'SECURITY_ALERT_NEW_NETWORK' => 'true']);
+securityCenterAssert(!MailConfig::isSecurityAlertEmailEnabled('new_network'), 'The master alert-email switch overrides individual alert types.');
+$mailConfigValues->setValue(null, []);
 
 securityCenterAssert(str_contains($migration, 'active_login_sessions') && str_contains($migration, 'security_alerts'), 'Migration creates both security stores.');
 securityCenterAssert(str_contains($schema, 'CREATE TABLE `active_login_sessions`') && str_contains($schema, 'CREATE TABLE `security_alerts`'), 'Fresh-install schema includes both security stores.');
@@ -60,6 +76,12 @@ foreach (['repeated_login_failure', 'new_device', 'new_network', 'mass_export', 
     securityCenterAssert(str_contains($alertService, "'{$type}'"), "Alert service implements {$type} detection.");
 }
 securityCenterAssert(str_contains($alertService, "EmailService::sendTemplateResult") && str_contains($alertService, "'security_alert'") && str_contains($alertService, "'AUTH_SEC'"), 'Alert mail uses the centralized security email channel.');
+securityCenterAssert(str_contains($alertService, 'isSecurityAlertEmailEnabled') && str_contains($alertService, "'disabled'"), 'Disabled alert email policy preserves the alert while skipping delivery.');
+foreach (['NEW_DEVICE', 'NEW_NETWORK', 'REPEATED_LOGIN_FAILURE', 'MASS_EXPORT', 'PERMISSION_CHANGE'] as $type) {
+    securityCenterAssert(str_contains($mailConfig, "SECURITY_ALERT_{$type}"), "Mail policy includes {$type} control.");
+}
+securityCenterAssert(str_contains($institutionService, 'getSecurityEmailSummary') && str_contains($smtpView, 'Security Alert Emails'), 'Institution Profile exposes security email controls and delivery summary.');
+securityCenterAssert(str_contains($smtpView, "'security_alert' =>") && str_contains($smtpView, "'student_permanent_delete_otp' =>"), 'Security alert and destructive-action templates are manageable from Institution Profile.');
 securityCenterAssert(str_contains($alertService, 'recipient_hash') && str_contains($alertService, 'reconcileRecipientDeliveries'), 'Multiple Super Admin recipients retain independent, reconcilable delivery states.');
 securityCenterAssert(str_contains($worker, 'dispatchPending') && strpos($worker, 'dispatchPending') < strpos($worker, 'EmailService::processQueue'), 'Existing email worker stages alert email before processing the durable queue.');
 securityCenterAssert(str_contains($template, 'IP address') && str_contains($template, 'Approximate location') && str_contains($template, 'Occurrences') && !preg_match('/password|otp|session_key/i', $template), 'Alert template contains operational evidence and no secrets.');

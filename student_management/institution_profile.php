@@ -251,6 +251,7 @@ $messagingRecipientPolicies = $canManageMessagingTransport
 $captcha_settings         = $profileData['captcha_settings'];
 $active_tab               = $profileData['active_tab'];
 $login_security_settings  = $canManageLoginSecurity ? $institutionService->getLoginSecuritySettings($institution_id) : ['active' => false, 'until' => 0, 'reason' => ''];
+$securityEmailSummary     = $canManageGlobalSmtp ? $institutionService->getSecurityEmailSummary($institution_id) : ['detected' => 0, 'attempted' => 0, 'delivered' => 0, 'attention' => 0];
 if (!$canManageLoginSecurity && $active_tab === 'tab-security-testing') {
     $active_tab = 'tab-branding';
 }
