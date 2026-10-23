@@ -3903,6 +3903,21 @@ class StudentService {
             $selectTypes = 's';
         }
 
+        $technologyTransferFromRollSql = static function (string $admissionAlias): string {
+            return "COALESCE((
+                SELECT sh_technology_transfer.old_roll_number
+                FROM student_admission_status_history sh_technology_transfer
+                WHERE sh_technology_transfer.student_id = students.id
+                  AND sh_technology_transfer.institution_id = students.institution_id
+                  AND sh_technology_transfer.admission_id = {$admissionAlias}.id
+                  AND sh_technology_transfer.action_type = 'transfer_technology'
+                ORDER BY sh_technology_transfer.id DESC
+                LIMIT 1
+            ), '') AS technology_transfer_from_roll";
+        };
+        $sessionTechnologyTransferSql = $technologyTransferFromRollSql('sa_scope');
+        $currentTechnologyTransferSql = $technologyTransferFromRollSql('sa');
+
         $sbteSelectSql = !$isExaminationContext
             ? "NULL AS sbte_registration_form_number,
                NULL AS sbte_total_fees,
@@ -3956,6 +3971,7 @@ class StudentService {
                              sa_scope.academic_session_id AS admission_session_id,
                              {$historicalAdmissionSql} AS historical_admission,
                              {$transferredMatchSql},
+                             {$sessionTechnologyTransferSql},
                              sa_scope.status AS admission_status,
                              sa_scope.roll_number AS admission_roll,
                              sa_scope.class_name AS session_class_name,
@@ -3978,6 +3994,7 @@ class StudentService {
                              sa.academic_session_id AS admission_session_id,
                              0 AS historical_admission,
                              {$transferredMatchSql},
+                             {$currentTechnologyTransferSql},
                              sa.status AS admission_status,
                              sa.roll_number AS admission_roll,
                              sa.admission_type AS admission_type_name,

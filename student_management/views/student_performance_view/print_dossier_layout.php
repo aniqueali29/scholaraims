@@ -40,6 +40,20 @@ $dossierDateTime = static function ($value): string {
     return $time ? date('d M Y, h:i A', $time) : 'N/A';
 };
 $printShift = $dossierField('shift');
+$printAdmissionDetails = [
+    'Admission / Form No' => $dossierField('admission_form_no'),
+    'Session' => $dossierField('session_name'),
+    'Enrollment Date' => $dossierDate('enrollment_date'),
+    'Shift' => $printShift,
+    'Program Group' => $dossierField('department_name'),
+    'Technology / Program' => $dossierField('technology_name'),
+];
+$printTechnologyTransferFromRoll = trim((string)($student['technology_transfer_from_roll'] ?? ''));
+if ($printTechnologyTransferFromRoll !== '') {
+    $printAdmissionDetails['Technology Transfer From Roll No'] = $printTechnologyTransferFromRoll;
+}
+$printAdmissionDetails['Concession / Scholarship'] = $printConcession;
+$printAdmissionDetails['Remarks'] = $dossierField('admission_remarks');
 $printDetailGroups = [
     'Personal & Contact Record' => [
         'Date of Birth' => $dossierDate('dob'),
@@ -53,16 +67,7 @@ $printDetailGroups = [
         'Residential Address' => $dossierField('address'),
         'Permanent Address' => $dossierField('permanent_address'),
     ],
-    'Admission & Program Record' => [
-        'Admission / Form No' => $dossierField('admission_form_no'),
-        'Session' => $dossierField('session_name'),
-        'Enrollment Date' => $dossierDate('enrollment_date'),
-        'Shift' => $printShift,
-        'Program Group' => $dossierField('department_name'),
-        'Technology / Program' => $dossierField('technology_name'),
-        'Concession / Scholarship' => $printConcession,
-        'Remarks' => $dossierField('admission_remarks'),
-    ],
+    'Admission & Program Record' => $printAdmissionDetails,
     'Previous Academic Record' => [
         'Record Status' => (strtolower($dossierField('previous_academic_record_status', 'complete')) === 'pending' ? 'Pending (Documents Awaited)' : 'Complete'),
         'Exam Passed' => $dossierField('ssc_exam_passed'),

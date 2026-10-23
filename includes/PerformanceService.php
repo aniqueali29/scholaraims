@@ -56,6 +56,16 @@ class PerformanceService {
                        sa.admission_date AS admission_enrollment_date,
                        sa.concession_type AS admission_concession_type,
                        sa.remarks AS admission_remarks,
+                       COALESCE((
+                           SELECT sh.old_roll_number
+                           FROM student_admission_status_history sh
+                           WHERE sh.institution_id = s.institution_id
+                             AND sh.student_id = s.id
+                             AND sh.admission_id = sa.id
+                             AND sh.action_type = 'transfer_technology'
+                           ORDER BY sh.id DESC
+                           LIMIT 1
+                       ), '') AS technology_transfer_from_roll,
                        t.name AS technology_name,
                        t.dept_id AS technology_department_id,
                        d.name AS department_name,
@@ -81,6 +91,7 @@ class PerformanceService {
             $stmt = $conn->prepare("
                 SELECT s.*,
                        NULL AS current_admission_id,
+                       NULL AS technology_transfer_from_roll,
                        t.name AS technology_name,
                        t.dept_id AS technology_department_id,
                        d.name AS department_name,
