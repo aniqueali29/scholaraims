@@ -11,6 +11,8 @@ function examinationDashboardAssert(bool $condition, string $message): void {
 $root = dirname(__DIR__);
 $controller = (string)file_get_contents($root . '/student_management/examination_dashboard.php');
 $view = (string)file_get_contents($root . '/student_management/views/examination_dashboard/layout.php');
+$sbteService = (string)file_get_contents($root . '/includes/SbteRegistrationService.php');
+$examResultService = (string)file_get_contents($root . '/includes/ExamResultService.php');
 $sidebar = (string)file_get_contents($root . '/student_management/views/layout/sidebar.php');
 $appShell = (string)file_get_contents($root . '/student_management/index.php');
 $dashboardService = (string)file_get_contents($root . '/includes/DashboardService.php');
@@ -27,9 +29,19 @@ examinationDashboardAssert(str_contains($controller, "checkPermission('admit_car
 examinationDashboardAssert(str_contains($controller, "checkPermission('exam_results')"), 'Results card follows its permission');
 examinationDashboardAssert(str_contains($controller, "checkPermission('id_card_builder')"), 'ID-card card follows its permission');
 examinationDashboardAssert(str_contains($controller, "checkPermission('qr_generator')"), 'QR card follows its permission');
-examinationDashboardAssert(str_contains($view, 'foreach ($examinationTools as $tool)'), 'View renders only authorized tool definitions');
-examinationDashboardAssert(str_contains($view, 'No examination tools assigned'), 'View explains when dashboard access has no operational tools');
-examinationDashboardAssert(!str_contains($view, 'Student Access'), 'Dashboard omits the redundant Student Access summary card');
+examinationDashboardAssert(str_contains($controller, 'getStatusCounts('), 'Dashboard loads the active-session registration pipeline');
+examinationDashboardAssert(str_contains($controller, 'getDashboardSummary('), 'Dashboard loads examination-result activity');
+examinationDashboardAssert(str_contains($controller, 'resolveDashboardCapabilities(') && str_contains($controller, "['dashboard_links']"), 'Dashboard reuses the permission-built dashboard switcher');
+examinationDashboardAssert(str_contains($sbteService, 'AS overdue'), 'Registration summary identifies overdue form returns');
+examinationDashboardAssert(str_contains($examResultService, 'public function getDashboardSummary('), 'Examination summary is provided by the domain service');
+examinationDashboardAssert(str_contains($view, 'Registration Workflow') && str_contains($view, 'Examination Result Activity'), 'Dashboard presents operational registration and examination reporting');
+examinationDashboardAssert(str_contains($view, 'Form Not Issued') && str_contains($view, 'Awaiting Return') && str_contains($view, 'REG Received') && str_contains($view, 'Sent to SBTE'), 'Dashboard exposes the complete registration pipeline');
+examinationDashboardAssert(str_contains($view, 'foreach ($examinationTools as $tool)'), 'View keeps authorized modules as quick actions');
+examinationDashboardAssert(str_contains($view, 'welcome-banner') && str_contains($view, 'admission-kpi-grid') && str_contains($view, 'admission-dashboard-primary'), 'Dashboard reuses the established operational dashboard visual system');
+examinationDashboardAssert(str_contains($view, 'dash-view-switcher') && str_contains($view, "dashboard_home.php?view="), 'Examination dashboard can switch back to each authorized main dashboard view');
+examinationDashboardAssert(str_contains($view, 'Priority Overview') && str_contains($view, 'Overdue Returns'), 'Dashboard surfaces operational exceptions instead of permission metadata');
+examinationDashboardAssert(!str_contains($view, 'Available Tools') && !str_contains($view, 'Workspace Split') && !str_contains($view, 'Assigned Access'), 'Dashboard removes access-count presentation');
+examinationDashboardAssert(!str_contains($view, 'exam-access-badge'), 'Dashboard does not display permission badges');
 examinationDashboardAssert(str_contains($sidebar, '$can_see_examinations_dashboard = checkPermission(\'dashboard_examinations\')'), 'Sidebar resolves the dedicated dashboard permission');
 examinationDashboardAssert(str_contains($sidebar, 'if ($can_see_examinations_dashboard)'), 'Sidebar hides the dashboard link without its permission');
 examinationDashboardAssert(

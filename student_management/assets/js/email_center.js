@@ -278,6 +278,8 @@
 
     function loadRecords() {
         loadOverview();
+        const recordsList = document.getElementById('ecRecordsList');
+        if (recordsList && window.SAOperationalLoaders) window.SAOperationalLoaders.showEmailActivity(recordsList);
         const params = new URLSearchParams({
             ajax: '1',
             action: 'activity',
@@ -287,12 +289,20 @@
             q: document.getElementById('ecRecordSearch')?.value || ''
         });
         getJson('email_center.php?' + params.toString()).then(data => {
+            if (recordsList && window.SAOperationalLoaders) window.SAOperationalLoaders.hide(recordsList);
             if (!data.success) toast(data.message || 'Failed to load email activity.', 'error');
             records = data.success ? (data.activity || []).map(normalizeRecord) : [];
             totalRecords = Number(data.pagination?.total || 0);
             totalPages = Math.max(1, Number(data.pagination?.total_pages || 1));
             currentPage = Math.min(Math.max(1, Number(data.pagination?.page || currentPage)), totalPages);
             applyFilters();
+        }).catch(error => {
+            if (recordsList && window.SAOperationalLoaders) window.SAOperationalLoaders.hide(recordsList);
+            records = [];
+            totalRecords = 0;
+            totalPages = 1;
+            if (recordsList) recordsList.innerHTML = '<div class="ec-empty">Email activity could not be loaded. Please retry.</div>';
+            toast(error?.message || 'Failed to load email activity.', 'error');
         });
     }
 

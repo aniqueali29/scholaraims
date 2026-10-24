@@ -715,6 +715,19 @@
         const originalHtml = btn.innerHTML;
         btn.disabled = true;
         btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Loading...';
+        const modalEl = document.getElementById('editStudentModal');
+        const modalBody = modalEl?.querySelector('.modal-body');
+        const editModal = modalEl ? bootstrap.Modal.getOrCreateInstance(modalEl) : null;
+        if (editModal) editModal.show();
+        if (modalEl && modalEl.dataset.profileLoaderCleanupBound !== '1') {
+            modalEl.dataset.profileLoaderCleanupBound = '1';
+            modalEl.addEventListener('hidden.bs.modal', function () {
+                if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(modalBody);
+                else if (window.SASkeleton) window.SASkeleton.hide(modalBody);
+            });
+        }
+        if (modalBody && window.SAOperationalLoaders) window.SAOperationalLoaders.showStudentProfile(modalBody);
+        else if (modalBody && window.SASkeleton) window.SASkeleton.show(modalBody, 'form', 'Loading student profile');
         let data;
         try {
             const formData = new FormData();
@@ -748,6 +761,9 @@
                 concession: student.concession_type || 'None'
             });
         } catch (error) {
+            if (modalBody && window.SAOperationalLoaders) window.SAOperationalLoaders.hide(modalBody);
+            else if (modalBody && window.SASkeleton) window.SASkeleton.hide(modalBody);
+            if (editModal) editModal.hide();
             if (typeof showToast === 'function') showToast(error.message || 'Unable to load the student record.', 'error');
             return;
         } finally {
@@ -902,13 +918,13 @@
             editPreview.src = 'assets/img/user-placeholder.png';
         }
 
-        const modalEl = document.getElementById('editStudentModal');
         if (editForm && window.studentProfileReadOnly) {
             editForm.querySelectorAll('input, select, textarea, button').forEach(function(control) {
                 if (control.id !== 'btnPreviewEditStudentPhoto') control.disabled = true;
             });
         }
-        if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        if (modalBody && window.SAOperationalLoaders) window.SAOperationalLoaders.hide(modalBody);
+        else if (modalBody && window.SASkeleton) window.SASkeleton.hide(modalBody);
         
         // Initialize/Update intl-tel-input flags and values
         if (typeof window.setEditPhone === 'function') {
@@ -1998,7 +2014,11 @@
         
         const container = document.getElementById('perfStudentsContainer');
         if (!container) return;
-        container.innerHTML = '<div class="text-center py-3"><div class="spinner-border text-primary spinner-border-sm"></div> Loading...</div>';
+        if (window.SAOperationalLoaders) {
+            window.SAOperationalLoaders.showPerformanceStudentPicker(container);
+        } else if (window.SASkeleton) {
+            window.SASkeleton.replace(container, 'ledger', 'Loading students for performance entry');
+        }
         
         const token = window.currentCsrfToken || document.querySelector('input[name="csrf_token"]')?.value;
         const formData = new FormData();
@@ -2012,6 +2032,8 @@
         })
         .then(r => r.json())
         .then(data => {
+            if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(container);
+            else if (window.SASkeleton) window.SASkeleton.hide(container);
             if (!data || data.length === 0) {
                 container.innerHTML = '<p class="text-muted text-center">No students found.</p>';
                 return;
@@ -2034,6 +2056,8 @@
         })
         .catch(e => {
             console.error(e);
+            if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(container);
+            else if (window.SASkeleton) window.SASkeleton.hide(container);
             container.innerHTML = '<p class="text-danger text-center">Error loading students.</p>';
         });
     };
@@ -2129,7 +2153,8 @@
 
     window.fetchAssessmentEventRoster = function(eventId) {
         const container = document.getElementById('perfStudentsContainer');
-        container.innerHTML = '<div class="text-center py-4"><div class="spinner-border text-primary" role="status"></div><p class="small mt-2 text-muted">Loading roster...</p></div>';
+        if (window.SAOperationalLoaders) window.SAOperationalLoaders.showPerformanceRoster(container);
+        else if (window.SASkeleton) window.SASkeleton.replace(container, 'ledger', 'Loading assessment roster');
         
         const fd = new FormData();
         fd.append('action', 'get_event_roster');
@@ -2139,6 +2164,8 @@
         fetch('performance_ajax.php', { method: 'POST', body: fd })
         .then(r => r.json())
         .then(res => {
+            if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(container);
+            else if (window.SASkeleton) window.SASkeleton.hide(container);
             if(res.status === 'success') {
                 const students = res.data;
                 if (students.length === 0) {
@@ -2214,6 +2241,8 @@
             }
         }).catch(e => {
             console.error(e);
+            if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(container);
+            else if (window.SASkeleton) window.SASkeleton.hide(container);
             container.innerHTML = '<p class="text-danger text-center small mt-4">Network error.</p>';
         });
     };
@@ -3089,7 +3118,11 @@
         const content = document.getElementById('permanentDeleteContent');
         const blocked = document.getElementById('permanentDeleteBlocked');
         const confirm = document.getElementById('permanentDeleteConfirm');
-        if (loading) loading.classList.add('d-none');
+        if (loading) {
+            if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(loading);
+            else if (window.SASkeleton) window.SASkeleton.hide(loading);
+            loading.classList.add('d-none');
+        }
         if (content) content.classList.remove('d-none');
         if (!data || data.status !== 'success') {
             if (blocked) {
@@ -3140,7 +3173,19 @@
         const loading = document.getElementById('permanentDeleteLoading');
         const content = document.getElementById('permanentDeleteContent');
         const blocked = document.getElementById('permanentDeleteBlocked');
-        if (loading) loading.classList.remove('d-none');
+        if (modalElement.dataset.dependencyLoaderCleanupBound !== '1') {
+            modalElement.dataset.dependencyLoaderCleanupBound = '1';
+            modalElement.addEventListener('hidden.bs.modal', function () {
+                if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(loading);
+                else if (window.SASkeleton) window.SASkeleton.hide(loading);
+            });
+        }
+        if (loading) {
+            loading.classList.remove('d-none');
+            if (window.SAOperationalLoaders) window.SAOperationalLoaders.showPermanentDeleteDependencies(loading);
+            else if (window.SASkeleton) window.SASkeleton.replace(loading, 'details', 'Checking student dependencies');
+            else loading.textContent = 'Checking student dependencies…';
+        }
         if (content) content.classList.add('d-none');
         if (blocked) blocked.classList.add('d-none');
         bootstrap.Modal.getOrCreateInstance(modalElement).show();
@@ -3310,6 +3355,9 @@
         updateSbteProgress();
         const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
         modal.show();
+        const modalBody = modalElement.querySelector('.modal-body');
+        if (window.SAStudentModalLoaders) window.SAStudentModalLoaders.showSbte(modalBody);
+        else if (window.SASkeleton) window.SASkeleton.show(modalBody, 'form', 'Loading SBTE registration');
         try {
             const payload = await sbteRequest('sbte_registration_data', {
                 student_id: button.dataset.studentId,
@@ -3342,6 +3390,9 @@
         } catch (error) {
             modal.hide();
             if (typeof window.showToast === 'function') window.showToast(error.message, 'error');
+        } finally {
+            if (window.SAStudentModalLoaders) window.SAStudentModalLoaders.hide(modalBody);
+            else if (window.SASkeleton) window.SASkeleton.hide(modalBody);
         }
     };
 

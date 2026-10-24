@@ -11,6 +11,7 @@ function kiosk_fast_assert(bool $condition, string $message): void {
 
 $institutionId = 0;
 $sessionId = 0;
+$userId = 0;
 $studentIds = [];
 
 try {
@@ -28,6 +29,14 @@ try {
     $stmt->bind_param('iss', $institutionId, $sessionName, $sessionName);
     $stmt->execute();
     $sessionId = (int)$conn->insert_id;
+    $stmt->close();
+
+    $actorEmail = 'dev-kiosk-' . strtolower($suffix) . '@example.invalid';
+    $actorUsername = 'dev_kiosk_' . strtolower($suffix);
+    $stmt = $conn->prepare("INSERT INTO users (institution_id, username, email, password, role) VALUES (?, ?, ?, 'hash', 'super_admin')");
+    $stmt->bind_param('iss', $institutionId, $actorUsername, $actorEmail);
+    $stmt->execute();
+    $userId = (int)$conn->insert_id;
     $stmt->close();
 
     $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, gender, status) VALUES (?, ?, ?, ?, 'Other', 'active')");
@@ -52,7 +61,7 @@ try {
         'absent_process_time' => '00:00:00',
         'working_days' => 'Mon,Tue,Wed,Thu,Fri,Sat,Sun',
     ];
-    $service = new AttendanceService($conn, $institutionId, $sessionId, 0);
+    $service = new AttendanceService($conn, $institutionId, $sessionId, $userId);
     $roll = "DEV-SCAN-{$suffix}";
 
     $first = $service->processKioskScan($roll, date('Y-m-d'), $settings, 'super_admin');
@@ -61,7 +70,20 @@ try {
     kiosk_fast_assert(array_key_exists('photo_file', $first['log']), 'Scan response includes protected student-photo metadata');
     kiosk_fast_assert((int)($first['stats_delta']['present'] ?? 0) === 1 && (int)($first['stats_delta']['in_prem'] ?? 0) === 1, 'Scan response includes local KPI deltas');
 
-    $duplicate = $service->processKioskScan($roll, date('Y-m-d'), $settings, 'super_admin');
+    $snapshot = $conn->prepare('SELECT class_name, section, eligible_count FROM global_attendance WHERE institution_id = ? AND session_id = ? AND student_id = ? AND att_date = ?');
+    $today = date('Y-m-d');
+    $snapshot->bind_param('iiis', $institutionId, $sessionId, $studentIds['SCAN'], $today);
+    $snapshot->execute();
+    $gateSnapshot = $snapshot->get_result()->fetch_assoc() ?: [];
+    $snapshot->close();
+    kiosk_fast_assert(array_key_exists('class_name', $gateSnapshot) && array_key_exists('section', $gateSnapshot), 'Gate attendance stores class and section history snapshots');
+    kiosk_fast_assert((int)($gateSnapshot['eligible_count'] ?? 0) === 2, 'Gate attendance stores its eligible-student denominator');
+
+    $secondScannerConn = new mysqli($servername, $username, $password, $dbname);
+    $secondScannerConn->set_charset('utf8mb4');
+    $secondScannerService = new AttendanceService($secondScannerConn, $institutionId, $sessionId, $userId);
+    $duplicate = $secondScannerService->processKioskScan($roll, date('Y-m-d'), $settings, 'super_admin');
+    $secondScannerConn->close();
     kiosk_fast_assert(($duplicate['already'] ?? false) === true && array_sum($duplicate['stats_delta'] ?? []) === 0, 'Duplicate scan returns a zero-delta response');
 
     $stats = $service->getKioskDashboardStats(date('Y-m-d'), $settings);
@@ -118,6 +140,43 @@ try {
 
     $serviceSource = file_get_contents(__DIR__ . '/../includes/AttendanceService.php') ?: '';
     kiosk_fast_assert(str_contains($serviceSource, 'GET_LOCK(?, 2)') && str_contains($serviceSource, 'RELEASE_LOCK(?)'), 'Server serializes simultaneous gate scans for the same student');
+    kiosk_fast_assert(str_contains($serviceSource, 'TIMESTAMPDIFF(SECOND, updated_at, NOW())'), 'Server enforces the scan cooldown across separate browser devices');
+    kiosk_fast_assert(str_contains($serviceSource, 'timetable_override') && str_contains($serviceSource, 'QR attendance can start only during the configured timetable period.'), 'QR sessions enforce timetable windows with an explicit override path');
+
+    $savedSettings = $service->saveGlobalAttendanceSettings([
+        'enable_scanning' => '1',
+        'checkin_start' => '07:00',
+        'checkin_end' => '10:00',
+        'late_starts_at' => '08:00',
+        'checkout_start' => '13:00',
+        'checkout_end' => '18:00',
+        'absent_process_time' => '18:00',
+        'working_days' => ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+        'scan_debounce_seconds' => '5',
+        'day_overrides' => [
+            'Fri' => [
+                'enabled' => '1',
+                'checkin_start' => '07:30',
+                'checkin_end' => '09:30',
+                'late_starts_at' => '08:15',
+                'checkout_start' => '11:30',
+                'checkout_end' => '14:00',
+                'absent_process_time' => '14:30',
+            ],
+        ],
+    ], $actorEmail);
+    kiosk_fast_assert(!empty($savedSettings['success']), 'Weekday timing override saves atomically with global settings');
+
+    $reloadedSettings = $service->getGlobalAttendanceSettings();
+    $friday = $service->resolveAttendanceSchedule($reloadedSettings, '2026-10-30');
+    $thursday = $service->resolveAttendanceSchedule($reloadedSettings, '2026-10-29');
+    kiosk_fast_assert(($friday['checkout_start'] ?? '') === '11:30:00' && !empty($friday['has_day_override']), 'Friday resolves its custom attendance timing');
+    kiosk_fast_assert(($thursday['checkout_start'] ?? '') === '13:00:00' && empty($thursday['has_day_override']), 'Days without overrides retain institution defaults');
+
+    $closedDaySettings = $reloadedSettings;
+    $closedDaySettings['working_days'] = '';
+    $closedDayScan = $service->processKioskScan($roll, date('Y-m-d'), $closedDaySettings, 'super_admin');
+    kiosk_fast_assert(empty($closedDayScan['success']) && str_contains((string)($closedDayScan['message'] ?? ''), 'not scheduled'), 'Non-working days reject kiosk scans');
 
     echo "All fast kiosk scan checks passed.\n";
 } finally {
@@ -128,6 +187,7 @@ try {
     if ($studentIds) {
         $conn->query('DELETE FROM students WHERE id IN (' . implode(',', array_map('intval', array_values($studentIds))) . ')');
     }
+    if ($userId > 0) $conn->query('DELETE FROM users WHERE id = ' . $userId);
     if ($sessionId > 0) $conn->query('DELETE FROM academic_sessions WHERE id = ' . $sessionId);
     if ($institutionId > 0) $conn->query('DELETE FROM institutions WHERE id = ' . $institutionId);
 }

@@ -858,6 +858,75 @@
     margin-top: 10px;
 }
 
+.cg-weekday-overrides {
+    margin-top: 18px;
+    display: grid;
+    gap: 10px;
+}
+
+.cg-weekday-override {
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 12px 14px;
+    background: #fff;
+}
+
+.cg-weekday-override-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.cg-weekday-toggle.form-switch {
+    padding-left: 0;
+}
+
+.cg-weekday-toggle .form-check-input {
+    flex: 0 0 auto;
+    margin: 0;
+}
+
+.cg-weekday-time-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(135px, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.cg-weekday-time-grid.is-disabled {
+    display: none;
+}
+
+.cg-weekday-time-grid label {
+    color: #64748b;
+    font-size: 0.72rem;
+    font-weight: 600;
+}
+
+.cg-weekday-time-grid input {
+    width: 100%;
+    display: block;
+    margin-top: 4px;
+    padding: 7px 9px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    color: #0f172a;
+    background: #fff;
+}
+
+@media (max-width: 768px) {
+    .cg-weekday-time-grid {
+        grid-template-columns: repeat(2, minmax(120px, 1fr));
+    }
+}
+
+@media (max-width: 480px) {
+    .cg-weekday-time-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
 .cg-day-pill input[type="checkbox"] {
     display: none;
 }

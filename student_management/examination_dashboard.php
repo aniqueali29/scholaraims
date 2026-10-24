@@ -6,6 +6,10 @@
 ob_start();
 
 require_once __DIR__ . '/../includes/bootstrap.php';
+require_once __DIR__ . '/../includes/DashboardService.php';
+require_once __DIR__ . '/../includes/DepartmentService.php';
+require_once __DIR__ . '/../includes/ExamResultService.php';
+require_once __DIR__ . '/../includes/SbteRegistrationService.php';
 
 $isAjax = !empty($_SERVER['HTTP_X_REQUESTED_WITH'])
     && strtolower((string)$_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
@@ -18,11 +22,19 @@ if (($_SESSION['role'] ?? '') === 'student') {
 }
 
 $institution = requireInstitutionApproval($conn);
+$institutionId = (int)$institution['id'];
+$activeSessionId = (int)($institution['active_session_id'] ?? 0);
 
 if (!checkPermission('dashboard_examinations')) {
     http_response_code(403);
     exit('Access denied: Examination Dashboard permission is required.');
 }
+
+$dashboardCapabilities = DashboardService::resolveDashboardCapabilities($_SESSION, $institution);
+$dashboardOptions = array_merge(
+    $dashboardCapabilities['allowed_views'] ?? [],
+    $dashboardCapabilities['dashboard_links'] ?? []
+);
 
 $canViewStudents = checkPermission('exam_students');
 $canManageStudents = $canViewStudents && checkPermission('exam_students_manage');
@@ -44,7 +56,6 @@ if ($canViewStudents) {
         'module' => 'students.php?context=examination',
         'icon' => 'ti ti-users',
         'tone' => 'blue',
-        'access' => $canManageStudents ? 'Full Access' : 'Read Only',
     ];
 }
 
@@ -55,7 +66,6 @@ if ($canUseRollNumbers) {
         'module' => 'roll_number_settings.php',
         'icon' => 'ti ti-number',
         'tone' => 'violet',
-        'access' => 'Manage',
     ];
 }
 
@@ -66,7 +76,6 @@ if ($canUseAdmitCards) {
         'module' => 'admit_card_builder.php',
         'icon' => 'ti ti-id-badge',
         'tone' => 'amber',
-        'access' => 'Manage',
     ];
 }
 
@@ -77,7 +86,6 @@ if ($canUseExamResults) {
         'module' => 'exam_results.php',
         'icon' => 'ti ti-report-analytics',
         'tone' => 'green',
-        'access' => 'Manage',
     ];
 }
 
@@ -88,7 +96,6 @@ if ($canUseIdCards) {
         'module' => 'id_card_builder.php',
         'icon' => 'ti ti-id',
         'tone' => 'cyan',
-        'access' => 'Manage',
     ];
 }
 
@@ -99,7 +106,6 @@ if ($canUseQrGenerator) {
         'module' => 'qr_generator.php',
         'icon' => 'ti ti-qrcode',
         'tone' => 'slate',
-        'access' => 'Manage',
     ];
 }
 
@@ -108,8 +114,24 @@ if (!$isAjax && !defined('APP_SHELL_LOADED')) {
     exit;
 }
 
-$academicToolCount = (int)$canViewStudents + (int)$canUseRollNumbers + (int)$canUseExamResults;
-$printToolCount = (int)$canUseAdmitCards + (int)$canUseIdCards + (int)$canUseQrGenerator;
+$registrationSummary = ['total' => 0, 'not_issued' => 0, 'awaiting_return' => 0, 'received' => 0, 'sent' => 0, 'overdue' => 0];
+if ($canViewStudents && $activeSessionId > 0) {
+    $registrationSummary = (new SbteRegistrationService($conn, $institutionId))->getStatusCounts([
+        'session' => $activeSessionId,
+        'status' => 'active',
+    ]);
+}
+
+$examSummary = ['subjects' => 0, 'records' => 0, 'passed' => 0, 'failed' => 0, 'absent' => 0, 'withheld' => 0, 'not_entered' => 0, 'pass_rate' => 0.0];
+if ($canUseExamResults && $activeSessionId > 0) {
+    $institutionWide = hasInstitutionWideAcademicScope();
+    $technologyIds = DepartmentService::getUserTechnologyIds($conn, (int)($_SESSION['user_id'] ?? 0));
+    $examSummary = (new ExamResultService($conn, $institutionId))->getDashboardSummary(
+        $activeSessionId,
+        $technologyIds,
+        !$institutionWide
+    );
+}
 
 require __DIR__ . '/views/examination_dashboard/layout.php';
 

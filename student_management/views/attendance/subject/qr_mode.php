@@ -49,6 +49,15 @@
                     <option value="0">General Attendance</option>
                 </select>
             </div>
+            <?php if (!empty($canQrTimetableOverride)): ?>
+                <div class="border rounded-3 p-3 mb-3 bg-light">
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" id="qrTimetableOverride" data-attendance-change="qr-override">
+                        <label class="form-check-label fw-semibold" for="qrTimetableOverride">Override timetable</label>
+                    </div>
+                    <input type="text" class="form-control form-control-sm rounded-pill" id="qrOverrideReason" maxlength="255" placeholder="Required reason for override" disabled>
+                </div>
+            <?php endif; ?>
             <button type="button" class="btn btn-primary w-100 py-2.5 rounded-pill fw-bold shadow-sm" data-attendance-action="start-qr">
                 <i class="fas fa-play me-2"></i>Start Session
             </button>

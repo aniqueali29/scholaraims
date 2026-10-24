@@ -116,6 +116,12 @@
                     document.getElementById('qrSection')?.value || '',
                     'qrSubject'
                 );
+            } else if (action === 'qr-override') {
+                const reason = document.getElementById('qrOverrideReason');
+                if (reason) {
+                    reason.disabled = !el.checked;
+                    if (!el.checked) reason.value = '';
+                }
             } else if (action === 'suggest-toggle') {
                 handleSuggestToggle(el.checked);
             }
@@ -500,9 +506,15 @@
         var sec = document.getElementById('qrSection')?.value || '';
         var sub = document.getElementById('qrSubject')?.value || 0;
         var tech = document.getElementById('qrTech')?.value || 0;
+        var override = document.getElementById('qrTimetableOverride')?.checked === true;
+        var overrideReason = document.getElementById('qrOverrideReason')?.value.trim() || '';
 
         if (!cls) {
             if (typeof window.showToast === 'function') window.showToast('Please select a class to generate the QR code.', 'warning');
+            return;
+        }
+        if (override && overrideReason.length < 5) {
+            if (typeof window.showToast === 'function') window.showToast('Enter a clear reason for the timetable override.', 'warning');
             return;
         }
 
@@ -512,6 +524,8 @@
         fd.append('section', sec);
         fd.append('subject_id', sub);
         fd.append('technology_id', tech);
+        fd.append('timetable_override', override ? '1' : '0');
+        fd.append('override_reason', overrideReason);
         var token = getCsrfToken();
         if (token) fd.append('csrf_token', token);
 
@@ -598,7 +612,7 @@
                                                 <small class="text-muted" style="font-size:0.75rem;">Roll: ${s.roll_no}</small>
                                             </div>
                                         </div>
-                                        <small class="badge bg-light text-success border border-success"><i class="fas fa-check me-1"></i>${s.check_in_time}</small>
+                                                <small class="badge bg-light ${s.status === 'late' ? 'text-warning border border-warning' : 'text-success border border-success'}"><i class="fas ${s.status === 'late' ? 'fa-clock' : 'fa-check'} me-1"></i>${s.status === 'late' ? 'Late · ' : ''}${s.check_in_time}</small>
                                      </div>`;
                         });
                     } else {
@@ -728,7 +742,8 @@
         var sec = document.getElementById('indvSection')?.value || '';
         var tech = document.getElementById('indvTech')?.value || 0;
 
-        resultsDiv.innerHTML = '<div class="p-4 text-center"><div class="spinner-border text-primary spinner-border-sm me-2"></div>Validating roll numbers...</div>';
+        if (window.SAOperationalLoaders) window.SAOperationalLoaders.showAttendanceMultiRollValidation(resultsDiv);
+        else if (window.SASkeleton) window.SASkeleton.replace(resultsDiv, 'lookup', 'Validating attendance roll numbers');
         resultsDiv.style.display = 'block';
 
         var fd = new FormData();
@@ -743,6 +758,8 @@
         fetch('attendance_ajax.php', { method: 'POST', body: fd })
             .then(r => r.json())
             .then(data => {
+                if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(resultsDiv);
+                else if (window.SASkeleton) window.SASkeleton.hide(resultsDiv);
                 if (data.success) {
                     let html = '<div class="p-3 border-bottom bg-light d-flex justify-content-between align-items-center">';
                     html += '<h6 class="mb-0 fw-bold"><i class="fas fa-users-viewfinder me-2 text-primary"></i>Multi-Roll Selection</h6>';
@@ -768,7 +785,14 @@
                     });
                     html += '</div>';
                     resultsDiv.innerHTML = html;
+                } else {
+                    resultsDiv.innerHTML = '<div class="p-3 text-danger">Unable to validate roll numbers.</div>';
                 }
+            })
+            .catch(() => {
+                if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(resultsDiv);
+                else if (window.SASkeleton) window.SASkeleton.hide(resultsDiv);
+                resultsDiv.innerHTML = '<div class="p-3 text-danger">Unable to validate roll numbers. Please try again.</div>';
             });
     };
 

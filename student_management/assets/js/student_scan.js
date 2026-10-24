@@ -7,7 +7,8 @@
     const csrfToken = page.dataset.csrfToken || '';
 
     function setResultLoading(resultDiv) {
-        resultDiv.innerHTML = '<div class="spinner-border text-primary" role="status"><span class="visually-hidden">Processing...</span></div>';
+        if (window.SAOperationalLoaders) window.SAOperationalLoaders.showStudentScanResult(resultDiv);
+        else if (window.SASkeleton) window.SASkeleton.replace(resultDiv, 'details', 'Processing student attendance scan');
     }
 
     function appendRetry(resultDiv) {
@@ -23,6 +24,8 @@
     }
 
     function showSuccess(resultDiv, message) {
+        if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(resultDiv);
+        else if (window.SASkeleton) window.SASkeleton.hide(resultDiv);
         resultDiv.innerHTML = '';
         const alert = document.createElement('div');
         alert.className = 'alert alert-success';
@@ -44,6 +47,8 @@
     }
 
     function showError(resultDiv, titleText, message) {
+        if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(resultDiv);
+        else if (window.SASkeleton) window.SASkeleton.hide(resultDiv);
         resultDiv.innerHTML = '';
         const alert = document.createElement('div');
         alert.className = 'alert alert-danger';

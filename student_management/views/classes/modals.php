@@ -66,11 +66,6 @@ if (!defined('SCHOLARAIMS_ROOT')) {
             </div>
 
             <div class="section-management-body">
-                <div class="section-management-loading d-none" id="sectionManagementLoading">
-                    <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
-                    <span>Loading roster...</span>
-                </div>
-
                 <section class="section-management-pane" data-section-step="1">
                     <div class="section-pane-heading">
                         <div>

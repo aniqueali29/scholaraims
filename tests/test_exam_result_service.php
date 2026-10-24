@@ -336,6 +336,11 @@ try {
     exam_assert($summary['absent_count'] === 1, "Summary absent_count is 1");
     exam_assert($summary['withheld_count'] === 1, "Summary withheld_count is 1");
 
+    $dashboardSummary = $resultServiceA->getDashboardSummary($sessionA);
+    exam_assert($dashboardSummary['subjects'] === 2, 'Dashboard summary covers both subjects with result activity');
+    exam_assert($dashboardSummary['records'] >= 5 && $dashboardSummary['withheld'] === 1, 'Dashboard summary aggregates active-session result records and withheld cases');
+    exam_assert($dashboardSummary['pass_rate'] > 0, 'Dashboard summary calculates an evaluated-result pass rate');
+
     // 13. Strict Academic Session & Multi-Tenant Isolation Tests:
     // Session validation: saving marks with invalid or cross-tenant session fails closed
     $badSessionSave = $resultServiceA->saveMarks(99999999, $subjectA1, $entriesA);

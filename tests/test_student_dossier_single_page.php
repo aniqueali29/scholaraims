@@ -17,10 +17,14 @@ $checks = [
     strpos($layout, 'height: 36px;') !== false,
     strpos($layout, 'fee-overview-table') !== false,
     substr_count($layout, '<col style="width: 30%;">') === 2,
-    strpos($layout, "['Technology Transfer From Roll No']") !== false,
-    strpos($screen, "['Technology Transfer From Roll No']") !== false,
+    strpos($layout, "['COT']") !== false,
+    strpos($layout, "['COS']") !== false,
+    strpos($screen, "['COT']") !== false,
+    strpos($screen, "['COS']") !== false,
     strpos($service, "sh.action_type = 'transfer_technology'") !== false,
-    strpos($preview, "'Technology Transfer From Roll No'") !== false,
+    strpos($service, "sh.action_type = 'transfer_shift'") !== false,
+    strpos($preview, "'COT'") !== false,
+    strpos($preview, "'COS'") !== false,
 ];
 
 if (in_array(false, $checks, true)) {

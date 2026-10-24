@@ -19,6 +19,7 @@ $subjectId = 0;
 $foreignSubjectId = 0;
 $studentId = 0;
 $otherStudentId = 0;
+$actorUserId = 0;
 $exitCode = 0;
 
 try {
@@ -43,6 +44,13 @@ try {
     $session->execute();
     $sessionId = (int)$conn->insert_id;
     $session->close();
+
+    $actorUsername = 'e2e_att_' . strtolower($suffix);
+    $actor = $conn->prepare("INSERT INTO users (institution_id, username, email, password, role) VALUES (?, ?, ?, 'hash', 'super_admin')");
+    $actor->bind_param('iss', $institutionId, $actorUsername, $email);
+    $actor->execute();
+    $actorUserId = (int)$conn->insert_id;
+    $actor->close();
 
     $otherSessionName = 'E2E-OTHER-' . $suffix;
     $otherSession = $conn->prepare('INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 0)');
@@ -148,19 +156,22 @@ try {
     $remainingStudentId = (int)$conn->insert_id;
     $cohortStudent->close();
 
-    $service = new AttendanceService($conn, $institutionId, $sessionId, 0);
+    $service = new AttendanceService($conn, $institutionId, $sessionId, $actorUserId);
     $date = date('Y-m-d');
     $first = $service->markAttendanceBatch($date, $subjectId, [$studentId => 'present'], [$studentId => 'E2E test']);
     attendance_assert(($first['success'] ?? false) === true && (int)($first['marked'] ?? 0) === 1, 'Initial attendance mark failed.');
 
     $second = $service->markAttendanceBatch($date, $subjectId, [$studentId => 'late']);
     attendance_assert(($second['success'] ?? false) === true, 'Attendance update failed.');
-    $record = $conn->prepare('SELECT status FROM attendance WHERE institution_id = ? AND student_id = ? AND subject_id = ? AND date = ?');
+    $record = $conn->prepare('SELECT status, technology_id, eligible_count, class_name, section FROM attendance WHERE institution_id = ? AND student_id = ? AND subject_id = ? AND date = ?');
     $record->bind_param('iiis', $institutionId, $studentId, $subjectId, $date);
     $record->execute();
-    $status = $record->get_result()->fetch_assoc()['status'] ?? '';
+    $storedAttendance = $record->get_result()->fetch_assoc() ?: [];
     $record->close();
-    attendance_assert($status === 'late', 'Duplicate attendance did not update the existing record.');
+    attendance_assert(($storedAttendance['status'] ?? '') === 'late', 'Duplicate attendance did not update the existing record.');
+    attendance_assert((int)($storedAttendance['technology_id'] ?? 0) === $technologyId, 'Attendance did not preserve the technology snapshot.');
+    attendance_assert((int)($storedAttendance['eligible_count'] ?? 0) === 2, 'Attendance did not preserve the eligible cohort size.');
+    attendance_assert(($storedAttendance['class_name'] ?? '') === 'E2E Test' && ($storedAttendance['section'] ?? '') === 'A', 'Attendance did not preserve the class and section snapshot.');
 
     $foreignSubject = $service->markAttendanceBatch($date, $foreignSubjectId, [$studentId => 'present']);
     attendance_assert(($foreignSubject['success'] ?? true) === false, 'A foreign institution subject was accepted.');
@@ -211,6 +222,22 @@ try {
     $remainingRecord->close();
     attendance_assert($remainingStatus === 'absent', 'Mark remaining absent did not create the expected attendance record.');
 
+    $moveStudent = $conn->prepare('UPDATE students SET technology_id = ? WHERE id = ? AND institution_id = ?');
+    $moveStudent->bind_param('iii', $otherTechnologyId, $studentId, $institutionId);
+    $moveStudent->execute();
+    $moveStudent->close();
+
+    $historyPage = $service->getAttendanceHistory(['page' => 1, 'limit' => 25, 'technology_id' => $technologyId]);
+    attendance_assert(count($historyPage['history'] ?? []) === 1, 'Subject attendance history page did not return the recorded session.');
+    attendance_assert((int)($historyPage['pagination']['total'] ?? 0) === 1, 'Subject attendance history total is incorrect.');
+    attendance_assert((int)($historyPage['pagination']['limit'] ?? 0) === 25, 'Subject attendance history did not honor the bounded page size.');
+    attendance_assert((int)($historyPage['history'][0]['technology_id'] ?? 0) === $technologyId, 'A later technology transfer reclassified historical attendance.');
+    attendance_assert((int)($historyPage['history'][0]['eligible_count'] ?? 0) === 2, 'Historical attendance lost its attendance-time denominator.');
+
+    $globalHistoryPage = $service->getGlobalAttendanceHistory(['page' => 1, 'limit' => 25]);
+    attendance_assert(($globalHistoryPage['history'] ?? null) === [], 'Empty gate history returned unexpected rows.');
+    attendance_assert((int)($globalHistoryPage['pagination']['total'] ?? -1) === 0, 'Empty gate history total is incorrect.');
+
     echo "Attendance batch check passed.\n";
 } catch (Throwable $e) {
     fwrite(STDERR, "FAIL: {$e->getMessage()}\n");
@@ -230,10 +257,13 @@ try {
     }
     foreach ([$institutionId, $otherInstitutionId] as $instId) {
         if ($instId > 0) {
+            $conn->query("DELETE FROM admin_logs WHERE institution_id = {$instId}");
+            $conn->query("DELETE FROM audit_events WHERE institution_id = {$instId}");
             $conn->query("DELETE FROM academic_class_sections WHERE institution_id = {$instId}");
             $conn->query("DELETE FROM academic_class_aliases WHERE institution_id = {$instId}");
             $conn->query("DELETE FROM academic_classes WHERE institution_id = {$instId}");
             $conn->query("DELETE FROM academic_sessions WHERE institution_id = {$instId}");
+            $conn->query("DELETE FROM users WHERE institution_id = {$instId}");
             $conn->query("DELETE t FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE d.institution_id = {$instId}");
             $conn->query("DELETE FROM departments WHERE institution_id = {$instId}");
             $deleteInstitution = $conn->prepare('DELETE FROM institutions WHERE id = ?');

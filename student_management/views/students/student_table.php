@@ -201,6 +201,7 @@
                 $isHistoricalAdmission = !empty($student['historical_admission']);
                 $isTransferredRollMatch = ($student['roll_search_match_type'] ?? '') === 'transferred_roll';
                 $technologyTransferFromRoll = trim((string)($student['technology_transfer_from_roll'] ?? ''));
+                $shiftTransferFromRoll = trim((string)($student['shift_transfer_from_roll'] ?? ''));
                 $studentDob = trim((string)($student['dob'] ?? ''));
                 $studentAge = null;
                 if ($studentDob !== '' && $studentDob !== '0000-00-00') {
@@ -268,13 +269,18 @@
                                 </div>
                                 <div class="student-status-cell">
                                  <?php if ($technologyTransferFromRoll !== ''): ?>
-                                     <span class="badge-pro student-transferred-roll-badge" style="background:#fff7ed;color:#c2410c;border:1px solid #fdba74;" title="This student changed technology after holding this roll number.">
-                                         <i class="fas fa-exchange-alt"></i><span>TECHNOLOGY TRANSFER FROM: <?php echo htmlspecialchars($technologyTransferFromRoll, ENT_QUOTES, 'UTF-8'); ?></span>
+                                     <span class="badge-pro student-transferred-roll-badge" style="background:#fff7ed;color:#c2410c;border:1px solid #fdba74;" title="COT means Change of Technology.">
+                                         <i class="fas fa-exchange-alt"></i><span>COT: <?php echo htmlspecialchars($technologyTransferFromRoll, ENT_QUOTES, 'UTF-8'); ?></span>
+                                     </span>
+                                 <?php endif; ?>
+                                 <?php if ($shiftTransferFromRoll !== ''): ?>
+                                     <span class="badge-pro student-transferred-roll-badge" style="background:#fff7ed;color:#c2410c;border:1px solid #fdba74;" title="COS means Change of Shift.">
+                                         <i class="fas fa-exchange-alt"></i><span>COS: <?php echo htmlspecialchars($shiftTransferFromRoll, ENT_QUOTES, 'UTF-8'); ?></span>
                                      </span>
                                  <?php endif; ?>
                                  <?php if (empty($is_examination_context)): ?>
-                                 <?php if ($isTransferredRollMatch && $student['transferred_roll_match'] !== $technologyTransferFromRoll): ?>
-                                     <span class="badge-pro student-transferred-roll-badge" style="background:#fff7ed;color:#c2410c;border:1px solid #fdba74;" title="This search matched a roll previously held before a technology transfer.">
+                                 <?php if ($isTransferredRollMatch && !in_array($student['transferred_roll_match'], [$technologyTransferFromRoll, $shiftTransferFromRoll], true)): ?>
+                                     <span class="badge-pro student-transferred-roll-badge" style="background:#fff7ed;color:#c2410c;border:1px solid #fdba74;" title="This search matched a previously held roll number.">
                                          <i class="fas fa-exchange-alt"></i><span>TRANSFERRED ROLL: <?php echo htmlspecialchars((string)$student['transferred_roll_match'], ENT_QUOTES, 'UTF-8'); ?></span>
                                      </span>
                                  <?php endif; ?>

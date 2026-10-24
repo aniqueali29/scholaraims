@@ -25,13 +25,6 @@ defined('APP_SECURE') or define('APP_SECURE', true);
                 </div>
             </div>
             <div class="modal-body pm-modal-body p-0">
-                <div id="historyLoadingSpinner" class="text-center py-5 d-none">
-                    <div class="spinner-border text-primary" role="status">
-                        <span class="visually-hidden">Loading history...</span>
-                    </div>
-                    <div class="text-muted small mt-2">Loading transition history...</div>
-                </div>
-
                 <div class="table-responsive" id="historyTableContainer">
                     <table class="table table-hover align-middle mb-0" id="historyLogsTable">
                         <thead class="bg-light text-secondary small fw-bold">

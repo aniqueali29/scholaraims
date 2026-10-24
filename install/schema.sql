@@ -394,6 +394,8 @@ CREATE TABLE `attendance` (
   `subject_id` int(11) NOT NULL DEFAULT 0,
   `class_name` varchar(50) DEFAULT NULL,
   `section` varchar(50) DEFAULT NULL,
+  `technology_id` int(11) DEFAULT NULL,
+  `eligible_count` int(10) UNSIGNED DEFAULT NULL,
   `status` enum('present','absent','late','excused') DEFAULT 'present',
   `check_in_time` time DEFAULT NULL,
   `marked_by` int(11) DEFAULT NULL,
@@ -416,6 +418,10 @@ CREATE TABLE `attendance_sessions` (
   `section` varchar(50) DEFAULT NULL,
   `subject_id` int(11) NOT NULL DEFAULT 0,
   `technology_id` int(11) DEFAULT NULL,
+  `eligible_count` int(10) UNSIGNED DEFAULT NULL,
+  `timetable_start` time DEFAULT NULL,
+  `timetable_end` time DEFAULT NULL,
+  `timetable_override` tinyint(1) NOT NULL DEFAULT 0,
   `token` varchar(64) NOT NULL,
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   `expires_at` datetime NOT NULL,
@@ -1183,6 +1189,9 @@ CREATE TABLE `global_attendance` (
   `student_id` int(11) NOT NULL,
   `department_id` int(11) DEFAULT NULL,
   `technology_id` int(11) DEFAULT NULL,
+  `class_name` varchar(50) DEFAULT NULL,
+  `section` varchar(50) DEFAULT NULL,
+  `eligible_count` int(10) UNSIGNED DEFAULT NULL,
   `att_date` date NOT NULL,
   `checkin_time` time DEFAULT NULL,
   `checkout_time` time DEFAULT NULL,
@@ -1280,6 +1289,29 @@ CREATE TABLE `global_attendance_settings` (
   `usb_strip_leading_zeros` tinyint(1) DEFAULT 1,
   `sound_tone` varchar(50) DEFAULT 'crystal_beep',
   `camera_facing_mode` varchar(50) DEFAULT 'user'
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Optional weekday-specific gate timing overrides
+--
+
+CREATE TABLE `attendance_day_schedules` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL,
+  `weekday` enum('Mon','Tue','Wed','Thu','Fri','Sat','Sun') NOT NULL,
+  `checkin_start` time NOT NULL,
+  `checkin_end` time NOT NULL,
+  `late_starts_at` time NOT NULL,
+  `checkout_start` time NOT NULL,
+  `checkout_end` time NOT NULL,
+  `absent_process_time` time NOT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_attendance_day_schedule` (`institution_id`,`weekday`),
+  CONSTRAINT `fk_attendance_day_schedule_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -3975,7 +4007,8 @@ ALTER TABLE `global_attendance`
   ADD UNIQUE KEY `student_id` (`student_id`,`att_date`),
   ADD KEY `idx_att_stats` (`institution_id`,`att_date`,`status`),
   ADD KEY `idx_student_date` (`student_id`,`att_date`),
-  ADD KEY `idx_inst_date` (`institution_id`,`att_date`);
+  ADD KEY `idx_inst_date` (`institution_id`,`att_date`),
+  ADD KEY `idx_ga_session` (`session_id`);
 
 --
 -- Indexes for table `global_attendance_settings`
@@ -5245,6 +5278,14 @@ ALTER TABLE `attendance`
   ADD CONSTRAINT `fk_attendance_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE;
 
 --
+-- Constraints for table `global_attendance`
+--
+ALTER TABLE `global_attendance`
+  ADD CONSTRAINT `fk_ga_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  ADD CONSTRAINT `fk_ga_student` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  ADD CONSTRAINT `fk_ga_session` FOREIGN KEY (`session_id`) REFERENCES `academic_sessions` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT;
+
+--
 -- Constraints for table `departments`
 --
 ALTER TABLE `departments`
@@ -5930,7 +5971,7 @@ CREATE TABLE IF NOT EXISTS `student_exit_authorization_uses` (
   `verified_by` INT NOT NULL,
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uniq_exit_auth_daily_use` (`authorization_id`,`used_date`),
+  UNIQUE KEY `uniq_exit_auth_use_moment` (`authorization_id`,`used_date`,`checkout_time`),
   KEY `idx_exit_use_student_date` (`institution_id`,`student_id`,`used_date`),
   CONSTRAINT `fk_exit_use_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_exit_use_authorization` FOREIGN KEY (`authorization_id`) REFERENCES `student_exit_authorizations` (`id`) ON DELETE CASCADE,

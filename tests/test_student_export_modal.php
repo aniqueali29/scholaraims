@@ -42,8 +42,8 @@ studentExportAssert(
 );
 studentExportAssert(str_contains($preview, "selectExportColumns(\$columns, \$params['export_columns'] ?? null)"), 'Preview service applies the export-column allowlist');
 studentExportAssert(str_contains($preview, "['key' => 'technology_name'"), 'Student preview exposes detailed academic placement columns');
-studentExportAssert(str_contains($preview, "['key' => 'technology_transfer_from_roll', 'label' => 'Technology Transfer From Roll No']"), 'PDF and CSV preview schemas expose the completed technology-transfer source roll');
-studentExportAssert(str_contains($modal, "'technology_transfer_from_roll' => 'Technology Transfer From Roll No'") && str_contains($modal, "'roll_no', 'technology_transfer_from_roll'"), 'Technology-transfer source roll is selected by default in student exports');
+studentExportAssert(str_contains($preview, "['key' => 'technology_transfer_from_roll', 'label' => 'COT']") && str_contains($preview, "['key' => 'shift_transfer_from_roll', 'label' => 'COS']"), 'PDF and CSV preview schemas expose concise transfer labels');
+studentExportAssert(str_contains($modal, "'technology_transfer_from_roll' => 'COT'") && str_contains($modal, "'shift_transfer_from_roll' => 'COS'") && str_contains($modal, "'roll_no', 'technology_transfer_from_roll', 'shift_transfer_from_roll'"), 'Technology and shift transfer source rolls are selected by default in student exports');
 studentExportAssert(str_contains($controller, "\$source === 'students_directory'"), 'Preview controller explicitly authorizes the student directory context');
 studentExportAssert(str_contains($controller, "\$studentContext === 'examination'") && str_contains($controller, "checkPermission('exam_students')"), 'Examination read-only permission allows student directory preview and export');
 studentExportAssert(str_contains($studentsController, '$is_examination_context && $can_view_examination_students'), 'Examination read-only access shows the student dossier action');

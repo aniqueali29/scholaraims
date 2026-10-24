@@ -103,6 +103,8 @@
   function renderProvisionalModal(html) {
     var body = provisionalModalBody();
     if (!body) return;
+    if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(body);
+    else if (window.SASkeleton) window.SASkeleton.hide(body);
     body.innerHTML = html;
     if (typeof window.initProvisionalAdmission === 'function') {
       window.initProvisionalAdmission(body);
@@ -131,7 +133,11 @@
     if (!modal || !body || !window.bootstrap) return;
 
     modal.dataset.shouldRefresh = '0';
-    body.innerHTML = '<div class="d-flex justify-content-center align-items-center py-5 text-muted"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading admission details...</div>';
+    if (window.SAOperationalLoaders) {
+      window.SAOperationalLoaders.showProvisionalAdmissionDetails(body);
+    } else if (window.SASkeleton) {
+      window.SASkeleton.replace(body, 'form', 'Loading provisional admission details');
+    }
     window.bootstrap.Modal.getOrCreateInstance(modal).show();
 
     fetch('provisional_admission.php?ajax=1&modal=1&voucher_ref=' + encodeURIComponent(voucherRef), {
@@ -143,6 +149,8 @@
       })
       .then(renderProvisionalModal)
       .catch(function () {
+        if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(body);
+        else if (window.SASkeleton) window.SASkeleton.hide(body);
         body.innerHTML = '<div class="alert alert-danger mb-0">Unable to load provisional admission. Please close this window and try again.</div>';
       });
   }
@@ -319,6 +327,9 @@
 
   document.addEventListener('hidden.bs.modal', function (event) {
     if (!event.target || event.target.id !== 'provisionalAdmissionModal') return;
+    var body = provisionalModalBody();
+    if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(body);
+    else if (window.SASkeleton) window.SASkeleton.hide(body);
     if (event.target.dataset.shouldRefresh === '1' && typeof window.loadModule === 'function') {
       window.loadModule(currentVoucherModule(), null, false);
     }

@@ -589,6 +589,56 @@ class ExamResultService {
         ];
     }
 
+    public function getDashboardSummary(int $sessionId, array $technologyIds = [], bool $restricted = false): array {
+        $empty = [
+            'subjects' => 0, 'records' => 0, 'passed' => 0, 'failed' => 0,
+            'absent' => 0, 'withheld' => 0, 'not_entered' => 0, 'pass_rate' => 0.0,
+        ];
+        if ($sessionId <= 0) return $empty;
+
+        $technologyIds = array_values(array_unique(array_filter(array_map('intval', $technologyIds))));
+        if ($restricted && !$technologyIds) return $empty;
+
+        $where = ['er.institution_id = ?', 'er.academic_session_id = ?'];
+        $params = [$this->institutionId, $sessionId];
+        $types = 'ii';
+        if ($restricted) {
+            $where[] = 'subj.technology_id IN (' . implode(',', array_fill(0, count($technologyIds), '?')) . ')';
+            array_push($params, ...$technologyIds);
+            $types .= str_repeat('i', count($technologyIds));
+        }
+
+        $stmt = $this->conn->prepare("SELECT
+                COUNT(DISTINCT er.subject_id) AS subjects,
+                COUNT(*) AS records,
+                SUM(er.status IN ('pass', 'grace')) AS passed,
+                SUM(er.status = 'fail') AS failed,
+                SUM(er.status = 'absent' OR er.is_absent = 1) AS absent,
+                SUM(er.status = 'withheld' OR er.is_withheld = 1) AS withheld,
+                SUM(er.status = 'not_entered') AS not_entered
+            FROM examination_results er
+            JOIN subjects subj ON subj.id = er.subject_id AND subj.institution_id = er.institution_id
+            WHERE " . implode(' AND ', $where));
+        if (!$stmt) return $empty;
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc() ?: [];
+        $stmt->close();
+
+        $passed = (int)($row['passed'] ?? 0);
+        $failed = (int)($row['failed'] ?? 0);
+        return [
+            'subjects' => (int)($row['subjects'] ?? 0),
+            'records' => (int)($row['records'] ?? 0),
+            'passed' => $passed,
+            'failed' => $failed,
+            'absent' => (int)($row['absent'] ?? 0),
+            'withheld' => (int)($row['withheld'] ?? 0),
+            'not_entered' => (int)($row['not_entered'] ?? 0),
+            'pass_rate' => ($passed + $failed) > 0 ? round(($passed / ($passed + $failed)) * 100, 1) : 0.0,
+        ];
+    }
+
     /**
      * Record access to an exported examination gazette after its roster is authorized.
      */

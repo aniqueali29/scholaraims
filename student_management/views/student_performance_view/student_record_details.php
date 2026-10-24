@@ -38,7 +38,11 @@ $admissionDetails = [
 ];
 $technologyTransferFromRoll = trim((string)($student['technology_transfer_from_roll'] ?? ''));
 if ($technologyTransferFromRoll !== '') {
-    $admissionDetails['Technology Transfer From Roll No'] = $technologyTransferFromRoll;
+    $admissionDetails['COT'] = $technologyTransferFromRoll;
+}
+$shiftTransferFromRoll = trim((string)($student['shift_transfer_from_roll'] ?? ''));
+if ($shiftTransferFromRoll !== '') {
+    $admissionDetails['COS'] = $shiftTransferFromRoll;
 }
 $admissionDetails['Concession / Scholarship'] = $field('concession_type', 'None');
 $admissionDetails['Remarks'] = $field('admission_remarks');

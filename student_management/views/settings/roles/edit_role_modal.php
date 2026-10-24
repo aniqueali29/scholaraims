@@ -12,9 +12,6 @@
             </div>
             <div class="modal-body p-4" id="roleEditContent">
                 <!-- Loaded via AJAX -->
-                <div class="text-center py-5">
-                    <div class="spinner-border text-primary"></div>
-                </div>
             </div>
             <div class="modal-footer border-0 p-4 pt-0">
                 <input type="hidden" name="role_id" id="edit_role_id_val">

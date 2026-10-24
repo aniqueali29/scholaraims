@@ -127,6 +127,7 @@ try {
     sbte_assert(($saved['registration']['lifecycle_status']['key'] ?? '') === 'sent', 'Completed lifecycle is reported as sent to SBTE');
     $statusCounts = $serviceA->getStatusCounts(['session' => $sessionIds['A'], 'status' => 'all']);
     sbte_assert(($statusCounts['sent'] ?? 0) === 1 && ($statusCounts['total'] ?? 0) === 1, 'SBTE summary counts the sent registration in the selected session');
+    sbte_assert(array_key_exists('overdue', $statusCounts), 'SBTE dashboard summary includes overdue form returns');
     $report = $serviceA->buildReport(['session_id' => $sessionIds['A'], 'registration_status' => 'sent']);
     sbte_assert(count($report['rows']) === 1 && ($report['rows'][0]['lifecycle_status'] ?? '') === 'sent', 'SBTE report returns the matching sent registration');
     sbte_assert((float)($report['rows'][0]['total_fees'] ?? 0) === 5250.0 && (float)($report['rows'][0]['late_fee_total'] ?? 0) === 750.0 && (int)($report['rows'][0]['payment_rounds'] ?? 0) === 2, 'SBTE report totals the registration and late fee rounds');

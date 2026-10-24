@@ -35,9 +35,12 @@
                 return;
             }
 
+            suggestions.style.display = 'block';
+            if (window.SAOperationalLoaders) window.SAOperationalLoaders.showCommunicationLookup(suggestions);
             fetch('../api/global_search.php?q=' + encodeURIComponent(query))
                     .then(r => r.json())
                     .then(res => {
+                        if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(suggestions);
                         if (Array.isArray(res) && res.length > 0) {
                             let html = '';
                             res.forEach(item => {
@@ -87,6 +90,7 @@
                         }
                     })
                     .catch(() => {
+                        if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(suggestions);
                         suggestions.style.display = 'none';
                     });
         });

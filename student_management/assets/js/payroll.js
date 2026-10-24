@@ -54,6 +54,22 @@
         }
     }
 
+    function showPayrollPanelSkeleton(id, label, columns) {
+        const panel = document.getElementById(id);
+        if (window.SAOperationalLoaders) window.SAOperationalLoaders.showPayrollSchedule(panel, columns);
+        else if (window.SASkeleton) window.SASkeleton.show(panel, 'ledger', label);
+        return panel;
+    }
+
+    function finishPayrollPanel(panel, errorMessage) {
+        if (!panel) return;
+        if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(panel);
+        else if (window.SASkeleton) window.SASkeleton.hide(panel);
+        if (errorMessage) {
+            panel.innerHTML = '<div class="alert alert-danger border-0 rounded-4 p-3">' + escapeHtml(errorMessage) + '</div>';
+        }
+    }
+
     function openPayrollReportPreview(trigger, view = '') {
         const form = document.createElement('form');
         form.method = 'POST';
@@ -682,6 +698,16 @@
     // 4. View Payroll Summary & Bank/Cheque Schedules
     window.viewPayrollSummary = function (runId) {
         window.activePayrollRunId = runId;
+        const bankPanel = showPayrollPanelSkeleton('bankScheduleContent', 'Loading payroll bank schedule', 6);
+        const chequePanel = showPayrollPanelSkeleton('chequeScheduleContent', 'Loading payroll cheque register', 9);
+        const bankTabBtn = document.querySelector('[data-bs-target="#tab-bank"]');
+        if (bankTabBtn && window.bootstrap && bootstrap.Tab) {
+            (bootstrap.Tab.getOrCreateInstance ? bootstrap.Tab.getOrCreateInstance(bankTabBtn) : new bootstrap.Tab(bankTabBtn)).show();
+        }
+        const bankScheduleTabBtn = document.getElementById('subtab-bank-btn');
+        if (bankScheduleTabBtn && window.bootstrap && bootstrap.Tab) {
+            (bootstrap.Tab.getOrCreateInstance ? bootstrap.Tab.getOrCreateInstance(bankScheduleTabBtn) : new bootstrap.Tab(bankScheduleTabBtn)).show();
+        }
         const formData = new FormData();
         formData.append('action', 'get_payroll_summary');
         formData.append('payroll_run_id', runId);
@@ -694,6 +720,8 @@
         .then(parsePayrollResponse)
         .then(data => {
             if (data.status === 'success') {
+                finishPayrollPanel(bankPanel);
+                finishPayrollPanel(chequePanel);
                 renderBankSchedule(data.data);
                 if (data.data && Array.isArray(data.data.cheque_items)) {
                     renderChequeRegister({ register_items: data.data.cheque_items, total_net_salary: 0, staff_count: data.data.cheque_items.length });
@@ -713,10 +741,14 @@
                     if (subTab) subTab.show();
                 }
             } else {
+                finishPayrollPanel(bankPanel, data.message || 'Error loading payroll summary.');
+                finishPayrollPanel(chequePanel, data.message || 'Error loading payroll summary.');
                 if (typeof showToast === 'function') showToast(data.message || 'Error loading payroll summary.', 'error');
             }
         })
         .catch(err => {
+            finishPayrollPanel(bankPanel, err.message || 'Network error while loading payroll summary.');
+            finishPayrollPanel(chequePanel, err.message || 'Network error while loading payroll summary.');
             if (typeof showToast === 'function') showToast(err.message || 'Network error while loading payroll summary.', 'error');
         });
     };
@@ -724,6 +756,7 @@
     // 4b. View Cheque Register (salary72.frx parity)
     window.viewChequeRegister = function (runId) {
         window.activePayrollRunId = runId;
+        const chequePanel = showPayrollPanelSkeleton('chequeScheduleContent', 'Loading payroll cheque register');
         const formData = new FormData();
         formData.append('action', 'get_cheque_register');
         formData.append('payroll_run_id', runId);
@@ -736,6 +769,7 @@
         .then(parsePayrollResponse)
         .then(data => {
             if (data.status === 'success') {
+                finishPayrollPanel(chequePanel);
                 renderChequeRegister(data.data);
                 const bankTabBtn = document.querySelector('[data-bs-target="#tab-bank"]');
                 if (bankTabBtn) {
@@ -752,10 +786,12 @@
                     if (subTab) subTab.show();
                 }
             } else {
+                finishPayrollPanel(chequePanel, data.message || 'Error loading cheque register.');
                 if (typeof showToast === 'function') showToast(data.message || 'Error loading cheque register.', 'error');
             }
         })
         .catch(err => {
+            finishPayrollPanel(chequePanel, err.message || 'Network error while loading cheque register.');
             if (typeof showToast === 'function') showToast(err.message || 'Network error while loading cheque register.', 'error');
         });
     };
@@ -896,6 +932,7 @@
 
     // 5. View EOBI Schedule
     window.viewEobiSchedule = function (runId) {
+        const eobiPanel = showPayrollPanelSkeleton('eobiScheduleContent', 'Loading EOBI schedule');
         const formData = new FormData();
         formData.append('action', 'get_eobi_schedule');
         formData.append('payroll_run_id', runId);
@@ -908,6 +945,7 @@
         .then(parsePayrollResponse)
         .then(data => {
             if (data.status === 'success') {
+                finishPayrollPanel(eobiPanel);
                 renderEobiSchedule(data.data);
                 const eobiTabBtn = document.querySelector('[data-bs-target="#tab-eobi"]');
                 if (eobiTabBtn) {
@@ -924,10 +962,12 @@
                     if (subTab) subTab.show();
                 }
             } else {
+                finishPayrollPanel(eobiPanel, data.message || 'Error loading EOBI schedule.');
                 if (typeof showToast === 'function') showToast(data.message || 'Error loading EOBI schedule.', 'error');
             }
         })
         .catch(err => {
+            finishPayrollPanel(eobiPanel, err.message || 'Network error while loading EOBI schedule.');
             if (typeof showToast === 'function') showToast(err.message || 'Network error while loading EOBI schedule.', 'error');
         });
     };
@@ -987,6 +1027,7 @@
 
     // 5b. View SESSI Schedule
     window.viewSessiSchedule = function (runId) {
+        const sessiPanel = showPayrollPanelSkeleton('sessiScheduleContent', 'Loading SESSI schedule');
         const formData = new FormData();
         formData.append('action', 'get_sessi_schedule');
         formData.append('payroll_run_id', runId);
@@ -999,6 +1040,7 @@
         .then(parsePayrollResponse)
         .then(data => {
             if (data.status === 'success') {
+                finishPayrollPanel(sessiPanel);
                 renderSessiSchedule(data.data);
                 const eobiTabBtn = document.querySelector('[data-bs-target="#tab-eobi"]');
                 if (eobiTabBtn) {
@@ -1015,10 +1057,12 @@
                     if (subTab) subTab.show();
                 }
             } else {
+                finishPayrollPanel(sessiPanel, data.message || 'Error loading SESSI schedule.');
                 if (typeof showToast === 'function') showToast(data.message || 'Error loading SESSI schedule.', 'error');
             }
         })
         .catch(err => {
+            finishPayrollPanel(sessiPanel, err.message || 'Network error while loading SESSI schedule.');
             if (typeof showToast === 'function') showToast(err.message || 'Network error while loading SESSI schedule.', 'error');
         });
     };
@@ -1275,7 +1319,8 @@
         if (formMonth) formMonth.value = month;
         if (formYear) formYear.value = year;
 
-        monthAdjustmentsTableBody.innerHTML = '<tr><td colspan="7" class="text-center py-3 text-muted"><i class="fas fa-spinner fa-spin me-1"></i>Loading adjustments...</td></tr>';
+        if (window.SAOperationalLoaders) window.SAOperationalLoaders.showPayrollAttendanceRows(monthAdjustmentsTableBody);
+        else if (window.SASkeleton) window.SASkeleton.showRows(monthAdjustmentsTableBody, 7, 'Loading payroll attendance adjustments', 5);
 
         const formData = new FormData();
         formData.append('action', 'get_month_adjustments');
@@ -1286,6 +1331,8 @@
         fetch('payroll_ajax.php', { method: 'POST', body: formData })
             .then(parsePayrollResponse)
             .then(data => {
+                if (window.SAOperationalLoaders) window.SAOperationalLoaders.hideTableRows(monthAdjustmentsTableBody);
+                else if (window.SASkeleton) window.SASkeleton.hideRows(monthAdjustmentsTableBody);
                 if (data.status === 'success') {
                     renderMonthAdjustments(data.data || []);
                 } else {
@@ -1293,6 +1340,8 @@
                 }
             })
             .catch(err => {
+                if (window.SAOperationalLoaders) window.SAOperationalLoaders.hideTableRows(monthAdjustmentsTableBody);
+                else if (window.SASkeleton) window.SASkeleton.hideRows(monthAdjustmentsTableBody);
                 monthAdjustmentsTableBody.innerHTML = '<tr><td colspan="7" class="text-center py-3 text-danger">' + escapeHtml(err.message || 'Network error.') + '</td></tr>';
             });
     }
@@ -1805,6 +1854,9 @@
     if (historicalSearchForm) {
         historicalSearchForm.addEventListener('submit', function (e) {
             e.preventDefault();
+            const resultsPanel = document.getElementById('historicalResultsTable')?.closest('.table-responsive');
+            if (historicalTableBody && window.SAOperationalLoaders) window.SAOperationalLoaders.showHistoricalPayrollRows(historicalTableBody);
+            else if (window.SASkeleton) window.SASkeleton.show(resultsPanel, 'ledger', 'Searching historical payroll');
             const fd = new FormData(historicalSearchForm);
             fd.append('action', 'search_historical_payroll');
             fd.append('csrf_token', window.csrfToken || '');
@@ -1812,11 +1864,18 @@
             fetch('payroll_ajax.php', { method: 'POST', body: fd })
                 .then(parsePayrollResponse)
                 .then(res => {
+                    if (historicalTableBody && window.SAOperationalLoaders) window.SAOperationalLoaders.hideTableRows(historicalTableBody);
+                    else if (window.SASkeleton) window.SASkeleton.hide(resultsPanel);
                     if (res.status === 'success' && historicalTableBody) {
                         renderHistoricalRows(res.data ? res.data.records || [] : []);
+                    } else if (historicalTableBody) {
+                        historicalTableBody.innerHTML = '<tr><td colspan="10" class="text-center py-5 text-danger">' + escapeHtml(res.message || 'Historical payroll search failed.') + '</td></tr>';
                     }
                 })
                 .catch(err => {
+                    if (historicalTableBody && window.SAOperationalLoaders) window.SAOperationalLoaders.hideTableRows(historicalTableBody);
+                    else if (window.SASkeleton) window.SASkeleton.hide(resultsPanel);
+                    if (historicalTableBody) historicalTableBody.innerHTML = '<tr><td colspan="10" class="text-center py-5 text-danger">' + escapeHtml(err.message || 'Historical payroll search failed.') + '</td></tr>';
                     if (typeof showToast === 'function') showToast(err.message, 'error');
                 });
         });

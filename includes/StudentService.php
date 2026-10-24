@@ -3920,20 +3920,22 @@ class StudentService {
             $selectTypes = 's';
         }
 
-        $technologyTransferFromRollSql = static function (string $admissionAlias): string {
+        $transferFromRollSql = static function (string $admissionAlias, string $actionType, string $columnAlias): string {
             return "COALESCE((
-                SELECT sh_technology_transfer.old_roll_number
-                FROM student_admission_status_history sh_technology_transfer
-                WHERE sh_technology_transfer.student_id = students.id
-                  AND sh_technology_transfer.institution_id = students.institution_id
-                  AND sh_technology_transfer.admission_id = {$admissionAlias}.id
-                  AND sh_technology_transfer.action_type = 'transfer_technology'
-                ORDER BY sh_technology_transfer.id DESC
+                SELECT sh_transfer.old_roll_number
+                FROM student_admission_status_history sh_transfer
+                WHERE sh_transfer.student_id = students.id
+                  AND sh_transfer.institution_id = students.institution_id
+                  AND sh_transfer.admission_id = {$admissionAlias}.id
+                  AND sh_transfer.action_type = '{$actionType}'
+                ORDER BY sh_transfer.id DESC
                 LIMIT 1
-            ), '') AS technology_transfer_from_roll";
+            ), '') AS {$columnAlias}";
         };
-        $sessionTechnologyTransferSql = $technologyTransferFromRollSql('sa_scope');
-        $currentTechnologyTransferSql = $technologyTransferFromRollSql('sa');
+        $sessionTechnologyTransferSql = $transferFromRollSql('sa_scope', 'transfer_technology', 'technology_transfer_from_roll');
+        $currentTechnologyTransferSql = $transferFromRollSql('sa', 'transfer_technology', 'technology_transfer_from_roll');
+        $sessionShiftTransferSql = $transferFromRollSql('sa_scope', 'transfer_shift', 'shift_transfer_from_roll');
+        $currentShiftTransferSql = $transferFromRollSql('sa', 'transfer_shift', 'shift_transfer_from_roll');
 
         $sbteSelectSql = !($isExaminationContext || $isAcademicContext)
             ? "NULL AS sbte_registration_form_number,
@@ -3995,6 +3997,7 @@ class StudentService {
                              {$historicalAdmissionSql} AS historical_admission,
                              {$transferredMatchSql},
                              {$sessionTechnologyTransferSql},
+                             {$sessionShiftTransferSql},
                              sa_scope.status AS admission_status,
                              sa_scope.roll_number AS admission_roll,
                              sa_scope.class_name AS session_class_name,
@@ -4018,6 +4021,7 @@ class StudentService {
                              0 AS historical_admission,
                              {$transferredMatchSql},
                              {$currentTechnologyTransferSql},
+                             {$currentShiftTransferSql},
                              sa.status AS admission_status,
                              sa.roll_number AS admission_roll,
                              sa.admission_type AS admission_type_name,

@@ -40,7 +40,6 @@
     }
 
     function setSectionLoading(loading) {
-        document.getElementById('sectionManagementLoading')?.classList.toggle('d-none', !loading);
         const next = document.getElementById('sectionManagementNext');
         const confirm = document.getElementById('sectionManagementConfirm');
         if (next) next.disabled = loading;
@@ -182,7 +181,10 @@
 
         const modal = document.getElementById('manageStudentSectionsModal');
         if (modal && typeof bootstrap !== 'undefined') bootstrap.Modal.getOrCreateInstance(modal).show();
+        const sectionBody = modal?.querySelector('.section-management-body');
         setSectionLoading(true);
+        if (sectionBody && window.SAOperationalLoaders) window.SAOperationalLoaders.showClassSectionScope(sectionBody);
+        else if (sectionBody && window.SASkeleton) window.SASkeleton.show(sectionBody, 'form', 'Loading class section scope');
         postSectionAction('section_management_scope', { class_name: className })
             .then(data => {
                 if (data.status !== 'success') throw new Error(data.message || 'Section scope could not be loaded.');
@@ -191,7 +193,11 @@
                 renderTechnologyChoices();
             })
             .catch(error => notify(error.message, 'danger'))
-            .finally(() => setSectionLoading(false));
+            .finally(() => {
+                if (sectionBody && window.SAOperationalLoaders) window.SAOperationalLoaders.hide(sectionBody);
+                else if (sectionBody && window.SASkeleton) window.SASkeleton.hide(sectionBody);
+                setSectionLoading(false);
+            });
     }
 
     function loadSectionStudents() {
@@ -200,7 +206,10 @@
             notify('Select at least one technology.', 'danger');
             return;
         }
+        const sectionBody = document.querySelector('#manageStudentSectionsModal .section-management-body');
         setSectionLoading(true);
+        if (sectionBody && window.SAOperationalLoaders) window.SAOperationalLoaders.showClassSectionRoster(sectionBody);
+        else if (sectionBody && window.SASkeleton) window.SASkeleton.show(sectionBody, 'ledger', 'Loading class student roster');
         postSectionAction('section_management_students', {
             class_name: sectionState.className,
             technology_ids: JSON.stringify(technologyIds)
@@ -211,7 +220,11 @@
             renderSectionStudents();
             showSectionStep(2);
         }).catch(error => notify(error.message, 'danger'))
-          .finally(() => setSectionLoading(false));
+          .finally(() => {
+              if (sectionBody && window.SAOperationalLoaders) window.SAOperationalLoaders.hide(sectionBody);
+              else if (sectionBody && window.SASkeleton) window.SASkeleton.hide(sectionBody);
+              setSectionLoading(false);
+          });
     }
 
     function confirmSectionAssignments() {

@@ -225,11 +225,8 @@
 
     window.viewSubmissionDetails = async function(id, refId, status) {
         const content = document.getElementById('modalDataContent');
-        content.innerHTML = `
-            <div class="admissions-loading-box">
-                <i class="fas fa-spinner fa-spin fa-3x admissions-spinner"></i>
-                <p class="admissions-loading-text">Syncing applicant data...</p>
-            </div>`;
+        if (content && window.SAOperationalLoaders) window.SAOperationalLoaders.showAdmissionDetails(content);
+        else if (content && window.SASkeleton) window.SASkeleton.replace(content, 'details', 'Loading admission application details');
         
         const modalRefEl = document.getElementById('modalRefId');
         if (modalRefEl) modalRefEl.textContent = refId;
@@ -312,6 +309,8 @@
                     html += '<div class="col-12"><div class="text-muted small py-2">No custom form fields recorded for this applicant.</div></div>';
                 }
                 html += '</div>';
+                if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(content);
+                else if (window.SASkeleton) window.SASkeleton.hide(content);
                 content.innerHTML = html;
 
                 // Render documents panel if documents exist
@@ -383,15 +382,22 @@
                     hideElement(quotaBanner);
                 }
             } else {
+                if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(content);
+                else if (window.SASkeleton) window.SASkeleton.hide(content);
                 content.innerHTML = `<div class="alert alert-danger rounded-4">${escapeHtml(result.message || 'Failed to load details')}</div>`;
             }
         } catch (e) {
+            if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(content);
+            else if (window.SASkeleton) window.SASkeleton.hide(content);
             content.innerHTML = `<div class="alert alert-danger rounded-4">Transmission Error: ${escapeHtml(e.message)}</div>`;
         }
     };
 
     window.closeDetailsModal = function() {
         const detailsModal = document.getElementById('detailsModal');
+        const content = document.getElementById('modalDataContent');
+        if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(content);
+        else if (window.SASkeleton) window.SASkeleton.hide(content);
         hideElement(detailsModal);
         window.cancelRejectFlow();
     };
@@ -578,6 +584,11 @@
     window.openEnrollmentModal = async function() {
         const id = Number(document.getElementById('currentSubId')?.value) || 0;
         if (!id) return;
+        const enrollModal = document.getElementById('enrollModal');
+        const enrollModalBody = enrollModal?.querySelector('.details-body');
+        showElement(enrollModal);
+        if (enrollModalBody && window.SAOperationalLoaders) window.SAOperationalLoaders.showEnrollment(enrollModalBody);
+        else if (enrollModalBody && window.SASkeleton) window.SASkeleton.show(enrollModalBody, 'form', 'Loading enrollment form');
         const formData = new FormData();
         formData.append('action', 'prepare_enrollment');
         formData.append('id', id);
@@ -798,18 +809,27 @@
                     updateEnrollQuotaNotice();
                 }
 
-                const enrollModal = document.getElementById('enrollModal');
-                showElement(enrollModal);
+                if (enrollModalBody && window.SAOperationalLoaders) window.SAOperationalLoaders.hide(enrollModalBody);
+                else if (enrollModalBody && window.SASkeleton) window.SASkeleton.hide(enrollModalBody);
             } else {
+                if (enrollModalBody && window.SAOperationalLoaders) window.SAOperationalLoaders.hide(enrollModalBody);
+                else if (enrollModalBody && window.SASkeleton) window.SASkeleton.hide(enrollModalBody);
+                hideElement(enrollModal);
                 showToastMsg(result.message || 'Failed to prepare enrollment data', 'error');
             }
         } catch (e) {
+            if (enrollModalBody && window.SAOperationalLoaders) window.SAOperationalLoaders.hide(enrollModalBody);
+            else if (enrollModalBody && window.SASkeleton) window.SASkeleton.hide(enrollModalBody);
+            hideElement(enrollModal);
             showToastMsg("Transmission Error: " + e.message, 'error');
         }
     };
 
     window.closeEnrollModal = function() {
         const enrollModal = document.getElementById('enrollModal');
+        const enrollModalBody = enrollModal?.querySelector('.details-body');
+        if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(enrollModalBody);
+        else if (window.SASkeleton) window.SASkeleton.hide(enrollModalBody);
         hideElement(enrollModal);
     };
 

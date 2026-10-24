@@ -477,13 +477,7 @@
                                 <th>Logged By</th>
                             </tr>
                         </thead>
-                        <tbody id="stockHistoryTableBody">
-                            <tr>
-                                <td colspan="7" class="text-center py-4 text-muted">
-                                    <div class="spinner-border spinner-border-sm text-primary me-2"></div> Loading audit history...
-                                </td>
-                            </tr>
-                        </tbody>
+                        <tbody id="stockHistoryTableBody"></tbody>
                     </table>
                 </div>
             </div>
@@ -539,13 +533,7 @@
                                 <th class="text-end pe-3">Actions</th>
                             </tr>
                         </thead>
-                        <tbody id="resvQueueTableBody">
-                            <tr>
-                                <td colspan="7" class="text-center py-4 text-muted">
-                                    <div class="spinner-border spinner-border-sm text-warning me-2"></div> Loading reservation queue...
-                                </td>
-                            </tr>
-                        </tbody>
+                        <tbody id="resvQueueTableBody"></tbody>
                     </table>
                 </div>
             </div>
@@ -600,13 +588,7 @@
                                 <th>Hold Expiry</th>
                             </tr>
                         </thead>
-                        <tbody id="resvHistoryTableBody">
-                            <tr>
-                                <td colspan="6" class="text-center py-4 text-muted">
-                                    <div class="spinner-border spinner-border-sm text-primary me-2"></div> Loading reservation history...
-                                </td>
-                            </tr>
-                        </tbody>
+                        <tbody id="resvHistoryTableBody"></tbody>
                     </table>
                 </div>
             </div>

@@ -26,6 +26,8 @@ $isImpersonating = is_array($_SESSION['impersonation'] ?? null);
       <link rel="stylesheet" href="assets/css/style.css">
       <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
       <link rel="stylesheet" href="assets/css/student_portal_shell.css?v=<?php echo getAssetVersion(); ?>">
+      <?php $portalLoaderCss = __DIR__ . '/../../assets/css/student_portal_loaders.css'; ?>
+      <link rel="stylesheet" href="assets/css/student_portal_loaders.css?v=<?php echo htmlspecialchars(getAssetVersion() . '_' . (file_exists($portalLoaderCss) ? filemtime($portalLoaderCss) : '1'), ENT_QUOTES, 'UTF-8'); ?>">
       <link rel="stylesheet" href="assets/css/announcement_popup.css?v=<?php echo getAssetVersion(); ?>">
       <link rel="stylesheet" href="assets/css/impersonation.css?v=<?php echo getAssetVersion(); ?>">
       <?php include __DIR__ . '/../../../includes/favicons.php'; ?>
@@ -71,6 +73,7 @@ $isImpersonating = is_array($_SESSION['impersonation'] ?? null);
       <script src="assets/js/settings.js"></script>
       <script src="assets/js/todolist.js"></script>
       <script src="assets/js/app_urls.js?v=<?php echo getAssetVersion(); ?>"></script>
+      <script src="assets/js/app_shell.js?v=<?php echo getAssetVersion(); ?>"></script>
       <?php
       $studentPortalShellFile = __DIR__ . '/../../assets/js/student_portal_shell.js';
       $studentPortalShellVersion = getAssetVersion() . '_' . (file_exists($studentPortalShellFile) ? filemtime($studentPortalShellFile) : '1');

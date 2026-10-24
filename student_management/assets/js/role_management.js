@@ -91,6 +91,9 @@
             saveBtn.innerText = 'Save Role & Designation';
         }
 
+        const roleContent = document.getElementById('roleEditContent');
+        if (roleContent && window.SAOperationalLoaders) window.SAOperationalLoaders.showRolePermissions(roleContent);
+
         if (window.jQuery && $('#editRoleModal').length) {
             $('#editRoleModal').modal('show');
         } else {
@@ -114,6 +117,7 @@
         .then(html => {
             const content = document.getElementById('roleEditContent');
             if (content) {
+                if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(content);
                 content.innerHTML = html;
                 if (isSystem) {
                     content.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.disabled = true);
@@ -123,7 +127,10 @@
         .catch(err => {
             console.error('Get role error:', err);
             const content = document.getElementById('roleEditContent');
-            if (content) content.innerHTML = '<div class="alert alert-danger">Failed to load permissions.</div>';
+            if (content) {
+                if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(content);
+                content.innerHTML = '<div class="alert alert-danger">Failed to load permissions.</div>';
+            }
         });
     }
 
@@ -551,9 +558,13 @@
             if (state === 'loading') {
                 loading.classList.remove('d-none');
                 loading.style.removeProperty('display');
+                if (window.SAOperationalLoaders) window.SAOperationalLoaders.showAssignedStaffMembers(loading);
+                else loading.setAttribute('aria-busy', 'true');
             } else {
+                if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(loading);
                 loading.classList.add('d-none');
                 loading.style.setProperty('display', 'none', 'important');
+                loading.removeAttribute('aria-busy');
             }
         }
 
@@ -755,6 +766,15 @@
         const searchInput = document.getElementById('designationStaffModalSearch');
         const countTextEl = document.getElementById('designationStaffModalCountText');
         const headerBadge = document.getElementById('designationStaffModalHeaderBadge');
+
+        if (modalEl.dataset.assignedStaffLoaderCleanupBound !== '1') {
+            modalEl.dataset.assignedStaffLoaderCleanupBound = '1';
+            modalEl.addEventListener('hidden.bs.modal', function () {
+                const loading = document.getElementById('designationStaffModalLoading');
+                if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(loading);
+                else if (loading) loading.removeAttribute('aria-busy');
+            });
+        }
 
         if (titleSpan) titleSpan.textContent = designationName || 'Designation';
         if (subtitle) subtitle.textContent = 'Assigned personnel for this official job title';
@@ -1233,6 +1253,12 @@
                 const tabKey = e.target.id === 'tab-designations-btn' ? 'designations' : 'roles';
                 onRoleTabSelectedByUser(tabKey);
             }
+        });
+
+        document.addEventListener('hidden.bs.modal', function(e) {
+            if (!e.target || e.target.id !== 'editRoleModal') return;
+            const content = document.getElementById('roleEditContent');
+            if (content && window.SAOperationalLoaders) window.SAOperationalLoaders.hide(content);
         });
 
         window.addEventListener('popstate', handleRoleTabPopState, true);

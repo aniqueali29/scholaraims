@@ -138,12 +138,7 @@
 
     window.loadPerformanceHistory = function() {
         const body = document.getElementById('performanceTableBody');
-        if (body) {
-            body.innerHTML = `<tr><td colspan="6" class="text-center py-5">
-                <div class="spinner-border text-primary mb-3" role="status"></div>
-                <p class="text-muted fw-bold mb-0">Analyzing Performance Data...</p>
-            </td></tr>`;
-        }
+        if (body && window.SAOperationalLoaders) window.SAOperationalLoaders.showPerformanceAnalyticsRows(body);
 
         const token = getCsrfToken();
         const fd = new FormData();
@@ -180,6 +175,7 @@
         })
         .then(r => r.json())
         .then(res => {
+            if (body && window.SAOperationalLoaders) window.SAOperationalLoaders.hideTableRows(body);
             if (res.success) {
                 renderStats(res.stats || {});
                 renderCategoryBreakdown(res.stats.category_breakdown || []);
@@ -201,6 +197,7 @@
         })
         .catch(err => {
             console.error('Fetch error:', err);
+            if (body && window.SAOperationalLoaders) window.SAOperationalLoaders.hideTableRows(body);
             if (body) body.innerHTML = `<tr><td colspan="6" class="text-center py-5 text-danger">Server Error: ${escapeHtml(err.message)}</td></tr>`;
         });
     };
@@ -1313,6 +1310,8 @@
 
         loading.classList.toggle('d-none', state !== 'loading');
         loading.classList.toggle('d-flex', state === 'loading');
+        if (state === 'loading') loading.setAttribute('aria-busy', 'true');
+        else loading.removeAttribute('aria-busy');
 
         error.classList.toggle('d-none', state !== 'error');
         error.classList.toggle('d-flex', state === 'error');

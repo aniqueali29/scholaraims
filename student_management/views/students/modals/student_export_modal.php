@@ -8,7 +8,8 @@ $studentExportColumns = [
     'Student identity' => [
         'roll_no' => 'Roll No',
         'old_roll_no' => 'Previous Roll No',
-        'technology_transfer_from_roll' => 'Technology Transfer From Roll No',
+        'technology_transfer_from_roll' => 'COT',
+        'shift_transfer_from_roll' => 'COS',
         'name' => 'Student Name',
         'father_name' => 'Father / Guardian Name',
         'cnic' => 'CNIC',
@@ -45,7 +46,7 @@ if (($students_context ?? 'academic') !== 'admission') {
     ];
 }
 $studentExportDefaultColumns = [
-    'roll_no', 'technology_transfer_from_roll', 'name', 'father_name', 'cnic', 'session_name', 'technology_name',
+    'roll_no', 'technology_transfer_from_roll', 'shift_transfer_from_roll', 'name', 'father_name', 'cnic', 'session_name', 'technology_name',
     'class_name', 'section', 'shift', 'phone', 'email', 'status',
 ];
 if (($students_context ?? 'academic') !== 'admission') {

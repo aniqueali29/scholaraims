@@ -7,6 +7,7 @@ final class RolePermissionCatalog {
         'attendance_records'     => 'Subject Attendance Records',
         'attendance_scanning'    => 'Card Scanning Attendance',
         'attendance_scan_records'=> 'Daily Attendance Records (Scan)',
+        'attendance_qr_override' => 'Override QR Attendance Timetable',
         'student_exit_authorizations_view' => 'Student Exit Authorizations - View',
         'student_exit_authorizations_create' => 'Student Exit Authorizations - Create',
         'student_exit_authorizations_revoke' => 'Student Exit Authorizations - Revoke',
@@ -116,6 +117,7 @@ final class RolePermissionCatalog {
         ],
         'Attendance' => [
             'attendance', 'attendance_records', 'attendance_scanning', 'attendance_scan_records',
+            'attendance_qr_override',
             'student_exit_authorizations_view', 'student_exit_authorizations_create',
             'student_exit_authorizations_revoke', 'student_exit_authorizations_recurring',
             'edit_past_attendance',

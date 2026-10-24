@@ -308,6 +308,18 @@
     window.viewBillDetails = function(id) {
         const modal = getModal('viewBillModal');
         if (!modal) return;
+        const modalElement = document.getElementById('viewBillModal');
+        const modalBody = modalElement?.querySelector('.modal-body');
+        if (modalElement && modalElement.dataset.expenseLoaderCleanupBound !== '1') {
+            modalElement.dataset.expenseLoaderCleanupBound = '1';
+            modalElement.addEventListener('hidden.bs.modal', function () {
+                if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(modalBody);
+                else if (window.SASkeleton) window.SASkeleton.hide(modalBody);
+            });
+        }
+        modal.show();
+        if (window.SAOperationalLoaders) window.SAOperationalLoaders.showExpenseBill(modalBody);
+        else if (window.SASkeleton) window.SASkeleton.show(modalBody, 'details', 'Loading expense bill details');
 
         const cur = window.INST_CURRENCY_SYMBOL || 'Rs.';
         const fd = new FormData();
@@ -419,14 +431,19 @@
                     }
                 }
 
-                modal.show();
             } else {
+                modal.hide();
                 if (typeof showToast === 'function') showToast(d.message || 'Error loading expense details', 'danger');
             }
         })
         .catch(err => {
+            modal.hide();
             console.error(err);
             if (typeof showToast === 'function') showToast('Failed to load bill details', 'danger');
+        })
+        .finally(() => {
+            if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(modalBody);
+            else if (window.SASkeleton) window.SASkeleton.hide(modalBody);
         });
     };
 
@@ -1058,6 +1075,11 @@
         fm.planModal = modal;
 
         if (id) {
+            const modalElement = document.getElementById('planModal');
+            const modalBody = modalElement?.querySelector('.modal-body');
+            modal.show();
+            if (window.SAOperationalLoaders) window.SAOperationalLoaders.showFeePlan(modalBody);
+            else if (window.SASkeleton) window.SASkeleton.show(modalBody, 'form', 'Loading fee package');
             const fd = new FormData();
             fd.append('action', 'get_plan_details');
             fd.append('id', id);
@@ -1067,6 +1089,7 @@
             .then(parseFeeResponse)
             .then(d => {
                 if (d.status !== 'success') {
+                    modal.hide();
                     if (typeof showToast === 'function') showToast(d.message || 'Failed to load plan', 'danger');
                     return;
                 }
@@ -1100,9 +1123,15 @@
                         item.fee_head_id
                     );
                 });
-                modal.show();
             })
-            .catch(() => { if (typeof showToast === 'function') showToast('Network error loading plan.', 'danger'); });
+            .catch(() => {
+                modal.hide();
+                if (typeof showToast === 'function') showToast('Network error loading plan.', 'danger');
+            })
+            .finally(() => {
+                if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(modalBody);
+                else if (window.SASkeleton) window.SASkeleton.hide(modalBody);
+            });
             return;
         }
 
@@ -2002,7 +2031,9 @@
         if (modal) modal.show();
 
         const body = document.getElementById('ledgerTableBody');
-        if (body) body.innerHTML = '<tr><td colspan="6" class="text-center py-5"><div class="spinner-border spinner-border-sm text-primary"></div><p class="small text-muted mt-2">Generating account statement...</p></td></tr>';
+        const ledgerModalBody = document.getElementById('ledgerModal')?.querySelector('.modal-body');
+        if (ledgerModalBody && window.SAOperationalLoaders) window.SAOperationalLoaders.showStudentAccountStatement(ledgerModalBody);
+        else if (body && window.SASkeleton) window.SASkeleton.showRows(body, 6, 'Generating student account statement', 6);
 
         const fd = new FormData();
         fd.append('action', 'get_student_ledger');
@@ -2012,6 +2043,8 @@
         fetch('fees.php?ajax=1', { method: 'POST', body: fd })
         .then(parseFeeResponse)
         .then(d => {
+            if (ledgerModalBody && window.SAOperationalLoaders) window.SAOperationalLoaders.hide(ledgerModalBody);
+            else if (body && window.SASkeleton) window.SASkeleton.hideRows(body);
             if (d.status === 'success') {
                 const nameEl = document.getElementById('ledgerStudentName');
                 if (nameEl) nameEl.innerText = d.student.name;
@@ -2055,6 +2088,13 @@
             } else {
                 if (typeof showToast === 'function') showToast(d.message, 'danger');
             }
+        })
+        .catch(err => {
+            console.error(err);
+            if (ledgerModalBody && window.SAOperationalLoaders) window.SAOperationalLoaders.hide(ledgerModalBody);
+            else if (body && window.SASkeleton) window.SASkeleton.hideRows(body);
+            if (body) body.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-danger">Unable to load the account statement.</td></tr>';
+            if (typeof showToast === 'function') showToast('Unable to load the account statement.', 'danger');
         });
     };
 

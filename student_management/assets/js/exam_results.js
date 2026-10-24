@@ -227,9 +227,8 @@
         var sessionId = selectSession ? selectSession.value : '';
 
         // Show loading state
-        if (marksTableBody) {
-            marksTableBody.innerHTML = '<tr><td colspan="12" class="text-center py-5 text-muted"><div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>Loading student roster and examination records...</td></tr>';
-        }
+        if (marksTableBody && window.SAOperationalLoaders) window.SAOperationalLoaders.showMarksRosterRows(marksTableBody);
+        else if (marksTableBody && window.SASkeleton) window.SASkeleton.showRows(marksTableBody, 12, 'Loading student roster and examination records', 6);
 
         var url = 'exam_results_ajax.php?action=get_roster&session_id=' + encodeURIComponent(sessionId) +
             '&subject_id=' + encodeURIComponent(subjectId) +
@@ -240,6 +239,8 @@
         })
         .then(function (res) { return res.json(); })
         .then(function (data) {
+            if (marksTableBody && window.SAOperationalLoaders) window.SAOperationalLoaders.hideMarksRosterRows(marksTableBody);
+            else if (marksTableBody && window.SASkeleton) window.SASkeleton.hideRows(marksTableBody);
             if (!data.success) {
                 notify(data.message || 'Failed to load roster', 'error');
                 if (marksTableBody) {
@@ -258,6 +259,11 @@
         })
         .catch(function (err) {
             console.error(err);
+            if (marksTableBody && window.SAOperationalLoaders) window.SAOperationalLoaders.hideMarksRosterRows(marksTableBody);
+            else if (marksTableBody && window.SASkeleton) window.SASkeleton.hideRows(marksTableBody);
+            if (marksTableBody) {
+                marksTableBody.innerHTML = '<tr><td colspan="12" class="text-center py-4 text-danger">Network error loading subject roster.</td></tr>';
+            }
             notify('Network error loading subject roster', 'error');
         });
     }

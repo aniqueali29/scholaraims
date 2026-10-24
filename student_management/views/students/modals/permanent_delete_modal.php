@@ -13,9 +13,7 @@
             </div>
             <div class="modal-body">
                 <input type="hidden" id="permanentDeleteStudentId">
-                <div id="permanentDeleteLoading" class="text-center py-4">
-                    <span class="spinner-border spinner-border-sm me-2"></span>Checking student dependencies…
-                </div>
+                <div id="permanentDeleteLoading" class="py-2"></div>
                 <div id="permanentDeleteContent" class="d-none">
                     <div class="alert alert-danger mb-3">
                         <strong id="permanentDeleteTarget"></strong><br>

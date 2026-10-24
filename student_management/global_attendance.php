@@ -35,6 +35,9 @@ if (!checkPermission('attendance_scanning') && !checkPermission('attendance_scan
     }
     exit;
 }
+$canScanAttendance = checkPermission('attendance_scanning') || checkPermission('attendance');
+$canViewScanRecords = checkPermission('attendance_scan_records') || checkPermission('attendance');
+$canConfigureAttendance = checkPermission('attendance') || in_array($_SESSION['role'] ?? '', ['admin', 'super_admin'], true);
 
 // 4. CSRF Token Initialization
 generateCSRFToken();
@@ -59,15 +62,6 @@ if (!$d_val || $d_val->format('Y-m-d') !== $selected_date) {
     $selected_date = date('Y-m-d');
 }
 
-// Lazy Absentee Automation Trigger (Background)
-$is_admin = in_array($_SESSION['role'] ?? '', ['admin', 'super_admin']);
-$force_cron = ($is_admin && isset($_GET['force_cron']) && $_GET['force_cron'] == 1);
-if ($_SERVER['REQUEST_METHOD'] === 'GET' && !$isAjax && !empty($settings['auto_mark_absent'])) {
-    if ($attendanceService->triggerAutomatedAbsents($settings, $selected_date, $force_cron)) {
-        $settings['last_absence_alert_date'] = $selected_date;
-    }
-}
-
 // ── 6. AJAX Action Switch ───────────────────────────────────────────────
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
@@ -76,6 +70,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     // 6.1 Process RFID / Barcode Scan
     if ($action === 'process_scan') {
         header('Content-Type: application/json');
+        if (!$canScanAttendance) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'You do not have permission to scan attendance.']);
+            exit;
+        }
         if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
             echo json_encode(['success' => false, 'message' => 'Security token invalid']);
             exit;
@@ -91,6 +90,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     // 6.2 Save System Configuration Settings
     if ($action === 'save_settings') {
         header('Content-Type: application/json');
+        if (!$canConfigureAttendance) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'You do not have permission to change attendance settings.']);
+            exit;
+        }
         if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
             echo json_encode(['success' => false, 'message' => 'Security token invalid']);
             exit;
@@ -109,6 +113,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     // 6.3 Delete Attendance Log
     if ($action === 'delete_log') {
         header('Content-Type: application/json');
+        if (!$canConfigureAttendance) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'You do not have permission to manage attendance records.']);
+            exit;
+        }
         if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
             echo json_encode(['success' => false, 'message' => 'Security token invalid']);
             exit;
@@ -123,6 +132,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     // 6.4 Search Students for Manual Entry
     if ($action === 'search_students') {
         header('Content-Type: text/html; charset=UTF-8');
+        if (!$canScanAttendance) {
+            http_response_code(403);
+            echo "<li class='list-group-item text-danger small py-3'>You do not have permission to scan attendance.</li>";
+            exit;
+        }
         $csrf_header = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
         if (empty($csrf_header) || !hash_equals($_SESSION['csrf_token'], $csrf_header)) {
             header('HTTP/1.1 403 Forbidden');
@@ -159,6 +173,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     // 6.5 Send Absence Alerts (Bulk Absent Marking)
     if ($action === 'send_absence_alerts') {
         header('Content-Type: application/json');
+        if (!$canConfigureAttendance) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'You do not have permission to run absence automation.']);
+            exit;
+        }
         if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
             echo json_encode(['success' => false, 'message' => 'Security token invalid']);
             exit;
@@ -185,11 +204,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             'section' => trim($_POST['section'] ?? ''),
             'status' => trim($_POST['status'] ?? ''),
             'technology_id' => intval($_POST['technology_id'] ?? 0),
-            'student_id' => intval($_POST['student_id'] ?? 0)
+            'student_id' => intval($_POST['student_id'] ?? 0),
+            'page' => intval($_POST['page'] ?? 1),
+            'limit' => intval($_POST['limit'] ?? 50)
         ];
 
         $res = $attendanceService->getGlobalAttendanceHistory($filters);
-        echo json_encode(['success' => true, 'history' => $res['history'], 'stats' => $res['stats']]);
+        echo json_encode(['success' => true, 'history' => $res['history'], 'stats' => $res['stats'], 'pagination' => $res['pagination']]);
         exit;
     }
 

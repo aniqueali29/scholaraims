@@ -67,7 +67,8 @@
         }
         searchTimer = setTimeout(() => {
             if (studentResults) {
-                studentResults.innerHTML = '<div class="list-group-item text-muted"><i class="fas fa-spinner fa-spin me-2"></i>Searching students...</div>';
+                if (window.SAOperationalLoaders) window.SAOperationalLoaders.showExitStudentLookup(studentResults);
+                else if (window.SASkeleton) window.SASkeleton.replace(studentResults, 'lookup', 'Searching students for exit authorization');
                 studentResults.classList.remove('d-none');
             }
             const data = new FormData();
@@ -75,6 +76,8 @@
             data.append('query', query);
             post(data).then(result => {
                 if (!studentResults) return;
+                if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(studentResults);
+                else if (window.SASkeleton) window.SASkeleton.hide(studentResults);
                 studentResults.innerHTML = '';
                 if (!result.success) {
                     const error = document.createElement('div');
@@ -100,6 +103,8 @@
                 studentResults.classList.remove('d-none');
             }).catch(() => {
                 if (!studentResults) return;
+                if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(studentResults);
+                else if (window.SASkeleton) window.SASkeleton.hide(studentResults);
                 studentResults.innerHTML = '<div class="list-group-item text-danger">Student search failed. Please try again.</div>';
                 studentResults.classList.remove('d-none');
             });

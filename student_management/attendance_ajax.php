@@ -50,6 +50,12 @@ try {
     $attendanceService = new AttendanceService($conn, $institution_id, $active_session_id, $user_id);
     $action = $_POST['action'] ?? '';
 
+    $writeActions = ['create_session', 'stop_qr_session', 'mark_individual', 'mark_remaining_absent', 'mark_multi_roll'];
+    if (in_array($action, $writeActions, true) && !checkPermission('attendance')) {
+        http_response_code(403);
+        ob_clean(); echo json_encode(['success' => false, 'message' => 'Forbidden: Attendance write permission required']); exit;
+    }
+
     $attendanceService->syncTimezone($institution['timezone'] ?? null);
 
     $validateDate = function($date) {
@@ -69,7 +75,25 @@ try {
             if (!$rateCheck['allowed']) {
                 ob_clean(); echo json_encode(['success' => false, 'message' => 'Too many session creations. Please wait ' . $rateCheck['retry_after'] . 's.']); exit;
             }
-            $res = $attendanceService->createQrSession($_POST['class_name'] ?? '', $_POST['section'] ?? '', intval($_POST['subject_id'] ?? 0), intval($_POST['technology_id'] ?? 0), $host, $phpSelfDir);
+            $overrideRequested = !empty($_POST['timetable_override']);
+            if ($overrideRequested && !checkPermission('attendance_qr_override')) {
+                http_response_code(403);
+                ob_clean(); echo json_encode(['success' => false, 'message' => 'You do not have permission to override the timetable.']); exit;
+            }
+            try {
+                $res = $attendanceService->createQrSession(
+                    $_POST['class_name'] ?? '',
+                    $_POST['section'] ?? '',
+                    intval($_POST['subject_id'] ?? 0),
+                    intval($_POST['technology_id'] ?? 0),
+                    $host,
+                    $phpSelfDir,
+                    $overrideRequested,
+                    trim($_POST['override_reason'] ?? '')
+                );
+            } catch (DomainException $e) {
+                $res = ['success' => false, 'message' => $e->getMessage()];
+            }
             ob_clean(); echo json_encode($res);
             break;
 
@@ -120,9 +144,11 @@ try {
                 'class_name'    => $_POST['class_name'] ?? '',
                 'section'       => $_POST['section'] ?? '',
                 'technology_id' => intval($_POST['technology_id'] ?? $_POST['technology'] ?? 0),
-                'student_id'    => intval($_POST['student_id'] ?? 0)
+                'student_id'    => intval($_POST['student_id'] ?? 0),
+                'page'          => intval($_POST['page'] ?? 1),
+                'limit'         => intval($_POST['limit'] ?? 50)
             ]);
-            ob_clean(); echo json_encode(['success' => true, 'history' => $historyData['history'], 'stats' => $historyData['stats']]);
+            ob_clean(); echo json_encode(['success' => true, 'history' => $historyData['history'], 'stats' => $historyData['stats'], 'pagination' => $historyData['pagination']]);
             break;
 
         case 'get_attendance_details':

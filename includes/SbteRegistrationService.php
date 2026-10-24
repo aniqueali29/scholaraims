@@ -378,7 +378,7 @@ class SbteRegistrationService {
         $requestedTechnology = (int)($filters['technology'] ?? 0);
         $allowedTechnologyIds = array_values(array_filter(array_map('intval', $technologyIds), static fn(int $id): bool => $id > 0));
         if ($restricted && $requestedTechnology > 0 && !in_array($requestedTechnology, $allowedTechnologyIds, true)) {
-            return ['not_issued' => 0, 'awaiting_return' => 0, 'received' => 0, 'sent' => 0, 'total' => 0];
+            return ['not_issued' => 0, 'awaiting_return' => 0, 'received' => 0, 'sent' => 0, 'overdue' => 0, 'total' => 0];
         }
         if ($requestedTechnology > 0) {
             $technologyColumn = $sessionScoped ? 'COALESCE(sa.technology_id, s.technology_id)' : 's.technology_id';
@@ -387,7 +387,7 @@ class SbteRegistrationService {
             $types .= 'i';
         } elseif ($restricted) {
             if (!$allowedTechnologyIds) {
-                return ['not_issued' => 0, 'awaiting_return' => 0, 'received' => 0, 'sent' => 0, 'total' => 0];
+                return ['not_issued' => 0, 'awaiting_return' => 0, 'received' => 0, 'sent' => 0, 'overdue' => 0, 'total' => 0];
             }
             $technologyColumn = $sessionScoped ? 'COALESCE(sa.technology_id, s.technology_id)' : 's.technology_id';
             $where .= " AND {$technologyColumn} IN (" . implode(',', array_fill(0, count($allowedTechnologyIds), '?')) . ')';
@@ -400,9 +400,10 @@ class SbteRegistrationService {
             SUM(r.form_issue_date IS NOT NULL AND r.form_returned_date IS NULL) AS awaiting_return,
             SUM(r.form_returned_date IS NOT NULL AND r.sbte_forward_date IS NULL) AS received,
             SUM(r.sbte_forward_date IS NOT NULL) AS sent,
+            SUM(r.form_issue_date IS NOT NULL AND r.form_returned_date IS NULL AND DATEDIFF(CURDATE(), r.form_issue_date) > 7) AS overdue,
             COUNT(*) AS total
             {$from}{$where}");
-        if (!$stmt) return ['not_issued' => 0, 'awaiting_return' => 0, 'received' => 0, 'sent' => 0, 'total' => 0];
+        if (!$stmt) return ['not_issued' => 0, 'awaiting_return' => 0, 'received' => 0, 'sent' => 0, 'overdue' => 0, 'total' => 0];
         $stmt->bind_param($types, ...$params);
         $stmt->execute();
         $row = $stmt->get_result()->fetch_assoc() ?: [];
@@ -412,6 +413,7 @@ class SbteRegistrationService {
             'awaiting_return' => $row['awaiting_return'] ?? 0,
             'received' => $row['received'] ?? 0,
             'sent' => $row['sent'] ?? 0,
+            'overdue' => $row['overdue'] ?? 0,
             'total' => $row['total'] ?? 0,
         ]);
     }

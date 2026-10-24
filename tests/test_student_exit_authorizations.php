@@ -1,6 +1,7 @@
 <?php
 
 define('SUPPRESS_ERROR_HANDLER', true);
+date_default_timezone_set('Asia/Karachi');
 require_once __DIR__ . '/../connection/db_config.php';
 $migration = require __DIR__ . '/../includes/migrations/list/m233_student_exit_authorizations.php';
 $migration($conn);
@@ -105,8 +106,13 @@ try {
     ], $userId, $actorEmail, true);
     exit_auth_assert(!empty($recurring['success']) && $service->findUsableForCheckout($studentIds['RECUR'], date('Y-m-d'), date('H:i:s')) !== null, 'Recurring authorization honors weekday validity');
 
-    $stmt = $conn->prepare("INSERT INTO global_attendance (institution_id, session_id, student_id, att_date, checkin_time, status) VALUES (?, ?, ?, CURDATE(), '08:00:00', 'present')");
-    $stmt->bind_param('iii', $institutionId, $sessionId, $studentIds['TEMP']);
+    $firstRecurringUse = $service->consumeForCheckout((int)$recurring['id'], $studentIds['RECUR'], null, date('Y-m-d'), '10:00:00', $userId);
+    $secondRecurringUse = $service->consumeForCheckout((int)$recurring['id'], $studentIds['RECUR'], null, date('Y-m-d'), '11:00:00', $userId);
+    exit_auth_assert(!empty($firstRecurringUse['success']) && !empty($secondRecurringUse['success']), 'Recurring authorization supports multiple exits on one valid day');
+
+    $today = date('Y-m-d');
+    $stmt = $conn->prepare("INSERT INTO global_attendance (institution_id, session_id, student_id, att_date, checkin_time, status, updated_at) VALUES (?, ?, ?, ?, '08:00:00', 'present', DATE_SUB(NOW(), INTERVAL 1 MINUTE))");
+    $stmt->bind_param('iiis', $institutionId, $sessionId, $studentIds['TEMP'], $today);
     $stmt->execute();
     $stmt->close();
 
@@ -122,11 +128,11 @@ try {
         'enable_sms_checkout' => 0,
     ];
     $attendance = new AttendanceService($conn, $institutionId, $sessionId, $userId);
-    $scan = $attendance->processKioskScan("DEV-EXIT-TEMP-{$suffix}", date('Y-m-d'), $settings, 'staff', $actorEmail);
+    $scan = $attendance->processKioskScan("DEV-EXIT-TEMP-{$suffix}", $today, $settings, 'staff', $actorEmail);
     exit_auth_assert(!empty($scan['success']) && !empty($scan['checkout']) && !empty($scan['exit_authorization']), 'Valid exit pass authorizes checkout outside the normal window: ' . json_encode($scan));
 
-    $stmt = $conn->prepare('SELECT a.status, COUNT(u.id) AS uses, MAX(g.checkout_time) AS checkout_time FROM student_exit_authorizations a LEFT JOIN student_exit_authorization_uses u ON u.authorization_id = a.id LEFT JOIN global_attendance g ON g.student_id = a.student_id AND g.att_date = CURDATE() WHERE a.id = ? GROUP BY a.id');
-    $stmt->bind_param('i', $temporary['id']);
+    $stmt = $conn->prepare('SELECT a.status, COUNT(u.id) AS uses, MAX(g.checkout_time) AS checkout_time FROM student_exit_authorizations a LEFT JOIN student_exit_authorization_uses u ON u.authorization_id = a.id LEFT JOIN global_attendance g ON g.student_id = a.student_id AND g.att_date = ? WHERE a.id = ? GROUP BY a.id');
+    $stmt->bind_param('si', $today, $temporary['id']);
     $stmt->execute();
     $used = $stmt->get_result()->fetch_assoc();
     $stmt->close();

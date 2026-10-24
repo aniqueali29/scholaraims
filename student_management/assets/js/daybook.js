@@ -644,6 +644,14 @@
     window.openVoucherDetailsModal = async function (voucherId) {
         if (!voucherId) return;
 
+        const voucherModal = viewVoucherModal && typeof bootstrap !== 'undefined'
+            ? bootstrap.Modal.getOrCreateInstance(viewVoucherModal)
+            : null;
+        const voucherModalBody = viewVoucherModal?.querySelector('.modal-body');
+        if (voucherModal) voucherModal.show();
+        if (voucherModalBody && window.SAOperationalLoaders) window.SAOperationalLoaders.showVoucherDetails(voucherModalBody);
+        else if (voucherModalBody && window.SASkeleton) window.SASkeleton.show(voucherModalBody, 'ledger', 'Loading accounting voucher details');
+
         try {
             const formData = new FormData();
             formData.append('action', 'get_voucher_details');
@@ -656,6 +664,8 @@
             });
             const data = await parseDaybookResponse(res);
             if (data.success && data.voucher) {
+                if (voucherModalBody && window.SAOperationalLoaders) window.SAOperationalLoaders.hide(voucherModalBody);
+                else if (voucherModalBody && window.SASkeleton) window.SASkeleton.hide(voucherModalBody);
                 const v = data.voucher;
                 document.getElementById('vvVoucherNo').textContent = v.voucher_no || '—';
                 document.getElementById('vvVoucherType').textContent = `${v.prefix || ''} — ${v.voucher_type_label || ''}`;
@@ -696,14 +706,16 @@
                 document.getElementById('vvTotalDebit').textContent = `${currency} ${totDeb.toFixed(2)}`;
                 document.getElementById('vvTotalCredit').textContent = `${currency} ${totCred.toFixed(2)}`;
 
-                if (viewVoucherModal) {
-                    const modal = bootstrap.Modal.getOrCreateInstance(viewVoucherModal);
-                    modal.show();
-                }
             } else {
+                if (voucherModalBody && window.SAOperationalLoaders) window.SAOperationalLoaders.hide(voucherModalBody);
+                else if (voucherModalBody && window.SASkeleton) window.SASkeleton.hide(voucherModalBody);
+                if (voucherModal) voucherModal.hide();
                 showToastMsg(data.message || 'Unable to fetch voucher details.', 'error');
             }
         } catch (err) {
+            if (voucherModalBody && window.SAOperationalLoaders) window.SAOperationalLoaders.hide(voucherModalBody);
+            else if (voucherModalBody && window.SASkeleton) window.SASkeleton.hide(voucherModalBody);
+            if (voucherModal) voucherModal.hide();
             showToastMsg('Error loading voucher details.', 'error');
         }
     };
