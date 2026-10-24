@@ -42,7 +42,7 @@
         const tbody = document.getElementById('bankScrollBatchesTbody');
         if (!tbody || isScrollBatchesLoading) return;
         isScrollBatchesLoading = true;
-        tbody.innerHTML = '<tr><td colspan="11" class="text-center py-4 text-muted"><i class="fas fa-spinner fa-spin me-2"></i>Loading statement batches...</td></tr>';
+        if (window.SASkeleton) window.SASkeleton.showRows(tbody, 11, 'Loading bank statement batches', 6);
 
         const fd = new FormData();
         fd.append('action', 'get_bank_scroll_batches');
@@ -53,6 +53,7 @@
         fetch(actionUrl, { method: 'POST', body: fd })
             .then(parseFeeResponse)
             .then(res => {
+                if (window.SASkeleton) window.SASkeleton.hideRows(tbody);
                 if (res.new_csrf && typeof window.updateCsrfState === 'function') {
                     window.updateCsrfState(res.new_csrf);
                 } else if (res.new_csrf) {
@@ -189,6 +190,7 @@
                 tbody.innerHTML = html;
             })
             .catch(err => {
+                if (window.SASkeleton) window.SASkeleton.hideRows(tbody);
                 tbody.innerHTML = `<tr><td colspan="11" class="text-center py-4 text-danger">${escapeHtml(err.message)}</td></tr>`;
             })
             .finally(() => {
@@ -202,7 +204,7 @@
         const rowsTbody = document.getElementById('scrollRowsTbody');
         if (!container || !rowsTbody) return;
 
-        rowsTbody.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-muted"><i class="fas fa-spinner fa-spin me-2"></i>Loading batch transactions...</td></tr>';
+        if (window.SASkeleton) window.SASkeleton.showRows(rowsTbody, 9, 'Loading bank batch transactions', 6);
 
         if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
             const m = bootstrap.Modal.getOrCreateInstance(container);
@@ -219,6 +221,7 @@
         fetch(actionUrl, { method: 'POST', body: fd })
             .then(parseFeeResponse)
             .then(res => {
+                if (window.SASkeleton) window.SASkeleton.hideRows(rowsTbody);
                 if (res.new_csrf && typeof window.updateCsrfState === 'function') {
                     window.updateCsrfState(res.new_csrf);
                 } else if (res.new_csrf) {
@@ -251,6 +254,7 @@
                 renderBatchRows(currentFilter);
             })
             .catch(err => {
+                if (window.SASkeleton) window.SASkeleton.hideRows(rowsTbody);
                 rowsTbody.innerHTML = `<tr><td colspan="9" class="text-center py-4 text-danger">${escapeHtml(err.message)}</td></tr>`;
             });
     };

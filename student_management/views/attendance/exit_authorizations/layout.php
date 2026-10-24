@@ -86,6 +86,16 @@
                 </tbody>
             </table>
         </div>
+        <?php if (($exitTotalPages ?? 1) > 1): ?>
+            <div class="card-footer bg-white d-flex align-items-center justify-content-between gap-3 flex-wrap">
+                <small class="text-muted"><?= (int)$exitTotal ?> authorizations · Page <?= (int)$exitPage ?> of <?= (int)$exitTotalPages ?></small>
+                <nav aria-label="Exit authorization pages" class="d-flex gap-2">
+                    <?php $baseExitQuery = ['module' => 'student_exit_authorizations.php', 'status' => $filters['status'], 'search' => $filters['search']]; ?>
+                    <a class="btn btn-sm btn-outline-secondary rounded-pill <?= $exitPage <= 1 ? 'disabled' : '' ?>" href="?<?= htmlspecialchars(http_build_query($baseExitQuery + ['page' => max(1, $exitPage - 1)]), ENT_QUOTES, 'UTF-8') ?>">Previous</a>
+                    <a class="btn btn-sm btn-outline-secondary rounded-pill <?= $exitPage >= $exitTotalPages ? 'disabled' : '' ?>" href="?<?= htmlspecialchars(http_build_query($baseExitQuery + ['page' => min($exitTotalPages, $exitPage + 1)]), ENT_QUOTES, 'UTF-8') ?>">Next</a>
+                </nav>
+            </div>
+        <?php endif; ?>
     </div>
 </div>
 

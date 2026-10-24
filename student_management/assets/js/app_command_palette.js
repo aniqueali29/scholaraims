@@ -105,11 +105,15 @@
     }
 
     lastSearchQuery = q;
-    $('#searchResults').html('<div class="p-4 text-center"><span class="spinner-border spinner-border-sm text-primary"></span></div>');
+    const resultsElement = document.getElementById('searchResults');
+    if (resultsElement && window.SAOperationalLoaders) window.SAOperationalLoaders.showCommandPaletteSearch(resultsElement);
+    else if (resultsElement && window.SASkeleton) window.SASkeleton.replace(resultsElement, 'lookup', 'Searching ScholarAIMS');
 
     fetch(`../api/global_search.php?q=${encodeURIComponent(q)}`)
       .then(r => r.json())
       .then(data => {
+        if (resultsElement && window.SAOperationalLoaders) window.SAOperationalLoaders.hide(resultsElement);
+        else if (resultsElement && window.SASkeleton) window.SASkeleton.hide(resultsElement);
         if (!data || data.length === 0) {
           $('#searchResults').html('<div class="p-4 text-center text-muted"><p class="mb-0">No results found.</p></div>');
           return;
@@ -132,6 +136,8 @@
       })
       .catch(err => {
         console.error('Global search error:', err);
+        if (resultsElement && window.SAOperationalLoaders) window.SAOperationalLoaders.hide(resultsElement);
+        else if (resultsElement && window.SASkeleton) window.SASkeleton.hide(resultsElement);
         $('#searchResults').html('<div class="p-4 text-center text-danger"><p class="mb-0">Error fetching search results.</p></div>');
       });
   }

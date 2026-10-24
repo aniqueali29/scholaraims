@@ -366,6 +366,9 @@
     function renderLogRow(log) {
         const cTime = log.checkin_time ? formatTime(log.checkin_time) : '--';
         const oTime = log.checkout_time ? formatTime(log.checkout_time) : '--';
+        const deleteButton = window.kioskCanDeleteLogs
+            ? `<button type='button' class='btn btn-sm text-danger border-0 bg-transparent' data-global-attendance-action='delete-entry' data-id='${encodeURIComponent(log.id || '')}'><i class='fas fa-trash-alt'></i></button>`
+            : '';
         let checkinBadge = `<span class='text-muted'>${cTime}</span>`;
         if (cTime !== '--') {
             checkinBadge = log.status === 'late'
@@ -380,7 +383,7 @@
             </td>
             <td class="log-in-col text-nowrap">${checkinBadge}</td>
             <td class="log-out-col text-nowrap">${oTime !== '--' ? `<span class='badge bg-primary bg-opacity-10 text-primary fw-bold p-1 px-2'><i class='fas fa-sign-out-alt me-1'></i> ${oTime}</span>` : `<span class='text-muted'>${oTime}</span>`}</td>
-            <td class="log-action-col pe-4 text-end"><button type='button' class='btn btn-sm text-danger border-0 bg-transparent' data-global-attendance-action='delete-entry' data-id='${encodeURIComponent(log.id || '')}'><i class='fas fa-trash-alt'></i></button></td>
+            <td class="log-action-col pe-4 text-end">${deleteButton}</td>
         </tr>`;
     }
 
@@ -414,6 +417,9 @@
         const tbody = document.getElementById('logsTableBody');
         const query = document.getElementById('logSearchInput')?.value || '';
         const csrfToken = getCsrfToken();
+        const initialLoad = tbody?.dataset.initialLoading === '1';
+        if (initialLoad && window.SAOperationalLoaders) window.SAOperationalLoaders.showKioskLiveLogRows(tbody);
+        else if (initialLoad && window.SASkeleton) window.SASkeleton.showRows(tbody, 5, 'Loading live attendance scans', 5);
 
         fetch(`global_attendance.php?ajax=1&action=fetch_logs&page=${currentLogPage}&q=${encodeURIComponent(query)}&date=${selectedDate}`, {
             method: 'GET',
@@ -421,6 +427,11 @@
         })
         .then(res => res.json())
         .then(res => {
+            if (initialLoad && tbody) {
+                if (window.SAOperationalLoaders) window.SAOperationalLoaders.hideTableRows(tbody);
+                else if (window.SASkeleton) window.SASkeleton.hideRows(tbody);
+                delete tbody.dataset.initialLoading;
+            }
             if (res.success && res.data) {
                 if (res.data.length === 0 && currentLogPage === 1) {
                     const emptyMsg = query ? `No matches found for "${escapeHtml(query)}"` : 'No scans recorded today.';
@@ -437,7 +448,14 @@
                 }
             }
         })
-        .catch(() => {});
+        .catch(() => {
+            if (initialLoad && tbody) {
+                if (window.SAOperationalLoaders) window.SAOperationalLoaders.hideTableRows(tbody);
+                else if (window.SASkeleton) window.SASkeleton.hideRows(tbody);
+                delete tbody.dataset.initialLoading;
+                tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-danger">Unable to load live attendance scans.</td></tr>';
+            }
+        });
     };
 
     function renderLogsPagination(p) {

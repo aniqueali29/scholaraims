@@ -13,6 +13,7 @@
 
 <script nonce="<?= CSP_NONCE; ?>">
     window.kioskSettings = <?php echo json_encode($settings); ?>;
+    window.kioskCanDeleteLogs = <?php echo !empty($canConfigureAttendance) ? 'true' : 'false'; ?>;
 </script>
 
 <div class="sa-module-page kiosk-page-wrap">
@@ -29,7 +30,7 @@
 </div>
 
 <!-- Configuration & Viewfinder Modals -->
-<?php require __DIR__ . '/settings_modal.php'; ?>
+<?php if (!empty($canConfigureAttendance)) require __DIR__ . '/settings_modal.php'; ?>
 <?php require __DIR__ . '/scanner_modals.php'; ?>
 
 <script src="assets/js/kiosk.js?v=<?php echo file_exists('assets/js/kiosk.js') ? filemtime('assets/js/kiosk.js') : time(); ?>"></script>

@@ -54,27 +54,33 @@ $start_date   = $exportData['start_date'];
 $end_date     = $exportData['end_date'];
 $student_id   = $exportData['student_id'];
 
+$auditService = new AuditEventService($conn);
+$auditRecorded = $auditService->record([
+    'institution_id' => $institution_id,
+    'actor_user_id' => $user_id > 0 ? $user_id : null,
+    'actor_email' => (string)($_SESSION['email'] ?? ''),
+    'action_code' => 'ATTENDANCE_EXPORTED',
+    'module' => 'attendance',
+    'target_type' => 'attendance_records',
+    'target_id' => (string)count($rows),
+    'outcome' => 'success',
+    'severity' => 'notice',
+    'retention_class' => 'critical',
+    'summary' => 'Exported attendance records ' . strtoupper($format) . ' (' . count($rows) . ' rows, ' . $start_date . ' to ' . $end_date . ')',
+    'metadata' => [
+        'format' => $format,
+        'row_count' => count($rows),
+        'start_date' => $start_date,
+        'end_date' => $end_date,
+        'student_id' => $student_id ?: null,
+    ],
+]);
+if (!$auditRecorded) {
+    http_response_code(500);
+    exit('Export could not be audited. No file was generated.');
+}
+
 if ($format === 'csv') {
-    $auditService = new AuditEventService($conn);
-    $auditService->record([
-        'institution_id' => $institution_id,
-        'actor_user_id' => $user_id > 0 ? $user_id : null,
-        'actor_email' => (string)($_SESSION['email'] ?? ''),
-        'action_code' => 'ATTENDANCE_EXPORTED',
-        'module' => 'attendance',
-        'target_type' => 'attendance_records',
-        'target_id' => (string)count($rows),
-        'outcome' => 'success',
-        'severity' => 'notice',
-        'retention_class' => 'critical',
-        'summary' => 'Exported attendance records CSV (' . count($rows) . ' rows, ' . $start_date . ' to ' . $end_date . ')',
-        'metadata' => [
-            'row_count' => count($rows),
-            'start_date' => $start_date,
-            'end_date' => $end_date,
-            'student_id' => $student_id ?: null,
-        ],
-    ]);
     $attendanceService->exportAttendanceCsv($rows);
 } else {
     include(__DIR__ . '/views/attendance/export_print_layout.php');

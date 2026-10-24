@@ -136,6 +136,40 @@
                                 <?php endforeach; ?>
                             </div>
                         </div>
+
+                        <div class="cg-weekday-overrides">
+                            <div class="cg-setting-info w-100 mb-2">
+                                <div class="cg-setting-label">Day-specific timing overrides</div>
+                                <div class="cg-setting-desc">Enable only the days that differ from the default timing windows. Other days continue using the defaults.</div>
+                            </div>
+                            <?php foreach ($days as $key => $name):
+                                $daySchedule = $settings['day_schedules'][$key] ?? [];
+                                $overrideEnabled = !empty($daySchedule);
+                                $dayValue = static function(string $field, string $fallback) use ($daySchedule): string {
+                                    return htmlspecialchars(substr((string)($daySchedule[$field] ?? $fallback), 0, 5), ENT_QUOTES, 'UTF-8');
+                                };
+                            ?>
+                                <div class="cg-weekday-override" data-day-override="<?php echo $key; ?>">
+                                    <div class="cg-weekday-override-head">
+                                        <strong><?php echo htmlspecialchars($name); ?></strong>
+                                        <label class="form-check form-switch cg-weekday-toggle mb-0 d-flex align-items-center gap-2">
+                                            <input class="form-check-input js-day-override-toggle" type="checkbox"
+                                                   name="day_overrides[<?php echo $key; ?>][enabled]" value="1"
+                                                   <?php echo $overrideEnabled ? 'checked' : ''; ?>>
+                                            <span class="small text-muted">Custom timing</span>
+                                        </label>
+                                    </div>
+                                    <div class="cg-weekday-time-grid <?php echo $overrideEnabled ? '' : 'is-disabled'; ?>">
+                                        <label>Check-in from<input type="time" name="day_overrides[<?php echo $key; ?>][checkin_start]" value="<?php echo $dayValue('checkin_start', $settings['checkin_start'] ?? '07:00:00'); ?>" <?php echo $overrideEnabled ? '' : 'disabled'; ?>></label>
+                                        <label>Check-in to<input type="time" name="day_overrides[<?php echo $key; ?>][checkin_end]" value="<?php echo $dayValue('checkin_end', $settings['checkin_end'] ?? '10:00:00'); ?>" <?php echo $overrideEnabled ? '' : 'disabled'; ?>></label>
+                                        <label>Late after<input type="time" name="day_overrides[<?php echo $key; ?>][late_starts_at]" value="<?php echo $dayValue('late_starts_at', $settings['late_starts_at'] ?? '08:00:00'); ?>" <?php echo $overrideEnabled ? '' : 'disabled'; ?>></label>
+                                        <label>Check-out from<input type="time" name="day_overrides[<?php echo $key; ?>][checkout_start]" value="<?php echo $dayValue('checkout_start', $settings['checkout_start'] ?? '13:00:00'); ?>" <?php echo $overrideEnabled ? '' : 'disabled'; ?>></label>
+                                        <label>Check-out to<input type="time" name="day_overrides[<?php echo $key; ?>][checkout_end]" value="<?php echo $dayValue('checkout_end', $settings['checkout_end'] ?? '18:00:00'); ?>" <?php echo $overrideEnabled ? '' : 'disabled'; ?>></label>
+                                        <label>Mark absent at<input type="time" name="day_overrides[<?php echo $key; ?>][absent_process_time]" value="<?php echo $dayValue('absent_process_time', $settings['absent_process_time'] ?? '18:00:00'); ?>" <?php echo $overrideEnabled ? '' : 'disabled'; ?>></label>
+                                    </div>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
                     </div>
 
                     <!-- TAB 3: TIMING WINDOWS -->
@@ -362,6 +396,18 @@ document.getElementById('cgSettingsSearch')?.addEventListener('keydown', functio
         } else {
             r.style.display = 'none';
         }
+    });
+});
+
+document.querySelectorAll('.js-day-override-toggle').forEach(toggle => {
+    toggle.addEventListener('change', function() {
+        const card = this.closest('.cg-weekday-override');
+        const grid = card?.querySelector('.cg-weekday-time-grid');
+        if (!grid) return;
+        grid.classList.toggle('is-disabled', !this.checked);
+        grid.querySelectorAll('input[type="time"]').forEach(input => {
+            input.disabled = !this.checked;
+        });
     });
 });
 </script>

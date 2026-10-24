@@ -66,6 +66,16 @@ class PerformanceService {
                            ORDER BY sh.id DESC
                            LIMIT 1
                        ), '') AS technology_transfer_from_roll,
+                       COALESCE((
+                           SELECT sh.old_roll_number
+                           FROM student_admission_status_history sh
+                           WHERE sh.institution_id = s.institution_id
+                             AND sh.student_id = s.id
+                             AND sh.admission_id = sa.id
+                             AND sh.action_type = 'transfer_shift'
+                           ORDER BY sh.id DESC
+                           LIMIT 1
+                       ), '') AS shift_transfer_from_roll,
                        t.name AS technology_name,
                        t.dept_id AS technology_department_id,
                        d.name AS department_name,
@@ -92,6 +102,7 @@ class PerformanceService {
                 SELECT s.*,
                        NULL AS current_admission_id,
                        NULL AS technology_transfer_from_roll,
+                       NULL AS shift_transfer_from_roll,
                        t.name AS technology_name,
                        t.dept_id AS technology_department_id,
                        d.name AS department_name,

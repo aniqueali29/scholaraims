@@ -133,7 +133,6 @@
                         <option value="25">25 per page</option>
                         <option value="50" selected>50 per page</option>
                         <option value="100">100 per page</option>
-                        <option value="all">Show All</option>
                     </select>
                     <nav>
                         <ul class="pagination pagination-sm mb-0 gap-1" id="gPaginationNav">

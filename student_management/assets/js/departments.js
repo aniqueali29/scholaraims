@@ -204,14 +204,8 @@
         const titleEl = document.getElementById('deptRosterTitle');
         const contentEl = document.getElementById('deptRosterContent');
         if (titleEl) titleEl.textContent = (deptName || 'Program Group') + ' — Faculty Roster';
-        if (contentEl) {
-            contentEl.innerHTML = `
-                <div class="text-center py-5">
-                    <div class="spinner-border text-primary" role="status"></div>
-                    <p class="text-muted small mt-2 mb-0">Loading program roster...</p>
-                </div>
-            `;
-        }
+        if (contentEl && window.SAOperationalLoaders) window.SAOperationalLoaders.showProgramFacultyRoster(contentEl);
+        else if (contentEl && window.SASkeleton) window.SASkeleton.replace(contentEl, 'ledger', 'Loading program faculty roster');
 
         const modalEl = document.getElementById('departmentRosterModal');
         if (modalEl && typeof bootstrap !== 'undefined') {
@@ -222,6 +216,8 @@
             .then(r => r.json())
             .then(data => {
                 if (!contentEl) return;
+                if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(contentEl);
+                else if (window.SASkeleton) window.SASkeleton.hide(contentEl);
                 const roster = data.roster || [];
                 if (!roster.length) {
                     contentEl.innerHTML = `
@@ -294,6 +290,8 @@
             })
             .catch(() => {
                 if (contentEl) {
+                    if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(contentEl);
+                    else if (window.SASkeleton) window.SASkeleton.hide(contentEl);
                     contentEl.innerHTML = `
                         <div class="alert alert-danger m-4">Failed to load program roster.</div>
                     `;

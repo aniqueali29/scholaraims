@@ -373,19 +373,23 @@ function requestError(error) {
 }
 
 function loadSchemes() {
+    const schemesContainer = document.getElementById('schemesContainer');
+    if (schemesContainer && window.SAOperationalLoaders) window.SAOperationalLoaders.showGradingSchemes(schemesContainer);
     const fd = new FormData();
     fd.append('action', 'get_schemes');
     fd.append('csrf_token', '<?php echo $_SESSION['csrf_token']; ?>');
     
     gradingRequest(fd)
     .then(res => {
+        if (schemesContainer && window.SAOperationalLoaders) window.SAOperationalLoaders.hide(schemesContainer);
         globalSchemes = res.data;
         renderSchemes();
         updateEventCategoryDropdown();
     })
     .catch(error => {
+        if (schemesContainer && window.SAOperationalLoaders) window.SAOperationalLoaders.hide(schemesContainer);
         const message = requestError(error);
-        document.getElementById('schemesContainer').innerHTML = `<div class="col-12 text-center p-5 text-danger"><i class="ti ti-alert-circle fs-2 d-block mb-2"></i>${escapeHtml(message)}<div><button type="button" class="btn btn-outline-primary rounded-pill mt-3" data-grading-action="retry-schemes">Retry</button></div></div>`;
+        schemesContainer.innerHTML = `<div class="col-12 text-center p-5 text-danger"><i class="ti ti-alert-circle fs-2 d-block mb-2"></i>${escapeHtml(message)}<div><button type="button" class="btn btn-outline-primary rounded-pill mt-3" data-grading-action="retry-schemes">Retry</button></div></div>`;
     });
 }
 
@@ -643,6 +647,8 @@ function fetchSchemesAndRefreshModal(scheme_id) {
 
 // Assessment Events Logic
 function loadEvents() {
+    const tbody = document.getElementById('eventsContainer');
+    if (tbody && window.SAOperationalLoaders) window.SAOperationalLoaders.showManualExamRows(tbody);
     const sessId = document.getElementById('filterSessionEvents').value;
     const fd = new FormData();
     fd.append('action', 'get_events');
@@ -651,7 +657,7 @@ function loadEvents() {
     
     gradingRequest(fd)
     .then(res => {
-        const tbody = document.getElementById('eventsContainer');
+        if (tbody && window.SAOperationalLoaders) window.SAOperationalLoaders.hideTableRows(tbody);
         if(res.data.length === 0) {
             tbody.innerHTML = '<tr><td colspan="8" class="text-center p-4 text-muted">No manual exams found. Online quizzes do not need to be added here.</td></tr>';
             return;
@@ -682,8 +688,9 @@ function loadEvents() {
         tbody.innerHTML = html;
     })
     .catch(error => {
+        if (tbody && window.SAOperationalLoaders) window.SAOperationalLoaders.hideTableRows(tbody);
         const message = requestError(error);
-        document.getElementById('eventsContainer').innerHTML = `<tr><td colspan="8" class="text-center p-4 text-danger">${escapeHtml(message)} <button type="button" class="btn btn-sm btn-outline-primary rounded-pill ms-2" data-grading-action="retry-events">Retry</button></td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" class="text-center p-4 text-danger">${escapeHtml(message)} <button type="button" class="btn btn-sm btn-outline-primary rounded-pill ms-2" data-grading-action="retry-events">Retry</button></td></tr>`;
     });
 }
 

@@ -29,10 +29,10 @@
                             <th>Class / Program</th>
                             <th>Check In</th>
                             <th>Check Out</th>
-                            <th class="pe-4 text-end"><i class="fas fa-tools"></i></th>
+                            <th class="pe-4 text-end"><?php if (!empty($canConfigureAttendance)): ?><i class="fas fa-tools"></i><?php endif; ?></th>
                         </tr>
                     </thead>
-                    <tbody id="logsTableBody">
+                    <tbody id="logsTableBody" data-initial-loading="1">
                         <tr><td colspan="5" class="text-center py-4 text-muted"><i class="fas fa-spinner fa-spin me-2"></i>Loading scans...</td></tr>
                     </tbody>
                 </table>

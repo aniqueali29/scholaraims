@@ -574,82 +574,198 @@ table td {
   opacity: 0.6;
 }
 
-#module-content.is-loading.has-route-skeleton {
-  opacity: 1;
+.is-request-loading {
+  position: relative;
+  min-height: 90px;
 }
 
-.sa-route-skeleton {
-  width: 100%;
-  overflow: hidden;
+.is-request-loading > :not(.sa-request-loader) {
+  visibility: hidden !important;
 }
 
-.sa-route-skeleton-title {
-  display: grid;
-  grid-template-columns: minmax(180px, 28%) minmax(120px, 18%);
-  gap: 12px;
-  margin-bottom: 20px;
+.sa-request-loader {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  min-height: 90px;
+  padding: 1.25rem;
+  color: #64748b;
+  text-align: center;
 }
 
-.sa-route-skeleton-title .placeholder:first-child {
-  height: 2rem;
+.is-request-loading > .sa-request-loader {
+  position: absolute;
+  inset: 0;
 }
 
-.sa-route-skeleton-title .placeholder:last-child {
-  height: 1rem;
-  align-self: end;
-}
-
-.sa-route-skeleton-filters,
-.sa-route-skeleton-head,
-.sa-route-skeleton-row {
-  display: grid;
-  gap: 14px;
-}
-
-.sa-route-skeleton-filters {
-  grid-template-columns: 1.5fr repeat(4, 1fr);
-  padding: 18px;
-  margin-bottom: 18px;
-  border: 1px solid #e2e8f0;
-  border-radius: 14px;
+.sa-request-loader-row > td {
+  padding: 0 !important;
   background: #fff;
 }
 
-.sa-route-skeleton-table {
+.sa-request-loader-row .sa-request-loader {
+  min-height: 110px;
+}
+
+/* Request-bound loader for the Student Financial Ledger modal only. */
+@keyframes sa-ledger-loader-shimmer {
+  to { transform: translateX(100%); }
+}
+
+.is-ledger-loading {
+  position: relative;
+  min-height: 420px;
+}
+
+.is-ledger-loading > :not(.sa-ledger-loading-shell) {
+  visibility: hidden !important;
+}
+
+.sa-ledger-loading-shell {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
   overflow: hidden;
-  border: 1px solid #e2e8f0;
-  border-radius: 14px;
-  background: #fff;
-}
-
-.sa-route-skeleton-head,
-.sa-route-skeleton-row {
-  grid-template-columns: 1.6fr 0.8fr 1fr 1fr 1fr 0.65fr;
-  padding: 16px 18px;
-  border-bottom: 1px solid #edf1f5;
-}
-
-.sa-route-skeleton-head {
+  padding: 20px;
   background: #f8fafc;
 }
 
-.sa-route-skeleton .placeholder {
-  min-height: 1rem;
+.sa-ledger-loader-block {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  height: 12px;
   border-radius: 6px;
+  background: #e4eaf2;
 }
 
-@media (max-width: 767px) {
-  .sa-route-skeleton-title {
-    grid-template-columns: 1fr;
-  }
+.sa-ledger-loader-block::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.72), transparent);
+  animation: sa-ledger-loader-shimmer 1.35s ease-in-out infinite;
+}
 
-  .sa-route-skeleton-filters,
-  .sa-route-skeleton-head,
-  .sa-route-skeleton-row {
-    grid-template-columns: 1fr 0.7fr;
-    gap: 10px;
-    padding: 14px;
-  }
+.sa-ledger-loader-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+.sa-ledger-loader-summary article { display: flex; align-items: center; gap: 12px; min-height: 82px; padding: 15px; background: #fff; border: 1px solid #e3e9f1; border-radius: 14px; }
+.sa-ledger-loader-summary article > div { width: calc(100% - 50px); }
+.sa-ledger-loader-block.is-icon { width: 40px; height: 40px; flex: 0 0 40px; border-radius: 12px; }
+.sa-ledger-loader-block.is-label { width: 54%; margin-bottom: 10px; }
+.sa-ledger-loader-block.is-value { width: 76%; height: 21px; }
+.sa-ledger-loader-tabs { display: flex; gap: 9px; padding: 0 0 14px; }
+.sa-ledger-loader-block.is-tab { width: 180px; height: 38px; border-radius: 999px; }
+.sa-ledger-loader-table { overflow: hidden; background: #fff; border: 1px solid #e3e9f1; border-radius: 14px; }
+.sa-ledger-loader-table-head,
+.sa-ledger-loader-row { display: grid; grid-template-columns: .75fr .75fr .85fr 1.35fr .8fr .75fr .75fr .75fr .65fr; align-items: center; gap: 11px; min-width: 980px; min-height: 60px; padding: 11px 14px; border-bottom: 1px solid #edf1f5; }
+.sa-ledger-loader-table-head { min-height: 44px; background: #f1f5f9; }
+
+@media (max-width: 700px) {
+  .is-ledger-loading { min-height: 520px; }
+  .sa-ledger-loading-shell { padding: 14px; }
+  .sa-ledger-loader-summary { grid-template-columns: 1fr; }
+  .sa-ledger-loader-summary article { min-height: 68px; }
+  .sa-ledger-loader-tabs { overflow: hidden; }
+  .sa-ledger-loader-block.is-tab { width: 130px; flex: 0 0 130px; }
+  .sa-ledger-loader-table { display: grid; gap: 10px; overflow: visible; border: 0; background: transparent; }
+  .sa-ledger-loader-table-head { display: none; }
+  .sa-ledger-loader-row { grid-template-columns: repeat(2, minmax(0, 1fr)); min-width: 0; min-height: 125px; padding: 14px; background: #fff; border: 1px solid #e3e9f1; border-radius: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sa-ledger-loader-block::after { animation: none; }
+}
+
+/* Request-bound Student Lifecycle and SBTE Registration modal loaders. */
+@keyframes sa-student-modal-loader-shimmer {
+  to { transform: translateX(100%); }
+}
+
+.is-student-modal-loading {
+  position: relative;
+  min-height: 430px;
+}
+
+.is-student-modal-loading > :not(.sa-student-modal-loading-shell) {
+  visibility: hidden !important;
+}
+
+.sa-student-modal-loading-shell {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  padding: 24px;
+  background: #fff;
+}
+
+.sa-student-modal-loader-block {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  height: 12px;
+  border-radius: 6px;
+  background: #e4eaf2;
+}
+
+.sa-student-modal-loader-block::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.74), transparent);
+  animation: sa-student-modal-loader-shimmer 1.35s ease-in-out infinite;
+}
+
+.sa-lifecycle-loader-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.sa-lifecycle-loader-actions article { display: flex; align-items: center; justify-content: center; flex-direction: column; min-height: 112px; padding: 16px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; }
+.sa-student-modal-loader-block.is-icon { width: 32px; height: 32px; margin-bottom: 12px; border-radius: 9px; }
+.sa-student-modal-loader-block.is-action-title { width: 62%; height: 15px; margin-bottom: 9px; }
+.sa-student-modal-loader-block.is-action-copy { width: 82%; }
+
+.sa-sbte-modal-loader-student { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 20px 28px; padding: 20px; margin-bottom: 26px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 16px; }
+.sa-sbte-modal-loader-student > div { display: grid; gap: 9px; }
+.sa-student-modal-loader-block.is-label { width: 42%; }
+.sa-student-modal-loader-block.is-value { width: 72%; height: 16px; }
+.sa-sbte-modal-loader-progress,
+.sa-sbte-modal-loader-fees-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 18px; }
+.sa-sbte-modal-loader-progress > div { display: flex; gap: 8px; }
+.sa-student-modal-loader-block.is-section-title { width: 220px; height: 20px; }
+.sa-student-modal-loader-block.is-badge { width: 112px; height: 26px; border-radius: 999px; }
+.sa-sbte-modal-loader-prerequisites { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; padding-bottom: 28px; border-bottom: 1px solid #e2e8f0; }
+.sa-sbte-modal-loader-prerequisites > div,
+.sa-sbte-modal-loader-fees > div:last-child > div { display: grid; gap: 9px; }
+.sa-student-modal-loader-block.is-control { width: 100%; height: 48px; border-radius: 10px; }
+.sa-sbte-modal-loader-fees { padding: 28px 0; border-bottom: 1px solid #e2e8f0; }
+.sa-student-modal-loader-block.is-small-button { width: 112px; height: 34px; border-radius: 999px; }
+.sa-sbte-modal-loader-fees > div:last-child { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; padding: 18px; border: 1px solid #e2e8f0; border-radius: 12px; }
+.sa-sbte-modal-loader-status { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; padding-top: 26px; }
+.sa-sbte-modal-loader-status article { display: grid; grid-template-columns: 42px 1fr; align-items: start; gap: 12px; }
+.sa-sbte-modal-loader-status article > div { width: 100%; }
+.sa-student-modal-loader-block.is-toggle { width: 40px; height: 22px; border-radius: 999px; }
+
+@media (max-width: 900px) {
+  .sa-lifecycle-loader-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sa-sbte-modal-loader-student { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 600px) {
+  .is-student-modal-loading { min-height: 560px; }
+  .sa-student-modal-loading-shell { padding: 16px; }
+  .sa-lifecycle-loader-actions,
+  .sa-sbte-modal-loader-student,
+  .sa-sbte-modal-loader-prerequisites,
+  .sa-sbte-modal-loader-fees > div:last-child,
+  .sa-sbte-modal-loader-status { grid-template-columns: 1fr; }
+  .sa-lifecycle-loader-actions article { min-height: 88px; }
+  .sa-sbte-modal-loader-progress { align-items: flex-start; }
+  .sa-sbte-modal-loader-progress > div .is-badge:first-child { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sa-student-modal-loader-block::after { animation: none; }
 }
 
 .top-loader {
@@ -4940,4 +5056,462 @@ html, body {
     text-align: center;
     color: #ef4444;
     font-size: 13px;
+}
+
+/* Exact request-bound loaders for operational finance and attendance surfaces. */
+@keyframes sa-operational-loader-shimmer {
+    100% { transform: translateX(100%); }
+}
+
+.is-operational-loading {
+    position: relative;
+    min-height: 120px;
+}
+
+.is-operational-loading > :not(.sa-operational-loading-shell) {
+    display: none !important;
+}
+
+.sa-operational-loading-shell {
+    width: 100%;
+    padding: 20px;
+    background: #fff;
+}
+
+.sa-operational-loader-block {
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 12px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: #e8edf3;
+}
+
+.sa-operational-loader-block::after {
+    position: absolute;
+    inset: 0;
+    content: '';
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.72), transparent);
+    animation: sa-operational-loader-shimmer 1.35s ease-in-out infinite;
+}
+
+.sa-expense-bill-loader-kpis,
+.sa-expense-bill-loader-meta,
+.sa-attendance-roster-loader-kpis,
+.sa-attendance-roster-loader-filters {
+    display: grid;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.sa-expense-bill-loader-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.sa-expense-bill-loader-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sa-expense-bill-loader-kpis article,
+.sa-expense-bill-loader-meta article {
+    min-height: 78px;
+    padding: 15px;
+    border: 1px solid #e3e9f1;
+    border-radius: 12px;
+}
+.sa-expense-bill-loader-meta article { min-height: 104px; }
+.sa-operational-loader-block.is-label { width: 48%; margin-bottom: 13px; }
+.sa-operational-loader-block.is-value { width: 72%; height: 18px; }
+.sa-operational-loader-block.is-title { width: 44%; height: 16px; margin-bottom: 17px; }
+.sa-operational-loader-block.is-short { width: 58%; margin-top: 11px; }
+
+.sa-operational-loader-table {
+    overflow: hidden;
+    border: 1px solid #e3e9f1;
+    border-radius: 12px;
+    background: #fff;
+}
+.sa-operational-loader-head,
+.sa-operational-loader-row {
+    display: grid;
+    align-items: center;
+    gap: 12px;
+    min-height: 55px;
+    padding: 12px 14px;
+    border-bottom: 1px solid #edf1f5;
+}
+.sa-operational-loader-head { min-height: 44px; background: #f4f7fa; }
+.sa-operational-loader-head.is-5-columns,
+.sa-operational-loader-row.is-5-columns { grid-template-columns: 1.45fr .7fr 1.15fr .7fr .7fr; }
+.sa-operational-loader-head.is-3-columns,
+.sa-operational-loader-row.is-3-columns { grid-template-columns: .8fr 1.5fr .8fr; }
+.sa-operational-loader-head.is-6-columns,
+.sa-operational-loader-row.is-6-columns { grid-template-columns: .65fr 1.6fr 1fr .65fr 1fr 1fr; }
+.sa-operational-loader-head.is-9-columns,
+.sa-operational-loader-row.is-9-columns { grid-template-columns: .5fr .8fr 1.2fr .9fr 1.25fr 1fr 1fr 1fr .7fr; min-width: 960px; }
+
+.sa-payroll-schedule { padding: 0; overflow-x: auto; }
+.sa-attendance-roster { padding: 0; }
+.sa-attendance-roster-loader-kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); padding: 14px 18px 0; }
+.sa-attendance-roster-loader-kpis article { padding: 11px; text-align: center; }
+.sa-attendance-roster-loader-kpis .is-label { width: 70%; margin: 0 auto 9px; }
+.sa-attendance-roster-loader-kpis .is-value { width: 42%; margin: 0 auto; }
+.sa-attendance-roster-loader-filters { grid-template-columns: minmax(220px, 1fr) repeat(3, 150px); padding: 0 18px; }
+.sa-operational-loader-block.is-search,
+.sa-operational-loader-block.is-control { height: 38px; border-radius: 8px; }
+
+.sa-exit-student-lookup { padding: 0; }
+.sa-exit-lookup-loader-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 62px;
+    padding: 10px 14px;
+    border-bottom: 1px solid #edf1f5;
+}
+.sa-exit-lookup-loader-row > div { flex: 1; }
+.sa-operational-loader-block.is-avatar { width: 36px; height: 36px; flex: 0 0 36px; border-radius: 50%; }
+.sa-exit-lookup-loader-row .is-title { width: 62%; margin-bottom: 9px; }
+.sa-exit-lookup-loader-row .is-short { width: 38%; margin: 0; }
+
+.sa-voucher-lookup { padding: 10px 0 0; }
+.sa-operational-loader-block.is-lookup-status { width: 150px; height: 14px; margin: 0 auto; }
+
+.sa-student-profile-loader-section {
+    display: grid;
+    grid-template-columns: minmax(180px, 1fr) minmax(0, 2fr);
+    gap: 18px;
+    margin-bottom: 22px;
+    padding-bottom: 22px;
+    border-bottom: 1px solid #edf1f5;
+}
+.sa-student-profile-loader-section.is-placement { grid-template-columns: 1fr; }
+.sa-student-profile-loader-photo {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 16px;
+    border: 1px solid #e3e9f1;
+    border-radius: 14px;
+}
+.sa-operational-loader-block.is-photo { width: 122px; height: 140px; border-radius: 12px; }
+.sa-operational-loader-block.is-small-button { width: 100%; height: 32px; border-radius: 7px; }
+.sa-student-profile-loader-fields,
+.sa-enrollment-loader-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 15px;
+}
+.sa-student-profile-loader-fields > div,
+.sa-enrollment-loader-fields > div { min-width: 0; }
+.sa-student-profile-loader-fields .is-label,
+.sa-enrollment-loader-fields .is-label { margin-bottom: 8px; }
+.sa-student-profile-loader-fields .is-control,
+.sa-enrollment-loader-fields .is-control { height: 42px; border-radius: 8px; }
+
+.sa-enrollment-loader-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-top: 20px;
+    padding: 16px;
+    border: 1px solid #dce9e2;
+    border-radius: 14px;
+}
+.sa-enrollment-loader-notice > div { flex: 1; }
+.sa-enrollment-loader-notice .is-icon { width: 28px; height: 28px; flex: 0 0 28px; border-radius: 8px; }
+.sa-enrollment-loader-notice .is-title { width: 34%; }
+
+.sa-admission-details-loader-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.sa-admission-details-loader-grid article { min-height:72px; padding:14px; border:1px solid #e3e9f1; border-radius:10px; }
+.sa-admission-details-loader-grid .is-label { width:42%; margin-bottom:12px; }
+.sa-admission-details-loader-grid .is-value { width:76%; height:14px; }
+
+.is-fee-plan { padding:0; }
+.sa-fee-plan-loader-fields { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:14px; margin-bottom:24px; }
+.sa-fee-plan-loader-fields > div:nth-child(1),.sa-fee-plan-loader-fields > div:nth-child(3) { grid-column:span 2; }
+.sa-fee-plan-loader-fields > div:nth-child(n+4) { grid-column:span 3; }
+.sa-fee-plan-loader-fields .is-label,.sa-fee-plan-loader-item .is-label { margin-bottom:8px; }
+.sa-fee-plan-loader-fields .is-control { height:42px; }
+.sa-fee-plan-loader-heading { display:flex; align-items:center; justify-content:space-between; gap:18px; margin-bottom:12px; }
+.sa-fee-plan-loader-heading .is-title { width:180px; margin:0; }.sa-fee-plan-loader-heading .is-button { width:100px; }
+.sa-fee-plan-loader-items { overflow-x:auto; border:1px solid #e3e9f1; border-radius:12px; }
+.sa-fee-plan-loader-item { display:grid; grid-template-columns:1.5fr 1.2fr .8fr .7fr .7fr 1fr .55fr 36px; align-items:center; gap:9px; min-width:980px; min-height:68px; padding:11px 14px; border-top:1px solid #edf1f5; }
+.sa-fee-plan-loader-item.is-head { min-height:44px; border-top:0; background:#f4f7fa; }
+.sa-fee-plan-loader-item .is-control { height:38px; border-radius:7px; }
+
+.is-future-arrangement { padding:0; }
+.sa-future-arrangement-loader-notice { padding:14px; margin-bottom:16px; border:1px solid #e3e9f1; border-radius:10px; background:#f8fafc; }
+.sa-future-arrangement-loader-notice .is-context { width:88%; }
+.sa-future-arrangement-loader-package,.sa-future-arrangement-loader-reason { display:grid; gap:8px; margin-bottom:16px; }
+.sa-future-arrangement-loader-package .is-label,.sa-future-arrangement-loader-reason .is-label { width:30%; margin:0; }
+.sa-future-arrangement-loader-package .is-control { height:42px; }.sa-future-arrangement-loader-package .is-short { width:62%; margin:0; }
+.sa-future-arrangement-loader-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:15px; margin-bottom:16px; }
+.sa-future-arrangement-loader-fields > div { display:grid; gap:8px; }.sa-future-arrangement-loader-fields .is-label { width:52%; margin:0; }.sa-future-arrangement-loader-fields .is-control { height:42px; }
+.sa-operational-loader-block.is-textarea { height:78px; border-radius:8px; }
+.sa-future-arrangement-loader-reason .is-short { width:42%; margin:0; }
+.sa-future-arrangement-loader-history { overflow:hidden; margin-top:22px; border:1px solid #e3e9f1; border-radius:11px; }
+.sa-future-arrangement-loader-history > header { display:flex; justify-content:space-between; gap:16px; padding:14px; }.sa-future-arrangement-loader-history > header .is-title { width:180px; margin:0; }.sa-future-arrangement-loader-history > header .is-short { width:110px; margin:0; }
+
+.is-assigned-packages { padding:0; background:transparent; }
+.sa-assigned-package-loader-field { display:grid; gap:8px; margin-bottom:14px; }.sa-assigned-package-loader-field:last-child { margin-bottom:0; }
+.sa-assigned-package-loader-field .is-label { width:38%; margin:0; }.sa-assigned-package-loader-field .is-control { height:40px; }.sa-assigned-package-loader-field .is-short { width:76%; margin:0; }
+
+.is-class-section-scope,.is-class-section-roster { min-height:360px; }
+.sa-class-scope-loader-heading { display:flex; align-items:center; justify-content:space-between; gap:18px; margin-bottom:18px; }
+.sa-class-scope-loader-heading > div { flex:1; }.sa-class-scope-loader-heading .is-title { width:160px; margin-bottom:9px; }.sa-class-scope-loader-heading .is-short { width:220px; margin:0; }.sa-class-scope-loader-heading .is-toggle { width:115px; height:30px; border-radius:999px; }
+.sa-class-scope-loader-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+.sa-class-scope-loader-choice { display:flex; align-items:center; gap:12px; min-height:76px; padding:14px; border:1px solid #e3e9f1; border-radius:12px; }
+.sa-class-scope-loader-choice .is-icon { width:38px; height:38px; flex:0 0 38px; border-radius:9px; }.sa-class-scope-loader-choice .is-title { width:64%; margin:0; }
+.sa-class-roster-loader-toolbar { display:grid; grid-template-columns:minmax(220px,1fr) 220px 88px; gap:10px; margin-bottom:12px; }.sa-class-roster-loader-toolbar .is-search,.sa-class-roster-loader-toolbar .is-control,.sa-class-roster-loader-toolbar .is-button { height:42px; }
+.sa-class-roster-loader-counts { display:flex; gap:8px; margin-bottom:12px; overflow:hidden; }.sa-class-roster-loader-counts .is-pill { flex:0 0 100px; }
+
+.is-voucher-details { padding:0; }
+.sa-voucher-loader-meta { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; padding:16px; margin-bottom:20px; border-radius:14px; background:#f8fafc; }
+.sa-voucher-loader-meta article { min-height:48px; }.sa-voucher-loader-meta article.is-narration { grid-column:1/-1; padding-top:12px; border-top:1px solid #e3e9f1; }.sa-voucher-loader-meta .is-label { width:46%; margin-bottom:10px; }.sa-voucher-loader-meta .is-value { width:72%; height:14px; }
+.sa-voucher-loader-head,.sa-voucher-loader-row { display:grid; grid-template-columns:1.5fr 1.5fr .75fr .75fr; align-items:center; gap:12px; min-width:690px; min-height:64px; padding:12px 14px; border-bottom:1px solid #edf1f5; }.sa-voucher-loader-head { min-height:44px; background:#f4f7fa; }.sa-voucher-loader-row > div { display:grid; gap:7px; }.sa-voucher-loader-row .is-title,.sa-voucher-loader-row .is-short { margin:0; }.sa-voucher-loader-row .is-title { width:76%; }.sa-voucher-loader-row .is-short { width:58%; }
+.is-voucher-details .sa-operational-loader-table > footer { display:grid; grid-template-columns:3fr .75fr .75fr; gap:12px; min-width:690px; padding:14px; }.is-voucher-details .sa-operational-loader-table > footer .is-label { justify-self:end; width:80px; margin:0; }
+
+.is-program-faculty-roster { padding:0; overflow-x:auto; }
+.sa-program-faculty-loader-head,.sa-program-faculty-loader-row { display:grid; grid-template-columns:1.6fr .8fr 1.2fr .8fr .8fr; align-items:center; gap:13px; min-width:760px; min-height:76px; padding:12px 18px; border-bottom:1px solid #edf1f5; }.sa-program-faculty-loader-head { min-height:46px; background:#f4f7fa; }.sa-program-faculty-loader-row > div { display:grid; gap:7px; }.sa-program-faculty-loader-row .is-title,.sa-program-faculty-loader-row .is-short { margin:0; }.sa-program-faculty-loader-row .is-title { width:76%; }.sa-program-faculty-loader-row .is-short { width:60%; }
+
+.is-global-attendance-roster { padding:0; }
+.sa-global-attendance-loader-kpis { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); padding:0 18px; border-bottom:1px solid #e3e9f1; }
+.sa-global-attendance-loader-kpis article { min-height:74px; padding:14px 12px; border-right:1px solid #e3e9f1; }.sa-global-attendance-loader-kpis article:last-child { border-right:0; }.sa-global-attendance-loader-kpis .is-label { width:70%; margin-bottom:10px; }.sa-global-attendance-loader-kpis .is-value { width:46%; height:20px; }
+.sa-global-attendance-loader-filters { display:grid; grid-template-columns:minmax(240px,1fr) 160px 190px; gap:10px; padding:12px 18px; border-bottom:1px solid #e3e9f1; }.sa-global-attendance-loader-filters > * { height:38px; margin:0; }
+.sa-global-attendance-loader-table { overflow-x:auto; }.sa-global-attendance-loader-head,.sa-global-attendance-loader-row { display:grid; grid-template-columns:1.35fr .65fr 1.1fr .7fr .65fr; align-items:center; gap:14px; min-width:760px; min-height:68px; padding:11px 18px; border-bottom:1px solid #edf1f5; }.sa-global-attendance-loader-head { min-height:44px; background:#f4f7fa; }.sa-global-attendance-loader-row > div { display:grid; gap:7px; }.sa-global-attendance-loader-row .is-title,.sa-global-attendance-loader-row .is-short { margin:0; }.sa-global-attendance-loader-row .is-title { width:74%; }.sa-global-attendance-loader-row .is-short { width:54%; }
+
+.is-staff-access-controls { padding:0; }
+.sa-staff-access-loader-toolbar { display:flex; align-items:center; justify-content:space-between; gap:18px; margin-bottom:16px; }.sa-staff-access-loader-toolbar > .is-context { width:46%; margin:0; }.sa-staff-access-loader-toolbar > div { display:flex; gap:8px; }.sa-staff-access-loader-toolbar .is-button { width:104px; height:30px; margin:0; }
+.sa-staff-access-loader-notice { display:flex; align-items:center; gap:10px; min-height:48px; padding:10px 14px; margin-bottom:16px; border:1px solid #e3e9f1; border-radius:10px; background:#f8fafc; }.sa-staff-access-loader-notice .is-icon { width:22px; height:22px; flex:0 0 22px; border-radius:50%; }.sa-staff-access-loader-notice .is-context { width:86%; margin:0; }
+.sa-staff-access-loader-jumpbar { display:flex; gap:8px; overflow:hidden; margin-bottom:18px; }.sa-staff-access-loader-jumpbar .is-pill { flex:0 0 112px; }
+.sa-staff-access-loader-category > .is-title { width:180px; margin-bottom:12px; }.sa-staff-access-loader-category > div { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }.sa-staff-access-loader-card { display:flex; align-items:center; gap:10px; min-height:54px; padding:14px; border:1px solid #e3e9f1; border-radius:10px; background:#f8fafc; }.sa-staff-access-loader-card .is-checkbox { width:18px; height:18px; flex:0 0 18px; border-radius:4px; }.sa-staff-access-loader-card .is-title { width:68%; margin:0; }
+
+.sa-historical-payroll-loader-row td { min-width:92px; padding:17px 12px; }.sa-historical-payroll-loader-row td:nth-child(2) { min-width:190px; }.sa-historical-payroll-loader-row td:nth-child(3) { min-width:180px; }.sa-historical-payroll-loader-row .sa-operational-loader-block { height:14px; }
+.sa-payroll-attendance-loader-row td { min-width:96px; padding:17px 10px; }.sa-payroll-attendance-loader-row td:first-child { min-width:210px; }.sa-payroll-attendance-loader-row td:nth-child(6) { min-width:180px; }.sa-payroll-attendance-loader-row td:last-child { min-width:82px; }
+.sa-library-stock-history-loader-row td { min-width:110px; padding:17px 14px; }.sa-library-stock-history-loader-row td:first-child { min-width:145px; }.sa-library-stock-history-loader-row td:nth-child(6) { min-width:190px; }.sa-library-stock-history-loader-row td:last-child { min-width:140px; }
+.sa-library-reservation-queue-loader-row td { min-width:120px; padding:17px 14px; }.sa-library-reservation-queue-loader-row td:first-child { min-width:60px; }.sa-library-reservation-queue-loader-row td:nth-child(2),.sa-library-reservation-queue-loader-row td:nth-child(3) { min-width:190px; }.sa-library-reservation-queue-loader-row td:last-child { min-width:110px; }
+.sa-library-reservation-history-loader-row td { min-width:145px; padding:17px 14px; }.sa-library-reservation-history-loader-row td:nth-child(2),.sa-library-reservation-history-loader-row td:nth-child(3) { min-width:190px; }
+.sa-attendance-refresh-loader-row td,.sa-global-scan-record-loader-row td { min-width:110px; padding:17px 12px; }.sa-attendance-refresh-loader-row td:first-child,.sa-global-scan-record-loader-row td:first-child { min-width:150px; }.sa-attendance-refresh-loader-row td:nth-child(2),.sa-global-scan-record-loader-row td:nth-child(2) { min-width:180px; }.sa-attendance-refresh-loader-row td:nth-child(3),.sa-global-scan-record-loader-row td:nth-child(3) { min-width:220px; }.sa-attendance-refresh-loader-row td:last-child,.sa-global-scan-record-loader-row td:last-child { min-width:72px; }
+.sa-kiosk-live-log-loader-row td { min-width:105px; padding:17px 12px; }.sa-kiosk-live-log-loader-row td:first-child { min-width:210px; }.sa-kiosk-live-log-loader-row td:nth-child(2) { min-width:180px; }.sa-kiosk-live-log-loader-row td:last-child { min-width:54px; }
+.sa-student-credential-lookup-loader-row td { min-width:120px; padding:17px 12px; }.sa-student-credential-lookup-loader-row td:nth-child(2) { min-width:220px; }.sa-student-credential-lookup-loader-row td:nth-child(3),.sa-student-credential-lookup-loader-row td:nth-child(4) { min-width:165px; }.sa-student-credential-lookup-loader-row td:last-child { min-width:120px; }
+.is-invoice-student-search,.is-command-palette-search,.is-attendance-multi-roll { padding:0; }
+.sa-invoice-student-search-loader-row { min-height:58px; padding:11px 16px; border-bottom:1px solid #edf1f5; }.sa-invoice-student-search-loader-row > div { display:grid; gap:8px; }.sa-invoice-student-search-loader-row .is-title { width:62%; margin:0; }.sa-invoice-student-search-loader-row .is-short { width:82%; margin:0; }
+.sa-command-palette-loader-row { display:flex; align-items:center; gap:12px; min-height:68px; padding:12px 16px; border-bottom:1px solid #edf1f5; }.sa-command-palette-loader-row .is-icon { width:40px; height:40px; flex:0 0 40px; border-radius:10px; }.sa-command-palette-loader-row > div { flex:1; display:grid; gap:8px; }.sa-command-palette-loader-row .is-title { width:56%; margin:0; }.sa-command-palette-loader-row .is-short { width:76%; margin:0; }.sa-command-palette-loader-row .is-pill { width:68px; flex:0 0 68px; }
+.sa-attendance-multi-roll-loader-head { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:58px; padding:12px 16px; border-bottom:1px solid #e3e9f1; background:#f8fafc; }.sa-attendance-multi-roll-loader-head .is-title { width:190px; margin:0; }.sa-attendance-multi-roll-loader-head .is-button { width:150px; }.sa-attendance-multi-roll-loader-row { display:flex; align-items:center; gap:12px; min-height:62px; padding:11px 16px; border-bottom:1px solid #edf1f5; }.sa-attendance-multi-roll-loader-row > div { flex:1; display:grid; gap:8px; }.sa-attendance-multi-roll-loader-row .is-title { width:46%; margin:0; }.sa-attendance-multi-roll-loader-row .is-short { width:68%; margin:0; }.sa-attendance-multi-roll-loader-row .is-status { width:28px; height:28px; flex:0 0 28px; border-radius:50%; }
+.is-quiz-attempt-review { padding:0; }.sa-quiz-attempt-review-loader-card { padding:16px; margin-bottom:16px; border:1px solid #e3e9f1; border-radius:12px; }.sa-quiz-attempt-review-loader-card:last-child { margin-bottom:0; }.sa-quiz-attempt-review-loader-card header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; }.sa-quiz-attempt-review-loader-card header .is-pill { width:88px; }.sa-quiz-attempt-review-loader-card header .is-status { width:96px; height:25px; border-radius:999px; }.sa-quiz-attempt-review-loader-card > .is-title { width:78%; margin-bottom:14px; }.sa-quiz-attempt-review-loader-card .is-line { width:64%; margin-bottom:9px; }.sa-quiz-attempt-review-loader-card .is-short { width:52%; margin:0; }
+
+.is-provisional-admission-details { padding:0; }
+.sa-provisional-admission-loader-identity { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; padding:18px; margin-bottom:18px; border:1px solid #e3e9f1; border-radius:14px; }
+.sa-provisional-admission-loader-identity > div { display:grid; gap:8px; }.sa-provisional-admission-loader-identity .is-label { width:58%; margin:0; }.sa-provisional-admission-loader-identity .is-value { width:78%; height:16px; }.sa-provisional-admission-loader-identity .is-short { width:64%; margin:0; }
+.sa-provisional-admission-loader-form,.sa-provisional-admission-loader-fees { padding:18px; margin-bottom:18px; border:1px solid #e3e9f1; border-radius:14px; }.sa-provisional-admission-loader-form > .is-title { width:190px; }.sa-provisional-admission-loader-form > div { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:15px; }.sa-provisional-admission-loader-form > div > div { display:grid; gap:8px; }.sa-provisional-admission-loader-form .is-label { width:52%; margin:0; }.sa-provisional-admission-loader-form .is-control { height:42px; }
+.sa-provisional-admission-loader-roll { display:flex; align-items:center; justify-content:space-between; gap:18px; padding:16px; margin-bottom:18px; border:1px solid #e3e9f1; border-radius:10px; background:#f8fafc; }.sa-provisional-admission-loader-roll > div { flex:1; display:grid; gap:8px; }.sa-provisional-admission-loader-roll .is-label { width:165px; margin:0; }.sa-provisional-admission-loader-roll .is-short { width:72%; margin:0; }.sa-provisional-admission-loader-roll > .is-value { width:190px; height:20px; }
+.sa-provisional-admission-loader-fees header { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:12px; }.sa-provisional-admission-loader-fees header .is-title { width:190px; margin:0; }.sa-provisional-admission-loader-fees header .is-control { width:170px; }.sa-provisional-admission-loader-fees article { display:grid; grid-template-columns:1.3fr 1fr .7fr; align-items:center; gap:12px; min-height:68px; padding:12px 0; border-top:1px solid #edf1f5; }.sa-provisional-admission-loader-fees article .is-label { width:76%; margin:0; }.sa-provisional-admission-loader-fees article .is-control { height:40px; }.sa-provisional-admission-loader-fees article .is-value { height:18px; }
+
+.is-performance-student-picker { padding:0; }.sa-performance-picker-loader-head,.sa-performance-picker-loader-row { display:grid; grid-template-columns:.8fr 1.5fr .8fr; align-items:center; gap:12px; min-height:52px; padding:10px 14px; border-bottom:1px solid #edf1f5; }.sa-performance-picker-loader-head { min-height:42px; background:#f4f7fa; }.sa-performance-picker-loader-row .is-score { height:32px; }
+
+.is-permanent-delete-dependencies { padding:0; }.sa-permanent-delete-loader-warning { padding:16px; margin-bottom:14px; border:1px solid #f1c4c4; border-radius:10px; background:#fff7f7; }.sa-permanent-delete-loader-warning .is-title { width:44%; margin-bottom:11px; }.sa-permanent-delete-loader-warning .is-line { width:92%; margin-bottom:8px; }.sa-permanent-delete-loader-warning .is-short { width:68%; margin:0; }.is-permanent-delete-dependencies > .is-context { width:84%; margin-bottom:16px; }.sa-permanent-delete-loader-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:15px; }.sa-permanent-delete-loader-fields > div { display:grid; gap:8px; }.sa-permanent-delete-loader-fields .is-label { width:55%; margin:0; }.sa-permanent-delete-loader-fields .is-control { height:42px; }
+
+.is-student-scan-result { display:flex; flex-direction:column; align-items:center; padding:18px; text-align:center; }.is-student-scan-result .is-result-icon { width:42px; height:42px; margin-bottom:12px; border-radius:50%; }.is-student-scan-result .is-title { width:180px; margin-bottom:10px; }.is-student-scan-result .is-line { width:min(100%,360px); }
+
+.is-assigned-staff-members { padding:0; text-align:left; }.sa-assigned-staff-loader-toolbar { display:grid; grid-template-columns:minmax(240px,1fr) 110px; gap:14px; padding:14px 18px; border-bottom:1px solid #e3e9f1; }.sa-assigned-staff-loader-toolbar .is-search { height:40px; }.sa-assigned-staff-loader-toolbar .is-pill { width:110px; height:34px; }
+.sa-assigned-staff-loader-table { overflow-x:auto; }.sa-assigned-staff-loader-head,.sa-assigned-staff-loader-row { display:grid; grid-template-columns:1.35fr 1.2fr .8fr 1fr .65fr; align-items:center; gap:14px; min-width:880px; min-height:76px; padding:12px 18px; border-bottom:1px solid #edf1f5; }.sa-assigned-staff-loader-head { min-height:46px; background:#f4f7fa; }.sa-assigned-staff-loader-row > div { display:grid; gap:8px; }.sa-assigned-staff-loader-row > div:first-child { display:flex; align-items:center; gap:12px; }.sa-assigned-staff-loader-row > div:first-child > .sa-assigned-staff-loader-copy { flex:1; display:grid; gap:8px; }.sa-assigned-staff-loader-row .is-avatar { width:42px; height:42px; flex:0 0 42px; }.sa-assigned-staff-loader-row .is-title,.sa-assigned-staff-loader-row .is-short { margin:0; }.sa-assigned-staff-loader-row .is-title { width:78%; }.sa-assigned-staff-loader-row .is-short { width:56%; }.sa-assigned-staff-loader-row > .is-status { width:72px; height:25px; justify-self:center; border-radius:999px; }
+
+.is-student-account-statement { padding:0; }
+.sa-account-statement-loader-kpis { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:0; padding:24px; border-bottom:1px solid #e3e9f1; }.sa-account-statement-loader-kpis article { min-height:62px; padding-left:16px; border-left:3px solid #e3e9f1; }.sa-account-statement-loader-kpis .is-label { width:58%; margin-bottom:12px; }.sa-account-statement-loader-kpis .is-value { width:72%; height:22px; }
+.sa-account-statement-loader-tabs { display:flex; gap:10px; padding:14px 24px; border-bottom:1px solid #e3e9f1; background:#f8fafc; }.sa-account-statement-loader-tabs .is-pill { width:50%; height:34px; margin:0; }
+.sa-account-statement-loader-table { overflow-x:auto; padding:24px; }.sa-account-statement-loader-head,.sa-account-statement-loader-row { display:grid; grid-template-columns:.8fr 1.4fr .8fr .8fr .8fr .7fr; align-items:center; gap:12px; min-width:690px; min-height:58px; padding:10px 12px; border-bottom:1px solid #edf1f5; }.sa-account-statement-loader-head { min-height:42px; background:#f4f7fa; }
+
+.sa-marks-roster-loader-row td { min-width: 64px; padding: 17px 10px; }
+.sa-marks-roster-loader-row td:nth-child(2) { min-width: 95px; }
+.sa-marks-roster-loader-row td:nth-child(3) { min-width: 170px; }
+.sa-marks-roster-loader-row .sa-operational-loader-block { height: 14px; }
+
+.sa-operational-table-loader-row td { min-width: 74px; padding: 17px 10px; }
+.sa-operational-table-loader-row td:nth-child(2) { min-width: 150px; }
+.sa-operational-table-loader-row .sa-operational-loader-block { height: 14px; }
+.sa-scheduled-billing-loader-row td:nth-child(3),
+.sa-promotion-history-loader-row td:nth-child(5) { min-width: 180px; }
+
+.sa-performance-roster { padding: 8px; }
+.sa-performance-roster-loader-toolbar {
+    display: grid;
+    grid-template-columns: 1fr 110px 90px;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+    padding: 10px;
+    border: 1px solid #e3e9f1;
+    border-radius: 10px;
+    background: #f8fafc;
+}
+.sa-performance-roster-loader-toolbar .is-title { width: 120px; margin: 0; }
+.sa-operational-loader-block.is-score { height: 32px; border-radius: 7px; }
+.sa-operational-loader-block.is-button { height: 32px; border-radius: 999px; }
+
+.is-email-activity { padding: 0; }
+.sa-email-activity-loader-head,
+.sa-email-activity-loader-row {
+    display: grid;
+    grid-template-columns: .55fr 1.35fr 1.7fr .75fr .9fr .9fr .55fr;
+    align-items: center;
+    gap: 14px;
+    min-height: 66px;
+    padding: 12px 16px;
+    border-bottom: 1px solid #edf1f5;
+}
+.sa-email-activity-loader-head { min-height: 46px; background: #f4f7fa; }
+.sa-email-activity-loader-row > div { display: grid; gap: 8px; }
+.sa-email-activity-loader-row .is-title { width: 84%; margin: 0; }
+.sa-email-activity-loader-row .is-short { width: 58%; margin: 0; }
+.sa-operational-loader-block.is-pill { width: 74px; height: 25px; border-radius: 999px; }
+.sa-operational-loader-block.is-action { width: 58px; height: 30px; border-radius: 8px; }
+.sa-email-activity-loader-pagination { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 14px 16px; }
+.sa-email-activity-loader-pagination > .is-short { width: 150px; margin: 0; }
+.sa-email-activity-loader-pagination > div { display: flex; gap: 8px; }
+.sa-operational-loader-block.is-page { width: 32px; height: 32px; border-radius: 8px; }
+
+.is-communication-lookup { padding: 0; }
+.sa-communication-lookup-row { display: flex; align-items: center; gap: 12px; min-height: 68px; padding: 12px 16px; border-bottom: 1px solid #edf1f5; }
+.sa-communication-lookup-row > div { flex: 1; display: grid; gap: 8px; }
+.sa-communication-lookup-row .is-title { width: 62%; margin: 0; }
+.sa-communication-lookup-row .is-short { width: 78%; margin: 0; }
+.sa-operational-loader-block.is-chevron { width: 12px; height: 20px; flex: 0 0 12px; }
+
+.is-staff-profile { padding: 0; }
+.sa-staff-profile-loader-photo { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; padding: 14px; border: 1px solid #e3e9f1; border-radius: 12px; background: #f8fafc; }
+.sa-staff-profile-loader-photo > div { flex: 1; display: grid; gap: 8px; }
+.sa-staff-profile-loader-photo .is-avatar { width: 72px; height: 72px; flex: 0 0 72px; }
+.sa-staff-profile-loader-photo .is-button { width: 112px; height: 28px; }
+.sa-staff-profile-loader-photo .is-title { width: 58%; margin: 0; }
+.sa-staff-profile-loader-photo .is-short { width: 82%; margin: 0; }
+.sa-staff-profile-loader-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.sa-staff-profile-loader-fields.is-two-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sa-staff-profile-loader-fields > div { display: grid; gap: 8px; }
+.sa-staff-profile-loader-fields .is-label { width: 52%; margin: 0; }
+.sa-staff-profile-loader-fields .is-control { width: 100%; height: 38px; }
+.sa-staff-profile-loader-divider { margin: 20px 0 14px; padding-top: 16px; border-top: 1px solid #e3e9f1; }
+.sa-staff-profile-loader-divider .is-title { width: 210px; margin: 0; }
+
+.is-role-permissions { padding: 0; }
+.is-role-permissions > .is-context { width: 46%; margin-bottom: 18px; }
+.sa-role-permissions-loader-designation { display: grid; gap: 9px; margin-bottom: 18px; padding: 16px; border: 1px solid #e3e9f1; border-radius: 12px; background: #f8fafc; }
+.sa-role-permissions-loader-designation .is-label { width: 30%; margin: 0; }
+.sa-role-permissions-loader-designation .is-control { height: 38px; }
+.sa-role-permissions-loader-designation .is-help { width: 76%; }
+.sa-role-permissions-loader-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 10px; }
+.sa-role-permissions-loader-heading .is-title { width: 160px; margin: 0; }
+.sa-role-permissions-loader-heading .is-action { width: 70px; height: 20px; }
+.sa-role-permissions-loader-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.sa-role-permissions-loader-grid article { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 14px; border: 1px solid #e3e9f1; border-radius: 10px; background: #f8fafc; }
+.sa-role-permissions-loader-grid .is-checkbox { width: 18px; height: 18px; flex: 0 0 18px; border-radius: 4px; }
+.sa-role-permissions-loader-grid .is-title { width: 58%; margin: 0; }
+
+.is-grading-schemes { padding: 0; background: transparent; }
+.sa-grading-schemes-loader-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+.sa-grading-scheme-loader-card { overflow: hidden; border: 1px solid #e3e9f1; border-radius: 14px; background: #fff; }
+.sa-grading-scheme-loader-card > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; min-height: 104px; padding: 24px; border-bottom: 1px solid #edf1f5; }
+.sa-grading-scheme-loader-card > header > div { flex: 1; }
+.sa-grading-scheme-loader-card > header .is-title { width: 72%; margin-bottom: 14px; }
+.sa-grading-scheme-loader-card > header .is-short { width: 48%; margin: 0; }
+.sa-grading-scheme-loader-card > section { min-height: 224px; padding: 24px; background: #f8fafc; }
+.sa-grading-scheme-loader-section-head,
+.sa-grading-scheme-loader-total,
+.sa-grading-scheme-loader-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sa-grading-scheme-loader-section-head { margin-bottom: 16px; }
+.sa-grading-scheme-loader-section-head .is-label,
+.sa-grading-scheme-loader-total .is-label { width: 42%; margin: 0; }
+.sa-grading-scheme-loader-categories { overflow: hidden; padding: 4px 14px; border: 1px solid #edf1f5; border-radius: 10px; background: #fff; }
+.sa-grading-scheme-loader-category { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; border-bottom: 1px solid #edf1f5; }
+.sa-grading-scheme-loader-category:last-child { border-bottom: 0; }
+.sa-grading-scheme-loader-category > div { flex: 1; }
+.sa-grading-scheme-loader-category .is-title { width: 68%; margin-bottom: 8px; }
+.sa-grading-scheme-loader-category .is-short { width: 44%; margin: 0; }
+.sa-grading-scheme-loader-card > footer { min-height: 174px; padding: 24px; border-top: 1px solid #edf1f5; }
+.sa-grading-scheme-loader-total { margin-bottom: 16px; }
+.sa-grading-scheme-loader-total .is-value { width: 54px; }
+.sa-grading-scheme-loader-card > footer > .is-control { height: 38px; }
+.sa-grading-scheme-loader-actions { margin-top: 10px; }
+.sa-grading-scheme-loader-actions .is-button { width: 100%; }
+
+.sa-manual-exam-loader-row td { min-width: 94px; }
+.sa-manual-exam-loader-row td:first-child { min-width: 190px; }
+.sa-manual-exam-loader-row td:nth-child(2),
+.sa-manual-exam-loader-row td:nth-child(3) { min-width: 150px; }
+.sa-manual-exam-loader-row td:last-child { min-width: 64px; }
+.sa-performance-analytics-loader-row td:first-child { min-width: 210px; }
+.sa-performance-analytics-loader-row td:nth-child(2) { min-width: 120px; }
+.sa-performance-analytics-loader-row td:last-child { min-width: 72px; }
+
+@media (max-width: 767.98px) {
+    .sa-operational-loading-shell { padding: 14px; }
+    .sa-expense-bill-loader-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .sa-expense-bill-loader-meta { grid-template-columns: 1fr; }
+    .sa-operational-loader-head { display: none; }
+    .sa-operational-loader-table { display: grid; gap: 10px; overflow: visible; border: 0; background: transparent; }
+    .sa-operational-loader-row,
+    .sa-operational-loader-row.is-5-columns,
+    .sa-operational-loader-row.is-6-columns,
+    .sa-operational-loader-row.is-9-columns {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        min-width: 0;
+        min-height: 112px;
+        border: 1px solid #e3e9f1;
+        border-radius: 11px;
+    }
+    .sa-attendance-roster-loader-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 12px 14px 0; }
+    .sa-attendance-roster-loader-filters { grid-template-columns: 1fr 1fr; padding: 0 14px; }
+    .sa-attendance-roster-loader-filters .is-search { grid-column: 1 / -1; }
+    .sa-payroll-schedule { overflow: visible; }
+    .sa-student-profile-loader-section { grid-template-columns: 1fr; }
+    .sa-student-profile-loader-photo { max-width: 280px; width: 100%; margin: 0 auto; }
+    .sa-performance-roster-loader-toolbar { grid-template-columns: 1fr 90px; }
+    .sa-performance-roster-loader-toolbar .is-title { grid-column: 1 / -1; }
+    .sa-performance-roster .sa-operational-loader-head { display: grid; }
+    .sa-email-activity-loader-head { display: none; }
+    .is-email-activity .sa-operational-loader-table { gap: 10px; padding: 0; }
+    .sa-email-activity-loader-row { grid-template-columns: repeat(2, minmax(0, 1fr)); min-height: 168px; border: 1px solid #e3e9f1; border-radius: 12px; }
+    .sa-email-activity-loader-row > div:nth-child(2),
+    .sa-email-activity-loader-row > div:nth-child(3) { grid-column: 1 / -1; }
+    .sa-email-activity-loader-pagination { padding-inline: 0; }
+    .sa-staff-profile-loader-fields,
+    .sa-staff-profile-loader-fields.is-two-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .sa-grading-schemes-loader-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .sa-fee-plan-loader-fields { grid-template-columns:repeat(2,minmax(0,1fr)); }.sa-fee-plan-loader-fields > div { grid-column:auto !important; }
+    .sa-fee-plan-loader-items { display:grid; gap:10px; overflow:visible; border:0; }.sa-fee-plan-loader-item.is-head { display:none; }.sa-fee-plan-loader-item { grid-template-columns:repeat(2,minmax(0,1fr)); min-width:0; min-height:190px; padding:14px; border:1px solid #e3e9f1; border-radius:11px; }
+    .sa-class-scope-loader-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }.sa-class-roster-loader-toolbar { grid-template-columns:1fr 1fr; }.sa-class-roster-loader-toolbar .is-search { grid-column:1/-1; }
+    .is-voucher-details .sa-operational-loader-table { overflow-x:auto; display:block; border:1px solid #e3e9f1; }.is-program-faculty-roster { display:grid; gap:10px; overflow:visible; }.sa-program-faculty-loader-head { display:none; }.sa-program-faculty-loader-row { grid-template-columns:repeat(2,minmax(0,1fr)); min-width:0; min-height:170px; border:1px solid #e3e9f1; border-radius:11px; }
+    .sa-program-faculty-loader-row > div:first-child { grid-column:1/-1; }
+    .sa-global-attendance-loader-kpis { grid-template-columns:repeat(3,minmax(0,1fr)); padding:0 14px; }.sa-global-attendance-loader-kpis article:nth-child(3) { border-right:0; }.sa-global-attendance-loader-filters { grid-template-columns:1fr 1fr; padding:12px 14px; }.sa-global-attendance-loader-filters .is-search { grid-column:1/-1; }.sa-global-attendance-loader-table { display:grid; gap:10px; overflow:visible; padding:14px; }.sa-global-attendance-loader-head { display:none; }.sa-global-attendance-loader-row { grid-template-columns:repeat(2,minmax(0,1fr)); min-width:0; min-height:150px; border:1px solid #e3e9f1; border-radius:11px; }.sa-global-attendance-loader-row > div:first-child { grid-column:1/-1; }
+    .sa-staff-access-loader-toolbar { align-items:flex-start; flex-direction:column; }.sa-staff-access-loader-toolbar > .is-context { width:78%; }.sa-staff-access-loader-category > div { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .sa-account-statement-loader-kpis { grid-template-columns:1fr; gap:14px; padding:18px; }.sa-account-statement-loader-tabs { padding:12px 18px; }.sa-account-statement-loader-table { padding:18px; }
+    .sa-provisional-admission-loader-identity { grid-template-columns:repeat(2,minmax(0,1fr)); }.sa-provisional-admission-loader-form > div { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .sa-performance-picker-loader-head { display:grid; }
+    .is-assigned-staff-members { padding:14px; }.sa-assigned-staff-loader-toolbar { grid-template-columns:1fr; padding:0 0 14px; }.sa-assigned-staff-loader-toolbar .is-pill { width:100px; }.sa-assigned-staff-loader-table { display:grid; gap:10px; overflow:visible; }.sa-assigned-staff-loader-head { display:none; }.sa-assigned-staff-loader-row { grid-template-columns:repeat(2,minmax(0,1fr)); min-width:0; min-height:190px; padding:14px; border:1px solid #e3e9f1; border-radius:11px; }.sa-assigned-staff-loader-row > div:first-child { grid-column:1/-1; }.sa-assigned-staff-loader-row > .is-status { justify-self:start; }
+}
+
+@media (max-width: 430px) {
+    .sa-expense-bill-loader-kpis,
+    .sa-attendance-roster-loader-kpis,
+    .sa-attendance-roster-loader-filters { grid-template-columns: 1fr; }
+    .sa-attendance-roster-loader-filters .is-search { grid-column: auto; }
+    .sa-student-profile-loader-fields,
+    .sa-enrollment-loader-fields { grid-template-columns: 1fr; }
+    .sa-email-activity-loader-row { grid-template-columns: 1fr; }
+    .sa-email-activity-loader-row > * { grid-column: 1 !important; }
+    .sa-email-activity-loader-pagination { align-items: flex-start; flex-direction: column; }
+    .sa-staff-profile-loader-fields,
+    .sa-staff-profile-loader-fields.is-two-columns,
+    .sa-role-permissions-loader-grid,
+    .sa-grading-schemes-loader-grid { grid-template-columns: 1fr; }
+    .sa-admission-details-loader-grid,.sa-fee-plan-loader-fields,.sa-future-arrangement-loader-fields { grid-template-columns:1fr; }
+    .sa-fee-plan-loader-item { grid-template-columns:1fr; min-height:330px; }
+    .sa-future-arrangement-loader-history .sa-operational-loader-row { grid-template-columns:1fr; min-height:120px; }
+    .sa-class-scope-loader-grid,.sa-class-roster-loader-toolbar { grid-template-columns:1fr; }.sa-class-roster-loader-toolbar .is-search { grid-column:auto; }.sa-class-scope-loader-heading { align-items:flex-start; }.sa-class-scope-loader-heading .is-toggle { width:38px; }
+    .sa-voucher-loader-meta { grid-template-columns:1fr; }.sa-voucher-loader-meta article.is-narration { grid-column:auto; }
+    .sa-program-faculty-loader-row { grid-template-columns:1fr; min-height:270px; }.sa-program-faculty-loader-row > div:first-child { grid-column:auto; }
+    .sa-global-attendance-loader-kpis,.sa-global-attendance-loader-filters,.sa-global-attendance-loader-row,.sa-staff-access-loader-category > div { grid-template-columns:1fr; }.sa-global-attendance-loader-filters .is-search,.sa-global-attendance-loader-row > div:first-child { grid-column:auto; }.sa-global-attendance-loader-row { min-height:260px; }.sa-staff-access-loader-toolbar > div { width:100%; }.sa-staff-access-loader-toolbar .is-button { flex:1; }
+    .sa-provisional-admission-loader-identity,.sa-provisional-admission-loader-form > div,.sa-provisional-admission-loader-fees article,.sa-permanent-delete-loader-fields { grid-template-columns:1fr; }.sa-provisional-admission-loader-roll,.sa-provisional-admission-loader-fees header { align-items:flex-start; flex-direction:column; }.sa-provisional-admission-loader-roll > .is-value,.sa-provisional-admission-loader-fees header .is-control { width:100%; }.sa-performance-picker-loader-head { display:none; }.sa-performance-picker-loader-row { grid-template-columns:1fr 1fr; min-height:92px; border:1px solid #e3e9f1; border-radius:10px; }.sa-performance-picker-loader-row > :nth-child(2) { grid-column:1/-1; grid-row:1; }
+    .sa-assigned-staff-loader-row { grid-template-columns:1fr; min-height:300px; }.sa-assigned-staff-loader-row > div:first-child { grid-column:auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sa-operational-loader-block::after { animation: none; }
 }

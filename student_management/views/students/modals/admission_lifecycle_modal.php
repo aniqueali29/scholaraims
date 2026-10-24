@@ -333,6 +333,9 @@
         } else if (typeof $ !== 'undefined' && $.fn.modal) {
             $(modalEl).modal('show');
         }
+        const modalBody = modalEl.querySelector('.modal-body');
+        if (window.SAStudentModalLoaders) window.SAStudentModalLoaders.showLifecycle(modalBody);
+        else if (window.SASkeleton) window.SASkeleton.show(modalBody, 'details', 'Loading admission lifecycle');
 
         // Fetch data
         const targetUrl = getLifecycleEndpoint() + `?action=get_admission_details&student_id=${encodeURIComponent(studentId)}`;
@@ -340,6 +343,8 @@
             .then(res => res.json())
             .then(data => {
                 if (!data.success) {
+                    if (typeof bootstrap !== 'undefined' && bootstrap.Modal) bootstrap.Modal.getInstance(modalEl)?.hide();
+                    else if (typeof $ !== 'undefined' && $.fn.modal) $(modalEl).modal('hide');
                     if (typeof showToast === 'function') showToast(data.message || 'Error loading admission details', 'error');
                     return;
                 }
@@ -347,8 +352,14 @@
                 renderLifecycleModal(data);
             })
             .catch(err => {
+                if (typeof bootstrap !== 'undefined' && bootstrap.Modal) bootstrap.Modal.getInstance(modalEl)?.hide();
+                else if (typeof $ !== 'undefined' && $.fn.modal) $(modalEl).modal('hide');
                 console.error(err);
                 if (typeof showToast === 'function') showToast('Failed to load admission details', 'error');
+            })
+            .finally(() => {
+                if (window.SAStudentModalLoaders) window.SAStudentModalLoaders.hide(modalBody);
+                else if (window.SASkeleton) window.SASkeleton.hide(modalBody);
             });
     };
 

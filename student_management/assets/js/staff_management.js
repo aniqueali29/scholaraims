@@ -177,6 +177,11 @@
     function openEditStaff(id) {
         var firstTab = document.querySelector('[data-bs-target="#edit-details-tab"]');
         if(firstTab) bootstrap.Tab.getOrCreateInstance(firstTab).show();
+        const editModalEl = document.getElementById('editStaffModal');
+        const editModalBody = editModalEl?.querySelector('.modal-body');
+        _modEdit = editModalEl ? bootstrap.Modal.getOrCreateInstance(editModalEl) : null;
+        if (_modEdit) _modEdit.show();
+        if (editModalBody && window.SAOperationalLoaders) window.SAOperationalLoaders.showStaffProfile(editModalBody);
         var formData = new FormData();
         formData.append('action', 'get_staff');
         formData.append('id', id);
@@ -184,6 +189,7 @@
         fetch('settings/save_staff.php', { method: 'POST', body: formData, headers: {'X-Requested-With': 'XMLHttpRequest'} })
         .then(response => response.json())
         .then(data => {
+            if (editModalBody && window.SAOperationalLoaders) window.SAOperationalLoaders.hide(editModalBody);
             if (data.success) {
                 var staff = data.data;
                 const setVal = (id, val) => { const el = document.getElementById(id); if(el) el.value = val || ''; };
@@ -282,22 +288,29 @@
                     }
                 }
                 
-                _modEdit = bootstrap.Modal.getOrCreateInstance(document.getElementById('editStaffModal'));
-                _modEdit.show();
                 setTimeout(() => {
                     if (typeof window.initEditStaffPhone === 'function') window.initEditStaffPhone();
                 }, 250);
             } else {
+                if (_modEdit) _modEdit.hide();
                 if (typeof showToast === 'function') showToast(data.message, "danger");
             }
         })
         .catch(err => {
             console.error(err);
+            if (editModalBody && window.SAOperationalLoaders) window.SAOperationalLoaders.hide(editModalBody);
+            if (_modEdit) _modEdit.hide();
             if (typeof showToast === 'function') showToast("Network error. Please try again.", "danger");
         });
     }
 
     function openManageAccess(id) {
+        const accessModalEl = document.getElementById('manageAccessModal');
+        const accessModalBody = accessModalEl?.querySelector('.modal-body');
+        const accessModal = accessModalEl ? bootstrap.Modal.getOrCreateInstance(accessModalEl) : null;
+        if (accessModal) accessModal.show();
+        if (accessModalBody && window.SAOperationalLoaders) window.SAOperationalLoaders.showStaffAccessControls(accessModalBody);
+        else if (accessModalBody && window.SASkeleton) window.SASkeleton.show(accessModalBody, 'form', 'Loading staff access controls');
         var formData = new FormData();
         formData.append('action', 'get_staff');
         formData.append('id', id);
@@ -305,6 +318,8 @@
         fetch('settings/save_staff.php', { method: 'POST', body: formData, headers: {'X-Requested-With': 'XMLHttpRequest'} })
         .then(response => response.json())
         .then(data => {
+            if (accessModalBody && window.SAOperationalLoaders) window.SAOperationalLoaders.hide(accessModalBody);
+            else if (accessModalBody && window.SASkeleton) window.SASkeleton.hide(accessModalBody);
             if (data.success) {
                 var staff = data.data;
                 var staffIdEl = document.getElementById('access_staff_id');
@@ -322,13 +337,16 @@
                         ? '<strong>Inherited access:</strong> Checked boxes are the current <span class="fw-bold">role defaults</span>. Change them and save to create a custom authorization.'
                         : '<strong>Custom access:</strong> Checked boxes are assigned directly to this account. Saving with every box unchecked gives <span class="fw-bold">no module access</span>.';
                 }
-                new bootstrap.Modal(document.getElementById('manageAccessModal')).show();
             } else {
+                if (accessModal) accessModal.hide();
                 if (typeof showToast === 'function') showToast(data.message || "Error fetching access details.", "danger");
             }
         })
         .catch(err => {
             console.error(err);
+            if (accessModalBody && window.SAOperationalLoaders) window.SAOperationalLoaders.hide(accessModalBody);
+            else if (accessModalBody && window.SASkeleton) window.SASkeleton.hide(accessModalBody);
+            if (accessModal) accessModal.hide();
             if (typeof showToast === 'function') showToast("Network error. Could not load access controls.", "danger");
         });
     }
@@ -864,6 +882,8 @@
         }
 
         $('#editStaffModal').off('hidden.bs.modal.staff').on('hidden.bs.modal.staff', function () {
+            const modalBody = this.querySelector('.modal-body');
+            if (modalBody && window.SAOperationalLoaders) window.SAOperationalLoaders.hide(modalBody);
             const form = document.getElementById('editStaffForm');
             if (form) {
                 form.reset();

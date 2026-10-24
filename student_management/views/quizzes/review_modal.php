@@ -14,11 +14,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-4" id="reviewModalBody">
-                <div class="text-center py-4">
-                    <div class="spinner-border text-primary" role="status">
-                        <span class="visually-hidden">Loading...</span>
-                    </div>
-                </div>
+                <p class="text-muted mb-0">Choose an attempt to review its answers.</p>
             </div>
             <div class="modal-footer border-top-0 py-2 px-4">
                 <button type="button" class="btn btn-sm btn-light border rounded-3 px-3 fw-bold" data-bs-dismiss="modal">Close</button>
@@ -47,7 +43,16 @@ document.addEventListener('click', function(e) {
     modal.show();
 
     const body = document.getElementById('reviewModalBody');
-    body.innerHTML = `<div class="text-center py-4"><div class="spinner-border text-primary" role="status"></div></div>`;
+    if (window.SAOperationalLoaders) window.SAOperationalLoaders.showQuizAttemptReview(body);
+    else if (window.SASkeleton) window.SASkeleton.replace(body, 'details', 'Loading quiz attempt review');
+
+    if (!modalEl.dataset.loaderCleanupBound) {
+        modalEl.addEventListener('hidden.bs.modal', function() {
+            if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(body);
+            else if (window.SASkeleton) window.SASkeleton.hide(body);
+        });
+        modalEl.dataset.loaderCleanupBound = '1';
+    }
 
     const fd = new FormData();
     fd.append('action', 'get_review_data');
@@ -57,6 +62,8 @@ document.addEventListener('click', function(e) {
     fetch(`quiz_results.php?quiz_id=<?php echo $quiz_id ?? 0; ?>`, { method: 'POST', body: fd })
         .then(r => r.json())
         .then(res => {
+            if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(body);
+            else if (window.SASkeleton) window.SASkeleton.hide(body);
             if (res.success && res.data) {
                 let html = '';
                 const incidents = Array.isArray(res.violation_events) ? res.violation_events : [];
@@ -101,6 +108,8 @@ document.addEventListener('click', function(e) {
             }
         })
         .catch(() => {
+            if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(body);
+            else if (window.SASkeleton) window.SASkeleton.hide(body);
             body.innerHTML = `<div class="alert alert-danger mb-0">Network error loading submission review.</div>`;
         });
 });

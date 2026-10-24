@@ -30,7 +30,16 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 <body>
 
 <div class="result-card">
-    <?php if ($res && !empty($res['success'])): ?>
+    <?php if (!empty($awaitingConfirmation)): ?>
+        <div class="status-icon info"><i class="fa-solid fa-qrcode"></i></div>
+        <h3 class="fw-bold text-dark mb-2">Confirm Attendance</h3>
+        <p class="text-muted mb-4">Confirm this live class QR before recording your attendance.</p>
+        <form method="post" class="mb-3">
+            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
+            <input type="hidden" name="token" value="<?php echo htmlspecialchars($token, ENT_QUOTES, 'UTF-8'); ?>">
+            <button type="submit" class="btn-home border-0"><i class="fa-solid fa-circle-check me-2"></i> Mark Attendance</button>
+        </form>
+    <?php elseif ($res && !empty($res['success'])): ?>
         <?php if (!empty($res['already'])): ?>
             <div class="status-icon info">
                 <i class="fa-solid fa-circle-info"></i>
@@ -52,7 +61,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
         <p class="text-muted mb-4"><?php echo htmlspecialchars($error ?: ($res['error'] ?? 'Unable to mark attendance.')); ?></p>
     <?php endif; ?>
 
-    <a href="../student_management/index.php" class="btn-home">
+    <a href="../student_management/index.php" class="btn-home<?php echo !empty($awaitingConfirmation) ? ' bg-secondary' : ''; ?>">
         <i class="fa-solid fa-house me-2"></i> Go to Dashboard
     </a>
 </div>

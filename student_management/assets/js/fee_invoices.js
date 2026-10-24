@@ -388,7 +388,9 @@ window.FinanceModule = window.FinanceModule || {};
         const eligible = document.getElementById('bulkEligibleCount');
         if (eligible) eligible.textContent = '';
         document.getElementById('bulkOneOffStudentPreview')?.classList.add('d-none');
-        document.getElementById('bulkOneOffStudentRows')?.replaceChildren();
+        const bulkRows = document.getElementById('bulkOneOffStudentRows');
+        if (window.SAOperationalLoaders) window.SAOperationalLoaders.hideTableRows(bulkRows);
+        bulkRows?.replaceChildren();
         const selectAll = document.getElementById('selectAllBulkOneOff');
         if (selectAll) { selectAll.checked = false; selectAll.indeterminate = false; }
         const issueButton = document.getElementById('bulkStandaloneBtn');
@@ -439,6 +441,7 @@ window.FinanceModule = window.FinanceModule || {};
         const tbody = document.getElementById('bulkOneOffStudentRows');
         const preview = document.getElementById('bulkOneOffStudentPreview');
         if (!tbody || !preview) return;
+        if (window.SAOperationalLoaders) window.SAOperationalLoaders.hideTableRows(tbody);
         tbody.replaceChildren();
         rows.forEach(row => {
             const tr = document.createElement('tr');
@@ -484,6 +487,10 @@ window.FinanceModule = window.FinanceModule || {};
         if (countBadge) countBadge.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
         if (issueButton) issueButton.disabled = true;
         if (exportButton) exportButton.disabled = true;
+        const preview = document.getElementById('bulkOneOffStudentPreview');
+        const previewRows = document.getElementById('bulkOneOffStudentRows');
+        preview?.classList.remove('d-none');
+        if (window.SAOperationalLoaders) window.SAOperationalLoaders.showBulkOneOffRows(previewRows);
         const fd = bulkOneOffFormData('preview_bulk_one_off_run');
 
         fetch(window.ACTION_HUB, { method: 'POST', body: fd })
@@ -600,6 +607,7 @@ window.FinanceModule = window.FinanceModule || {};
         document.getElementById('scheduledBillingEmpty')?.classList.remove('d-none');
         document.getElementById('scheduledBillingPreview')?.classList.add('d-none');
         const rows = document.getElementById('scheduledBillingRows');
+        if (window.SAOperationalLoaders) window.SAOperationalLoaders.hideTableRows(rows);
         if (rows) rows.replaceChildren();
         const selectAll = document.getElementById('selectAllScheduledBilling');
         if (selectAll) { selectAll.checked = false; selectAll.indeterminate = false; }
@@ -851,6 +859,7 @@ window.FinanceModule = window.FinanceModule || {};
 
         const tbody = document.getElementById('scheduledBillingRows');
         if (tbody) {
+            if (window.SAOperationalLoaders) window.SAOperationalLoaders.hideTableRows(tbody);
             tbody.replaceChildren();
             const rows = Array.isArray(data.rows) ? data.rows : [];
             rows.forEach(row => {
@@ -940,6 +949,9 @@ window.FinanceModule = window.FinanceModule || {};
         const original = button ? button.innerHTML : '';
         if (button) { button.disabled = true; button.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Previewing'; }
         setScheduledBillingMessage('', 'danger');
+        document.getElementById('scheduledBillingEmpty')?.classList.add('d-none');
+        document.getElementById('scheduledBillingPreview')?.classList.remove('d-none');
+        if (window.SAOperationalLoaders) window.SAOperationalLoaders.showScheduledBillingRows(document.getElementById('scheduledBillingRows'));
         fetch(window.ACTION_HUB, { method: 'POST', body: fd })
             .then(parseFeeResponse)
             .then(data => {
@@ -950,7 +962,10 @@ window.FinanceModule = window.FinanceModule || {};
                 }
                 renderScheduledBillingPreview(data);
             })
-            .catch(() => setScheduledBillingMessage('Network error while previewing the billing run.', 'danger'))
+            .catch(() => {
+                resetScheduledBillingPreview();
+                setScheduledBillingMessage('Network error while previewing the billing run.', 'danger');
+            })
             .finally(() => { if (button) { button.disabled = false; button.innerHTML = original; } });
     };
 
@@ -1113,7 +1128,9 @@ window.FinanceModule = window.FinanceModule || {};
         if (modal) {
             fm.vRefModal = modal;
             document.getElementById('voucherRefInput').value = '';
-            document.getElementById('voucherLookupMsg').innerText = '';
+            const lookupMessage = document.getElementById('voucherLookupMsg');
+            if (window.SASkeleton) window.SASkeleton.hide(lookupMessage);
+            if (lookupMessage) lookupMessage.innerText = '';
             const afvBox = document.getElementById('admissionVoucherCollectBox');
             if (afvBox) afvBox.classList.add('d-none');
         const paymentNotes = document.getElementById('admissionVoucherPaymentNotes');
@@ -1198,7 +1215,10 @@ window.FinanceModule = window.FinanceModule || {};
         const ref = document.getElementById('voucherRefInput').value.trim();
         const btn = document.getElementById('findVoucherBtn');
         const msg = document.getElementById('voucherLookupMsg');
-        btn.disabled = true; btn.innerText = 'Searching...'; msg.innerText = '';
+        btn.disabled = true; btn.innerText = 'Searching...';
+        if (window.SAOperationalLoaders) window.SAOperationalLoaders.showVoucherLookup(msg);
+        else if (window.SASkeleton) window.SASkeleton.show(msg, 'lookup', 'Searching for voucher');
+        else msg.innerText = 'Searching...';
         const fd = new FormData();
         fd.append('action', 'find_invoice_by_ref');
         fd.append('ref', ref);
@@ -1206,6 +1226,8 @@ window.FinanceModule = window.FinanceModule || {};
         fetch(window.ACTION_HUB, { method: 'POST', body: fd })
         .then(parseFeeResponse)
         .then(d => {
+            if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(msg);
+            else if (window.SASkeleton) window.SASkeleton.hide(msg);
             if (isCsrfError(d) && !retried) {
                 return window.findInvoiceByRef(e, true);
             }
@@ -1220,7 +1242,15 @@ window.FinanceModule = window.FinanceModule || {};
             } else {
                 msg.className = 'text-danger'; msg.textContent = d.message;
             }
-        }).catch(err => { btn.disabled = false; btn.innerText = 'Find & Collect'; console.error(err); });
+        }).catch(err => {
+            if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(msg);
+            else if (window.SASkeleton) window.SASkeleton.hide(msg);
+            btn.disabled = false;
+            btn.innerText = 'Find & Collect';
+            msg.className = 'text-danger mt-3 text-center small fw-bold';
+            msg.textContent = 'Unable to search right now. Please try again.';
+            console.error(err);
+        });
     };
 
     // --- Delete Invoice ---
@@ -1463,6 +1493,11 @@ window.FinanceModule = window.FinanceModule || {};
         if (q.length < 1) { dropdown.classList.add('d-none'); return; }
         stdSearchTimer = setTimeout(() => {
             const requestId = ++stdSearchRequestId;
+            if (list && dropdown) {
+                dropdown.classList.remove('d-none');
+                if (window.SAOperationalLoaders) window.SAOperationalLoaders.showInvoiceStudentSearch(dropdown);
+                else if (window.SASkeleton) window.SASkeleton.show(dropdown, 'lookup', 'Searching students');
+            }
             const fd = new FormData();
             fd.append('action', 'search_students');
             fd.append('q', q);
@@ -1471,6 +1506,8 @@ window.FinanceModule = window.FinanceModule || {};
             .then(parseFeeResponse)
             .then(data => {
                 if (requestId !== stdSearchRequestId || !list || !dropdown) return;
+                if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(dropdown);
+                else if (window.SASkeleton) window.SASkeleton.hide(dropdown);
                 if (data.new_csrf) window.updateCsrfState(data.new_csrf);
                 list.innerHTML = '';
                 if (data.status !== 'success') {
@@ -1495,6 +1532,8 @@ window.FinanceModule = window.FinanceModule || {};
             })
             .catch(err => {
                 if (requestId !== stdSearchRequestId) return;
+                if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(dropdown);
+                else if (window.SASkeleton) window.SASkeleton.hide(dropdown);
                 console.error('Student search failed:', err);
                 dropdown.classList.add('d-none');
                 if (typeof showToast === 'function') showToast('Unable to search students. Please try again.', 'danger');
@@ -1528,6 +1567,9 @@ window.FinanceModule = window.FinanceModule || {};
     window.loadSingleInvoiceArrangements = function(studentId) {
         const select = document.getElementById('singleAssignmentSelect');
         if (!select || !studentId) return;
+        const section = document.getElementById('singlePackageSection');
+        if (window.SAOperationalLoaders) window.SAOperationalLoaders.showAssignedPackages(section);
+        else if (window.SASkeleton) window.SASkeleton.show(section, 'form', 'Loading assigned fee packages');
         select.innerHTML = '<option value="">Loading assigned packages...</option>';
         const fd = new FormData();
         fd.append('action', 'get_student_ledger');
@@ -1553,6 +1595,10 @@ window.FinanceModule = window.FinanceModule || {};
             })
             .catch(() => {
                 select.innerHTML = '<option value="">Unable to load package arrangements</option>';
+            })
+            .finally(() => {
+                if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(section);
+                else if (window.SASkeleton) window.SASkeleton.hide(section);
             });
     };
 
@@ -2090,14 +2136,17 @@ window.FinanceModule = window.FinanceModule || {};
         document.getElementById('futureArrangementPromiseDate').min = localToday;
         if (modalElement && modalElement.parentNode !== document.body) document.body.appendChild(modalElement);
         bootstrap.Modal.getOrCreateInstance(modalElement).show();
-        window.loadFutureArrangementHistory(studentId);
+        const modalBody = modalElement.querySelector('.modal-body');
+        if (window.SAOperationalLoaders) window.SAOperationalLoaders.showFutureArrangement(modalBody);
+        else if (window.SASkeleton) window.SASkeleton.show(modalBody, 'form', 'Loading future payment arrangement');
+        const historyRequest = window.loadFutureArrangementHistory(studentId);
 
         const fd = new FormData();
         fd.append('action', 'get_student_ledger');
         fd.append('student_id', studentId);
         fd.append('session_id', document.getElementById('filterSession')?.value || '');
         fd.append('csrf_token', window.currentCsrfToken);
-        fetch(window.ACTION_HUB, { method: 'POST', body: fd })
+        const arrangementRequest = fetch(window.ACTION_HUB, { method: 'POST', body: fd })
             .then(parseFeeResponse)
             .then(data => {
                 if (data.new_csrf) window.updateCsrfState(data.new_csrf);
@@ -2120,17 +2169,21 @@ window.FinanceModule = window.FinanceModule || {};
                 select.innerHTML = '<option value="">Unable to load arrangements</option>';
                 if (typeof showToast === 'function') showToast(error.message || 'Unable to load payment arrangements.', 'danger');
             });
+        Promise.allSettled([arrangementRequest, historyRequest]).then(() => {
+            if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(modalBody);
+            else if (window.SASkeleton) window.SASkeleton.hide(modalBody);
+        });
     };
 
     window.loadFutureArrangementHistory = function(studentId) {
         const body = document.getElementById('futureArrangementHistory');
-        if (!body) return;
+        if (!body) return Promise.resolve();
         body.innerHTML = '<tr><td colspan="3" class="text-center text-muted py-3">Loading history...</td></tr>';
         const fd = new FormData();
         fd.append('action', 'get_fee_arrangement_history');
         fd.append('student_id', studentId);
         fd.append('csrf_token', window.currentCsrfToken);
-        fetch(window.ACTION_HUB, { method: 'POST', body: fd })
+        return fetch(window.ACTION_HUB, { method: 'POST', body: fd })
             .then(parseFeeResponse)
             .then(data => {
                 if (data.new_csrf) window.updateCsrfState(data.new_csrf);
@@ -2389,13 +2442,16 @@ window.FinanceModule = window.FinanceModule || {};
         const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
         modal.show();
         const body = document.getElementById('ledgerTableBody');
-        body.innerHTML = '<tr><td colspan="9" class="text-center py-5"><div class="spinner-border spinner-border-sm text-primary"></div></td></tr>';
+        const modalBody = modalElement.querySelector('.modal-body');
+        if (window.SAInvoiceLedgerLoader) window.SAInvoiceLedgerLoader.show(modalBody);
+        else if (window.SASkeleton) window.SASkeleton.show(modalBody, 'ledger', 'Loading student financial ledger');
+        else body.innerHTML = '<tr><td colspan="9" class="text-center py-5"><div class="spinner-border spinner-border-sm text-primary"></div></td></tr>';
         const fd = new FormData();
         fd.append('action', 'get_student_ledger');
         fd.append('student_id', studentId);
         fd.append('session_id', document.getElementById('filterSession')?.value || '');
         fd.append('csrf_token', window.currentCsrfToken);
-        fetch(window.ACTION_HUB, { method: 'POST', body: fd })
+        return fetch(window.ACTION_HUB, { method: 'POST', body: fd })
         .then(parseFeeResponse)
         .then(d => {
             if (d.new_csrf) window.updateCsrfState(d.new_csrf);
@@ -2489,6 +2545,10 @@ window.FinanceModule = window.FinanceModule || {};
         .catch(err => {
             console.error(err);
             if (typeof showToast === 'function') showToast('Network error while loading student ledger.', 'danger');
+        })
+        .finally(() => {
+            if (window.SAInvoiceLedgerLoader) window.SAInvoiceLedgerLoader.hide(modalBody);
+            else if (window.SASkeleton) window.SASkeleton.hide(modalBody);
         });
     };
 

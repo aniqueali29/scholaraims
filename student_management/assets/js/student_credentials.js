@@ -603,7 +603,8 @@ function initStudentCredentials() {
         }
 
         if (lookupTableBody) {
-            lookupTableBody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted"><span class="spinner-border spinner-border-sm me-2" role="status"></span>Searching student records...</td></tr>';
+            if (window.SAOperationalLoaders) window.SAOperationalLoaders.showStudentCredentialLookupRows(lookupTableBody);
+            else if (window.SASkeleton) window.SASkeleton.showRows(lookupTableBody, 7, 'Searching student records', 5);
         }
 
         fetch('student_credential_settings.php', {
@@ -616,6 +617,8 @@ function initStudentCredentials() {
         })
         .then(res => res.json())
         .then(res => {
+            if (lookupTableBody && window.SAOperationalLoaders) window.SAOperationalLoaders.hideTableRows(lookupTableBody);
+            else if (lookupTableBody && window.SASkeleton) window.SASkeleton.hideRows(lookupTableBody);
             if (res.status === 'success' && lookupTableBody) {
                 renderLookupRows(res.data || []);
                 if (lookupCountBadge) {
@@ -628,6 +631,8 @@ function initStudentCredentials() {
         .catch(err => {
             console.error('Search error:', err);
             if (lookupTableBody) {
+                if (window.SAOperationalLoaders) window.SAOperationalLoaders.hideTableRows(lookupTableBody);
+                else if (window.SASkeleton) window.SASkeleton.hideRows(lookupTableBody);
                 lookupTableBody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-danger">An error occurred while loading students. Please try again.</td></tr>';
             }
         });

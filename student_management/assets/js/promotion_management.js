@@ -674,8 +674,9 @@
     function loadPromotionHistory() {
         if (!elements.historyTableBody) return;
 
-        if (elements.historyLoadingSpinner) elements.historyLoadingSpinner.classList.remove('d-none');
-        if (elements.historyTableContainer) elements.historyTableContainer.classList.add('d-none');
+        if (elements.historyTableContainer) elements.historyTableContainer.classList.remove('d-none');
+        if (window.SAOperationalLoaders) window.SAOperationalLoaders.showPromotionHistoryRows(elements.historyTableBody);
+        else if (window.SASkeleton) window.SASkeleton.showRows(elements.historyTableBody, 7, 'Loading promotion audit history', 6);
 
         const formData = new FormData();
         formData.append('action', 'get_history');
@@ -690,8 +691,8 @@
         })
         .then(response => response.json())
         .then(data => {
-            if (elements.historyLoadingSpinner) elements.historyLoadingSpinner.classList.add('d-none');
-            if (elements.historyTableContainer) elements.historyTableContainer.classList.remove('d-none');
+            if (window.SAOperationalLoaders) window.SAOperationalLoaders.hideTableRows(elements.historyTableBody);
+            else if (window.SASkeleton) window.SASkeleton.hideRows(elements.historyTableBody);
 
             if (data.status === 'success') {
                 const logs = data.history || [];
@@ -741,8 +742,8 @@
             }
         })
         .catch(err => {
-            if (elements.historyLoadingSpinner) elements.historyLoadingSpinner.classList.add('d-none');
-            if (elements.historyTableContainer) elements.historyTableContainer.classList.remove('d-none');
+            if (window.SAOperationalLoaders) window.SAOperationalLoaders.hideTableRows(elements.historyTableBody);
+            else if (window.SASkeleton) window.SASkeleton.hideRows(elements.historyTableBody);
             console.error('History load error:', err);
             elements.historyTableBody.innerHTML = '<tr><td colspan="7" class="text-danger text-center py-4">Error loading history logs.</td></tr>';
         });

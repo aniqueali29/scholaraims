@@ -16,6 +16,7 @@ ob_start();
     </div>
 
     <div class="kiosk-header-actions d-flex flex-nowrap align-items-center gap-1 gap-sm-2">
+        <?php if (!empty($canConfigureAttendance)): ?>
         <button type="button" class="btn btn-outline-danger rounded-circle kiosk-top-action-btn" id="btnMarkAbsences" data-global-attendance-action="send-absence-alerts" title="Mark & Send Absence Alerts" data-bs-toggle="tooltip">
             <i class="fas fa-user-slash"></i>
         </button>
@@ -23,6 +24,7 @@ ob_start();
         <button type="button" class="btn btn-primary rounded-circle kiosk-top-action-btn" data-bs-toggle="modal" data-bs-target="#settingsModal" title="Kiosk Settings">
             <i class="fas fa-cog"></i>
         </button>
+        <?php endif; ?>
     </div>
 </div>
 <?php

@@ -698,13 +698,9 @@
         const csrf = $('input[name="csrf_token"]').first().val() || $('meta[name="csrf-token"]').attr('content') || '';
 
         $('#stockHistoryBookTitle').text(bookTitle);
-        $('#stockHistoryTableBody').html(`
-            <tr>
-                <td colspan="7" class="lib-empty-state text-center py-4">
-                    <div class="spinner-border spinner-border-sm text-primary me-2"></div> Loading audit history...
-                </td>
-            </tr>
-        `);
+        const stockHistoryBody = document.getElementById('stockHistoryTableBody');
+        if (window.SAOperationalLoaders) window.SAOperationalLoaders.showLibraryStockHistoryRows(stockHistoryBody);
+        else if (window.SASkeleton) window.SASkeleton.showRows(stockHistoryBody, 7, 'Loading stock audit history', 5);
 
         const modalEl = document.getElementById('stockHistoryModal');
         const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
@@ -715,6 +711,8 @@
             book_id: bookId,
             csrf_token: csrf
         }, function(resp) {
+            if (window.SAOperationalLoaders) window.SAOperationalLoaders.hideTableRows(stockHistoryBody);
+            else if (window.SASkeleton) window.SASkeleton.hideRows(stockHistoryBody);
             if (resp.success && Array.isArray(resp.history)) {
                 if (resp.history.length === 0) {
                     $('#stockHistoryTableBody').html(`
@@ -775,6 +773,8 @@
                 `);
             }
         }, 'json').fail(function() {
+            if (window.SAOperationalLoaders) window.SAOperationalLoaders.hideTableRows(stockHistoryBody);
+            else if (window.SASkeleton) window.SASkeleton.hideRows(stockHistoryBody);
             $('#stockHistoryTableBody').html(`
                 <tr>
                     <td colspan="7" class="text-center py-4 text-danger">
@@ -797,19 +797,17 @@
         const csrf = $('input[name="csrf_token"]').first().val() || $('meta[name="csrf-token"]').attr('content') || '';
 
         if (activeQueueBookTitle) $('#resvQueueBookTitle').text(activeQueueBookTitle);
-        $('#resvQueueTableBody').html(`
-            <tr>
-                <td colspan="7" class="text-center py-4 text-muted">
-                    <div class="spinner-border spinner-border-sm text-warning me-2"></div> Loading reservation queue...
-                </td>
-            </tr>
-        `);
+        const queueBody = document.getElementById('resvQueueTableBody');
+        if (window.SAOperationalLoaders) window.SAOperationalLoaders.showLibraryReservationQueueRows(queueBody);
+        else if (window.SASkeleton) window.SASkeleton.showRows(queueBody, 7, 'Loading reservation queue', 5);
 
         $.post(getEndpoint('library_books.php'), {
             action: 'get_reservation_queue',
             book_id: bookId,
             csrf_token: csrf
         }, function(resp) {
+            if (window.SAOperationalLoaders) window.SAOperationalLoaders.hideTableRows(queueBody);
+            else if (window.SASkeleton) window.SASkeleton.hideRows(queueBody);
             if (resp.success && Array.isArray(resp.queue)) {
                 $('#resvQueueCountBadge').text(`${resp.queue.length} in Queue`);
                 if (resp.queue.length > 0) {
@@ -898,6 +896,8 @@
                 `);
             }
         }, 'json').fail(function() {
+            if (window.SAOperationalLoaders) window.SAOperationalLoaders.hideTableRows(queueBody);
+            else if (window.SASkeleton) window.SASkeleton.hideRows(queueBody);
             $('#resvQueueTableBody').html(`
                 <tr>
                     <td colspan="7" class="text-center py-4 text-danger">
@@ -914,19 +914,17 @@
         const csrf = $('input[name="csrf_token"]').first().val() || $('meta[name="csrf-token"]').attr('content') || '';
 
         if (activeQueueBookTitle) $('#resvHistoryBookTitle').text(activeQueueBookTitle);
-        $('#resvHistoryTableBody').html(`
-            <tr>
-                <td colspan="6" class="text-center py-4 text-muted">
-                    <div class="spinner-border spinner-border-sm text-primary me-2"></div> Loading reservation history...
-                </td>
-            </tr>
-        `);
+        const historyBody = document.getElementById('resvHistoryTableBody');
+        if (window.SAOperationalLoaders) window.SAOperationalLoaders.showLibraryReservationHistoryRows(historyBody);
+        else if (window.SASkeleton) window.SASkeleton.showRows(historyBody, 6, 'Loading reservation history', 5);
 
         $.post(getEndpoint('library_books.php'), {
             action: 'get_reservation_history',
             book_id: bookId,
             csrf_token: csrf
         }, function(resp) {
+            if (window.SAOperationalLoaders) window.SAOperationalLoaders.hideTableRows(historyBody);
+            else if (window.SASkeleton) window.SASkeleton.hideRows(historyBody);
             if (resp.success && Array.isArray(resp.history)) {
                 if (resp.history.length > 0 && resp.history[0].book_title && !activeQueueBookTitle) {
                     activeQueueBookTitle = resp.history[0].book_title;
@@ -1004,6 +1002,8 @@
                 `);
             }
         }, 'json').fail(function() {
+            if (window.SAOperationalLoaders) window.SAOperationalLoaders.hideTableRows(historyBody);
+            else if (window.SASkeleton) window.SASkeleton.hideRows(historyBody);
             $('#resvHistoryTableBody').html(`
                 <tr>
                     <td colspan="6" class="text-center py-4 text-danger">

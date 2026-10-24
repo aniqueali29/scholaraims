@@ -9,7 +9,8 @@
         globalAttData: [],
         filteredGlobalData: [],
         currentPage: 1,
-        pageSize: 50
+        pageSize: 50,
+        totalRecords: 0
     };
 
     const state = window.GlobalAttendanceRecordsState;
@@ -116,18 +117,22 @@
 
         if (!body) return;
 
-        const total = state.filteredGlobalData.length;
-        const size = (state.pageSize === 'all') ? total : parseInt(state.pageSize, 10);
+        const queryActive = Boolean((document.getElementById('g-table-search')?.value || '').trim());
+        const localTotal = state.filteredGlobalData.length;
+        const total = queryActive ? localTotal : state.totalRecords;
+        const size = parseInt(state.pageSize, 10) || 50;
         const totalPages = Math.max(1, Math.ceil(total / (size || 1)));
 
         if (state.currentPage > totalPages) state.currentPage = totalPages;
         if (state.currentPage < 1) state.currentPage = 1;
 
-        const startIndex = (state.pageSize === 'all') ? 0 : (state.currentPage - 1) * size;
-        const endIndex = (state.pageSize === 'all') ? total : Math.min(startIndex + size, total);
+        const startIndex = 0;
+        const endIndex = localTotal;
+        const displayStart = total === 0 ? 0 : (queryActive ? 1 : ((state.currentPage - 1) * size) + 1);
+        const displayEnd = queryActive ? localTotal : Math.min((state.currentPage - 1) * size + localTotal, total);
 
-        if (showingStart) showingStart.innerText = total === 0 ? 0 : startIndex + 1;
-        if (showingEnd) showingEnd.innerText = endIndex;
+        if (showingStart) showingStart.innerText = displayStart;
+        if (showingEnd) showingEnd.innerText = displayEnd;
         if (totalEl) totalEl.innerText = total;
 
         if (total === 0) {
@@ -214,7 +219,7 @@
 
         // Render Pagination Nav
         if (navEl) {
-            if (totalPages <= 1 || size === 'all') {
+            if (totalPages <= 1 || queryActive) {
                 navEl.innerHTML = '';
                 return;
             }
@@ -262,7 +267,7 @@
         }
     }
 
-    function loadGlobalHistory() {
+    function loadGlobalHistory(page = 1) {
         const startInput = document.getElementById('g-filter-start');
         const endInput = document.getElementById('g-filter-end');
         const body = document.getElementById('global-history-body');
@@ -272,10 +277,10 @@
             return;
         }
 
-        if (body) {
-            body.innerHTML = '<tr><td colspan="5" class="text-center py-5"><div class="spinner-border text-primary" role="status"></div><p class="mt-2 text-muted small">Loading scanner records...</p></td></tr>';
-        }
+        if (body && window.SAOperationalLoaders) window.SAOperationalLoaders.showGlobalScanRecordRows(body);
+        else if (body && window.SASkeleton) window.SASkeleton.showRows(body, 5, 'Loading scanner attendance records', 6);
 
+        state.currentPage = Math.max(1, parseInt(page, 10) || 1);
         const fd = new FormData();
         fd.append('action', 'get_global_attendance_history');
         fd.append('start_date', startInput?.value || '');
@@ -285,11 +290,15 @@
         fd.append('section', document.getElementById('g-filter-section')?.value || '');
         fd.append('student_id', document.getElementById('g-filter-student')?.value || '');
         fd.append('status', document.getElementById('g-filter-status')?.value || '');
+        fd.append('page', String(state.currentPage));
+        fd.append('limit', String(parseInt(state.pageSize, 10) || 50));
         fd.append('csrf_token', getCsrfToken());
 
         fetch('global_attendance.php?ajax=1', { method: 'POST', body: fd })
             .then(r => r.json())
             .then(res => {
+                if (body && window.SAOperationalLoaders) window.SAOperationalLoaders.hideTableRows(body);
+                else if (body && window.SASkeleton) window.SASkeleton.hideRows(body);
                 const offcanvasEl = document.getElementById('globalFilterSidebar');
                 if (offcanvasEl && typeof bootstrap !== 'undefined') {
                     const oc = bootstrap.Offcanvas.getInstance(offcanvasEl);
@@ -298,8 +307,10 @@
 
                 if (res.success) {
                     state.globalAttData = res.history || [];
+                    state.totalRecords = parseInt(res.pagination?.total || 0, 10);
+                    state.currentPage = parseInt(res.pagination?.page || state.currentPage, 10);
                     renderGlobalStats(res.stats);
-                    filterGTable(true);
+                    filterGTable(false);
                 } else {
                     if (body) body.innerHTML = `<tr><td colspan="5" class="text-center py-5 text-danger">${escapeHtml(res.message || 'Error loading data')}</td></tr>`;
                     if (typeof showToast === 'function') showToast(res.message || 'Error loading history', 'danger');
@@ -307,6 +318,8 @@
             })
             .catch(err => {
                 console.error('Fetch error:', err);
+                if (body && window.SAOperationalLoaders) window.SAOperationalLoaders.hideTableRows(body);
+                else if (body && window.SASkeleton) window.SASkeleton.hideRows(body);
                 if (body) body.innerHTML = '<tr><td colspan="5" class="text-center py-5 text-danger">Connection error. Please try again.</td></tr>';
             });
     }
@@ -372,15 +385,16 @@
         updateCompletionBadge(badgeEl, row.is_complete || initialUnmarked === 0);
 
         const body = document.getElementById('global-detail-body');
-        if (body) {
-            body.innerHTML = '<tr><td colspan="5" class="text-center py-5"><div class="spinner-border text-primary spinner-border-sm me-2"></div><span class="text-muted small">Loading enrolled session roster...</span></td></tr>';
-        }
+        if (body) body.replaceChildren();
 
         if (detailsModal) {
             detailsModal.show();
         } else if (typeof jQuery !== 'undefined') {
             jQuery(modalEl).modal('show');
         }
+        const modalBody = modalEl.querySelector('.modal-body');
+        if (window.SAOperationalLoaders) window.SAOperationalLoaders.showGlobalAttendanceRoster(modalBody);
+        else if (window.SASkeleton) window.SASkeleton.show(modalBody, 'ledger', 'Loading global attendance roster');
 
         const fd = new FormData();
         fd.append('action', 'get_global_attendance_details');
@@ -407,12 +421,18 @@
                     }
 
                     renderGlobalModalStudents(state.globalModalStudents);
+                    if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(modalBody);
+                    else if (window.SASkeleton) window.SASkeleton.hide(modalBody);
                 } else {
+                    if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(modalBody);
+                    else if (window.SASkeleton) window.SASkeleton.hide(modalBody);
                     if (body) body.innerHTML = `<tr><td colspan="5" class="text-center text-danger py-4">${escapeHtml(res.message || 'Error loading details')}</td></tr>`;
                 }
             })
             .catch(err => {
                 console.error(err);
+                if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(modalBody);
+                else if (window.SASkeleton) window.SASkeleton.hide(modalBody);
                 if (body) body.innerHTML = '<tr><td colspan="5" class="text-center text-danger py-4">Connection Error. Please try again.</td></tr>';
             });
     }
@@ -759,8 +779,7 @@
             e.preventDefault();
             const newPage = parseInt(this.dataset.page, 10);
             if (!isNaN(newPage) && newPage >= 1) {
-                state.currentPage = newPage;
-                renderGlobalTable();
+                loadGlobalHistory(newPage);
                 const tbl = document.getElementById('globalAttendanceTable');
                 if (tbl) tbl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             }
@@ -770,8 +789,7 @@
         if (pageSizeSelect) {
             pageSizeSelect.onchange = function () {
                 state.pageSize = this.value;
-                state.currentPage = 1;
-                renderGlobalTable();
+                loadGlobalHistory(1);
             };
         }
 

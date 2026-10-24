@@ -195,12 +195,7 @@
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <div class="modal-body-clean modal-body p-0" id="deptRosterContent">
-                <div class="text-center py-5">
-                    <div class="spinner-border text-primary"></div>
-                    <p class="text-muted small mt-2">Loading program roster...</p>
-                </div>
-            </div>
+            <div class="modal-body-clean modal-body p-0" id="deptRosterContent"></div>
             <div class="modal-footer-clean p-3 bg-light border-top flex-shrink-0 d-flex justify-content-end">
                 <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Close</button>
             </div>

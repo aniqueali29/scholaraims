@@ -22,6 +22,17 @@ class AttendanceService {
         $this->user_id = $user_id;
     }
 
+    private function resolveActorEmail(): string {
+        if ($this->user_id <= 0) return '';
+        $stmt = $this->conn->prepare('SELECT email FROM users WHERE id = ? AND institution_id = ? LIMIT 1');
+        if (!$stmt) return '';
+        $stmt->bind_param('ii', $this->user_id, $this->institution_id);
+        $stmt->execute();
+        $email = (string)($stmt->get_result()->fetch_assoc()['email'] ?? '');
+        $stmt->close();
+        return $email;
+    }
+
     private function getSubjectScope(int $subjectId): ?array {
         if ($subjectId <= 0) {
             return null;
@@ -163,7 +174,7 @@ class AttendanceService {
                        sa.id IS NOT NULL
                        AND sa.status = 'active'
                        AND (? <= 0 OR sa.academic_session_id = ?)
-                       AND sa.class_name = ?
+                       AND (? = '' OR sa.class_name = ?)
                        AND (? = '' OR sa.section = ?)
                        AND (? <= 0 OR sa.technology_id = ?)
                    )
@@ -172,7 +183,7 @@ class AttendanceService {
                        sa.id IS NULL
                        AND s.status = 'active'
                        AND (? <= 0 OR s.session_id = ?)
-                       AND s.class_name = ?
+                       AND (? = '' OR s.class_name = ?)
                        AND (? = '' OR s.section = ?)
                        AND (? <= 0 OR s.technology_id = ?)
                    )
@@ -185,10 +196,11 @@ class AttendanceService {
         $section = (string)$scope['section'];
         $technologyId = (int)$scope['technology_id'];
         $stmt->bind_param(
-            'iiisssiiiisssii',
+            'iiissssiiiissssii',
             $this->institution_id,
             $this->session_id,
             $this->session_id,
+            $className,
             $className,
             $section,
             $section,
@@ -196,6 +208,7 @@ class AttendanceService {
             $technologyId,
             $this->session_id,
             $this->session_id,
+            $className,
             $className,
             $section,
             $section,
@@ -222,7 +235,7 @@ class AttendanceService {
         $technologies = [];
         $query = "SELECT t.id, t.name as tech_name, d.name as dept_name 
                   FROM technologies t 
-                  JOIN departments d ON t.dept_id = d.id 
+                  JOIN departments d ON t.dept_id = d.id AND t.institution_id = d.institution_id
                   WHERE d.institution_id = ? 
                   ORDER BY d.name, t.name";
         $stmt = $this->conn->prepare($query);
@@ -407,10 +420,14 @@ class AttendanceService {
                       a.remarks,
                       a.check_in_time
                       FROM students s 
-                      LEFT JOIN student_admissions sa ON (
-                          sa.student_id = s.id 
-                          AND sa.institution_id = s.institution_id 
-                          AND sa.status = 'active'
+                      LEFT JOIN student_admissions sa ON sa.id = (
+                          SELECT sa2.id
+                          FROM student_admissions sa2
+                          WHERE sa2.student_id = s.id
+                            AND sa2.institution_id = s.institution_id
+                            AND sa2.status = 'active'
+                          ORDER BY sa2.id DESC
+                          LIMIT 1
                       )
                       LEFT JOIN attendance a ON (
                           a.student_id = s.id 
@@ -421,7 +438,7 @@ class AttendanceService {
                       WHERE s.institution_id = ?
                         AND (
                             sa.id IS NOT NULL 
-                            OR (NOT EXISTS (SELECT 1 FROM student_admissions sa_check WHERE sa_check.student_id = s.id) AND s.status = 'active')
+                            OR (NOT EXISTS (SELECT 1 FROM student_admissions sa_check WHERE sa_check.student_id = s.id AND sa_check.institution_id = s.institution_id) AND s.status = 'active')
                         )";
                       
             $params = [$date, $subject_id, $this->institution_id, $this->institution_id];
@@ -523,10 +540,14 @@ class AttendanceService {
                 SUM(CASE WHEN a.status = 'late' THEN 1 ELSE 0 END) as late,
                 SUM(CASE WHEN a.status = 'excused' THEN 1 ELSE 0 END) as excused
                 FROM students s
-                LEFT JOIN student_admissions sa ON (
-                    sa.student_id = s.id 
-                    AND sa.institution_id = s.institution_id 
-                    AND sa.status = 'active'
+                LEFT JOIN student_admissions sa ON sa.id = (
+                    SELECT sa2.id
+                    FROM student_admissions sa2
+                    WHERE sa2.student_id = s.id
+                      AND sa2.institution_id = s.institution_id
+                      AND sa2.status = 'active'
+                    ORDER BY sa2.id DESC
+                    LIMIT 1
                 )
                 LEFT JOIN attendance a ON (
                     a.student_id = s.id 
@@ -537,7 +558,7 @@ class AttendanceService {
                 WHERE s.institution_id = ?
                   AND (
                       sa.id IS NOT NULL 
-                      OR (NOT EXISTS (SELECT 1 FROM student_admissions sa_check WHERE sa_check.student_id = s.id) AND s.status = 'active')
+                      OR (NOT EXISTS (SELECT 1 FROM student_admissions sa_check WHERE sa_check.student_id = s.id AND sa_check.institution_id = s.institution_id) AND s.status = 'active')
                   )";
 
             $st_params = [$date, $subject_id, $this->institution_id, $this->institution_id];
@@ -649,6 +670,14 @@ class AttendanceService {
         if ($subject_id <= 0 || empty($attendance_data)) {
             return ['success' => false, 'marked' => 0, 'message' => 'A subject and at least one student are required.'];
         }
+        foreach ($attendance_data as $status) {
+            if (!in_array($status, ['present', 'absent', 'late', 'excused'], true)) {
+                return ['success' => false, 'marked' => 0, 'message' => 'Attendance contains an invalid status.'];
+            }
+        }
+
+        $actorEmail = $this->resolveActorEmail();
+        if ($actorEmail === '') return ['success' => false, 'marked' => 0, 'message' => 'Unable to verify the attendance actor.'];
 
         $this->conn->begin_transaction();
         $subjectStmt = $this->conn->prepare('SELECT id, class_name, section, technology_id FROM subjects WHERE id = ? AND institution_id = ? AND COALESCE(is_archived, 0) = 0 LIMIT 1 FOR UPDATE');
@@ -711,6 +740,11 @@ class AttendanceService {
         $subjectClass = trim((string)$subject['class_name']);
         $subjectSection = trim((string)($subject['section'] ?? ''));
         $subjectTechnologyId = (int)($subject['technology_id'] ?? 0);
+        $eligibleCount = $this->countActiveCohort([
+            'class_name' => $subjectClass,
+            'section' => $subjectSection,
+            'technology_id' => $subjectTechnologyId,
+        ]);
         $studentTypes = 'i' . str_repeat('i', count($studentIds)) . 'iisssiiiisssii';
         $studentParams = array_merge([$this->institution_id], $studentIds, [
             $this->session_id,
@@ -740,10 +774,8 @@ class AttendanceService {
         $marked = 0;
         $errors = 0;
 
-        $query = "INSERT INTO attendance (institution_id, session_id, class_name, section, student_id, date, subject_id, status, check_in_time, marked_by, remarks) 
-                  SELECT ?, ?, s.class_name, s.section, ?, ?, ?, ?, ?, ?, ?
-                  FROM students s WHERE s.id = ? AND s.institution_id = ?
-                    AND (? <= 0 OR s.session_id = ?)
+        $query = "INSERT INTO attendance (institution_id, session_id, class_name, section, technology_id, eligible_count, student_id, date, subject_id, status, check_in_time, marked_by, remarks)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                   ON DUPLICATE KEY UPDATE 
                   status = VALUES(status), 
                   check_in_time = VALUES(check_in_time),
@@ -759,34 +791,41 @@ class AttendanceService {
         try {
             foreach ($attendance_data as $student_id => $status) {
                 $student_id = intval($student_id);
-                $status = in_array($status, ['present', 'absent', 'late', 'excused'], true) ? $status : 'present';
-                
                 $check_in_time = ($status === 'present' || $status === 'late') ? date('H:i:s') : null;
                 $remark = trim($remarks_data[$student_id] ?? '');
                 if ($remark === '' || $remark === 'Individual Mode' || $remark === 'Smart QR Mode') {
                     $remark = 'Manual Mode';
                 }
                 
-                $stmt->bind_param("iiisissisiiii", 
+                $stmt->bind_param("iissiiisissis",
                     $this->institution_id, 
                     $this->session_id,
+                    $subjectClass,
+                    $subjectSection,
+                    $subjectTechnologyId,
+                    $eligibleCount,
                     $student_id, 
                     $date, 
                     $subject_id,
                     $status, 
                     $check_in_time, 
-                    $this->user_id, 
-                    $remark, 
-                    $student_id, 
-                    $this->institution_id,
-                    $this->session_id,
-                    $this->session_id
+                    $this->user_id,
+                    $remark
                 );
                 
                 if (!$stmt->execute()) {
                     throw new Exception($stmt->error ?: 'Unable to save attendance.');
                 }
-                $marked++;
+                if ($stmt->affected_rows > 0) $marked++;
+            }
+            if (!function_exists('logAdminAction') || !logAdminAction(
+                $this->conn,
+                $this->institution_id,
+                $actorEmail,
+                'ATTENDANCE_MARK',
+                "Saved subject attendance for {$date}; subject #{$subject_id}; requested " . count($attendance_data) . "; changed {$marked}."
+            )) {
+                throw new RuntimeException('Attendance audit could not be recorded.');
             }
             $this->conn->commit();
         } catch (Throwable $e) {
@@ -849,6 +888,41 @@ class AttendanceService {
             ];
         }
 
+        $settings['day_schedules'] = $this->getAttendanceDaySchedules();
+        return $settings;
+    }
+
+    /** Return explicitly configured weekday overrides, keyed by three-letter weekday. */
+    private function getAttendanceDaySchedules(): array {
+        $schedules = [];
+        $stmt = $this->conn->prepare(
+            "SELECT weekday, checkin_start, checkin_end, late_starts_at, checkout_start, checkout_end, absent_process_time
+             FROM attendance_day_schedules
+             WHERE institution_id = ?"
+        );
+        if (!$stmt) return $schedules;
+
+        $stmt->bind_param('i', $this->institution_id);
+        $stmt->execute();
+        $result = $stmt->get_result();
+        while ($row = $result->fetch_assoc()) {
+            $schedules[(string)$row['weekday']] = $row;
+        }
+        $stmt->close();
+        return $schedules;
+    }
+
+    /** Resolve one date against its weekday override, falling back to institution defaults. */
+    public function resolveAttendanceSchedule(array $settings, string $date): array {
+        $weekday = date('D', strtotime($date));
+        $override = $settings['day_schedules'][$weekday] ?? [];
+        foreach (['checkin_start', 'checkin_end', 'late_starts_at', 'checkout_start', 'checkout_end', 'absent_process_time'] as $field) {
+            if (isset($override[$field]) && $override[$field] !== '') {
+                $settings[$field] = $override[$field];
+            }
+        }
+        $settings['resolved_weekday'] = $weekday;
+        $settings['has_day_override'] = !empty($override);
         return $settings;
     }
 
@@ -856,6 +930,9 @@ class AttendanceService {
      * Trigger automated absentee lazy cron
      */
     public function triggerAutomatedAbsents(array $settings, string $selected_date, bool $force = false) {
+        if ($this->session_id <= 0) return false;
+
+        $settings = $this->resolveAttendanceSchedule($settings, $selected_date);
         $now_time = date('H:i:s');
         $is_today = ($selected_date === date('Y-m-d'));
 
@@ -893,24 +970,26 @@ class AttendanceService {
                         "SELECT s.id,s.name,s.roll_no,s.class_name,s.section,s.parent_phone
                          FROM students s
                          LEFT JOIN global_attendance ga ON s.id=ga.student_id AND ga.att_date=? AND ga.institution_id=s.institution_id
-                         WHERE s.institution_id=? AND s.status='active' AND ga.id IS NULL"
+                         WHERE s.institution_id=? AND s.session_id=? AND s.status='active' AND ga.id IS NULL"
                     );
                     if ($recipients) {
-                        $recipients->bind_param('si', $selected_date, $this->institution_id);
+                        $recipients->bind_param('sii', $selected_date, $this->institution_id, $this->session_id);
                         $recipients->execute();
                         $absentStudents = $recipients->get_result()->fetch_all(MYSQLI_ASSOC);
                         $recipients->close();
                     }
                 }
                 $this->conn->begin_transaction();
-                $mark_query = "INSERT INTO global_attendance (institution_id, session_id, student_id, department_id, technology_id, att_date, status)
-                               SELECT s.institution_id, s.session_id, s.id, s.department_id, s.technology_id, ?, 'absent'
+                $mark_query = "INSERT INTO global_attendance (institution_id, session_id, student_id, department_id, technology_id, class_name, section, eligible_count, att_date, status)
+                               SELECT s.institution_id, s.session_id, s.id, s.department_id, s.technology_id, s.class_name, s.section,
+                                      (SELECT COUNT(*) FROM students sx WHERE sx.institution_id = s.institution_id AND sx.session_id = s.session_id AND sx.status = 'active' AND sx.class_name = s.class_name AND IFNULL(sx.section, '') = IFNULL(s.section, '') AND IFNULL(sx.technology_id, 0) = IFNULL(s.technology_id, 0)),
+                                      ?, 'absent'
                                FROM students s
-                               LEFT JOIN global_attendance ga ON s.id = ga.student_id AND ga.att_date = ?
-                               WHERE s.institution_id = ? AND s.status = 'active' AND ga.id IS NULL";
+                               LEFT JOIN global_attendance ga ON s.id = ga.student_id AND ga.att_date = ? AND ga.institution_id = s.institution_id
+                               WHERE s.institution_id = ? AND s.session_id = ? AND s.status = 'active' AND ga.id IS NULL";
                 $stmt = $this->conn->prepare($mark_query);
                 if ($stmt) {
-                    $stmt->bind_param("ssi", $selected_date, $selected_date, $this->institution_id);
+                    $stmt->bind_param("ssii", $selected_date, $selected_date, $this->institution_id, $this->session_id);
                     if (!$stmt->execute()) {
                         $stmt->close();
                         $this->conn->rollback();
@@ -920,7 +999,7 @@ class AttendanceService {
                     $stmt->close();
 
                     foreach ($absentStudents as $student) {
-                        $queued = $this->triggerSmsQueue('absence', $student, $settings, $now_time);
+                        $queued = $this->triggerSmsQueue('absence', $student, $settings, $now_time, $selected_date);
                         if (empty($queued['success']) && ($queued['error_code'] ?? '') === 'DATABASE_ERROR') {
                             $this->conn->rollback();
                             return false;
@@ -950,8 +1029,18 @@ class AttendanceService {
      * Process RFID/Barcode Kiosk Scan with duplicate throttle and SMS trigger
      */
     public function processKioskScan(string $roll_no, string $target_date, array $settings, string $user_role = '', string $actorEmail = ''): array {
+        $targetDate = DateTime::createFromFormat('!Y-m-d', $target_date);
+        if (!$targetDate || $targetDate->format('Y-m-d') !== $target_date || $targetDate > new DateTime('today')) {
+            return ['success' => false, 'message' => 'Attendance date is invalid.'];
+        }
+        $settings = $this->resolveAttendanceSchedule($settings, $target_date);
         if (!$settings['enable_scanning']) {
             return ['success' => false, 'message' => 'Scanning is currently Disabled in Settings.'];
+        }
+
+        $workingDays = array_filter(array_map('trim', explode(',', (string)($settings['working_days'] ?? 'Mon,Tue,Wed,Thu,Fri,Sat'))));
+        if (!in_array((string)$settings['resolved_weekday'], $workingDays, true)) {
+            return ['success' => false, 'message' => 'Attendance scanning is not scheduled for this day.'];
         }
 
         $roll_no = trim($roll_no);
@@ -998,20 +1087,26 @@ class AttendanceService {
         }
 
         // Student lookup
-        $studentSql = "SELECT s.id, s.name, s.roll_no, s.status, s.class_name, s.section, s.session_id, s.student_image,
-                              s.department_id, s.technology_id, s.parent_phone, s.email, t.name AS program_name
+        $studentSql = "SELECT s.id, s.name, COALESCE(sa.roll_number, s.roll_no) AS roll_no, s.status,
+                              COALESCE(sa.class_name, s.class_name) AS class_name,
+                              COALESCE(sa.section, s.section) AS section,
+                              COALESCE(sa.academic_session_id, s.session_id) AS session_id, s.student_image,
+                              COALESCE(sa.department_id, s.department_id) AS department_id,
+                              COALESCE(sa.technology_id, s.technology_id) AS technology_id,
+                              s.parent_phone, s.email, t.name AS program_name
                        FROM students s
-                       LEFT JOIN technologies t ON t.id = s.technology_id
+                       LEFT JOIN student_admissions sa ON sa.id = (
+                           SELECT sa2.id FROM student_admissions sa2
+                           WHERE sa2.student_id = s.id AND sa2.institution_id = s.institution_id AND sa2.status = 'active'
+                           ORDER BY sa2.id DESC LIMIT 1
+                       )
+                       LEFT JOIN technologies t ON t.id = COALESCE(sa.technology_id, s.technology_id)
                            AND EXISTS (SELECT 1 FROM departments d WHERE d.id = t.dept_id AND d.institution_id = s.institution_id)
-                       WHERE s.institution_id = ? AND s.roll_no = ?";
-        if ($this->session_id > 0) $studentSql .= ' AND s.session_id = ?';
+                       WHERE s.institution_id = ? AND COALESCE(sa.roll_number, s.roll_no) = ?
+                         AND (? <= 0 OR COALESCE(sa.academic_session_id, s.session_id) = ?)";
         $studentSql .= ' LIMIT 1';
         $stmt = $this->conn->prepare($studentSql);
-        if ($this->session_id > 0) {
-            $stmt->bind_param('isi', $this->institution_id, $roll_no, $this->session_id);
-        } else {
-            $stmt->bind_param('is', $this->institution_id, $roll_no);
-        }
+        $stmt->bind_param('isii', $this->institution_id, $roll_no, $this->session_id, $this->session_id);
         $stmt->execute();
         $student = $stmt->get_result()->fetch_assoc();
         $stmt->close();
@@ -1032,6 +1127,12 @@ class AttendanceService {
             return ['success' => false, 'message' => "Restricted: Student belongs to another academic session.", 'roll' => $roll_no];
         }
 
+        $eligibleCount = $this->countActiveCohort([
+            'class_name' => (string)$student['class_name'],
+            'section' => (string)($student['section'] ?? ''),
+            'technology_id' => (int)($student['technology_id'] ?? 0),
+        ]);
+
         $scanLock = $this->acquireKioskScanLock((int)$student['id'], $target_date);
         if ($scanLock === null) {
             return ['success' => false, 'message' => 'This student scan is already being processed. Please scan again.', 'roll' => $roll_no];
@@ -1039,11 +1140,26 @@ class AttendanceService {
 
         try {
             // The per-student lock keeps simultaneous gates from racing this read/write decision.
-            $stmt = $this->conn->prepare("SELECT * FROM global_attendance WHERE institution_id = ? AND student_id = ? AND att_date = ?");
+            $stmt = $this->conn->prepare("SELECT global_attendance.*, TIMESTAMPDIFF(SECOND, updated_at, NOW()) AS seconds_since_update FROM global_attendance WHERE institution_id = ? AND student_id = ? AND att_date = ?");
             $stmt->bind_param("iis", $this->institution_id, $student['id'], $target_date);
             $stmt->execute();
             $att = $stmt->get_result()->fetch_assoc();
             $stmt->close();
+
+            $debounceSeconds = max(1, min(30, (int)($settings['scan_debounce_seconds'] ?? 3)));
+            if ($target_date === date('Y-m-d') && $att && (int)($att['seconds_since_update'] ?? $debounceSeconds) < $debounceSeconds) {
+                return $this->buildKioskScanResponse(
+                    [
+                        'success' => true,
+                        'already' => true,
+                        'name' => (string)$student['name'],
+                        'message' => "Scan ignored: this student was processed within the last {$debounceSeconds} seconds.",
+                    ],
+                    $student,
+                    $att,
+                    $target_date
+                );
+            }
 
             $exitAuthorization = null;
             $exitAuthorizationService = new StudentExitAuthorizationService($this->conn, $this->institution_id, $this->session_id);
@@ -1079,18 +1195,18 @@ class AttendanceService {
                     $target_date
                 );
             } else {
-                $saved = $this->persistKioskMutation(function() use ($att, $now, $att_status, $student, $target_date): bool {
+                $saved = $this->persistKioskMutation(function() use ($att, $now, $att_status, $student, $eligibleCount, $target_date): bool {
                     if ($att) {
                         $stmt = $this->conn->prepare("UPDATE global_attendance SET checkin_time = ?, status = ? WHERE id = ?");
                         $stmt->bind_param("ssi", $now, $att_status, $att['id']);
                     } else {
-                        $stmt = $this->conn->prepare("INSERT INTO global_attendance (institution_id, session_id, student_id, department_id, technology_id, att_date, checkin_time, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-                        $stmt->bind_param("iiiiisss", $this->institution_id, $student['session_id'], $student['id'], $student['department_id'], $student['technology_id'], $target_date, $now, $att_status);
+                        $stmt = $this->conn->prepare("INSERT INTO global_attendance (institution_id, session_id, student_id, department_id, technology_id, class_name, section, eligible_count, att_date, checkin_time, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                        $stmt->bind_param("iiiiississs", $this->institution_id, $student['session_id'], $student['id'], $student['department_id'], $student['technology_id'], $student['class_name'], $student['section'], $eligibleCount, $target_date, $now, $att_status);
                     }
                     $ok = $stmt->execute();
                     $stmt->close();
                     return $ok;
-                }, 'checkin', $student, $settings, $now);
+                }, 'checkin', $student, $settings, $now, $target_date);
                 if (empty($saved['success'])) return $saved;
             }
             return $this->buildKioskScanResponse(
@@ -1105,6 +1221,14 @@ class AttendanceService {
         if ($is_checkout && !$is_checkin) {
             if ((!$att || empty($att['checkin_time'])) && !$exitAuthorization) {
                 return ['success' => false, 'message' => "Checkout DENIED: No Check-in record found for today.", 'roll' => $roll_no];
+            }
+            if ($att && !empty($att['checkout_time'])) {
+                return $this->buildKioskScanResponse(
+                    ['success' => true, 'already' => true, 'name' => $sName, 'message' => "Already Checked Out at {$att['checkout_time']}"],
+                    $student,
+                    $att,
+                    $target_date
+                );
             }
 
             $saved = $this->persistKioskMutation(function() use ($now, $att, $exitAuthorization, $exitAuthorizationService, $student, $target_date, $actorEmail): bool {
@@ -1138,7 +1262,7 @@ class AttendanceService {
                     }
                 }
                 return $ok;
-            }, (!$att || empty($att['checkout_time'])) ? 'checkout' : null, $student, $settings, $now);
+            }, (!$att || empty($att['checkout_time'])) ? 'checkout' : null, $student, $settings, $now, $target_date);
             if (empty($saved['success'])) return $saved;
             $msg = $exitAuthorization
                 ? strtoupper((string)$exitAuthorization['authorization_type']) . ($att ? ' EXIT AUTHORIZED — CHECKED OUT successfully!' : ' EXIT AUTHORIZED — EXIT RECORDED successfully!')
@@ -1169,7 +1293,7 @@ class AttendanceService {
                     $ok = $stmt->execute();
                     $stmt->close();
                     return $ok;
-                }, 'checkout', $student, $settings, $now);
+                }, 'checkout', $student, $settings, $now, $target_date);
                 if (empty($saved['success'])) return $saved;
                 return $this->buildKioskScanResponse(
                     ['success' => true, 'checkout' => true, 'name' => $sName, 'class' => $sClass, 'time' => $now, 'message' => "CHECKED OUT successfully!"],
@@ -1178,18 +1302,18 @@ class AttendanceService {
                     $target_date
                 );
             } elseif (!$att || !$att['checkin_time']) {
-                $saved = $this->persistKioskMutation(function() use ($att, $now, $att_status, $student, $target_date): bool {
+                $saved = $this->persistKioskMutation(function() use ($att, $now, $att_status, $student, $eligibleCount, $target_date): bool {
                     if ($att) {
                         $stmt = $this->conn->prepare("UPDATE global_attendance SET checkin_time = ?, status = ? WHERE id = ?");
                         $stmt->bind_param("ssi", $now, $att_status, $att['id']);
                     } else {
-                        $stmt = $this->conn->prepare("INSERT INTO global_attendance (institution_id, session_id, student_id, department_id, technology_id, att_date, checkin_time, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-                        $stmt->bind_param("iiiiisss", $this->institution_id, $student['session_id'], $student['id'], $student['department_id'], $student['technology_id'], $target_date, $now, $att_status);
+                        $stmt = $this->conn->prepare("INSERT INTO global_attendance (institution_id, session_id, student_id, department_id, technology_id, class_name, section, eligible_count, att_date, checkin_time, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                        $stmt->bind_param("iiiiississs", $this->institution_id, $student['session_id'], $student['id'], $student['department_id'], $student['technology_id'], $student['class_name'], $student['section'], $eligibleCount, $target_date, $now, $att_status);
                     }
                     $ok = $stmt->execute();
                     $stmt->close();
                     return $ok;
-                }, 'checkin', $student, $settings, $now);
+                }, 'checkin', $student, $settings, $now, $target_date);
                 if (empty($saved['success'])) return $saved;
                 return $this->buildKioskScanResponse(
                     ['success' => true, 'checkin' => true, 'name' => $sName, 'class' => $sClass, 'time' => $now, 'message' => "CHECKED IN successfully!"],
@@ -1198,12 +1322,8 @@ class AttendanceService {
                     $target_date
                 );
             } else {
-                $stmt = $this->conn->prepare("UPDATE global_attendance SET checkout_time = ? WHERE id = ?");
-                $stmt->bind_param("si", $now, $att['id']);
-                $stmt->execute();
-                $stmt->close();
                 return $this->buildKioskScanResponse(
-                    ['success' => true, 'checkout' => true, 'name' => $sName, 'class' => $sClass, 'time' => $now, 'message' => "Checkout UPDATED"],
+                    ['success' => true, 'already' => true, 'name' => $sName, 'message' => "Already Checked Out at {$att['checkout_time']}"],
                     $student,
                     $att,
                     $target_date
@@ -1289,12 +1409,12 @@ class AttendanceService {
     /**
      * Dispatch SMS into queue
      */
-    private function persistKioskMutation(callable $mutation, ?string $notificationType, array $student, array $settings, string $time): array {
+    private function persistKioskMutation(callable $mutation, ?string $notificationType, array $student, array $settings, string $time, string $eventDate): array {
         $this->conn->begin_transaction();
         try {
             if (!$mutation()) throw new RuntimeException('Attendance record could not be saved.');
             if ($notificationType !== null) {
-                $queued = $this->triggerSmsQueue($notificationType, $student, $settings, $time);
+                $queued = $this->triggerSmsQueue($notificationType, $student, $settings, $time, $eventDate);
                 if (empty($queued['success']) && ($queued['error_code'] ?? '') === 'DATABASE_ERROR') {
                     throw new RuntimeException('Attendance notification could not be staged.');
                 }
@@ -1307,10 +1427,14 @@ class AttendanceService {
         }
     }
 
-    private function triggerSmsQueue(string $type, array $student, array $settings, string $time_str): array {
+    private function triggerSmsQueue(string $type, array $student, array $settings, string $time_str, string $eventDate): array {
+        // Historical corrections must never notify parents as if they happened today.
+        if ($eventDate !== date('Y-m-d')) {
+            return ['success' => true, 'queued' => false, 'skipped' => true];
+        }
         $target_contact = $student['parent_phone'] ?? '';
         $toggle = ['checkin' => 'enable_sms_checkin', 'checkout' => 'enable_sms_checkout', 'absence' => 'enable_sms_absent'][$type] ?? '';
-        if (empty($settings['enable_sms']) || empty($settings[$toggle]) || empty($target_contact)) {
+        if (empty($settings['enable_sms']) || empty($settings['auto_send_sms']) || empty($settings[$toggle]) || empty($target_contact)) {
             return ['success' => true, 'queued' => false, 'skipped' => true];
         }
 
@@ -1325,7 +1449,7 @@ class AttendanceService {
         $s_class = ($student['class_name'] ?? '') . (!empty($student['section']) ? ' ('.$student['section'].')' : '');
         $msg = str_ireplace(
             ['[Student Name]', '[Student Class/Year]', '[Roll No]', '[Time]', '[Date]'],
-            [$student['name'], $s_class, $student['roll_no'] ?? '', date('h:i A', strtotime($time_str)), date('d M Y')],
+            [$student['name'], $s_class, $student['roll_no'] ?? '', date('h:i A', strtotime($time_str)), date('d M Y', strtotime($eventDate))],
             $template
         );
 
@@ -1341,7 +1465,7 @@ class AttendanceService {
             [
                 'event_key' => $type,
                 'business_type' => 'attendance',
-                'business_id' => (int)$student['id'] . ':' . date('Y-m-d') . ':' . $type,
+                'business_id' => (int)$student['id'] . ':' . $eventDate . ':' . $type,
                 'template_key' => 'attendance_' . $type,
             ]
         );
@@ -1393,7 +1517,7 @@ class AttendanceService {
             $types .= "ss";
         }
 
-        $count_query = "SELECT COUNT(*) as total FROM global_attendance ga JOIN students s ON ga.student_id = s.id WHERE $where_clause";
+        $count_query = "SELECT COUNT(*) as total FROM global_attendance ga JOIN students s ON ga.student_id = s.id AND s.institution_id = ga.institution_id WHERE $where_clause";
         $c_stmt = $this->conn->prepare($count_query);
         $c_stmt->bind_param($types, ...$params);
         $c_stmt->execute();
@@ -1486,6 +1610,12 @@ class AttendanceService {
         $section = trim($filters['section'] ?? '');
         $tech_id = intval($filters['technology_id'] ?? $filters['tech_id'] ?? 0);
         $student_id = intval($filters['student_id'] ?? 0);
+        $page = max(1, intval($filters['page'] ?? 1));
+        $limit = intval($filters['limit'] ?? 50);
+        if (!in_array($limit, [25, 50, 100], true)) {
+            $limit = 50;
+        }
+        $offset = ($page - 1) * $limit;
 
         $where = ["a.institution_id = ?", "a.date BETWEEN ? AND ?"];
         $params = [$this->institution_id, $start_date, $end_date];
@@ -1518,7 +1648,7 @@ class AttendanceService {
             $types .= "i";
         }
         if ($tech_id > 0) {
-            $where[] = "s.technology_id = ?";
+            $where[] = "a.technology_id = ?";
             $params[] = $tech_id;
             $types .= "i";
         }
@@ -1527,9 +1657,12 @@ class AttendanceService {
 
         $query = "SELECT 
                     a.date, 
-                    GROUP_CONCAT(DISTINCT COALESCE(sub.subject_name, 'General Attendance') SEPARATOR ', ') as subject_name,
+                    a.subject_id,
+                    COALESCE(MAX(sub.subject_name), 'General Attendance') as subject_name,
                     a.class_name, 
                     a.section,
+                    MAX(a.technology_id) AS technology_id,
+                    MAX(a.eligible_count) AS eligible_count_snapshot,
                     SUM(CASE WHEN a.status = 'present' THEN 1 ELSE 0 END) as present,
                     SUM(CASE WHEN a.status = 'absent' THEN 1 ELSE 0 END) as absent,
                     SUM(CASE WHEN a.status = 'late' THEN 1 ELSE 0 END) as late,
@@ -1541,13 +1674,16 @@ class AttendanceService {
                   LEFT JOIN subjects sub ON a.subject_id = sub.id AND sub.institution_id = a.institution_id
                   LEFT JOIN users u ON a.marked_by = u.id AND u.institution_id = a.institution_id
                   WHERE $where_clause 
-                  GROUP BY a.date, a.class_name, IFNULL(a.section, '')
-                  ORDER BY a.date DESC, MIN(a.check_in_time) DESC LIMIT 500";
+                  GROUP BY a.date, a.class_name, IFNULL(a.section, ''), a.subject_id
+                  ORDER BY a.date DESC, MIN(a.check_in_time) DESC, a.class_name ASC, IFNULL(a.section, '') ASC, a.subject_id ASC
+                  LIMIT ? OFFSET ?";
 
         $stmt = $this->conn->prepare($query);
         if (!$stmt) return ['history' => [], 'stats' => []];
 
-        $stmt->bind_param($types, ...$params);
+        $historyParams = array_merge($params, [$limit, $offset]);
+        $historyTypes = $types . 'ii';
+        $stmt->bind_param($historyTypes, ...$historyParams);
         $stmt->execute();
         $res = $stmt->get_result();
         $history = $res->fetch_all(MYSQLI_ASSOC);
@@ -1567,7 +1703,9 @@ class AttendanceService {
             $sec = trim($row['section'] ?? '');
             $secKey = $cls . '___' . $sec;
 
-            $eligible = isset($bySection[$secKey]) ? $bySection[$secKey] : ($byClass[$cls] ?? 0);
+            $eligible = $row['eligible_count_snapshot'] !== null
+                ? (int)$row['eligible_count_snapshot']
+                : (isset($bySection[$secKey]) ? $bySection[$secKey] : ($byClass[$cls] ?? 0));
             $present = (int)($row['present'] ?? 0);
             $absent = (int)($row['absent'] ?? 0);
             $late = (int)($row['late'] ?? 0);
@@ -1604,7 +1742,7 @@ class AttendanceService {
                             SUM(CASE WHEN a.status = 'late' THEN 1 ELSE 0 END) as total_late,
                             COUNT(*) as total_records
                         FROM attendance a
-                        JOIN students s ON a.student_id = s.id
+                        JOIN students s ON a.student_id = s.id AND s.institution_id = a.institution_id
                         WHERE $where_clause";
 
         $stmt = $this->conn->prepare($stats_query);
@@ -1615,8 +1753,8 @@ class AttendanceService {
 
         $sess_query = "SELECT COUNT(*) as total_sessions FROM (
                             SELECT 1 FROM attendance a 
-                            JOIN students s ON a.student_id = s.id
-                            WHERE $where_clause GROUP BY a.date, a.class_name, IFNULL(a.section, '')
+                            JOIN students s ON a.student_id = s.id AND s.institution_id = a.institution_id
+                            WHERE $where_clause GROUP BY a.date, a.class_name, IFNULL(a.section, ''), a.subject_id
                         ) as t";
         $stmt = $this->conn->prepare($sess_query);
         $stmt->bind_param($types, ...$params);
@@ -1638,7 +1776,7 @@ class AttendanceService {
         // At-Risk Count (< 75% attendance)
         $risk_query = "SELECT a.student_id
                        FROM attendance a
-                       JOIN students s ON a.student_id = s.id
+                       JOIN students s ON a.student_id = s.id AND s.institution_id = a.institution_id
                        WHERE $where_clause
                        GROUP BY a.student_id
                        HAVING (SUM(CASE WHEN a.status IN ('present', 'late', 'excused') THEN 1 ELSE 0 END) / COUNT(*)) < 0.75";
@@ -1651,6 +1789,12 @@ class AttendanceService {
 
         return [
             'history' => $history,
+            'pagination' => [
+                'page' => $page,
+                'limit' => $limit,
+                'total' => $total_sessions,
+                'pages' => max(1, (int)ceil($total_sessions / $limit))
+            ],
             'stats' => [
                 'avg_attendance' => $avg_attendance,
                 'total_sessions' => $total_sessions,
@@ -1857,6 +2001,12 @@ class AttendanceService {
         $tech_id = intval($filters['technology_id'] ?? $filters['tech_id'] ?? 0);
         $status = trim($filters['status'] ?? '');
         $student_id = intval($filters['student_id'] ?? 0);
+        $page = max(1, intval($filters['page'] ?? 1));
+        $limit = intval($filters['limit'] ?? 50);
+        if (!in_array($limit, [25, 50, 100], true)) {
+            $limit = 50;
+        }
+        $offset = ($page - 1) * $limit;
 
         $where = ["ga.institution_id = ?", "ga.att_date BETWEEN ? AND ?"];
         $params = [$this->institution_id, $start_date, $end_date];
@@ -1869,17 +2019,17 @@ class AttendanceService {
         }
 
         if (!empty($class_name) && strtolower($class_name) !== 'all') {
-            $where[] = "s.class_name = ?";
+            $where[] = "ga.class_name = ?";
             $params[] = $class_name;
             $types .= "s";
         }
         if (!empty($section) && strtolower($section) !== 'all') {
-            $where[] = "s.section = ?";
+            $where[] = "ga.section = ?";
             $params[] = $section;
             $types .= "s";
         }
         if ($tech_id > 0) {
-            $where[] = "s.technology_id = ?";
+            $where[] = "ga.technology_id = ?";
             $params[] = $tech_id;
             $types .= "i";
         }
@@ -1898,23 +2048,29 @@ class AttendanceService {
 
         $query = "SELECT 
                     ga.att_date as date,
-                    s.class_name,
-                    s.section,
+                    ga.class_name,
+                    ga.section,
+                    MAX(ga.technology_id) AS technology_id,
+                    MAX(ga.eligible_count) AS eligible_count_snapshot,
                     SUM(CASE WHEN ga.status = 'present' THEN 1 ELSE 0 END) as present,
                     SUM(CASE WHEN ga.status = 'absent' THEN 1 ELSE 0 END) as absent,
                     SUM(CASE WHEN ga.status = 'late' THEN 1 ELSE 0 END) as late,
+                    SUM(CASE WHEN ga.status = 'leave' THEN 1 ELSE 0 END) as leave_count,
                     TIME_FORMAT(MIN(ga.checkin_time), '%h:%i %p') as time,
                     'Kiosk System' as creator
                   FROM global_attendance ga
-                  JOIN students s ON ga.student_id = s.id
+                  JOIN students s ON ga.student_id = s.id AND s.institution_id = ga.institution_id
                   WHERE $where_clause
-                  GROUP BY ga.att_date, s.class_name, IFNULL(s.section, '')
-                  ORDER BY ga.att_date DESC, MIN(ga.checkin_time) DESC LIMIT 500";
+                  GROUP BY ga.att_date, ga.class_name, IFNULL(ga.section, '')
+                  ORDER BY ga.att_date DESC, MIN(ga.checkin_time) DESC, ga.class_name ASC, IFNULL(ga.section, '') ASC
+                  LIMIT ? OFFSET ?";
 
         $stmt = $this->conn->prepare($query);
         if (!$stmt) return ['history' => [], 'stats' => []];
 
-        $stmt->bind_param($types, ...$params);
+        $historyParams = array_merge($params, [$limit, $offset]);
+        $historyTypes = $types . 'ii';
+        $stmt->bind_param($historyTypes, ...$historyParams);
         $stmt->execute();
         $res = $stmt->get_result();
         $history = $res->fetch_all(MYSQLI_ASSOC);
@@ -1934,11 +2090,13 @@ class AttendanceService {
             $sec = trim($row['section'] ?? '');
             $secKey = $cls . '___' . $sec;
 
-            $eligible = isset($bySection[$secKey]) ? $bySection[$secKey] : ($byClass[$cls] ?? 0);
+            $eligible = $row['eligible_count_snapshot'] !== null
+                ? (int)$row['eligible_count_snapshot']
+                : (isset($bySection[$secKey]) ? $bySection[$secKey] : ($byClass[$cls] ?? 0));
             $present = (int)($row['present'] ?? 0);
             $absent = (int)($row['absent'] ?? 0);
             $late = (int)($row['late'] ?? 0);
-            $leave = (int)($row['leave'] ?? 0);
+            $leave = (int)($row['leave_count'] ?? 0);
 
             $turnout = $present + $late;
             $marked = $present + $absent + $late + $leave;
@@ -1969,9 +2127,10 @@ class AttendanceService {
                             SUM(CASE WHEN ga.status = 'present' THEN 1 ELSE 0 END) as total_present,
                             SUM(CASE WHEN ga.status = 'absent' THEN 1 ELSE 0 END) as total_absent,
                             SUM(CASE WHEN ga.status = 'late' THEN 1 ELSE 0 END) as total_late,
+                            SUM(CASE WHEN ga.status = 'leave' THEN 1 ELSE 0 END) as total_leave,
                             COUNT(*) as total_records
                         FROM global_attendance ga
-                        JOIN students s ON ga.student_id = s.id
+                        JOIN students s ON ga.student_id = s.id AND s.institution_id = ga.institution_id
                         WHERE $where_clause";
 
         $stmt = $this->conn->prepare($stats_query);
@@ -1982,8 +2141,8 @@ class AttendanceService {
 
         $sess_query = "SELECT COUNT(*) as total_sessions FROM (
                             SELECT 1 FROM global_attendance ga 
-                            JOIN students s ON ga.student_id = s.id
-                            WHERE $where_clause GROUP BY ga.att_date, s.class_name, IFNULL(s.section, '')
+                            JOIN students s ON ga.student_id = s.id AND s.institution_id = ga.institution_id
+                            WHERE $where_clause GROUP BY ga.att_date, ga.class_name, IFNULL(ga.section, '')
                         ) as t";
         $stmt = $this->conn->prepare($sess_query);
         $stmt->bind_param($types, ...$params);
@@ -2004,10 +2163,10 @@ class AttendanceService {
 
         $risk_query = "SELECT ga.student_id
                        FROM global_attendance ga
-                       JOIN students s ON ga.student_id = s.id
+                       JOIN students s ON ga.student_id = s.id AND s.institution_id = ga.institution_id
                        WHERE $where_clause
                        GROUP BY ga.student_id
-                       HAVING (SUM(CASE WHEN ga.status IN ('present', 'late', 'excused') THEN 1 ELSE 0 END) / COUNT(*)) < 0.75";
+                       HAVING (SUM(CASE WHEN ga.status IN ('present', 'late') THEN 1 ELSE 0 END) / COUNT(*)) < 0.75";
         $stmt = $this->conn->prepare($risk_query);
         $stmt->bind_param($types, ...$params);
         $stmt->execute();
@@ -2017,6 +2176,12 @@ class AttendanceService {
 
         return [
             'history' => $history,
+            'pagination' => [
+                'page' => $page,
+                'limit' => $limit,
+                'total' => $total_sessions,
+                'pages' => max(1, (int)ceil($total_sessions / $limit))
+            ],
             'stats' => [
                 'avg_attendance' => $avg_attendance,
                 'total_sessions' => $total_sessions,
@@ -2094,7 +2259,7 @@ class AttendanceService {
                         TIME_FORMAT(ga.checkin_time, '%h:%i %p') as checkin_time,
                         TIME_FORMAT(ga.checkout_time, '%h:%i %p') as checkout_time
                     FROM global_attendance ga
-                    JOIN students s ON ga.student_id = s.id
+                    JOIN students s ON ga.student_id = s.id AND s.institution_id = ga.institution_id
                     WHERE " . implode(" AND ", $ga_where);
 
         $attendance_map = [];
@@ -2174,6 +2339,19 @@ class AttendanceService {
         $is_daily = ($type === 'daily');
         $offset = max(0, ($page - 1) * $limit);
         $inst_id = $this->institution_id;
+        $sessionId = $this->session_id;
+        if ($sessionId <= 0) {
+            return [
+                'is_daily' => $is_daily,
+                'stats' => ['total_days' => 0, 'present' => 0, 'absent' => 0, 'late' => 0, 'excused' => 0],
+                'percentage' => 0.0,
+                'history' => [],
+                'page' => 1,
+                'total_rows' => 0,
+                'total_pages' => 1,
+                'type' => $type,
+            ];
+        }
 
         // 1. Stats Query
         if ($is_daily) {
@@ -2184,7 +2362,7 @@ class AttendanceService {
                 SUM(CASE WHEN status = 'late' THEN 1 ELSE 0 END) as late,
                 0 as excused
                 FROM global_attendance 
-                WHERE student_id = ? AND institution_id = ?";
+                WHERE student_id = ? AND institution_id = ? AND session_id = ?";
         } else {
             $attendance_query = "SELECT 
                 COUNT(*) as total_days,
@@ -2193,12 +2371,12 @@ class AttendanceService {
                 SUM(CASE WHEN status = 'late' THEN 1 ELSE 0 END) as late,
                 SUM(CASE WHEN status = 'excused' THEN 1 ELSE 0 END) as excused
                 FROM attendance 
-                WHERE student_id = ? AND institution_id = ?";
+                WHERE student_id = ? AND institution_id = ? AND session_id = ?";
         }
 
         $stats = ['total_days' => 0, 'present' => 0, 'absent' => 0, 'late' => 0, 'excused' => 0];
         if ($stmt = $this->conn->prepare($attendance_query)) {
-            $stmt->bind_param("ii", $student_id, $inst_id);
+            $stmt->bind_param("iii", $student_id, $inst_id, $sessionId);
             $stmt->execute();
             $res = $stmt->get_result()->fetch_assoc();
             if ($res) $stats = $res;
@@ -2216,18 +2394,18 @@ class AttendanceService {
         if ($is_daily) {
             $hist_q = "SELECT a.att_date as date, a.status, a.checkin_time, a.checkout_time, 'Daily Record' as subject_name
                        FROM global_attendance a 
-                       WHERE a.student_id = ? AND a.institution_id = ?
+                       WHERE a.student_id = ? AND a.institution_id = ? AND a.session_id = ?
                        ORDER BY a.att_date DESC LIMIT ? OFFSET ?";
         } else {
             $hist_q = "SELECT a.date, a.status, s.subject_name 
                        FROM attendance a 
                        LEFT JOIN subjects s ON a.subject_id = s.id AND s.institution_id = a.institution_id
-                       WHERE a.student_id = ? AND a.institution_id = ?
+                       WHERE a.student_id = ? AND a.institution_id = ? AND a.session_id = ?
                        ORDER BY a.date DESC LIMIT ? OFFSET ?";
         }
 
         if ($stmt = $this->conn->prepare($hist_q)) {
-            $stmt->bind_param("iiii", $student_id, $inst_id, $limit, $offset);
+            $stmt->bind_param("iiiii", $student_id, $inst_id, $sessionId, $limit, $offset);
             $stmt->execute();
             $res = $stmt->get_result();
             while ($row = $res->fetch_assoc()) {
@@ -2239,12 +2417,12 @@ class AttendanceService {
         // 3. Count for Pagination
         $total_rows = 0;
         if ($is_daily) {
-            $count_q = $this->conn->prepare("SELECT COUNT(*) as total FROM global_attendance WHERE student_id = ? AND institution_id = ?");
+            $count_q = $this->conn->prepare("SELECT COUNT(*) as total FROM global_attendance WHERE student_id = ? AND institution_id = ? AND session_id = ?");
         } else {
-            $count_q = $this->conn->prepare("SELECT COUNT(*) as total FROM attendance WHERE student_id = ? AND institution_id = ?");
+            $count_q = $this->conn->prepare("SELECT COUNT(*) as total FROM attendance WHERE student_id = ? AND institution_id = ? AND session_id = ?");
         }
         if ($count_q) {
-            $count_q->bind_param("ii", $student_id, $inst_id);
+            $count_q->bind_param("iii", $student_id, $inst_id, $sessionId);
             $count_q->execute();
             $total_rows = (int)($count_q->get_result()->fetch_assoc()['total'] ?? 0);
             $count_q->close();
@@ -2270,7 +2448,7 @@ class AttendanceService {
     /**
      * Create QR Attendance Session
      */
-    public function createQrSession(string $className, string $section, int $subjectId, int $technologyId, string $host, string $phpSelfDir): array {
+    public function createQrSession(string $className, string $section, int $subjectId, int $technologyId, string $host, string $phpSelfDir, bool $allowTimetableOverride = false, string $overrideReason = ''): array {
         $subject = $this->getSubjectScope($subjectId);
         if (!$subject) {
             throw new Exception('Selected subject is unavailable or unauthorized.');
@@ -2280,19 +2458,64 @@ class AttendanceService {
         $section = $scope['section'];
         $technologyId = $scope['technology_id'];
 
-        $token = bin2hex(random_bytes(16));
-        $time_query = $this->conn->query("SELECT DATE_ADD(NOW(), INTERVAL 30 MINUTE) as exp");
-        $time_row = $time_query ? $time_query->fetch_assoc() : ['exp' => date('Y-m-d H:i:s', time() + 1800)];
-        $expires_at = $time_row['exp'];
+        $dayName = date('l');
+        $now = date('H:i:s');
+        $slotStmt = $this->conn->prepare(
+            "SELECT start_time, end_time
+             FROM timetables
+             WHERE institution_id = ? AND session_id = ? AND subject_id = ? AND is_break = 0
+               AND class_name = ? AND (? = '' OR section = ?)
+               AND (? <= 0 OR technology_id = ?)
+               AND day_of_week = ? AND start_time <= ? AND end_time > ?
+             ORDER BY start_time DESC LIMIT 1"
+        );
+        if (!$slotStmt) throw new RuntimeException('Unable to validate the timetable.');
+        $slotStmt->bind_param('iiisssiisss', $this->institution_id, $this->session_id, $subjectId, $className, $section, $section, $technologyId, $technologyId, $dayName, $now, $now);
+        $slotStmt->execute();
+        $slot = $slotStmt->get_result()->fetch_assoc() ?: null;
+        $slotStmt->close();
 
-        $stmt = $this->conn->prepare("INSERT INTO attendance_sessions (institution_id, session_id, class_name, section, subject_id, technology_id, token, expires_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
-        if (!$stmt) {
-            throw new Exception("Prepare failed: " . $this->conn->error);
+        $overrideReason = trim($overrideReason);
+        if (!$slot && !$allowTimetableOverride) {
+            throw new DomainException('QR attendance can start only during the configured timetable period. Ask an authorized manager to use a timetable override.');
+        }
+        if (!$slot && mb_strlen($overrideReason) < 5) {
+            throw new DomainException('Enter a clear reason for the timetable override.');
         }
 
-        $stmt->bind_param("iisssissi", $this->institution_id, $this->session_id, $className, $section, $subjectId, $technologyId, $token, $expires_at, $this->user_id);
-        if ($stmt->execute()) {
+        $eligibleCount = $this->countActiveCohort($scope);
+        $timetableStart = $slot['start_time'] ?? null;
+        $timetableEnd = $slot['end_time'] ?? null;
+        $isOverride = $slot ? 0 : 1;
+
+        $token = bin2hex(random_bytes(16));
+        $expiresTimestamp = time() + 1800;
+        if ($timetableEnd !== null) {
+            $expiresTimestamp = min($expiresTimestamp, strtotime(date('Y-m-d') . ' ' . $timetableEnd));
+        }
+        $expires_at = date('Y-m-d H:i:s', $expiresTimestamp);
+
+        $this->conn->begin_transaction();
+        try {
+            $expire = $this->conn->prepare("UPDATE attendance_sessions SET expires_at = DATE_SUB(NOW(), INTERVAL 1 SECOND) WHERE institution_id = ? AND session_id = ? AND created_by = ? AND expires_at > NOW()");
+            if (!$expire) throw new Exception('Unable to expire the previous QR session.');
+            $expire->bind_param('iii', $this->institution_id, $this->session_id, $this->user_id);
+            if (!$expire->execute()) throw new Exception('Unable to expire the previous QR session.');
+            $expire->close();
+
+            $stmt = $this->conn->prepare("INSERT INTO attendance_sessions (institution_id, session_id, class_name, section, subject_id, technology_id, eligible_count, timetable_start, timetable_end, timetable_override, token, expires_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            if (!$stmt) throw new Exception("Prepare failed: " . $this->conn->error);
+            $stmt->bind_param("iissiiississi", $this->institution_id, $this->session_id, $className, $section, $subjectId, $technologyId, $eligibleCount, $timetableStart, $timetableEnd, $isOverride, $token, $expires_at, $this->user_id);
+            if (!$stmt->execute()) throw new Exception('Unable to create the QR session.');
             $stmt->close();
+            $actorEmail = $this->resolveActorEmail();
+            $auditDetail = $isOverride
+                ? "Created QR attendance session for subject #{$subjectId} with timetable override. Reason: {$overrideReason}"
+                : "Created a QR attendance session for subject #{$subjectId} during {$timetableStart}-{$timetableEnd}.";
+            if ($actorEmail === '' || !logAdminAction($this->conn, $this->institution_id, $actorEmail, 'ATTENDANCE_QR_SESSION_CREATE', $auditDetail)) {
+                throw new RuntimeException('QR session audit could not be recorded.');
+            }
+            $this->conn->commit();
             $protocol = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? "https" : "http";
             $qr_url = "$protocol://" . $host . $phpSelfDir . "/mark_attendance_qr.php?token=" . $token;
 
@@ -2302,11 +2525,10 @@ class AttendanceService {
                 'qr_url'     => $qr_url,
                 'expires_at' => $expires_at
             ];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            throw $e;
         }
-
-        $err = $stmt->error;
-        $stmt->close();
-        throw new Exception("Execute failed: " . $err);
     }
 
     /**
@@ -2347,13 +2569,26 @@ class AttendanceService {
      * Stop Active QR Attendance Session
      */
     public function stopQrSession(): bool {
-        $stmt = $this->conn->prepare("UPDATE attendance_sessions SET expires_at = DATE_SUB(NOW(), INTERVAL 5 SECOND) WHERE created_by = ? AND institution_id = ? AND session_id = ? AND expires_at > NOW()");
-        if (!$stmt) throw new Exception("Prepare failed: " . $this->conn->error);
-
-        $stmt->bind_param("iii", $this->user_id, $this->institution_id, $this->session_id);
-        $ok = $stmt->execute();
-        $stmt->close();
-        return $ok;
+        $this->conn->begin_transaction();
+        try {
+            $stmt = $this->conn->prepare("UPDATE attendance_sessions SET expires_at = DATE_SUB(NOW(), INTERVAL 5 SECOND) WHERE created_by = ? AND institution_id = ? AND session_id = ? AND expires_at > NOW()");
+            if (!$stmt) throw new Exception("Prepare failed: " . $this->conn->error);
+            $stmt->bind_param("iii", $this->user_id, $this->institution_id, $this->session_id);
+            if (!$stmt->execute()) throw new RuntimeException('Unable to stop the QR session.');
+            $changed = $stmt->affected_rows;
+            $stmt->close();
+            if ($changed > 0) {
+                $actorEmail = $this->resolveActorEmail();
+                if ($actorEmail === '' || !logAdminAction($this->conn, $this->institution_id, $actorEmail, 'ATTENDANCE_QR_SESSION_STOP', 'Stopped the active QR attendance session.')) {
+                    throw new RuntimeException('QR session audit could not be recorded.');
+                }
+            }
+            $this->conn->commit();
+            return true;
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            throw $e;
+        }
     }
 
     /**
@@ -2367,25 +2602,36 @@ class AttendanceService {
         }
 
         $searchTerm = "%$queryStr%";
-        $sql = "SELECT s.id, s.name, s.roll_no, s.class_name, s.section, a.status as current_status
-                FROM students s 
-                LEFT JOIN attendance a ON a.student_id = s.id AND a.date = ? AND a.subject_id = ? AND a.institution_id = ?
-                WHERE s.institution_id = ? AND s.status = 'active'";
+        $sql = "SELECT s.id, s.name,
+                       COALESCE(sa.roll_number, s.roll_no) AS roll_no,
+                       COALESCE(sa.class_name, s.class_name) AS class_name,
+                       COALESCE(sa.section, s.section) AS section,
+                       a.status AS current_status
+                FROM students s
+                LEFT JOIN student_admissions sa ON sa.id = (
+                    SELECT sa2.id FROM student_admissions sa2
+                    WHERE sa2.student_id = s.id AND sa2.institution_id = s.institution_id AND sa2.status = 'active'
+                    ORDER BY sa2.id DESC LIMIT 1
+                )
+                LEFT JOIN attendance a ON a.student_id = s.id AND a.date = ? AND a.subject_id = ?
+                    AND a.institution_id = s.institution_id AND (? <= 0 OR a.session_id = ?)
+                WHERE s.institution_id = ?
+                  AND (sa.id IS NOT NULL OR (
+                      s.status = 'active' AND NOT EXISTS (
+                          SELECT 1 FROM student_admissions sa_check
+                          WHERE sa_check.student_id = s.id AND sa_check.institution_id = s.institution_id
+                      )
+                  ))
+                  AND (? <= 0 OR COALESCE(sa.academic_session_id, s.session_id) = ?)";
 
-        $params = [$searchDate, $subjectId, $this->institution_id, $this->institution_id];
-        $types = "siii";
-
-        if ($this->session_id != -1) {
-            $sql .= " AND s.session_id = ?";
-            $params[] = $this->session_id;
-            $types .= "i";
-        }
+        $params = [$searchDate, $subjectId, $this->session_id, $this->session_id, $this->institution_id, $this->session_id, $this->session_id];
+        $types = "siiiiii";
 
         if (!empty($queryStr)) {
             $strippedQuery = ltrim($queryStr, '0');
             if ($strippedQuery === '') $strippedQuery = '0';
 
-            $sql .= " AND (s.name LIKE ? OR s.roll_no LIKE ? OR s.roll_no = ?)";
+            $sql .= " AND (s.name LIKE ? OR COALESCE(sa.roll_number, s.roll_no) LIKE ? OR COALESCE(sa.roll_number, s.roll_no) = ?)";
             $params[] = $searchTerm;
             $params[] = $searchTerm;
             $params[] = $strippedQuery;
@@ -2393,24 +2639,24 @@ class AttendanceService {
         }
 
         if (!empty($className)) {
-            $sql .= " AND s.class_name = ?";
+            $sql .= " AND COALESCE(sa.class_name, s.class_name) = ?";
             $params[] = $className;
             $types .= "s";
         }
 
         if (!empty($filterSection)) {
-            $sql .= " AND s.section = ?";
+            $sql .= " AND COALESCE(sa.section, s.section) = ?";
             $params[] = $filterSection;
             $types .= "s";
         }
 
         if ($techId > 0) {
-            $sql .= " AND s.technology_id = ?";
+            $sql .= " AND COALESCE(sa.technology_id, s.technology_id) = ?";
             $params[] = $techId;
             $types .= "i";
         }
 
-        $sql .= " ORDER BY s.class_name, s.roll_no, s.name ASC LIMIT 1000";
+        $sql .= " ORDER BY COALESCE(sa.class_name, s.class_name), COALESCE(sa.roll_number, s.roll_no), s.name ASC LIMIT 1000";
 
         $stmt = $this->conn->prepare($sql);
         if (!$stmt) {
@@ -2486,14 +2732,14 @@ class AttendanceService {
         $section = trim((string)($sess['section'] ?? ''));
         $technologyId = (int)($sess['technology_id'] ?? 0);
 
-        $q = "SELECT s.name, s.roll_no, TIME_FORMAT(a.check_in_time, '%h:%i %p') AS check_in_time
+        $q = "SELECT s.name, s.roll_no, a.status, TIME_FORMAT(a.check_in_time, '%h:%i %p') AS check_in_time
               FROM attendance a
               JOIN students s ON s.id = a.student_id AND s.institution_id = a.institution_id
               WHERE a.date = ?
                 AND a.subject_id = ?
                 AND a.class_name = ?
                 AND (? = '' OR a.section = ?)
-                AND a.status = 'present'
+                AND a.status IN ('present', 'late')
                 AND a.institution_id = ?
                 AND a.session_id = ?
               ORDER BY a.check_in_time DESC LIMIT 50";
@@ -2633,53 +2879,15 @@ class AttendanceService {
      * Get Unmarked Student Count
      */
     public function getUnmarkedCount(string $date, int $subjectId, string $className, string $section, int $techId): int {
-        if (empty($className)) {
+        if ($className === '') return 0;
+        $subject = $this->getSubjectScope($subjectId);
+        if (!$subject) return 0;
+        try {
+            $scope = $this->resolveRequestedSubjectScope($subject, $className, $section, $techId);
+            return count($this->getActiveCohortStudentIds($scope, $date, $subjectId));
+        } catch (Throwable) {
             return 0;
         }
-
-        $query = "SELECT COUNT(*) as unmarked_count
-                  FROM students s
-                  WHERE s.institution_id = ? 
-                    AND s.class_name = ? 
-                    " . (!empty($section) ? " AND s.section = ?" : "") . "
-                    AND s.status = 'active'
-                    " . ($techId > 0 ? " AND s.technology_id = ?" : "") . "
-                    " . ($this->session_id != -1 ? " AND s.session_id = ?" : "") . "
-                    AND s.id NOT IN (
-                        SELECT student_id FROM attendance 
-                        WHERE date = ? AND subject_id = ? AND institution_id = ?
-                    )";
-
-        $stmt = $this->conn->prepare($query);
-        if (!$stmt) return 0;
-
-        $params = [$this->institution_id, $className];
-        $types = "is";
-
-        if (!empty($section)) {
-            $params[] = $section;
-            $types .= "s";
-        }
-        if ($techId > 0) {
-            $params[] = $techId;
-            $types .= "i";
-        }
-        if ($this->session_id != -1) {
-            $params[] = $this->session_id;
-            $types .= "i";
-        }
-
-        $params[] = $date;
-        $params[] = $subjectId;
-        $params[] = $this->institution_id;
-        $types .= "sii";
-
-        $stmt->bind_param($types, ...$params);
-        $stmt->execute();
-        $res = $stmt->get_result()->fetch_assoc();
-        $stmt->close();
-
-        return (int)($res['unmarked_count'] ?? 0);
     }
 
     /**
@@ -2791,21 +2999,28 @@ class AttendanceService {
             $lookup->close();
         }
 
-        $markedCount = 0;
-        foreach ($candidateIds as $label => $studentId) {
-            $result = $this->markIndividual($studentId, $status, 'Multi-Roll Mark', $date, $subjectId);
-            if (!empty($result['success'])) {
-                $markedCount++;
-            } else {
-                $failedEntries[] = (string)$label;
-            }
+        if ($failedEntries) {
+            return [
+                'success' => false,
+                'message' => 'Nothing was saved. ' . count($failedEntries) . ' roll(s) are invalid, missing, or ambiguous.',
+                'count' => 0,
+                'failed' => array_values($failedEntries),
+            ];
         }
 
-        $message = "Successfully marked {$markedCount} students.";
-        if ($failedEntries) {
-            $message .= ' ' . count($failedEntries) . ' roll(s) skipped (not found, ambiguous, or outside the subject cohort).';
+        $attendanceData = [];
+        $remarks = [];
+        foreach ($candidateIds as $studentId) {
+            $attendanceData[$studentId] = $status;
+            $remarks[$studentId] = 'Multi-Roll Mark';
         }
-        return ['success' => true, 'message' => $message, 'count' => $markedCount];
+        $result = $this->markAttendanceBatch($date, $subjectId, $attendanceData, $remarks);
+        return [
+            'success' => !empty($result['success']),
+            'message' => (string)($result['message'] ?? 'Attendance was not saved.'),
+            'count' => (int)($result['marked'] ?? 0),
+            'failed' => [],
+        ];
     }
 
     /**
@@ -2983,9 +3198,9 @@ class AttendanceService {
                     u.name as marked_by_name,
                     a.remarks
                   FROM attendance a
-                  JOIN students s ON a.student_id = s.id
-                  LEFT JOIN subjects sub ON a.subject_id = sub.id
-                  LEFT JOIN users u ON a.marked_by = u.id
+                  JOIN students s ON a.student_id = s.id AND s.institution_id = a.institution_id
+                  LEFT JOIN subjects sub ON a.subject_id = sub.id AND sub.institution_id = a.institution_id
+                  LEFT JOIN users u ON a.marked_by = u.id AND u.institution_id = a.institution_id
                   WHERE $where
                   ORDER BY a.date DESC, a.class_name ASC, s.roll_no ASC";
 
@@ -3002,8 +3217,11 @@ class AttendanceService {
 
         $studentInfo = null;
         if ($studentId > 0) {
-            if ($stStmt = $this->conn->prepare("SELECT name, roll_no FROM students WHERE id = ?")) {
-                $stStmt->bind_param("i", $studentId);
+            $studentSql = "SELECT name, roll_no FROM students WHERE id = ? AND institution_id = ?";
+            if ($sessionId > 0) $studentSql .= " AND session_id = ?";
+            if ($stStmt = $this->conn->prepare($studentSql)) {
+                if ($sessionId > 0) $stStmt->bind_param("iii", $studentId, $this->institution_id, $sessionId);
+                else $stStmt->bind_param("ii", $studentId, $this->institution_id);
                 $stStmt->execute();
                 $studentInfo = $stStmt->get_result()->fetch_assoc();
                 $stStmt->close();
@@ -3072,8 +3290,8 @@ class AttendanceService {
 
         require_once(__DIR__ . '/database_rate_limiter.php');
         $rateLimiter = new DatabaseRateLimiter($conn);
-        $ip_hash = md5($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
-        $limit_check = $rateLimiter->check($ip_hash, 'mark_att_qr', 5, 60);
+        $rateKey = hash('sha256', $institution_id . ':' . $student_id . ':' . $token);
+        $limit_check = $rateLimiter->check($rateKey, 'mark_att_qr', 10, 60);
 
         if (!$limit_check['allowed']) {
             return ['success' => false, 'error' => "Too many scan attempts. Please wait " . $limit_check['reset_in'] . " seconds."];
@@ -3087,7 +3305,8 @@ class AttendanceService {
 
         $conn->begin_transaction();
         try {
-            $stmt = $conn->prepare("SELECT session_id, class_name, section, subject_id, technology_id,
+            $stmt = $conn->prepare("SELECT session_id, class_name, section, subject_id, technology_id, eligible_count,
+                                    timetable_start, timetable_end, timetable_override,
                                     (expires_at > NOW()) as is_valid 
                                     FROM attendance_sessions 
                                     WHERE token = ? AND institution_id = ? AND session_id = ?");
@@ -3105,10 +3324,17 @@ class AttendanceService {
             if (!$session_data['is_valid']) {
                 throw new Exception("This QR code has EXPIRED. Please scan the live QR code on the screen.");
             }
+            $scanTime = date('H:i:s');
+            if (empty($session_data['timetable_override']) && $session_data['timetable_start'] !== null && $session_data['timetable_end'] !== null
+                && ($scanTime < $session_data['timetable_start'] || $scanTime >= $session_data['timetable_end'])) {
+                throw new Exception('This QR attendance period has ended.');
+            }
 
             $class_name = $session_data['class_name'];
             $section = $session_data['section'];
             $subject_id = $session_data['subject_id'];
+            $technologyId = (int)($session_data['technology_id'] ?? 0);
+            $eligibleCount = isset($session_data['eligible_count']) ? (int)$session_data['eligible_count'] : null;
             $today = date('Y-m-d');
             $now = date('H:i:s');
 
@@ -3129,7 +3355,6 @@ class AttendanceService {
             if (!$stmt) {
                 throw new Exception("Database error checking student profile.");
             }
-            $technologyId = (int)($session_data['technology_id'] ?? 0);
             $stmt->bind_param(
                 "iiisssiiisssii",
                 $student_id,
@@ -3155,8 +3380,8 @@ class AttendanceService {
                 throw new Exception("You are not registered in Class: $class_name ($section). Attendance cannot be marked.");
             }
 
-            $stmt = $conn->prepare("SELECT id FROM attendance 
-                                    WHERE student_id = ? AND subject_id = ? AND date = ? AND institution_id = ? AND session_id = ?");
+            $stmt = $conn->prepare("SELECT id, status FROM attendance
+                                    WHERE student_id = ? AND subject_id = ? AND date = ? AND institution_id = ? AND session_id = ? FOR UPDATE");
             if (!$stmt) {
                 throw new Exception("Database error checking existing attendance.");
             }
@@ -3168,16 +3393,16 @@ class AttendanceService {
 
             if ($already_marked) {
                 $conn->commit();
-                return ['success' => true, 'already' => true, 'student_name' => $student['name'], 'class_info' => "$class_name - $section"];
+                return ['success' => true, 'already' => true, 'student_name' => $student['name'], 'class_info' => "$class_name - $section", 'subject_id' => (int)$subject_id];
             }
 
             $stmt = $conn->prepare("INSERT INTO attendance 
-                                    (institution_id, session_id, class_name, section, student_id, subject_id, date, status, check_in_time, marked_by)
-                                    VALUES (?, ?, ?, ?, ?, ?, ?, 'present', ?, ?)");
+                                    (institution_id, session_id, class_name, section, technology_id, eligible_count, student_id, subject_id, date, status, check_in_time, marked_by)
+                                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'present', ?, ?)");
             if (!$stmt) {
                 throw new Exception("Database error saving attendance.");
             }
-            $stmt->bind_param("iissiissi", $institution_id, $active_session_id, $class_name, $section, $student_id, $subject_id, $today, $now, $user_id);
+            $stmt->bind_param("iissiiiissi", $institution_id, $active_session_id, $class_name, $section, $technologyId, $eligibleCount, $student_id, $subject_id, $today, $now, $user_id);
             if (!$stmt->execute()) {
                 $err = $stmt->error;
                 $stmt->close();
@@ -3185,8 +3410,23 @@ class AttendanceService {
             }
             $stmt->close();
 
+            require_once __DIR__ . '/AuditEventService.php';
+            $audited = (new AuditEventService($conn))->record([
+                'institution_id' => $institution_id,
+                'actor_student_id' => $student_id,
+                'action_code' => 'STUDENT_ATTENDANCE_QR_MARKED',
+                'module' => 'attendance',
+                'target_type' => 'attendance',
+                'target_id' => $student_id . ':' . $subject_id . ':' . $today,
+                'target_label' => $student['name'],
+                'summary' => 'Student attendance marked by QR',
+                'metadata' => ['subject_id' => (int)$subject_id, 'attendance_date' => $today],
+                'idempotency_key' => 'qr-attendance:' . $institution_id . ':' . $student_id . ':' . $subject_id . ':' . $today,
+            ]);
+            if (!$audited) throw new RuntimeException('QR attendance audit could not be recorded.');
+
             $conn->commit();
-            return ['success' => true, 'already' => false, 'student_name' => $student['name'], 'class_info' => "$class_name - $section"];
+            return ['success' => true, 'already' => false, 'student_name' => $student['name'], 'class_info' => "$class_name - $section", 'subject_id' => (int)$subject_id];
         } catch (Exception $e) {
             $conn->rollback();
             return ['success' => false, 'error' => $e->getMessage()];
@@ -3207,109 +3447,15 @@ class AttendanceService {
             throw new Exception('Invalid QR Code.');
         }
 
-        $stmt = $conn->prepare("SELECT id, session_id, class_name, section, subject_id, technology_id, expires_at 
-                                FROM attendance_sessions 
-                                WHERE token = ? AND institution_id = ? AND session_id = ? AND expires_at > NOW()");
-        if (!$stmt) throw new Exception('Unable to validate QR Code.');
-        $stmt->bind_param("sii", $qr_token, $institution_id, $active_session_id);
-        $stmt->execute();
-        $session = $stmt->get_result()->fetch_assoc();
-        $stmt->close();
-
-        if (!$session) {
-            throw new Exception('Invalid or expired QR Code.');
+        $result = self::markQRAttendance($conn, $qr_token, $student_id, $user_id, $institution_id, $active_session_id);
+        if (empty($result['success'])) {
+            return ['success' => false, 'message' => $result['error'] ?? 'Unable to mark attendance.'];
         }
-
-        $stu_stmt = $conn->prepare("SELECT
-                CASE WHEN sa.id IS NOT NULL THEN sa.class_name ELSE s.class_name END AS class_name,
-                CASE WHEN sa.id IS NOT NULL THEN sa.section ELSE s.section END AS section,
-                CASE WHEN sa.id IS NOT NULL THEN sa.technology_id ELSE s.technology_id END AS technology_id
-            FROM students s
-            LEFT JOIN student_admissions sa ON sa.id = (
-                SELECT sa2.id FROM student_admissions sa2
-                WHERE sa2.institution_id = s.institution_id AND sa2.student_id = s.id
-                ORDER BY sa2.id DESC LIMIT 1
-            )
-            WHERE s.id = ? AND s.institution_id = ?
-              AND ((sa.id IS NOT NULL AND sa.status = 'active' AND sa.academic_session_id = ?)
-                OR (sa.id IS NULL AND s.session_id = ? AND s.status = 'active'))");
-        if (!$stu_stmt) throw new Exception('Student profile check failed.');
-        $stu_stmt->bind_param("iiii", $student_id, $institution_id, $active_session_id, $active_session_id);
-        $stu_stmt->execute();
-        $studentVal = $stu_stmt->get_result()->fetch_assoc();
-        $stu_stmt->close();
-
-        if (!$studentVal) {
-            throw new Exception('Student record not found or not in active session.');
-        }
-
-        if ($studentVal['class_name'] !== $session['class_name']) {
-            throw new Exception('Class mismatch. You are in ' . $studentVal['class_name']);
-        }
-
-        if (!empty($session['section']) && !empty($studentVal['section']) && $studentVal['section'] !== $session['section']) {
-            throw new Exception('Section mismatch. This code is for Section ' . $session['section']);
-        }
-        if ((int)($session['technology_id'] ?? 0) > 0 && (int)$studentVal['technology_id'] !== (int)$session['technology_id']) {
-            throw new Exception('Technology mismatch. This QR code belongs to another program.');
-        }
-
-        $date = date('Y-m-d');
-        $time = date('H:i:s');
-        $status = 'present';
-        $remarks = 'Smart QR Mode';
-
-        $chk_att = $conn->prepare("SELECT id, status FROM attendance WHERE student_id = ? AND date = ? AND subject_id = ? AND institution_id = ? AND session_id = ?");
-        if (!$chk_att) throw new Exception('Attendance query error.');
-        $subj_id = (int)$session['subject_id'];
-        $chk_att->bind_param("isiii", $student_id, $date, $subj_id, $institution_id, $active_session_id);
-        $chk_att->execute();
-        $resING = $chk_att->get_result();
-
-        if ($resING->num_rows > 0) {
-            $existing = $resING->fetch_assoc();
-            $chk_att->close();
-            if ($existing['status'] === 'present' || $existing['status'] === 'late' || $existing['status'] === 'excused') {
-                throw new Exception('Attendance already marked as ' . strtoupper($existing['status']));
-            }
-            if ($existing['status'] === 'absent') {
-                $upd_stmt = $conn->prepare("UPDATE attendance SET status = 'present', check_in_time = ?, remarks = ?, marked_by = ? WHERE id = ? AND institution_id = ?");
-                $upd_stmt->bind_param("ssiii", $time, $remarks, $user_id, $existing['id'], $institution_id);
-                if (!$upd_stmt->execute()) {
-                    $upd_stmt->close();
-                    throw new Exception("Update failed.");
-                }
-                $upd_stmt->close();
-            }
-        } else {
-            $chk_att->close();
-            $ins_stmt = $conn->prepare("INSERT INTO attendance (institution_id, session_id, class_name, section, student_id, date, subject_id, status, check_in_time, marked_by, remarks) 
-                                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-            if (!$ins_stmt) throw new Exception('Failed to insert attendance.');
-            $ins_stmt->bind_param("iissisissis", 
-                $institution_id, 
-                $active_session_id,
-                $studentVal['class_name'], 
-                $studentVal['section'], 
-                $student_id, 
-                $date, 
-                $session['subject_id'],
-                $status, 
-                $time, 
-                $user_id, 
-                $remarks
-            );
-            if (!$ins_stmt->execute()) {
-                $ins_stmt->close();
-                throw new Exception("Database Error: " . $conn->error);
-            }
-            $ins_stmt->close();
-        }
-
         return [
-            'success' => true, 
-            'message' => 'Attendance marked successfully!',
-            'subject_id' => $session['subject_id']
+            'success' => true,
+            'already' => !empty($result['already']),
+            'message' => !empty($result['already']) ? 'Attendance is already recorded.' : 'Attendance marked successfully!',
+            'subject_id' => $result['subject_id'] ?? null,
         ];
     }
 
@@ -3399,31 +3545,108 @@ class AttendanceService {
         $sound_tone = in_array($p['sound_tone'] ?? '', ['crystal_beep', 'pleasant_chime', 'voice_alert', 'muted']) ? $p['sound_tone'] : 'crystal_beep';
         $camera_mode = in_array($p['camera_facing_mode'] ?? '', ['user', 'environment', 'external']) ? $p['camera_facing_mode'] : 'user';
 
+        $this->conn->begin_transaction();
         $stmt = $this->conn->prepare("INSERT INTO global_attendance_settings (institution_id, enable_scanning, checkin_start, checkin_end, late_starts_at, checkout_start, checkout_end, auto_send_sms, auto_mark_absent, absent_process_time, working_days, scan_debounce_seconds, usb_strip_leading_zeros, sound_tone, camera_facing_mode) 
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON DUPLICATE KEY UPDATE 
             enable_scanning=VALUES(enable_scanning), checkin_start=VALUES(checkin_start), checkin_end=VALUES(checkin_end), late_starts_at=VALUES(late_starts_at), checkout_start=VALUES(checkout_start), checkout_end=VALUES(checkout_end), auto_send_sms=VALUES(auto_send_sms), auto_mark_absent=VALUES(auto_mark_absent), absent_process_time=VALUES(absent_process_time), working_days=VALUES(working_days), scan_debounce_seconds=VALUES(scan_debounce_seconds), usb_strip_leading_zeros=VALUES(usb_strip_leading_zeros), sound_tone=VALUES(sound_tone), camera_facing_mode=VALUES(camera_facing_mode)");
         
         if (!$stmt) {
+            $this->conn->rollback();
             return ['success' => false, 'message' => 'Database error preparing settings.'];
         }
 
         $stmt->bind_param("iisssssiississs", $this->institution_id, $en, $cs, $ce, $ls, $os, $oe, $auto, $am_absent, $ap_time, $wd, $debounce, $strip_zeros, $sound_tone, $camera_mode);
-        $stmt->execute();
+        $saved = $stmt->execute();
         $stmt->close();
 
-        if (function_exists('logAdminAction')) {
-            logAdminAction($this->conn, $this->institution_id, $userEmail, "ATTENDANCE_SETTINGS_UPDATE", "Updated global attendance settings (Scanning: " . ($en ? 'ON' : 'OFF') . ", Auto-Absent: " . ($am_absent ? 'ON' : 'OFF') . ")");
+        if (!$saved || !$this->saveAttendanceDayOverrides($p['day_overrides'] ?? [], [
+            'checkin_start' => $cs,
+            'checkin_end' => $ce,
+            'late_starts_at' => $ls,
+            'checkout_start' => $os,
+            'checkout_end' => $oe,
+            'absent_process_time' => $ap_time,
+        ])) {
+            $this->conn->rollback();
+            return ['success' => false, 'message' => 'Attendance settings could not be saved. No changes were applied.'];
         }
-
         $stmtReset = $this->conn->prepare("UPDATE global_attendance_settings SET last_absence_alert_date = NULL WHERE institution_id = ?");
-        if ($stmtReset) {
-            $stmtReset->bind_param("i", $this->institution_id);
-            $stmtReset->execute();
-            $stmtReset->close();
+        if (!$stmtReset) {
+            $this->conn->rollback();
+            return ['success' => false, 'message' => 'Attendance settings could not be saved. No changes were applied.'];
         }
+        $stmtReset->bind_param("i", $this->institution_id);
+        $resetSaved = $stmtReset->execute();
+        $stmtReset->close();
+        if (!$resetSaved || !function_exists('logAdminAction') || !logAdminAction($this->conn, $this->institution_id, $userEmail, "ATTENDANCE_SETTINGS_UPDATE", "Updated global attendance settings (Scanning: " . ($en ? 'ON' : 'OFF') . ", Auto-Absent: " . ($am_absent ? 'ON' : 'OFF') . ")")) {
+            $this->conn->rollback();
+            return ['success' => false, 'message' => 'Attendance settings could not be audited. No changes were applied.'];
+        }
+        $this->conn->commit();
 
         return ['success' => true, 'message' => 'Settings saved successfully!'];
+    }
+
+    /** Replace enabled weekday overrides atomically with the parent settings update. */
+    private function saveAttendanceDayOverrides($submitted, array $defaults): bool {
+        if (!is_array($submitted)) $submitted = [];
+        $validDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+        $timeFields = ['checkin_start', 'checkin_end', 'late_starts_at', 'checkout_start', 'checkout_end', 'absent_process_time'];
+
+        $delete = $this->conn->prepare('DELETE FROM attendance_day_schedules WHERE institution_id = ?');
+        if (!$delete) return false;
+        $delete->bind_param('i', $this->institution_id);
+        $deleted = $delete->execute();
+        $delete->close();
+        if (!$deleted) return false;
+
+        $insert = $this->conn->prepare(
+            'INSERT INTO attendance_day_schedules
+             (institution_id, weekday, checkin_start, checkin_end, late_starts_at, checkout_start, checkout_end, absent_process_time)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+        if (!$insert) return false;
+
+        foreach ($validDays as $day) {
+            $row = $submitted[$day] ?? [];
+            if (empty($row['enabled'])) continue;
+
+            $values = [];
+            foreach ($timeFields as $field) {
+                $value = trim((string)($row[$field] ?? $defaults[$field] ?? ''));
+                if (!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/', $value)) {
+                    $insert->close();
+                    return false;
+                }
+                $values[$field] = strlen($value) === 5 ? $value . ':00' : $value;
+            }
+            if ($values['checkin_start'] >= $values['checkin_end']
+                || $values['late_starts_at'] < $values['checkin_start']
+                || $values['late_starts_at'] > $values['checkin_end']
+                || $values['checkout_start'] >= $values['checkout_end']) {
+                $insert->close();
+                return false;
+            }
+
+            $insert->bind_param(
+                'isssssss',
+                $this->institution_id,
+                $day,
+                $values['checkin_start'],
+                $values['checkin_end'],
+                $values['late_starts_at'],
+                $values['checkout_start'],
+                $values['checkout_end'],
+                $values['absent_process_time']
+            );
+            if (!$insert->execute()) {
+                $insert->close();
+                return false;
+            }
+        }
+        $insert->close();
+        return true;
     }
 
     /** Delete an attendance log and cancel its unsent notifications atomically. */
@@ -3432,7 +3655,7 @@ class AttendanceService {
 
         $stmt_get = $this->conn->prepare("SELECT ga.student_id, ga.att_date, s.name, s.roll_no 
                                     FROM global_attendance ga 
-                                    JOIN students s ON ga.student_id = s.id 
+                                    JOIN students s ON ga.student_id = s.id AND s.institution_id = ga.institution_id
                                     WHERE ga.id = ? AND ga.institution_id = ?");
         if (!$stmt_get) return ['success' => false, 'message' => 'Database query error.'];
         $stmt_get->bind_param("ii", $logId, $this->institution_id);
@@ -3469,20 +3692,18 @@ class AttendanceService {
             $rows = $stmt->affected_rows;
             $stmt->close();
             if ($rows !== 1) throw new RuntimeException('Log not found or unauthorized.');
+            $sname = $log_info['name'] ?? 'Unknown Student';
+            $sroll = $log_info['roll_no'] ?? 'N/A';
+            if (!function_exists('logAdminAction') || !logAdminAction($this->conn, $this->institution_id, $userEmail, "ATTENDANCE_LOG_DELETE", "Deleted attendance log for $sname (Roll: $sroll) on " . ($log_info['att_date'] ?? ''))) {
+                throw new RuntimeException('Attendance deletion audit could not be recorded.');
+            }
             $this->conn->commit();
         } catch (Throwable $e) {
             $this->conn->rollback();
             return ['success' => false, 'message' => $e->getMessage()];
         }
 
-        if ($rows > 0) {
-            $sname = $log_info['name'] ?? 'Unknown Student';
-            $sroll = $log_info['roll_no'] ?? 'N/A';
-            if (function_exists('logAdminAction')) {
-                logAdminAction($this->conn, $this->institution_id, $userEmail, "ATTENDANCE_LOG_DELETE", "Deleted attendance log for $sname (Roll: $sroll) on " . ($log_info['att_date'] ?? ''));
-            }
-            return ['success' => true];
-        }
+        if ($rows > 0) return ['success' => true];
 
         return ['success' => false, 'message' => 'Log not found or unauthorized.'];
     }
@@ -3514,6 +3735,15 @@ class AttendanceService {
      * Bulk mark absent students for a specific date
      */
     public function bulkMarkAbsentsForDate(string $targetDate, string $userEmail, array $settings = []): array {
+        $date = DateTime::createFromFormat('!Y-m-d', $targetDate);
+        if (!$date || $date->format('Y-m-d') !== $targetDate || $date > new DateTime('today')) {
+            return ['success' => false, 'message' => 'Select a valid current or past date.'];
+        }
+        if ($this->session_id <= 0) {
+            return ['success' => false, 'message' => 'An active academic session is required.'];
+        }
+
+        $settings = $this->resolveAttendanceSchedule($settings, $targetDate);
         $is_today_marking = ($targetDate === date('Y-m-d'));
         $day_of_week = date('D', strtotime($targetDate));
         $working_days = array_map('trim', explode(',', $settings['working_days'] ?? 'Mon,Tue,Wed,Thu,Fri,Sat'));
@@ -3521,40 +3751,94 @@ class AttendanceService {
         if (!in_array($day_of_week, $working_days)) {
             return ['success' => false, 'message' => "Cannot mark absents: $targetDate is not a working day ($day_of_week)."];
         }
-
-        $mark_query = "INSERT INTO global_attendance (institution_id, session_id, student_id, department_id, technology_id, att_date, status)
-                       SELECT s.institution_id, s.session_id, s.id, s.department_id, s.technology_id, ?, 'absent'
-                       FROM students s
-                       LEFT JOIN global_attendance ga ON s.id = ga.student_id AND ga.att_date = ?
-                       WHERE s.institution_id = ? AND s.status = 'active' AND ga.id IS NULL";
-        if ($this->session_id != -1) {
-            $mark_query .= " AND s.session_id = ?";
-            $stmt_mark = $this->conn->prepare($mark_query);
-            if (!$stmt_mark) return ['success' => false, 'message' => 'Database error preparing bulk absent.'];
-            $stmt_mark->bind_param("ssii", $targetDate, $targetDate, $this->institution_id, $this->session_id);
-        } else {
-            $stmt_mark = $this->conn->prepare($mark_query);
-            if (!$stmt_mark) return ['success' => false, 'message' => 'Database error preparing bulk absent.'];
-            $stmt_mark->bind_param("ssi", $targetDate, $targetDate, $this->institution_id);
+        $holiday = $this->conn->prepare("SELECT id FROM holidays WHERE holiday_date = ? AND (institution_id = ? OR institution_id = 0) LIMIT 1");
+        if ($holiday) {
+            $holiday->bind_param('si', $targetDate, $this->institution_id);
+            $holiday->execute();
+            $isHoliday = $holiday->get_result()->num_rows > 0;
+            $holiday->close();
+            if ($isHoliday) return ['success' => false, 'message' => 'Cannot mark absences on a holiday.'];
         }
-        $stmt_mark->execute();
-        $marked_count = $stmt_mark->affected_rows;
-        $stmt_mark->close();
 
-        if ($is_today_marking) {
-            $upd = $this->conn->prepare("UPDATE global_attendance_settings SET last_absence_alert_date = ? WHERE institution_id = ?");
-            if ($upd) {
+        $candidates = $this->conn->prepare(
+            "SELECT s.id, s.name, s.roll_no, s.class_name, s.section, s.parent_phone, s.department_id, s.technology_id
+             FROM students s
+             LEFT JOIN global_attendance ga
+               ON ga.student_id = s.id AND ga.att_date = ? AND ga.institution_id = s.institution_id
+             WHERE s.institution_id = ? AND s.session_id = ? AND s.status = 'active' AND ga.id IS NULL"
+        );
+        if (!$candidates) return ['success' => false, 'message' => 'Database error preparing bulk absent.'];
+        $candidates->bind_param('sii', $targetDate, $this->institution_id, $this->session_id);
+        $candidates->execute();
+        $students = $candidates->get_result()->fetch_all(MYSQLI_ASSOC);
+        $candidates->close();
+
+        $marked_count = 0;
+        $queued_count = 0;
+        $skipped_count = 0;
+        $this->conn->begin_transaction();
+        try {
+            $insert = $this->conn->prepare(
+                "INSERT IGNORE INTO global_attendance
+                 (institution_id, session_id, student_id, department_id, technology_id, class_name, section, eligible_count, att_date, status)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'absent')"
+            );
+            if (!$insert) throw new RuntimeException('Database error preparing bulk absent.');
+            $institutionId = $this->institution_id;
+            $sessionId = $this->session_id;
+
+            $cohortCounts = [];
+            foreach ($students as $student) {
+                $studentId = (int)$student['id'];
+                $departmentId = isset($student['department_id']) ? (int)$student['department_id'] : null;
+                $technologyId = isset($student['technology_id']) ? (int)$student['technology_id'] : null;
+                $className = (string)($student['class_name'] ?? '');
+                $section = (string)($student['section'] ?? '');
+                $cohortKey = $className . "\0" . $section . "\0" . (int)$technologyId;
+                if (!isset($cohortCounts[$cohortKey])) {
+                    $cohortCounts[$cohortKey] = $this->countActiveCohort([
+                        'class_name' => $className,
+                        'section' => $section,
+                        'technology_id' => (int)$technologyId,
+                    ]);
+                }
+                $eligibleCount = $cohortCounts[$cohortKey];
+                $insert->bind_param('iiiiissis', $institutionId, $sessionId, $studentId, $departmentId, $technologyId, $className, $section, $eligibleCount, $targetDate);
+                if (!$insert->execute()) throw new RuntimeException('Unable to save an absence record.');
+                if ($insert->affected_rows !== 1) continue;
+
+                $marked_count++;
+                $queued = $this->triggerSmsQueue('absence', $student, $settings, date('H:i:s'), $targetDate);
+                if (empty($queued['success']) && ($queued['error_code'] ?? '') === 'DATABASE_ERROR') {
+                    throw new RuntimeException('Attendance notification could not be staged.');
+                }
+                if (!empty($queued['queued'])) $queued_count++; else $skipped_count++;
+            }
+            $insert->close();
+
+            if ($is_today_marking) {
+                $upd = $this->conn->prepare("UPDATE global_attendance_settings SET last_absence_alert_date = ? WHERE institution_id = ?");
+                if (!$upd) throw new RuntimeException('Unable to update the absence run state.');
                 $upd->bind_param("si", $targetDate, $this->institution_id);
-                $upd->execute();
+                if (!$upd->execute()) throw new RuntimeException('Unable to update the absence run state.');
                 $upd->close();
             }
+            if (function_exists('logAdminAction') && !logAdminAction($this->conn, $this->institution_id, $userEmail, "ATTENDANCE_BULK_ABSENT", "Bulk marked $marked_count students as absent for date: $targetDate")) {
+                throw new RuntimeException('The bulk absence audit could not be recorded.');
+            }
+            $this->conn->commit();
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            return ['success' => false, 'message' => $e->getMessage()];
         }
 
-        if (function_exists('logAdminAction')) {
-            logAdminAction($this->conn, $this->institution_id, $userEmail, "ATTENDANCE_BULK_ABSENT", "Bulk marked $marked_count students as absent for date: $targetDate");
-        }
-
-        return ['success' => true, 'count' => $marked_count, 'message' => "Successfully marked $marked_count students as Absent."];
+        return [
+            'success' => true,
+            'count' => $marked_count,
+            'queued_count' => $queued_count,
+            'skipped_count' => $skipped_count,
+            'message' => "Marked $marked_count absent; queued $queued_count alert(s); skipped $skipped_count."
+        ];
     }
 
     /**
@@ -3564,7 +3848,7 @@ class AttendanceService {
         $stmt = $this->conn->prepare("
             SELECT
                 COUNT(*) AS total,
-                COALESCE(SUM(ga.status IN ('present', 'late', 'leave')), 0) AS present,
+                COALESCE(SUM(ga.status IN ('present', 'late')), 0) AS present,
                 COALESCE(SUM(ga.checkin_time IS NOT NULL AND ga.checkout_time IS NULL AND ga.status IN ('present', 'late')), 0) AS in_prem,
                 COALESCE(SUM(ga.status = 'absent'), 0) AS absent
             FROM students s

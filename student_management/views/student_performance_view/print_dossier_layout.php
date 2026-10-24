@@ -50,7 +50,11 @@ $printAdmissionDetails = [
 ];
 $printTechnologyTransferFromRoll = trim((string)($student['technology_transfer_from_roll'] ?? ''));
 if ($printTechnologyTransferFromRoll !== '') {
-    $printAdmissionDetails['Technology Transfer From Roll No'] = $printTechnologyTransferFromRoll;
+    $printAdmissionDetails['COT'] = $printTechnologyTransferFromRoll;
+}
+$printShiftTransferFromRoll = trim((string)($student['shift_transfer_from_roll'] ?? ''));
+if ($printShiftTransferFromRoll !== '') {
+    $printAdmissionDetails['COS'] = $printShiftTransferFromRoll;
 }
 $printAdmissionDetails['Concession / Scholarship'] = $printConcession;
 $printAdmissionDetails['Remarks'] = $dossierField('admission_remarks');

@@ -44,6 +44,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $action = (string)($_POST['action'] ?? '');
     if ($action === 'search_students') {
+        if (!$canCreate) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'You cannot create exit authorizations.']);
+            exit;
+        }
         echo json_encode(['success' => true, 'students' => $service->searchStudents((string)($_POST['query'] ?? ''))]);
         exit;
     }
@@ -80,6 +85,14 @@ $filters = [
     'status' => (string)($_GET['status'] ?? 'active'),
     'search' => (string)($_GET['search'] ?? ''),
 ];
-$authorizations = $service->list($filters);
-$stats = $service->stats();
+$exitPage = max(1, (int)($_GET['page'] ?? 1));
+$exitTotal = 0;
+$exitLimit = 25;
+$authorizations = $canView ? $service->list($filters, $exitPage, $exitLimit, $exitTotal) : [];
+$exitTotalPages = max(1, (int)ceil($exitTotal / $exitLimit));
+if ($canView && $exitPage > $exitTotalPages) {
+    $exitPage = $exitTotalPages;
+    $authorizations = $service->list($filters, $exitPage, $exitLimit, $exitTotal);
+}
+$stats = $canView ? $service->stats() : ['active' => 0, 'emergency' => 0, 'recurring' => 0, 'used' => 0];
 require __DIR__ . '/views/attendance/exit_authorizations/layout.php';

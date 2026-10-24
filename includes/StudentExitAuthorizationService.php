@@ -134,13 +134,15 @@ final class StudentExitAuthorizationService {
             }
             $id = (int)$this->conn->insert_id;
             $stmt->close();
+            if (!logAdminAction($this->conn, $this->institutionId, $actorEmail, 'STUDENT_EXIT_AUTHORIZATION_CREATED', "Created {$type} exit authorization #{$id} for {$student['name']} ({$student['roll_no']}).")) {
+                throw new RuntimeException('Authorization audit could not be recorded.');
+            }
             $this->conn->commit();
         } catch (Throwable $e) {
             $this->conn->rollback();
-            return ['success' => false, 'message' => $e->getMessage() ?: 'Authorization could not be saved.'];
+            error_log('Exit authorization create failed: ' . $e->getMessage());
+            return ['success' => false, 'message' => 'Authorization could not be saved. Please try again.'];
         }
-
-        logAdminAction($this->conn, $this->institutionId, $actorEmail, 'STUDENT_EXIT_AUTHORIZATION_CREATED', "Created {$type} exit authorization #{$id} for {$student['name']} ({$student['roll_no']}).");
         return ['success' => true, 'message' => 'Exit authorization created.', 'id' => $id];
     }
 
@@ -149,21 +151,34 @@ final class StudentExitAuthorizationService {
         if ($id < 1 || mb_strlen($reason) < 3 || mb_strlen($reason) > 255) {
             return ['success' => false, 'message' => 'Enter a revocation reason.'];
         }
-        $stmt = $this->conn->prepare(
-            "UPDATE student_exit_authorizations
-             SET status = 'revoked', revoked_by = ?, revoked_at = NOW(), revocation_reason = ?
-             WHERE id = ? AND institution_id = ? AND status = 'active'"
-        );
-        $stmt->bind_param('isii', $actorId, $reason, $id, $this->institutionId);
-        $stmt->execute();
-        $changed = $stmt->affected_rows === 1;
-        $stmt->close();
-        if (!$changed) return ['success' => false, 'message' => 'Active authorization not found.'];
-        logAdminAction($this->conn, $this->institutionId, $actorEmail, 'STUDENT_EXIT_AUTHORIZATION_REVOKED', "Revoked exit authorization #{$id}. Reason: {$reason}");
-        return ['success' => true, 'message' => 'Exit authorization revoked.'];
+        $this->conn->begin_transaction();
+        try {
+            $stmt = $this->conn->prepare(
+                "UPDATE student_exit_authorizations
+                 SET status = 'revoked', revoked_by = ?, revoked_at = NOW(), revocation_reason = ?
+                 WHERE id = ? AND institution_id = ? AND status = 'active'"
+            );
+            $stmt->bind_param('isii', $actorId, $reason, $id, $this->institutionId);
+            if (!$stmt->execute()) throw new RuntimeException('Authorization could not be revoked.');
+            $changed = $stmt->affected_rows === 1;
+            $stmt->close();
+            if (!$changed) throw new DomainException('Active authorization not found.');
+            if (!logAdminAction($this->conn, $this->institutionId, $actorEmail, 'STUDENT_EXIT_AUTHORIZATION_REVOKED', "Revoked exit authorization #{$id}. Reason: {$reason}")) {
+                throw new RuntimeException('Authorization audit could not be recorded.');
+            }
+            $this->conn->commit();
+            return ['success' => true, 'message' => 'Exit authorization revoked.'];
+        } catch (DomainException $e) {
+            $this->conn->rollback();
+            return ['success' => false, 'message' => 'Active authorization not found.'];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            error_log('Exit authorization revoke failed: ' . $e->getMessage());
+            return ['success' => false, 'message' => 'Authorization could not be revoked. Please try again.'];
+        }
     }
 
-    public function list(array $filters = []): array {
+    public function list(array $filters = [], int $page = 1, int $limit = 100, ?int &$total = null): array {
         $status = strtolower(trim((string)($filters['status'] ?? 'active')));
         $search = trim((string)($filters['search'] ?? ''));
         $where = ['a.institution_id = ?'];
@@ -187,6 +202,19 @@ final class StudentExitAuthorizationService {
             $types .= 'sss';
             array_push($params, $like, $like, $like);
         }
+        $countSql = "SELECT COUNT(*) AS total
+                     FROM student_exit_authorizations a
+                     JOIN students s ON s.id = a.student_id AND s.institution_id = a.institution_id
+                     WHERE " . implode(' AND ', $where);
+        $countStmt = $this->conn->prepare($countSql);
+        $countStmt->bind_param($types, ...$params);
+        $countStmt->execute();
+        $total = (int)($countStmt->get_result()->fetch_assoc()['total'] ?? 0);
+        $countStmt->close();
+
+        $page = max(1, $page);
+        $limit = max(10, min(100, $limit));
+        $offset = ($page - 1) * $limit;
         $sql = "SELECT a.*, s.name AS student_name, s.roll_no, s.class_name, s.section,
                        u.name AS created_by_name,
                        (SELECT COUNT(*) FROM student_exit_authorization_uses x WHERE x.authorization_id = a.id) AS use_count,
@@ -195,9 +223,10 @@ final class StudentExitAuthorizationService {
                 JOIN students s ON s.id = a.student_id AND s.institution_id = a.institution_id
                 LEFT JOIN users u ON u.id = a.created_by AND u.institution_id = a.institution_id
                 WHERE " . implode(' AND ', $where) . '
-                ORDER BY a.created_at DESC LIMIT 100';
+                ORDER BY a.created_at DESC, a.id DESC LIMIT ? OFFSET ?';
         $stmt = $this->conn->prepare($sql);
-        $stmt->bind_param($types, ...$params);
+        $pageParams = array_merge($params, [$limit, $offset]);
+        $stmt->bind_param($types . 'ii', ...$pageParams);
         $stmt->execute();
         $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
@@ -267,7 +296,7 @@ final class StudentExitAuthorizationService {
         );
         $stmt->bind_param('iiiissi', $this->institutionId, $authorizationId, $studentId, $attendanceId, $date, $time, $actorId);
         if (!$stmt->execute()) {
-            $message = $stmt->errno === 1062 ? 'This exit authorization was already used today.' : 'Exit authorization usage could not be recorded.';
+            $message = $stmt->errno === 1062 ? 'This exact exit use was already recorded.' : 'Exit authorization usage could not be recorded.';
             $stmt->close();
             return ['success' => false, 'message' => $message];
         }

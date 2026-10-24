@@ -840,12 +840,7 @@ if (empty($_GET['ajax'])):
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-body p-4" data-provisional-modal-body>
-                <div class="d-flex justify-content-center align-items-center py-5 text-muted">
-                    <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
-                    Loading admission details...
-                </div>
-            </div>
+            <div class="modal-body p-4" data-provisional-modal-body></div>
         </div>
     </div>
 </div>
