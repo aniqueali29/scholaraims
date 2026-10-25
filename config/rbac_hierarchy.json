@@ -13,13 +13,13 @@
     },
     "accounts_operations": {
       "label": "Accounts Operations",
-      "permissions": ["dashboard_finance", "finance", "fee_management", "expense_management", "fee_invoices", "fee_invoice_view", "fee_invoice_issue", "fee_payment_collect", "fee_invoice_notify", "fee_invoice_export", "fee_reports", "fee_report_export", "accounting_daybook", "finance_help", "payroll"],
+      "permissions": ["dashboard_finance", "finance", "fee_management", "expense_management", "fee_invoices", "fee_invoice_view", "fee_invoice_issue", "fee_payment_collect", "fee_invoice_notify", "fee_invoice_export", "fee_reports", "fee_report_export", "bank_reconciliation_view", "bank_reconciliation_upload", "bank_reconciliation_export", "accounting_daybook", "finance_help", "payroll"],
       "scope_requirements": ["active_staff_account", "finance_authorization"]
     },
     "accounts_full": {
       "label": "Complete Accounts and Finance",
       "includes": ["accounts_operations"],
-      "permissions": ["finance_settings", "fee_payment_reverse", "fee_payment_date_adjust", "admission_form_payment_date_adjust", "fee_invoice_discount", "fee_invoice_adjust", "fee_invoice_delete", "fee_plan_configure", "approve_fee_exemption"],
+      "permissions": ["finance_settings", "fee_payment_reverse", "fee_payment_date_adjust", "admission_form_payment_date_adjust", "fee_invoice_discount", "fee_invoice_adjust", "fee_invoice_delete", "fee_plan_configure", "approve_fee_exemption", "bank_reconciliation_post"],
       "scope_requirements": ["active_staff_account", "finance_hod_or_super_admin_approval"]
     },
     "admissions_operations": {

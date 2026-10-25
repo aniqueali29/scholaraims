@@ -1731,8 +1731,8 @@
                 const dText = document.getElementById('floatDeleteText');
                 if (dText) dText.innerText = `Delete (${checkedCount})`;
 
-                const perfText = document.getElementById('floatPerfText');
-                if (perfText) perfText.innerText = `Marks Entry (${checkedCount})`;
+                const sbteText = document.getElementById('floatSbteText');
+                if (sbteText) sbteText.innerText = `Send to SBTE (${checkedCount})`;
             } else {
                 toolbar.classList.remove('active');
             }
@@ -2004,339 +2004,6 @@
             loadModule(moduleUrl);
         } else {
             window.location.href = 'index.php?module=student_performance_view.php&student_token=' + token + '&from=students.php&group=' + encodeURIComponent(activeGroup) + '&return=' + returnModule;
-        }
-    };
-
-    // Bulk Performance Logic
-    window.loadStudentsForPerf = function() {
-        const className = document.getElementById('perfClass')?.value;
-        if (!className) return;
-        
-        const container = document.getElementById('perfStudentsContainer');
-        if (!container) return;
-        if (window.SAOperationalLoaders) {
-            window.SAOperationalLoaders.showPerformanceStudentPicker(container);
-        } else if (window.SASkeleton) {
-            window.SASkeleton.replace(container, 'ledger', 'Loading students for performance entry');
-        }
-        
-        const token = window.currentCsrfToken || document.querySelector('input[name="csrf_token"]')?.value;
-        const formData = new FormData();
-        formData.append('csrf_token', token);
-        formData.append('action_fetch', 'students_by_class');
-        formData.append('class', className);
-
-        fetch('students.php', {
-            method: 'POST',
-            body: formData
-        })
-        .then(r => r.json())
-        .then(data => {
-            if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(container);
-            else if (window.SASkeleton) window.SASkeleton.hide(container);
-            if (!data || data.length === 0) {
-                container.innerHTML = '<p class="text-muted text-center">No students found.</p>';
-                return;
-            }
-            let html = '<table class="table table-sm table-borderless align-middle mb-0">';
-            html += '<thead class="text-secondary small fw-bold border-bottom"><tr><th>Roll</th><th>Name</th><th class="score-col">Score (%)</th></tr></thead><tbody>';
-            
-            data.forEach(s => {
-                const id = Number(s.id) || 0;
-                html += `<tr>
-                    <td class="small fw-bold">${window.escapeHTML(s.roll_no)}</td>
-                    <td class="small">${window.escapeHTML(s.name)}</td>
-                    <td>
-                        <input type="number" name="scores[${id}]" class="form-control form-control-sm border text-center" min="0" max="100" placeholder="-">
-                    </td>
-                </tr>`;
-            });
-            html += '</tbody></table>';
-            container.innerHTML = html;
-        })
-        .catch(e => {
-            console.error(e);
-            if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(container);
-            else if (window.SASkeleton) window.SASkeleton.hide(container);
-            container.innerHTML = '<p class="text-danger text-center">Error loading students.</p>';
-        });
-    };
-
-    window.prepareBulkPerformance = function() {
-        const modalEl = document.getElementById('bulkPerformanceModal');
-        if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).show();
-        
-        // Reset modal state
-        document.getElementById('perfAssessmentEvent').value = '';
-        document.getElementById('eventMetadataCard').classList.add('d-none');
-        document.getElementById('perfSearchRow').classList.add('d-none');
-        document.getElementById('perfProgressRow').classList.add('d-none');
-        document.getElementById('perfStudentSearch').value = '';
-        
-        const container = document.getElementById('perfStudentsContainer');
-        if (container) {
-            container.innerHTML = '<p class="text-muted text-center small mt-4" id="perfEmptyState">Please select an Assessment Event to load the student roster.</p>';
-        }
-        
-        // Fetch active events for the modal
-        fetchActiveAssessmentEvents();
-    };
-    
-    window.fetchActiveAssessmentEvents = function() {
-        const sel = document.getElementById('perfAssessmentEvent');
-        if(!sel) return;
-        sel.innerHTML = '<option value="">Loading assessment events...</option>';
-        
-        const fd = new FormData();
-        fd.append('action', 'get_active_events');
-        fd.append('csrf_token', document.querySelector('meta[name="csrf-token"]')?.content || '');
-        
-        fetch('performance_ajax.php', { method: 'POST', body: fd })
-        .then(r => r.json())
-        .then(res => {
-            if(res.status === 'success') {
-                if (!Array.isArray(res.data) || res.data.length === 0) {
-                    sel.innerHTML = '<option value="">No active assessment events for current session</option>';
-                    const container = document.getElementById('perfStudentsContainer');
-                    if (container) {
-                        container.innerHTML = '<p class="text-muted text-center small mt-4">No active assessment events found for the current academic session. Create an assessment event first, then return here.</p>';
-                    }
-                    return;
-                }
-
-                let html = '<option value="">Select Assessment Event...</option>';
-                res.data.forEach(e => {
-                    const subj = window.escapeHTML(e.subject_name || '');
-                    const cls = window.escapeHTML(e.class_name || '');
-                    const sec = window.escapeHTML(e.section || '');
-                    html += `<option value="${e.id}" data-max="${e.max_marks}" data-cat="${window.escapeHTML(e.category_name)}" data-scheme="${window.escapeHTML(e.scheme_name)}" data-subj="${subj}" data-cls="${cls}" data-sec="${sec}" data-weight="${e.category_weight}">${window.escapeHTML(e.title)}</option>`;
-                });
-                sel.innerHTML = html;
-                
-                sel.onchange = function() {
-                    const opt = this.options[this.selectedIndex];
-                    const eventId = this.value;
-                    
-                    if (!eventId) {
-                        document.getElementById('eventMetadataCard').classList.add('d-none');
-                        document.getElementById('perfSearchRow').classList.add('d-none');
-                        document.getElementById('perfProgressRow').classList.add('d-none');
-                        const container = document.getElementById('perfStudentsContainer');
-                        if (container) container.innerHTML = '<p class="text-muted text-center small mt-4" id="perfEmptyState">Please select an Assessment Event to load the student roster.</p>';
-                        return;
-                    }
-                    
-                    const max = opt.getAttribute('data-max');
-                    document.getElementById('hiddenEventMaxMarks').value = max || '';
-                    document.getElementById('hiddenAssessmentEventId').value = eventId;
-                    
-                    document.getElementById('metaSubject').innerText = opt.getAttribute('data-subj') || 'Unknown Subject';
-                    const cls = opt.getAttribute('data-cls') || '';
-                    const sec = opt.getAttribute('data-sec') || '';
-                    document.getElementById('metaClassSection').innerText = cls + (sec ? ' (' + sec + ')' : '');
-                    document.getElementById('metaCategory').innerText = opt.getAttribute('data-cat') || '';
-                    document.getElementById('metaWeight').innerText = opt.getAttribute('data-weight') || '';
-                    document.getElementById('metaScheme').innerText = opt.getAttribute('data-scheme') || '';
-                    document.getElementById('metaMaxMarks').innerText = max || '';
-                    
-                    document.getElementById('eventMetadataCard').classList.remove('d-none');
-                    fetchAssessmentEventRoster(eventId);
-                };
-            } else {
-                sel.innerHTML = '<option value="">Unable to load assessment events</option>';
-            }
-        }).catch(e => {
-            console.error(e);
-            sel.innerHTML = '<option value="">Unable to load assessment events</option>';
-        });
-    };
-
-    window.fetchAssessmentEventRoster = function(eventId) {
-        const container = document.getElementById('perfStudentsContainer');
-        if (window.SAOperationalLoaders) window.SAOperationalLoaders.showPerformanceRoster(container);
-        else if (window.SASkeleton) window.SASkeleton.replace(container, 'ledger', 'Loading assessment roster');
-        
-        const fd = new FormData();
-        fd.append('action', 'get_event_roster');
-        fd.append('assessment_event_id', eventId);
-        fd.append('csrf_token', document.querySelector('meta[name="csrf-token"]')?.content || '');
-        
-        fetch('performance_ajax.php', { method: 'POST', body: fd })
-        .then(r => r.json())
-        .then(res => {
-            if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(container);
-            else if (window.SASkeleton) window.SASkeleton.hide(container);
-            if(res.status === 'success') {
-                const students = res.data;
-                if (students.length === 0) {
-                    container.innerHTML = '<p class="text-muted text-center small mt-4">No eligible students found for this event scope.</p>';
-                    document.getElementById('perfSearchRow').classList.add('d-none');
-                    document.getElementById('perfProgressRow').classList.add('d-none');
-                    return;
-                }
-                
-                let html = '<div class="d-flex align-items-center mb-2 justify-content-end bg-light p-2 rounded-3 border">';
-                html += '<span class="small fw-bold me-2 text-muted">Quick Fill All:</span>';
-                html += '<input type="number" id="globalScore" class="form-control form-control-sm me-2 border-0 shadow-sm global-score-input" placeholder="Marks">';
-                html += '<button type="button" class="btn btn-sm btn-primary rounded-pill px-3" id="btnApplyGlobalScore">Apply</button>';
-                html += '</div>';
-
-                html += '<table class="table table-sm table-borderless align-middle mb-0" id="perfRosterTable">';
-                html += '<thead class="text-secondary small fw-bold border-bottom"><tr><th>Roll</th><th>Name</th><th class="score-col">Obtained Marks</th></tr></thead><tbody>';
-                
-                let enteredCount = 0;
-                students.forEach(s => {
-                    const id = Number(s.id);
-                    const prettyName = window.escapeHTML(s.student_name);
-                    const prettyRoll = window.escapeHTML(s.roll_no || '-');
-                    const mark = s.existing_marks !== null ? s.existing_marks : '';
-                    if (mark !== '') enteredCount++;
-                    const bgClass = mark !== '' ? 'bg-light border-primary border-opacity-50' : '';
-
-                    html += `<tr class="roster-row">
-                        <td class="small fw-bold">${prettyRoll}</td>
-                        <td class="small student-search-name">${prettyName}</td>
-                        <td>
-                            <input type="number" name="scores[${id}]" class="form-control form-control-sm border text-center score-input ${bgClass}" step="0.01" min="0" max="100" placeholder="-" value="${mark}">
-                        </td>
-                    </tr>`;
-                });
-                
-                html += '</tbody></table>';
-                container.innerHTML = html;
-                
-                document.getElementById('perfSearchRow').classList.remove('d-none');
-                document.getElementById('perfProgressRow').classList.remove('d-none');
-                document.getElementById('perfTotalCount').innerText = students.length;
-                document.getElementById('perfEnteredCount').innerText = enteredCount;
-                
-                // Attach event listener to inputs for progress counter and background
-                document.querySelectorAll('#perfRosterTable .score-input').forEach(inp => {
-                    inp.addEventListener('input', function() {
-                        if (this.value !== '') {
-                            this.classList.add('bg-light', 'border-primary', 'border-opacity-50');
-                        } else {
-                            this.classList.remove('bg-light', 'border-primary', 'border-opacity-50');
-                        }
-                        updateEnteredCount();
-                    });
-                });
-                
-                // Add search listener
-                const searchInput = document.getElementById('perfStudentSearch');
-                if (searchInput) {
-                    searchInput.addEventListener('keydown', function(e) {
-                        if (e.key !== 'Enter') return;
-                        e.preventDefault();
-                        const term = this.value.toLowerCase();
-                        document.querySelectorAll('.roster-row').forEach(row => {
-                            const txt = row.innerText.toLowerCase();
-                            row.style.display = txt.includes(term) ? '' : 'none';
-                        });
-                    });
-                }
-                
-            } else {
-                container.innerHTML = `<p class="text-danger text-center small mt-4">${window.escapeHTML(res.message || 'Failed to fetch roster')}</p>`;
-            }
-        }).catch(e => {
-            console.error(e);
-            if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(container);
-            else if (window.SASkeleton) window.SASkeleton.hide(container);
-            container.innerHTML = '<p class="text-danger text-center small mt-4">Network error.</p>';
-        });
-    };
-
-    function updateEnteredCount() {
-        let count = 0;
-        document.querySelectorAll('#perfRosterTable .score-input').forEach(inp => {
-            if (inp.value !== '') count++;
-        });
-        const countEl = document.getElementById('perfEnteredCount');
-        if (countEl) countEl.innerText = count;
-    }
-    
-    window.applyGlobalScore = function() {
-        const val = document.getElementById('globalScore')?.value;
-        if (val === '') return;
-        document.querySelectorAll('.score-input').forEach(inp => inp.value = val);
-    };
-
-    window.submitBulkPerf = function() {
-        try {
-            const evt = document.getElementById('perfAssessmentEvent')?.value;
-            if (!evt) {
-                if (typeof showToast === 'function') showToast("Please select an Assessment Event.", 'warning');
-                return;
-            }
-            
-            const max = parseFloat(document.getElementById('hiddenEventMaxMarks')?.value || '100');
-            
-            // Client-side validation for max marks
-            let invalid = false;
-            document.querySelectorAll('.score-input').forEach(inp => {
-                if (inp.value !== '') {
-                    const val = parseFloat(inp.value);
-                    if (val < 0 || val > max) {
-                        invalid = true;
-                        inp.classList.add('is-invalid');
-                    } else {
-                        inp.classList.remove('is-invalid');
-                    }
-                }
-            });
-            
-            if (invalid) {
-                if (typeof showToast === 'function') showToast(`Scores cannot exceed Maximum Marks (${max}) or be negative.`, 'error');
-                return;
-            }
-            
-            document.getElementById('hiddenAssessmentEventId').value = evt;
-            
-            const form = document.getElementById('bulkPerfForm');
-            if (!form) return;
-
-            const submitBtn = document.getElementById('btnSubmitBulkPerf');
-            const originalText = submitBtn ? submitBtn.innerHTML : '';
-            if (submitBtn) {
-                submitBtn.disabled = true;
-                submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Saving...';
-            }
-
-            const studentsContext = document.getElementById('studentsContext')?.value || 'academic';
-            const context = studentsContext === 'academic'
-                ? ''
-                : `?context=${encodeURIComponent(studentsContext)}`;
-            fetch('students.php' + context, {
-                method: 'POST',
-                body: new FormData(form),
-                headers: { 'X-Requested-With': 'XMLHttpRequest' }
-            })
-            .then(res => res.json())
-            .then(data => {
-                const ok = data && data.status === 'success';
-                if (typeof showToast === 'function') {
-                    showToast((data && data.message) || (ok ? 'Performance saved.' : 'Unable to save performance.'), ok ? 'success' : 'error');
-                }
-                if (ok) {
-                    const modalEl = document.getElementById('bulkPerformanceModal');
-                    if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).hide();
-                    if (typeof window.loadModule === 'function') {
-                        window.loadModule(window.currentModule || 'students.php', null, false);
-                    }
-                }
-            })
-            .catch(() => {
-                if (typeof showToast === 'function') showToast('Unable to save performance. Please try again.', 'error');
-            })
-            .finally(() => {
-                if (submitBtn) {
-                    submitBtn.disabled = false;
-                    submitBtn.innerHTML = originalText;
-                }
-            });
-        } catch(e) {
-            if (typeof showToast === 'function') showToast("JS Error: " + e.message, 'warning');
         }
     };
 
@@ -3331,7 +2998,10 @@
         const body = new FormData();
         body.append('action_fetch', action);
         body.append('csrf_token', window.currentCsrfToken || '');
-        Object.entries(values).forEach(([key, value]) => body.append(key, value ?? ''));
+        Object.entries(values).forEach(([key, value]) => {
+            if (Array.isArray(value)) value.forEach((item) => body.append(`${key}[]`, item));
+            else body.append(key, value ?? '');
+        });
         const response = await fetch('students.php?context=examination', {
             method: 'POST',
             headers: { 'X-Requested-With': 'XMLHttpRequest' },
@@ -3341,6 +3011,51 @@
         if (!response.ok || payload.status !== 'success') throw new Error(payload.message || 'Unable to process the SBTE registration record.');
         return payload;
     }
+
+    window.openBulkSbteForward = function() {
+        const selected = Array.from(document.querySelectorAll('.student-checkbox:checked:not(#selectAll):not(#selectAllMobile)'));
+        if (!selected.length) {
+            if (typeof window.showToast === 'function') window.showToast('Select students first.', 'warning');
+            return;
+        }
+        const sessions = [...new Set(selected.map((box) => box.dataset.sessionId).filter(Boolean))];
+        if (sessions.length !== 1) {
+            if (typeof window.showToast === 'function') window.showToast('Select students from one academic session.', 'warning');
+            return;
+        }
+        const modalElement = document.getElementById('bulkConfirmModal');
+        const confirmButton = document.getElementById('btnConfirmAction');
+        if (!modalElement || !confirmButton) return;
+        document.getElementById('bulkModalTitle').innerHTML = '<i class="fas fa-paper-plane me-2 text-primary"></i>Send to SBTE';
+        document.getElementById('bulkModalBody').innerHTML = `
+            <p class="student-modal-summary mb-3">Send <strong class="text-primary">${selected.length}</strong> selected application(s) to SBTE.</p>
+            <div class="mb-3 text-start"><label class="form-label-pro" for="bulkSbteForwardDate">Sent date</label><input type="date" class="form-control-pro" id="bulkSbteForwardDate" value="${localIsoDate()}" max="${localIsoDate()}"></div>
+            <div class="alert alert-light border small mb-0"><i class="fas fa-circle-info text-primary me-2"></i>Only forms already marked <strong>REG Received</strong> will be sent. Others will be skipped.</div>`;
+        confirmButton.className = 'btn btn-primary rounded-pill px-4';
+        confirmButton.innerHTML = '<i class="fas fa-paper-plane me-2"></i>Send to SBTE';
+        const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
+        modal.show();
+        confirmButton.onclick = async function() {
+            const original = confirmButton.innerHTML;
+            confirmButton.disabled = true;
+            confirmButton.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Sending...';
+            try {
+                const payload = await sbteRequest('sbte_bulk_forward', {
+                    student_ids: selected.map((box) => box.value),
+                    session_id: sessions[0],
+                    forward_date: document.getElementById('bulkSbteForwardDate')?.value || ''
+                });
+                modal.hide();
+                if (typeof window.showToast === 'function') window.showToast(payload.message, 'success');
+                window.filterStudents?.();
+            } catch (error) {
+                if (typeof window.showToast === 'function') window.showToast(error.message, 'error');
+            } finally {
+                confirmButton.disabled = false;
+                confirmButton.innerHTML = original;
+            }
+        };
+    };
 
     window.openSbteRegistration = async function(button) {
         const modalElement = document.getElementById('sbteRegistrationModal');
@@ -3573,10 +3288,6 @@
             return;
         }
 
-        if (e.target && e.target.id === 'btnApplyGlobalScore') {
-            window.applyGlobalScore();
-        }
-
         const exportAction = e.target.closest('[data-students-action]');
         if (exportAction?.dataset.studentsAction === 'open-export-modal') {
             window.openStudentExportModal();
@@ -3604,17 +3315,14 @@
         if (e.target && e.target.id === 'resetImportBtn') {
             window.resetImport(e);
         }
-        if (e.target && e.target.id === 'btnSubmitBulkPerf') {
-            window.submitBulkPerf();
-        }
         if (e.target && e.target.id === 'clearSearchIcon') {
             window.clearStudentSearch();
         }
         if (e.target.closest('#floatBtnStatus')) {
             window.openBulkStatusModal();
         }
-        if (e.target.closest('#floatBtnPerf')) {
-            window.prepareBulkPerformance();
+        if (e.target.closest('#floatBtnSbte')) {
+            window.openBulkSbteForward();
         }
         if (e.target.closest('#floatBtnDelete')) {
             window.confirmBulkDelete();

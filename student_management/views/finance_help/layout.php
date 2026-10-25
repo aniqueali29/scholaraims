@@ -365,26 +365,26 @@ if (!$isAjax): ?>
             </div>
         </div>
 
-        <!-- 4. Bank Scroll Import (Temporarily Disabled) -->
+        <!-- 4. Bank Statement Reconciliation -->
         <div class="fh-accordion-item" id="sec-bank-scroll">
             <h2 class="fh-accordion-header" id="headingBankScroll">
                 <button class="fh-accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseBankScroll" aria-expanded="false" aria-controls="collapseBankScroll">
                     <span class="fh-header-title-group">
                         <span class="fh-section-badge">4</span>
-                        <span>Bank Scroll Batch Import &amp; Reconciliation <span class="badge bg-secondary ms-2 small">Temporarily Disabled</span></span>
+                        <span>Bank Statement Import &amp; Reconciliation <span class="badge bg-success ms-2 small">Active</span></span>
                     </span>
                     <i class="fas fa-chevron-down ms-2"></i>
                 </button>
             </h2>
             <div id="collapseBankScroll" class="accordion-collapse collapse fh-accordion-collapse" aria-labelledby="headingBankScroll">
                 <div class="fh-accordion-body">
-                    <div class="alert alert-warning mb-3"><i class="fas fa-info-circle me-1"></i><strong>Feature Temporarily Disabled:</strong> Bank Scroll Batch Import and Reconciliation has been temporarily retired from the user interface. Direct challan payments and manual entry remain fully active.</div>
+                    <div class="alert alert-info mb-3"><i class="fas fa-shield-alt me-1"></i><strong>Safe staged workflow:</strong> Uploading creates a review batch only. Student balances change only after an authorized finance user confirms eligible rows.</div>
                     <ul class="fh-steps-list">
                         <li class="fh-step-item">
                             <span class="fh-step-num">1</span>
                             <div class="fh-step-content">
                                 <div class="fh-step-title">Upload the Statement</div>
-                                <p class="fh-step-desc">Click the <strong>Bank Scroll</strong> tab inside Fee Management. Click <strong>Upload Bank Scroll</strong> and select the CSV file provided by the bank.</p>
+                                <p class="fh-step-desc">Open <strong>Bank Reconciliation</strong> under Finance, click <strong>Upload Bank Statement</strong>, and select the CSV file provided by the bank.</p>
                             </div>
                         </li>
                         <li class="fh-step-item">
@@ -398,7 +398,7 @@ if (!$isAjax): ?>
                             <span class="fh-step-num">3</span>
                             <div class="fh-step-content">
                                 <div class="fh-step-title">Confirm &amp; Post</div>
-                                <p class="fh-step-desc">Click <strong>Confirm &amp; Post Payments</strong>. The system records all matched payments and generates corresponding bank receipts automatically.</p>
+                                <p class="fh-step-desc">Review the eligible rows, then click <strong>Post All Matched Rows</strong> or post one row. Payments go through the normal invoice, receipt, audit, and Daybook controls.</p>
                             </div>
                         </li>
                         <li class="fh-step-item">

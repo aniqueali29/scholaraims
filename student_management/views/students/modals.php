@@ -12,11 +12,6 @@ if (!empty($can_access_admission_form)) {
 // 2. Advanced Student Promotion (Retired: Refactored into dedicated Promotion Management workspace)
 // 3. Promotion History & Audit Logs (Retired: Refactored into dedicated Promotion Management workspace)
 
-// 4. Bulk Examination Marks Entry Modal
-if (!empty($can_manage_student_performance)) {
-    require __DIR__ . '/modals/bulk_performance_modal.php';
-}
-
 // 5. Edit Student Profile Modal
 if (!empty($can_open_student_profile)) {
     require __DIR__ . '/modals/edit_student_modal.php';

@@ -2537,12 +2537,48 @@
     line-height: 1.2;
 }
 
+/* Bank batch heading and responsive toolbar */
+.bank-batch-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-width: 0;
+}
+
+.bank-batch-heading-copy {
+    min-width: 0;
+}
+
+.bank-batch-heading .bank-search-wrap {
+    flex: 0 1 320px;
+    width: 320px;
+}
+
+.bank-batch-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 1rem;
+    min-width: 0;
+}
+
+.bank-status-filters {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 0.5rem;
+}
+
 /* Bank Batch Search Input Pill */
 .bank-search-wrap {
-    width: 250px;
-    max-width: 100%;
+    flex: 1 1 240px;
+    min-width: 190px;
+    max-width: 360px;
     background-color: #ffffff;
     border: 1px solid #e2e8f0;
+    border-radius: 999px !important;
+    overflow: hidden;
     transition: all 0.2s ease;
 }
 
@@ -2566,6 +2602,76 @@
     border: none;
     background: transparent;
     font-size: 0.85rem;
+}
+
+.bank-reconciliation-header-tools {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-width: 0;
+}
+
+.bank-header-refresh {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    min-height: 38px;
+    padding-inline: 1rem;
+    white-space: nowrap;
+}
+
+.bank-entry-modal-icon {
+    align-items: center;
+    border-radius: 12px;
+    display: inline-flex;
+    flex: 0 0 42px;
+    font-size: 1.05rem;
+    height: 42px;
+    justify-content: center;
+}
+
+.bank-paste-area {
+    line-height: 1.55;
+    min-height: 118px;
+    resize: vertical;
+}
+
+.bank-paste-guide {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    color: #475569;
+    display: grid;
+    gap: 0.75rem;
+    padding: 1rem;
+}
+
+.bank-paste-guide > div:not(.bank-paste-columns) { display: flex; align-items: center; gap: 0.65rem; }
+.bank-paste-guide > div > span {
+    align-items: center;
+    background: #dbeafe;
+    border-radius: 50%;
+    color: #0d6efd;
+    display: inline-flex;
+    flex: 0 0 26px;
+    font-weight: 700;
+    height: 26px;
+    justify-content: center;
+}
+
+.bank-paste-columns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; padding-left: 2.55rem; }
+.bank-paste-columns strong { background: #fff; border: 1px solid #dbe3ef; border-radius: 8px; padding: 0.55rem 0.75rem; text-align: center; }
+.bank-paste-preview { border: 1px solid #dbe3ef; border-radius: 12px; max-height: 210px; overflow: auto; }
+.bank-paste-preview-summary { align-items: center; background: #f8fafc; display: flex; font-size: 0.875rem; justify-content: space-between; padding: 0.7rem 0.85rem; }
+.bank-paste-preview table { margin: 0; }
+.bank-paste-preview th, .bank-paste-preview td { font-size: 0.78rem; padding: 0.55rem 0.75rem; white-space: nowrap; }
+.bank-paste-options { border-top: 1px solid #e2e8f0; padding-top: 0.8rem; }
+.bank-paste-options summary { color: #475569; cursor: pointer; font-size: 0.875rem; font-weight: 600; }
+
+@media (max-width: 575.98px) {
+    .bank-paste-columns { gap: 0.3rem; padding-left: 0; }
+    .bank-paste-columns strong { font-size: 0.75rem; padding: 0.45rem 0.25rem; }
 }
 
 /* Quick Filter Pills in Batch Card Header */
@@ -2725,10 +2831,67 @@
     border-bottom: 2px solid #e2e8f0;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1199.98px) {
+    .bank-batch-toolbar {
+        flex-wrap: wrap;
+    }
+
+    .bank-status-filters {
+        width: 100%;
+        overflow-x: auto;
+        padding-bottom: 0.15rem;
+        scrollbar-width: thin;
+    }
+
     .bank-search-wrap {
+        max-width: none;
+    }
+
+    .bank-reconciliation-header-tools {
+        width: auto;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .bank-batch-header {
+        padding: 1rem !important;
+    }
+
+    .bank-batch-toolbar {
+        gap: 0.65rem;
+    }
+
+    .bank-batch-heading {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .bank-batch-heading .bank-search-wrap {
+        flex-basis: auto;
+        max-width: none;
         width: 100%;
     }
+
+    .bank-search-wrap {
+        flex-basis: 100%;
+        width: 100%;
+    }
+
+    .bank-reconciliation-header-tools {
+        display: flex;
+        justify-content: flex-end;
+    }
+
+    .bank-header-refresh {
+        width: 42px;
+        min-height: 38px;
+        padding: 0;
+    }
+
+    .bank-header-refresh span {
+        display: none;
+    }
+
     .bank-table-responsive {
         max-height: 480px;
     }
@@ -2736,4 +2899,134 @@
         padding: 3px 8px;
         font-size: 0.72rem;
     }
+}
+
+/* Bank reconciliation owns one accurate loader until its first batch request settles. */
+.bank-reconciliation-page-skeleton {
+    display: grid;
+    gap: 1.5rem;
+    position: relative;
+}
+
+.bank-reconciliation-skeleton-block {
+    display: block;
+    position: relative;
+    overflow: hidden;
+    background: #e7ecf3;
+    border-radius: 0.55rem;
+}
+
+.bank-reconciliation-skeleton-block::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent);
+    animation: bank-reconciliation-skeleton-shimmer 1.35s infinite;
+}
+
+@keyframes bank-reconciliation-skeleton-shimmer {
+    100% { transform: translateX(100%); }
+}
+
+.bank-reconciliation-skeleton-header,
+.bank-reconciliation-skeleton-panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.25rem;
+}
+
+.bank-reconciliation-skeleton-heading,
+.bank-reconciliation-skeleton-panel-copy {
+    display: grid;
+    gap: 0.65rem;
+    min-width: 0;
+    flex: 1;
+}
+
+.bank-reconciliation-skeleton-title { width: min(370px, 70%); height: 2.5rem; }
+.bank-reconciliation-skeleton-subtitle { width: min(820px, 88%); height: 1rem; }
+.bank-reconciliation-skeleton-actions { display: flex; align-items: center; gap: 0.65rem; }
+.bank-reconciliation-skeleton-refresh { width: 126px; height: 42px; border-radius: 999px; }
+.bank-reconciliation-skeleton-add { width: 168px; height: 42px; border-radius: 999px; }
+
+.bank-reconciliation-skeleton-kpis {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1.25rem;
+}
+
+.bank-reconciliation-skeleton-kpi {
+    display: grid;
+    grid-template-columns: 1fr 54px;
+    gap: 0.75rem;
+    min-height: 176px;
+    padding: 1.25rem;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 1rem;
+}
+
+.bank-reconciliation-skeleton-kpi-label { width: 62%; height: 0.85rem; }
+.bank-reconciliation-skeleton-kpi-icon { grid-column: 2; grid-row: 1 / span 2; width: 54px; height: 54px; border-radius: 50%; }
+.bank-reconciliation-skeleton-kpi-value { width: 42%; height: 2rem; align-self: end; }
+.bank-reconciliation-skeleton-kpi-copy { grid-column: 1 / -1; width: 76%; height: 0.85rem; }
+
+.bank-reconciliation-skeleton-panel {
+    overflow: hidden;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 1rem;
+}
+
+.bank-reconciliation-skeleton-panel-head { padding: 1.25rem 1.75rem 0.75rem; }
+.bank-reconciliation-skeleton-panel-title { width: min(330px, 78%); height: 1.5rem; }
+.bank-reconciliation-skeleton-panel-subtitle { width: min(540px, 92%); height: 0.85rem; }
+.bank-reconciliation-skeleton-search { flex: 0 1 400px; height: 38px; border-radius: 999px; }
+.bank-reconciliation-skeleton-filters { display: flex; gap: 0.55rem; padding: 0.45rem 1.75rem 1.1rem; }
+.bank-reconciliation-skeleton-filter { width: 92px; height: 36px; border-radius: 999px; }
+
+.bank-reconciliation-skeleton-table {
+    overflow-x: auto;
+    border-top: 1px solid #e2e8f0;
+}
+
+.bank-reconciliation-skeleton-table-row {
+    display: grid;
+    grid-template-columns: 85px 170px 120px 190px 75px 85px 95px 85px 115px 120px 140px;
+    align-items: center;
+    gap: 1rem;
+    min-width: 1450px;
+    min-height: 72px;
+    padding: 0 1.75rem;
+    border-bottom: 1px solid #edf1f5;
+}
+
+.bank-reconciliation-skeleton-table-row > span { width: 78%; height: 0.9rem; }
+.bank-reconciliation-skeleton-table-head { min-height: 52px; background: #f8fafc; }
+.bank-reconciliation-skeleton-table-head > span { height: 0.7rem; }
+@media (max-width: 1199.98px) {
+    .bank-reconciliation-skeleton-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 575.98px) {
+    .bank-reconciliation-page-skeleton { gap: 1rem; }
+    .bank-reconciliation-skeleton-header,
+    .bank-reconciliation-skeleton-panel-head { align-items: stretch; flex-direction: column; }
+    .bank-reconciliation-skeleton-title { width: 76%; height: 2rem; }
+    .bank-reconciliation-skeleton-subtitle { width: 96%; }
+    .bank-reconciliation-skeleton-actions { align-self: flex-end; }
+    .bank-reconciliation-skeleton-refresh { width: 42px; height: 38px; }
+    .bank-reconciliation-skeleton-add { width: 148px; height: 38px; }
+    .bank-reconciliation-skeleton-kpis { grid-template-columns: 1fr; gap: 0.75rem; }
+    .bank-reconciliation-skeleton-kpi { min-height: 138px; }
+    .bank-reconciliation-skeleton-panel-head { padding: 1rem 1rem 0.65rem; }
+    .bank-reconciliation-skeleton-search { flex-basis: 38px; width: 100%; }
+    .bank-reconciliation-skeleton-filters { overflow: hidden; padding: 0.35rem 1rem 0.85rem; }
+    .bank-reconciliation-skeleton-filter { flex: 0 0 82px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bank-reconciliation-skeleton-block::after { animation: none; }
 }

@@ -101,8 +101,6 @@ $can_manage_student_credentials = !$is_examination_context && (checkPermission('
 $can_change_student_status = !$is_examination_context && (checkPermission('admission_lifecycle') || $is_student_admin);
 $can_delete_students = false; // Legacy direct/bulk deletion is retired; use the OTP-protected action.
 $can_permanently_delete_students = !$is_examination_context && checkPermission('student_permanent_delete');
-$can_manage_student_performance = (!$is_examination_context || $can_manage_examination_students)
-    && (checkPermission('performance') || $is_student_admin);
 $can_view_student_dossier = checkPermission('students')
     || checkPermission('performance')
     || ($is_examination_context && $can_view_examination_students)
@@ -173,17 +171,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_fetch'])) {
     }
     $fetch_action = $_POST['action_fetch'];
 
-    if ($fetch_action === 'students_by_class') {
-        if (!$can_manage_student_performance) {
-            http_response_code(403);
-            echo json_encode(['error' => 'Performance permission is required.']);
-            exit;
-        }
-        $class_name = trim($_POST['class'] ?? '');
-        echo json_encode($studentService->getStudentsByClass($class_name, $is_restricted_role, $user_tech_id));
-        exit;
-    }
-
     if ($fetch_action === 'student_fee_plans') {
         if (!$can_access_admission_form || !$can_view_student_finance) {
             http_response_code(403);
@@ -245,6 +232,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_fetch'])) {
             (int)($_POST['student_id'] ?? 0),
             (int)($_POST['session_id'] ?? 0),
             $_POST,
+            $user_id,
+            $email
+        ));
+        exit;
+    }
+
+    if ($fetch_action === 'sbte_bulk_forward') {
+        if (!$is_examination_context || !$can_manage_examination_students) {
+            http_response_code(403);
+            echo json_encode(['status' => 'error', 'message' => 'Registration & Examination Students write access is required.']);
+            exit;
+        }
+        echo json_encode($sbteRegistrationService->bulkForward(
+            $_POST['student_ids'] ?? [],
+            (int)($_POST['session_id'] ?? 0),
+            (string)($_POST['forward_date'] ?? ''),
             $user_id,
             $email
         ));
@@ -435,14 +438,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             if (!empty($res['csv'])) {
                 $auto_download_csv = $res['csv'];
             }
-        } elseif ($action === 'save_bulk_performance') {
-            $eventId = (int)($_POST['assessment_event_id'] ?? 0);
-            $scores = $_POST['scores'] ?? [];
-            $res = $can_manage_student_performance
-                ? $studentService->saveBulkPerformanceConfigurable($eventId, $scores, $email, $user_tech_ids, $is_restricted_role)
-                : ['status' => 'error', 'message' => 'Performance permission is required.'];
-            $message = $res['message'];
-            $messageType = $res['status'];
         } elseif ($action === 'change_password') {
             $sid = (int)($_POST['student_id'] ?? 0);
             $newPass = trim($_POST['new_password'] ?? '');

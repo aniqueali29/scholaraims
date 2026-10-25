@@ -1311,9 +1311,9 @@
     .scanner-desk-title-wrap {
         align-items: flex-start !important;
     }
-    .scanner-desk-title-wrap .lib-avatar-badge {
-        width: 34px !important;
-        height: 34px !important;
+    .scanner-desk-title-icon {
+        flex-basis: 36px;
+        height: 36px;
     }
     .scanner-desk-title-wrap .modal-title {
         font-size: 1rem;
@@ -1361,8 +1361,12 @@
         flex-direction: column;
     }
     .scanner-desk-due-wrap,
+    .scanner-desk-footer-actions,
     #btnDeskQuickIssue {
         width: 100%;
+    }
+    .scanner-desk-footer-actions #btnDeskQuickIssue {
+        flex: 1 1 auto;
     }
     #deskIssueDueDate {
         width: 100%;
@@ -1805,7 +1809,7 @@
    Milestone 4: Circulation Desk Scanner Modal
    ========================================================================== */
 .scanner-desk-dialog {
-    max-width: min(1140px, calc(100vw - 32px));
+    max-width: min(1080px, calc(100vw - 32px));
 }
 
 .scanner-desk-content {
@@ -1814,6 +1818,7 @@
 }
 
 .scanner-desk-header {
+    background: #fff;
     gap: 14px;
 }
 
@@ -1830,11 +1835,28 @@
     overflow-wrap: anywhere;
 }
 
+.scanner-desk-title-wrap .modal-title {
+    font-size: 1.1rem;
+}
+
+.scanner-desk-title-icon {
+    align-items: center;
+    background: #eaf2ff;
+    border-radius: 12px;
+    color: #0d6efd;
+    display: inline-flex;
+    flex: 0 0 42px;
+    font-size: 1.25rem;
+    height: 42px;
+    justify-content: center;
+}
+
 .scanner-desk-header-actions {
     flex-shrink: 0;
 }
 
 .scanner-desk-body {
+    background: #f8fafc;
     overflow-y: auto;
 }
 
@@ -1842,6 +1864,11 @@
 .scanner-desk-result-card,
 .scanner-desk-issue-section {
     border-color: #dbe4ef !important;
+}
+
+.scanner-desk-panel,
+.scanner-desk-result-card {
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
 }
 
 .scanner-desk-panel .form-label {
@@ -1853,15 +1880,55 @@
 }
 
 .scanner-desk-panel .input-group {
+    background: #fff;
+    border: 1px solid #d8e0eb;
+    border-radius: 10px;
     flex-wrap: nowrap;
+    overflow: hidden;
+    transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+.scanner-desk-panel .input-group:focus-within {
+    border-color: #0d6efd;
+    box-shadow: 0 0 0 3px rgba(13, 110, 253, .12);
 }
 
 .scanner-desk-panel .form-control {
     min-width: 0;
 }
 
+#main-wrapper #scannerDeskModal .scanner-desk-panel .input-group > .input-group-text,
+#main-wrapper #scannerDeskModal .scanner-desk-panel .input-group > .form-control,
+#main-wrapper #scannerDeskModal .scanner-desk-panel .input-group > .btn {
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    min-height: 44px;
+}
+
+#main-wrapper #scannerDeskModal .scanner-desk-panel .form-control:focus,
+#main-wrapper #scannerDeskModal .scanner-desk-panel .form-control:focus-visible {
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    outline: 0 !important;
+}
+
+.scanner-desk-step {
+    align-items: center;
+    background: #eaf2ff;
+    border-radius: 50%;
+    color: #0d6efd;
+    display: inline-flex;
+    font-size: .7rem;
+    height: 22px;
+    justify-content: center;
+    margin-right: 6px;
+    width: 22px;
+}
+
 .scanner-desk-result-card {
-    min-height: 130px;
+    min-height: 150px;
 }
 
 .scanner-desk-empty {
@@ -1878,7 +1945,7 @@
     align-items: center;
     background: #f8fafc;
     border: 1px solid #e2e8f0;
-    border-radius: 16px;
+    border-radius: 50%;
     color: #64748b;
     display: inline-flex;
     font-size: 1.55rem;
@@ -1894,7 +1961,9 @@
 }
 
 .scanner-desk-issue-section {
+    background: #fff;
     flex-wrap: nowrap;
+    margin: 0;
 }
 
 .scanner-desk-due-wrap {
@@ -1905,8 +1974,17 @@
     min-width: 0;
 }
 
+#deskIssueDueDate {
+    min-width: 170px;
+}
+
+.scanner-desk-footer-actions {
+    flex: 0 0 auto;
+}
+
 #btnDeskQuickIssue {
     flex: 0 0 auto;
+    min-height: 42px;
 }
 
 /* ==========================================================================

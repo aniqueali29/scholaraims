@@ -379,16 +379,6 @@
       '<span class="visually-hidden">Loading lending records...</span></div>';
   }
 
-  function libraryAnalyticsLoader() {
-    var chart = '<section><div>' + block('is-section-title') + block('is-pill') + '</div>' + ('<div class="sa-library-analytics-loader-bar">' + block('is-name') + block('is-bar') + '</div>').repeat(5) + '</section>';
-    var activityRow = '<div class="sa-library-analytics-loader-row"><div>' + block('is-icon') + '<span>' + block('is-name') + block('is-short') + '</span></div>' + block('is-name') + block('is-pill') + block('is-date') + block('is-date') + block('is-date') + block('is-status') + '</div>';
-    return '<div class="sa-module-page sa-library-analytics-loader" role="status" aria-live="polite" aria-label="Loading Library Analytics">' +
-      libraryHeaderLoader('Library Analytics', 1) + '<section class="sa-library-analytics-loader-kpis">' + ('<article><div>' + block('is-label') + block('is-value') + block('is-context') + '</div>' + block('is-icon') + '</article>').repeat(4) + '</section>' +
-      '<div class="sa-library-analytics-loader-charts">' + chart.repeat(2) + '</div>' +
-      '<section class="sa-library-analytics-loader-table"><div><div>' + block('is-section-title') + '</div>' + block('is-pill') + '</div><div class="sa-library-analytics-loader-table-head">' + block().repeat(7) + '</div>' + activityRow.repeat(6) + '</section>' +
-      '<span class="visually-hidden">Loading library statistics...</span></div>';
-  }
-
   function libraryAuditLoader(moduleUrl) {
     var query = String(moduleUrl || '').split('?')[1] || '';
     var sessionMode = Number(new URLSearchParams(query).get('session_id') || 0) > 0;
@@ -651,18 +641,12 @@
     return '<div class="sa-module-page sa-fee-reports-route-loader" role="status" aria-live="polite" aria-label="Loading Fee Reports"><header><div>' + block('is-title') + block('is-subtitle') + '</div>' + block('is-action') + '</header><nav>' + block('is-tab').repeat(6) + '</nav><section class="sa-fee-reports-route-filters">' + block('is-control').repeat(6) + block('is-search') + '</section><section class="sa-fee-reports-route-kpis">' + ('<article>' + block('is-label') + block('is-value') + block('is-context') + '</article>').repeat(6) + '</section><section class="sa-fee-reports-route-table is-' + columns + '-columns"><div class="sa-fee-reports-route-head">' + block().repeat(columns) + '</div>' + row.repeat(7) + '</section><span class="visually-hidden">Loading fee report...</span></div>';
   }
 
-  function feeInvoicesRouteLoader() {
-    var row = '<div class="sa-invoices-route-row">' + block().repeat(8) + '</div>';
-    return '<div class="sa-module-page sa-invoices-route-loader" role="status" aria-live="polite" aria-label="Loading Invoices"><header><div>' + block('is-title') + block('is-subtitle') + '</div><aside>' + block('is-action').repeat(2) + '</aside></header><section class="sa-invoices-route-panel"><div class="sa-invoices-route-filters">' + block('is-search') + block('is-control').repeat(4) + block('is-button').repeat(3) + '</div><div class="sa-invoices-route-head">' + block().repeat(8) + '</div>' + row.repeat(8) + '<footer>' + block('is-context') + block('is-pages') + '</footer></section><span class="visually-hidden">Loading invoices...</span></div>';
-  }
-
   var loaders = {
     dashboard_home: dashboardHomeLoader,
     my_approvals: approvalsLoader,
     admission_form_vouchers: admissionFormVouchersLoader,
     admission_reports: admissionReportsLoader,
     library_transactions: libraryTransactionsLoader,
-    library_analytics: libraryAnalyticsLoader,
     library_audit: libraryAuditLoader,
     staff_library: staffLibraryLoader,
     roll_number_settings: rollNumberSettingsLoader,
@@ -694,7 +678,6 @@
     student_create: studentCreateLoader,
     provisional_admission: provisionalAdmissionLoader,
     fee_reports: feeReportsRouteLoader,
-    fee_invoices: feeInvoicesRouteLoader,
     alumni: alumniLoader,
     finance_dashboard: financeDashboardLoader,
     fees: feeManagementLoader,

@@ -29,6 +29,13 @@ $viewMeta = match($dashView) {
         'subtitle'  => 'Seat reservations, fee readiness, admission completion and confirmation',
         'icon'      => 'fa-user-plus'
     ],
+    'library' => [
+        'badge'     => 'Library Operations',
+        'badge_cls' => 'badge-library',
+        'title'     => 'Welcome back, ' . htmlspecialchars($_SESSION['name'] ?? 'Librarian') . '!',
+        'subtitle'  => 'Circulation, inventory health, reservations and overdue follow-up',
+        'icon'      => 'fa-book-open'
+    ],
     default => [
         'badge'     => 'Institution Executive',
         'badge_cls' => 'badge-executive',
@@ -147,6 +154,22 @@ $viewMeta = match($dashView) {
                         title="Create and Assign Homework">
                     <i class="fas fa-book-reader"></i>
                     <span>Assign Homework</span>
+                </button>
+                <?php endif; ?>
+
+            <?php elseif ($dashView === 'library'): ?>
+                <span class="hero-status-pill status-active" title="Library circulation services are available">
+                    <span class="status-pulse-dot dot-active"></span>
+                    <span>Library Desk Active</span>
+                </span>
+
+                <?php if (!empty($capabilities['can_library_transactions'])): ?>
+                <button type="button"
+                        class="hero-action-btn"
+                        data-dashboard-module="library_transactions.php"
+                        title="Issue, return or renew a book">
+                    <i class="fas fa-right-left"></i>
+                    <span>Open Circulation</span>
                 </button>
                 <?php endif; ?>
 

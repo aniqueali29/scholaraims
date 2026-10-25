@@ -51,6 +51,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
     $action = $_POST['action'];
 
+    if ($action === 'search_issue_options') {
+        $type = trim((string)($_POST['option_type'] ?? ''));
+        $query = trim((string)($_POST['q'] ?? ''));
+        $results = LibraryService::searchIssueOptions($conn, $inst_id, $type, $query);
+        libraryTransactionsJson(['success' => true, 'results' => $results]);
+    }
+
     if ($action === 'issue_book') {
         $result = LibraryService::issueBook($conn, $inst_id, $_POST, $admin_email, $inst_name);
         libraryTransactionsJson($result, $result['success'] ? 200 : 400);
@@ -128,10 +135,6 @@ $txData = LibraryService::getTransactionsList($conn, $inst_id, [
 $transactions = $txData['transactions'];
 $total_records = $txData['total_records'];
 $total_pages = $txData['total_pages'];
-
-// Data for Modals
-$available_books = LibraryService::getAvailableBooksDropdown($conn, $inst_id);
-$borrowers = LibraryService::getBorrowersDropdown($conn, $inst_id);
 
 // Render Presentation Layout Shell
 require_once(__DIR__ . '/views/library/transactions/transactions_layout.php');

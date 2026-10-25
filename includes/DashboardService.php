@@ -187,7 +187,7 @@ class DashboardService {
         $canQuizzes    = $isAdmin || checkPermission('quizzes');
         $canOnlineClasses = $isAdmin || checkPermission('online_classes');
         $canPerformance = $isAdmin || checkPermission('performance');
-        $canLibrary    = $isAdmin || checkPermission('library');
+        $canLibrary    = $isAdmin || checkPermission('library') || checkPermission('library_analytics');
         $canStaff      = $isAdmin || checkPermission('staff_management');
         $canSettings   = $isAdmin || checkPermission('institution_profile') || checkPermission('module_management');
         $canAdmissions = $isAdmin || checkPermission('registration_records') || checkPermission('registration_form');
@@ -198,6 +198,7 @@ class DashboardService {
         $canFinanceView = $isAdmin || checkPermission('dashboard_finance');
         $canAdmissionsView = $isAdmin || checkPermission('dashboard_admissions');
         $canExaminationsView = $isAdmin || checkPermission('dashboard_examinations');
+        $canLibraryView = $canLibrary;
 
         // Build allowed views list
         $allowedViews = [];
@@ -229,6 +230,13 @@ class DashboardService {
                 'icon'  => 'fa-user-plus'
             ];
         }
+        if ($canLibraryView) {
+            $allowedViews['library'] = [
+                'key'   => 'library',
+                'label' => 'Library',
+                'icon'  => 'fa-book-open'
+            ];
+        }
 
         $dashboardLinks = [];
         if ($canExaminationsView) {
@@ -250,6 +258,8 @@ class DashboardService {
             $dashView = 'admissions';
         } elseif (in_array($userRole, ['teacher', 'faculty', 'instructor', 'professor', 'hod', 'coordinator', 'staff'], true) && isset($allowedViews['faculty'])) {
             $dashView = 'faculty';
+        } elseif (in_array($userRole, ['librarian', 'library'], true) && isset($allowedViews['library'])) {
+            $dashView = 'library';
         } elseif (!empty($allowedViews)) {
             $dashView = (string)array_key_first($allowedViews);
         }
@@ -265,6 +275,9 @@ class DashboardService {
             'can_online_classes' => $canOnlineClasses,
             'can_performance' => $canPerformance,
             'can_library'    => $canLibrary,
+            'can_library_books' => $isAdmin || checkPermission('library') || checkPermission('library_books'),
+            'can_library_transactions' => $isAdmin || checkPermission('library') || checkPermission('library_transactions'),
+            'can_library_audit' => $isAdmin || checkPermission('library') || checkPermission('library_audit'),
             'can_staff'      => $canStaff,
             'can_settings'   => $canSettings,
             'can_admissions' => $canAdmissions,

@@ -419,7 +419,7 @@
         }
 
         // Attendance chart and admin telemetry only on the executive/admin view
-        if (dashView !== 'faculty' && dashView !== 'finance' && dashView !== 'admissions') {
+        if (dashView !== 'faculty' && dashView !== 'finance' && dashView !== 'admissions' && dashView !== 'library') {
             initAttendanceCharts();
 
             // Live telemetry polling — admin view only
@@ -428,7 +428,7 @@
             setTimeout(() => updateDashboardLiveStats(true), 1000);
             window.dashboardPoller = setInterval(updateDashboardLiveStats, 10000);
         } else {
-            // Faculty, Finance & Admissions views: no admin telemetry polling.
+            // Operational workspaces use their server-rendered, bounded datasets.
             window.dashboardPoller = null;
         }
 

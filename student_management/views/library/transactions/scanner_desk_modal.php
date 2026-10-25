@@ -9,14 +9,14 @@
         <div class="modal-content rounded-4 border-0 shadow-lg scanner-desk-content">
             
             <!-- Modal Header -->
-            <div class="modal-header border-bottom py-3 px-4 bg-light scanner-desk-header">
-                <div class="d-flex align-items-center gap-2.5 scanner-desk-title-wrap">
-                    <div class="lib-avatar-badge bg-primary text-white" style="width: 38px; height: 38px; font-size: 1rem;">
+            <div class="modal-header border-bottom px-4 py-3 scanner-desk-header">
+                <div class="d-flex align-items-center gap-3 scanner-desk-title-wrap">
+                    <div class="scanner-desk-title-icon">
                         <i class="ti ti-barcode"></i>
                     </div>
                     <div>
-                        <h5 class="modal-title fw-bold text-dark mb-0">Circulation Desk Scanner Workstation</h5>
-                        <div class="text-muted small">Instant barcode/ISBN lookup, loan limits, priority reservations, and fast checkout.</div>
+                        <h5 class="modal-title fw-bold text-dark mb-1">Circulation Desk Scanner</h5>
+                        <div class="text-muted small">Scan a book and patron to complete a fast checkout.</div>
                     </div>
                 </div>
                 <div class="d-flex align-items-center gap-2 scanner-desk-header-actions">
@@ -35,9 +35,9 @@
                     
                     <!-- Book Scanner Input -->
                     <div class="col-md-6">
-                        <div class="scanner-desk-panel p-3 rounded-3 border bg-light">
+                        <div class="scanner-desk-panel p-3 rounded-3 border bg-white">
                             <label class="form-label small fw-bold text-dark d-flex justify-content-between align-items-center mb-1.5">
-                                <span><i class="ti ti-book text-primary me-1.5"></i> 1. Book Barcode / ISBN Scan</span>
+                                <span><span class="scanner-desk-step">1</span> Book Barcode / ISBN</span>
                                 <span class="badge bg-white text-muted border small">Auto-Detect</span>
                             </label>
                             <div class="input-group">
@@ -51,9 +51,9 @@
 
                     <!-- Borrower Scanner Input -->
                     <div class="col-md-6">
-                        <div class="scanner-desk-panel p-3 rounded-3 border bg-light">
+                        <div class="scanner-desk-panel p-3 rounded-3 border bg-white">
                             <label class="form-label small fw-bold text-dark d-flex justify-content-between align-items-center mb-1.5">
-                                <span><i class="ti ti-id text-warning me-1.5"></i> 2. Patron Barcode / Roll No Scan</span>
+                                <span><span class="scanner-desk-step">2</span> Patron Barcode / Roll No</span>
                                 <span class="badge bg-white text-muted border small">Auto-Detect</span>
                             </label>
                             <div class="input-group">
@@ -152,27 +152,25 @@
                     </div>
                 </div>
 
-                <!-- Issue Execution Section -->
-                <div id="deskIssueActionSection" class="scanner-desk-issue-section p-3.5 rounded-3 border bg-light-subtle d-flex justify-content-between align-items-center gap-3">
-                    <div class="scanner-desk-due-wrap d-flex align-items-end gap-3">
-                        <div>
-                            <label class="form-label small fw-bold text-dark mb-1">Return Due Date</label>
-                            <input type="date" id="deskIssueDueDate" class="form-control form-control-sm rounded-pill" value="<?= date('Y-m-d', strtotime('+14 days')) ?>" min="<?= date('Y-m-d') ?>">
-                        </div>
-                        <div class="small text-muted align-self-end pb-1" id="deskIssueValidationNote">
-                            Scan both a book and a patron to enable quick checkout.
-                        </div>
-                    </div>
-                    <button type="button" class="btn btn-primary fw-bold px-4 py-2 rounded-pill shadow-xs" id="btnDeskQuickIssue" disabled>
-                        <i class="ti ti-check me-1.5"></i> Complete Quick Issue
-                    </button>
-                </div>
-
             </div>
 
             <!-- Modal Footer -->
-            <div class="modal-footer border-top px-4 py-3 bg-light">
-                <button type="button" class="btn btn-secondary fw-bold rounded-pill px-4" data-bs-dismiss="modal">Close Desk</button>
+            <div id="deskIssueActionSection" class="modal-footer scanner-desk-issue-section border-top px-4 py-3">
+                <div class="scanner-desk-due-wrap d-flex align-items-end gap-3 me-auto">
+                    <div>
+                        <label class="form-label small fw-semibold text-dark mb-1">Return Due Date</label>
+                        <input type="date" id="deskIssueDueDate" class="form-control" value="<?= date('Y-m-d', strtotime('+14 days')) ?>" min="<?= date('Y-m-d') ?>">
+                    </div>
+                    <div class="small text-muted pb-2" id="deskIssueValidationNote">
+                        Scan both a book and a patron to enable checkout.
+                    </div>
+                </div>
+                <div class="scanner-desk-footer-actions d-flex align-items-center gap-2">
+                    <button type="button" class="btn btn-light fw-semibold rounded-pill px-4" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-primary fw-semibold px-4 rounded-pill" id="btnDeskQuickIssue" disabled>
+                        <i class="ti ti-check me-1"></i> Complete Quick Issue
+                    </button>
+                </div>
             </div>
 
         </div>

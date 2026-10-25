@@ -84,6 +84,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         libraryAuditJson($result, 200);
     }
 
+    if ($action === 'cancel_session') {
+        $sessionId = (int)($_POST['session_id'] ?? 0);
+        $reason = trim((string)($_POST['reason'] ?? ''));
+        $result = LibraryService::cancelAuditSession($conn, $inst_id, $sessionId, $reason, $admin_email);
+        libraryAuditJson($result, $result['success'] ? 200 : 400);
+    }
+
     libraryAuditJson(['success' => false, 'message' => 'Invalid action specified.'], 200);
 }
 

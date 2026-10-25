@@ -356,11 +356,6 @@
         '<section class="sa-provisional-admission-loader-fees"><header>' + operationalBlock('is-title') + operationalBlock('is-control') + '</header>' + ('<article>' + operationalBlock('is-label') + operationalBlock('is-control') + operationalBlock('is-value') + '</article>').repeat(2) + '</section>',
         'Loading provisional admission details');
     },
-    showPerformanceStudentPicker: function (target) {
-      return showOperationalLoader(target, 'is-performance-student-picker',
-        '<div class="sa-operational-loader-table"><div class="sa-performance-picker-loader-head">' + operationalBlock().repeat(3) + '</div>' + ('<div class="sa-performance-picker-loader-row">' + operationalBlock() + operationalBlock() + operationalBlock('is-score') + '</div>').repeat(7) + '</div>',
-        'Loading students for performance entry');
-    },
     showPermanentDeleteDependencies: function (target) {
       return showOperationalLoader(target, 'is-permanent-delete-dependencies',
         '<div class="sa-permanent-delete-loader-warning">' + operationalBlock('is-title') + operationalBlock('is-line') + operationalBlock('is-short') + '</div>' +
@@ -410,12 +405,6 @@
       if (!target) return;
       target.removeAttribute('aria-busy');
       target.querySelectorAll(':scope > .sa-operational-table-loader-row').forEach(function (node) { node.remove(); });
-    },
-    showPerformanceRoster: function (target) {
-      return showOperationalLoader(target, 'is-performance-roster',
-        '<div class="sa-performance-roster-loader-toolbar">' + operationalBlock('is-title') + operationalBlock('is-score') + operationalBlock('is-button') + '</div>' +
-        '<div class="sa-operational-loader-table"><div class="sa-operational-loader-head is-3-columns">' + operationalBlock().repeat(3) + '</div>' + operationalRows(3, 7) + '</div>',
-        'Loading assessment roster');
     },
     showEmailActivity: function (target) {
       return showOperationalLoader(target, 'is-email-activity',

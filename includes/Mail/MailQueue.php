@@ -861,7 +861,8 @@ class MailQueue
             if ($ownerColumn === '' || $ownerId <= 0) return ['valid' => false, 'reason' => 'Reservation recipient owner is invalid.'];
             $stmt = $conn->prepare(
                 "SELECT 1 FROM library_reservations
-                 WHERE id = ? AND institution_id = ? AND status = 'notifying'
+                 WHERE id = ? AND institution_id = ?
+                   AND (status = 'notifying' OR (status = 'notified' AND (expires_at IS NULL OR expires_at > NOW())))
                    AND borrower_type = ? AND {$ownerColumn} = ? LIMIT 1"
             );
             if (!$stmt) return ['valid' => false, 'reason' => 'Reservation state could not be verified.'];
@@ -952,6 +953,15 @@ class MailQueue
         if ($type === 'library_reservation' && preg_match('/^(\d+):(\d+)$/', $businessId, $matches)) {
             $id = (int)$matches[1];
             $hours = max(1, min(720, (int)$matches[2]));
+            $stateStmt = $conn->prepare("SELECT status, expires_at FROM library_reservations WHERE id = ? AND institution_id = ? LIMIT 1");
+            if (!$stateStmt) return false;
+            $stateStmt->bind_param('ii', $id, $institutionId);
+            $stateStmt->execute();
+            $state = $stateStmt->get_result()->fetch_assoc();
+            $stateStmt->close();
+            if (($state['status'] ?? '') === 'notified' && (empty($state['expires_at']) || strtotime((string)$state['expires_at']) > time())) {
+                return true;
+            }
             $stmt = $conn->prepare(
                 "UPDATE library_reservations
                  SET status = 'notified', notified_at = NOW(), expires_at = DATE_ADD(NOW(), INTERVAL ? HOUR)

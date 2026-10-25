@@ -67,19 +67,18 @@ $isListFragment = $isAjax && (($_GET['fragment'] ?? '') === 'invoice-list');
 $isInvoiceContentRequest = $isAjax && (($_GET['invoice_content'] ?? '') === '1');
 $invoiceDeferred = !$isListFragment && !$isInvoiceContentRequest;
 
-// Safely reject retired bank scroll actions (must precede tab redirect for API safety)
+// Compatibility bridge for legacy clients; the dedicated controller owns all policy checks.
 $requestedAction = trim($_POST['action'] ?? $_GET['action'] ?? '');
-if (in_array($requestedAction, ['upload_bank_scroll', 'get_bank_scroll_batches', 'get_bank_scroll_batch_rows', 'post_bank_scroll_rows', 'export_bank_scroll_exceptions'], true)) {
-    header('Content-Type: application/json');
-    echo json_encode(['status' => 'error', 'message' => 'Bank reconciliation is temporarily disabled.']);
+if (in_array($requestedAction, ['stage_manual_bank_transaction', 'stage_pasted_bank_transactions', 'upload_bank_scroll', 'get_bank_scroll_batches', 'get_bank_scroll_batch_rows', 'post_bank_scroll_rows', 'export_bank_scroll_exceptions'], true)) {
+    require __DIR__ . '/bank_reconciliation.php';
     exit;
 }
 
-// Fallback / redirect retired bank_scroll tab to normal invoices
+// Redirect the legacy tab URL to the dedicated workspace.
 if (isset($_GET['tab']) && $_GET['tab'] === 'bank_scroll') {
-    $target = getAppBaseUrl() . 'invoices';
+    $target = getAppBaseUrl() . 'bank-reconciliation';
     if ($isAjax) {
-        $target = 'fee_invoices.php';
+        $target = 'bank_reconciliation.php?ajax=1';
     }
     header('Location: ' . $target, true, 302);
     exit;

@@ -5978,6 +5978,51 @@ CREATE TABLE IF NOT EXISTS `student_exit_authorization_uses` (
   CONSTRAINT `fk_exit_use_student` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+CREATE TABLE IF NOT EXISTS `fee_bank_scroll_batches` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `institution_id` INT NOT NULL,
+  `uploaded_by` INT NOT NULL,
+  `original_filename` VARCHAR(255) NOT NULL,
+  `source_sha256` CHAR(64) DEFAULT NULL,
+  `bank_name` VARCHAR(100) DEFAULT NULL,
+  `statement_date` DATE DEFAULT NULL,
+  `status` ENUM('uploaded','reviewed','posted','failed') NOT NULL DEFAULT 'uploaded',
+  `total_rows` INT UNSIGNED NOT NULL DEFAULT 0,
+  `matched_rows` INT UNSIGNED NOT NULL DEFAULT 0,
+  `exception_rows` INT UNSIGNED NOT NULL DEFAULT 0,
+  `posted_rows` INT UNSIGNED NOT NULL DEFAULT 0,
+  `created_at` TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_bank_scroll_source` (`institution_id`,`source_sha256`),
+  KEY `idx_inst_scroll_batch` (`institution_id`,`created_at`),
+  KEY `idx_batch_status` (`institution_id`,`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `fee_bank_scroll_rows` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `institution_id` INT NOT NULL,
+  `batch_id` INT UNSIGNED NOT NULL,
+  `row_number` INT UNSIGNED NOT NULL,
+  `reference_no` VARCHAR(100) NOT NULL,
+  `paid_amount` DECIMAL(12,2) NOT NULL,
+  `paid_date` DATE DEFAULT NULL,
+  `raw_payload` TEXT DEFAULT NULL,
+  `matched_invoice_id` INT DEFAULT NULL,
+  `match_status` ENUM('matched','partial','duplicate','unmatched','invalid','posted') NOT NULL DEFAULT 'unmatched',
+  `exception_reason` VARCHAR(255) DEFAULT NULL,
+  `posted_payment_id` INT DEFAULT NULL,
+  `created_at` TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_bank_scroll_row` (`institution_id`,`batch_id`,`row_number`),
+  UNIQUE KEY `uq_bank_scroll_payment` (`institution_id`,`posted_payment_id`),
+  KEY `idx_inst_batch` (`institution_id`,`batch_id`),
+  KEY `idx_batch_match_status` (`batch_id`,`match_status`),
+  KEY `idx_inst_matched_inv` (`institution_id`,`matched_invoice_id`),
+  KEY `idx_inst_dup_lookup` (`institution_id`,`reference_no`,`paid_amount`,`paid_date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 ALTER TABLE `active_login_sessions`
   ADD CONSTRAINT `fk_active_login_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
   ADD CONSTRAINT `fk_active_login_owner` FOREIGN KEY (`owner_user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,

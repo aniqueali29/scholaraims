@@ -22,7 +22,7 @@ ob_start();
         </ul>
     </div>
     <button type="button" class="btn btn-outline-primary rounded-pill px-3 py-2 text-nowrap shadow-sm" id="btnOpenScannerDesk" data-bs-toggle="modal" data-bs-target="#scannerDeskModal">
-        <i class="ti ti-barcode me-1.5 text-primary"></i> Desk Scanner
+        <i class="ti ti-barcode me-1.5"></i> Desk Scanner
     </button>
     <button type="button" class="btn-add-main sa-btn-primary" data-bs-toggle="modal" data-bs-target="#issueBookModal">
         <i class="ti ti-plus"></i> Issue Book

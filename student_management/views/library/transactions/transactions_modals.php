@@ -22,13 +22,8 @@
                     <div class="row g-3">
                         <div class="col-12">
                             <label class="form-label small fw-bold text-dark">Select Book to Issue *</label>
-                            <select name="book_id" id="issue_book_id" class="form-select js-select2-library" data-placeholder="Type to search book by title, author, rack..." required>
+                            <select name="book_id" id="issue_book_id" class="form-select js-select2-library" data-option-type="book" data-placeholder="Type to search book by title, author, ISBN, rack..." required>
                                 <option value=""></option>
-                                <?php foreach ($available_books as $bk): ?>
-                                    <option value="<?= $bk['id'] ?>" <?= ($bk['available_qty'] <= 0) ? 'disabled' : '' ?>>
-                                        <?= htmlspecialchars($bk['title'] ?? '') ?> (<?= htmlspecialchars($bk['author'] ?: 'Unknown Author') ?>) - <?= $bk['available_qty'] ?> in stock <?= !empty($bk['location_rack']) ? '[' . htmlspecialchars($bk['location_rack']) . ']' : '' ?>
-                                    </option>
-                                <?php endforeach; ?>
                             </select>
                         </div>
 
@@ -43,26 +38,16 @@
                         <!-- Student Selector -->
                         <div class="col-md-8 js-borrower-student-box">
                             <label class="form-label small fw-bold text-dark">Select Student *</label>
-                            <select name="student_id" id="issue_student_id" class="form-select js-select2-library" data-placeholder="Type to search student by name, roll no, department...">
+                            <select name="student_id" id="issue_student_id" class="form-select js-select2-library" data-option-type="student" data-placeholder="Type to search student by name, roll no, department...">
                                 <option value=""></option>
-                                <?php foreach ($borrowers['students'] as $st): ?>
-                                    <option value="<?= $st['id'] ?>">
-                                        <?= htmlspecialchars($st['name'] ?? '') ?> (Roll: <?= htmlspecialchars($st['roll_no'] ?? '') ?>) <?= !empty($st['dept_name']) ? ' - ' . htmlspecialchars($st['dept_name']) : '' ?>
-                                    </option>
-                                <?php endforeach; ?>
                             </select>
                         </div>
 
                         <!-- Staff Selector -->
                         <div class="col-md-8 js-borrower-staff-box" style="display: none;">
                             <label class="form-label small fw-bold text-dark">Select Staff Member *</label>
-                            <select name="staff_id" id="issue_staff_id" class="form-select js-select2-library" data-placeholder="Type to search staff by name, role, email...">
+                            <select name="staff_id" id="issue_staff_id" class="form-select js-select2-library" data-option-type="staff" data-placeholder="Type to search staff by name, role, email...">
                                 <option value=""></option>
-                                <?php foreach ($borrowers['staff'] as $sf): ?>
-                                    <option value="<?= $sf['id'] ?>">
-                                        <?= htmlspecialchars($sf['name'] ?? '') ?> (<?= htmlspecialchars(ucfirst($sf['role'] ?? 'staff')) ?>) - <?= htmlspecialchars($sf['email'] ?? '') ?>
-                                    </option>
-                                <?php endforeach; ?>
                             </select>
                         </div>
 

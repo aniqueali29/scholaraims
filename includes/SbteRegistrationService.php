@@ -481,6 +481,60 @@ class SbteRegistrationService {
         return ['status' => 'success', 'student' => $row, 'registration' => $registration];
     }
 
+    public function bulkForward(array $studentIds, int $sessionId, string $forwardDate, int $userId, string $userEmail): array {
+        $studentIds = array_values(array_unique(array_filter(array_map('intval', $studentIds), static fn(int $id): bool => $id > 0)));
+        if (!$studentIds || $sessionId <= 0) {
+            return ['status' => 'error', 'message' => 'Select students from one academic session.'];
+        }
+        if (count($studentIds) > 500) {
+            return ['status' => 'error', 'message' => 'Send a maximum of 500 applications at one time.'];
+        }
+        try {
+            $forwardDate = $this->optionalDate($forwardDate, 'SBTE sent date') ?? '';
+        } catch (DomainException $e) {
+            return ['status' => 'error', 'message' => $e->getMessage()];
+        }
+        if ($forwardDate === '') {
+            return ['status' => 'error', 'message' => 'Select the date these applications were sent to SBTE.'];
+        }
+
+        $placeholders = implode(',', array_fill(0, count($studentIds), '?'));
+        $sql = "UPDATE student_sbte_registrations r
+                JOIN students s ON s.id = r.student_id AND s.institution_id = r.institution_id
+                SET r.sbte_forward_date = ?, r.updated_by = ?
+                WHERE r.institution_id = ? AND r.academic_session_id = ?
+                  AND r.student_id IN ({$placeholders})
+                  AND r.form_returned_date IS NOT NULL
+                  AND r.form_returned_date <= ?
+                  AND NOT EXISTS (
+                      SELECT 1 FROM student_sbte_fee_entries sfe
+                      WHERE sfe.institution_id = r.institution_id AND sfe.registration_id = r.id
+                        AND (sfe.amount IS NULL OR sfe.bank_submission_date IS NULL OR NULLIF(TRIM(sfe.challan_number), '') IS NULL)
+                  )
+                  AND r.sbte_forward_date IS NULL";
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) return ['status' => 'error', 'message' => 'Unable to prepare the SBTE bulk dispatch.'];
+        $params = [$forwardDate, $userId, $this->institutionId, $sessionId, ...$studentIds, $forwardDate];
+        $stmt->bind_param('siii' . str_repeat('i', count($studentIds)) . 's', ...$params);
+        if (!$stmt->execute()) {
+            $stmt->close();
+            return ['status' => 'error', 'message' => 'Unable to send the selected applications to SBTE.'];
+        }
+        $sent = $stmt->affected_rows;
+        $stmt->close();
+        $skipped = count($studentIds) - $sent;
+        if ($sent < 1) {
+            return ['status' => 'error', 'message' => 'None of the selected forms are ready. Mark each form as REG Received first.'];
+        }
+        logAdminAction($this->conn, $this->institutionId, $userEmail, 'SBTE_REGISTRATION_BULK_FORWARD', "Sent {$sent} SBTE application(s) for session ID {$sessionId} on {$forwardDate}; skipped {$skipped}.");
+        return [
+            'status' => 'success',
+            'message' => "{$sent} application(s) marked as sent to SBTE" . ($skipped ? "; {$skipped} not-ready or already-sent record(s) skipped." : '.'),
+            'sent_count' => $sent,
+            'skipped_count' => $skipped,
+        ];
+    }
+
     public function save(int $studentId, int $sessionId, array $data, int $userId, string $userEmail): array {
         $current = $this->get($studentId, $sessionId);
         if (($current['status'] ?? '') !== 'success') return $current;

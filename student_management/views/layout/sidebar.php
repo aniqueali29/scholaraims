@@ -65,11 +65,12 @@ $can_see_fees = $has_finance_module && (checkPermission('fee_management') || che
 $can_see_expenses = $has_finance_module && (checkPermission('expense_management') || checkPermission('finance'));
 $can_see_invoices = $has_finance_module && checkPermission('fee_invoices');
 $can_see_fee_reports = $has_finance_module && (checkPermission('fee_reports') || checkPermission('finance') || checkPermission('fee_invoices'));
+$can_see_bank_reconciliation = $has_finance_module && checkPermission('bank_reconciliation_view');
 $can_see_payroll = $has_finance_module && checkPermission('payroll');
 $can_see_daybook = $has_finance_module && (checkPermission('accounting_daybook') || checkPermission('finance') || in_array($_SESSION['role'] ?? '', ['admin', 'super_admin', 'accountant']));
 $can_see_finance_settings = $has_finance_module && (checkPermission('finance_settings') || checkPermission('finance') || in_array($_SESSION['role'] ?? '', ['admin', 'super_admin']));
 $can_see_finance_help = $has_finance_module && (checkPermission('finance_help') || checkPermission('dashboard_finance') || checkPermission('finance') || checkPermission('fee_invoices'));
-$show_finance = ($can_see_finance_dashboard || $can_see_fees || $can_see_expenses || $can_see_invoices || $can_see_fee_reports || $can_see_payroll || $can_see_daybook || $can_see_finance_settings || $can_see_finance_help);
+$show_finance = ($can_see_finance_dashboard || $can_see_fees || $can_see_expenses || $can_see_invoices || $can_see_fee_reports || $can_see_bank_reconciliation || $can_see_payroll || $can_see_daybook || $can_see_finance_settings || $can_see_finance_help);
 
 // 6. Online Admissions
 $can_see_registration_records = isModuleEnabled('registration', $institution) && checkPermission('registration_records');
@@ -475,6 +476,14 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                       </a>
                     </li>
                   <?php endif; ?>
+                  <?php if ($can_see_bank_reconciliation): ?>
+                    <li class="sidebar-item">
+                      <a class="sidebar-link" href="bank_reconciliation.php" data-module="bank_reconciliation.php">
+                        <span><i class="ti ti-building-bank"></i></span>
+                        <span class="hide-menu">Bank Reconciliation</span>
+                      </a>
+                    </li>
+                  <?php endif; ?>
                   <?php if ($can_see_fee_reports): ?>
                     <li class="sidebar-item has-submenu fee-reports-sidebar-group">
                       <a class="sidebar-link fee-reports-toggle" href="#submenu-fee-reports" data-bs-toggle="collapse" aria-controls="submenu-fee-reports" aria-expanded="false" data-group="fee-reports">
@@ -669,9 +678,9 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                 <ul aria-expanded="false" class="collapse first-level" id="submenu-library">
                   <?php if ($can_see_library_analytics): ?>
                     <li class="sidebar-item">
-                      <a class="sidebar-link" href="library_analytics.php" data-module="library_analytics.php">
-                        <span><i class="ti ti-chart-pie"></i></span>
-                        <span class="hide-menu">Library Analytics</span>
+                      <a class="sidebar-link" href="dashboard_home.php?view=library" data-module="dashboard_home.php?view=library">
+                        <span><i class="ti ti-layout-dashboard"></i></span>
+                        <span class="hide-menu">Library Dashboard</span>
                       </a>
                     </li>
                   <?php endif; ?>
