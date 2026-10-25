@@ -30,7 +30,7 @@ return static function (mysqli $conn): bool {
             id INT UNSIGNED NOT NULL AUTO_INCREMENT,
             institution_id INT NOT NULL,
             batch_id INT UNSIGNED NOT NULL,
-            row_number INT UNSIGNED NOT NULL,
+            `row_number` INT UNSIGNED NOT NULL,
             reference_no VARCHAR(100) NOT NULL,
             paid_amount DECIMAL(12,2) NOT NULL,
             paid_date DATE NULL,
@@ -42,7 +42,7 @@ return static function (mysqli $conn): bool {
             created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             PRIMARY KEY (id),
-            UNIQUE KEY uq_bank_scroll_row (institution_id, batch_id, row_number),
+            UNIQUE KEY uq_bank_scroll_row (institution_id, batch_id, `row_number`),
             UNIQUE KEY uq_bank_scroll_payment (institution_id, posted_payment_id),
             KEY idx_inst_batch (institution_id, batch_id),
             KEY idx_batch_match_status (batch_id, match_status),
@@ -83,7 +83,7 @@ return static function (mysqli $conn): bool {
         $rowIndexes[(string)$row['Key_name']] = true;
     }
     foreach ([
-        'uq_bank_scroll_row' => 'ALTER TABLE fee_bank_scroll_rows ADD UNIQUE KEY uq_bank_scroll_row (institution_id, batch_id, row_number)',
+        'uq_bank_scroll_row' => 'ALTER TABLE fee_bank_scroll_rows ADD UNIQUE KEY uq_bank_scroll_row (institution_id, batch_id, `row_number`)',
         'uq_bank_scroll_payment' => 'ALTER TABLE fee_bank_scroll_rows ADD UNIQUE KEY uq_bank_scroll_payment (institution_id, posted_payment_id)',
     ] as $name => $sql) {
         if (!isset($rowIndexes[$name]) && !$conn->query($sql)) {
