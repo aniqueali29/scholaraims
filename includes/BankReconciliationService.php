@@ -179,11 +179,11 @@ final class BankReconciliationService
     public function getRows(int $batchId, ?string $status = null): array
     {
         if ($status !== null && in_array($status, self::STATUSES, true)) {
-            $sql = $this->rowSelectSql() . ' AND r.match_status = ? ORDER BY r.row_number';
+            $sql = $this->rowSelectSql() . ' AND r.match_status = ? ORDER BY r.`row_number`';
             $stmt = $this->conn->prepare($sql);
             $stmt->bind_param('iis', $this->institutionId, $batchId, $status);
         } else {
-            $sql = $this->rowSelectSql() . ' ORDER BY r.row_number';
+            $sql = $this->rowSelectSql() . ' ORDER BY r.`row_number`';
             $stmt = $this->conn->prepare($sql);
             $stmt->bind_param('ii', $this->institutionId, $batchId);
         }
@@ -212,7 +212,7 @@ final class BankReconciliationService
             $params = array_merge($params, $ids);
             $types .= str_repeat('i', count($ids));
         }
-        $sql .= ' ORDER BY row_number';
+        $sql .= ' ORDER BY `row_number`';
         $stmt = $this->conn->prepare($sql);
         $stmt->bind_param($types, ...$params);
         $stmt->execute();
@@ -285,10 +285,10 @@ final class BankReconciliationService
             return null;
         }
         $stmt = $this->conn->prepare(
-            "SELECT row_number, reference_no, paid_amount, paid_date, match_status, exception_reason
+            "SELECT `row_number`, reference_no, paid_amount, paid_date, match_status, exception_reason
              FROM fee_bank_scroll_rows
              WHERE institution_id = ? AND batch_id = ? AND match_status IN ('unmatched','duplicate','invalid')
-             ORDER BY row_number"
+             ORDER BY `row_number`"
         );
         $stmt->bind_param('ii', $this->institutionId, $batchId);
         $stmt->execute();
@@ -354,7 +354,7 @@ final class BankReconciliationService
 
             $insert = $this->conn->prepare(
                 'INSERT INTO fee_bank_scroll_rows
-                 (institution_id, batch_id, row_number, reference_no, paid_amount, paid_date, raw_payload,
+                 (institution_id, batch_id, `row_number`, reference_no, paid_amount, paid_date, raw_payload,
                   matched_invoice_id, match_status, exception_reason)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             );
