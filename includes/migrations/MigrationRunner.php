@@ -7,6 +7,11 @@
 
 class MigrationRunner {
     private static $cachedStatus = null;
+    private static $lastError = null;
+
+    public static function getLastError(): ?string {
+        return self::$lastError;
+    }
 
     /**
      * Dynamically checks whether all available migration files have been applied
@@ -54,6 +59,7 @@ class MigrationRunner {
     public static function run($conn) {
         static $alreadyExecutedInRequest = false;
         if ($alreadyExecutedInRequest) return true;
+        self::$lastError = null;
 
         // 1. Ensure schema_version tracking table exists
         $versionTableSql = "CREATE TABLE IF NOT EXISTS schema_version (
@@ -64,7 +70,8 @@ class MigrationRunner {
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;";
 
         if (!$conn->query($versionTableSql)) {
-            error_log("[MIGRATION_RUNNER_ERROR] Failed to ensure schema_version table: " . $conn->error);
+            self::$lastError = "Failed to ensure schema_version table: " . $conn->error;
+            error_log("[MIGRATION_RUNNER_ERROR] " . self::$lastError);
             return false;
         }
 
@@ -99,14 +106,16 @@ class MigrationRunner {
                     try {
                         $success = $migration($conn);
                     } catch (Exception $e) {
-                        error_log("[MIGRATION_EXCEPTION] Migration {$file} threw exception: " . $e->getMessage());
+                        self::$lastError = "Migration {$file} threw exception: " . $e->getMessage();
+                        error_log("[MIGRATION_EXCEPTION] " . self::$lastError);
                         $success = false;
                     }
 
                     if ($success) {
                         $stmt = $conn->prepare("INSERT INTO schema_version (version, migration_name) VALUES (?, ?)");
                         if (!$stmt) {
-                            error_log("[MIGRATION_RUNNER_ERROR] Could not record migration {$file}: " . $conn->error);
+                            self::$lastError = "Could not record migration {$file}: " . $conn->error;
+                            error_log("[MIGRATION_RUNNER_ERROR] " . self::$lastError);
                             $allSuccess = false;
                             break;
                         }
@@ -115,11 +124,13 @@ class MigrationRunner {
                         $recordError = $stmt->error;
                         $stmt->close();
                         if (!$recorded) {
-                            error_log("[MIGRATION_RUNNER_ERROR] Could not record migration {$file}: {$recordError}");
+                            self::$lastError = "Could not record migration {$file}: {$recordError}";
+                            error_log("[MIGRATION_RUNNER_ERROR] " . self::$lastError);
                             $allSuccess = false;
                             break;
                         }
                     } else {
+                        self::$lastError ??= "Migration {$file} returned failure.";
                         error_log("[MIGRATION_RUNNER_ERROR] Migration {$file} failed. Stopping migration sequence.");
                         $allSuccess = false;
                         break; // Stop migration pipeline if a migration fails
