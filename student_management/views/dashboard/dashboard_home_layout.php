@@ -22,7 +22,7 @@ if (!$isAjax): ?>
     <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
     <script src="assets/vendors/chart.js/chart.umd.js"></script>
-    <link rel="stylesheet" href="assets/css/dashboard_home.css?v=<?php echo getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/dashboard_home.css?v=<?= filemtime(__DIR__ . '/../../assets/css/dashboard_home.css') ?>">
     <?php if (($capabilities['dashboard_view'] ?? '') === 'finance'): ?>
         <link rel="stylesheet" href="assets/vendors/tabler-icons/tabler-icons.min.css">
         <link rel="stylesheet" href="assets/css/finance_dashboard.css?v=<?= file_exists(__DIR__ . '/../../assets/css/finance_dashboard.css') ? filemtime(__DIR__ . '/../../assets/css/finance_dashboard.css') : getAssetVersion() ?>">
@@ -35,7 +35,7 @@ if (!$isAjax): ?>
 <body>
     <?php include('../includes/layout/nav.php'); ?>
 <?php else: ?>
-    <link rel="stylesheet" href="assets/css/dashboard_home.css?v=<?php echo getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/dashboard_home.css?v=<?= filemtime(__DIR__ . '/../../assets/css/dashboard_home.css') ?>">
     <?php if (($capabilities['dashboard_view'] ?? '') === 'finance'): ?>
         <link rel="stylesheet" href="assets/vendors/tabler-icons/tabler-icons.min.css">
         <link rel="stylesheet" href="assets/css/finance_dashboard.css?v=<?= file_exists(__DIR__ . '/../../assets/css/finance_dashboard.css') ? filemtime(__DIR__ . '/../../assets/css/finance_dashboard.css') : getAssetVersion() ?>">
@@ -83,9 +83,9 @@ if (!$isAjax): ?>
     window.dashboardAttAbsent   = <?php echo (int)($att_stats['absent'] ?? 0); ?>;
     window.dashboardAttLate     = <?php echo (int)($att_stats['late'] ?? 0); ?>;
 </script>
-<script src="assets/js/dashboard_home.js?v=<?php echo getAssetVersion(); ?>"></script>
+<script src="assets/js/dashboard_home.js?v=<?= filemtime(__DIR__ . '/../../assets/js/dashboard_home.js') ?>"></script>
 <?php if (($capabilities['dashboard_view'] ?? '') === 'library'): ?>
-<script src="assets/js/library_analytics.js?v=<?= getAssetVersion() ?>"></script>
+<script src="assets/js/library_analytics.js?v=<?= filemtime(__DIR__ . '/../../assets/js/library_analytics.js') ?>"></script>
 <?php endif; ?>
 
 <?php if (!$isAjax): ?>
