@@ -168,6 +168,21 @@ try {
             exit;
         }
 
+        case 'preview_transfer_shift_roll': {
+            if (!checkPermission('transfer_student') && !in_array($userRole, ['admin', 'super_admin'], true)) {
+                http_response_code(403);
+                echo json_encode(['success' => false, 'error' => 'FORBIDDEN', 'message' => 'Permission required to preview transfer roll numbers.']);
+                exit;
+            }
+
+            $preview = $lifecycleService->previewShiftTransferRoll(
+                (int)($_POST['admission_id'] ?? 0),
+                (string)($_POST['new_shift'] ?? '')
+            );
+            echo json_encode($preview);
+            exit;
+        }
+
         case 'request_transfer_fee_override_otp': {
             if (!checkPermission('transfer_student') && !in_array($userRole, ['admin', 'super_admin'], true)) {
                 http_response_code(403);

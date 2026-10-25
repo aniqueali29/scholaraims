@@ -337,14 +337,18 @@ recordTest("TEST 9: Technology Transfer", $t9Pass, "Discipline updated: YES, New
 // TEST 10: Shift Transfer
 // -------------------------------------------------------------
 $t10 = createTestStudent($conn, $institutionId, 'TEST10_SHT');
+$shiftRollPreview = $lifecycleSvc->previewShiftTransferRoll($t10['admission_id'], 'Evening');
 $res10 = $transferSvc->transferShift($t10['admission_id'], [
     'new_shift' => 'Evening',
+    'new_roll_number' => $shiftRollPreview['roll_no'] ?? '',
     'effective_date' => date('Y-m-d'),
     'reason' => 'Transferred to Evening shift due to job requirements'
 ], $userId);
 
 $adm10 = $admSvc->getAdmission($t10['admission_id']);
 $shiftUpdated = ($adm10['shift'] === 'Evening');
+$shiftRollUpdated = !empty($shiftRollPreview['success'])
+    && ($adm10['roll_number'] ?? '') === ($shiftRollPreview['roll_no'] ?? '');
 $hist10 = $admSvc->getAdmissionStatusHistory($t10['admission_id']);
 $shiftHistRecorded = false;
 foreach ($hist10 as $h) {
@@ -354,8 +358,8 @@ foreach ($hist10 as $h) {
     }
 }
 
-$t10Pass = ($res10['success'] && $shiftUpdated && $shiftHistRecorded);
-recordTest("TEST 10: Shift Transfer (Morning -> Evening)", $t10Pass, "Shift: Evening, History recorded: YES");
+$t10Pass = ($res10['success'] && $shiftUpdated && $shiftRollUpdated && $shiftHistRecorded);
+recordTest("TEST 10: Shift Transfer (Morning -> Evening)", $t10Pass, "Shift: Evening, Generated roll applied: " . ($shiftRollUpdated ? 'YES' : 'NO') . ", History recorded: YES");
 
 // -------------------------------------------------------------
 // TEST 11: Direct -> Regular

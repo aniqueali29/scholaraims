@@ -42,7 +42,7 @@ if (strpos($studentsJs, "e.target.closest('.js-btn-lifecycle')") === false
     || strpos($studentService, 'if (!$canEditAdmissionForm)') === false
     || strpos($printUniform, "checkPermission('admission_lifecycle')") === false
     || strpos($feesController, '$can_manage_admissions = checkPermission(\'admission_lifecycle\')') === false
-    || strpos($feesInvoicesTable, '$renderAdmissionVoucherRow = function(array $row) use ($can_manage_admissions, $can_collect_payments)') === false
+    || strpos($feesInvoicesTable, '$renderAdmissionVoucherRow = function(array $row) use ($renderDatesCell, $can_manage_admissions, $can_collect_payments, $can_adjust_admission_form_payment_dates)') === false
     || strpos($feesInvoicesTable, '$status === \'paid\' && !$isLinked && $can_manage_admissions') === false
     || strpos($admissionFormVouchers, '$can_manage_admissions = checkPermission(\'admission_lifecycle\')') === false
     || strpos($admissionFormVouchers, '$status === \'paid\' && empty($row[\'student_id\']) && $can_manage_admissions') === false
@@ -52,8 +52,13 @@ if (strpos($studentsJs, "e.target.closest('.js-btn-lifecycle')") === false
     || strpos($lifecycleAjax, '$lifecycleService->previewTechnologyTransferRoll($admissionId, $newTechId)') === false
     || strpos($lifecycleModal, 'function previewTechnologyTransferRoll') === false
     || strpos($lifecycleModal, "formData.append('action', 'preview_transfer_technology_roll')") === false
-    || strpos($lifecycleModal, "e.target.name !== 'new_technology_id'") === false
+    || strpos($lifecycleModal, "['new_technology_id', 'new_shift'].includes(e.target.name)") === false
     || strpos($lifecycleModal, 'Select technology to auto-generate') === false
+    || strpos($lifecycleAjax, "case 'preview_transfer_shift_roll'") === false
+    || strpos($lifecycleAjax, '$lifecycleService->previewShiftTransferRoll(') === false
+    || strpos($lifecycleModal, 'function previewShiftTransferRoll') === false
+    || strpos($lifecycleModal, "formData.append('action', 'preview_transfer_shift_roll')") === false
+    || strpos($lifecycleModal, 'Select shift to auto-generate') === false
     || substr_count($lifecycleModal, 'js-edit-transfer-fee') < 3
     || strpos($lifecycleModal, "formData.append('action', 'request_transfer_fee_override_otp')") === false
     || strpos($lifecycleModal, 'name="fee_override_otp"') === false

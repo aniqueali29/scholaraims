@@ -226,6 +226,38 @@ class AdmissionLifecycleService {
         return ['success' => true] + $result;
     }
 
+    public function previewShiftTransferRoll(int $admissionId, string $shift): array {
+        $targetShift = strtolower(trim((string)preg_replace('/^shift\s+/i', '', $shift)));
+        if ($admissionId <= 0 || !in_array($targetShift, ['morning', 'evening', 'weekend'], true)) {
+            return ['success' => false, 'error' => 'INVALID_REQUEST', 'message' => 'Please select a valid target shift.'];
+        }
+
+        $stmt = $this->conn->prepare("SELECT academic_session_id, technology_id, shift, admission_type, class_name, section FROM student_admissions WHERE id = ? AND institution_id = ? LIMIT 1");
+        $stmt->bind_param('ii', $admissionId, $this->institutionId);
+        $stmt->execute();
+        $admission = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        if (!$admission) return ['success' => false, 'error' => 'ADMISSION_NOT_FOUND', 'message' => 'Admission record not found.'];
+
+        $currentShift = strtolower(trim((string)preg_replace('/^shift\s+/i', '', (string)$admission['shift'])));
+        if ($currentShift === $targetShift) {
+            return ['success' => false, 'error' => 'SAME_SHIFT', 'message' => 'Please select a different shift than the current shift.'];
+        }
+
+        $result = (new RollNumberService($this->conn, $this->institutionId))->generateRollNumber([
+            'session_id' => $admission['academic_session_id'],
+            'technology_id' => $admission['technology_id'],
+            'shift' => ucfirst($targetShift),
+            'admission_type' => $admission['admission_type'],
+            'class_name' => $admission['class_name'],
+            'section' => $admission['section'],
+        ], null, false);
+        if (empty($result['success']) || empty($result['roll_no'])) {
+            return ['success' => false, 'error' => 'ROLL_GENERATION_FAILED', 'message' => $result['message'] ?? 'Unable to generate roll number for the selected shift.'];
+        }
+        return ['success' => true] + $result;
+    }
+
     /**
      * Helper to fetch admission record for transition validation
      */
