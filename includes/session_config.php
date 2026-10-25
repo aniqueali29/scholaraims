@@ -89,7 +89,7 @@ if (!isset($_SESSION['user_agent'])) {
 function getLoginUrl($redirectUri = null) {
     $base = getAppBaseUrl();
     $loginUrl = $base . 'login';
-    if ($redirectUri !== null && $redirectUri !== false && $redirectUri !== '') {
+    if ($redirectUri !== null && $redirectUri !== false && $redirectUri !== '' && isSafeLocalRedirect((string)$redirectUri)) {
         $parts = parse_url($redirectUri);
         if (!empty($parts['query'])) {
             parse_str($parts['query'], $query);
@@ -99,6 +99,20 @@ function getLoginUrl($redirectUri = null) {
         $loginUrl .= '?redirect=' . urlencode($redirectUri);
     }
     return $loginUrl;
+}
+
+/**
+ * Accept only an absolute path on this host, never a protocol-relative URL.
+ */
+function isSafeLocalRedirect(string $redirectUri): bool {
+    if ($redirectUri === '' || $redirectUri[0] !== '/' || str_starts_with($redirectUri, '//') || str_contains($redirectUri, '\\')) {
+        return false;
+    }
+    if (preg_match('/[\x00-\x1F\x7F]/', $redirectUri)) {
+        return false;
+    }
+    $parts = parse_url($redirectUri);
+    return is_array($parts) && empty($parts['scheme']) && empty($parts['host']) && empty($parts['user']) && empty($parts['pass']);
 }
 
 // A password-verified privileged account receives a limited session until 2FA is enrolled.

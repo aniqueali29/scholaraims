@@ -6,6 +6,25 @@
 header('Content-Type: application/json');
 require_once __DIR__ . '/../config.php';
 
+function claimLegacyLicenseInstance(mysqli $conn, int $licenseId, string $domain, string $instanceId, string $ip, string $institutionName): bool
+{
+    $stmt = $conn->prepare("UPDATE licenses SET instance_id = ?, ip_address = ?, last_check = NOW(), institution_name = ? WHERE id = ? AND domain = ? AND (instance_id IS NULL OR instance_id = '')");
+    $stmt->bind_param('sssis', $instanceId, $ip, $institutionName, $licenseId, $domain);
+    $stmt->execute();
+    $claimed = $stmt->affected_rows === 1;
+    $stmt->close();
+    if ($claimed) {
+        return true;
+    }
+
+    $stmt = $conn->prepare('SELECT instance_id FROM licenses WHERE id = ? AND domain = ? LIMIT 1');
+    $stmt->bind_param('is', $licenseId, $domain);
+    $stmt->execute();
+    $current = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    return is_array($current) && hash_equals((string)($current['instance_id'] ?? ''), $instanceId);
+}
+
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
     die(json_encode(['status' => 'error', 'message' => 'Invalid Request']));
@@ -131,10 +150,18 @@ if ($request_type === 'activate') {
                 ]));
             }
         }
-        $stmt = $l_conn->prepare("UPDATE licenses SET domain = ?, instance_id = ?, ip_address = ?, activation_date = NOW(), last_check = NOW(), institution_name = ?, activation_token = NULL WHERE id = ?");
-        $stmt->bind_param("ssssi", $domain, $instance_id, $ip, $institution_name, $license['id']);
+        $stmt = $l_conn->prepare("UPDATE licenses SET domain = ?, instance_id = ?, ip_address = ?, activation_date = NOW(), last_check = NOW(), institution_name = ?, activation_token = NULL WHERE id = ? AND (domain IS NULL OR domain = '') AND activation_token = ?");
+        $stmt->bind_param("ssssis", $domain, $instance_id, $ip, $institution_name, $license['id'], $stored_token);
         $stmt->execute();
+        $claimed = $stmt->affected_rows === 1;
         $stmt->close();
+        if (!$claimed) {
+            http_response_code(409);
+            die(json_encode([
+                'status' => 'migration_required',
+                'message' => 'This activation secret was already consumed by another installation. Contact support if the assignment is unexpected.',
+            ]));
+        }
     } else {
         // Re-activation on an already-activated license:
         // Must match already registered domain
@@ -148,10 +175,12 @@ if ($request_type === 'activate') {
 
         // Same domain: upgrade legacy instance binding or refresh
         if (empty($license['instance_id'])) {
-            $stmt = $l_conn->prepare("UPDATE licenses SET instance_id = ?, ip_address = ?, last_check = NOW(), institution_name = ? WHERE id = ?");
-            $stmt->bind_param("sssi", $instance_id, $ip, $institution_name, $license['id']);
-            $stmt->execute();
-            $stmt->close();
+            if (!claimLegacyLicenseInstance($l_conn, (int)$license['id'], $domain, $instance_id, $ip, $institution_name)) {
+                die(json_encode([
+                    'status' => 'migration_required',
+                    'message' => 'This license was concurrently registered to another installation. A support-approved reset is required before transfer.',
+                ]));
+            }
         } elseif (!hash_equals((string)$license['instance_id'], $instance_id)) {
             die(json_encode([
                 'status' => 'migration_required',
@@ -179,10 +208,12 @@ if ($request_type === 'activate') {
 } elseif (empty($license['instance_id'])) {
     // Licenses activated before instance binding was introduced remain on their
     // already-authorized domain and are upgraded once, without allowing a transfer.
-    $stmt = $l_conn->prepare("UPDATE licenses SET instance_id = ?, ip_address = ?, last_check = NOW(), institution_name = ? WHERE id = ?");
-    $stmt->bind_param("sssi", $instance_id, $ip, $institution_name, $license['id']);
-    $stmt->execute();
-    $stmt->close();
+    if (!claimLegacyLicenseInstance($l_conn, (int)$license['id'], $domain, $instance_id, $ip, $institution_name)) {
+        die(json_encode([
+            'status' => 'migration_required',
+            'message' => 'This license was concurrently registered to another installation. A support-approved reset is required before transfer.',
+        ]));
+    }
 } elseif (!hash_equals((string)$license['instance_id'], $instance_id)) {
     die(json_encode([
         'status' => 'migration_required',

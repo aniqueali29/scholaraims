@@ -18,15 +18,22 @@ define('L_KEY_PREFIX', 'SAP'); // prefix used for generated license keys
 
 // ---- Controller-only environment ----------------------------------------
 // The central licensing controller never reads the customer portal's root .env.
+function license_server_config_abort(string $message, int $status = 500): void {
+    if (PHP_SAPI === 'cli') {
+        fwrite(STDERR, trim(strip_tags($message)) . PHP_EOL);
+        exit(1);
+    }
+    http_response_code($status);
+    exit($message);
+}
+
 $licenseEnvPath = __DIR__ . '/.env';
 if (!is_file($licenseEnvPath)) {
-    http_response_code(500);
-    die('License server environment file is missing.');
+    license_server_config_abort('License server environment file is missing.');
 }
 $licenseEnv = parse_ini_file($licenseEnvPath, false, INI_SCANNER_RAW);
 if ($licenseEnv === false) {
-    http_response_code(500);
-    die('License server environment file is invalid.');
+    license_server_config_abort('License server environment file is invalid.');
 }
 function license_server_env_value(string $key, string $default = ''): string {
     global $licenseEnv;
@@ -61,8 +68,7 @@ $licenseDbPass = license_server_env_value('LICENSE_SERVER_DB_PASS');
 $licenseDbName = license_server_env_value('LICENSE_SERVER_DB_NAME');
 
 if ($licenseDbHost === '' || $licenseDbUser === '' || $licenseDbName === '') {
-    http_response_code(500);
-    die('License database configuration is incomplete.');
+    license_server_config_abort('License database configuration is incomplete.');
 }
 
 define('L_DB_HOST', $licenseDbHost);
@@ -72,8 +78,7 @@ define('L_DB_NAME', $licenseDbName);
 
 $licenseSecret = license_server_env_value('LICENSE_SERVER_SECRET');
 if ($licenseSecret === '' || strlen($licenseSecret) < 32) {
-    http_response_code(500);
-    die('LICENSE_SERVER_SECRET is not configured.');
+    license_server_config_abort('LICENSE_SERVER_SECRET is not configured.');
 }
 define('L_SECRET_KEY', $licenseSecret);
 
@@ -101,6 +106,5 @@ try {
     $l_conn->set_charset('utf8mb4');
 } catch (mysqli_sql_exception $e) {
     error_log('[Scholar Aims License Server] DB connection failed: ' . $e->getMessage());
-    http_response_code(503);
-    die('<h3>Service Unavailable</h3><p>Could not connect to the license database. Please contact the system administrator.</p>');
+    license_server_config_abort('<h3>Service Unavailable</h3><p>Could not connect to the license database. Please contact the system administrator.</p>', 503);
 }

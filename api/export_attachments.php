@@ -6,6 +6,7 @@
 ob_start();
 require_once(__DIR__ . '/../connection/db_config.php');
 require_once(__DIR__ . '/../includes/session_config.php');
+require_once(__DIR__ . '/../includes/security.php');
 require_once(__DIR__ . '/../includes/app_context.php');
 require_once(__DIR__ . '/../includes/AdmissionsService.php');
 
@@ -23,7 +24,11 @@ function sendExportError($msg, $code = 400, $isAjax = false) {
     exit($msg);
 }
 
-// 1. Security & Institution Approval Gate
+// 1. Authentication, authorization, and institution gate
+requireLogin(null, true, ['success' => false, 'message' => 'Please sign in with an admissions account.']);
+if (($_SESSION['role'] ?? '') === 'student' || !checkPermission('registration_records')) {
+    sendExportError('You do not have permission to export applicant attachments.', 403, $isAjax);
+}
 $institution = requireInstitutionApproval($conn);
 $inst_id = (int)$institution['id'];
 

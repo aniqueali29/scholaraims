@@ -623,6 +623,16 @@ Captured here for completeness; the canonical work queue for these is `issue.md`
 
 ## Positive Controls Verified
 
+### [RESOLVED] P0/P1 - 2026-10-25 Root Logic Security Pass
+
+- Applicant attachment ZIP export now requires an authenticated non-student account with `registration_records`; public registration CSRF tokens no longer authorize administrative document export.
+- Full-system backup access now fails closed unless the database contains exactly one institution. Tenant-scoped `super_admin` accounts cannot create, list, restore, or download installation-wide archives from a shared database.
+- Portal and add-on first activation use compare-and-set updates and verify `affected_rows`; concurrent requests cannot consume the same activation secret successfully. Legacy instance binding is also concurrency-safe.
+- The broken centralized Google Drive authorization-code forwarding flow is retired. Google Drive requires installation-owned OAuth credentials and uses the existing session-bound direct OAuth state flow.
+- Login redirects use a shared local-path validator that rejects protocol-relative URLs, backslashes, control characters, schemes, credentials, and hosts.
+- License-controller configuration failures return exit code `1` under CLI so database/configuration failures cannot produce false-green test or scheduler results.
+- Regression coverage is enforced by `tests/test_endpoint_security_guards.php`; route and release audits remain mandatory.
+
 - **Session Security**: Session cookies configured with `HttpOnly`, `SameSite=Lax`, strict mode, cookie-only sessions, and HTTPS-aware secure flag in `includes/session_config.php`.
 - **Authentication & 2FA**: Login uses CSRF tokens, optional Turnstile or built-in math CAPTCHA, throttle checks, prepared SQL statements, password hashing, 100% local 2FA QR rendering, and session ID regeneration.
 - **UI Modernization**: 0 inline event attributes (`onclick`), 0 third-party CDN assets, native dialogs replaced with `smartConfirm` and in-page toast notifications (with `window.confirm()` retained solely as a graceful fallback in `confirm.js` if Bootstrap JS fails to load), and full-page reloads eliminated in modal/tab workflows.

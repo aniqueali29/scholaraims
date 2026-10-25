@@ -23,6 +23,8 @@ if (!isset($_SESSION['role']) || !in_array($_SESSION['role'], $backupAllowedRole
     exit;
 }
 
+BackupService::assertSingleInstitutionInstallation($conn);
+
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }

@@ -61,10 +61,14 @@ if (empty($license['app_instance_id'])) {
     if ($storedToken === '' || $suppliedToken === '' || !password_verify($suppliedToken, $storedToken)) {
         addonLicenseResponse('invalid', 'Invalid or missing add-on activation secret. Contact licensing support if this is a legacy key.', 403);
     }
-    $stmt = $l_conn->prepare('UPDATE addon_licenses SET domain = ?, app_instance_id = ?, institution_id = ?, activation_date = NOW(), last_check = NOW(), activation_token = NULL WHERE id = ?');
-    $stmt->bind_param('ssii', $domain, $appInstanceId, $institutionId, $license['id']);
+    $stmt = $l_conn->prepare("UPDATE addon_licenses SET domain = ?, app_instance_id = ?, institution_id = ?, activation_date = NOW(), last_check = NOW(), activation_token = NULL WHERE id = ? AND (app_instance_id IS NULL OR app_instance_id = '') AND activation_token = ?");
+    $stmt->bind_param('ssiis', $domain, $appInstanceId, $institutionId, $license['id'], $storedToken);
     $stmt->execute();
+    $claimed = $stmt->affected_rows === 1;
     $stmt->close();
+    if (!$claimed) {
+        addonLicenseResponse('assigned_elsewhere', 'This activation secret was already consumed by another portal.', 409);
+    }
 } elseif (!hash_equals((string)$license['app_instance_id'], $appInstanceId) || (int)$license['institution_id'] !== $institutionId || !hash_equals((string)$license['domain'], $domain)) {
     addonLicenseResponse('assigned_elsewhere', 'This add-on key is already assigned to another portal.', 403);
 } else {

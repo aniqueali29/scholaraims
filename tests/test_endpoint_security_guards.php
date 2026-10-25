@@ -127,6 +127,34 @@ try {
     endpoint_guard_assert($smsServiceContent !== false && substr_count($smsServiceContent, 'hasValidSmsProEntitlement') >= 3, 'SMS execution paths do not enforce ongoing add-on entitlement checks.');
     $portalVerifyContent = file_get_contents(__DIR__ . '/../license_server/api/verify-license.php');
     endpoint_guard_assert($portalVerifyContent !== false && str_contains($portalVerifyContent, 'This legacy license needs a support-issued activation secret'), 'Unassigned legacy portal licenses do not fail closed.');
+    endpoint_guard_assert(str_contains($portalVerifyContent, "(domain IS NULL OR domain = '') AND activation_token = ?"), 'Portal license activation is not compare-and-set protected against concurrent claims.');
+    endpoint_guard_assert(str_contains($portalVerifyContent, '$stmt->affected_rows === 1'), 'Portal license activation does not verify exclusive claim ownership.');
+    endpoint_guard_assert(str_contains($portalVerifyContent, 'function claimLegacyLicenseInstance('), 'Legacy license instance binding is not concurrency-safe.');
+    endpoint_guard_assert(str_contains($addonVerifyContent, "(app_instance_id IS NULL OR app_instance_id = '') AND activation_token = ?"), 'Add-on activation is not compare-and-set protected against concurrent claims.');
+    endpoint_guard_assert(str_contains($addonVerifyContent, '$stmt->affected_rows === 1'), 'Add-on activation does not verify exclusive claim ownership.');
+
+    $attachmentExportContent = file_get_contents(__DIR__ . '/../api/export_attachments.php');
+    endpoint_guard_assert($attachmentExportContent !== false && str_contains($attachmentExportContent, 'requireLogin('), 'Applicant attachment export does not require authentication.');
+    endpoint_guard_assert(str_contains($attachmentExportContent, "checkPermission('registration_records')"), 'Applicant attachment export lacks admissions permission enforcement.');
+
+    $backupControllerContent = file_get_contents(__DIR__ . '/../student_management/system_backups.php');
+    $backupServiceContent = file_get_contents(__DIR__ . '/../includes/BackupService.php');
+    endpoint_guard_assert($backupControllerContent !== false && str_contains($backupControllerContent, 'BackupService::assertSingleInstitutionInstallation($conn)'), 'Full-system backup access does not fail closed for shared multi-institution databases.');
+    endpoint_guard_assert($backupServiceContent !== false && str_contains($backupServiceContent, "SELECT COUNT(*) AS total FROM institutions"), 'Backup tenant boundary does not verify the single-institution invariant.');
+
+    $googleDriveContent = file_get_contents(__DIR__ . '/../includes/GoogleDriveAdapter.php');
+    $oauthGatewayContent = file_get_contents(__DIR__ . '/../api/oauth_gateway.php');
+    endpoint_guard_assert($googleDriveContent !== false && !str_contains($googleDriveContent, 'api/oauth_gateway.php?action=authorize'), 'Google Drive still uses the broken OAuth code-forwarding gateway.');
+    endpoint_guard_assert(str_contains($googleDriveContent, 'Google Drive OAuth credentials must be configured for this installation'), 'Google Drive does not fail closed when installation OAuth credentials are absent.');
+    endpoint_guard_assert($oauthGatewayContent !== false && str_contains($oauthGatewayContent, 'http_response_code(410)'), 'Retired OAuth gateway is still active.');
+
+    $loginContent = file_get_contents(__DIR__ . '/../auth/login.php');
+    $sessionConfigContent = file_get_contents(__DIR__ . '/../includes/session_config.php');
+    endpoint_guard_assert($loginContent !== false && str_contains($loginContent, 'isSafeLocalRedirect($redirect_url)'), 'Post-login redirect does not use the canonical local redirect validator.');
+    endpoint_guard_assert($sessionConfigContent !== false && str_contains($sessionConfigContent, "str_starts_with(\$redirectUri, '//')"), 'Local redirect validation does not reject protocol-relative URLs.');
+
+    $licenseConfigContent = file_get_contents(__DIR__ . '/../license_server/config.php');
+    endpoint_guard_assert($licenseConfigContent !== false && str_contains($licenseConfigContent, "PHP_SAPI === 'cli'") && str_contains($licenseConfigContent, 'exit(1);'), 'License server configuration failures can still return a successful CLI exit code.');
 
     $appContextContent = file_get_contents(__DIR__ . '/../includes/app_context.php');
     endpoint_guard_assert($appContextContent !== false && str_contains($appContextContent, "\$row['permissions'] !== null"), 'Explicit empty user permissions still fall back to role defaults.');

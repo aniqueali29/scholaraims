@@ -71,7 +71,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                     header("Location: " . $appBase . "auth/setup_2fa.php");
                 } elseif ($authenticatedRole === 'student') {
                     header("Location: " . $appBase . "portal");
-                } elseif (!empty($redirect_url) && strpos($redirect_url, '/') === 0 && strpos($redirect_url, '/dashboard') !== 0) {
+                } elseif (isSafeLocalRedirect($redirect_url) && strpos($redirect_url, '/dashboard') !== 0) {
                     header("Location: " . $redirect_url);
                 } else {
                     header("Location: " . $appBase . "dashboard");

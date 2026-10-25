@@ -86,9 +86,7 @@ class GoogleDriveAdapter {
             return 'https://accounts.google.com/o/oauth2/v2/auth?' . http_build_query($params);
         }
 
-        // Zero-Setup Fallback: Route via Centralized ScholarAIMS OAuth Gateway
-        $gatewayUrl = getAbsoluteAppBaseUrl('api/oauth_gateway.php?action=authorize&return_url=' . urlencode($redirectUri));
-        return $gatewayUrl;
+        throw new RuntimeException('Google Drive OAuth credentials must be configured for this installation before connecting.');
     }
 
     /**
