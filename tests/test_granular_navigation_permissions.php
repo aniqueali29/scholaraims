@@ -35,9 +35,10 @@ granularNavigationAssert(
     'Registration & Examination Students read-only mode opens the modal but blocks writes server-side'
 );
 granularNavigationAssert(
-    str_contains($students, "(!\$is_examination_context || \$can_manage_examination_students)")
-        && str_contains($students, "checkPermission('performance')"),
-    'Registration & Examination Students bulk marks require full access plus performance permission'
+    str_contains($students, "\$fetch_action === 'sbte_bulk_forward'")
+        && str_contains($students, '!$can_manage_examination_students')
+        && !str_contains($students, 'save_bulk_performance'),
+    'Registration & Examination Students bulk SBTE dispatch requires write access and bulk marks are retired'
 );
 granularNavigationAssert(
     str_contains($students, "checkPermission('admission_students')")

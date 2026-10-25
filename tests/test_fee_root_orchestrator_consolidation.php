@@ -20,7 +20,7 @@
  *    - Root methods (__construct, getDashboardMetrics, getDashboardData) remain directly implemented.
  *    - 9 legacy methods (addExpense, deleteExpense, getExpenses, getExpenseMetrics, getExpenseReport, exportExpensesCsv, recordSalary, voidSalary, getStaffBaseSalary) remain directly implemented.
  *    - Zero delegation to ExpenseService or PayrollService.
- * 5. Disabled Bank Scroll Exact Payloads:
+ * 5. Active Bank Reconciliation Compatibility Facade:
  *    - uploadBankScroll, getBankScrollBatches, getBankScrollBatchDetails, getBankScrollBatchRows, postBankScrollRows, exportBankScrollExceptions.
  * 6. Finance Overview Boundary:
  *    - Static compatibility delegate getFinanceOverviewReport produces exact parity with direct FinanceOverviewService.
@@ -484,23 +484,15 @@ try {
     }
 
     // =========================================================================
-    // 5. Disabled Bank Scroll Boundary Exact Equality
+    // 5. Active Bank Reconciliation Boundary
     // =========================================================================
-    echo "\n--- 5. Disabled Bank Scroll Boundary Exact Equality ---\n";
+    echo "\n--- 5. Active Bank Reconciliation Boundary ---\n";
 
     $resUpload = $svcDummy->uploadBankScroll([], 1);
-    p211_assert($resUpload === [
-        'status' => 'error',
-        'message' => 'Bank reconciliation is temporarily disabled.'
-    ], "uploadBankScroll returns exact disabled contract payload");
+    p211_assert(($resUpload['status'] ?? '') === 'error' && !str_contains((string)($resUpload['message'] ?? ''), 'temporarily disabled'), "uploadBankScroll delegates to active upload validation");
 
     $resBatches = $svcDummy->getBankScrollBatches(15, 5);
-    p211_assert($resBatches === [
-        'total' => 0,
-        'limit' => 15,
-        'offset' => 5,
-        'batches' => []
-    ], "getBankScrollBatches returns exact contract with preserved pagination");
+    p211_assert(($resBatches['limit'] ?? null) === 15 && ($resBatches['offset'] ?? null) === 5 && is_array($resBatches['batches'] ?? null), "getBankScrollBatches returns active data with preserved pagination");
 
     $resDetails = $svcDummy->getBankScrollBatchDetails(101);
     p211_assert($resDetails === null, "getBankScrollBatchDetails returns null");
@@ -509,10 +501,7 @@ try {
     p211_assert($resRows === [], "getBankScrollBatchRows returns empty array");
 
     $resPost = $svcDummy->postBankScrollRows(101, [1, 2], 1, 'admin@example.com', []);
-    p211_assert($resPost === [
-        'status' => 'error',
-        'message' => 'Bank reconciliation is temporarily disabled.'
-    ], "postBankScrollRows returns exact disabled contract payload");
+    p211_assert(($resPost['status'] ?? '') === 'error' && !str_contains((string)($resPost['message'] ?? ''), 'temporarily disabled'), "postBankScrollRows delegates to the active reconciliation service");
 
     $resExport = $svcDummy->exportBankScrollExceptions(101);
     p211_assert($resExport === null, "exportBankScrollExceptions returns null");
@@ -817,8 +806,8 @@ try {
 
     $decodedChild = json_decode(trim($childRes['stdout']), true);
     p211_assert(is_array($decodedChild) && ($decodedChild['status'] ?? '') === 'ok', "Child process returned valid JSON with status ok");
-    p211_assert(($decodedChild['batches_count'] ?? -1) === 0, "Child process confirmed 0 batches in disabled stub");
-    p211_assert(($decodedChild['batches_total'] ?? -1) === 0, "Child process confirmed 0 total in disabled stub");
+    p211_assert(($decodedChild['batches_count'] ?? -1) === 0, "Child process confirmed no reconciliation fixtures leaked into the tenant");
+    p211_assert(($decodedChild['batches_total'] ?? -1) === 0, "Child process confirmed the active batch list is tenant scoped");
 
 } catch (Throwable $e) {
     echo "\n[EXCEPTION] " . $e->getMessage() . " at " . $e->getFile() . ":" . $e->getLine() . "\n";

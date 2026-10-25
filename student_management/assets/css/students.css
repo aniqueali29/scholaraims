@@ -161,15 +161,12 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 .modal-overflow-hidden { overflow: hidden; }
 .promote-active-success { --bs-btn-active-bg: #10b981; --bs-btn-active-border-color: #10b981; }
 .btn-success-fixed { background-color: #10b981; border-color: #10b981; }
-.bulk-perf-form { overflow-y: auto; max-height: 400px; }
 .filter-min-sm { min-width: 100px; }
 .filter-min-md { min-width: 120px; }
 .checkbox-sm { width: 18px; height: 18px; }
 .checkbox-md { width: 20px; height: 20px; }
 .student-details-dialog { max-width: 100% !important; width: 100% !important; margin: 0 !important; height: 100% !important; }
 .student-details-content { background: rgba(255, 255, 255, 0.98); }
-.score-col { width: 100px; }
-.global-score-input { width: 80px; }
 
 .students-pagination-wrap {
     padding: 0.75rem 0.25rem 1.25rem;

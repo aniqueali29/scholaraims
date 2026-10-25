@@ -164,27 +164,17 @@ test.describe('Phase 4.5 Track 4.5.2 & 4.5.3 — Library Operations & Borrower V
     expect(errors.filter(e => !e.includes('favicon'))).toHaveLength(0);
   });
 
-  test('36.03: Library analytics and reporting dashboard loads KPI cards, circulation analytics, and borrower tables', async ({ page }) => {
+  test('36.03: Library dashboard loads operational KPIs, circulation analytics, and borrower tables', async ({ page }) => {
     const errors = [];
     page.on('console', msg => {
       if (msg.type() === 'error') errors.push(msg.text());
     });
 
-    await page.goto('student_management/index.php?module=library_analytics.php', { waitUntil: 'domcontentloaded' });
+    await page.goto('student_management/index.php?module=dashboard_home.php&view=library', { waitUntil: 'domcontentloaded' });
 
-    // Assert KPI Container & Cards
-    const kpiContainer = page.locator('#library-analytics-stats-container, .perf-kpi-row');
-    await expect(kpiContainer).toBeVisible({ timeout: 15000 });
-
-    const totalBooksStat = page.locator('#stat-total-books');
-    await expect(totalBooksStat).toBeVisible();
-    const totalVal = await totalBooksStat.innerText();
-    expect(parseInt(totalVal.replace(/,/g, ''), 10)).toBeGreaterThan(0);
-
-    const activeLoansStat = page.locator('#stat-active-loans');
-    await expect(activeLoansStat).toBeVisible();
-    const activeVal = await activeLoansStat.innerText();
-    expect(parseInt(activeVal.replace(/,/g, ''), 10)).toBeGreaterThanOrEqual(1);
+    await expect(page.locator('[data-dashboard-view="library"]')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('.library-dashboard-kpi')).toHaveCount(6);
+    await expect(page.locator('.library-trend-panel')).toBeVisible();
 
     // Assert Charts or Activity Sections
     await expect(page.locator('.sa-module-page')).toBeVisible();

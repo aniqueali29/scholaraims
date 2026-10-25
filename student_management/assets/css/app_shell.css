@@ -5305,8 +5305,6 @@ html, body {
 .sa-provisional-admission-loader-roll { display:flex; align-items:center; justify-content:space-between; gap:18px; padding:16px; margin-bottom:18px; border:1px solid #e3e9f1; border-radius:10px; background:#f8fafc; }.sa-provisional-admission-loader-roll > div { flex:1; display:grid; gap:8px; }.sa-provisional-admission-loader-roll .is-label { width:165px; margin:0; }.sa-provisional-admission-loader-roll .is-short { width:72%; margin:0; }.sa-provisional-admission-loader-roll > .is-value { width:190px; height:20px; }
 .sa-provisional-admission-loader-fees header { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:12px; }.sa-provisional-admission-loader-fees header .is-title { width:190px; margin:0; }.sa-provisional-admission-loader-fees header .is-control { width:170px; }.sa-provisional-admission-loader-fees article { display:grid; grid-template-columns:1.3fr 1fr .7fr; align-items:center; gap:12px; min-height:68px; padding:12px 0; border-top:1px solid #edf1f5; }.sa-provisional-admission-loader-fees article .is-label { width:76%; margin:0; }.sa-provisional-admission-loader-fees article .is-control { height:40px; }.sa-provisional-admission-loader-fees article .is-value { height:18px; }
 
-.is-performance-student-picker { padding:0; }.sa-performance-picker-loader-head,.sa-performance-picker-loader-row { display:grid; grid-template-columns:.8fr 1.5fr .8fr; align-items:center; gap:12px; min-height:52px; padding:10px 14px; border-bottom:1px solid #edf1f5; }.sa-performance-picker-loader-head { min-height:42px; background:#f4f7fa; }.sa-performance-picker-loader-row .is-score { height:32px; }
-
 .is-permanent-delete-dependencies { padding:0; }.sa-permanent-delete-loader-warning { padding:16px; margin-bottom:14px; border:1px solid #f1c4c4; border-radius:10px; background:#fff7f7; }.sa-permanent-delete-loader-warning .is-title { width:44%; margin-bottom:11px; }.sa-permanent-delete-loader-warning .is-line { width:92%; margin-bottom:8px; }.sa-permanent-delete-loader-warning .is-short { width:68%; margin:0; }.is-permanent-delete-dependencies > .is-context { width:84%; margin-bottom:16px; }.sa-permanent-delete-loader-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:15px; }.sa-permanent-delete-loader-fields > div { display:grid; gap:8px; }.sa-permanent-delete-loader-fields .is-label { width:55%; margin:0; }.sa-permanent-delete-loader-fields .is-control { height:42px; }
 
 .is-student-scan-result { display:flex; flex-direction:column; align-items:center; padding:18px; text-align:center; }.is-student-scan-result .is-result-icon { width:42px; height:42px; margin-bottom:12px; border-radius:50%; }.is-student-scan-result .is-title { width:180px; margin-bottom:10px; }.is-student-scan-result .is-line { width:min(100%,360px); }
@@ -5330,19 +5328,6 @@ html, body {
 .sa-scheduled-billing-loader-row td:nth-child(3),
 .sa-promotion-history-loader-row td:nth-child(5) { min-width: 180px; }
 
-.sa-performance-roster { padding: 8px; }
-.sa-performance-roster-loader-toolbar {
-    display: grid;
-    grid-template-columns: 1fr 110px 90px;
-    align-items: center;
-    gap: 10px;
-    margin-bottom: 10px;
-    padding: 10px;
-    border: 1px solid #e3e9f1;
-    border-radius: 10px;
-    background: #f8fafc;
-}
-.sa-performance-roster-loader-toolbar .is-title { width: 120px; margin: 0; }
 .sa-operational-loader-block.is-score { height: 32px; border-radius: 7px; }
 .sa-operational-loader-block.is-button { height: 32px; border-radius: 999px; }
 
@@ -5462,9 +5447,6 @@ html, body {
     .sa-payroll-schedule { overflow: visible; }
     .sa-student-profile-loader-section { grid-template-columns: 1fr; }
     .sa-student-profile-loader-photo { max-width: 280px; width: 100%; margin: 0 auto; }
-    .sa-performance-roster-loader-toolbar { grid-template-columns: 1fr 90px; }
-    .sa-performance-roster-loader-toolbar .is-title { grid-column: 1 / -1; }
-    .sa-performance-roster .sa-operational-loader-head { display: grid; }
     .sa-email-activity-loader-head { display: none; }
     .is-email-activity .sa-operational-loader-table { gap: 10px; padding: 0; }
     .sa-email-activity-loader-row { grid-template-columns: repeat(2, minmax(0, 1fr)); min-height: 168px; border: 1px solid #e3e9f1; border-radius: 12px; }
@@ -5483,7 +5465,6 @@ html, body {
     .sa-staff-access-loader-toolbar { align-items:flex-start; flex-direction:column; }.sa-staff-access-loader-toolbar > .is-context { width:78%; }.sa-staff-access-loader-category > div { grid-template-columns:repeat(2,minmax(0,1fr)); }
     .sa-account-statement-loader-kpis { grid-template-columns:1fr; gap:14px; padding:18px; }.sa-account-statement-loader-tabs { padding:12px 18px; }.sa-account-statement-loader-table { padding:18px; }
     .sa-provisional-admission-loader-identity { grid-template-columns:repeat(2,minmax(0,1fr)); }.sa-provisional-admission-loader-form > div { grid-template-columns:repeat(2,minmax(0,1fr)); }
-    .sa-performance-picker-loader-head { display:grid; }
     .is-assigned-staff-members { padding:14px; }.sa-assigned-staff-loader-toolbar { grid-template-columns:1fr; padding:0 0 14px; }.sa-assigned-staff-loader-toolbar .is-pill { width:100px; }.sa-assigned-staff-loader-table { display:grid; gap:10px; overflow:visible; }.sa-assigned-staff-loader-head { display:none; }.sa-assigned-staff-loader-row { grid-template-columns:repeat(2,minmax(0,1fr)); min-width:0; min-height:190px; padding:14px; border:1px solid #e3e9f1; border-radius:11px; }.sa-assigned-staff-loader-row > div:first-child { grid-column:1/-1; }.sa-assigned-staff-loader-row > .is-status { justify-self:start; }
 }
 
@@ -5508,7 +5489,7 @@ html, body {
     .sa-voucher-loader-meta { grid-template-columns:1fr; }.sa-voucher-loader-meta article.is-narration { grid-column:auto; }
     .sa-program-faculty-loader-row { grid-template-columns:1fr; min-height:270px; }.sa-program-faculty-loader-row > div:first-child { grid-column:auto; }
     .sa-global-attendance-loader-kpis,.sa-global-attendance-loader-filters,.sa-global-attendance-loader-row,.sa-staff-access-loader-category > div { grid-template-columns:1fr; }.sa-global-attendance-loader-filters .is-search,.sa-global-attendance-loader-row > div:first-child { grid-column:auto; }.sa-global-attendance-loader-row { min-height:260px; }.sa-staff-access-loader-toolbar > div { width:100%; }.sa-staff-access-loader-toolbar .is-button { flex:1; }
-    .sa-provisional-admission-loader-identity,.sa-provisional-admission-loader-form > div,.sa-provisional-admission-loader-fees article,.sa-permanent-delete-loader-fields { grid-template-columns:1fr; }.sa-provisional-admission-loader-roll,.sa-provisional-admission-loader-fees header { align-items:flex-start; flex-direction:column; }.sa-provisional-admission-loader-roll > .is-value,.sa-provisional-admission-loader-fees header .is-control { width:100%; }.sa-performance-picker-loader-head { display:none; }.sa-performance-picker-loader-row { grid-template-columns:1fr 1fr; min-height:92px; border:1px solid #e3e9f1; border-radius:10px; }.sa-performance-picker-loader-row > :nth-child(2) { grid-column:1/-1; grid-row:1; }
+    .sa-provisional-admission-loader-identity,.sa-provisional-admission-loader-form > div,.sa-provisional-admission-loader-fees article,.sa-permanent-delete-loader-fields { grid-template-columns:1fr; }.sa-provisional-admission-loader-roll,.sa-provisional-admission-loader-fees header { align-items:flex-start; flex-direction:column; }.sa-provisional-admission-loader-roll > .is-value,.sa-provisional-admission-loader-fees header .is-control { width:100%; }
     .sa-assigned-staff-loader-row { grid-template-columns:1fr; min-height:300px; }.sa-assigned-staff-loader-row > div:first-child { grid-column:auto; }
 }
 

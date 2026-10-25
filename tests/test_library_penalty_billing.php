@@ -14,6 +14,7 @@ function penalty_assert($condition, string $message): void {
 
 $institutionId = 0;
 $secondInstitutionId = 0;
+$sessionId = 0;
 $studentId = 0;
 $staffUserId = 0;
 $bookId1 = 0;
@@ -36,11 +37,18 @@ try {
     $secondInstitutionId = (int)$conn->insert_id;
     $stmt->close();
 
+    $sessionName = 'DEV_TEST 2026-2027';
+    $stmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, start_date, end_date, is_active) VALUES (?, ?, ?, '2026-07-01', '2027-06-30', 1)");
+    $stmt->bind_param('iss', $institutionId, $sessionName, $sessionName);
+    penalty_assert($stmt->execute(), 'Could not create test academic session.');
+    $sessionId = (int)$conn->insert_id;
+    $stmt->close();
+
     // 2. Create Test Student
     $studentEmail = 'dev_test_penalty_student_' . time() . '@scholaraims.test';
     $roll = 'DEV_ROLL_' . time();
-    $stmt = $conn->prepare("INSERT INTO students (institution_id, name, roll_no, email, status) VALUES (?, 'DEV_TEST Student Patron', ?, ?, 'active')");
-    $stmt->bind_param('iss', $institutionId, $roll, $studentEmail);
+    $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, name, roll_no, email, status) VALUES (?, ?, 'DEV_TEST Student Patron', ?, ?, 'active')");
+    $stmt->bind_param('iiss', $institutionId, $sessionId, $roll, $studentEmail);
     penalty_assert($stmt->execute(), 'Could not create test student.');
     $studentId = (int)$conn->insert_id;
     $stmt->close();
@@ -104,7 +112,7 @@ try {
         'notes'            => 'Lost on campus by patron'
     ], 'admin@test.com');
     penalty_assert($lostRes['success'], 'markBookLost failed for student transaction.');
-    penalty_assert(!empty($lostRes['invoice_created']), 'Penalty fee invoice was not created for lost book.');
+    penalty_assert(!empty($lostRes['invoice_created']), 'Penalty fee invoice was not created for lost book: ' . ($lostRes['invoice_error'] ?? 'unknown error'));
 
     // Verify inventory total_qty decremented (from 5 to 4)
     $book1 = LibraryService::getBookById($conn, $institutionId, $bookId1);
@@ -287,7 +295,25 @@ try {
     echo "✅ PASS: Case 5 — Transactions list exposes invoice linkage and respects strict tenant isolation.\n";
 
     // -------------------------------------------------------------------------
-    // TEST CASE 6: Foreign Key Integrity (ON DELETE SET NULL)
+    // TEST CASE 6: Outstanding totals follow finance invoice state
+    // -------------------------------------------------------------------------
+    $studentOverview = LibraryService::getStudentLibraryOverview($conn, $studentId, $institutionId, []);
+    penalty_assert((float)$studentOverview['total_fines'] === 2900.00, 'Student outstanding charges did not include the three open library invoices.');
+    $staffOverview = LibraryService::getStaffLibraryOverview($conn, $staffUserId, $institutionId, []);
+    penalty_assert((float)$staffOverview['total_fines'] === 2000.00, 'Unbilled staff penalty was not retained as outstanding.');
+
+    $conn->query("UPDATE fee_invoices SET paid_amount = total_amount, status = 'paid' WHERE id = {$inv1Id} AND institution_id = {$institutionId}");
+    $studentOverview = LibraryService::getStudentLibraryOverview($conn, $studentId, $institutionId, []);
+    penalty_assert((float)$studentOverview['total_fines'] === 400.00, 'Paid library invoice remained in the outstanding total.');
+
+    $inv2Id = (int)$inv2['id'];
+    $conn->query("UPDATE fee_invoices SET status = 'cancelled' WHERE id = {$inv2Id} AND institution_id = {$institutionId}");
+    $studentOverview = LibraryService::getStudentLibraryOverview($conn, $studentId, $institutionId, []);
+    penalty_assert((float)$studentOverview['total_fines'] === 300.00, 'Cancelled library invoice remained in the outstanding total.');
+    echo "✅ PASS: Case 6 — Outstanding charge totals exclude paid and cancelled finance invoices.\n";
+
+    // -------------------------------------------------------------------------
+    // TEST CASE 7: Foreign Key Integrity (ON DELETE SET NULL)
     // -------------------------------------------------------------------------
     $conn->query("DELETE FROM fee_invoices WHERE id = " . (int)$inv1['id']);
     $stmt = $conn->prepare("SELECT fee_invoice_id FROM library_transactions WHERE id = ?");
@@ -296,7 +322,7 @@ try {
     $tx1AfterDelete = $stmt->get_result()->fetch_assoc();
     $stmt->close();
     penalty_assert($tx1AfterDelete['fee_invoice_id'] === null, 'fee_invoice_id was not set to NULL upon parent invoice deletion.');
-    echo "✅ PASS: Case 6 — Foreign key constraint properly executes ON DELETE SET NULL upon invoice removal.\n";
+    echo "✅ PASS: Case 7 — Foreign key constraint properly executes ON DELETE SET NULL upon invoice removal.\n";
 
     echo "🎉 ALL LIBRARY PENALTY & FEE INVOICE BILLING TESTS PASSED!\n";
 } catch (Throwable $e) {
@@ -311,6 +337,7 @@ try {
         $conn->query("DELETE FROM library_books WHERE institution_id = $institutionId");
         $conn->query("DELETE FROM students WHERE institution_id = $institutionId");
         $conn->query("DELETE FROM users WHERE institution_id = $institutionId");
+        $conn->query("DELETE FROM academic_sessions WHERE institution_id = $institutionId");
         $conn->query("DELETE FROM institutions WHERE id IN ($institutionId, $secondInstitutionId)");
     }
 }

@@ -232,7 +232,7 @@
             <div class="col-md-6 col-lg-4 student-item" data-name="<?php echo strtolower($student['name']); ?>" data-roll="<?php echo strtolower($displayRoll); ?>">
                 <div class="student-card">
                     <div class="form-check card-checkbox">
-                        <input class="form-check-input student-checkbox" type="checkbox" name="selected_students[]" value="<?php echo $student['id']; ?>">
+                        <input class="form-check-input student-checkbox" type="checkbox" name="selected_students[]" value="<?php echo $student['id']; ?>" data-session-id="<?php echo (int)$studentSessionId; ?>">
                     </div>
 
                     <div class="d-flex align-items-start student-card-main">

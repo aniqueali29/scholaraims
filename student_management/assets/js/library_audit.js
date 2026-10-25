@@ -241,6 +241,46 @@
         }
     });
 
+    $(document).off('submit', '#cancelAuditForm').on('submit', '#cancelAuditForm', function(e) {
+        e.preventDefault();
+        const sessionId = $('#auditWorkbenchContainer').data('session-id');
+        const reason = $('#cancelAuditReason').val().trim();
+        if (!reason) {
+            notify('A cancellation reason is required.', 'danger');
+            return;
+        }
+        const btn = $('#btnConfirmCancelAudit');
+        const original = btn.html();
+        const submitCancellation = function() {
+            btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> Cancelling...');
+            $.post(getEndpoint('library_audit.php'), {
+                action: 'cancel_session',
+                session_id: sessionId,
+                reason: reason,
+                csrf_token: getAuditCsrf()
+            }, function(resp) {
+                btn.prop('disabled', false).html(original);
+                if (!resp.success) {
+                    notify(resp.message || 'Audit cancellation failed.', 'danger');
+                    return;
+                }
+                const modal = bootstrap.Modal.getInstance(document.getElementById('cancelAuditModal'));
+                if (modal) modal.hide();
+                notify(resp.message, 'success');
+                if (typeof loadModule === 'function') loadModule('library_audit.php');
+                else window.location.href = 'library_audit.php';
+            }, 'json').fail(function(xhr) {
+                btn.prop('disabled', false).html(original);
+                notify((xhr.responseJSON && xhr.responseJSON.message) || 'Server connection failed during cancellation.', 'danger');
+            });
+        };
+        if (typeof smartConfirm === 'function') {
+            smartConfirm('Cancel this stock audit without changing live inventory?', submitCancellation);
+        } else {
+            submitCancellation();
+        }
+    });
+
     // 6. SPA Pagination and Navigation for Audit Sessions
     $(document).off('click', '.audit-sessions-card .admissions-pagination-prev, .audit-sessions-card .admissions-pagination-next').on('click', '.audit-sessions-card .admissions-pagination-prev, .audit-sessions-card .admissions-pagination-next', function(e) {
         const href = $(this).attr('href');

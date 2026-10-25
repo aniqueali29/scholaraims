@@ -63,6 +63,30 @@
     </div>
 </div>
 
+<?php if (!empty($active_session_id)): ?>
+<div class="modal fade" id="cancelAuditModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <form id="cancelAuditForm" method="POST" onsubmit="return false;">
+                <div class="modal-header border-0 pb-0">
+                    <h5 class="modal-title fw-bold"><i class="ti ti-alert-triangle text-danger me-2"></i>Cancel Stock Audit</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-muted">This closes the session without changing live catalog quantities. The scan history remains available for audit review.</p>
+                    <label for="cancelAuditReason" class="form-label fw-semibold">Cancellation reason</label>
+                    <textarea id="cancelAuditReason" class="form-control rounded-3" rows="3" required maxlength="500" placeholder="Explain why this stock audit is being cancelled..."></textarea>
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Keep Audit</button>
+                    <button type="submit" id="btnConfirmCancelAudit" class="btn btn-danger rounded-pill px-4 fw-bold">Cancel Audit</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
 <!-- 2. RECONCILE MODAL -->
 <div class="modal fade" id="reconcileModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">

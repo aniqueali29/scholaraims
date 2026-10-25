@@ -15,6 +15,7 @@ if (!$isAjax): ?>
             'faculty'    => 'Faculty Dashboard',
             'finance'    => 'Finance Dashboard',
             'admissions' => 'Admissions Dashboard',
+            'library'    => 'Library Dashboard',
             default      => 'Admin Dashboard',
         };
     ?> | ScholarAIMS</title>
@@ -26,6 +27,10 @@ if (!$isAjax): ?>
         <link rel="stylesheet" href="assets/vendors/tabler-icons/tabler-icons.min.css">
         <link rel="stylesheet" href="assets/css/finance_dashboard.css?v=<?= file_exists(__DIR__ . '/../../assets/css/finance_dashboard.css') ? filemtime(__DIR__ . '/../../assets/css/finance_dashboard.css') : getAssetVersion() ?>">
     <?php endif; ?>
+    <?php if (($capabilities['dashboard_view'] ?? '') === 'library'): ?>
+        <link rel="stylesheet" href="assets/vendors/tabler-icons/tabler-icons.min.css">
+        <link rel="stylesheet" href="assets/css/library.css?v=<?= getAssetVersion() ?>">
+    <?php endif; ?>
 </head>
 <body>
     <?php include('../includes/layout/nav.php'); ?>
@@ -34,6 +39,10 @@ if (!$isAjax): ?>
     <?php if (($capabilities['dashboard_view'] ?? '') === 'finance'): ?>
         <link rel="stylesheet" href="assets/vendors/tabler-icons/tabler-icons.min.css">
         <link rel="stylesheet" href="assets/css/finance_dashboard.css?v=<?= file_exists(__DIR__ . '/../../assets/css/finance_dashboard.css') ? filemtime(__DIR__ . '/../../assets/css/finance_dashboard.css') : getAssetVersion() ?>">
+    <?php endif; ?>
+    <?php if (($capabilities['dashboard_view'] ?? '') === 'library'): ?>
+        <link rel="stylesheet" href="assets/vendors/tabler-icons/tabler-icons.min.css">
+        <link rel="stylesheet" href="assets/css/library.css?v=<?= getAssetVersion() ?>">
     <?php endif; ?>
 <?php endif; ?>
 
@@ -50,6 +59,7 @@ if (!$isAjax): ?>
         'faculty'    => __DIR__ . '/dashboards/faculty.php',
         'finance'    => __DIR__ . '/dashboards/finance.php',
         'admissions' => __DIR__ . '/dashboards/admissions.php',
+        'library'    => __DIR__ . '/dashboards/library.php',
         'general'    => __DIR__ . '/dashboards/general.php',
         default      => __DIR__ . '/dashboards/super_admin.php',
     };
@@ -74,6 +84,9 @@ if (!$isAjax): ?>
     window.dashboardAttLate     = <?php echo (int)($att_stats['late'] ?? 0); ?>;
 </script>
 <script src="assets/js/dashboard_home.js?v=<?php echo getAssetVersion(); ?>"></script>
+<?php if (($capabilities['dashboard_view'] ?? '') === 'library'): ?>
+<script src="assets/js/library_analytics.js?v=<?= getAssetVersion() ?>"></script>
+<?php endif; ?>
 
 <?php if (!$isAjax): ?>
 <?php include('../includes/toast_notifications.php'); ?>

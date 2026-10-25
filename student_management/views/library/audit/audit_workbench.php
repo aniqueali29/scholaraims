@@ -9,6 +9,8 @@ $progressPct = $sessionDetails['progress_pct'];
 $activeFilter = $sessionDetails['filter'];
 $isScopedAudit = !empty($sessionDetails['is_scoped_audit']);
 $isCompleted = ($s['status'] === 'completed');
+$isCancelled = ($s['status'] === 'cancelled');
+$isActive = ($s['status'] === 'in_progress');
 ?>
 <div class="mb-4" id="auditWorkbenchContainer" data-session-id="<?= (int)$s['id'] ?>">
 
@@ -21,6 +23,10 @@ $isCompleted = ($s['status'] === 'completed');
                     <?php if ($isCompleted): ?>
                         <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-1 rounded-pill fw-bold">
                             <i class="ti ti-circle-check me-1"></i> Completed & Reconciled
+                        </span>
+                    <?php elseif ($isCancelled): ?>
+                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-1 rounded-pill fw-bold">
+                            <i class="ti ti-circle-x me-1"></i> Cancelled
                         </span>
                     <?php else: ?>
                         <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-1 rounded-pill fw-bold">
@@ -35,10 +41,15 @@ $isCompleted = ($s['status'] === 'completed');
                 </div>
             </div>
             
-            <?php if (!$isCompleted): ?>
-                <button type="button" class="btn btn-success fw-bold rounded-pill px-4 shadow-sm" data-bs-toggle="modal" data-bs-target="#reconcileModal">
-                    <i class="ti ti-checks"></i> Review &amp; Reconcile Live Stock
-                </button>
+            <?php if ($isActive): ?>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-outline-danger fw-bold rounded-pill px-4" data-bs-toggle="modal" data-bs-target="#cancelAuditModal">
+                        <i class="ti ti-x"></i> Cancel Audit
+                    </button>
+                    <button type="button" class="btn btn-success fw-bold rounded-pill px-4 shadow-sm" data-bs-toggle="modal" data-bs-target="#reconcileModal">
+                        <i class="ti ti-checks"></i> Review &amp; Reconcile Live Stock
+                    </button>
+                </div>
             <?php endif; ?>
         </div>
 
@@ -106,7 +117,7 @@ $isCompleted = ($s['status'] === 'completed');
     </div>
 
     <!-- Live Scanner Terminal (Only when In Progress) -->
-    <?php if (!$isCompleted): ?>
+    <?php if ($isActive): ?>
         <div class="audit-scanner-box p-4 mb-4">
             <div class="row g-4 align-items-center">
                 <div class="col-lg-8">
@@ -221,7 +232,7 @@ $isCompleted = ($s['status'] === 'completed');
                                     </span>
                                 </td>
                                 <td class="text-end pe-4">
-                                    <?php if ($isCompleted): ?>
+                                    <?php if (!$isActive): ?>
                                         <span class="badge bg-light text-dark border px-2.5 py-1 rounded-pill"><?= htmlspecialchars(ucfirst($it['reconciliation_status'])) ?></span>
                                     <?php else: ?>
                                         <select class="form-select form-select-sm rounded-pill js-recon-action-select d-inline-block" data-item-id="<?= (int)$it['id'] ?>" style="width: auto; min-width: 170px;">

@@ -679,10 +679,10 @@
             {
                 element: '[data-tour="reports-tab-reconciliation"], #tab-reconciliation-btn',
                 activateTab: '[data-tour="reports-tab-reconciliation"], #tab-reconciliation-btn',
-                title: 'Bank Reconciliation Tab (Reporting Fallback)',
-                purpose: 'Displays fallback and historical bank reconciliation metrics against internal payment transactions.',
-                usage: 'Verify that the unreconciled difference remains at zero; automated statement scroll processing is retired.',
-                avoid: 'Do not expect active scroll upload here; fee payments are verified directly via Daybook and Cashbook ledgers.'
+                title: 'Bank Reconciliation Reporting',
+                purpose: 'Displays historical bank reconciliation metrics against posted payment transactions.',
+                usage: 'Use the dedicated Bank Reconciliation workspace to stage statement files and post verified rows; use this report to review ledger results.',
+                avoid: 'Do not treat an uploaded statement as posted until its eligible rows have been explicitly confirmed.'
             },
             {
                 element: '[data-tour="reports-tab-fee-heads"], #tab-fee-heads-btn',

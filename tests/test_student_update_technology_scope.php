@@ -191,7 +191,7 @@ try {
     scopeAssert(str_contains($controller, '$can_edit_student_financial_contract)'), 'Controller does not pass the dedicated fee-plan configuration capability.');
     scopeAssert(substr_count($controller, 'assertStudentAccess($sid, $user_tech_ids, $student_scope_restricted)') >= 2, 'Student ledger and email AJAX endpoints do not enforce the shared student-program guard.');
     scopeAssert(str_contains($controller, '], $user_tech_ids, $student_scope_restricted);'), 'Student listing does not use the effective admission scope.');
-    scopeAssert(str_contains($controller, 'saveBulkPerformanceConfigurable($eventId, $scores, $email, $user_tech_ids, $is_restricted_role)'), 'Academic performance writes no longer preserve base-role program restrictions.');
+    scopeAssert(!str_contains($controller, 'save_bulk_performance') && !str_contains($controller, 'saveBulkPerformanceConfigurable('), 'Retired student-directory bulk marks writes remain unreachable.');
     scopeAssert(str_contains($controller, "hash_equals((string)\$_SESSION['csrf_token']"), 'Student AJAX fetch endpoints do not enforce CSRF.');
     $studentsJs = file_get_contents(__DIR__ . '/../student_management/assets/js/students.js');
     scopeAssert(

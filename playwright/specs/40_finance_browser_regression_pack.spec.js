@@ -42,73 +42,48 @@ test.describe('Phase 8 — Real Browser Finance Regression Pack', () => {
     await auth.login(credentials.admin.email, credentials.admin.password);
   });
 
-  test('40.01: Bank Scroll Reconciliation retirement: tab and modals absent, fallback to active fee workspace', async ({ page }) => {
+  test('40.01: Legacy bank-scroll URL opens the dedicated reconciliation workspace', async ({ page }) => {
     const errorMonitor = new ErrorMonitor(page);
 
-    // Navigate to fees.php with retired tab=bank_scroll query
+    // Legacy links remain valid after the feature was restored as a dedicated workspace.
     await page.goto('student_management/index.php?module=fees.php&tab=bank_scroll', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('.finance-container')).toBeVisible({ timeout: 15000 });
 
-    // Assert Bank Scroll Reconciliation tab button is absent from the DOM
-    const bankScrollTabBtn = page.locator('button[data-bs-target="#bank_scroll"], #tab-bank-scroll-btn');
-    await expect(bankScrollTabBtn).toHaveCount(0);
+    await expect(page).toHaveURL(/bank-reconciliation|bank_reconciliation/);
+    await expect(page.locator('#bank_scroll')).toBeVisible();
+    await expect(page.locator('#scrollStatBatches')).toBeVisible();
+    await expect(page.locator('#scrollStatTotalRows')).toBeVisible();
+    await expect(page.locator('#scrollStatPosted')).toBeVisible();
+    await expect(page.locator('#scrollStatExceptions')).toBeVisible();
+    await expect(page.locator('#bankScrollBatchesTable')).toBeVisible();
 
-    // Assert Bank Scroll pane is absent
-    const bankScrollPane = page.locator('#bank_scroll');
-    await expect(bankScrollPane).toHaveCount(0);
-
-    // Assert Bank Scroll KPI metric cards are absent
-    await expect(page.locator('#scrollStatBatches')).toHaveCount(0);
-    await expect(page.locator('#scrollStatTotalRows')).toHaveCount(0);
-    await expect(page.locator('#scrollStatPosted')).toHaveCount(0);
-    await expect(page.locator('#scrollStatExceptions')).toHaveCount(0);
-
-    // Assert Upload Bank Scroll trigger button is absent
-    const uploadBtn = page.locator('button[data-bs-target="#uploadBankScrollModal"]');
-    await expect(uploadBtn).toHaveCount(0);
-
-    // Assert active workspace is visible and operational (Invoices / Fee workspace fallback)
-    await expect(page.locator('.invoice-table, .invoice-filter-toolbar, .table-responsive-invoices, #subtab-plans-btn').first()).toBeVisible({ timeout: 10000 });
-
-    errorMonitor.assertNoErrors('40.01 Bank Scroll Retirement & Fallback');
+    errorMonitor.assertNoErrors('40.01 Bank Reconciliation Workspace');
   });
 
-  test('40.02: Invoices direct route fallback: ?tab=bank_scroll safely renders normal invoices and rejects disabled AJAX actions', async ({ page }) => {
+  test('40.02: Invoices legacy bank-scroll URL redirects to reconciliation', async ({ page }) => {
     const errorMonitor = new ErrorMonitor(page);
 
-    // Navigate to fee_invoices.php with retired tab=bank_scroll query
+    // Navigate through the legacy fee_invoices.php tab URL.
     await page.goto('student_management/index.php?module=fee_invoices.php&tab=bank_scroll', { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('.finance-container, .card, .invoice-table').first()).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('#bank_scroll')).toBeVisible({ timeout: 15000 });
+    await expect(page).toHaveURL(/bank-reconciliation|bank_reconciliation/);
 
-    // Assert Bank Scroll tab button is absent
-    const bankScrollTabBtn = page.locator('button[data-bs-target="#bank_scroll"], #tab-bank-scroll-btn');
-    await expect(bankScrollTabBtn).toHaveCount(0);
-
-    // Assert Invoices table or list is present
-    await expect(page.locator('.invoice-table, .invoice-filter-toolbar, .table-responsive-invoices').first()).toBeVisible({ timeout: 10000 });
-
-    errorMonitor.assertNoErrors('40.02 Invoices Route Retirement Fallback');
+    errorMonitor.assertNoErrors('40.02 Invoices Legacy Route Bridge');
   });
 
-  test('40.03: Backend AJAX bank scroll actions fail safely with disabled notification', async ({ page }) => {
+  test('40.03: Reconciliation actions reject requests without CSRF', async ({ page }) => {
     const errorMonitor = new ErrorMonitor(page);
 
-    // Verify disabled AJAX actions fail safely when invoked
-    const actions = ['upload_bank_scroll', 'get_bank_scroll_batches', 'get_bank_scroll_batch_rows', 'post_bank_scroll_rows', 'export_bank_scroll_exceptions'];
+    const resp = await page.request.post('student_management/bank_reconciliation.php?ajax=1', {
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      form: { action: 'get_bank_scroll_batches' }
+    });
+    expect(resp.status()).toBe(419);
+    const data = await resp.json();
+    expect(data.status).toBe('error');
+    expect(data.message).toMatch(/security token/i);
 
-    for (const actionName of actions) {
-      const resp = await page.request.post('student_management/fee_invoices.php', {
-        headers: { 'X-Requested-With': 'XMLHttpRequest' },
-        form: { action: actionName }
-      });
-      const data = await resp.json().catch(() => null);
-      if (data) {
-        expect(data.status).toBe('error');
-        expect(data.message).toContain('Bank reconciliation is temporarily disabled.');
-      }
-    }
-
-    errorMonitor.assertNoErrors('40.03 Disabled Backend AJAX Actions');
+    errorMonitor.assertNoErrors('40.03 Reconciliation CSRF Guard');
   });
 
   test('40.04: Payroll & EOBI console tab navigation and active tab state URL persistence', async ({ page }) => {

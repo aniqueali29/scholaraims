@@ -36,6 +36,9 @@ $staffBlockedA = 0;
 $staffProhibitedA = 0;
 $stdB = 0;
 $staffB = 0;
+$sessionA = 0;
+$sessionB = 0;
+$exitCode = 0;
 $booksToCleanup = [];
 $institutionsToCleanup = [];
 
@@ -67,28 +70,39 @@ try {
     $adminEmailA = "admin_a_" . strtolower($testSuffix) . "@scholaraims.test";
     $adminEmailB = "admin_b_" . strtolower($testSuffix) . "@scholaraims.test";
 
+    $sessionStmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, start_date, end_date, is_active) VALUES (?, ?, ?, '2026-07-01', '2027-06-30', 1)");
+    $sessionNameA = "DEV_TEST Session A {$testSuffix}";
+    $sessionStmt->bind_param('iss', $tenantA, $sessionNameA, $sessionNameA);
+    lib_test_assert($sessionStmt->execute(), 'Failed to create Tenant A academic session.');
+    $sessionA = (int)$sessionStmt->insert_id;
+    $sessionNameB = "DEV_TEST Session B {$testSuffix}";
+    $sessionStmt->bind_param('iss', $tenantB, $sessionNameB, $sessionNameB);
+    lib_test_assert($sessionStmt->execute(), 'Failed to create Tenant B academic session.');
+    $sessionB = (int)$sessionStmt->insert_id;
+    $sessionStmt->close();
+
     // Setup Active Students for Tenant A
-    $stStmt = $conn->prepare("INSERT INTO students (institution_id, name, roll_no, email, status) VALUES (?, ?, ?, ?, 'active')");
+    $stStmt = $conn->prepare("INSERT INTO students (institution_id, session_id, name, roll_no, email, status) VALUES (?, ?, ?, ?, ?, 'active')");
     $rollA1 = "LIB-R1-" . $testSuffix;
     $emailA1 = "student_a1_" . strtolower($testSuffix) . "@scholaraims.test";
     $nameA1 = "DEV_TEST Student A1 " . $testSuffix;
-    $stStmt->bind_param("isss", $tenantA, $nameA1, $rollA1, $emailA1);
+    $stStmt->bind_param("iisss", $tenantA, $sessionA, $nameA1, $rollA1, $emailA1);
     lib_test_assert($stStmt->execute(), "Failed to create Student A1.");
     $stdA1 = (int)$stStmt->insert_id;
 
     $rollA2 = "LIB-R2-" . $testSuffix;
     $emailA2 = "student_a2_" . strtolower($testSuffix) . "@scholaraims.test";
     $nameA2 = "DEV_TEST Student A2 " . $testSuffix;
-    $stStmt->bind_param("isss", $tenantA, $nameA2, $rollA2, $emailA2);
+    $stStmt->bind_param("iisss", $tenantA, $sessionA, $nameA2, $rollA2, $emailA2);
     lib_test_assert($stStmt->execute(), "Failed to create Student A2.");
     $stdA2 = (int)$stStmt->insert_id;
 
     // Inactive Student for Tenant A
-    $inactStmt = $conn->prepare("INSERT INTO students (institution_id, name, roll_no, email, status) VALUES (?, ?, ?, ?, 'inactive')");
+    $inactStmt = $conn->prepare("INSERT INTO students (institution_id, session_id, name, roll_no, email, status) VALUES (?, ?, ?, ?, ?, 'inactive')");
     $rollInact = "LIB-INACT-" . $testSuffix;
     $emailInact = "student_inact_" . strtolower($testSuffix) . "@scholaraims.test";
     $nameInact = "DEV_TEST Inactive Student " . $testSuffix;
-    $inactStmt->bind_param("isss", $tenantA, $nameInact, $rollInact, $emailInact);
+    $inactStmt->bind_param("iisss", $tenantA, $sessionA, $nameInact, $rollInact, $emailInact);
     lib_test_assert($inactStmt->execute(), "Failed to create Inactive Student.");
     $stdInactiveA = (int)$inactStmt->insert_id;
     $inactStmt->close();
@@ -97,7 +111,7 @@ try {
     $rollB = "LIB-RB-" . $testSuffix;
     $emailB = "student_b_" . strtolower($testSuffix) . "@scholaraims.test";
     $nameB = "DEV_TEST Student B " . $testSuffix;
-    $stStmt->bind_param("isss", $tenantB, $nameB, $rollB, $emailB);
+    $stStmt->bind_param("iisss", $tenantB, $sessionB, $nameB, $rollB, $emailB);
     lib_test_assert($stStmt->execute(), "Failed to create Student B.");
     $stdB = (int)$stStmt->insert_id;
     $stStmt->close();
@@ -330,6 +344,16 @@ try {
     // CASE 4: Student Borrower Issue & Duplicate Loan Guard
     // ─────────────────────────────────────────────────────────────────────────
     echo "--- Case 4: Student Borrower Issue & Duplicate Loan Guard ---\n";
+    $bookOptions = LibraryService::searchIssueOptions($conn, $tenantA, 'book', $testSuffix);
+    lib_test_assert(count($bookOptions) > 0 && in_array($book1Id, array_column($bookOptions, 'id'), true), "Bounded issue lookup finds matching available books.");
+    $foreignBookOptions = LibraryService::searchIssueOptions($conn, $tenantB, 'book', $bookData['isbn']);
+    lib_test_assert(count($foreignBookOptions) === 0, "Issue option search is tenant-isolated.");
+    $studentOptions = LibraryService::searchIssueOptions($conn, $tenantA, 'student', $rollA1);
+    lib_test_assert(count($studentOptions) === 1 && (int)$studentOptions[0]['id'] === $stdA1, "Issue lookup resolves active student by roll number.");
+    $staffOptions = LibraryService::searchIssueOptions($conn, $tenantA, 'staff', $sfNameA1);
+    lib_test_assert(count($staffOptions) === 1 && (int)$staffOptions[0]['id'] === $staffA1, "Issue lookup resolves eligible active staff.");
+    $blockedStaffOptions = LibraryService::searchIssueOptions($conn, $tenantA, 'staff', $sfNameBlk);
+    lib_test_assert(count($blockedStaffOptions) === 0, "Issue lookup excludes blocked staff.");
     // 1. Attempt issue to inactive student
     $inactIssue = LibraryService::issueBook($conn, $tenantA, [
         'book_id' => $book1Id,
@@ -545,7 +569,7 @@ try {
     lib_test_assert($overdueTxRow['status'] === 'issued', "Overdue transaction status must be reset to 'issued'.");
     lib_test_assert(abs((float)$overdueTxRow['fine_amount'] - 100.00) < 0.01, "Accrued fine must not be erased upon overdue renewal.");
     lib_test_assert((int)$overdueTxRow['fee_invoice_id'] === (int)$overdueRenewRes['invoice_id'], "Fee invoice ID must match.");
-    $expectedRenewDueDate = date('Y-m-d', strtotime('+14 days'));
+    $expectedRenewDueDate = (new DateTimeImmutable('now', new DateTimeZone('Asia/Karachi')))->modify('+14 days')->format('Y-m-d');
     lib_test_assert($overdueTxRow['due_date'] === $expectedRenewDueDate, "New due date for overdue renewal must be extended from today.");
 
     // Verify invoice row in fee_invoices
@@ -587,15 +611,15 @@ try {
     $chkResvNotif->execute();
     $notifRow = $chkResvNotif->get_result()->fetch_assoc();
     $chkResvNotif->close();
-    lib_test_assert($notifRow['status'] === 'notifying' && empty($notifRow['expires_at']), "Queue acceptance must not start the reservation hold.");
+    lib_test_assert($notifRow['status'] === 'notified' && !empty($notifRow['expires_at']), "Reservation promotion must start the physical hold immediately.");
     lib_test_assert(MailQueue::recordBusinessAccepted($conn, [
         'institution_id' => $tenantA,
         'business_type' => 'library_reservation',
         'business_id' => $resvId . ':48',
-    ]), "Provider acceptance did not activate the reservation hold.");
+    ]), "Provider acceptance was not idempotent for the active reservation hold.");
     $notifRow = $conn->query("SELECT status, expires_at FROM library_reservations WHERE id = {$resvId}")->fetch_assoc() ?: [];
-    lib_test_assert(($notifRow['status'] ?? '') === 'notified' && !empty($notifRow['expires_at']), "Provider acceptance must start the reservation hold.");
-    echo "  [PASS] Reservation hold starts only after provider acceptance\n";
+    lib_test_assert(($notifRow['status'] ?? '') === 'notified' && !empty($notifRow['expires_at']), "Provider acceptance changed the active reservation hold incorrectly.");
+    echo "  [PASS] Reservation hold starts immediately and provider acceptance is idempotent\n";
 
     // ─────────────────────────────────────────────────────────────────────────
     // CASE 9: Library Analytics & Dashboard Calculations
@@ -604,6 +628,10 @@ try {
     $analytics = LibraryService::getAnalyticsDashboardData($conn, $tenantA, 50, 1);
     lib_test_assert(isset($analytics['kpis']), "Analytics dashboard data must include KPIs.");
     lib_test_assert((int)$analytics['kpis']['total_books'] >= 3, "Total books KPI mismatch.");
+    foreach (['total_titles', 'available_books', 'low_stock_titles', 'active_loans', 'overdue_count', 'active_reservations', 'issued_today', 'returned_today', 'due_today', 'lost_count', 'total_fines'] as $kpiKey) {
+        lib_test_assert(array_key_exists($kpiKey, $analytics['kpis']), "Operational KPI '{$kpiKey}' is missing.");
+    }
+    lib_test_assert(count($analytics['circulation_trend'] ?? []) === 7, "Seven-day circulation trend must contain exactly seven bounded date buckets.");
     lib_test_assert(isset($analytics['recent_transactions']), "Recent transactions array missing.");
     lib_test_assert(isset($analytics['categories_dist']), "Category distribution array missing.");
 
@@ -694,7 +722,7 @@ try {
 
 } catch (Throwable $e) {
     echo "\nTEST EXCEPTION: " . $e->getMessage() . " in " . $e->getFile() . ":" . $e->getLine() . "\n";
-    exit(1);
+    $exitCode = 1;
 } finally {
     // Teardown Test Records
     if (!empty($booksToCleanup)) {
@@ -713,6 +741,9 @@ try {
         $conn->query("DELETE FROM library_books WHERE institution_id IN ({$instIn})");
         $conn->query("DELETE FROM students WHERE institution_id IN ({$instIn})");
         $conn->query("DELETE FROM users WHERE institution_id IN ({$instIn})");
+        $conn->query("DELETE FROM academic_sessions WHERE institution_id IN ({$instIn})");
         $conn->query("DELETE FROM institutions WHERE id IN ({$instIn})");
     }
 }
+
+exit($exitCode);

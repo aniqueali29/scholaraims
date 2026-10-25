@@ -31,7 +31,6 @@
     'exam_results.php': 'exam-results',
     'id_card_builder': 'id-cards',
     'qr_generator': 'qr-generator',
-    'library_analytics': 'library-analytics',
     'library_books': 'library-books',
     'library_transactions': 'library-transactions',
     'library_audit': 'library-audit',
@@ -58,6 +57,8 @@
     'fee_reports': 'fee-reports',
     'finance_settings': 'finance-settings',
     'finance_settings.php': 'finance-settings',
+    'bank_reconciliation': 'bank-reconciliation',
+    'bank_reconciliation.php': 'bank-reconciliation',
     'finance_help': 'finance-help',
     'finance_help.php': 'finance-help',
     'manage_classes': 'classes',
@@ -174,7 +175,7 @@
 
     if (query.includes('tab=bank_scroll')) {
       if (file === 'fees' || file === 'finance' || file === 'fees.php') {
-        return 'fee_invoices.php';
+        return 'bank_reconciliation.php';
       }
     }
 

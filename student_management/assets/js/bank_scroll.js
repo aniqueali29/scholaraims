@@ -32,15 +32,34 @@
     function safeConfirm(title, msg, onConfirm) {
         if (typeof window.smartConfirm === 'function') {
             window.smartConfirm(title, msg, onConfirm);
-        } else if (window.confirm(msg)) {
-            onConfirm();
+        } else if (typeof window.showToast === 'function') {
+            window.showToast('Confirmation dialog is unavailable. Refresh the page and try again.', 'warning');
         }
     }
 
+    function actionUrl() {
+        return window.BANK_RECONCILIATION_ENDPOINT || window.ACTION_HUB || 'bank_reconciliation.php?ajax=1';
+    }
+
+    function permissions() {
+        return window.BANK_RECONCILIATION_PERMISSIONS || {};
+    }
+
     let isScrollBatchesLoading = false;
+    function revealBankReconciliationPage() {
+        const content = document.getElementById('bankReconciliationPageContent');
+        const skeleton = document.getElementById('bankReconciliationPageSkeleton');
+        if (content) content.hidden = false;
+        if (skeleton) skeleton.remove();
+    }
+
     window.loadScrollBatches = function() {
         const tbody = document.getElementById('bankScrollBatchesTbody');
-        if (!tbody || isScrollBatchesLoading) return;
+        if (!tbody) {
+            revealBankReconciliationPage();
+            return;
+        }
+        if (isScrollBatchesLoading) return;
         isScrollBatchesLoading = true;
         if (window.SASkeleton) window.SASkeleton.showRows(tbody, 11, 'Loading bank statement batches', 6);
 
@@ -48,9 +67,7 @@
         fd.append('action', 'get_bank_scroll_batches');
         fd.append('csrf_token', window.currentCsrfToken || '');
 
-        const actionUrl = window.ACTION_HUB || 'fees.php?ajax=1';
-
-        fetch(actionUrl, { method: 'POST', body: fd })
+        fetch(actionUrl(), { method: 'POST', body: fd })
             .then(parseFeeResponse)
             .then(res => {
                 if (window.SASkeleton) window.SASkeleton.hideRows(tbody);
@@ -64,7 +81,7 @@
                     return;
                 }
 
-                const batches = res.data?.batches || [];
+                const batches = res.batches || res.data?.batches || [];
                 let totalScanned = 0;
                 let totalPosted = 0;
                 let totalExceptions = 0;
@@ -98,10 +115,7 @@
                                     </span>
                                 </div>
                                 <h5 class="fw-bold text-dark mb-1">No Bank Scrolls Uploaded Yet</h5>
-                                <p class="text-muted small mb-3">Upload your bank statement CSV file to automatically reconcile challan payments against student records.</p>
-                                <button type="button" class="btn btn-primary rounded-pill px-4 shadow-sm" data-bs-toggle="modal" data-bs-target="#uploadBankScrollModal">
-                                    <i class="fas fa-cloud-upload-alt me-1.5"></i>Upload Bank Scroll (CSV)
-                                </button>
+                                <p class="text-muted small mb-0">Use the upload widget to add a bank statement CSV and reconcile challan payments against student records.</p>
                             </div>
                         </td>
                     </tr>`;
@@ -180,9 +194,9 @@
                                 <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 py-1.5 shadow-2xs d-inline-flex align-items-center gap-1.5 btn-review-batch" data-batch-id="${b.id}">
                                     <i class="fas fa-tasks"></i><span>Reconcile</span>
                                 </button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-1.5 btn-export-exceptions" data-batch-id="${b.id}" title="Download Exceptions CSV">
+                                ${permissions().export ? `<button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-1.5 btn-export-exceptions" data-batch-id="${b.id}" title="Download Exceptions CSV">
                                     <i class="fas fa-download"></i>
-                                </button>
+                                </button>` : ''}
                             </div>
                         </td>
                     </tr>`;
@@ -195,6 +209,7 @@
             })
             .finally(() => {
                 isScrollBatchesLoading = false;
+                revealBankReconciliationPage();
             });
     };
 
@@ -216,9 +231,7 @@
         fd.append('batch_id', batchId);
         fd.append('csrf_token', window.currentCsrfToken || '');
 
-        const actionUrl = window.ACTION_HUB || 'fees.php?ajax=1';
-
-        fetch(actionUrl, { method: 'POST', body: fd })
+        fetch(actionUrl(), { method: 'POST', body: fd })
             .then(parseFeeResponse)
             .then(res => {
                 if (window.SASkeleton) window.SASkeleton.hideRows(rowsTbody);
@@ -309,11 +322,11 @@
         filtered.forEach(r => {
             const curSym = window.INST_CURRENCY_SYMBOL || 'PKR ';
             const amtStr = curSym + parseFloat(r.paid_amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-            const invText = r.matched_invoice_no ? `<span class="fw-semibold text-primary">#${escapeHtml(r.matched_invoice_no)}</span>` : '<span class="text-muted small">None</span>';
-            const stdText = r.student_name ? `<span class="fw-medium">${escapeHtml(r.student_name)}</span> <small class="text-muted d-block">${escapeHtml(r.admission_no || '')}</small>` : '<span class="text-muted small">--</span>';
+            const invText = r.matched_invoice_id ? `<span class="fw-semibold text-primary">#${escapeHtml(r.matched_invoice_id)}</span> <small class="text-muted d-block">${escapeHtml(r.invoice_title || '')}</small>` : '<span class="text-muted small">None</span>';
+            const stdText = r.student_name ? `<span class="fw-medium">${escapeHtml(r.student_name)}</span> <small class="text-muted d-block">${escapeHtml(r.student_roll_no || '')}</small>` : '<span class="text-muted small">--</span>';
             const detailText = r.exception_reason ? `<span class="small text-danger">${escapeHtml(r.exception_reason)}</span>` : '<span class="small text-muted">Ready for posting</span>';
 
-            const actionBtn = (r.match_status === 'matched' || r.match_status === 'partial')
+            const actionBtn = permissions().post && !r.posted_payment_id && (r.match_status === 'matched' || r.match_status === 'partial')
                 ? `<button type="button" class="btn btn-sm btn-outline-success rounded-pill px-2.5 py-0.5 btn-post-single-row" data-row-id="${r.id}"><i class="fas fa-check me-1"></i>Post</button>`
                 : (r.match_status === 'posted' ? '<i class="fas fa-check text-success"></i>' : '--');
 
@@ -332,6 +345,103 @@
         tbody.innerHTML = html;
     }
 
+    function splitPastedLine(line, delimiter) {
+        const cells = [];
+        let value = '';
+        let quoted = false;
+        for (let i = 0; i < line.length; i += 1) {
+            const char = line[i];
+            if (char === '"' && line[i + 1] === '"' && quoted) {
+                value += '"';
+                i += 1;
+            } else if (char === '"') {
+                quoted = !quoted;
+            } else if (char === delimiter && !quoted) {
+                cells.push(value.trim());
+                value = '';
+            } else {
+                value += char;
+            }
+        }
+        cells.push(value.trim());
+        return cells;
+    }
+
+    function getPastedRows(text) {
+        const lines = String(text || '').trim().split(/\r?\n/).filter(line => line.trim());
+        if (!lines.length) return [];
+        const delimiter = lines[0].includes('\t') ? '\t' : (lines[0].includes(';') ? ';' : ',');
+        const rows = lines.map(line => splitPastedLine(line, delimiter));
+        const headers = rows[0].map(value => value.toLowerCase().replace(/[^a-z0-9]/g, ''));
+        const isHeader = headers.some(value => ['reference', 'referenceno', 'ref', 'refno', 'challan', 'challanno', 'voucherno', 'invoiceid'].includes(value))
+            && headers.some(value => ['amount', 'paidamount', 'paymentamount', 'depositamount', 'paid'].includes(value));
+        return isHeader ? rows.slice(1) : rows;
+    }
+
+    function renderPastePreview() {
+        const input = document.getElementById('bankStatementRows');
+        const preview = document.getElementById('bankPastePreview');
+        const form = document.getElementById('pasteBankTransactionsForm');
+        const submit = form?.querySelector('.bank-stage-submit');
+        if (!input || !preview || !submit) return;
+        const rows = getPastedRows(input.value);
+        if (!rows.length) {
+            preview.hidden = true;
+            preview.innerHTML = '';
+            submit.disabled = true;
+            return;
+        }
+        const checked = rows.map(row => {
+            const amount = String(row[1] || '').replace(/(?:PKR|Rs\.?|[,\s$])/gi, '');
+            return { row, valid: Boolean(String(row[0] || '').trim()) && Number.isFinite(Number(amount)) && Number(amount) > 0 };
+        });
+        const invalid = checked.filter(item => !item.valid).length;
+        preview.hidden = false;
+        preview.innerHTML = `
+            <div class="bank-paste-preview-summary">
+                <strong>${checked.length} row${checked.length === 1 ? '' : 's'} detected</strong>
+                <span class="${invalid ? 'text-danger' : 'text-success'}"><i class="fas ${invalid ? 'fa-circle-exclamation' : 'fa-circle-check'} me-1"></i>${invalid ? `${invalid} need attention` : 'Ready to continue'}</span>
+            </div>
+            <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Reference</th><th>Amount</th><th>Date</th><th>Status</th></tr></thead><tbody>
+                ${checked.slice(0, 5).map(item => `<tr><td>${escapeHtml(item.row[0] || '—')}</td><td>${escapeHtml(item.row[1] || '—')}</td><td>${escapeHtml(item.row[2] || 'Default date')}</td><td class="${item.valid ? 'text-success' : 'text-danger'}">${item.valid ? 'Ready' : 'Check row'}</td></tr>`).join('')}
+            </tbody></table></div>${checked.length > 5 ? `<div class="small text-muted px-3 py-2">And ${checked.length - 5} more row${checked.length - 5 === 1 ? '' : 's'}.</div>` : ''}`;
+        submit.disabled = invalid > 0;
+    }
+
+    function submitStagedTransactions(form) {
+        const btn = form.querySelector('.bank-stage-submit');
+        const original = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Matching...';
+        }
+        const fd = new FormData(form);
+        fd.set('csrf_token', window.currentCsrfToken || '');
+        fetch(actionUrl(), { method: 'POST', body: fd })
+            .then(parseFeeResponse)
+            .then(res => {
+                if (res.new_csrf && typeof window.updateCsrfState === 'function') window.updateCsrfState(res.new_csrf);
+                else if (res.new_csrf) window.currentCsrfToken = res.new_csrf;
+                if (res.status !== 'success') throw new Error(res.message || 'Transactions could not be staged.');
+                if (typeof window.showToast === 'function') window.showToast(res.message || 'Transactions staged for review.', 'success');
+                const modalEl = form.closest('.modal');
+                if (modalEl && typeof bootstrap !== 'undefined') bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+                form.reset();
+                if (form.id === 'pasteBankTransactionsForm') renderPastePreview();
+                if (res.batch_id) window.openBatchReview(res.batch_id);
+                else window.loadScrollBatches();
+            })
+            .catch(err => {
+                if (typeof window.showToast === 'function') window.showToast(err.message || 'Transactions could not be staged.', 'danger');
+            })
+            .finally(() => {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = original;
+                }
+            });
+    }
+
     window.submitBankScrollUpload = function(e) {
         if (e && typeof e.preventDefault === 'function') e.preventDefault();
         const form = e ? (e.target.closest('form') || e.target) : document.getElementById('bankScrollUploadForm');
@@ -345,9 +455,7 @@
         const fd = new FormData(form);
         fd.set('csrf_token', window.currentCsrfToken || '');
 
-        const actionUrl = window.ACTION_HUB || 'fees.php?ajax=1';
-
-        fetch(actionUrl, { method: 'POST', body: fd })
+        fetch(actionUrl(), { method: 'POST', body: fd })
             .then(parseFeeResponse)
             .then(res => {
                 if (btn) {
@@ -414,9 +522,7 @@
             }
             fd.append('csrf_token', window.currentCsrfToken || '');
 
-            const actionUrl = window.ACTION_HUB || 'fees.php?ajax=1';
-
-            fetch(actionUrl, { method: 'POST', body: fd })
+            fetch(actionUrl(), { method: 'POST', body: fd })
                 .then(parseFeeResponse)
                 .then(res => {
                     if (btn) {
@@ -453,27 +559,28 @@
     };
 
     window.downloadBatchExceptions = function() {
-        if (!activeBatchId) return;
-        const form = document.createElement('form');
-        form.method = 'POST';
-        form.action = window.ACTION_HUB || 'fees.php?ajax=1';
-        form.style.display = 'none';
-
-        const addField = (name, val) => {
-            const inp = document.createElement('input');
-            inp.type = 'hidden';
-            inp.name = name;
-            inp.value = val;
-            form.appendChild(inp);
-        };
-
-        addField('action', 'export_bank_scroll_exceptions');
-        addField('batch_id', activeBatchId);
-        addField('csrf_token', window.currentCsrfToken || '');
-
-        document.body.appendChild(form);
-        form.submit();
-        document.body.removeChild(form);
+        if (!activeBatchId || !permissions().export) return;
+        const fd = new FormData();
+        fd.append('action', 'export_bank_scroll_exceptions');
+        fd.append('batch_id', activeBatchId);
+        fd.append('csrf_token', window.currentCsrfToken || '');
+        fetch(actionUrl(), { method: 'POST', body: fd })
+            .then(parseFeeResponse)
+            .then(res => {
+                if (res.status !== 'success') throw new Error(res.message || 'Export failed.');
+                const blob = new Blob([res.csv || ''], { type: 'text/csv;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = res.filename || `bank-reconciliation-exceptions-${activeBatchId}.csv`;
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+                URL.revokeObjectURL(url);
+            })
+            .catch(err => {
+                if (typeof window.showToast === 'function') window.showToast(err.message || 'Export failed.', 'danger');
+            });
     };
 
     // Event delegation
@@ -573,11 +680,21 @@
     });
 
     document.addEventListener('submit', function(e) {
+        const stagedForm = e.target.closest('.bank-stage-form');
+        if (stagedForm) {
+            e.preventDefault();
+            submitStagedTransactions(stagedForm);
+            return;
+        }
         const form = e.target.closest('#bankScrollUploadForm');
         if (form) {
             e.preventDefault();
             window.submitBankScrollUpload(e);
         }
+    });
+
+    document.addEventListener('input', function(e) {
+        if (e.target.matches('#bankStatementRows')) renderPastePreview();
     });
 
     // Auto-load if tab is shown or currently active

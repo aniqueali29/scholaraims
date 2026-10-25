@@ -171,6 +171,11 @@ try {
     assertTest($retRes['success'] === true, "returnBook executed successfully");
     assertTest(!empty($retRes['notified_reservation']), "returnBook triggered autoNotifyNextReservation");
     assertTest((int)$retRes['notified_reservation']['reservation_id'] === (int)$queue[0]['id'], "Earliest waiting reservation (Student 1) was auto-notified");
+    assertTest(MailQueue::recordBusinessAccepted($conn, [
+        'institution_id' => $inst1_id,
+        'business_type' => 'library_reservation',
+        'business_id' => (int)$queue[0]['id'] . ':48',
+    ]), 'Provider acceptance remained idempotent for the active reservation hold');
 
     // Inspect queue after return
     $queueAfterRet = LibraryService::getReservationQueue($conn, $inst1_id, $book1_id);
@@ -187,6 +192,11 @@ try {
     assertTest($cancelRes['success'] === true, "cancelReservation succeeded");
     assertTest(!empty($cancelRes['next_notified']), "Cancelling notified reservation auto-notified the next waiting patron (Student 2)");
     assertTest((int)$cancelRes['next_notified']['reservation_id'] === (int)$queue[1]['id'], "Student 2 promoted to 'notified'");
+    assertTest(MailQueue::recordBusinessAccepted($conn, [
+        'institution_id' => $inst1_id,
+        'business_type' => 'library_reservation',
+        'business_id' => (int)$queue[1]['id'] . ':48',
+    ]), 'Provider acceptance remained idempotent for the next active hold');
 
     // Inspect final queue state
     $finalQueue = LibraryService::getReservationQueue($conn, $inst1_id, $book1_id);

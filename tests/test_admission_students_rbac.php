@@ -17,7 +17,7 @@ if ($controller === false || $table === false || $modals === false || $toolbar =
 $checks = [
     'Admission context requires Admission Students permission' => str_contains($controller, "\$students_context === 'admission' && !\$can_view_admission_students"),
     'Credential capability uses dedicated permission' => str_contains($controller, "checkPermission('student_credentials')"),
-    'Performance capability uses dedicated permission' => str_contains($controller, "checkPermission('performance')"),
+    'Retired bulk marks capability is absent' => !str_contains($controller, 'can_manage_student_performance') && !str_contains($controller, 'save_bulk_performance'),
     'ID card export requires module and dedicated permission' => str_contains($controller, "isModuleEnabled('id_cards', " . '$institution' . ") && checkPermission('id_card_builder')"),
     'Permanent deletion uses a dedicated permission' => str_contains($controller, "checkPermission('student_permanent_delete')"),
     'Legacy single deletion is retired' => str_contains($controller, 'Direct deletion is disabled') && !str_contains($controller, '$studentService->deleteStudent('),
@@ -26,7 +26,7 @@ $checks = [
     'Credential export is guarded server-side' => (bool)preg_match('/\$can_manage_student_credentials\s*\?\s*\$studentService->bulkResetExport/', $controller),
     'Password reset is guarded server-side' => (bool)preg_match('/\$can_manage_student_credentials\s*\?\s*\$studentService->changePassword/', $controller),
     'Suspend action is guarded server-side' => (bool)preg_match('/\$can_change_student_status\s*\?\s*\$studentService->suspendAccount/', $controller),
-    'Performance save is guarded server-side' => (bool)preg_match('/\$can_manage_student_performance\s*\?\s*\$studentService->saveBulkPerformanceConfigurable/', $controller),
+    'Bulk SBTE dispatch is examination-only' => str_contains($controller, "\$fetch_action === 'sbte_bulk_forward'") && str_contains($controller, '!$is_examination_context || !$can_manage_examination_students'),
     'Password menu is capability-gated' => str_contains($table, 'if (!empty($can_manage_student_credentials))'),
     'Suspend menu is capability-gated' => str_contains($table, 'if (!empty($can_change_student_status))'),
     'Permanent removal menu is capability-gated' => str_contains($table, 'if (!empty($can_permanently_delete_students))')

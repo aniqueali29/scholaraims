@@ -143,7 +143,7 @@ RewriteRule ^student_credential_settings\.php$ student_management/student_creden
 RewriteRule ^settings/student_credential_settings\.php$ student_management/student_credential_settings.php [QSA,L]
 RewriteRule ^id-cards$ student_management/index.php?module=id_card_builder.php [QSA,L]
 RewriteRule ^qr-generator$ student_management/index.php?module=qr_generator.php [QSA,L]
-RewriteRule ^library-analytics$ student_management/index.php?module=library_analytics.php [QSA,L]
+RewriteRule ^library-analytics$ student_management/index.php?module=dashboard_home.php&view=library [QSA,L]
 RewriteRule ^library-books$ student_management/index.php?module=library_books.php [QSA,L]
 RewriteRule ^library-transactions$ student_management/index.php?module=library_transactions.php [QSA,L]
 RewriteRule ^library-audit$ student_management/index.php?module=library_audit.php [QSA,L]
@@ -167,6 +167,7 @@ RewriteRule ^fee-reports$ student_management/index.php?module=fee_reports.php [Q
 
 RewriteRule ^fee-reports/([a-zA-Z0-9_\-]+)$ student_management/index.php?module=fee_reports.php&report=$1 [QSA,L]
 RewriteRule ^finance-settings$ student_management/index.php?module=finance_settings.php [QSA,L]
+RewriteRule ^bank-reconciliation$ student_management/index.php?module=bank_reconciliation.php [QSA,L]
 RewriteRule ^expense-management$ student_management/index.php?module=expense_management.php [QSA,L]
 RewriteRule ^finance-help$ student_management/index.php?module=finance_help.php [QSA,L]
 RewriteRule ^classes$ student_management/index.php?module=manage_classes.php [QSA,L]

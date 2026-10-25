@@ -126,7 +126,8 @@ Existing page-owned loaders such as Invoices, Students, and Fee Reports remain i
 | Student Library | Implemented | Student-portal loader mirrors three account totals, catalog/history tabs, search/category controls, the six-column book register, and responsive mobile book cards. |
 | Student Quiz Review | Implemented | Student-portal loader mirrors the result banner, four score metrics, question breakdown, and stacked mobile review flow. |
 | Fee Reports Workspace | Implemented | Query-aware route loader mirrors the shared report navigation, filters, six totals, and active seven/eight/nine-column register, then hands off to each report's request-bound loader. |
-| Fee Invoices Workspace | Implemented | Route loader mirrors invoice actions, unified search/filter toolbar, eight-column ledger, and pagination, then hands off to the existing request-bound invoice loader. |
+| Fee Invoices Workspace | Implemented | Uses only the existing request-bound invoice skeleton; the duplicate SPA route skeleton was removed so the page never flashes two loaders. |
+| Bank Reconciliation Workspace | Implemented | Page-owned loader mirrors the real heading, refresh action, four KPI cards, filters, search, and eleven-column batch register; it clears when the initial batch request settles and has no duplicate SPA route loader. |
 | Online Admission Application Details | Implemented | Request-bound modal loader mirrors the real two-column application field cards and collapses to one column on narrow mobile screens. |
 | Fee Package Editor | Implemented | Request-bound modal loader mirrors package metadata, fee-line heading/actions, exact eight-field line items, and responsive mobile item cards. |
 | Future Payment Arrangement | Implemented | Request-bound modal loader mirrors the policy notice, assigned package, future-term fields, audit reason, and three-column change history with mobile stacking. |
@@ -157,7 +158,7 @@ Existing page-owned loaders such as Invoices, Students, and Fee Reports remain i
 | Student Scan Result | Implemented | Request-bound loader mirrors the centered attendance-result icon, title, and message region without masking the camera scanner. |
 | Assigned Staff Members Modal | Implemented | Request-bound modal loader mirrors the search/counter toolbar and five-column personnel, contact, role, department/technology, and status register, with responsive staff cards and close cleanup. |
 
-The retired Bank Reconciliation route intentionally has no separate loader: it resolves to the canonical Student Ledger workflow, so creating a legacy-screen skeleton would fabricate a page that users cannot reach.
+Bank Reconciliation is active again and uses its page-owned, initial-request loader documented above.
 
 ## Maintenance method for future surfaces
 

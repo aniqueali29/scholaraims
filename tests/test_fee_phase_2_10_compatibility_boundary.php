@@ -11,8 +11,8 @@
  * 6. Multi-tenant isolation for Finance Overview report (Tenant B receives 0 data from Tenant A).
  * 7. Base schema verification: install/schema.sql excludes dormant bank scroll tables from fresh installs.
  * 8. Non-destructive upgrade migration: m056_fee_bank_scroll_reconciliation preserves dormant state without DROP.
- * 9. Controller action rejection: student_management/fee_invoices.php and fees.php safely reject retired bank scroll actions.
- * 10. Controller tab routing: standalone GET ?tab=bank_scroll redirects to invoices; compound POST fees.php?tab=bank_scroll dispatches safely.
+ * 9. Controller compatibility: student_management/fee_invoices.php and fees.php delegate legacy bank-scroll actions safely.
+ * 10. Controller tab routing: legacy GET ?tab=bank_scroll redirects to the dedicated reconciliation workspace.
  * 11. Security guards: RBAC and CSRF enforcement on retired routes.
  * 12. UI hygiene: Absence of active bank scroll steps in finance_tour.js and proper retirement notices.
  * 13. Operational financial workflow: bank_transfer payments create Daybook BRV vouchers normally.
@@ -260,27 +260,19 @@ try {
     p210_assert(stripos($overviewBody, 'SELECT ') === false, "getFinanceOverviewReport contains zero inline SQL queries");
 
     // =========================================================================
-    // 3. Exact Disabled Payloads from Bank Scroll Stubs
+    // 3. Restored Bank Reconciliation Facade
     // =========================================================================
-    echo "\n--- 3. Exact Disabled Payloads from Bank Scroll Stubs ---\n";
+    echo "\n--- 3. Restored Bank Reconciliation Facade ---\n";
     // Construct dummy FeeService instance
     $dummySvc = new FeeService($conn, 1);
 
     // 3.1 uploadBankScroll
     $uploadRes = $dummySvc->uploadBankScroll(['name' => 'statement.csv', 'tmp_name' => ''], 1, 'HBL', '2026-09-01');
-    p210_assert($uploadRes === [
-        'status' => 'error',
-        'message' => 'Bank reconciliation is temporarily disabled.'
-    ], "uploadBankScroll returns the exact disabled compatibility payload");
+    p210_assert(($uploadRes['status'] ?? '') === 'error' && !str_contains((string)($uploadRes['message'] ?? ''), 'temporarily disabled'), "uploadBankScroll delegates to active upload validation");
 
     // 3.2 getBankScrollBatches
     $batchesRes = $dummySvc->getBankScrollBatches(10, 7);
-    p210_assert($batchesRes === [
-        'total' => 0,
-        'limit' => 10,
-        'offset' => 7,
-        'batches' => []
-    ], "getBankScrollBatches preserves pagination values in the exact empty payload");
+    p210_assert(($batchesRes['limit'] ?? null) === 10 && ($batchesRes['offset'] ?? null) === 7 && is_array($batchesRes['batches'] ?? null), "getBankScrollBatches preserves pagination and returns active data");
 
     // 3.3 getBankScrollBatchDetails
     $detailsRes = $dummySvc->getBankScrollBatchDetails(999);
@@ -292,10 +284,7 @@ try {
 
     // 3.5 postBankScrollRows
     $postRes = $dummySvc->postBankScrollRows(999, [1, 2, 3], 1, 'admin@example.com', []);
-    p210_assert($postRes === [
-        'status' => 'error',
-        'message' => 'Bank reconciliation is temporarily disabled.'
-    ], "postBankScrollRows returns the exact disabled compatibility payload");
+    p210_assert(($postRes['status'] ?? '') === 'error' && !str_contains((string)($postRes['message'] ?? ''), 'temporarily disabled'), "postBankScrollRows delegates to the active tenant-scoped service");
 
     // 3.6 exportBankScrollExceptions
     $exportRes = $dummySvc->exportBankScrollExceptions(999);
@@ -444,8 +433,8 @@ try {
     p210_assert(file_exists($schemaFile), "install/schema.sql exists");
     $schemaSql = file_get_contents($schemaFile);
 
-    p210_assert(stripos($schemaSql, 'CREATE TABLE `fee_bank_scroll_batches`') === false && stripos($schemaSql, 'CREATE TABLE fee_bank_scroll_batches') === false, "schema.sql does not create fee_bank_scroll_batches table");
-    p210_assert(stripos($schemaSql, 'CREATE TABLE `fee_bank_scroll_rows`') === false && stripos($schemaSql, 'CREATE TABLE fee_bank_scroll_rows') === false, "schema.sql does not create fee_bank_scroll_rows table");
+    p210_assert(stripos($schemaSql, 'CREATE TABLE IF NOT EXISTS `fee_bank_scroll_batches`') !== false, "schema.sql creates fee_bank_scroll_batches table");
+    p210_assert(stripos($schemaSql, 'CREATE TABLE IF NOT EXISTS `fee_bank_scroll_rows`') !== false, "schema.sql creates fee_bank_scroll_rows table");
 
     // =========================================================================
     // 6. Non-Destructive Upgrade Migration Verification
@@ -476,20 +465,19 @@ try {
     $invoicesSource = file_get_contents($invoicesControllerFile);
     $feesSource     = file_get_contents($feesControllerFile);
 
-    // 7.1 fee_invoices.php redirects bank_scroll tab to invoices
-    p210_assert(strpos($invoicesSource, "'tab'] === 'bank_scroll'") !== false || strpos($invoicesSource, '"tab"] === "bank_scroll"') !== false, "fee_invoices.php handles retired bank_scroll tab parameter");
-    p210_assert(strpos($invoicesSource, "'invoices'") !== false || strpos($invoicesSource, '"invoices"') !== false, "fee_invoices.php redirects to invoices route");
+    // 7.1 fee_invoices.php redirects legacy bank_scroll links to the dedicated workspace
+    p210_assert(strpos($invoicesSource, "'tab'] === 'bank_scroll'") !== false || strpos($invoicesSource, '"tab"] === "bank_scroll"') !== false, "fee_invoices.php handles the legacy bank_scroll tab parameter");
+    p210_assert(strpos($invoicesSource, "'bank-reconciliation'") !== false, "fee_invoices.php redirects to the reconciliation workspace");
 
     // 7.2 fee_invoices.php rejects bank scroll actions
     p210_assert(strpos($invoicesSource, "'upload_bank_scroll'") !== false, "fee_invoices.php checks for upload_bank_scroll action");
     p210_assert(strpos($invoicesSource, "'get_bank_scroll_batches'") !== false, "fee_invoices.php checks for get_bank_scroll_batches action");
-    p210_assert(strpos($invoicesSource, "'Bank reconciliation is temporarily disabled.'") !== false, "fee_invoices.php returns disabled error response");
+    p210_assert(strpos($invoicesSource, "bank_reconciliation.php") !== false, "fee_invoices.php bridges legacy actions to the dedicated controller");
 
-    // 7.3 fees.php rejects bank scroll actions
-    p210_assert(strpos($feesSource, "case 'upload_bank_scroll':") !== false, "fees.php catches upload_bank_scroll action in switch");
-    p210_assert(strpos($feesSource, "case 'get_bank_scroll_batches':") !== false, "fees.php catches get_bank_scroll_batches action in switch");
-    p210_assert(strpos($feesSource, "case 'post_bank_scroll_rows':") !== false, "fees.php catches post_bank_scroll_rows action in switch");
-    p210_assert(strpos($feesSource, "'Bank reconciliation is temporarily disabled.'") !== false, "fees.php returns disabled error response");
+    // 7.3 fees.php bridges legacy bank scroll actions before the finance dispatcher
+    p210_assert(strpos($feesSource, '$bankReconciliationActions') !== false, "fees.php identifies legacy bank reconciliation actions");
+    p210_assert(strpos($feesSource, "bank_reconciliation.php") !== false, "fees.php bridges legacy actions to the dedicated controller");
+    p210_assert(strpos($feesSource, "'Bank reconciliation is temporarily disabled.'") === false, "fees.php contains no stale disabled branch");
 
     // =========================================================================
     // 8. Security Guards (RBAC & CSRF on Controllers)
@@ -510,7 +498,7 @@ try {
 
     p210_assert(stripos($tourSource, 'tab_bank_scroll') === false, "finance_tour.js contains zero active tab_bank_scroll targets");
     p210_assert(stripos($tourSource, 'bank-scroll-tab') === false, "finance_tour.js contains zero active bank-scroll-tab targets");
-    p210_assert(stripos($tourSource, 'automated statement scroll processing is retired') !== false, "finance_tour.js explicitly notes scroll processing is retired in reconciliation help");
+    p210_assert(stripos($tourSource, 'automated statement scroll processing is retired') === false, "finance_tour.js does not describe active reconciliation as retired");
 
     // =========================================================================
     // 10. Operational Financial Workflow (Bank Transfer & Installments)
@@ -709,11 +697,12 @@ try {
     ');
     $invoiceProcOutput = $invoiceChild['stdout'];
     $decoded = json_decode(trim($invoiceProcOutput), true);
-    $invoiceRejected = trim($invoiceProcOutput) === '' || $decoded === [
-        'status' => 'error',
-        'message' => 'Bank reconciliation is temporarily disabled.'
-    ];
-    p210_assert($invoiceChild['exit_code'] === 0 && $invoiceRejected, "fee_invoices.php safely rejects the retired workflow without a server error");
+    $invoiceHandled = trim($invoiceProcOutput) === '' || (
+        is_array($decoded)
+        && ($decoded['status'] ?? '') === 'error'
+        && !str_contains((string)($decoded['message'] ?? ''), 'temporarily disabled')
+    );
+    p210_assert($invoiceChild['exit_code'] === 0 && $invoiceHandled, "fee_invoices.php safely delegates a legacy upload request without a server error");
 
     $feesChild = p210_run_php_child($sessionSetup . '
         $_SERVER["REQUEST_URI"] = "/scholaraims/student_management/fees.php?tab=bank_scroll";
@@ -726,12 +715,12 @@ try {
     ');
     $feesProcOutput = $feesChild['stdout'];
     $decoded = json_decode(trim($feesProcOutput), true);
-    $feesRejected = trim($feesProcOutput) === '' || $decoded === [
-        'status' => 'error',
-        'message' => 'Bank reconciliation is temporarily disabled.',
-        'new_csrf' => 'p210-csrf'
-    ];
-    p210_assert($feesChild['exit_code'] === 0 && $feesRejected, "fees.php safely rejects the retired workflow without a server error");
+    $feesHandled = trim($feesProcOutput) === '' || (
+        is_array($decoded)
+        && ($decoded['status'] ?? '') === 'error'
+        && !str_contains((string)($decoded['message'] ?? ''), 'temporarily disabled')
+    );
+    p210_assert($feesChild['exit_code'] === 0 && $feesHandled, "fees.php safely delegates a legacy upload request without a server error");
 
 } catch (Throwable $e) {
     echo "\n[EXCEPTION] " . $e->getMessage() . " at " . $e->getFile() . ":" . $e->getLine() . "\n";

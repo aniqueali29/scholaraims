@@ -658,9 +658,9 @@ try {
     echo "  [PASS] Multi-tenant boundary isolation strictly enforced across all finance paths\n";
 
     // -----------------------------------------------------------------
-    // CASE 11: Bank Scroll Retirement Safety & Fallback Verification
+    // CASE 11: Staged Bank Reconciliation & Ledger Posting
     // -----------------------------------------------------------------
-    echo "--- Case 11: Bank Scroll Retirement Safety & Fallback Verification ---\n";
+    echo "--- Case 11: Staged Bank Reconciliation & Ledger Posting ---\n";
     $consA1 = "CONS-A1-{$suffix}";
 
     // Seed Invoice A1: Exact candidate (500.00)
@@ -693,35 +693,29 @@ try {
     $daybookA->saveAccountMapping('fee_bank', $bankAccA);
     $daybookA->saveAccountMapping('fee_income', $incAccA);
 
-    // 1. Verify bank scroll upload fails safely with disabled message
+    // 1. Upload only stages the statement; it must not mutate the invoice.
+    $scrollFile = tempnam(sys_get_temp_dir(), 'DEV_TEST_RECON_');
+    file_put_contents($scrollFile, "reference_no,amount,date\n{$consA1},500.00," . date('Y-m-d') . "\n");
     $dummyFile = [
-        'name'     => "bank_scroll_1.csv",
+        'name'     => "DEV_TEST_bank_scroll_1.csv",
         'type'     => 'text/csv',
-        'tmp_name' => __FILE__,
+        'tmp_name' => $scrollFile,
         'error'    => UPLOAD_ERR_OK,
-        'size'     => 100
+        'size'     => filesize($scrollFile)
     ];
-    $uploadRes = $feeServiceA->uploadBankScroll($dummyFile, $adminUserA, 'Test Bank Alfalah', '2026-09-01');
-    fin_test_assert(($uploadRes['status'] ?? '') === 'error', "uploadBankScroll did not return error");
-    fin_test_assert(stripos($uploadRes['message'] ?? '', 'disabled') !== false, "uploadBankScroll error message missing 'disabled'");
-    echo "  [PASS] uploadBankScroll fails safely with disabled notification\n";
+    $_SESSION['email'] = $uEmailA;
+    $uploadRes = $feeServiceA->uploadBankScroll($dummyFile, $adminUserA, 'Test Bank Alfalah', date('Y-m-d'));
+    fin_test_assert(($uploadRes['status'] ?? '') === 'success', "Bank statement staging failed: " . ($uploadRes['message'] ?? ''));
+    $batchId = (int)($uploadRes['batch_id'] ?? 0);
+    $stagedInvoice = $conn->query("SELECT paid_amount FROM fee_invoices WHERE id = {$invA1Id}")->fetch_assoc();
+    fin_test_assert($batchId > 0 && abs((float)$stagedInvoice['paid_amount']) < 0.01, 'Uploading stages rows without changing the invoice balance.');
 
-    // 2. Verify bank scroll posting fails safely
-    $postRes = $feeServiceA->postBankScrollRows(1, [1], $adminUserA, $uEmailA, ['institution_name' => $nameA]);
-    fin_test_assert(($postRes['status'] ?? '') === 'error', "postBankScrollRows did not return error");
-    fin_test_assert(stripos($postRes['message'] ?? '', 'disabled') !== false, "postBankScrollRows error message missing 'disabled'");
-    echo "  [PASS] postBankScrollRows fails safely with disabled notification\n";
+    $rows = $feeServiceA->getBankScrollBatchRows($batchId);
+    fin_test_assert(count($rows) === 1 && ($rows[0]['match_status'] ?? '') === 'matched', 'The exact consumer reference is matched for review.');
 
-    // 3. Verify batch and exception listings return empty/null
-    $batchesRes = $feeServiceA->getBankScrollBatches();
-    fin_test_assert(empty($batchesRes['batches']) && $batchesRes['total'] === 0, "getBankScrollBatches should return 0 batches");
-    $excCsv = $feeServiceA->exportBankScrollExceptions(1);
-    fin_test_assert($excCsv === null, "exportBankScrollExceptions should return null");
-    echo "  [PASS] getBankScrollBatches and exportBankScrollExceptions return empty/null results\n";
-
-    // 4. Verify standard invoice payment via bank_transfer still works and triggers Daybook BRV
-    $payRes = $feeServiceA->recordPayment($invA1Id, 500.00, 'bank_transfer', $adminUserA, $uEmailA, ['institution_name' => $nameA], null, null, false, 'DEV_TEST_RECON_' . $invA1Id);
-    fin_test_assert(($payRes['status'] ?? '') === 'success', "Standard bank_transfer fee payment failed");
+    // 2. Posting the selected reviewed row uses FeePaymentService and creates the BRV.
+    $postRes = $feeServiceA->postBankScrollRows($batchId, [(int)$rows[0]['id']], $adminUserA, $uEmailA, ['institution_name' => $nameA]);
+    fin_test_assert(($postRes['status'] ?? '') === 'success' && (int)($postRes['posted_count'] ?? 0) === 1, "Matched reconciliation row failed to post: " . ($postRes['message'] ?? ''));
     $payRowA1 = $conn->query("SELECT id, payment_method FROM fee_payments WHERE invoice_id = {$invA1Id} AND status = 'captured'")->fetch_assoc();
     fin_test_assert($payRowA1 !== null && $payRowA1['payment_method'] === 'bank_transfer', "Fee payment record not found or wrong method");
 
@@ -734,7 +728,12 @@ try {
     ");
     $vChk = $vChkRes ? $vChkRes->fetch_assoc() : null;
     fin_test_assert($vChk !== null && $vChk['type_code'] === 'BRV', "Automated BRV accounting voucher not found for bank payment");
-    echo "  [PASS] Standard fee payment via bank_transfer continues working and generates Daybook BRV vouchers\n";
+    echo "  [PASS] Reconciled payment posts through the central payment service and generates a Daybook BRV\n";
+
+    // 3. Re-uploading the same file is idempotently rejected.
+    $duplicateUpload = $feeServiceA->uploadBankScroll($dummyFile, $adminUserA, 'Test Bank Alfalah', date('Y-m-d'));
+    fin_test_assert(($duplicateUpload['status'] ?? '') === 'error' && (int)($duplicateUpload['batch_id'] ?? 0) === $batchId, 'The same source statement cannot be uploaded twice.');
+    @unlink($scrollFile);
 
 
     // -----------------------------------------------------------------

@@ -32,6 +32,10 @@ try {
 
     assertTest($inst1_id > 0 && $inst2_id > 0, "Test institutions created ($inst1_id, $inst2_id)");
 
+    $conn->query("INSERT INTO students (institution_id, name, roll_no, email, status) VALUES ($inst1_id, '{$prefix}Reservation Student', '{$prefix}R-1', '{$prefix}student@example.invalid', 'active')");
+    $reservationStudentId = (int)$conn->insert_id;
+    assertTest($reservationStudentId > 0, 'Reservation test student created');
+
     // 2. Insert Base Test Books for Inst 1
     $insStmt = $conn->prepare("INSERT INTO library_books (institution_id, title, author, isbn, publisher, category, location_rack, total_qty, available_qty, book_source, price) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     
@@ -186,7 +190,7 @@ try {
     $conn->query("DELETE FROM library_transactions WHERE id = $loanTxId");
 
     // 4e. Reservation on Book 1
-    $conn->query("INSERT INTO library_reservations (institution_id, book_id, borrower_type, student_id, status) VALUES ($inst1_id, $book1_id, 'student', 1, 'waiting')");
+    $conn->query("INSERT INTO library_reservations (institution_id, book_id, borrower_type, student_id, status) VALUES ($inst1_id, $book1_id, 'student', $reservationStudentId, 'waiting')");
     $resvId = (int)$conn->insert_id;
 
     $delBlockedResv = LibraryService::bulkDeleteBooks($conn, $inst1_id, [$book1_id], 'test_admin@example.invalid');
@@ -316,6 +320,7 @@ try {
         $conn->query("DELETE FROM library_transactions WHERE institution_id IN ($inst1_id, $inst2_id)");
         $conn->query("DELETE FROM library_reservations WHERE institution_id IN ($inst1_id, $inst2_id)");
         $conn->query("DELETE FROM library_books WHERE institution_id IN ($inst1_id, $inst2_id)");
+        $conn->query("DELETE FROM students WHERE institution_id IN ($inst1_id, $inst2_id)");
         $conn->query("DELETE FROM institutions WHERE id IN ($inst1_id, $inst2_id)");
         echo "\n🧹 Teardown completed: all DEV_TEST_BULK records and temporary files removed.\n";
     }

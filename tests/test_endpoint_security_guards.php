@@ -76,7 +76,7 @@ try {
     endpoint_guard_assert($feeServiceContent !== false && str_contains($feeServiceContent, '?int $studentId = null, bool $isStudentRole = false'), 'FeeService bulk voucher API lacks explicit student-scope parameters.');
     endpoint_guard_assert($feePrintContent !== false && str_contains($feePrintContent, '$sql .= " AND i.student_id = ?";'), 'FeePrintService bulk voucher query does not apply student_id filtering for student-role calls.');
     endpoint_guard_assert(str_contains($feeServiceContent, 'public static function parseChallanCopies(?string $raw): array'), 'FeeService lacks the shared challan copy parser required by bulk challan printing.');
-    endpoint_guard_assert($feeInvoiceContent !== false && str_contains($feeInvoiceContent, 'SELECT class_name FROM students WHERE id = ? AND institution_id = ?'), 'Student portal fee breadcrumb query is not tenant-scoped.');
+    endpoint_guard_assert($feeInvoiceContent !== false && str_contains($feeInvoiceContent, 'FROM students WHERE id = ? AND institution_id = ?'), 'Student portal fee breadcrumb query is not tenant-scoped.');
     endpoint_guard_assert(str_contains($feeServiceContent, 'FeeInvoiceService::getStudentPortalInvoices($conn, $student_id, $institution_id)'), 'FeeService does not delegate the student portal invoice query to FeeInvoiceService.');
 
     $qrGeneratorContent = file_get_contents(__DIR__ . '/../student_management/assets/js/qr_generator.js');
@@ -179,7 +179,6 @@ try {
         'student_management/library_transactions.php',
         'student_management/library_audit.php',
         'student_management/library_books.php',
-        'student_management/library_analytics.php',
         'student_management/library_bulk_action.php',
         'student_management/library_report_export.php',
         'student_management/audit_logs.php',

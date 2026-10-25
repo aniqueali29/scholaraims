@@ -16,6 +16,102 @@ class LibraryService {
         $this->conn = $conn;
     }
 
+    private static function businessDate(string $modify = ''): string {
+        $date = new DateTimeImmutable('now', new DateTimeZone('Asia/Karachi'));
+        return ($modify !== '' ? $date->modify($modify) : $date)->format('Y-m-d');
+    }
+
+    private static function normalizeIsbn(string $isbn): string {
+        return strtoupper((string)preg_replace('/[\s\-_]+/', '', trim($isbn)));
+    }
+
+    /**
+     * Return unresolved library charges, not the lifetime total ever assessed.
+     * Student invoices use the finance ledger balance; unbilled student charges
+     * and staff charges remain visible until a staff billing workflow exists.
+     */
+    private static function getOutstandingLibraryCharges(
+        mysqli $conn,
+        int $instId,
+        ?string $borrowerType = null,
+        int $borrowerId = 0
+    ): float {
+        $borrowerSql = '';
+        $types = 'i';
+        $params = [$instId];
+        if ($borrowerType === 'student' && $borrowerId > 0) {
+            $borrowerSql = " AND borrower_type = 'student' AND student_id = ?";
+            $types .= 'i';
+            $params[] = $borrowerId;
+        } elseif ($borrowerType === 'staff' && $borrowerId > 0) {
+            $borrowerSql = " AND borrower_type = 'staff' AND staff_id = ?";
+            $types .= 'i';
+            $params[] = $borrowerId;
+        }
+
+        $linked = 0.0;
+        if ($borrowerType !== 'staff') {
+            $stmt = $conn->prepare("
+                SELECT COALESCE(SUM(GREATEST(fi.total_amount - fi.paid_amount, 0)), 0) AS outstanding
+                FROM fee_invoices fi
+                JOIN (
+                    SELECT DISTINCT fee_invoice_id
+                    FROM library_transactions
+                    WHERE institution_id = ? AND fee_invoice_id IS NOT NULL{$borrowerSql}
+                ) charges ON charges.fee_invoice_id = fi.id
+                WHERE fi.institution_id = ? AND fi.status NOT IN ('cancelled', 'exempted')
+            ");
+            if ($stmt) {
+                $linkedTypes = $types . 'i';
+                $linkedParams = [...$params, $instId];
+                $stmt->bind_param($linkedTypes, ...$linkedParams);
+                $stmt->execute();
+                $linked = (float)($stmt->get_result()->fetch_assoc()['outstanding'] ?? 0);
+                $stmt->close();
+            }
+        }
+
+        $unlinkedSql = "
+            SELECT COALESCE(SUM(COALESCE(fine_amount, 0) + COALESCE(lost_penalty_fee, 0)), 0) AS outstanding
+            FROM library_transactions
+            WHERE institution_id = ?{$borrowerSql}
+        ";
+        if ($borrowerType !== 'staff') {
+            $unlinkedSql .= " AND fee_invoice_id IS NULL";
+        }
+        $stmt = $conn->prepare($unlinkedSql);
+        $unlinked = 0.0;
+        if ($stmt) {
+            $stmt->bind_param($types, ...$params);
+            $stmt->execute();
+            $unlinked = (float)($stmt->get_result()->fetch_assoc()['outstanding'] ?? 0);
+            $stmt->close();
+        }
+        return round(max(0.0, $linked + $unlinked), 2);
+    }
+
+    private static function isbnExists(mysqli $conn, int $instId, string $isbn, int $excludeBookId = 0): bool {
+        $normalized = self::normalizeIsbn($isbn);
+        if ($normalized === '') return false;
+        $sql = "SELECT id FROM library_books
+                WHERE institution_id = ?
+                  AND UPPER(REPLACE(REPLACE(REPLACE(TRIM(isbn), '-', ''), ' ', ''), '_', '')) = ?";
+        $types = 'is';
+        $params = [$instId, $normalized];
+        if ($excludeBookId > 0) {
+            $sql .= ' AND id <> ?';
+            $types .= 'i';
+            $params[] = $excludeBookId;
+        }
+        $sql .= ' LIMIT 1';
+        $stmt = $conn->prepare($sql);
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $exists = (bool)$stmt->get_result()->fetch_row();
+        $stmt->close();
+        return $exists;
+    }
+
     private static function createStudentChargeInvoice(
         mysqli $conn,
         int $institutionId,
@@ -46,9 +142,89 @@ class LibraryService {
     }
 
     /**
+     * Keep circulation authoritative even when finance rejects a library charge.
+     * Any partial invoice writes are rolled back to the savepoint while the
+     * surrounding issue/return/lost transaction remains usable.
+     */
+    private static function tryCreateStudentChargeInvoice(
+        mysqli $conn,
+        int $institutionId,
+        ?int $sessionId,
+        int $studentId,
+        string $title,
+        float $amount,
+        string $dueDate,
+        string $adminEmail
+    ): array {
+        $savepoint = 'library_charge_invoice';
+        $conn->query("SAVEPOINT {$savepoint}");
+        try {
+            $invoiceId = self::createStudentChargeInvoice(
+                $conn,
+                $institutionId,
+                $sessionId,
+                $studentId,
+                $title,
+                $amount,
+                $dueDate,
+                $adminEmail
+            );
+            $conn->query("RELEASE SAVEPOINT {$savepoint}");
+            return ['invoice_id' => $invoiceId, 'error' => null];
+        } catch (Throwable $e) {
+            $conn->query("ROLLBACK TO SAVEPOINT {$savepoint}");
+            $conn->query("RELEASE SAVEPOINT {$savepoint}");
+            return ['invoice_id' => 0, 'error' => $e->getMessage()];
+        }
+    }
+
+    /**
+     * Validate the borrower and enforce the same circulation policy for every
+     * issue entry point (manual form, scanner and future integrations).
+     */
+    private static function assertBorrowerEligibleForIssue(
+        mysqli $conn,
+        int $instId,
+        string $borrowerType,
+        int $borrowerId
+    ): void {
+        if ($borrowerType === 'student') {
+            $borrowerStmt = $conn->prepare("SELECT id FROM students WHERE id = ? AND institution_id = ? AND status = 'active'");
+            $borrowerColumn = 'student_id';
+            $maxLoans = 3;
+        } else {
+            $borrowerStmt = $conn->prepare("SELECT id FROM users WHERE id = ? AND institution_id = ? AND blocked = 0 AND role NOT IN ('super_admin', 'student', 'parent')");
+            $borrowerColumn = 'staff_id';
+            $maxLoans = 5;
+        }
+        $borrowerStmt->bind_param('ii', $borrowerId, $instId);
+        $borrowerStmt->execute();
+        $borrowerExists = (bool)$borrowerStmt->get_result()->fetch_assoc();
+        $borrowerStmt->close();
+        if (!$borrowerExists) {
+            throw new RuntimeException('Selected borrower is not active or available in this institution.');
+        }
+
+        $loanStmt = $conn->prepare("SELECT COUNT(*) AS active_count, SUM(CASE WHEN due_date < CURDATE() THEN 1 ELSE 0 END) AS overdue_count FROM library_transactions WHERE institution_id = ? AND borrower_type = ? AND {$borrowerColumn} = ? AND status IN ('issued', 'overdue')");
+        $loanStmt->bind_param('isi', $instId, $borrowerType, $borrowerId);
+        $loanStmt->execute();
+        $counts = $loanStmt->get_result()->fetch_assoc() ?: [];
+        $loanStmt->close();
+
+        $activeCount = (int)($counts['active_count'] ?? 0);
+        $overdueCount = (int)($counts['overdue_count'] ?? 0);
+        if ($overdueCount > 0) {
+            throw new RuntimeException("Borrower has {$overdueCount} overdue book(s) that must be resolved before another issue.");
+        }
+        if ($activeCount >= $maxLoans) {
+            throw new RuntimeException("Maximum active loan limit ({$maxLoans} books) reached.");
+        }
+    }
+
+    /**
      * Handle Library Bulk Actions (Export CSV, Mark Returned, Delete)
      */
-    public function handleBulkAction(int $inst_id, string $action, array $ids): void {
+    public function handleBulkAction(int $inst_id, string $action, array $ids, string $adminEmail = 'Unknown Staff', string $institutionName = 'ScholarAIMS Library'): void {
         if (empty($ids)) {
             header('Content-Type: application/json');
             echo json_encode(['success' => false, 'message' => 'No valid IDs provided.']);
@@ -59,7 +235,7 @@ class LibraryService {
 
         // --- EXPORT CSV ---
         if ($action === 'export_csv') {
-            $sql = "SELECT t.id, b.title, t.issue_date, t.due_date, t.return_date, t.status, t.borrower_type, t.fine_amount, t.lost_penalty_fee, COALESCE(s.name, u.name) as borrower_name FROM library_transactions t JOIN library_books b ON t.book_id = b.id LEFT JOIN students s ON t.student_id = s.id AND t.borrower_type = 'student' LEFT JOIN users u ON t.staff_id = u.id AND t.borrower_type = 'staff' WHERE t.institution_id = ? AND t.id IN ($placeholders) ORDER BY t.id DESC";
+            $sql = "SELECT t.id, b.title, t.issue_date, t.due_date, t.return_date, t.status, t.borrower_type, t.fine_amount, t.lost_penalty_fee, COALESCE(s.name, u.name) as borrower_name FROM library_transactions t JOIN library_books b ON t.book_id = b.id AND b.institution_id = t.institution_id LEFT JOIN students s ON t.student_id = s.id AND s.institution_id = t.institution_id AND t.borrower_type = 'student' LEFT JOIN users u ON t.staff_id = u.id AND u.institution_id = t.institution_id AND t.borrower_type = 'staff' WHERE t.institution_id = ? AND t.id IN ($placeholders) ORDER BY t.id DESC";
 
             $stmt_csv = $this->conn->prepare($sql);
             $types = "i" . str_repeat("i", count($ids));
@@ -101,56 +277,36 @@ class LibraryService {
 
         // --- MARK AS RETURNED ---
         if ($action === 'mark_returned') {
-            $today = date('Y-m-d');
-            $stmt  = $this->conn->prepare("
-                UPDATE library_transactions
-                SET status = 'returned', return_date = ?
-                WHERE id = ? AND institution_id = ? AND status = 'issued'
-            ");
-            $stmt_get_book = $this->conn->prepare("SELECT book_id FROM library_transactions WHERE id = ? AND institution_id = ?");
-            $stmt_upd_book = $this->conn->prepare("UPDATE library_books SET available_qty = available_qty + 1 WHERE id = ? AND institution_id = ?");
-
             $updated = 0;
+            $failed = [];
             foreach ($ids as $id) {
-                $stmt->bind_param('sii', $today, $id, $inst_id);
-                $stmt->execute();
-                if ($stmt->affected_rows > 0) {
-                    $stmt_get_book->bind_param('ii', $id, $inst_id);
-                    $stmt_get_book->execute();
-                    $r = $stmt_get_book->get_result();
-                    if ($r && $row = $r->fetch_assoc()) {
-                        $book_id_to_restore = (int)$row['book_id'];
-                        $stmt_upd_book->bind_param('ii', $book_id_to_restore, $inst_id);
-                        $stmt_upd_book->execute();
-                        self::autoNotifyNextReservation($this->conn, $inst_id, $book_id_to_restore);
-                    }
+                $result = self::returnBook($this->conn, $inst_id, [
+                    'transaction_id' => (int)$id,
+                    'fine_amount' => 0,
+                    'notes' => 'Bulk return',
+                ], $adminEmail, $institutionName);
+                if (!empty($result['success'])) {
                     $updated++;
+                } else {
+                    $failed[] = ['id' => (int)$id, 'message' => (string)($result['message'] ?? 'Return failed.')];
                 }
             }
-            $stmt->close();
-            $stmt_get_book->close();
-            $stmt_upd_book->close();
 
             echo json_encode([
-                'success' => true,
-                'message' => "$updated transaction(s) marked as returned."
+                'success' => $updated > 0 && empty($failed),
+                'partial' => $updated > 0 && !empty($failed),
+                'message' => "$updated transaction(s) marked as returned." . (!empty($failed) ? ' Some records require individual review.' : ''),
+                'failed' => $failed,
             ]);
             exit;
         }
 
         // --- DELETE ---
         if ($action === 'delete') {
-            $sql = "DELETE FROM library_transactions WHERE id IN ($placeholders) AND institution_id = ?";
-            $stmt_del = $this->conn->prepare($sql);
-            $types = str_repeat("i", count($ids)) . "i";
-            $params = array_values(array_merge($ids, [$inst_id]));
-            $stmt_del->bind_param($types, ...$params);
-            $result = $stmt_del->execute();
-            $deleted = (int)$stmt_del->affected_rows;
-
+            http_response_code(409);
             echo json_encode([
-                'success' => $result !== false,
-                'message' => $result ? "$deleted transaction(s) deleted." : 'Delete failed'
+                'success' => false,
+                'message' => 'Circulation history is immutable and cannot be deleted. Use the appropriate return, lost or damaged workflow instead.'
             ]);
             exit;
         }
@@ -190,9 +346,9 @@ class LibraryService {
         }
 
         $cnt_sql = "SELECT COUNT(*) as total FROM library_transactions t
-                    JOIN library_books b ON t.book_id = b.id
-                    LEFT JOIN students s ON t.student_id = s.id AND t.borrower_type = 'student'
-                    LEFT JOIN users u ON t.staff_id = u.id AND t.borrower_type = 'staff'
+                    JOIN library_books b ON t.book_id = b.id AND b.institution_id = t.institution_id
+                    LEFT JOIN students s ON t.student_id = s.id AND s.institution_id = t.institution_id AND t.borrower_type = 'student'
+                    LEFT JOIN users u ON t.staff_id = u.id AND u.institution_id = t.institution_id AND t.borrower_type = 'staff'
                     $where";
         $stmt_cnt = $conn->prepare($cnt_sql);
         $stmt_cnt->bind_param($types, ...$params);
@@ -286,6 +442,77 @@ class LibraryService {
         return ['students' => $students, 'staff' => $staff];
     }
 
+    /** Bounded server-side lookup for the issue modal; never preload whole catalogs. */
+    public static function searchIssueOptions(mysqli $conn, int $inst_id, string $type, string $query, int $limit = 20): array {
+        $query = trim($query);
+        if (mb_strlen($query) < 2) return [];
+        $limit = max(1, min(30, $limit));
+        $like = '%' . $query . '%';
+        $rows = [];
+
+        if ($type === 'book') {
+            $stmt = $conn->prepare("
+                SELECT id, title, author, available_qty, location_rack
+                FROM library_books
+                WHERE institution_id = ? AND available_qty > 0
+                  AND (title LIKE ? OR author LIKE ? OR isbn LIKE ? OR location_rack LIKE ?)
+                ORDER BY title ASC LIMIT ?
+            ");
+            if (!$stmt) return [];
+            $stmt->bind_param('issssi', $inst_id, $like, $like, $like, $like, $limit);
+            $stmt->execute();
+            foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $row) {
+                $author = trim((string)($row['author'] ?? '')) ?: 'Unknown Author';
+                $rack = trim((string)($row['location_rack'] ?? ''));
+                $rows[] = [
+                    'id' => (int)$row['id'],
+                    'text' => $row['title'] . " ({$author}) — " . (int)$row['available_qty'] . ' in stock' . ($rack !== '' ? " [{$rack}]" : ''),
+                ];
+            }
+            $stmt->close();
+            return $rows;
+        }
+
+        if ($type === 'student') {
+            $stmt = $conn->prepare("
+                SELECT s.id, s.name, s.roll_no, COALESCE(d.name, '') AS dept_name
+                FROM students s
+                LEFT JOIN departments d ON d.id = s.department_id AND d.institution_id = s.institution_id
+                WHERE s.institution_id = ? AND s.status = 'active'
+                  AND (s.name LIKE ? OR s.roll_no LIKE ? OR s.email LIKE ? OR d.name LIKE ?)
+                ORDER BY s.name ASC LIMIT ?
+            ");
+            if (!$stmt) return [];
+            $stmt->bind_param('issssi', $inst_id, $like, $like, $like, $like, $limit);
+            $stmt->execute();
+            foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $row) {
+                $dept = trim((string)$row['dept_name']);
+                $rows[] = ['id' => (int)$row['id'], 'text' => $row['name'] . ' (Roll: ' . $row['roll_no'] . ')' . ($dept !== '' ? " — {$dept}" : '')];
+            }
+            $stmt->close();
+            return $rows;
+        }
+
+        if ($type === 'staff') {
+            $stmt = $conn->prepare("
+                SELECT id, name, role, email
+                FROM users
+                WHERE institution_id = ? AND blocked = 0
+                  AND role NOT IN ('super_admin', 'student', 'parent')
+                  AND (name LIKE ? OR email LIKE ? OR role LIKE ?)
+                ORDER BY name ASC LIMIT ?
+            ");
+            if (!$stmt) return [];
+            $stmt->bind_param('isssi', $inst_id, $like, $like, $like, $limit);
+            $stmt->execute();
+            foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $row) {
+                $rows[] = ['id' => (int)$row['id'], 'text' => $row['name'] . ' (' . ucfirst((string)$row['role']) . ') — ' . $row['email']];
+            }
+            $stmt->close();
+        }
+        return $rows;
+    }
+
     /**
      * Issue book transaction
      */
@@ -293,8 +520,8 @@ class LibraryService {
         $book_id = (int)($post['book_id'] ?? 0);
         $borrower_type = $post['borrower_type'] ?? 'student';
         $borrower_id = (int)($post['borrower_id'] ?? ($borrower_type === 'student' ? ($post['student_id'] ?? 0) : ($post['staff_id'] ?? 0)));
-        $due_date = $post['due_date'] ?? date('Y-m-d', strtotime('+14 days'));
-        $issue_date = date('Y-m-d');
+        $due_date = $post['due_date'] ?? self::businessDate('+14 days');
+        $issue_date = self::businessDate();
 
         if ($book_id <= 0 || $borrower_id <= 0 || !in_array($borrower_type, ['student', 'staff'], true)) {
             return ['success' => false, 'message' => 'Please select a valid book and borrower.'];
@@ -307,7 +534,7 @@ class LibraryService {
 
         $conn->begin_transaction();
         try {
-            $b_stmt = $conn->prepare("SELECT available_qty FROM library_books WHERE id = ? AND institution_id = ? FOR UPDATE");
+            $b_stmt = $conn->prepare("SELECT id, title, total_qty, available_qty FROM library_books WHERE id = ? AND institution_id = ? FOR UPDATE");
             $b_stmt->bind_param("ii", $book_id, $inst_id);
             $b_stmt->execute();
             $book = $b_stmt->get_result()->fetch_assoc();
@@ -317,21 +544,10 @@ class LibraryService {
                 throw new Exception("Selected book is currently out of stock.");
             }
 
-            if ($borrower_type === 'student') {
-                $borrowerStmt = $conn->prepare("SELECT id FROM students WHERE id = ? AND institution_id = ? AND status = 'active'");
-            } else {
-                $borrowerStmt = $conn->prepare("SELECT id FROM users WHERE id = ? AND institution_id = ? AND blocked = 0 AND role NOT IN ('super_admin', 'student', 'parent')");
-            }
-            $borrowerStmt->bind_param('ii', $borrower_id, $inst_id);
-            $borrowerStmt->execute();
-            $borrowerExists = (bool)$borrowerStmt->get_result()->fetch_assoc();
-            $borrowerStmt->close();
-            if (!$borrowerExists) {
-                throw new Exception('Selected borrower is not available in this institution.');
-            }
+            self::assertBorrowerEligibleForIssue($conn, $inst_id, $borrower_type, $borrower_id);
 
             $borrowerColumn = $borrower_type === 'student' ? 'student_id' : 'staff_id';
-            $duplicateStmt = $conn->prepare("SELECT id FROM library_transactions WHERE institution_id = ? AND book_id = ? AND borrower_type = ? AND {$borrowerColumn} = ? AND status = 'issued' LIMIT 1");
+            $duplicateStmt = $conn->prepare("SELECT id FROM library_transactions WHERE institution_id = ? AND book_id = ? AND borrower_type = ? AND {$borrowerColumn} = ? AND status IN ('issued', 'overdue') LIMIT 1");
             $duplicateStmt->bind_param('iisi', $inst_id, $book_id, $borrower_type, $borrower_id);
             $duplicateStmt->execute();
             $alreadyIssued = (bool)$duplicateStmt->get_result()->fetch_assoc();
@@ -340,29 +556,69 @@ class LibraryService {
                 throw new Exception('This book is already issued to the selected borrower.');
             }
 
+            self::releaseExpiredReservationHolds($conn, $inst_id, $book_id);
+            $queueStmt = $conn->prepare("SELECT id, borrower_type, student_id, staff_id FROM library_reservations WHERE institution_id = ? AND book_id = ? AND status IN ('waiting', 'notifying', 'notified') ORDER BY CASE WHEN status IN ('notifying', 'notified') THEN 0 ELSE 1 END, reservation_date ASC, id ASC FOR UPDATE");
+            $queueStmt->bind_param('ii', $inst_id, $book_id);
+            $queueStmt->execute();
+            $queueResult = $queueStmt->get_result();
+            $queueCount = $queueResult->num_rows;
+            $firstReservation = $queueResult->fetch_assoc();
+            $queueStmt->close();
+
+            $matchedReservationId = 0;
+            if ($firstReservation) {
+                $reservationBorrowerId = $firstReservation['borrower_type'] === 'student'
+                    ? (int)($firstReservation['student_id'] ?? 0)
+                    : (int)($firstReservation['staff_id'] ?? 0);
+                $isFirstInQueue = $firstReservation['borrower_type'] === $borrower_type
+                    && $reservationBorrowerId === $borrower_id;
+                if ($isFirstInQueue) {
+                    $matchedReservationId = (int)$firstReservation['id'];
+                } elseif ((int)$book['available_qty'] <= $queueCount) {
+                    throw new RuntimeException('Available copies are reserved for patrons ahead in the reservation queue.');
+                }
+            }
+
             $student_id = ($borrower_type === 'student') ? $borrower_id : null;
             $staff_id = ($borrower_type === 'staff') ? $borrower_id : null;
 
             $ins = $conn->prepare("INSERT INTO library_transactions (institution_id, book_id, borrower_type, student_id, staff_id, issue_date, due_date, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'issued')");
             $ins->bind_param("iisiiss", $inst_id, $book_id, $borrower_type, $student_id, $staff_id, $issue_date, $due_date);
             $ins->execute();
+            $transactionId = (int)$conn->insert_id;
             $ins->close();
 
-            $upd = $conn->prepare("UPDATE library_books SET available_qty = available_qty - 1 WHERE id = ? AND institution_id = ?");
-            $upd->bind_param("ii", $book_id, $inst_id);
+            $previousAvailable = (int)$book['available_qty'];
+            $newAvailable = $previousAvailable - 1;
+            $upd = $conn->prepare("UPDATE library_books SET available_qty = ? WHERE id = ? AND institution_id = ?");
+            $upd->bind_param("iii", $newAvailable, $book_id, $inst_id);
             $upd->execute();
             $upd->close();
 
-            if ($borrower_type === 'student') {
-                $fulfilled = $conn->prepare("UPDATE library_reservations SET status = 'fulfilled' WHERE institution_id = ? AND book_id = ? AND student_id = ? AND status IN ('waiting', 'notifying', 'notified')");
-                $fulfilled->bind_param('iii', $inst_id, $book_id, $borrower_id);
+            self::logStockAdjustment(
+                $conn,
+                $inst_id,
+                $book_id,
+                'manual_edit',
+                1,
+                (int)$book['total_qty'],
+                (int)$book['total_qty'],
+                $previousAvailable,
+                $newAvailable,
+                "Book issued (Tx #{$transactionId})",
+                $admin_email
+            );
+
+            if ($matchedReservationId > 0) {
+                $fulfilled = $conn->prepare("UPDATE library_reservations SET status = 'fulfilled' WHERE id = ? AND institution_id = ? AND status IN ('waiting', 'notifying', 'notified')");
+                $fulfilled->bind_param('ii', $matchedReservationId, $inst_id);
                 $fulfilled->execute();
                 $fulfilled->close();
             }
 
             $conn->commit();
-            return ['success' => true, 'message' => 'Book issued successfully.'];
-        } catch (Exception $e) {
+            return ['success' => true, 'message' => 'Book issued successfully.', 'transaction_id' => $transactionId];
+        } catch (Throwable $e) {
             $conn->rollback();
             return ['success' => false, 'message' => $e->getMessage()];
         }
@@ -375,7 +631,7 @@ class LibraryService {
         $tx_id = (int)($post['transaction_id'] ?? $post['id'] ?? 0);
         $fine_amount = max(0, floatval($post['fine_amount'] ?? 0));
         $notes = trim((string)($post['notes'] ?? ''));
-        $today = date('Y-m-d');
+        $today = self::businessDate();
 
         if ($tx_id <= 0) {
             return ['success' => false, 'message' => 'Invalid transaction ID.'];
@@ -384,7 +640,8 @@ class LibraryService {
         $conn->begin_transaction();
         try {
             $tx_stmt = $conn->prepare("
-                SELECT t.book_id, t.status, t.borrower_type, t.student_id, b.title AS book_title, s.session_id
+                SELECT t.book_id, t.status, t.borrower_type, t.student_id,
+                       b.title AS book_title, b.total_qty, b.available_qty, s.session_id
                 FROM library_transactions t
                 JOIN library_books b ON b.id = t.book_id AND b.institution_id = t.institution_id
                 LEFT JOIN students s ON s.id = t.student_id AND s.institution_id = t.institution_id
@@ -412,28 +669,48 @@ class LibraryService {
             $upd_tx->execute();
             $upd_tx->close();
 
-            $upd_b = $conn->prepare("UPDATE library_books SET available_qty = available_qty + 1 WHERE id = ? AND institution_id = ?");
-            $upd_b->bind_param("ii", $book_id, $inst_id);
+            $previousAvailable = (int)$tx['available_qty'];
+            $newAvailable = min((int)$tx['total_qty'], $previousAvailable + 1);
+            $upd_b = $conn->prepare("UPDATE library_books SET available_qty = ? WHERE id = ? AND institution_id = ?");
+            $upd_b->bind_param("iii", $newAvailable, $book_id, $inst_id);
             $upd_b->execute();
             $upd_b->close();
 
+            self::logStockAdjustment(
+                $conn,
+                $inst_id,
+                $book_id,
+                'manual_edit',
+                1,
+                (int)$tx['total_qty'],
+                (int)$tx['total_qty'],
+                $previousAvailable,
+                $newAvailable,
+                "Book returned (Tx #{$tx_id})",
+                $admin_email
+            );
+
             // Auto-generate fee invoice for student overdue fines
             $invoiceCreated = false;
+            $invoiceError = null;
             $studentId = (int)($tx['student_id'] ?? 0);
             if ($tx['borrower_type'] === 'student' && $studentId > 0 && $fine_amount > 0) {
                 $sessionId = !empty($tx['session_id']) ? (int)$tx['session_id'] : null;
-                $dueDate = date('Y-m-d');
+                $dueDate = self::businessDate();
                 $title = substr('Library Overdue Fine #' . $tx_id . ' - ' . ($tx['book_title'] ?? 'Book'), 0, 255);
-                $invoiceId = self::createStudentChargeInvoice($conn, $inst_id, $sessionId, $studentId, $title, $fine_amount, $dueDate, $admin_email);
-                $invoiceCreated = true;
+                $invoiceResult = self::tryCreateStudentChargeInvoice($conn, $inst_id, $sessionId, $studentId, $title, $fine_amount, $dueDate, $admin_email);
+                $invoiceId = (int)$invoiceResult['invoice_id'];
+                $invoiceError = $invoiceResult['error'];
+                if ($invoiceId > 0) {
+                    $invoiceCreated = true;
+                    $updTxInv = $conn->prepare("UPDATE library_transactions SET fee_invoice_id = ? WHERE id = ? AND institution_id = ?");
+                    $updTxInv->bind_param("iii", $invoiceId, $tx_id, $inst_id);
+                    $updTxInv->execute();
+                    $updTxInv->close();
 
-                $updTxInv = $conn->prepare("UPDATE library_transactions SET fee_invoice_id = ? WHERE id = ? AND institution_id = ?");
-                $updTxInv->bind_param("iii", $invoiceId, $tx_id, $inst_id);
-                $updTxInv->execute();
-                $updTxInv->close();
-
-                if (function_exists('logAdminAction')) {
-                    logAdminAction($conn, $inst_id, $admin_email, 'LIBRARY_FINE_INVOICE', "Created overdue fine invoice #$invoiceId for transaction #$tx_id (Amount: $fine_amount)");
+                    if (function_exists('logAdminAction')) {
+                        logAdminAction($conn, $inst_id, $admin_email, 'LIBRARY_FINE_INVOICE', "Created overdue fine invoice #$invoiceId for transaction #$tx_id (Amount: $fine_amount)");
+                    }
                 }
             }
 
@@ -447,6 +724,8 @@ class LibraryService {
             $msg = 'Book marked as returned.';
             if ($invoiceCreated) {
                 $msg .= " Overdue fine invoice created (Rs. " . number_format($fine_amount, 2) . ").";
+            } elseif ($invoiceError !== null) {
+                $msg .= ' The return was saved, but the fine invoice requires finance follow-up.';
             }
             if ($notified) {
                 $msg .= " Reservation queue notified for: {$notified['requester_name']} (Held for {$notified['holding_hours']}h).";
@@ -455,7 +734,8 @@ class LibraryService {
                 'success'              => true,
                 'message'              => $msg,
                 'notified_reservation' => $notified,
-                'invoice_created'      => $invoiceCreated
+                'invoice_created'      => $invoiceCreated,
+                'invoice_error'        => $invoiceError
             ];
         } catch (Exception $e) {
             $conn->rollback();
@@ -543,7 +823,7 @@ class LibraryService {
                 throw new Exception("Cannot renew: another borrower has reserved this book.");
             }
 
-            $today = date('Y-m-d');
+            $today = self::businessDate();
             $isOverdue = ($tx['status'] === 'overdue' || $tx['due_date'] < $today);
             $daysLate = $isOverdue ? max(1, (int)((strtotime($today) - strtotime($tx['due_date'])) / 86400)) : 0;
 
@@ -557,19 +837,24 @@ class LibraryService {
 
             $totalFine = floatval($tx['fine_amount']) + $fineToBill;
             $invoiceCreated = false;
+            $invoiceError = null;
             $invoiceId = (int)$tx['fee_invoice_id'] > 0 ? (int)$tx['fee_invoice_id'] : null;
 
             // Auto-generate fee invoice for student overdue fine upon renewal
             $studentId = (int)($tx['student_id'] ?? 0);
             if ($isOverdue && $tx['borrower_type'] === 'student' && $studentId > 0 && $fineToBill > 0) {
                 $sessionId = !empty($tx['session_id']) ? (int)$tx['session_id'] : null;
-                $invDueDate = date('Y-m-d');
+                $invDueDate = self::businessDate();
                 $title = substr('Library Overdue Fine (Renewal) #' . $tx_id . ' - ' . ($tx['book_title'] ?? 'Book'), 0, 255);
-                $invoiceId = self::createStudentChargeInvoice($conn, $inst_id, $sessionId, $studentId, $title, $fineToBill, $invDueDate, $admin_email);
-                $invoiceCreated = true;
-
-                if (function_exists('logAdminAction')) {
-                    logAdminAction($conn, $inst_id, $admin_email, 'LIBRARY_FINE_INVOICE', "Created overdue fine invoice #$invoiceId on renewal for transaction #$tx_id (Amount: $fineToBill)");
+                $invoiceResult = self::tryCreateStudentChargeInvoice($conn, $inst_id, $sessionId, $studentId, $title, $fineToBill, $invDueDate, $admin_email);
+                $createdInvoiceId = (int)$invoiceResult['invoice_id'];
+                $invoiceError = $invoiceResult['error'];
+                if ($createdInvoiceId > 0) {
+                    $invoiceId = $createdInvoiceId;
+                    $invoiceCreated = true;
+                    if (function_exists('logAdminAction')) {
+                        logAdminAction($conn, $inst_id, $admin_email, 'LIBRARY_FINE_INVOICE', "Created overdue fine invoice #$invoiceId on renewal for transaction #$tx_id (Amount: $fineToBill)");
+                    }
                 }
             }
 
@@ -599,7 +884,7 @@ class LibraryService {
             if ($invoiceCreated) {
                 $msg .= " Accrued overdue fine billed to invoice #{$invoiceId} (Rs. " . number_format($fineToBill, 2) . ").";
             } elseif ($fineToBill > 0) {
-                $msg .= " Accrued overdue fine of Rs. " . number_format($fineToBill, 2) . " recorded.";
+                $msg .= " Accrued overdue fine of Rs. " . number_format($fineToBill, 2) . " recorded; finance follow-up is required.";
             }
 
             return [
@@ -609,7 +894,8 @@ class LibraryService {
                 'fine_amount'     => $fineToBill,
                 'total_fine'      => $totalFine,
                 'invoice_created' => $invoiceCreated,
-                'invoice_id'      => $invoiceId
+                'invoice_id'      => $invoiceId,
+                'invoice_error'   => $invoiceError
             ];
         } catch (Exception $e) {
             $conn->rollback();
@@ -674,29 +960,34 @@ class LibraryService {
             );
 
             $invoiceCreated = false;
+            $invoiceError = null;
             $studentId = (int)($tx['student_id'] ?? 0);
             if ($tx['borrower_type'] === 'student' && $studentId > 0 && $penalty > 0) {
                 $sessionId = !empty($tx['session_id']) ? (int)$tx['session_id'] : null;
-                $dueDate = date('Y-m-d');
+                $dueDate = self::businessDate();
                 $title = substr('Library Lost Book Penalty #' . $tx_id . ' - ' . ($tx['book_title'] ?? 'Book'), 0, 255);
-                $invoiceId = self::createStudentChargeInvoice($conn, $inst_id, $sessionId, $studentId, $title, $penalty, $dueDate, $admin_email);
-                $invoiceCreated = true;
+                $invoiceResult = self::tryCreateStudentChargeInvoice($conn, $inst_id, $sessionId, $studentId, $title, $penalty, $dueDate, $admin_email);
+                $invoiceId = (int)$invoiceResult['invoice_id'];
+                $invoiceError = $invoiceResult['error'];
+                if ($invoiceId > 0) {
+                    $invoiceCreated = true;
+                    $updTxInv = $conn->prepare("UPDATE library_transactions SET fee_invoice_id = ? WHERE id = ? AND institution_id = ?");
+                    $updTxInv->bind_param("iii", $invoiceId, $tx_id, $inst_id);
+                    $updTxInv->execute();
+                    $updTxInv->close();
 
-                $updTxInv = $conn->prepare("UPDATE library_transactions SET fee_invoice_id = ? WHERE id = ? AND institution_id = ?");
-                $updTxInv->bind_param("iii", $invoiceId, $tx_id, $inst_id);
-                $updTxInv->execute();
-                $updTxInv->close();
-
-                if (function_exists('logAdminAction')) {
-                    logAdminAction($conn, $inst_id, $admin_email, 'LIBRARY_LOST_PENALTY_INVOICE', "Created invoice #$invoiceId for lost book transaction #$tx_id (Amount: $penalty)");
+                    if (function_exists('logAdminAction')) {
+                        logAdminAction($conn, $inst_id, $admin_email, 'LIBRARY_LOST_PENALTY_INVOICE', "Created invoice #$invoiceId for lost book transaction #$tx_id (Amount: $penalty)");
+                    }
                 }
             }
 
             $conn->commit();
             return [
                 'success'         => true,
-                'message'         => $invoiceCreated ? 'Book marked as lost and penalty invoice created.' : 'Book marked as lost.',
-                'invoice_created' => $invoiceCreated
+                'message'         => $invoiceCreated ? 'Book marked as lost and penalty invoice created.' : ($invoiceError !== null ? 'Book marked as lost; the penalty requires finance follow-up.' : 'Book marked as lost.'),
+                'invoice_created' => $invoiceCreated,
+                'invoice_error'   => $invoiceError
             ];
         } catch (Throwable $e) {
             $conn->rollback();
@@ -1017,6 +1308,9 @@ class LibraryService {
         if (empty($title) || empty($author)) {
             return ['success' => false, 'message' => 'Title and Author are required fields.'];
         }
+        if (self::isbnExists($conn, $inst_id, $isbn)) {
+            return ['success' => false, 'message' => 'A book with this ISBN already exists in this institution. Adjust its stock instead of creating a duplicate title.'];
+        }
 
         $stmt = $conn->prepare("INSERT INTO library_books (institution_id, title, author, isbn, publisher, publish_year, category, location_rack, total_qty, available_qty, low_stock_threshold, price, book_source, source_detail) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
         if (!$stmt) return ['success' => false, 'message' => 'Database error.'];
@@ -1056,8 +1350,15 @@ class LibraryService {
         if ($id <= 0 || empty($title) || empty($author)) {
             return ['success' => false, 'message' => 'Invalid book details provided.'];
         }
+        if (self::isbnExists($conn, $inst_id, $isbn, $id)) {
+            return ['success' => false, 'message' => 'Another book with this ISBN already exists in this institution.'];
+        }
 
-        $curr = $conn->prepare("SELECT total_qty, available_qty FROM library_books WHERE id = ? AND institution_id = ?");
+        $curr = $conn->prepare("SELECT b.total_qty, b.available_qty,
+            (SELECT COUNT(*) FROM library_transactions t
+             WHERE t.institution_id = b.institution_id AND t.book_id = b.id
+               AND t.status IN ('issued', 'overdue')) AS active_loans
+            FROM library_books b WHERE b.id = ? AND b.institution_id = ?");
         $curr->bind_param("ii", $id, $inst_id);
         $curr->execute();
         $row = $curr->get_result()->fetch_assoc();
@@ -1065,7 +1366,7 @@ class LibraryService {
 
         if (!$row) return ['success' => false, 'message' => 'Book not found.'];
 
-        $borrowed = $row['total_qty'] - $row['available_qty'];
+        $borrowed = (int)($row['active_loans'] ?? 0);
         if ($total_qty < $borrowed) {
             return ['success' => false, 'message' => "Total quantity cannot be less than currently borrowed books ($borrowed)."];
         }
@@ -1180,6 +1481,15 @@ class LibraryService {
             return ['success' => false, 'message' => 'This book is currently available. Please visit library reception to borrow it.'];
         }
 
+        $loanStmt = $conn->prepare("SELECT id FROM library_transactions WHERE institution_id = ? AND book_id = ? AND borrower_type = 'student' AND student_id = ? AND status IN ('issued', 'overdue') LIMIT 1");
+        $loanStmt->bind_param('iii', $inst_id, $book_id, $student_id);
+        $loanStmt->execute();
+        $alreadyBorrowed = (bool)$loanStmt->get_result()->fetch_row();
+        $loanStmt->close();
+        if ($alreadyBorrowed) {
+            return ['success' => false, 'message' => 'You already have an active borrowed copy of this book.'];
+        }
+
         $chk = $conn->prepare("SELECT COUNT(*) as active FROM library_reservations WHERE student_id = ? AND book_id = ? AND institution_id = ? AND status IN ('waiting', 'notifying', 'notified')");
         if ($chk) {
             $chk->bind_param("iii", $student_id, $book_id, $inst_id);
@@ -1211,10 +1521,9 @@ class LibraryService {
         $kpi_stmt = $conn->prepare("
             SELECT
                 COUNT(*) as total_borrowed,
-                SUM(CASE WHEN status = 'issued' THEN 1 ELSE 0 END) as active_borrowed,
+                SUM(CASE WHEN status IN ('issued', 'overdue') THEN 1 ELSE 0 END) as active_borrowed,
                 SUM(CASE WHEN status = 'returned' THEN 1 ELSE 0 END) as returned_books,
-                SUM(CASE WHEN status = 'issued' AND due_date < CURDATE() THEN 1 ELSE 0 END) as overdue_books,
-                SUM(COALESCE(fine_amount, 0) + COALESCE(lost_penalty_fee, 0)) as total_fines
+                SUM(CASE WHEN status IN ('issued', 'overdue') AND due_date < CURDATE() THEN 1 ELSE 0 END) as overdue_books
             FROM library_transactions
             WHERE student_id = ? AND institution_id = ?
         ");
@@ -1230,7 +1539,7 @@ class LibraryService {
                     'active_borrowed' => (int)($kpi_res['active_borrowed'] ?? 0),
                     'returned_books'  => (int)($kpi_res['returned_books'] ?? 0),
                     'overdue_books'   => (int)($kpi_res['overdue_books'] ?? 0),
-                    'total_fines'     => floatval($kpi_res['total_fines'] ?? 0)
+                    'total_fines'     => self::getOutstandingLibraryCharges($conn, $inst_id, 'student', $student_id)
                 ];
             }
         }
@@ -1248,7 +1557,7 @@ class LibraryService {
         $hist_stmt = $conn->prepare("
             SELECT t.*, b.title, b.author, b.isbn, b.category
             FROM library_transactions t
-            JOIN library_books b ON t.book_id = b.id
+            JOIN library_books b ON t.book_id = b.id AND b.institution_id = t.institution_id
             WHERE t.student_id = ? AND t.institution_id = ?
             ORDER BY t.id DESC LIMIT 50
         ");
@@ -1264,7 +1573,8 @@ class LibraryService {
         $reservation_stmt = $conn->prepare("
             SELECT book_id
             FROM library_reservations
-            WHERE student_id = ? AND institution_id = ? AND status IN ('waiting', 'notifying', 'notified')
+            WHERE student_id = ? AND institution_id = ?
+              AND (status IN ('waiting', 'notifying') OR (status = 'notified' AND (expires_at IS NULL OR expires_at > NOW())))
         ");
         if ($reservation_stmt) {
             $reservation_stmt->bind_param("ii", $student_id, $inst_id);
@@ -1302,8 +1612,7 @@ class LibraryService {
         $kpi_stmt = $conn->prepare("
             SELECT
                 COUNT(*) as total_borrowed,
-                SUM(CASE WHEN status = 'issued' THEN 1 ELSE 0 END) as currently_held,
-                SUM(COALESCE(fine_amount, 0) + COALESCE(lost_penalty_fee, 0)) as total_fines
+                SUM(CASE WHEN status IN ('issued', 'overdue') THEN 1 ELSE 0 END) as currently_held
             FROM library_transactions
             WHERE staff_id = ? AND institution_id = ?
         ");
@@ -1318,7 +1627,7 @@ class LibraryService {
             if ($kpi_res) {
                 $total_borrowed = (int)($kpi_res['total_borrowed'] ?? 0);
                 $currently_held = (int)($kpi_res['currently_held'] ?? 0);
-                $total_fines = floatval($kpi_res['total_fines'] ?? 0);
+                $total_fines = self::getOutstandingLibraryCharges($conn, $inst_id, 'staff', $user_id);
             }
         }
 
@@ -1335,7 +1644,7 @@ class LibraryService {
         $hist_stmt = $conn->prepare("
             SELECT t.*, b.title, b.author, b.isbn, b.category, b.location_rack
             FROM library_transactions t
-            JOIN library_books b ON t.book_id = b.id
+            JOIN library_books b ON t.book_id = b.id AND b.institution_id = t.institution_id
             WHERE t.staff_id = ? AND t.institution_id = ?
             ORDER BY t.id DESC LIMIT 50
         ");
@@ -1371,9 +1680,9 @@ class LibraryService {
         $stmt = $conn->prepare("
             SELECT t.*, b.title, i.institution_name
             FROM library_transactions t
-            JOIN library_books b ON t.book_id = b.id
+            JOIN library_books b ON t.book_id = b.id AND b.institution_id = t.institution_id
             JOIN institutions i ON t.institution_id = i.id
-            WHERE t.status = 'issued'
+            WHERE t.status IN ('issued', 'overdue')
               AND (DATE(t.last_reminder_sent) != ? OR t.last_reminder_sent IS NULL)
         ");
         if (!$stmt) return 0;
@@ -1457,40 +1766,113 @@ class LibraryService {
     public static function getAnalyticsDashboardData(mysqli $conn, int $inst_id, int $tx_per_page = 50, int $tx_page = 1): array {
         $today = date('Y-m-d');
 
-        // 1. KPIs
-        $kpi_stmt = $conn->prepare("
-            SELECT
-                (SELECT COALESCE(SUM(total_qty), 0) FROM library_books WHERE institution_id = ?) as total_books,
-                (SELECT COUNT(*) FROM library_transactions WHERE institution_id = ? AND status = 'issued') as active_loans,
-                (SELECT COUNT(*) FROM library_transactions WHERE institution_id = ? AND status = 'issued' AND due_date < ?) as overdue_count,
-                (SELECT COALESCE(SUM(COALESCE(fine_amount, 0) + COALESCE(lost_penalty_fee, 0)), 0) FROM library_transactions WHERE institution_id = ?) as total_fines
-        ");
+        // 1. Bounded operational KPIs. Inventory, circulation and reservations stay
+        // institution-scoped and are aggregated in the database rather than in PHP.
         $kpis = [
+            'total_titles'  => 0,
             'total_books'   => 0,
+            'available_books' => 0,
+            'low_stock_titles' => 0,
             'active_loans'  => 0,
             'overdue_count' => 0,
+            'active_reservations' => 0,
+            'issued_today'  => 0,
+            'returned_today' => 0,
+            'due_today'     => 0,
+            'lost_count'    => 0,
             'total_fines'   => 0.00
         ];
-        if ($kpi_stmt) {
-            $kpi_stmt->bind_param("iiisi", $inst_id, $inst_id, $inst_id, $today, $inst_id);
-            $kpi_stmt->execute();
-            $res = $kpi_stmt->get_result()->fetch_assoc();
-            $kpi_stmt->close();
-            if ($res) {
-                $kpis = [
-                    'total_books'   => (int)$res['total_books'],
-                    'active_loans'  => (int)$res['active_loans'],
-                    'overdue_count' => (int)$res['overdue_count'],
-                    'total_fines'   => floatval($res['total_fines'])
-                ];
+
+        $inventoryStmt = $conn->prepare("
+            SELECT COUNT(*) AS total_titles,
+                   COALESCE(SUM(total_qty), 0) AS total_books,
+                   COALESCE(SUM(available_qty), 0) AS available_books,
+                   COALESCE(SUM(CASE WHEN available_qty <= COALESCE(NULLIF(low_stock_threshold, 0), 2) THEN 1 ELSE 0 END), 0) AS low_stock_titles
+            FROM library_books
+            WHERE institution_id = ?
+        ");
+        if ($inventoryStmt) {
+            $inventoryStmt->bind_param('i', $inst_id);
+            $inventoryStmt->execute();
+            $inventory = $inventoryStmt->get_result()->fetch_assoc() ?: [];
+            $inventoryStmt->close();
+            foreach (['total_titles', 'total_books', 'available_books', 'low_stock_titles'] as $key) {
+                $kpis[$key] = (int)($inventory[$key] ?? 0);
             }
+        }
+
+        $circulationStmt = $conn->prepare("
+            SELECT COALESCE(SUM(CASE WHEN status IN ('issued', 'overdue') THEN 1 ELSE 0 END), 0) AS active_loans,
+                   COALESCE(SUM(CASE WHEN status IN ('issued', 'overdue') AND due_date < CURRENT_DATE() THEN 1 ELSE 0 END), 0) AS overdue_count,
+                   COALESCE(SUM(CASE WHEN issue_date = CURRENT_DATE() THEN 1 ELSE 0 END), 0) AS issued_today,
+                   COALESCE(SUM(CASE WHEN return_date = CURRENT_DATE() THEN 1 ELSE 0 END), 0) AS returned_today,
+                   COALESCE(SUM(CASE WHEN status IN ('issued', 'overdue') AND due_date = CURRENT_DATE() THEN 1 ELSE 0 END), 0) AS due_today,
+                   COALESCE(SUM(CASE WHEN status = 'lost' THEN 1 ELSE 0 END), 0) AS lost_count
+            FROM library_transactions
+            WHERE institution_id = ?
+        ");
+        if ($circulationStmt) {
+            $circulationStmt->bind_param('i', $inst_id);
+            $circulationStmt->execute();
+            $circulation = $circulationStmt->get_result()->fetch_assoc() ?: [];
+            $circulationStmt->close();
+            foreach (['active_loans', 'overdue_count', 'issued_today', 'returned_today', 'due_today', 'lost_count'] as $key) {
+                $kpis[$key] = (int)($circulation[$key] ?? 0);
+            }
+        }
+
+        $reservationStmt = $conn->prepare("SELECT COUNT(*) AS active_reservations FROM library_reservations WHERE institution_id = ? AND status IN ('waiting', 'notifying', 'notified')");
+        if ($reservationStmt) {
+            $reservationStmt->bind_param('i', $inst_id);
+            $reservationStmt->execute();
+            $kpis['active_reservations'] = (int)(($reservationStmt->get_result()->fetch_assoc()['active_reservations'] ?? 0));
+            $reservationStmt->close();
+        }
+        $kpis['total_fines'] = self::getOutstandingLibraryCharges($conn, $inst_id);
+
+        // Seven-day issue/return trend. Missing days are filled so the view never
+        // needs to load the full transaction set or infer dates client-side.
+        $trend = [];
+        for ($offset = 6; $offset >= 0; $offset--) {
+            $day = date('Y-m-d', strtotime("-{$offset} days"));
+            $trend[$day] = ['date' => $day, 'issued' => 0, 'returned' => 0];
+        }
+        $trendStmt = $conn->prepare("
+            SELECT activity_date,
+                   SUM(issued_count) AS issued_count,
+                   SUM(returned_count) AS returned_count
+            FROM (
+                SELECT issue_date AS activity_date, COUNT(*) AS issued_count, 0 AS returned_count
+                FROM library_transactions
+                WHERE institution_id = ? AND issue_date >= DATE_SUB(CURRENT_DATE(), INTERVAL 6 DAY)
+                GROUP BY issue_date
+                UNION ALL
+                SELECT return_date AS activity_date, 0 AS issued_count, COUNT(*) AS returned_count
+                FROM library_transactions
+                WHERE institution_id = ? AND return_date >= DATE_SUB(CURRENT_DATE(), INTERVAL 6 DAY)
+                GROUP BY return_date
+            ) activity
+            GROUP BY activity_date
+            ORDER BY activity_date
+        ");
+        if ($trendStmt) {
+            $trendStmt->bind_param('ii', $inst_id, $inst_id);
+            $trendStmt->execute();
+            foreach ($trendStmt->get_result()->fetch_all(MYSQLI_ASSOC) as $row) {
+                $day = (string)($row['activity_date'] ?? '');
+                if (isset($trend[$day])) {
+                    $trend[$day]['issued'] = (int)$row['issued_count'];
+                    $trend[$day]['returned'] = (int)$row['returned_count'];
+                }
+            }
+            $trendStmt->close();
         }
 
         // 2. Top Borrowed Books (Top 5)
         $top_stmt = $conn->prepare("
             SELECT b.title, COUNT(t.id) as borrows
             FROM library_transactions t
-            JOIN library_books b ON t.book_id = b.id
+            JOIN library_books b ON t.book_id = b.id AND b.institution_id = t.institution_id
             WHERE t.institution_id = ?
             GROUP BY t.book_id, b.title
             ORDER BY borrows DESC
@@ -1539,7 +1921,7 @@ class LibraryService {
             JOIN library_books b ON t.book_id = b.id AND b.institution_id = t.institution_id
             LEFT JOIN students s ON (t.borrower_type = 'student' AND t.student_id = s.id AND s.institution_id = t.institution_id)
             LEFT JOIN users u ON (t.borrower_type = 'staff' AND t.staff_id = u.id AND u.institution_id = t.institution_id)
-            WHERE t.institution_id = ? AND t.status = 'issued' AND t.due_date < ?
+            WHERE t.institution_id = ? AND t.status IN ('issued', 'overdue') AND t.due_date < ?
             ORDER BY t.due_date ASC
             LIMIT 50
         ");
@@ -1564,6 +1946,7 @@ class LibraryService {
             'kpis'                => $kpis,
             'top_books'           => $top_books,
             'categories_dist'     => $categories_dist,
+            'circulation_trend'   => array_values($trend),
             'overdue_books'       => $overdue_books,
             'recent_transactions' => [
                 'items'         => $txData['transactions'] ?? [],
@@ -1594,13 +1977,12 @@ class LibraryService {
         $kpi_stmt = $conn->prepare("
             SELECT
                 (SELECT COALESCE(SUM(total_qty), 0) FROM library_books WHERE institution_id = ?) as total_books,
-                (SELECT COUNT(*) FROM library_transactions WHERE institution_id = ? AND status = 'issued' AND due_date >= ?) as active_loans,
-                (SELECT COUNT(*) FROM library_transactions WHERE institution_id = ? AND status = 'issued' AND due_date < ?) as overdue_books,
-                (SELECT COALESCE(SUM(COALESCE(fine_amount, 0) + COALESCE(lost_penalty_fee, 0)), 0) FROM library_transactions WHERE institution_id = ?) as total_fines
+                (SELECT COUNT(*) FROM library_transactions WHERE institution_id = ? AND status IN ('issued', 'overdue') AND due_date >= ?) as active_loans,
+                (SELECT COUNT(*) FROM library_transactions WHERE institution_id = ? AND status IN ('issued', 'overdue') AND due_date < ?) as overdue_books
         ");
         $kpi = ['total_books' => 0, 'active_loans' => 0, 'overdue_books' => 0, 'total_fines' => 0.00];
         if ($kpi_stmt) {
-            $kpi_stmt->bind_param("iisisi", $inst_id, $inst_id, $today, $inst_id, $today, $inst_id);
+            $kpi_stmt->bind_param("iisis", $inst_id, $inst_id, $today, $inst_id, $today);
             $kpi_stmt->execute();
             $res = $kpi_stmt->get_result()->fetch_assoc();
             $kpi_stmt->close();
@@ -1609,7 +1991,7 @@ class LibraryService {
                     'total_books'   => (int)$res['total_books'],
                     'active_loans'  => (int)$res['active_loans'],
                     'overdue_books' => (int)$res['overdue_books'],
-                    'total_fines'   => floatval($res['total_fines'])
+                    'total_fines'   => self::getOutstandingLibraryCharges($conn, $inst_id)
                 ];
             }
         }
@@ -1622,7 +2004,7 @@ class LibraryService {
             JOIN library_books b ON t.book_id = b.id AND b.institution_id = t.institution_id
             LEFT JOIN students s ON (t.borrower_type = 'student' AND t.student_id = s.id AND s.institution_id = t.institution_id)
             LEFT JOIN users u ON (t.borrower_type = 'staff' AND t.staff_id = u.id AND u.institution_id = t.institution_id)
-            WHERE t.institution_id = ? AND t.status = 'issued' AND t.due_date < ?
+            WHERE t.institution_id = ? AND t.status IN ('issued', 'overdue') AND t.due_date < ?
             ORDER BY t.due_date ASC LIMIT 50
         ");
         $overdue_list = [];
@@ -1641,7 +2023,7 @@ class LibraryService {
             JOIN library_books b ON t.book_id = b.id AND b.institution_id = t.institution_id
             LEFT JOIN students s ON (t.borrower_type = 'student' AND t.student_id = s.id AND s.institution_id = t.institution_id)
             LEFT JOIN users u ON (t.borrower_type = 'staff' AND t.staff_id = u.id AND u.institution_id = t.institution_id)
-            WHERE t.institution_id = ? AND t.status = 'issued' AND t.due_date >= ?
+            WHERE t.institution_id = ? AND t.status IN ('issued', 'overdue') AND t.due_date >= ?
             ORDER BY t.due_date ASC LIMIT 50
         ");
         $active_list = [];
@@ -1890,7 +2272,7 @@ class LibraryService {
         $placeholders = implode(',', array_fill(0, count($ids), '?'));
 
         // 1. Guard against ANY historical transactions (ANY status: issued, returned, lost, overdue)
-        $loanSql = "SELECT DISTINCT b.title FROM library_transactions t JOIN library_books b ON b.id = t.book_id WHERE t.institution_id = ? AND t.book_id IN ($placeholders)";
+        $loanSql = "SELECT DISTINCT b.title FROM library_transactions t JOIN library_books b ON b.id = t.book_id AND b.institution_id = t.institution_id WHERE t.institution_id = ? AND t.book_id IN ($placeholders)";
         $stmtLoan = $conn->prepare($loanSql);
         $types = "i" . str_repeat("i", count($ids));
         $params = array_merge([$inst_id], $ids);
@@ -1910,7 +2292,7 @@ class LibraryService {
         }
 
         // 2. Guard against ANY reservations (ANY status: waiting, notified, fulfilled, cancelled)
-        $resSql = "SELECT DISTINCT b.title FROM library_reservations r JOIN library_books b ON b.id = r.book_id WHERE r.institution_id = ? AND r.book_id IN ($placeholders)";
+        $resSql = "SELECT DISTINCT b.title FROM library_reservations r JOIN library_books b ON b.id = r.book_id AND b.institution_id = r.institution_id WHERE r.institution_id = ? AND r.book_id IN ($placeholders)";
         $stmtRes = $conn->prepare($resSql);
         if ($stmtRes) {
             $stmtRes->bind_param($types, ...$params);
@@ -2468,10 +2850,6 @@ class LibraryService {
      */
     public static function getReservationQueue(mysqli $conn, int $inst_id, int $book_id): array {
         if ($book_id <= 0) return [];
-
-        if (self::releaseExpiredReservationHolds($conn, $inst_id, $book_id) > 0) {
-            self::autoNotifyNextReservation($conn, $inst_id, $book_id, 48, false);
-        }
         
         $stmt = $conn->prepare("
             SELECT r.*,
@@ -2501,7 +2879,11 @@ class LibraryService {
             LEFT JOIN students s ON (r.borrower_type = 'student' AND r.student_id = s.id AND s.institution_id = r.institution_id)
             LEFT JOIN departments d ON (s.department_id = d.id AND d.institution_id = s.institution_id)
             LEFT JOIN users u ON (r.borrower_type = 'staff' AND r.staff_id = u.id AND u.institution_id = r.institution_id)
-            WHERE r.institution_id = ? AND r.book_id = ? AND r.status IN ('waiting', 'notifying', 'notified')
+            WHERE r.institution_id = ? AND r.book_id = ?
+              AND (
+                    r.status IN ('waiting', 'notifying')
+                    OR (r.status = 'notified' AND (r.expires_at IS NULL OR r.expires_at > NOW()))
+                  )
             ORDER BY (CASE WHEN r.status IN ('notifying', 'notified') THEN 0 ELSE 1 END), r.reservation_date ASC, r.id ASC
         ");
         if (!$stmt) return [];
@@ -2617,70 +2999,98 @@ class LibraryService {
      */
     public static function autoNotifyNextReservation(mysqli $conn, int $inst_id, int $book_id, int $holdingHours = 48, bool $releaseExpired = true, bool $transactionalOutbox = false): ?array {
         if ($book_id <= 0) return null;
-        if ($releaseExpired) {
-            self::releaseExpiredReservationHolds($conn, $inst_id, $book_id);
-        }
+        $holdingHours = max(1, min(720, $holdingHours));
+        $ownsTransaction = !$transactionalOutbox;
+        $book = null;
+        $nextRes = null;
 
-        // Check if available stock > 0
-        $bStmt = $conn->prepare("SELECT available_qty, title FROM library_books WHERE id = ? AND institution_id = ?");
-        if (!$bStmt) return null;
-        $bStmt->bind_param("ii", $book_id, $inst_id);
-        $bStmt->execute();
-        $book = $bStmt->get_result()->fetch_assoc();
-        $bStmt->close();
+        try {
+            if ($ownsTransaction) {
+                $conn->begin_transaction();
+            }
 
-        if (!$book || (int)$book['available_qty'] <= 0) {
+            // Serialise stock-to-hold assignment per title. Concurrent returns or
+            // workers cannot promote the same queue position or over-allocate copies.
+            $bStmt = $conn->prepare("SELECT available_qty, title FROM library_books WHERE id = ? AND institution_id = ? FOR UPDATE");
+            if (!$bStmt) throw new RuntimeException('Book lock could not be prepared.');
+            $bStmt->bind_param("ii", $book_id, $inst_id);
+            $bStmt->execute();
+            $book = $bStmt->get_result()->fetch_assoc();
+            $bStmt->close();
+            if (!$book || (int)$book['available_qty'] <= 0) {
+                if ($ownsTransaction) $conn->commit();
+                return null;
+            }
+
+            if ($releaseExpired) {
+                self::releaseExpiredReservationHolds($conn, $inst_id, $book_id);
+            }
+
+            $activeStmt = $conn->prepare("SELECT COUNT(*) AS c FROM library_reservations WHERE institution_id = ? AND book_id = ? AND (status = 'notifying' OR (status = 'notified' AND (expires_at IS NULL OR expires_at > NOW())))");
+            if (!$activeStmt) throw new RuntimeException('Active reservation count could not be prepared.');
+            $activeStmt->bind_param("ii", $inst_id, $book_id);
+            $activeStmt->execute();
+            $activeCount = (int)($activeStmt->get_result()->fetch_assoc()['c'] ?? 0);
+            $activeStmt->close();
+            if ($activeCount >= (int)$book['available_qty']) {
+                if ($ownsTransaction) $conn->commit();
+                return null;
+            }
+
+            $nextStmt = $conn->prepare("
+                SELECT r.id, r.borrower_type, r.student_id, r.staff_id,
+                       CASE WHEN r.borrower_type = 'student' THEN s.name WHEN r.borrower_type = 'staff' THEN u.name ELSE 'Patron' END AS requester_name,
+                       CASE WHEN r.borrower_type = 'student' THEN s.email WHEN r.borrower_type = 'staff' THEN u.email ELSE NULL END AS requester_email
+                FROM library_reservations r
+                LEFT JOIN students s ON r.borrower_type = 'student' AND r.student_id = s.id AND s.institution_id = r.institution_id
+                LEFT JOIN users u ON r.borrower_type = 'staff' AND r.staff_id = u.id AND u.institution_id = r.institution_id
+                WHERE r.institution_id = ? AND r.book_id = ? AND r.status = 'waiting'
+                ORDER BY r.reservation_date ASC, r.id ASC
+                LIMIT 1 FOR UPDATE
+            ");
+            if (!$nextStmt) throw new RuntimeException('Reservation queue lock could not be prepared.');
+            $nextStmt->bind_param("ii", $inst_id, $book_id);
+            $nextStmt->execute();
+            $nextRes = $nextStmt->get_result()->fetch_assoc();
+            $nextStmt->close();
+            if (!$nextRes) {
+                if ($ownsTransaction) $conn->commit();
+                return null;
+            }
+
+            $resId = (int)$nextRes['id'];
+            $updRes = $conn->prepare("
+                UPDATE library_reservations
+                SET status = 'notified', notified_at = NOW(), expires_at = DATE_ADD(NOW(), INTERVAL ? HOUR)
+                WHERE id = ? AND institution_id = ? AND status = 'waiting'
+            ");
+            if (!$updRes) throw new RuntimeException('Reservation promotion could not be prepared.');
+            $updRes->bind_param("iii", $holdingHours, $resId, $inst_id);
+            $updRes->execute();
+            $promoted = $updRes->affected_rows === 1;
+            $updRes->close();
+            if (!$promoted) {
+                if ($ownsTransaction) $conn->commit();
+                return null;
+            }
+
+            if ($ownsTransaction) {
+                $conn->commit();
+            }
+        } catch (Throwable $e) {
+            if ($ownsTransaction) {
+                $conn->rollback();
+            }
+            error_log('Library reservation promotion failed: ' . $e->getMessage());
             return null;
         }
 
-        // Check if there is already a 'notified' reservation holding a copy
-        $activeNotifiedStmt = $conn->prepare("SELECT COUNT(*) as c FROM library_reservations WHERE institution_id = ? AND book_id = ? AND (status = 'notifying' OR (status = 'notified' AND (expires_at IS NULL OR expires_at > NOW())))");
-        $activeNotifiedStmt->bind_param("ii", $inst_id, $book_id);
-        $activeNotifiedStmt->execute();
-        $activeNotifiedCount = (int)($activeNotifiedStmt->get_result()->fetch_assoc()['c'] ?? 0);
-        $activeNotifiedStmt->close();
-
-        if ($activeNotifiedCount >= (int)$book['available_qty']) {
-            return null; // All currently available copies already assigned to notified patrons
-        }
-
-        // Find the earliest 'waiting' reservation (FIFO)
-        $nextStmt = $conn->prepare("
-            SELECT r.id, r.borrower_type, r.student_id, r.staff_id,
-                   CASE WHEN r.borrower_type = 'student' THEN s.name WHEN r.borrower_type = 'staff' THEN u.name ELSE 'Patron' END as requester_name,
-                   CASE WHEN r.borrower_type = 'student' THEN s.email WHEN r.borrower_type = 'staff' THEN u.email ELSE NULL END as requester_email
-            FROM library_reservations r
-            LEFT JOIN students s ON (r.borrower_type = 'student' AND r.student_id = s.id AND s.institution_id = r.institution_id)
-            LEFT JOIN users u ON (r.borrower_type = 'staff' AND r.staff_id = u.id AND u.institution_id = r.institution_id)
-            WHERE r.institution_id = ? AND r.book_id = ? AND r.status = 'waiting'
-            ORDER BY r.reservation_date ASC, r.id ASC
-            LIMIT 1
-        ");
-        if (!$nextStmt) return null;
-        $nextStmt->bind_param("ii", $inst_id, $book_id);
-        $nextStmt->execute();
-        $nextRes = $nextStmt->get_result()->fetch_assoc();
-        $nextStmt->close();
-
-        if (!$nextRes) {
-            return null; // No waiting reservations
-        }
-
-        $resId = (int)$nextRes['id'];
-        $updRes = $conn->prepare("
-            UPDATE library_reservations 
-            SET status = 'notifying', notified_at = NULL, expires_at = NULL
-            WHERE id = ? AND institution_id = ? AND status = 'waiting'
-        ");
-        if (!$updRes) return null;
-        $updRes->bind_param("ii", $resId, $inst_id);
-        $updRes->execute();
-        $affected = $updRes->affected_rows;
-        $updRes->close();
-
-        if ($affected > 0) {
-            $emailQueued = false;
-            if (!empty($nextRes['requester_email']) && filter_var($nextRes['requester_email'], FILTER_VALIDATE_EMAIL)) {
+        // The physical hold is authoritative. Email is optional notification and
+        // must never release a copy when transport, policy, or recipient data fails.
+        $delivery = null;
+        $emailQueued = false;
+        if (!empty($nextRes['requester_email']) && filter_var($nextRes['requester_email'], FILTER_VALIDATE_EMAIL)) {
+            try {
                 require_once __DIR__ . '/email_service.php';
                 $delivery = EmailService::sendTemplateResult($inst_id, $nextRes['requester_email'], 'library_reservation_available', [
                     'patron_name' => $nextRes['requester_name'],
@@ -2697,28 +3107,20 @@ class LibraryService {
                     'transactional_outbox' => $transactionalOutbox,
                 ]);
                 $emailQueued = !empty($delivery['accepted']);
+            } catch (Throwable $e) {
+                error_log('Library reservation email staging failed: ' . $e->getMessage());
             }
-            if (!$emailQueued) {
-                $release = $conn->prepare("UPDATE library_reservations SET status = 'waiting' WHERE id = ? AND institution_id = ? AND status = 'notifying'");
-                if ($release) {
-                    $release->bind_param('ii', $resId, $inst_id);
-                    $release->execute();
-                    $release->close();
-                }
-            }
-
-            return [
-                'reservation_id' => $resId,
-                'book_id'        => $book_id,
-                'book_title'     => $book['title'],
-                'requester_name' => $nextRes['requester_name'],
-                'holding_hours'  => $holdingHours,
-                'email_queued'   => $emailQueued,
-                'email_delivery' => $delivery ?? null,
-            ];
         }
 
-        return null;
+        return [
+            'reservation_id' => $resId,
+            'book_id'        => $book_id,
+            'book_title'     => $book['title'],
+            'requester_name' => $nextRes['requester_name'],
+            'holding_hours'  => $holdingHours,
+            'email_queued'   => $emailQueued,
+            'email_delivery' => $delivery,
+        ];
     }
 
     /**
@@ -2728,39 +3130,67 @@ class LibraryService {
         if ($reservation_id <= 0) {
             return ['success' => false, 'message' => 'Invalid reservation ID.'];
         }
-
-        $getStmt = $conn->prepare("SELECT r.book_id, r.status, b.title FROM library_reservations r JOIN library_books b ON b.id = r.book_id WHERE r.id = ? AND r.institution_id = ?");
-        $getStmt->bind_param("ii", $reservation_id, $inst_id);
-        $getStmt->execute();
-        $resRow = $getStmt->get_result()->fetch_assoc();
-        $getStmt->close();
-
-        if (!$resRow) {
-            return ['success' => false, 'message' => 'Reservation record not found.'];
-        }
-
-        $prevStatus = $resRow['status'];
-        $book_id = (int)$resRow['book_id'];
-        $title = $resRow['title'];
-
-        $upd = $conn->prepare("UPDATE library_reservations SET status = 'cancelled' WHERE id = ? AND institution_id = ? AND status IN ('waiting', 'notifying', 'notified')");
-        $upd->bind_param("ii", $reservation_id, $inst_id);
-        $upd->execute();
-        $affected = $upd->affected_rows;
-        $upd->close();
-
-        if ($affected <= 0) {
-            return ['success' => false, 'message' => 'Reservation is already fulfilled or cancelled.'];
-        }
-
-        if (function_exists('logAdminAction')) {
-            logAdminAction($conn, $inst_id, $admin_email, 'LIBRARY_RESERVATION_CANCEL', "Cancelled reservation #$reservation_id for \"$title\". Reason: $reason");
-        }
-
-        // If cancelled reservation was 'notified', notify the next waiting patron
         $nextNotified = null;
-        if ($prevStatus === 'notified') {
-            $nextNotified = self::autoNotifyNextReservation($conn, $inst_id, $book_id);
+        try {
+            $conn->begin_transaction();
+            $bookLookup = $conn->prepare("SELECT book_id FROM library_reservations WHERE id = ? AND institution_id = ? LIMIT 1");
+            if (!$bookLookup) throw new RuntimeException('Reservation lookup could not be prepared.');
+            $bookLookup->bind_param('ii', $reservation_id, $inst_id);
+            $bookLookup->execute();
+            $book_id = (int)($bookLookup->get_result()->fetch_assoc()['book_id'] ?? 0);
+            $bookLookup->close();
+            if ($book_id <= 0) {
+                $conn->rollback();
+                return ['success' => false, 'message' => 'Reservation record not found.'];
+            }
+            // Match promotion lock order (book, then reservation) to avoid deadlocks.
+            $bookLock = $conn->prepare("SELECT id FROM library_books WHERE id = ? AND institution_id = ? FOR UPDATE");
+            if (!$bookLock) throw new RuntimeException('Book lock could not be prepared.');
+            $bookLock->bind_param('ii', $book_id, $inst_id);
+            $bookLock->execute();
+            $bookLock->get_result()->fetch_assoc();
+            $bookLock->close();
+
+            $getStmt = $conn->prepare("SELECT r.book_id, r.status, b.title FROM library_reservations r JOIN library_books b ON b.id = r.book_id AND b.institution_id = r.institution_id WHERE r.id = ? AND r.institution_id = ? FOR UPDATE");
+            if (!$getStmt) throw new RuntimeException('Reservation lookup could not be prepared.');
+            $getStmt->bind_param("ii", $reservation_id, $inst_id);
+            $getStmt->execute();
+            $resRow = $getStmt->get_result()->fetch_assoc();
+            $getStmt->close();
+            if (!$resRow) {
+                $conn->rollback();
+                return ['success' => false, 'message' => 'Reservation record not found.'];
+            }
+
+            $prevStatus = (string)$resRow['status'];
+            $title = (string)$resRow['title'];
+            $upd = $conn->prepare("UPDATE library_reservations SET status = 'cancelled' WHERE id = ? AND institution_id = ? AND status IN ('waiting', 'notifying', 'notified')");
+            if (!$upd) throw new RuntimeException('Reservation cancellation could not be prepared.');
+            $upd->bind_param("ii", $reservation_id, $inst_id);
+            $upd->execute();
+            $affected = $upd->affected_rows;
+            $upd->close();
+            if ($affected <= 0) {
+                $conn->rollback();
+                return ['success' => false, 'message' => 'Reservation is already fulfilled or cancelled.'];
+            }
+
+            if (function_exists('logAdminAction')) {
+                logAdminAction($conn, $inst_id, $admin_email, 'LIBRARY_RESERVATION_CANCEL', "Cancelled reservation #$reservation_id for \"$title\". Reason: $reason");
+            }
+            if (in_array($prevStatus, ['notifying', 'notified'], true)) {
+                $nextNotified = self::autoNotifyNextReservation($conn, $inst_id, $book_id, 48, true, true);
+            }
+            $conn->commit();
+        } catch (Throwable $e) {
+            $conn->rollback();
+            return ['success' => false, 'message' => 'Reservation could not be cancelled safely.'];
+        }
+
+        if (!empty($nextNotified['email_delivery'])) {
+            require_once __DIR__ . '/email_service.php';
+            $nextNotified['email_delivery'] = EmailService::dispatchStagedResult($inst_id, $nextNotified['email_delivery']);
+            $nextNotified['email_queued'] = !empty($nextNotified['email_delivery']['accepted']);
         }
 
         return [
@@ -2784,7 +3214,7 @@ class LibraryService {
 
         $stmt = $conn->prepare("
             SELECT b.*,
-                   (SELECT COUNT(*) FROM library_transactions t WHERE t.book_id = b.id AND t.institution_id = b.institution_id AND t.status = 'issued') as active_loans_count,
+                   (SELECT COUNT(*) FROM library_transactions t WHERE t.book_id = b.id AND t.institution_id = b.institution_id AND t.status IN ('issued', 'overdue')) as active_loans_count,
                    (SELECT COUNT(*) FROM library_reservations r WHERE r.book_id = b.id AND r.institution_id = b.institution_id AND r.status IN ('waiting', 'notifying', 'notified')) as active_resv_count
             FROM library_books b
             WHERE b.institution_id = ?
@@ -2927,7 +3357,7 @@ class LibraryService {
             WHERE t.institution_id = ?
               AND t.borrower_type = ?
               AND " . ($borrowerType === 'student' ? 't.student_id = ?' : 't.staff_id = ?') . "
-              AND t.status = 'issued'
+              AND t.status IN ('issued', 'overdue')
             ORDER BY t.due_date ASC
         ");
         $activeLoans = [];
@@ -2948,23 +3378,7 @@ class LibraryService {
             $loansStmt->close();
         }
 
-        // Fetch unpaid returned fines
-        $finesStmt = $conn->prepare("
-            SELECT SUM(fine_amount) as total_fines
-            FROM library_transactions
-            WHERE institution_id = ?
-              AND borrower_type = ?
-              AND " . ($borrowerType === 'student' ? 'student_id = ?' : 'staff_id = ?') . "
-              AND status IN ('returned', 'lost')
-              AND fine_amount > 0
-        ");
-        if ($finesStmt) {
-            $finesStmt->bind_param("isi", $inst_id, $borrowerType, $borrowerId);
-            $finesStmt->execute();
-            $fRow = $finesStmt->get_result()->fetch_assoc();
-            $unpaidFines = floatval($fRow['total_fines'] ?? 0);
-            $finesStmt->close();
-        }
+        $unpaidFines = self::getOutstandingLibraryCharges($conn, $inst_id, $borrowerType, $borrowerId);
 
         // Fetch active reservations for this borrower
         $resvStmt = $conn->prepare("
@@ -3032,132 +3446,21 @@ class LibraryService {
         string $admin_email,
         string $inst_name = 'ScholarAIMS Library'
     ): array {
-        if ($book_id <= 0) return ['success' => false, 'message' => 'Invalid book selection.'];
-        if ($borrower_id <= 0) return ['success' => false, 'message' => 'Invalid borrower selection.'];
-        $borrower_type = strtolower(trim($borrower_type));
-        if (!in_array($borrower_type, ['student', 'staff'], true)) {
-            $borrower_type = 'student';
+        if ($due_date === '' || $due_date < self::businessDate()) {
+            $due_date = self::businessDate('+14 days');
         }
+        $result = self::issueBook($conn, $inst_id, [
+            'book_id' => $book_id,
+            'borrower_type' => strtolower(trim($borrower_type)),
+            'borrower_id' => $borrower_id,
+            'due_date' => $due_date,
+        ], $admin_email, $inst_name);
 
-        $today = date('Y-m-d');
-        if (empty($due_date) || $due_date < $today) {
-            $due_date = date('Y-m-d', strtotime('+14 days'));
+        if (!empty($result['success']) && function_exists('logAdminAction')) {
+            $txId = (int)($result['transaction_id'] ?? 0);
+            logAdminAction($conn, $inst_id, $admin_email, 'LIBRARY_DESK_ISSUE', "Issued book #{$book_id} to {$borrower_type} #{$borrower_id} (Due: {$due_date}, Tx #{$txId})");
         }
-
-        $conn->begin_transaction();
-        try {
-            // Lock book row
-            $bStmt = $conn->prepare("SELECT id, title, available_qty, total_qty FROM library_books WHERE id = ? AND institution_id = ? FOR UPDATE");
-            $bStmt->bind_param("ii", $book_id, $inst_id);
-            $bStmt->execute();
-            $book = $bStmt->get_result()->fetch_assoc();
-            $bStmt->close();
-
-            if (!$book) {
-                $conn->rollback();
-                return ['success' => false, 'message' => 'Book not found in library catalog.'];
-            }
-
-            $currAvail = (int)$book['available_qty'];
-            $currTotal = (int)$book['total_qty'];
-            if ($currAvail <= 0) {
-                $conn->rollback();
-                return ['success' => false, 'message' => "Cannot issue \"{$book['title']}\": No copies currently available (0 / $currTotal in stock)."];
-            }
-
-            // Check if borrower already holds this book
-            $dupStmt = $conn->prepare("
-                SELECT id FROM library_transactions 
-                WHERE book_id = ? AND institution_id = ? AND borrower_type = ?
-                  AND " . ($borrower_type === 'student' ? 'student_id = ?' : 'staff_id = ?') . "
-                  AND status = 'issued'
-            ");
-            $dupStmt->bind_param("iisi", $book_id, $inst_id, $borrower_type, $borrower_id);
-            $dupStmt->execute();
-            $alreadyHeld = (bool)$dupStmt->get_result()->fetch_assoc();
-            $dupStmt->close();
-
-            if ($alreadyHeld) {
-                $conn->rollback();
-                return ['success' => false, 'message' => "Borrower already has an active issued copy of \"{$book['title']}\"."];
-            }
-
-            // Check reservation queue priority
-            $resvQueue = self::getReservationQueue($conn, $inst_id, $book_id);
-            $matchedReservationId = null;
-
-            if (!empty($resvQueue)) {
-                $firstInQueue = $resvQueue[0];
-                $isFirstInQueue = (
-                    ($borrower_type === 'student' && (int)($firstInQueue['student_id'] ?? 0) === $borrower_id) ||
-                    ($borrower_type === 'staff' && (int)($firstInQueue['staff_id'] ?? 0) === $borrower_id)
-                );
-
-                if ($isFirstInQueue) {
-                    $matchedReservationId = (int)$firstInQueue['id'];
-                } else {
-                    // Check if current available copies are strictly reserved for waiting queue
-                    if ($currAvail <= count($resvQueue)) {
-                        $conn->rollback();
-                        return [
-                            'success' => false,
-                            'message' => "Cannot issue: available copies are held for \"{$firstInQueue['requester_name']}\" (#1 in reservation queue)."
-                        ];
-                    }
-                }
-            }
-
-            // Insert Transaction
-            $student_id = ($borrower_type === 'student') ? $borrower_id : null;
-            $staff_id   = ($borrower_type === 'staff') ? $borrower_id : null;
-
-            $insTx = $conn->prepare("
-                INSERT INTO library_transactions 
-                (institution_id, book_id, borrower_type, student_id, staff_id, issue_date, due_date, status) 
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'issued')
-            ");
-            $insTx->bind_param("iisssss", $inst_id, $book_id, $borrower_type, $student_id, $staff_id, $today, $due_date);
-            $insTx->execute();
-            $txId = (int)$conn->insert_id;
-            $insTx->close();
-
-            // Decrement Available Qty
-            $newAvail = $currAvail - 1;
-            $updBook = $conn->prepare("UPDATE library_books SET available_qty = ? WHERE id = ? AND institution_id = ?");
-            $updBook->bind_param("iii", $newAvail, $book_id, $inst_id);
-            $updBook->execute();
-            $updBook->close();
-
-            // Log stock adjustment
-            self::logStockAdjustment(
-                $conn, $inst_id, $book_id, 'manual_edit', 1,
-                $currTotal, $currTotal, $currAvail, $newAvail,
-                "Desk fast-track issue (Tx #$txId)", $admin_email
-            );
-
-            // If reservation was fulfilled, update reservation status
-            if ($matchedReservationId) {
-                $updResv = $conn->prepare("UPDATE library_reservations SET status = 'fulfilled' WHERE id = ? AND institution_id = ?");
-                $updResv->bind_param("ii", $matchedReservationId, $inst_id);
-                $updResv->execute();
-                $updResv->close();
-            }
-
-            $conn->commit();
-
-            if (function_exists('logAdminAction')) {
-                logAdminAction($conn, $inst_id, $admin_email, 'LIBRARY_DESK_ISSUE', "Issued \"{$book['title']}\" to $borrower_type #$borrower_id (Due: $due_date, Tx #$txId)");
-            }
-
-            return [
-                'success'        => true,
-                'transaction_id' => $txId,
-                'message'        => "Successfully issued \"{$book['title']}\" (Due: " . date('d M Y', strtotime($due_date)) . ")."
-            ];
-        } catch (Throwable $e) {
-            $conn->rollback();
-            return ['success' => false, 'message' => 'Failed to execute desk issue: ' . $e->getMessage()];
-        }
+        return $result;
     }
 
     /**
@@ -3210,39 +3513,58 @@ class LibraryService {
             $types .= "s";
         }
 
-        $stmt = $conn->prepare($sql);
-        if (!$stmt) {
-            return ['success' => false, 'message' => 'Database error preparing audit query.'];
-        }
+        $conn->begin_transaction();
+        try {
+            // Serialise creation per institution and prevent overlapping stock snapshots.
+            $instLock = $conn->prepare("SELECT id FROM institutions WHERE id = ? FOR UPDATE");
+            if (!$instLock) throw new RuntimeException('Institution lock could not be prepared.');
+            $instLock->bind_param('i', $inst_id);
+            $instLock->execute();
+            $institutionExists = (bool)$instLock->get_result()->fetch_assoc();
+            $instLock->close();
+            if (!$institutionExists) throw new RuntimeException('Institution not found.');
 
-        $stmt->bind_param($types, ...$params);
-        $stmt->execute();
-        $targetBooks = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-        $stmt->close();
+            $activeStmt = $conn->prepare("SELECT id FROM library_audit_sessions WHERE institution_id = ? AND status = 'in_progress' LIMIT 1");
+            if (!$activeStmt) throw new RuntimeException('Active audit lookup could not be prepared.');
+            $activeStmt->bind_param('i', $inst_id);
+            $activeStmt->execute();
+            $activeId = (int)($activeStmt->get_result()->fetch_assoc()['id'] ?? 0);
+            $activeStmt->close();
+            if ($activeId > 0) {
+                $conn->rollback();
+                return ['success' => false, 'message' => "Audit session #{$activeId} is already in progress. Complete or cancel it before starting another."];
+            }
 
-        $totalExpected = count($targetBooks);
+            $sql .= ' LOCK IN SHARE MODE';
+            $stmt = $conn->prepare($sql);
+            if (!$stmt) throw new RuntimeException('Audit snapshot query could not be prepared.');
+            $stmt->bind_param($types, ...$params);
+            $stmt->execute();
+            $targetBooks = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $stmt->close();
+            if (!$targetBooks) {
+                $conn->rollback();
+                return ['success' => false, 'message' => 'No catalog titles match this audit scope.'];
+            }
 
-        $insSession = $conn->prepare("
-            INSERT INTO library_audit_sessions 
-            (institution_id, session_name, target_rack, target_category, total_expected_books, total_missing_titles, total_discrepancies, notes, created_by) 
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ");
-        if (!$insSession) {
-            return ['success' => false, 'message' => 'Database error creating audit session.'];
-        }
+            $totalExpected = count($targetBooks);
+            $insSession = $conn->prepare("
+                INSERT INTO library_audit_sessions
+                (institution_id, session_name, target_rack, target_category, total_expected_books, total_missing_titles, total_discrepancies, notes, created_by)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ");
+            if (!$insSession) throw new RuntimeException('Audit session insert could not be prepared.');
+            $insSession->bind_param("isssiiiss", $inst_id, $name, $rack, $category, $totalExpected, $totalExpected, $totalExpected, $notes, $admin_email);
+            if (!$insSession->execute()) throw new RuntimeException('Audit session could not be created.');
+            $sessionId = (int)$conn->insert_id;
+            $insSession->close();
 
-        $insSession->bind_param("isssiiiss", $inst_id, $name, $rack, $category, $totalExpected, $totalExpected, $totalExpected, $notes, $admin_email);
-        $insSession->execute();
-        $sessionId = (int)$conn->insert_id;
-        $insSession->close();
-
-        // Populate session items snapshot
-        if (!empty($targetBooks)) {
             $insItem = $conn->prepare("
-                INSERT INTO library_audit_session_items 
-                (institution_id, session_id, book_id, scanned_isbn, scanned_title, expected_qty, scanned_qty, discrepancy_qty, item_status) 
+                INSERT INTO library_audit_session_items
+                (institution_id, session_id, book_id, scanned_isbn, scanned_title, expected_qty, scanned_qty, discrepancy_qty, item_status)
                 VALUES (?, ?, ?, ?, ?, ?, 0, ?, 'missing')
             ");
+            if (!$insItem) throw new RuntimeException('Audit snapshot insert could not be prepared.');
             foreach ($targetBooks as $tb) {
                 $bId = (int)$tb['id'];
                 $isbn = $tb['isbn'] ?: 'N/A';
@@ -3250,9 +3572,13 @@ class LibraryService {
                 $expQty = (int)$tb['available_qty'];
                 $discQty = -$expQty;
                 $insItem->bind_param("iiissii", $inst_id, $sessionId, $bId, $isbn, $title, $expQty, $discQty);
-                $insItem->execute();
+                if (!$insItem->execute()) throw new RuntimeException('Audit snapshot could not be completed.');
             }
             $insItem->close();
+            $conn->commit();
+        } catch (Throwable $e) {
+            $conn->rollback();
+            return ['success' => false, 'message' => 'Audit session creation failed safely: ' . $e->getMessage()];
         }
 
         if (function_exists('logAdminAction')) {
@@ -3274,6 +3600,11 @@ class LibraryService {
         $rawCode = trim($code);
         if ($rawCode === '' || $session_id <= 0) {
             return ['success' => false, 'message' => 'Invalid barcode or session.'];
+        }
+
+        $condition = strtolower(trim($condition));
+        if (!in_array($condition, ['good', 'damaged'], true)) {
+            return ['success' => false, 'message' => 'Invalid book condition.'];
         }
 
         $cleanIsbn = str_replace(['-', ' ', '_'], '', $rawCode);
@@ -3528,6 +3859,27 @@ class LibraryService {
             $getItems->execute();
             $items = $getItems->get_result()->fetch_all(MYSQLI_ASSOC);
             $getItems->close();
+            if (!$items) {
+                throw new RuntimeException('Audit session has no snapshot items to reconcile.');
+            }
+
+            $normalizedActions = [];
+            foreach ($items as $item) {
+                $itemId = (int)$item['id'];
+                $isExactMatch = $item['item_status'] === 'matched' && (int)$item['discrepancy_qty'] === 0;
+                if (!array_key_exists($itemId, $actions) && !array_key_exists((string)$itemId, $actions)) {
+                    if (!$isExactMatch) {
+                        throw new RuntimeException("A review decision is required for discrepancy item #{$itemId}.");
+                    }
+                    $normalizedActions[$itemId] = 'accept_scan';
+                    continue;
+                }
+                $action = (string)($actions[$itemId] ?? $actions[(string)$itemId]);
+                if (!in_array($action, ['accept_scan', 'ignore'], true)) {
+                    throw new RuntimeException("Invalid reconciliation action for item #{$itemId}.");
+                }
+                $normalizedActions[$itemId] = $action;
+            }
 
             $reconciledCount = 0;
             $updItem = $conn->prepare("UPDATE library_audit_session_items SET reconciliation_status = ?, reconciliation_note = ? WHERE id = ? AND institution_id = ?");
@@ -3539,7 +3891,7 @@ class LibraryService {
             foreach ($items as $it) {
                 $itemId = (int)$it['id'];
                 $bId = (int)$it['book_id'];
-                $action = $actions[$itemId] ?? 'accept_scan'; // default accept_scan or ignore
+                $action = $normalizedActions[$itemId];
                 $expQty = (int)$it['expected_qty'];
 
                 if ($action === 'accept_scan' && $bId > 0) {
@@ -3627,6 +3979,52 @@ class LibraryService {
         } catch (Throwable $e) {
             $conn->rollback();
             return ['success' => false, 'message' => 'Reconciliation failed: ' . $e->getMessage()];
+        }
+    }
+
+    /** Cancel an unfinished audit without changing live catalog quantities. */
+    public static function cancelAuditSession(
+        mysqli $conn,
+        int $inst_id,
+        int $session_id,
+        string $reason,
+        string $admin_email
+    ): array {
+        if ($session_id <= 0) return ['success' => false, 'message' => 'Invalid session ID.'];
+        $reason = trim($reason);
+        if ($reason === '') return ['success' => false, 'message' => 'A cancellation reason is required.'];
+
+        $conn->begin_transaction();
+        try {
+            $stmt = $conn->prepare("SELECT session_name, notes, status FROM library_audit_sessions WHERE id = ? AND institution_id = ? FOR UPDATE");
+            if (!$stmt) throw new RuntimeException('Audit session lookup could not be prepared.');
+            $stmt->bind_param('ii', $session_id, $inst_id);
+            $stmt->execute();
+            $session = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            if (!$session) throw new RuntimeException('Audit session not found.');
+            if ($session['status'] !== 'in_progress') {
+                throw new RuntimeException('Only an in-progress audit session can be cancelled.');
+            }
+
+            $existingNotes = trim((string)($session['notes'] ?? ''));
+            $cancelNote = trim($existingNotes . ($existingNotes !== '' ? "\n" : '') . 'Cancelled: ' . $reason);
+            $upd = $conn->prepare("UPDATE library_audit_sessions SET status = 'cancelled', completed_at = NOW(), notes = ? WHERE id = ? AND institution_id = ? AND status = 'in_progress'");
+            if (!$upd) throw new RuntimeException('Audit cancellation could not be prepared.');
+            $upd->bind_param('sii', $cancelNote, $session_id, $inst_id);
+            $upd->execute();
+            $changed = $upd->affected_rows === 1;
+            $upd->close();
+            if (!$changed) throw new RuntimeException('Audit session state changed before cancellation.');
+            $conn->commit();
+
+            if (function_exists('logAdminAction')) {
+                logAdminAction($conn, $inst_id, $admin_email, 'LIBRARY_AUDIT_CANCEL', "Cancelled audit session #{$session_id} \"{$session['session_name']}\". Reason: {$reason}");
+            }
+            return ['success' => true, 'message' => "Audit session #{$session_id} cancelled without changing catalog stock."];
+        } catch (Throwable $e) {
+            $conn->rollback();
+            return ['success' => false, 'message' => $e->getMessage()];
         }
     }
 

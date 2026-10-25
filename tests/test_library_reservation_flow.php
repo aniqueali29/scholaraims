@@ -7,7 +7,7 @@ function reservation_assert(bool $condition, string $message): void {
     if (!$condition) throw new RuntimeException($message);
 }
 
-$institutionId = $studentId = $secondStudentId = $expiredBookId = $bookId = 0;
+$institutionId = $studentId = $secondStudentId = $expiredBookId = $silentBookId = $bookId = 0;
 $suffix = strtoupper(bin2hex(random_bytes(4)));
 $studentEmail = 'e2e-reservation-student-' . strtolower($suffix) . '@example.invalid';
 $secondStudentEmail = 'e2e-reservation-next-' . strtolower($suffix) . '@example.invalid';
@@ -81,12 +81,12 @@ try {
     $stmt->execute();
     $reservationState = $stmt->get_result()->fetch_assoc() ?: [];
     $stmt->close();
-    reservation_assert(($reservationState['status'] ?? '') === 'notifying' && empty($reservationState['expires_at']), 'Queue acceptance incorrectly started the reservation hold.');
+    reservation_assert(($reservationState['status'] ?? '') === 'notified' && !empty($reservationState['expires_at']), 'Reservation promotion did not start the physical hold immediately.');
     reservation_assert(MailQueue::recordBusinessAccepted($conn, [
         'institution_id' => $institutionId,
         'business_type' => 'library_reservation',
         'business_id' => $reservationId . ':48',
-    ]), 'Provider acceptance did not start the reservation hold.');
+    ]), 'Provider acceptance was not idempotent for an active reservation hold.');
 
     $issued = LibraryService::issueBook($conn, $institutionId, ['book_id' => $bookId, 'borrower_type' => 'student', 'student_id' => $studentId, 'due_date' => date('Y-m-d', strtotime('+7 days'))], 'E2E_TEST', 'E2E');
     reservation_assert(($issued['success'] ?? false) === true, 'Book issue failed after reservation.');
@@ -118,17 +118,17 @@ try {
     $released = LibraryService::processExpiredReservationHolds($conn);
     reservation_assert($released >= 1, 'Expired reservation hold processor did not release any holds.');
 
-    $stmt = $conn->prepare("SELECT id FROM library_reservations WHERE institution_id = ? AND book_id = ? AND student_id = ? AND status = 'notifying' LIMIT 1");
+    $stmt = $conn->prepare("SELECT id FROM library_reservations WHERE institution_id = ? AND book_id = ? AND student_id = ? AND status = 'notified' AND expires_at > NOW() LIMIT 1");
     $stmt->bind_param('iii', $institutionId, $expiredBookId, $secondStudentId);
     $stmt->execute();
     $nextReservationId = (int)($stmt->get_result()->fetch_assoc()['id'] ?? 0);
     $stmt->close();
-    reservation_assert($nextReservationId > 0, 'Next waiting reservation was not staged for notification.');
+    reservation_assert($nextReservationId > 0, 'Next waiting reservation was not promoted to an active hold.');
     reservation_assert(MailQueue::recordBusinessAccepted($conn, [
         'institution_id' => $institutionId,
         'business_type' => 'library_reservation',
         'business_id' => $nextReservationId . ':48',
-    ]), 'Provider acceptance did not activate the next reservation hold.');
+    ]), 'Provider acceptance was not idempotent for the next active hold.');
 
     $queue = LibraryService::getReservationQueue($conn, $institutionId, $expiredBookId);
     reservation_assert(count($queue) === 1, 'Expired notified reservation was not released from the active queue.');
@@ -154,6 +154,37 @@ try {
     $reminderLog = $stmt->get_result()->fetch_assoc();
     $stmt->close();
     reservation_assert(($reminderLog['status'] ?? '') === 'queued', 'Library due reminder email log was not written.');
+
+    // Missing recipient data must not release or delay the physical hold.
+    $stmt = $conn->prepare('UPDATE students SET email = NULL WHERE id = ? AND institution_id = ?');
+    $stmt->bind_param('ii', $secondStudentId, $institutionId);
+    reservation_assert($stmt->execute(), 'Could not prepare missing-email reservation patron.');
+    $stmt->close();
+
+    $silentTitle = 'E2E_TEST Silent Reservation Book ' . $suffix;
+    $stmt = $conn->prepare('INSERT INTO library_books (institution_id, title, author, total_qty, available_qty) VALUES (?, ?, ?, 1, 0)');
+    $stmt->bind_param('iss', $institutionId, $silentTitle, $author);
+    reservation_assert($stmt->execute(), 'Could not create missing-email reservation book.');
+    $silentBookId = (int)$stmt->insert_id;
+    $stmt->close();
+
+    $silentReserved = LibraryService::reserveBookForStudent($conn, $secondStudentId, $institutionId, $silentBookId);
+    reservation_assert(($silentReserved['success'] ?? false) === true, 'Missing-email patron reservation failed.');
+    $stmt = $conn->prepare('UPDATE library_books SET available_qty = 1 WHERE id = ? AND institution_id = ?');
+    $stmt->bind_param('ii', $silentBookId, $institutionId);
+    reservation_assert($stmt->execute(), 'Could not make missing-email reservation book available.');
+    $stmt->close();
+
+    $silentNotified = LibraryService::autoNotifyNextReservation($conn, $institutionId, $silentBookId);
+    reservation_assert(($silentNotified['reservation_id'] ?? 0) > 0, 'Missing-email patron was not promoted to an active hold.');
+    reservation_assert(($silentNotified['email_queued'] ?? true) === false, 'Missing-email reservation incorrectly reported a queued email.');
+    $stmt = $conn->prepare('SELECT status, expires_at FROM library_reservations WHERE id = ? AND institution_id = ?');
+    $silentReservationId = (int)$silentNotified['reservation_id'];
+    $stmt->bind_param('ii', $silentReservationId, $institutionId);
+    $stmt->execute();
+    $silentState = $stmt->get_result()->fetch_assoc() ?: [];
+    $stmt->close();
+    reservation_assert(($silentState['status'] ?? '') === 'notified' && !empty($silentState['expires_at']), 'Missing-email reservation did not retain its physical hold.');
 
     // -------------------------------------------------------------------------
     // Reservation History & Audit Trail Service Tests
@@ -218,13 +249,13 @@ try {
         $stmt = $conn->prepare('DELETE FROM email_logs WHERE institution_id = ? AND recipient IN (?, ?)');
         $stmt->bind_param('iss', $institutionId, $studentEmail, $secondStudentEmail); $stmt->execute(); $stmt->close();
     }
-    if ($bookId || $expiredBookId) {
+    if ($bookId || $expiredBookId || $silentBookId) {
         $stmt = $conn->prepare('DELETE FROM library_transactions WHERE book_id = ?');
         $stmt->bind_param('i', $bookId); $stmt->execute(); $stmt->close();
-        $stmt = $conn->prepare('DELETE FROM library_reservations WHERE book_id IN (?, ?)');
-        $stmt->bind_param('ii', $bookId, $expiredBookId); $stmt->execute(); $stmt->close();
-        $stmt = $conn->prepare('DELETE FROM library_books WHERE id IN (?, ?)');
-        $stmt->bind_param('ii', $bookId, $expiredBookId); $stmt->execute(); $stmt->close();
+        $stmt = $conn->prepare('DELETE FROM library_reservations WHERE book_id IN (?, ?, ?)');
+        $stmt->bind_param('iii', $bookId, $expiredBookId, $silentBookId); $stmt->execute(); $stmt->close();
+        $stmt = $conn->prepare('DELETE FROM library_books WHERE id IN (?, ?, ?)');
+        $stmt->bind_param('iii', $bookId, $expiredBookId, $silentBookId); $stmt->execute(); $stmt->close();
     }
     if ($secondStudentId) {
         $stmt = $conn->prepare('DELETE FROM students WHERE id = ?');

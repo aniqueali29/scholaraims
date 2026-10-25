@@ -33,6 +33,7 @@ require_once __DIR__ . '/FeePrintService.php';
 require_once __DIR__ . '/FeeReportService.php';
 require_once __DIR__ . '/FeeInvoiceService.php';
 require_once __DIR__ . '/FeePaymentService.php';
+require_once __DIR__ . '/BankReconciliationService.php';
 require_once __DIR__ . '/FinanceOverviewService.php';
 require_once __DIR__ . '/AcademicClassService.php';
 
@@ -49,6 +50,7 @@ class FeeService {
     private FeePrintService $printService;
     private FeeInvoiceService $invoiceService;
     private FeePaymentService $paymentService;
+    private BankReconciliationService $bankReconciliationService;
 
     public function __construct(mysqli $conn, int $institutionId, ?int $activeSessionId = null, ?DateTimeZone $instTz = null) {
         $this->conn = $conn;
@@ -63,6 +65,7 @@ class FeeService {
         $this->printService = new FeePrintService($this->conn, $this->institutionId, $this->instTz);
         $this->invoiceService = new FeeInvoiceService($this->conn, $this->institutionId, $this->activeSessionId, $this->instTz, $this->catalogService, $this->concessionService);
         $this->paymentService = new FeePaymentService($this->conn, $this->institutionId, $this->activeSessionId, $this->instTz);
+        $this->bankReconciliationService = new BankReconciliationService($this->conn, $this->institutionId, $this->activeSessionId, $this->instTz);
     }
     /**
      * Get aggregate dashboard financial statistics
@@ -1605,7 +1608,7 @@ class FeeService {
         return $this->invoiceService->searchStudents($query);
     }
     // =========================================================================
-    // SECTION 12: Finance Overview & Disabled Bank Scroll Stubs (Phase 2.10)
+    // SECTION 12: Finance Overview & Bank Reconciliation Compatibility Facade
     // =========================================================================
 
     /**
@@ -1621,55 +1624,44 @@ class FeeService {
     }
 
     /**
-     * Upload and stage a bank scroll file (temporarily retired compatibility stub)
+     * Upload and stage a bank statement file.
      */
     public function uploadBankScroll(array $file, int $uploadedBy, ?string $bankName = null, ?string $statementDate = null): array {
-        return [
-            'status' => 'error',
-            'message' => 'Bank reconciliation is temporarily disabled.'
-        ];
+        return $this->bankReconciliationService->upload($file, $uploadedBy, (string)($_SESSION['email'] ?? ''), $bankName, $statementDate);
     }
 
     /**
-     * List bank scroll upload batches (temporarily retired compatibility stub)
+     * List bank statement upload batches.
      */
     public function getBankScrollBatches(int $limit = 20, int $offset = 0): array {
-        return [
-            'total' => 0,
-            'limit' => $limit,
-            'offset' => $offset,
-            'batches' => []
-        ];
+        return $this->bankReconciliationService->listBatches($limit, $offset);
     }
 
     /**
-     * Fetch single batch record with summary counts (temporarily retired compatibility stub)
+     * Fetch one staged batch.
      */
     public function getBankScrollBatchDetails(int $batchId): ?array {
-        return null;
+        return $this->bankReconciliationService->getBatch($batchId);
     }
 
     /**
-     * Fetch scroll rows for a batch with optional status filter (temporarily retired compatibility stub)
+     * Fetch staged rows for a batch.
      */
     public function getBankScrollBatchRows(int $batchId, ?string $statusFilter = null): array {
-        return [];
+        return $this->bankReconciliationService->getRows($batchId, $statusFilter);
     }
 
     /**
-     * Post matched bank scroll rows as confirmed fee payments (temporarily retired compatibility stub)
+     * Post matched bank rows through the central payment service.
      */
     public function postBankScrollRows(int $batchId, array $rowIds = [], int $userId = 0, string $userEmail = '', array $institution = []): array {
-        return [
-            'status' => 'error',
-            'message' => 'Bank reconciliation is temporarily disabled.'
-        ];
+        return $this->bankReconciliationService->post($batchId, $rowIds, $userId, $userEmail, $institution);
     }
 
     /**
-     * Export exception rows as a CSV string (temporarily retired compatibility stub)
+     * Export exception rows as a CSV string.
      */
     public function exportBankScrollExceptions(int $batchId): ?string {
-        return null;
+        return $this->bankReconciliationService->exportExceptions($batchId, (string)($_SESSION['email'] ?? ''));
     }
 }

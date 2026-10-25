@@ -56,9 +56,9 @@ test.describe('Phase 4.4 — Finance Dashboard & Fee Management Separation QA Su
     await expect(feeManagementLink).toBeVisible();
     await expect(feeManagementLink).toContainText('Fee Management');
 
-    // Verify Bank Reconciliation is absent from sidebar
-    const bankReconSidebarLink = page.locator('#submenu-finance a[data-module*="bank_scroll"]');
-    await expect(bankReconSidebarLink).toHaveCount(0);
+    // Verify the dedicated Bank Reconciliation workspace is available.
+    const bankReconSidebarLink = page.locator('#submenu-finance a[data-module="bank_reconciliation.php"]');
+    await expect(bankReconSidebarLink).toBeVisible();
 
     errorMonitor.assertNoErrors('49.01 Sidebar Finance Links');
   });
@@ -84,11 +84,11 @@ test.describe('Phase 4.4 — Finance Dashboard & Fee Management Separation QA Su
     // Functional workspace: Fee Structures
     await expect(page.locator('#structures')).toBeVisible();
 
-    // /finance?tab=bank_scroll query parameter safely falls back to default fee workspace and retired tab button is absent
+    // /finance?tab=bank_scroll redirects legacy links to the dedicated workspace.
     await page.goto('finance?tab=bank_scroll', { waitUntil: 'domcontentloaded' });
     await page.locator('#page-loader').waitFor({ state: 'detached', timeout: 6000 }).catch(() => {});
-    const bankScrollBtn = page.locator('button[data-bs-target="#bank_scroll"]');
-    await expect(bankScrollBtn).toHaveCount(0);
+    await expect(page.locator('#bank_scroll')).toBeVisible();
+    await expect(page).toHaveURL(/bank-reconciliation|bank_reconciliation/);
 
     errorMonitor.assertNoErrors('49.02 Fee Management Workspace');
   });

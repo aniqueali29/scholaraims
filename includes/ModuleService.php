@@ -121,8 +121,8 @@ class ModuleService {
                 'desc'        => 'Manage book catalogs, shelf locations, and track loans/fines for students & staff.',
                 'icon'        => 'ti ti-books',
                 'color'       => '#10b981',
-                'sub_modules' => ['library_books', 'library_transactions', 'student_library', 'staff_library'],
-                'items'       => ['Library Analytics', 'Book Inventory', 'Book Transactions', 'Student Library', 'Staff Library']
+                'sub_modules' => ['library_analytics', 'library_books', 'library_transactions', 'library_audit', 'student_library', 'staff_library'],
+                'items'       => ['Library Dashboard', 'Book Inventory', 'Book Transactions', 'Student Library', 'Staff Library']
             ]
         ];
     }
@@ -245,6 +245,8 @@ class ModuleService {
             'sms_monitoring'       => 'announcements',
             'library_books'        => 'library',
             'library_transactions' => 'library',
+            'library_analytics'    => 'library',
+            'library_audit'        => 'library',
             'student_library'      => 'library',
             'staff_library'        => 'library'
         ];
@@ -262,7 +264,7 @@ class ModuleService {
             'manage_classes', 'subjects', 'sms_pro', 'staff_management', 
             'module_management', 'audit_logs', 'institution_profile', 'communication_logs',
             'email_center', 'sms_monitoring', 'fee_invoices',
-            'library', 'library_books', 'library_transactions', 'student_library', 'staff_library'
+            'library', 'library_analytics', 'library_books', 'library_transactions', 'library_audit', 'student_library', 'staff_library'
         ];
     }
 

@@ -11,6 +11,8 @@ $portalLoaderCss = file_get_contents($root . '/student_management/assets/css/stu
 $invoiceJs = file_get_contents($root . '/student_management/assets/js/fee_invoices.js');
 $shellJs = file_get_contents($root . '/student_management/assets/js/app_shell.js');
 $invoiceView = file_get_contents($root . '/student_management/fee_invoices.php');
+$bankReconciliationView = file_get_contents($root . '/student_management/bank_reconciliation.php');
+$bankReconciliationJs = file_get_contents($root . '/student_management/assets/js/bank_scroll.js');
 $studentsView = file_get_contents($root . '/student_management/views/students/students_layout.php');
 $studentsJs = file_get_contents($root . '/student_management/assets/js/students.js');
 $lifecycleModal = file_get_contents($root . '/student_management/views/students/modals/admission_lifecycle_modal.php');
@@ -169,10 +171,8 @@ $checks = [
     'bulk one-off preview uses exact six-column request rows' => str_contains($shellJs, 'showBulkOneOffRows: function')
         && str_contains($invoiceJs, 'window.SAOperationalLoaders.showBulkOneOffRows(previewRows)')
         && str_contains($invoiceJs, 'window.SAOperationalLoaders.hideTableRows(tbody)'),
-    'student performance entry uses its exact toolbar and roster loader' => str_contains($shellJs, 'showPerformanceRoster: function')
-        && str_contains($shellJs, 'sa-performance-roster-loader-toolbar')
-        && str_contains($studentsJs, 'window.SAOperationalLoaders.showPerformanceRoster(container)')
-        && str_contains($studentsJs, 'window.SAOperationalLoaders.hide(container)'),
+    'retired bulk performance entry loader is absent' => !str_contains($shellJs, 'showPerformanceRoster: function')
+        && !str_contains($studentsJs, 'showPerformanceRoster'),
     'promotion history uses exact seven-column audit rows' => str_contains($shellJs, 'showPromotionHistoryRows: function')
         && str_contains($promotionManagementJs, 'window.SAOperationalLoaders.showPromotionHistoryRows(elements.historyTableBody)')
         && str_contains($promotionManagementJs, 'window.SAOperationalLoaders.hideTableRows(elements.historyTableBody)'),
@@ -273,10 +273,6 @@ $checks = [
         && str_contains($pageLoaders, 'sa-library-transactions-loader-toolbar')
         && str_contains($pageLoaders, 'sa-library-transactions-loader-table-head')
         && str_contains($pageLoaders, 'sa-library-transactions-loader-pagination'),
-    'library analytics owns four KPIs charts and activity register loader' => str_contains($pageLoaders, 'function libraryAnalyticsLoader()')
-        && str_contains($pageLoaders, 'sa-library-analytics-loader-kpis')
-        && str_contains($pageLoaders, 'sa-library-analytics-loader-charts')
-        && str_contains($pageLoaders, 'sa-library-analytics-loader-table'),
     'library audit owns distinct session-list and workbench loaders' => str_contains($pageLoaders, 'function libraryAuditLoader(moduleUrl)')
         && str_contains($pageLoaders, "get('session_id')")
         && str_contains($pageLoaders, 'sa-library-audit-loader-sessions')
@@ -404,9 +400,8 @@ $checks = [
         && str_contains($admissionFormVouchersJs, 'showProvisionalAdmissionDetails(body)')
         && str_contains($admissionFormVouchersJs, "event.target.id !== 'provisionalAdmissionModal'")
         && str_contains($css, '.sa-provisional-admission-loader-identity'),
-    'performance student picker uses its exact three-column marks rows' => str_contains($shell, 'showPerformanceStudentPicker')
-        && str_contains($studentsJs, 'showPerformanceStudentPicker(container)')
-        && str_contains($css, '.sa-performance-picker-loader-row'),
+    'retired performance student picker loader is absent' => !str_contains($shell, 'showPerformanceStudentPicker')
+        && !str_contains($studentsJs, 'showPerformanceStudentPicker'),
     'permanent-delete preview uses exact dependency and verification geometry' => str_contains($shell, 'showPermanentDeleteDependencies')
         && str_contains($studentsJs, 'showPermanentDeleteDependencies(loading)')
         && str_contains($studentsJs, 'dependencyLoaderCleanupBound')
@@ -510,10 +505,16 @@ $checks = [
         && str_contains($pageLoaders, 'fee_reports: feeReportsRouteLoader')
         && str_contains($pageLoaders, "report === 'technology-summary' ? 8")
         && str_contains($pageLoaderCss, '.sa-fee-reports-route-row'),
-    'fee invoices owns route handoff before the existing invoice request loader' => str_contains($pageLoaders, 'function feeInvoicesRouteLoader()')
-        && str_contains($pageLoaders, 'fee_invoices: feeInvoicesRouteLoader')
-        && str_contains($pageLoaders, 'sa-invoices-route-filters')
-        && str_contains($pageLoaderCss, '.sa-invoices-route-row'),
+    'fee invoices uses only its existing request-bound loader' => !str_contains($pageLoaders, 'function feeInvoicesRouteLoader()')
+        && !str_contains($pageLoaders, 'fee_invoices: feeInvoicesRouteLoader')
+        && str_contains($invoiceView, 'id="invoiceDeferredRoot"')
+        && str_contains($invoiceView, 'invoice-loading-shell')
+        && str_contains($invoiceJs, 'window.loadInitialInvoices'),
+    'bank reconciliation owns one request-bound page loader without a route duplicate' => str_contains($bankReconciliationView, 'id="bankReconciliationPageSkeleton"')
+        && str_contains($bankReconciliationView, 'id="bankReconciliationPageContent" hidden')
+        && str_contains($bankReconciliationJs, 'function revealBankReconciliationPage()')
+        && str_contains($bankReconciliationJs, '.finally(() =>')
+        && !str_contains($pageLoaders, 'bank_reconciliation:'),
     'admission application details uses its exact responsive field loader' => str_contains($shellJs, 'showAdmissionDetails: function')
         && str_contains($studentAdmissionsJs, 'SAOperationalLoaders.showAdmissionDetails(content)')
         && str_contains($studentAdmissionsJs, "window.closeDetailsModal = function()")

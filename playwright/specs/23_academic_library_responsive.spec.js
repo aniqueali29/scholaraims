@@ -45,10 +45,6 @@ test.describe('Phase 3.3 — Academic and Library responsive layouts', () => {
       const txScroller = page.locator('.library-transactions-page-wrap .table-responsive').first();
       await expect(txScroller).toHaveCSS('overflow-x', 'auto');
 
-      await openModule(page, 'library_analytics.php', width);
-      if (width === 320 && await page.locator('.lib-analytics-table').count()) {
-        await expect(page.locator('.lib-analytics-table').first()).toHaveCSS('display', 'block');
-      }
     }
   });
 
@@ -60,5 +56,22 @@ test.describe('Phase 3.3 — Academic and Library responsive layouts', () => {
     const response = await page.goto('student_management/manage_classes.php?ajax=1', { waitUntil: 'domcontentloaded' });
     expect(response?.status()).toBe(403);
     await expect(page.locator('body')).toContainText(/Access Denied|permission manage_classes/i);
+  });
+
+  test('23.04: Library Dashboard is switchable, operational, and responsive', async ({ page }) => {
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('student_management/index.php?module=dashboard_home.php&view=library', { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('[data-dashboard-view="library"]')).toBeVisible({ timeout: 15000 });
+      await expect(page.locator('.library-dashboard-kpi')).toHaveCount(6);
+      await expect(page.locator('.library-dashboard-panel')).toHaveCount(3);
+      await expect(page.locator('.dash-view-pill.active')).toContainText('Library');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+
+      if (width === 320) {
+        expect(await page.locator('.library-dashboard-kpis').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(1);
+        expect(await page.locator('.library-dashboard-grid-primary').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(1);
+      }
+    }
   });
 });

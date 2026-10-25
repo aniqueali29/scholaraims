@@ -7,7 +7,7 @@
         e.preventDefault();
         const page = $(this).data('page');
         if (!page) return;
-        const url = `library_analytics.php?tx_page=${page}`;
+        const url = `dashboard_home.php?view=library&tx_page=${page}`;
         if (typeof loadModule === 'function') {
             loadModule(url);
         } else {

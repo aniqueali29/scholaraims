@@ -80,6 +80,25 @@ try {
     $session1_id = (int)$sess1['session_id'];
     assertTest($sess1['total_expected'] === 2, "Session correctly targeted 2 books in Rack SEC-01 (ignoring Rack DS-02)");
 
+    $overlap = LibraryService::createAuditSession($conn, $inst1_id, [
+        'session_name' => "{$prefix}Overlapping Audit",
+        'target_rack' => 'all',
+        'target_category' => 'all'
+    ], 'auditor@example.invalid');
+    assertTest($overlap['success'] === false && strpos($overlap['message'], 'already in progress') !== false, "Overlapping in-progress audit session is rejected");
+
+    $dbOverlapBlocked = false;
+    try {
+        $directOverlap = $conn->prepare("INSERT INTO library_audit_sessions (institution_id, session_name, status, created_by) VALUES (?, ?, 'in_progress', 'DEV_TEST')");
+        $directName = "{$prefix}Direct Database Overlap";
+        $directOverlap->bind_param('is', $inst1_id, $directName);
+        $dbOverlapBlocked = !$directOverlap->execute();
+        $directOverlap->close();
+    } catch (mysqli_sql_exception $e) {
+        $dbOverlapBlocked = $e->getCode() === 1062;
+    }
+    assertTest($dbOverlapBlocked, "Database constraint blocks overlapping active audits outside the service layer");
+
     // Check initial snapshot state: 2 items, both initially missing
     $details1 = LibraryService::getAuditSessionDetails($conn, $inst1_id, $session1_id);
     assertTest($details1['success'] === true, "getAuditSessionDetails retrieved session details");
@@ -113,6 +132,9 @@ try {
     $scanUncataloged = LibraryService::scanAuditItem($conn, $inst1_id, $session1_id, 'UNKNOWN_BARCODE_888', 'good', 'auditor@example.invalid');
     assertTest($scanUncataloged['success'] === false && strpos($scanUncataloged['message'], 'not found') !== false, "Non-existent barcode is strictly rejected with error");
 
+    $invalidCondition = LibraryService::scanAuditItem($conn, $inst1_id, $session1_id, (string)$book1_id, 'unknown-condition', 'auditor@example.invalid');
+    assertTest($invalidCondition['success'] === false, "Unknown audit condition is rejected before stock-count mutation");
+
     // Check updated KPI metrics
     $detAfter = LibraryService::getAuditSessionDetails($conn, $inst1_id, $session1_id);
     assertTest((int)$detAfter['session']['total_scanned_copies'] === 6, "Total scanned copies is 6 (4 Book 1 + 1 Book 2 + 1 Book 3)");
@@ -136,6 +158,11 @@ try {
     foreach ($detAfter['items'] as $it) {
         $reconcileActions[$it['id']] = 'accept_scan';
     }
+
+    $missingDecision = LibraryService::reconcileAuditDiscrepancies($conn, $inst1_id, $session1_id, [], 'Incomplete client payload', 'auditor@example.invalid');
+    assertTest($missingDecision['success'] === false && strpos($missingDecision['message'], 'review decision') !== false, "Incomplete reconciliation payload fails closed instead of accepting omitted discrepancies");
+    $b2BeforeReconcile = LibraryService::getBookById($conn, $inst1_id, $book2_id);
+    assertTest((int)$b2BeforeReconcile['available_qty'] === 2, "Rejected reconciliation payload leaves live inventory unchanged");
 
     $reconResult = LibraryService::reconcileAuditDiscrepancies($conn, $inst1_id, $session1_id, $reconcileActions, 'Physical shelf count verification', 'auditor@example.invalid');
     assertTest($reconResult['success'] === true, "reconcileAuditDiscrepancies executed successfully");
@@ -294,6 +321,32 @@ try {
     $b5Post = LibraryService::getBookById($conn, $inst1_id, $book5_id);
     assertTest((int)$b5Post['available_qty'] === 1, "Book 5 available shelf copies reconciled to 1");
     assertTest((int)$b5Post['total_qty'] === 3, "Book 5 total inventory increased from 2 to 3 (1 verified shelf + 2 active loans)");
+
+    // =========================================================================
+    // Test 7: Explicit cancellation retains history without inventory mutation
+    // =========================================================================
+    $sess4 = LibraryService::createAuditSession($conn, $inst1_id, [
+        'session_name' => "{$prefix}Cancelled Audit",
+        'target_rack' => 'Rack SEC-01',
+        'target_category' => 'all'
+    ], 'auditor@example.invalid');
+    assertTest($sess4['success'] === true, "Cancellation test audit session created");
+    $session4_id = (int)$sess4['session_id'];
+    $cancelled = LibraryService::cancelAuditSession($conn, $inst1_id, $session4_id, 'Scanner unavailable', 'auditor@example.invalid');
+    assertTest($cancelled['success'] === true, "In-progress audit can be explicitly cancelled");
+    $cancelledDetails = LibraryService::getAuditSessionDetails($conn, $inst1_id, $session4_id);
+    assertTest(($cancelledDetails['session']['status'] ?? '') === 'cancelled' && !empty($cancelledDetails['session']['completed_at']), "Cancelled audit retains its snapshot and terminal timestamp");
+    $scanCancelled = LibraryService::scanAuditItem($conn, $inst1_id, $session4_id, '978-0111222333', 'good', 'auditor@example.invalid');
+    assertTest($scanCancelled['success'] === false, "Cancelled audit rejects further scans");
+    $cancelAgain = LibraryService::cancelAuditSession($conn, $inst1_id, $session4_id, 'Duplicate cancellation', 'auditor@example.invalid');
+    assertTest($cancelAgain['success'] === false, "Cancelled audit cannot be cancelled twice");
+
+    $emptyScope = LibraryService::createAuditSession($conn, $inst1_id, [
+        'session_name' => "{$prefix}Empty Scope",
+        'target_rack' => 'Rack DOES-NOT-EXIST',
+        'target_category' => 'all'
+    ], 'auditor@example.invalid');
+    assertTest($emptyScope['success'] === false && strpos($emptyScope['message'], 'No catalog titles') !== false, "Empty audit scope is rejected without creating a partial session");
 
 
 } catch (Throwable $e) {

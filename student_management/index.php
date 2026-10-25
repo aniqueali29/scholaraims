@@ -43,11 +43,11 @@ if (PHP_SAPI !== 'cli' && empty($_GET['ajax']) && (!isset($_SERVER['HTTP_X_REQUE
       exit;
     }
   }
-  // Retired bank_scroll tab redirection -> fallback to clean invoices
+  // Legacy bank_scroll tab redirection -> dedicated reconciliation workspace
   if (isset($_GET['tab']) && $_GET['tab'] === 'bank_scroll') {
     $reqMod = basename($_GET['module'] ?? '');
     if (empty($reqMod) || in_array($reqMod, ['fees.php', 'fees', 'fee_invoices.php', 'fee_invoices'], true)) {
-      header('Location: ' . getAppBaseUrl() . 'invoices', true, 302);
+      header('Location: ' . getAppBaseUrl() . 'bank-reconciliation', true, 302);
       exit;
     }
   }
@@ -123,7 +123,9 @@ $isGenericDashboardLanding = in_array($requestedLandingModule, ['dashboard_home'
 $hasStandardDashboard = checkPermission('dashboard_executive')
   || checkPermission('dashboard_faculty')
   || checkPermission('dashboard_finance')
-  || checkPermission('dashboard_admissions');
+  || checkPermission('dashboard_admissions')
+  || checkPermission('library')
+  || checkPermission('library_analytics');
 $isAjaxRequest = !empty($_GET['ajax'])
   || (!empty($_SERVER['HTTP_X_REQUESTED_WITH'])
     && strtolower((string)$_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');

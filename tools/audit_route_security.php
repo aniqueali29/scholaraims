@@ -84,6 +84,8 @@ $cases = [
     ['GET',  '/student_management/library_analytics.php'],
     ['GET',  '/student_management/library_report_export.php'],
     ['GET',  '/student_management/fee_reports.php'],
+    ['GET',  '/bank-reconciliation'],
+    ['GET',  '/student_management/bank_reconciliation.php'],
     ['GET',  '/student_management/daybook.php'],
     ['GET',  '/student_management/export_payroll.php'],
     ['GET',  '/student_management/homework_review.php?id=1'],
@@ -134,6 +136,8 @@ $cases = [
     ['POST', '/student_management/security_center_ajax.php', ['action' => 'revoke_session', 'session_id' => 1]],
     ['POST', '/student_management/staff_profile.php', ['action' => 'upload_avatar']],
     ['POST', '/student_management/daybook.php', ['action' => 'post_voucher']],
+    ['POST', '/student_management/bank_reconciliation.php?ajax=1', ['action' => 'get_bank_scroll_batches']],
+    ['POST', '/student_management/bank_reconciliation.php?ajax=1', ['action' => 'post_bank_scroll_rows', 'batch_id' => 1]],
     ['POST', '/student_management/settings/install_addon.php', ['action' => 'install']],
 ];
 

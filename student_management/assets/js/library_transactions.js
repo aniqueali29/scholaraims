@@ -97,13 +97,31 @@
                 dropdownParent: $('#issueBookModal'),
                 width: '100%',
                 placeholder: placeholder,
-                allowClear: true
+                allowClear: true,
+                minimumInputLength: 2,
+                ajax: {
+                    url: getEndpoint('library_transactions.php'),
+                    type: 'POST',
+                    dataType: 'json',
+                    delay: 250,
+                    data: function(params) {
+                        return {
+                            action: 'search_issue_options',
+                            option_type: $el.data('option-type'),
+                            q: params.term || '',
+                            csrf_token: getDeskCsrf()
+                        };
+                    },
+                    processResults: function(resp) {
+                        return { results: resp && resp.success && Array.isArray(resp.results) ? resp.results : [] };
+                    },
+                    cache: true
+                }
             });
         });
     }
 
     $(document).off('shown.bs.modal', '#issueBookModal').on('shown.bs.modal', '#issueBookModal', function() {
-        initIssueModalSelect2();
     });
 
     $(document).off('hidden.bs.modal', '#issueBookModal').on('hidden.bs.modal', '#issueBookModal', function() {

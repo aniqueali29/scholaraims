@@ -151,6 +151,12 @@ if ($capabilities['dashboard_view'] === 'faculty') {
     }
 } elseif ($capabilities['dashboard_view'] === 'admissions') {
     $metrics = DashboardService::getAdmissionsMetrics($conn, $institution_id, $institution);
+} elseif ($capabilities['dashboard_view'] === 'library') {
+    require_once('../includes/LibraryService.php');
+    $txPage = max(1, (int)($_GET['tx_page'] ?? 1));
+    $metrics = [
+        'analytics' => LibraryService::getAnalyticsDashboardData($conn, $institution_id, 8, $txPage),
+    ];
 } else {
     $metrics = DashboardService::getExecutiveAdminMetrics($conn, $institution_id, $institution, $user_role, $user_tech_id);
 }

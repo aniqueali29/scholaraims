@@ -60,10 +60,16 @@ if (isset($_GET['tab']) && $_GET['tab'] === 'expenses') {
 
 if (empty($_POST['action']) && isset($_GET['tab']) && $_GET['tab'] === 'bank_scroll') {
     if (!empty($isAjax)) {
-        header('Location: ' . getAppBaseUrl() . 'student_management/fee_invoices.php?ajax=1', true, 302);
+        header('Location: ' . getAppBaseUrl() . 'student_management/bank_reconciliation.php?ajax=1', true, 302);
     } else {
-        header('Location: ' . getAppBaseUrl() . 'invoices', true, 302);
+        header('Location: ' . getAppBaseUrl() . 'bank-reconciliation', true, 302);
     }
+    exit;
+}
+
+$bankReconciliationActions = ['stage_manual_bank_transaction', 'stage_pasted_bank_transactions', 'upload_bank_scroll', 'get_bank_scroll_batches', 'get_bank_scroll_batch_rows', 'post_bank_scroll_rows', 'export_bank_scroll_exceptions'];
+if (in_array(trim((string)($_POST['action'] ?? '')), $bankReconciliationActions, true)) {
+    require __DIR__ . '/bank_reconciliation.php';
     exit;
 }
 
@@ -173,11 +179,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         'apply_late_fees' => ['fee_invoice_adjust'],
         'export_invoices' => ['fee_invoice_export'],
         'save_settings' => ['finance_settings'],
-        'upload_bank_scroll' => ['fee_invoice_view', 'fee_invoices'],
-        'get_bank_scroll_batches' => ['fee_invoice_view', 'fee_invoices'],
-        'get_bank_scroll_batch_rows' => ['fee_invoice_view', 'fee_invoices'],
-        'post_bank_scroll_rows' => ['fee_invoice_view', 'fee_invoices'],
-        'export_bank_scroll_exceptions' => ['fee_invoice_view', 'fee_invoices'],
     ];
     $requiredPermissions = $actionPermissions[$action] ?? [];
     $actionAuthorized = $requiredPermissions === [];
@@ -821,14 +822,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $response = $feeService->saveFinanceSettings($_POST);
             break;
 
-        // --- Bank Scroll Reconciliation (Temporarily Retired) ---
-        case 'upload_bank_scroll':
-        case 'get_bank_scroll_batches':
-        case 'get_bank_scroll_batch_rows':
-        case 'post_bank_scroll_rows':
-        case 'export_bank_scroll_exceptions':
-            $response = ['status' => 'error', 'message' => 'Bank reconciliation is temporarily disabled.'];
-            break;
     }
 
     $response['new_csrf'] = $_SESSION['csrf_token'] ?? '';

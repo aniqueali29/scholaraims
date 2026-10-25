@@ -16,7 +16,7 @@ $inst_id = $institution['id'];
 
 requireLogin($_SERVER['REQUEST_URI'] ?? null, true, ['success' => false, 'message' => 'Access Denied.']);
 
-if (!isset($_SESSION['role']) || ($_SESSION['role'] !== 'Admin' && !checkPermission('library_books') && !checkPermission('library'))) {
+if (!isset($_SESSION['role']) || ($_SESSION['role'] !== 'admin' && !checkPermission('library_books') && !checkPermission('library'))) {
     http_response_code(403);
     echo json_encode(['success' => false, 'message' => 'Access Denied.']);
     exit;
@@ -36,4 +36,10 @@ $ids = array_values(array_filter(array_map('intval', explode(',', $raw)), fn($id
 
 // Delegate Bulk Action Execution to Service Layer
 $libraryService = new LibraryService($conn);
-$libraryService->handleBulkAction($inst_id, $action, $ids);
+$libraryService->handleBulkAction(
+    $inst_id,
+    $action,
+    $ids,
+    (string)($_SESSION['email'] ?? 'Unknown Staff'),
+    (string)($institution['institution_name'] ?? 'ScholarAIMS Library')
+);

@@ -44,7 +44,6 @@ $requiredChecks = [
     'student_management/roll_number_settings.php' => ['roll_number_settings'],
     'student_management/students.php' => ['exam_students', 'exam_students_manage'],
     'student_management/exam_results.php' => ['exam_results'],
-    'student_management/library_analytics.php' => ['library_analytics'],
     'student_management/library_books.php' => ['library_books'],
     'student_management/library_transactions.php' => ['library_transactions'],
     'student_management/library_audit.php' => ['library_audit'],

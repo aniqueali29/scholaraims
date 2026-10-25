@@ -2483,12 +2483,6 @@
         });
     }
 
-    // Bank Scroll Reconciliation client module is temporarily retired.
-
-
-
-
-
     // --- TAB PERSISTENCE ---
     const tabButtons = document.querySelectorAll('#financeTabs button[data-bs-toggle="tab"]');
     tabButtons.forEach(btn => {

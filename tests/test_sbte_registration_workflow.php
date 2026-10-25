@@ -116,13 +116,10 @@ try {
     sbte_assert(($saved['registration']['lifecycle_status']['key'] ?? '') === 'received', 'Returned form not yet forwarded is reported as REG Received');
     sbte_assert(count($saved['registration']['payments'] ?? []) === 2 && ($saved['registration']['payments'][1]['fee_type'] ?? '') === 'late_fee', 'A late fee round is stored after the primary registration fee');
 
-    $saved = $serviceA->save($studentIds['A'], $sessionIds['A'], [
-        'registration_form_number' => $registrationNumber,
-        'form_issue_date' => '2026-10-01',
-        'payments' => $paymentEntries,
-        'form_returned_date' => '2026-10-04',
-        'sbte_forward_date' => '2026-10-05',
-    ], 0, 'dev_test@example.invalid');
+    $bulkForward = $serviceA->bulkForward([$studentIds['A']], $sessionIds['A'], '2026-10-05', 0, 'dev_test@example.invalid');
+    sbte_assert(($bulkForward['status'] ?? '') === 'success' && ($bulkForward['sent_count'] ?? 0) === 1, 'Returned SBTE applications can be sent in bulk');
+    sbte_assert(($serviceB->bulkForward([$studentIds['A']], $sessionIds['A'], '2026-10-05', 0, 'dev_test@example.invalid')['status'] ?? '') === 'error', 'Bulk SBTE dispatch fails closed across tenants');
+    $saved = $serviceA->get($studentIds['A'], $sessionIds['A']);
     sbte_assert(($saved['registration']['total_fees'] ?? '') === '4500.00', 'SBTE progress can be completed in a later save');
     sbte_assert(($saved['registration']['lifecycle_status']['key'] ?? '') === 'sent', 'Completed lifecycle is reported as sent to SBTE');
     $statusCounts = $serviceA->getStatusCounts(['session' => $sessionIds['A'], 'status' => 'all']);
@@ -192,6 +189,7 @@ try {
     $table = file_get_contents(__DIR__ . '/../student_management/views/students/student_table.php') ?: '';
     $exportModal = file_get_contents(__DIR__ . '/../student_management/views/students/modals/student_export_modal.php') ?: '';
     $modal = file_get_contents(__DIR__ . '/../student_management/views/students/modals/sbte_registration_modal.php') ?: '';
+    $toolbar = file_get_contents(__DIR__ . '/../student_management/views/students/modals/bulk_floating_toolbar.php') ?: '';
     $studentsJs = file_get_contents(__DIR__ . '/../student_management/assets/js/students.js') ?: '';
     $reportController = file_get_contents(__DIR__ . '/../student_management/sbte_registration_reports.php') ?: '';
     $reportView = file_get_contents(__DIR__ . '/../student_management/views/sbte_registration_reports/reports_layout.php') ?: '';
@@ -200,6 +198,8 @@ try {
     $preview = file_get_contents(__DIR__ . '/../student_management/preview.php') ?: '';
     $sidebar = file_get_contents(__DIR__ . '/../student_management/views/layout/sidebar.php') ?: '';
     sbte_assert(str_contains($controller, "checkPermission('exam_students_manage')") && str_contains($controller, 'sbte_registration_save'), 'SBTE writes use Examination Students write access');
+    sbte_assert(str_contains($controller, 'sbte_bulk_forward') && str_contains($toolbar, 'floatBtnSbte') && str_contains($studentsJs, 'openBulkSbteForward'), 'Examination roster exposes permission-gated bulk Send to SBTE');
+    sbte_assert(!str_contains($controller, 'save_bulk_performance') && !str_contains($toolbar, 'Marks Entry') && !str_contains($studentsJs, 'prepareBulkPerformance'), 'Student directories no longer expose the retired bulk Marks Entry workflow');
     sbte_assert(str_contains($table, 'js-btn-sbte-registration') && str_contains($table, 'SBTE Registration'), 'Examination student actions expose SBTE Registration');
     sbte_assert(str_contains($table, "'all' => ['Total Students'") && str_contains($table, 'sbte-summary-grid is-five') && str_contains($table, 'Bank Details') && str_contains($table, 'Sent to SBTE'), 'Examination roster exposes five responsive SBTE summary cards and registration-specific columns');
     $academicCardStart = strpos($table, '$academicSbteSummaryCards');
