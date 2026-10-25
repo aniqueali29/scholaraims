@@ -230,7 +230,19 @@ class AdmissionLifecycleService {
      * Helper to fetch admission record for transition validation
      */
     private function getAdmissionForUpdate(int $admissionId): ?array {
-        $stmt = $this->conn->prepare("SELECT * FROM student_admissions WHERE id = ? AND institution_id = ? FOR UPDATE");
+        $stmt = $this->conn->prepare("
+            SELECT sa.*
+            FROM student_admissions sa
+            WHERE sa.id = ? AND sa.institution_id = ?
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM student_admissions newer
+                  WHERE newer.institution_id = sa.institution_id
+                    AND newer.student_id = sa.student_id
+                    AND newer.id > sa.id
+              )
+            FOR UPDATE
+        ");
         if (!$stmt) return null;
         $stmt->bind_param("ii", $admissionId, $this->institutionId);
         $stmt->execute();
@@ -375,6 +387,7 @@ class AdmissionLifecycleService {
         $studentId = (int)$adm['student_id'];
 
         try {
+            $this->assertActiveSessionForUpdate((int)$adm['academic_session_id']);
             $this->assertCapacityForActivation(
                 (int)($adm['technology_id'] ?? 0),
                 (int)($adm['academic_session_id'] ?? 0),
@@ -582,6 +595,7 @@ class AdmissionLifecycleService {
         $studentId = (int)$adm['student_id'];
 
         try {
+            $this->assertActiveSessionForUpdate((int)$adm['academic_session_id']);
             $this->assertCapacityForActivation(
                 (int)($adm['technology_id'] ?? 0),
                 (int)($adm['academic_session_id'] ?? 0),
@@ -746,6 +760,7 @@ class AdmissionLifecycleService {
         $studentId = (int)$adm['student_id'];
 
         try {
+            $this->assertActiveSessionForUpdate((int)$adm['academic_session_id']);
             $this->assertCapacityForActivation(
                 (int)($adm['technology_id'] ?? 0),
                 (int)($adm['academic_session_id'] ?? 0),
@@ -901,25 +916,71 @@ class AdmissionLifecycleService {
         $reason = !empty($data['reason']) ? trim($data['reason']) : 'Re-admission into session';
         $remarks = !empty($data['remarks']) ? trim($data['remarks']) : 'Re-admitted into later session';
 
-        // Generate or accept new roll number
+        // Generate or accept new roll number inside the admission transaction.
         $newRoll = !empty($data['roll_number']) ? trim($data['roll_number']) : '';
-        if ($newRoll === '') {
-            $rollService = new RollNumberService($this->conn, $this->institutionId);
-            $genResult = $rollService->generateRollNumber([
-                'session_id' => $newSessionId,
-                'technology_id' => $techId,
-                'shift' => $shift,
-                'admission_type' => 'readmission',
-                'class_name' => $className,
-                'section' => $section
-            ]);
-            $newRoll = !empty($genResult['roll_no']) ? $genResult['roll_no'] : ($prevAdm['roll_number'] ?? $student['roll_no']) . '-RA';
-        }
 
         $this->conn->begin_transaction();
         try {
+            $studentLock = $this->conn->prepare('SELECT * FROM students WHERE id = ? AND institution_id = ? FOR UPDATE');
+            $studentLock->bind_param('ii', $studentId, $this->institutionId);
+            $studentLock->execute();
+            $lockedStudent = $studentLock->get_result()->fetch_assoc() ?: null;
+            $studentLock->close();
+            if (!$lockedStudent) {
+                throw new DomainException('Student record changed before re-admission could be completed.');
+            }
+            foreach (['department_id', 'technology_id', 'class_name', 'section', 'shift'] as $field) {
+                if ((string)($lockedStudent[$field] ?? '') !== (string)($student[$field] ?? '')) {
+                    throw new DomainException('The student profile changed before re-admission could be completed. Refresh and try again.');
+                }
+            }
+
+            $latestStmt = $this->conn->prepare("
+                SELECT *
+                FROM student_admissions
+                WHERE student_id = ? AND institution_id = ?
+                ORDER BY id DESC
+                LIMIT 1
+                FOR UPDATE
+            ");
+            $latestStmt->bind_param('ii', $studentId, $this->institutionId);
+            $latestStmt->execute();
+            $lockedPrevious = $latestStmt->get_result()->fetch_assoc() ?: null;
+            $latestStmt->close();
+            if (!$lockedPrevious || (int)$lockedPrevious['id'] !== (int)$prevAdmId) {
+                throw new DomainException('The student admission changed before re-admission could be completed. Refresh and try again.');
+            }
+            foreach (['academic_session_id', 'department_id', 'technology_id', 'class_name', 'section', 'shift', 'admission_form_no'] as $field) {
+                if ((string)($lockedPrevious[$field] ?? '') !== (string)($prevAdm[$field] ?? '')) {
+                    throw new DomainException('The student admission changed before re-admission could be completed. Refresh and try again.');
+                }
+            }
+            if ((int)$lockedPrevious['academic_session_id'] === $newSessionId) {
+                throw new DomainException('Re-admission must use a different academic session.');
+            }
+            if (in_array((string)$lockedPrevious['status'], ['active', 'pending_payment', 'pending_confirmation', 'frozen'], true)) {
+                throw new DomainException("Cannot re-admit a student whose current admission is '{$lockedPrevious['status']}'. Close the current lifecycle first.");
+            }
+            $prevAdm = $lockedPrevious;
+
             $this->assertActiveSessionForUpdate($newSessionId);
             $this->assertCapacityForActivation((int)$techId, $newSessionId, $studentId);
+
+            if ($newRoll === '') {
+                $rollService = new RollNumberService($this->conn, $this->institutionId);
+                $genResult = $rollService->generateRollNumber([
+                    'session_id' => $newSessionId,
+                    'technology_id' => $techId,
+                    'shift' => $shift,
+                    'admission_type' => 'readmission',
+                    'class_name' => $className,
+                    'section' => $section
+                ]);
+                if (empty($genResult['success']) || empty($genResult['roll_no'])) {
+                    throw new DomainException($genResult['message'] ?? 'Unable to generate a roll number for re-admission.');
+                }
+                $newRoll = (string)$genResult['roll_no'];
+            }
 
             // 1. If previous admission exists, mark its status as 're_admitted'
             if ($prevAdmId) {

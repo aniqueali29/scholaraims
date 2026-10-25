@@ -161,6 +161,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         }
 
         $actionType = trim((string)($_POST['action_type'] ?? 'promote'));
+        if ($actionType === 'readmit' && !checkPermission('readmit_student') && !$is_admin_role) {
+            http_response_code(403);
+            echo json_encode(['status' => 'error', 'message' => 'Readmit Student permission is required for this action.']);
+            exit;
+        }
         $targetClass = trim((string)($_POST['target_class'] ?? ''));
         $targetSection = trim((string)($_POST['target_section'] ?? ''));
         $targetSessionId = !empty($_POST['target_session']) ? (int)$_POST['target_session'] : null;

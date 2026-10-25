@@ -98,7 +98,7 @@ class StudentAdmissionService {
             }
         }
 
-        return $this->getActiveAdmissionForStudent($studentId);
+        return ($sessionId && $sessionId > 0) ? null : $this->getActiveAdmissionForStudent($studentId);
     }
 
     /**

@@ -38,10 +38,18 @@ class AdmissionRefundService {
         $legacyField = !empty($data['legacy_field']) ? trim($data['legacy_field']) : null;
         $legacyOrigAmount = isset($data['legacy_original_amount']) ? (float)$data['legacy_original_amount'] : null;
 
+        if (!$hasActiveTransaction) {
+            $this->conn->begin_transaction();
+        }
+        $fail = function (array $result) use ($hasActiveTransaction): array {
+            if (!$hasActiveTransaction) $this->conn->rollback();
+            return $result;
+        };
+
         // Verify admission exists
-        $admStmt = $this->conn->prepare("SELECT id, student_id, roll_number, status FROM student_admissions WHERE id = ? AND institution_id = ?");
+        $admStmt = $this->conn->prepare("SELECT id, student_id, roll_number, status, academic_session_id FROM student_admissions WHERE id = ? AND institution_id = ? FOR UPDATE");
         if (!$admStmt) {
-            return ['success' => false, 'error' => 'DB_ERROR', 'message' => 'Database error: ' . $this->conn->error];
+            return $fail(['success' => false, 'error' => 'DB_ERROR', 'message' => 'Database error: ' . $this->conn->error]);
         }
         $admStmt->bind_param("ii", $admissionId, $this->institutionId);
         $admStmt->execute();
@@ -49,26 +57,33 @@ class AdmissionRefundService {
         $admStmt->close();
 
         if (!$adm) {
-            return ['success' => false, 'error' => 'ADMISSION_NOT_FOUND', 'message' => 'Admission record not found.'];
+            return $fail(['success' => false, 'error' => 'ADMISSION_NOT_FOUND', 'message' => 'Admission record not found.']);
         }
 
         $studentId = (int)$adm['student_id'];
+        $admissionSessionId = (int)$adm['academic_session_id'];
 
         // Strict multi-tenancy and ownership verification on linked payment and invoice
         if ($paymentId !== null) {
-            $pCheck = $this->conn->prepare("SELECT id, student_id, amount FROM fee_payments WHERE id = ? AND institution_id = ?");
+            $pCheck = $this->conn->prepare("SELECT id, student_id, invoice_id, session_id, amount, status FROM fee_payments WHERE id = ? AND institution_id = ? FOR UPDATE");
             $pCheck->bind_param("ii", $paymentId, $this->institutionId);
             $pCheck->execute();
             $pRes = $pCheck->get_result();
             if ($pRes->num_rows === 0) {
                 $pCheck->close();
-                return ['success' => false, 'error' => 'PAYMENT_NOT_FOUND', 'message' => 'Linked payment record not found for this institution.'];
+                return $fail(['success' => false, 'error' => 'PAYMENT_NOT_FOUND', 'message' => 'Linked captured payment record not found for this institution.']);
             }
             $pRow = $pRes->fetch_assoc();
             $pCheck->close();
 
             if ((int)$pRow['student_id'] !== $studentId) {
-                return ['success' => false, 'error' => 'PAYMENT_OWNERSHIP_MISMATCH', 'message' => 'Linked payment record belongs to a different student.'];
+                return $fail(['success' => false, 'error' => 'PAYMENT_OWNERSHIP_MISMATCH', 'message' => 'Linked payment record belongs to a different student.']);
+            }
+            if ((string)$pRow['status'] !== 'captured' || (int)$pRow['session_id'] !== $admissionSessionId) {
+                return $fail(['success' => false, 'error' => 'PAYMENT_CONTEXT_MISMATCH', 'message' => 'Linked payment is not a captured payment for this admission session.']);
+            }
+            if ($invoiceId !== null && (int)$pRow['invoice_id'] !== $invoiceId) {
+                return $fail(['success' => false, 'error' => 'PAYMENT_INVOICE_MISMATCH', 'message' => 'Linked payment does not belong to the selected invoice.']);
             }
 
             // Calculate already refunded sum on this payment
@@ -80,28 +95,31 @@ class AdmissionRefundService {
 
             $paymentPaidAmt = (float)$pRow['amount'];
             if (($amount + $priorPaymentRefunded) > ($paymentPaidAmt + 0.0001)) {
-                return [
+                return $fail([
                     'success' => false,
                     'error' => 'EXCEEDS_PAYMENT_BALANCE',
                     'message' => "Refund amount exceeds available payment balance. (Paid: Rs. " . number_format($paymentPaidAmt, 2) . ", Prior Refunds: Rs. " . number_format($priorPaymentRefunded, 2) . ", Requested: Rs. " . number_format($amount, 2) . ")"
-                ];
+                ]);
             }
         }
 
         if ($invoiceId !== null) {
-            $iCheck = $this->conn->prepare("SELECT id, student_id, total_amount, paid_amount FROM fee_invoices WHERE id = ? AND institution_id = ?");
+            $iCheck = $this->conn->prepare("SELECT id, student_id, session_id, total_amount, paid_amount FROM fee_invoices WHERE id = ? AND institution_id = ? FOR UPDATE");
             $iCheck->bind_param("ii", $invoiceId, $this->institutionId);
             $iCheck->execute();
             $iRes = $iCheck->get_result();
             if ($iRes->num_rows === 0) {
                 $iCheck->close();
-                return ['success' => false, 'error' => 'INVOICE_NOT_FOUND', 'message' => 'Linked invoice record not found for this institution.'];
+                return $fail(['success' => false, 'error' => 'INVOICE_NOT_FOUND', 'message' => 'Linked invoice record not found for this institution.']);
             }
             $iRow = $iRes->fetch_assoc();
             $iCheck->close();
 
             if ((int)$iRow['student_id'] !== $studentId) {
-                return ['success' => false, 'error' => 'INVOICE_OWNERSHIP_MISMATCH', 'message' => 'Linked invoice record belongs to a different student.'];
+                return $fail(['success' => false, 'error' => 'INVOICE_OWNERSHIP_MISMATCH', 'message' => 'Linked invoice record belongs to a different student.']);
+            }
+            if ((int)$iRow['session_id'] !== $admissionSessionId) {
+                return $fail(['success' => false, 'error' => 'INVOICE_CONTEXT_MISMATCH', 'message' => 'Linked invoice does not belong to this admission session.']);
             }
 
             // Calculate already refunded sum on this invoice
@@ -113,39 +131,35 @@ class AdmissionRefundService {
 
             $invoicePaidAmt = (float)$iRow['paid_amount'];
             if (($amount + $priorInvoiceRefunded) > ($invoicePaidAmt + 0.0001)) {
-                return [
+                return $fail([
                     'success' => false,
                     'error' => 'EXCEEDS_INVOICE_BALANCE',
                     'message' => "Refund amount exceeds paid invoice amount. (Paid: Rs. " . number_format($invoicePaidAmt, 2) . ", Prior Refunds: Rs. " . number_format($priorInvoiceRefunded, 2) . ", Requested: Rs. " . number_format($amount, 2) . ")"
-                ];
+                ]);
             }
         }
 
         if ($paymentId === null && $invoiceId === null) {
             // General student refund cap: check total payments made by student
-            $totPaidStmt = $this->conn->prepare("SELECT COALESCE(SUM(amount), 0) AS total_paid FROM fee_payments WHERE student_id = ? AND institution_id = ?");
-            $totPaidStmt->bind_param("ii", $studentId, $this->institutionId);
+            $totPaidStmt = $this->conn->prepare("SELECT COALESCE(SUM(amount), 0) AS total_paid FROM fee_payments WHERE student_id = ? AND institution_id = ? AND session_id = ? AND status = 'captured'");
+            $totPaidStmt->bind_param("iii", $studentId, $this->institutionId, $admissionSessionId);
             $totPaidStmt->execute();
             $totPaid = (float)$totPaidStmt->get_result()->fetch_assoc()['total_paid'];
             $totPaidStmt->close();
 
-            $totRefStmt = $this->conn->prepare("SELECT COALESCE(SUM(amount), 0) AS total_refunded FROM student_admission_refunds WHERE student_id = ? AND institution_id = ?");
-            $totRefStmt->bind_param("ii", $studentId, $this->institutionId);
+            $totRefStmt = $this->conn->prepare("SELECT COALESCE(SUM(amount), 0) AS total_refunded FROM student_admission_refunds WHERE admission_id = ? AND institution_id = ?");
+            $totRefStmt->bind_param("ii", $admissionId, $this->institutionId);
             $totRefStmt->execute();
             $totRef = (float)$totRefStmt->get_result()->fetch_assoc()['total_refunded'];
             $totRefStmt->close();
 
-            if ($totPaid > 0 && ($amount + $totRef) > ($totPaid + 0.0001)) {
-                return [
+            if (($amount + $totRef) > ($totPaid + 0.0001)) {
+                return $fail([
                     'success' => false,
                     'error' => 'EXCEEDS_STUDENT_PAID_BALANCE',
                     'message' => "Refund amount exceeds total captured fees for this student. (Total Paid: Rs. " . number_format($totPaid, 2) . ", Total Refunded: Rs. " . number_format($totRef, 2) . ")"
-                ];
+                ]);
             }
-        }
-
-        if (!$hasActiveTransaction) {
-            $this->conn->begin_transaction();
         }
 
         try {

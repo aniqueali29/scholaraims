@@ -81,7 +81,7 @@ try {
     $stmt->close();
 
     $sess2026Name = 'Session 2025-2026 ' . $suffix;
-    $stmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, start_date, end_date, is_active) VALUES (?, ?, ?, '2025-09-01', '2026-06-30', 0)");
+    $stmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, start_date, end_date, is_active) VALUES (?, ?, ?, '2025-09-01', '2026-06-30', 1)");
     $stmt->bind_param('iss', $mainInstId, $sess2026Name, $sess2026Name);
     pm_assert($stmt->execute(), 'Failed to create session 2026');
     $sess2026Id = (int)$stmt->insert_id;
@@ -174,6 +174,24 @@ try {
     // 7. Create Test Students in Grade 9
     echo "Creating test students...\n";
     $studentService = new StudentService($conn, $mainInstId, $sess2025Id);
+
+    $invalidAcademic = $studentService->addStudent([
+        'roll_no' => 'R-INVALID-' . bin2hex(random_bytes(3)),
+        'name' => 'Invalid Academic Test',
+        'gender' => 'Other',
+        'class_name' => $classGrade9,
+        'section' => 'A',
+        'department_id' => $deptId,
+        'technology_id' => $techId,
+        'session_id' => $sess2025Id,
+        'previous_academic_record_status' => 'pending',
+        'ssc_passing_year' => 'not-a-year',
+    ], [], null, false, 'admin@example.test');
+    pm_assert(
+        ($invalidAcademic['status'] ?? '') === 'error'
+            && str_contains((string)($invalidAcademic['message'] ?? ''), 'Passing year'),
+        'New-student admission rejects an invalid academic passing year'
+    );
 
     $roll1 = 'R1-' . bin2hex(random_bytes(3));
     $s1Res = $studentService->addStudent([
@@ -373,6 +391,12 @@ try {
     pm_assert($s1Record['section'] === 'Green', "Student 1 section should now be Green");
     pm_assert((int)$s1Record['session_id'] === $sess2026Id, "Student 1 session should now be 2026");
     pm_assert($s1Record['status'] === 'active', "Student 1 status should be active");
+
+    $admissionState = $conn->query("SELECT academic_session_id, status FROM student_admissions WHERE institution_id = {$mainInstId} AND student_id = {$s1Id} ORDER BY id")->fetch_all(MYSQLI_ASSOC);
+    $activeAdmissions = array_values(array_filter($admissionState, static fn(array $row): bool => $row['status'] === 'active'));
+    pm_assert(count($activeAdmissions) === 1 && (int)$activeAdmissions[0]['academic_session_id'] === $sess2026Id, 'Promotion leaves exactly one active admission in the target session');
+    $sourceAdmissions = array_values(array_filter($admissionState, static fn(array $row): bool => (int)$row['academic_session_id'] === $sess2025Id));
+    pm_assert(($sourceAdmissions[0]['status'] ?? '') === 'transferred', 'Promotion closes the source admission');
 
     $stmt = $conn->prepare("SELECT COUNT(*) FROM student_promotion_history WHERE institution_id = ? AND student_id = ?");
     $stmt->bind_param('ii', $mainInstId, $s1Id);

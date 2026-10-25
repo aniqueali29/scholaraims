@@ -22,6 +22,7 @@ $prefix = 'DEV_TEST_LCAP_' . strtoupper(substr(bin2hex(random_bytes(5)), 0, 8));
 $studentIds = [];
 $technologyId = 0;
 $inactiveSessionId = 0;
+$readmitSessionId = 0;
 $createdSectionId = 0;
 
 try {
@@ -319,8 +320,18 @@ try {
     ], $userId);
     lifecycle_capacity_assert($completeSuccess['success'] && $studentStatus($frozen['student_id']) === 'graduated', 'Completion synchronizes the student to graduated');
 
+    $readmitSessionName = $prefix . '_READMIT';
+    $readmitSessionStmt = $conn->prepare("
+        INSERT INTO academic_sessions (institution_id, name, start_date, end_date, is_active)
+        VALUES (?, ?, '2027-01-01', '2027-12-31', 1)
+    ");
+    $readmitSessionStmt->bind_param('is', $institutionId, $readmitSessionName);
+    lifecycle_capacity_assert($readmitSessionStmt->execute(), 'Different active readmission session fixture created');
+    $readmitSessionId = (int)$readmitSessionStmt->insert_id;
+    $readmitSessionStmt->close();
+
     $invalidReadmit = $service->readmitStudent($frozen['student_id'], [
-        'academic_session_id' => $sessionId,
+        'academic_session_id' => $readmitSessionId,
         'department_id' => $departmentId,
         'technology_id' => $technologyId,
         'class_name' => $className,
@@ -330,7 +341,7 @@ try {
     lifecycle_capacity_assert(!$invalidReadmit['success'] && ($invalidReadmit['error'] ?? '') === 'INVALID_DATE', 'Readmission rejects malformed dates before creating a new admission');
 
     $readmitSuccess = $service->readmitStudent($frozen['student_id'], [
-        'academic_session_id' => $sessionId,
+        'academic_session_id' => $readmitSessionId,
         'department_id' => $departmentId,
         'technology_id' => $technologyId,
         'class_name' => $className,
@@ -355,6 +366,9 @@ try {
     }
     if ($inactiveSessionId > 0) {
         $conn->query("DELETE FROM academic_sessions WHERE id = {$inactiveSessionId}");
+    }
+    if ($readmitSessionId > 0) {
+        $conn->query("DELETE FROM academic_sessions WHERE id = {$readmitSessionId}");
     }
     if ($createdSectionId > 0) {
         $conn->query("DELETE FROM academic_class_sections WHERE id = {$createdSectionId}");

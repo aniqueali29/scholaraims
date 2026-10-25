@@ -650,7 +650,7 @@ class StudentService {
             }
         }
         $sscPassingYear = trim((string)($postData['ssc_passing_year'] ?? ''));
-        if ($academicRecordChanged && $sscPassingYear !== '') {
+        if ($isAdmissionFormSubmission && $sscPassingYear !== '') {
             $currentYear = (int)date('Y');
             if (!preg_match('/^\d{4}$/', $sscPassingYear) || (int)$sscPassingYear < 1950 || (int)$sscPassingYear > ($currentYear + 1)) {
                 return ['status' => 'error', 'message' => 'Passing year must be a 4-digit valid year (e.g. 2024).'];
@@ -659,17 +659,17 @@ class StudentService {
 
         $sscMarksObt = trim((string)($postData['ssc_marks_obtained'] ?? ''));
         $sscMarksTot = trim((string)($postData['ssc_total_marks'] ?? ''));
-        if ($academicRecordChanged && $sscMarksObt !== '') {
+        if ($isAdmissionFormSubmission && $sscMarksObt !== '') {
             if (!is_numeric($sscMarksObt) || (float)$sscMarksObt < 0) {
                 return ['status' => 'error', 'message' => 'Marks obtained must be a positive number.'];
             }
         }
-        if ($academicRecordChanged && $sscMarksTot !== '') {
+        if ($isAdmissionFormSubmission && $sscMarksTot !== '') {
             if (!is_numeric($sscMarksTot) || (float)$sscMarksTot <= 0) {
                 return ['status' => 'error', 'message' => 'Total marks must be a positive number.'];
             }
         }
-        if ($academicRecordChanged && $sscMarksObt !== '' && $sscMarksTot !== '') {
+        if ($isAdmissionFormSubmission && $sscMarksObt !== '' && $sscMarksTot !== '') {
             if ((float)$sscMarksObt > (float)$sscMarksTot) {
                 return ['status' => 'error', 'message' => 'Marks obtained cannot exceed total marks.'];
             }
@@ -2157,6 +2157,14 @@ class StudentService {
         $validStatuses = ['active', 'pending_payment', 'pending_confirmation', 'suspended', 'graduated'];
         if (!in_array($statusVal, $validStatuses)) return ['status' => 'error', 'message' => 'Invalid status'];
         if (empty($selectedIds)) return ['status' => 'error', 'message' => 'No students selected'];
+
+        require_once __DIR__ . '/LifecycleFeature.php';
+        if (LifecycleFeature::isAvailable($this->conn)) {
+            return [
+                'status' => 'error',
+                'message' => 'Bulk status rewriting is disabled when Admission Lifecycle is enabled. Use the dedicated lifecycle action so the current admission, history, capacity, and account state remain synchronized.',
+            ];
+        }
 
         $cleanIds = array_filter(array_map('intval', $selectedIds), fn($id) => $id > 0);
         if (empty($cleanIds)) return ['status' => 'error', 'message' => 'No valid IDs'];

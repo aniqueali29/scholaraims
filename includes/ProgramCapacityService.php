@@ -264,6 +264,15 @@ class ProgramCapacityService {
         // Enforce concurrency locking with FOR UPDATE
         $info = $this->getProgramCapacity($technologyId, $sessionId, $excludeSubmissionId, true, $excludeStudentId);
 
+        $sessionCheck = $this->conn->prepare('SELECT id FROM academic_sessions WHERE id = ? AND institution_id = ? AND is_active = 1 FOR UPDATE');
+        if (!$sessionCheck) throw new RuntimeException('Unable to validate the active academic session.');
+        $resolvedSessionId = (int)$info['session_id'];
+        $sessionCheck->bind_param('ii', $resolvedSessionId, $this->institutionId);
+        $sessionCheck->execute();
+        $sessionActive = (bool)$sessionCheck->get_result()->fetch_assoc();
+        $sessionCheck->close();
+        if (!$sessionActive) throw new DomainException('The target academic session is inactive or unavailable.');
+
         // Check if the submission being processed is already an approved, unenrolled application
         $isPreApproved = false;
         if ($excludeSubmissionId !== null && $excludeSubmissionId > 0) {
