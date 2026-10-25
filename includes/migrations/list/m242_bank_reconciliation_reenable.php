@@ -53,8 +53,7 @@ return static function (mysqli $conn): bool {
 
     foreach ($queries as $sql) {
         if (!$conn->query($sql)) {
-            error_log('[m242] Bank reconciliation table creation failed: ' . $conn->error);
-            return false;
+            throw new RuntimeException('m242 bank reconciliation table creation failed: ' . $conn->error);
         }
     }
 
@@ -65,8 +64,7 @@ return static function (mysqli $conn): bool {
     }
     if (!isset($columns['source_sha256'])
         && !$conn->query('ALTER TABLE fee_bank_scroll_batches ADD COLUMN source_sha256 CHAR(64) NULL AFTER original_filename')) {
-        error_log('[m242] Could not add bank scroll source fingerprint: ' . $conn->error);
-        return false;
+        throw new RuntimeException('m242 could not add bank scroll source fingerprint: ' . $conn->error);
     }
 
     $indexes = [];
@@ -76,8 +74,7 @@ return static function (mysqli $conn): bool {
     }
     if (!isset($indexes['uq_bank_scroll_source'])
         && !$conn->query('ALTER TABLE fee_bank_scroll_batches ADD UNIQUE KEY uq_bank_scroll_source (institution_id, source_sha256)')) {
-        error_log('[m242] Could not add bank scroll upload idempotency key: ' . $conn->error);
-        return false;
+        throw new RuntimeException('m242 could not add bank scroll upload idempotency key: ' . $conn->error);
     }
 
     $rowIndexes = [];
@@ -90,8 +87,7 @@ return static function (mysqli $conn): bool {
         'uq_bank_scroll_payment' => 'ALTER TABLE fee_bank_scroll_rows ADD UNIQUE KEY uq_bank_scroll_payment (institution_id, posted_payment_id)',
     ] as $name => $sql) {
         if (!isset($rowIndexes[$name]) && !$conn->query($sql)) {
-            error_log("[m242] Could not add {$name}: " . $conn->error);
-            return false;
+            throw new RuntimeException("m242 could not add {$name}: " . $conn->error);
         }
     }
 
