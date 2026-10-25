@@ -223,6 +223,9 @@ class FeeInvoiceService {
             $admSvc = new StudentAdmissionService($this->conn, $this->institutionId);
             $targetSessId = !empty($studentRow['session_id']) ? (int)$studentRow['session_id'] : $this->activeSessionId;
             $admRow = $admSvc->getCurrentAdmissionForContext($studentId, $targetSessId);
+            if (!$admRow) {
+                return ['status' => 'error', 'message' => 'Invoice creation blocked: no admission exists for the student in the selected academic session.'];
+            }
             if ($admRow) {
                 $admStatus = strtolower($admRow['status']);
                 if (in_array($admStatus, ['cancelled', 'dropped_out', 'completed', 'transferred', 'inactive'], true)) {

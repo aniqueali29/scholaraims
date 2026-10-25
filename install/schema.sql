@@ -1310,8 +1310,7 @@ CREATE TABLE `attendance_day_schedules` (
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uniq_attendance_day_schedule` (`institution_id`,`weekday`),
-  CONSTRAINT `fk_attendance_day_schedule_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE
+  UNIQUE KEY `uniq_attendance_day_schedule` (`institution_id`,`weekday`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -5238,6 +5237,12 @@ ALTER TABLE `users`
 --
 
 --
+-- Constraints for table `attendance_day_schedules`
+--
+ALTER TABLE `attendance_day_schedules`
+  ADD CONSTRAINT `fk_attendance_day_schedule_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE;
+
+--
 -- Constraints for table `student_email_change_requests`
 --
 ALTER TABLE `student_email_change_requests`
@@ -5640,9 +5645,13 @@ CREATE TABLE IF NOT EXISTS `student_admissions` (
   `active_roll_unique` VARCHAR(120) GENERATED ALWAYS AS (
       IF(`status` = 'active', CONCAT(`institution_id`, '-', `academic_session_id`, '-', `roll_number`), NULL)
   ) STORED,
+  `active_student_unique` VARCHAR(80) GENERATED ALWAYS AS (
+      IF(`status` = 'active', CONCAT(`institution_id`, '-', `student_id`), NULL)
+  ) STORED,
   INDEX `idx_inst_roll` (`institution_id`, `roll_number`),
   INDEX `idx_inst_session_roll` (`institution_id`, `academic_session_id`, `roll_number`),
   UNIQUE KEY `uq_active_roll` (`active_roll_unique`),
+  UNIQUE KEY `uq_sa_one_active_student` (`active_student_unique`),
   UNIQUE KEY `uq_inst_import_key` (`institution_id`, `legacy_import_key`),
   UNIQUE KEY `uq_sa_inst_provisional_ref` (`institution_id`, `provisional_reference`),
   INDEX `idx_student` (`student_id`),

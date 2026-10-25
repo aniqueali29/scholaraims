@@ -37,9 +37,10 @@ $institutionId = (int)$institution['id'];
 $activeSessionId = isset($institution['active_session_id']) ? (int)$institution['active_session_id'] : null;
 $userId = (int)$_SESSION['user_id'];
 $userRole = strtolower($_SESSION['role'] ?? '');
+$institutionTimezone = new DateTimeZone((string)($institution['timezone'] ?? 'Asia/Karachi'));
 
 $admService = new StudentAdmissionService($conn, $institutionId, $activeSessionId);
-$lifecycleService = new AdmissionLifecycleService($conn, $institutionId, $activeSessionId);
+$lifecycleService = new AdmissionLifecycleService($conn, $institutionId, $activeSessionId, $institutionTimezone);
 $transferService = new AdmissionTransferService($conn, $institutionId, $activeSessionId);
 $feeOverrideService = new AdmissionTransferFeeOverrideService($conn, $institutionId);
 $refundService = new AdmissionRefundService($conn, $institutionId);

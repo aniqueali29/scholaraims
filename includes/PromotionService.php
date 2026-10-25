@@ -10,6 +10,7 @@ require_once __DIR__ . '/audit_helpers.php';
 require_once __DIR__ . '/LifecycleFeature.php';
 require_once __DIR__ . '/AcademicClassService.php';
 require_once __DIR__ . '/AdmissionLifecycleService.php';
+require_once __DIR__ . '/ProgramCapacityService.php';
 
 class PromotionService {
     private mysqli $conn;
@@ -570,7 +571,7 @@ class PromotionService {
             }
 
             // Verify session belongs to this institution
-            $sessStmt = $this->conn->prepare("SELECT id, name FROM academic_sessions WHERE id = ? AND institution_id = ? LIMIT 1");
+            $sessStmt = $this->conn->prepare("SELECT id, name, is_active FROM academic_sessions WHERE id = ? AND institution_id = ? LIMIT 1");
             if (!$sessStmt) {
                 return ['status' => 'error', 'message' => 'Failed to verify target academic session.'];
             }
@@ -581,6 +582,9 @@ class PromotionService {
 
             if (!$sessRow) {
                 return ['status' => 'error', 'message' => 'Invalid target academic session.'];
+            }
+            if (empty($sessRow['is_active'])) {
+                return ['status' => 'error', 'message' => 'The target academic session is inactive.'];
             }
 
             // Verify target class is not empty
@@ -848,61 +852,82 @@ class PromotionService {
             $departmentId = 0;
         }
 
-        $existingId = 0;
+        $admissionType = $actionType === 'readmit' ? 'readmission' : 'promotion';
+        $sourceSessionId = (int)($student['session_id'] ?? 0);
+        if ($sourceSessionId <= 0 || $sourceSessionId === $targetSessionId) {
+            throw new DomainException('Promotion and re-admission require a different target academic session.');
+        }
+
+        $sourceStmt = $this->conn->prepare("
+            SELECT sa.*
+            FROM student_admissions sa
+            WHERE sa.institution_id = ? AND sa.student_id = ?
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM student_admissions newer
+                  WHERE newer.institution_id = sa.institution_id
+                    AND newer.student_id = sa.student_id
+                    AND newer.id > sa.id
+              )
+            FOR UPDATE
+        ");
+        if (!$sourceStmt) throw new RuntimeException('Failed to prepare the source admission lock.');
+        $sourceStmt->bind_param('ii', $this->institutionId, $studentId);
+        $sourceStmt->execute();
+        $source = $sourceStmt->get_result()->fetch_assoc() ?: null;
+        $sourceStmt->close();
+        if (!$source) throw new DomainException('The current source admission could not be found.');
+        if ((int)$source['academic_session_id'] !== $sourceSessionId) {
+            throw new DomainException('The student profile is out of sync with the current admission. Refresh or repair the lifecycle state before continuing.');
+        }
+
+        $sourceStatus = (string)$source['status'];
+        if ($actionType === 'promote' && $sourceStatus !== 'active') {
+            throw new DomainException("Only an active admission can be promoted; current state is '{$sourceStatus}'.");
+        }
+        if ($actionType === 'readmit' && in_array($sourceStatus, ['active', 'pending_payment', 'pending_confirmation', 'frozen'], true)) {
+            throw new DomainException("Cannot re-admit a student whose current admission is '{$sourceStatus}'.");
+        }
+
         $existingStmt = $this->conn->prepare("
             SELECT id
             FROM student_admissions
             WHERE institution_id = ? AND student_id = ? AND academic_session_id = ?
-            ORDER BY id DESC
             LIMIT 1
             FOR UPDATE
         ");
-        if ($existingStmt) {
-            $existingStmt->bind_param("iii", $this->institutionId, $studentId, $targetSessionId);
-            $existingStmt->execute();
-            $existingId = (int)($existingStmt->get_result()->fetch_assoc()['id'] ?? 0);
-            $existingStmt->close();
+        if (!$existingStmt) throw new RuntimeException('Failed to prepare target admission validation.');
+        $existingStmt->bind_param('iii', $this->institutionId, $studentId, $targetSessionId);
+        $existingStmt->execute();
+        $targetExists = (bool)$existingStmt->get_result()->fetch_assoc();
+        $existingStmt->close();
+        if ($targetExists) {
+            throw new DomainException('An admission already exists for this student in the target session.');
         }
 
-        $admissionType = $actionType === 'readmit' ? 'readmission' : 'promotion';
-        if ($existingId > 0) {
-            $upd = $this->conn->prepare("
-                UPDATE student_admissions
-                SET roll_number = ?,
-                    admission_form_no = ?,
-                    department_id = ?,
-                    technology_id = ?,
-                    academic_class_id = NULL,
-                    class_name = ?,
-                    section = ?,
-                    admission_type = ?,
-                    shift = ?,
-                    status = 'active',
-                    updated_by_user_id = ?,
-                    updated_at = CURRENT_TIMESTAMP
-                WHERE id = ? AND institution_id = ?
-            ");
-            if (!$upd) {
-                throw new RuntimeException('Failed to prepare target admission update: ' . $this->conn->error);
-            }
-            $upd->bind_param(
-                "ssiissssiii",
-                $rollNo,
-                $admissionFormNo,
-                $departmentId,
-                $technologyId,
-                $targetClass,
-                $targetSection,
-                $admissionType,
-                $shift,
-                $actorUserId,
-                $existingId,
-                $this->institutionId
-            );
-            $upd->execute();
-            $upd->close();
-            return;
+        if ($technologyId !== null && $technologyId > 0) {
+            (new ProgramCapacityService($this->conn, $this->institutionId, $targetSessionId))
+                ->assertAndLockSeat($technologyId, $targetSessionId, null, false, null, '', $studentId);
         }
+
+        $classStmt = $this->conn->prepare('SELECT id FROM academic_classes WHERE institution_id = ? AND class_name = ? AND is_active = 1 LIMIT 1');
+        if (!$classStmt) throw new RuntimeException('Failed to prepare target class resolution.');
+        $classStmt->bind_param('is', $this->institutionId, $targetClass);
+        $classStmt->execute();
+        $academicClassId = (int)($classStmt->get_result()->fetch_assoc()['id'] ?? 0);
+        $classStmt->close();
+        if ($academicClassId <= 0) throw new DomainException('The target class is not active.');
+
+        $sourceAfter = $actionType === 'readmit' ? 're_admitted' : 'transferred';
+        $close = $this->conn->prepare("UPDATE student_admissions SET status = ?, updated_by_user_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND institution_id = ? AND status = ?");
+        if (!$close) throw new RuntimeException('Failed to prepare source admission transition.');
+        $sourceId = (int)$source['id'];
+        $close->bind_param('siiis', $sourceAfter, $actorUserId, $sourceId, $this->institutionId, $sourceStatus);
+        if (!$close->execute() || $close->affected_rows !== 1) {
+            $close->close();
+            throw new RuntimeException('The source admission changed concurrently.');
+        }
+        $close->close();
 
         $legacyKey = $actionType . ':' . $studentId . ':' . $targetSessionId;
         $remarks = ucfirst($admissionType) . ' via Promotion Management';
@@ -913,13 +938,13 @@ class PromotionService {
                 class_name, section, admission_type, shift, status,
                 admission_date, concession_type, legacy_source, legacy_import_key,
                 remarks, created_by_user_id, updated_by_user_id
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, 'active', CURDATE(), 'None', 'promotion_management', ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', CURDATE(), 'None', 'promotion_management', ?, ?, ?, ?)
         ");
         if (!$ins) {
             throw new RuntimeException('Failed to prepare target admission insert: ' . $this->conn->error);
         }
         $ins->bind_param(
-            "iissiiissssssii",
+            "iissiiiissssssii",
             $this->institutionId,
             $studentId,
             $rollNo,
@@ -927,6 +952,7 @@ class PromotionService {
             $targetSessionId,
             $departmentId,
             $technologyId,
+            $academicClassId,
             $targetClass,
             $targetSection,
             $admissionType,
@@ -936,8 +962,32 @@ class PromotionService {
             $actorUserId,
             $actorUserId
         );
-        $ins->execute();
+        if (!$ins->execute()) {
+            $error = $ins->error;
+            $ins->close();
+            throw new RuntimeException('Failed to create target admission. ' . $error);
+        }
+        $targetAdmissionId = (int)$ins->insert_id;
         $ins->close();
+
+        $today = (new DateTimeImmutable('now', $this->timezone))->format('Y-m-d');
+        $history = $this->conn->prepare("
+            INSERT INTO student_admission_status_history
+                (institution_id, student_id, admission_id, action_type, status_before, status_after,
+                 effective_date, reason, remarks, new_session_id, changed_by_user_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ");
+        if (!$history) throw new RuntimeException('Failed to prepare promotion lifecycle history.');
+        $actionLabel = $actionType === 'readmit' ? 're_admit' : 'promote';
+        $reason = ucfirst($actionType) . ' via Promotion Management';
+        $remarksText = "Created target admission {$targetAdmissionId}";
+        $history->bind_param('iiissssssii', $this->institutionId, $studentId, $sourceId, $actionLabel, $sourceStatus, $sourceAfter, $today, $reason, $remarksText, $targetSessionId, $actorUserId);
+        if (!$history->execute()) {
+            $error = $history->error;
+            $history->close();
+            throw new RuntimeException('Failed to record promotion lifecycle history. ' . $error);
+        }
+        $history->close();
     }
 
     /**

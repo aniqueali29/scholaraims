@@ -2070,27 +2070,59 @@ class AdmissionTransferService {
         $studentId = (int)$oldAdm['student_id'];
         $oldRollNumber = $oldAdm['roll_number'];
 
-        if ($newRollNumber === '') {
-            $rollService = new RollNumberService($this->conn, $this->institutionId);
-            $genResult = $rollService->generateRollNumber([
-                'session_id' => $oldAdm['academic_session_id'],
-                'technology_id' => $oldAdm['technology_id'],
-                'shift' => $oldAdm['shift'],
-                'admission_type' => 'regular',
-                'class_name' => $newClassName,
-                'section' => $oldAdm['section']
-            ]);
-            $newRollNumber = !empty($genResult['roll_no']) ? $genResult['roll_no'] : $oldRollNumber . '-REG';
-        }
-
-        if ($newRollNumber !== $oldRollNumber) {
-            if ($this->isRollCollision($newRollNumber, $studentId, (int)$oldAdm['academic_session_id'], $admissionId)) {
-                return ['success' => false, 'error' => 'ROLL_COLLISION', 'message' => "Roll number '$newRollNumber' is already assigned."];
-            }
-        }
-
         $this->conn->begin_transaction();
         try {
+            $lockAdmission = $this->conn->prepare("
+                SELECT sa.*
+                FROM student_admissions sa
+                WHERE sa.id = ? AND sa.institution_id = ?
+                  AND sa.status = 'active'
+                  AND sa.admission_type = 'direct_2nd_year'
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM student_admissions newer
+                      WHERE newer.institution_id = sa.institution_id
+                        AND newer.student_id = sa.student_id
+                        AND newer.id > sa.id
+                  )
+                FOR UPDATE
+            ");
+            if (!$lockAdmission) {
+                throw new Exception('Failed to prepare the Direct-to-Regular admission lock.');
+            }
+            $lockAdmission->bind_param('ii', $admissionId, $this->institutionId);
+            $lockAdmission->execute();
+            $lockedAdmission = $lockAdmission->get_result()->fetch_assoc() ?: null;
+            $lockAdmission->close();
+            if (!$lockedAdmission) {
+                throw new DomainException('Only the current active Direct 2nd Year admission can be converted to Regular.');
+            }
+            $oldAdm = $lockedAdmission;
+            $studentId = (int)$oldAdm['student_id'];
+            $oldRollNumber = (string)$oldAdm['roll_number'];
+
+            if ($newRollNumber === '') {
+                $rollService = new RollNumberService($this->conn, $this->institutionId);
+                $genResult = $rollService->generateRollNumber([
+                    'session_id' => $oldAdm['academic_session_id'],
+                    'technology_id' => $oldAdm['technology_id'],
+                    'shift' => $oldAdm['shift'],
+                    'admission_type' => 'regular',
+                    'class_name' => $newClassName,
+                    'section' => $oldAdm['section']
+                ]);
+                if (empty($genResult['success']) || empty($genResult['roll_no'])) {
+                    throw new DomainException($genResult['message'] ?? 'Unable to generate the Regular admission roll number.');
+                }
+                $newRollNumber = (string)$genResult['roll_no'];
+            }
+
+            if ($newRollNumber !== $oldRollNumber
+                && $this->isRollCollision($newRollNumber, $studentId, (int)$oldAdm['academic_session_id'], $admissionId)) {
+                $this->conn->rollback();
+                return ['success' => false, 'error' => 'ROLL_COLLISION', 'message' => "Roll number '$newRollNumber' is already assigned."];
+            }
+
             // 1. Mark old admission as 'transferred'
             $closeOld = $this->conn->prepare("
                 UPDATE student_admissions 
@@ -2266,17 +2298,44 @@ class AdmissionTransferService {
         $studentId = (int)$adm['student_id'];
         $oldRoll = $adm['roll_number'];
 
-        if ($oldRoll === $newRoll) {
-            return ['success' => true, 'message' => 'Roll number unchanged.'];
-        }
-
-        // Check roll collisions
-        if ($this->isRollCollision($newRoll, $studentId, (int)$adm['academic_session_id'], $admissionId)) {
-            return ['success' => false, 'error' => 'ROLL_COLLISION', 'message' => "Roll number '$newRoll' is already assigned."];
-        }
-
         $this->conn->begin_transaction();
         try {
+            $admissionLock = $this->conn->prepare("
+                SELECT sa.*
+                FROM student_admissions sa
+                WHERE sa.id = ? AND sa.institution_id = ?
+                  AND sa.status IN ('active', 'pending_payment', 'pending_confirmation', 'frozen')
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM student_admissions newer
+                      WHERE newer.institution_id = sa.institution_id
+                        AND newer.student_id = sa.student_id
+                        AND newer.id > sa.id
+                  )
+                FOR UPDATE
+            ");
+            if (!$admissionLock) {
+                throw new Exception('Failed to prepare the current admission lock.');
+            }
+            $admissionLock->bind_param('ii', $admissionId, $this->institutionId);
+            $admissionLock->execute();
+            $lockedAdmission = $admissionLock->get_result()->fetch_assoc() ?: null;
+            $admissionLock->close();
+            if (!$lockedAdmission) {
+                throw new DomainException('Roll numbers can only be changed on the current open admission.');
+            }
+            $adm = $lockedAdmission;
+            $studentId = (int)$adm['student_id'];
+            $oldRoll = (string)$adm['roll_number'];
+            if ($oldRoll === $newRoll) {
+                $this->conn->commit();
+                return ['success' => true, 'message' => 'Roll number unchanged.'];
+            }
+            if ($this->isRollCollision($newRoll, $studentId, (int)$adm['academic_session_id'], $admissionId)) {
+                $this->conn->rollback();
+                return ['success' => false, 'error' => 'ROLL_COLLISION', 'message' => "Roll number '$newRoll' is already assigned."];
+            }
+
             $studentStmt = $this->conn->prepare("
                 SELECT s.name, s.username, s.roll_no, s.session_id, s.technology_id, s.class_name, s.section,
                        u.id AS account_user_id, u.username AS account_username
