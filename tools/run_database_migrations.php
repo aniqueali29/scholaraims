@@ -49,7 +49,8 @@ if (MigrationRunner::isUpToDate($conn)) {
     if ($success) {
         echo "Successfully applied modular PHP schema migrations.\n";
     } else {
-        fwrite(STDERR, "FAILED to apply modular PHP schema migrations.\n");
+        $detail = MigrationRunner::getLastError();
+        fwrite(STDERR, "FAILED to apply modular PHP schema migrations" . ($detail ? ": {$detail}" : '.') . "\n");
         exit(1);
     }
 }
