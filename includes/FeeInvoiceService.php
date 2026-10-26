@@ -263,6 +263,7 @@ class FeeInvoiceService {
         $standaloneHeadCode = null;
         $standaloneHeadCategory = null;
         $contextAssignmentId = !empty($billingContext['assignment_id']) ? (int)$billingContext['assignment_id'] : null;
+        $createImplicitAssignment = false;
 
         if ($feePlanId && $feePlanId > 0) {
             $activePlanSql = $contextAssignmentId ? '' : ' AND is_active = 1';
@@ -341,11 +342,11 @@ class FeeInvoiceService {
             if ($isTuition) {
                 $saStmt = $this->conn->prepare("
                     SELECT concession_type FROM student_admissions
-                    WHERE student_id = ? AND institution_id = ? AND status = 'active'
+                    WHERE student_id = ? AND institution_id = ? AND academic_session_id = ? AND status = 'active'
                     ORDER BY id DESC LIMIT 1
                 ");
                 if ($saStmt) {
-                    $saStmt->bind_param("ii", $studentId, $this->institutionId);
+                    $saStmt->bind_param("iii", $studentId, $this->institutionId, $invoiceSessionId);
                     $saStmt->execute();
                     $saRow = $saStmt->get_result()->fetch_assoc();
                     $saStmt->close();
@@ -412,9 +413,39 @@ class FeeInvoiceService {
             $amount = round(max(0.0, $grossAmount - $discountAmount), 2);
         }
 
+        // Backward-compatible service callers may still submit a package ID without
+        // the modern assignment context. Never create an uncontracted package invoice:
+        // attach it to the one active student contract, or create that contract in the
+        // same transaction as the first charge. The contract cap then governs every
+        // later date/selection instead of the old due-date-only duplicate check.
+        if ($feePlanId && !$contextAssignmentId) {
+            $activeAssignment = $this->conn->prepare("SELECT id FROM student_fee_plan_assignments
+                WHERE institution_id = ? AND student_id = ? AND session_id = ? AND fee_plan_id = ?
+                  AND status = 'active' AND contract_net_amount IS NOT NULL
+                LIMIT 2");
+            if (!$activeAssignment) return ['status' => 'error', 'message' => 'Unable to verify the student fee contract.'];
+            $activeAssignment->bind_param('iiii', $this->institutionId, $studentId, $invoiceSessionId, $feePlanId);
+            $activeAssignment->execute();
+            $assignmentRows = $activeAssignment->get_result()->fetch_all(MYSQLI_ASSOC);
+            $activeAssignment->close();
+            if (count($assignmentRows) > 1) return ['status' => 'error', 'message' => 'Multiple active fee contracts require finance review before billing.'];
+            if ($assignmentRows) {
+                $contextAssignmentId = (int)$assignmentRows[0]['id'];
+            } else {
+                $createImplicitAssignment = true;
+            }
+            $periodSource = $selectedPlanItemIds === null ? 'all' : implode(',', array_values(array_unique(array_map('intval', $selectedPlanItemIds))));
+            $billingContext = [
+                'assignment_id' => $contextAssignmentId,
+                'billing_period_key' => 'manual:' . $dueDate . ':' . substr(hash('sha256', $periodSource), 0, 16),
+                'charge_amount' => $amount,
+                'title' => $title,
+            ];
+        }
+
         $assignmentId = $contextAssignmentId;
         $billingPeriodKey = trim((string)($billingContext['billing_period_key'] ?? '')) ?: null;
-        $chargeScope = $assignmentId ? 'package' : 'standalone';
+        $chargeScope = ($assignmentId || $createImplicitAssignment) ? 'package' : 'standalone';
         $installmentNo = !empty($billingContext['installment_no']) ? (int)$billingContext['installment_no'] : null;
         $installmentCount = !empty($billingContext['installment_count']) ? (int)$billingContext['installment_count'] : null;
         if ($assignmentId) {
@@ -501,19 +532,6 @@ class FeeInvoiceService {
             if ($duplicateId > 0) {
                 return ['status' => 'error', 'message' => "This package billing period already has invoice #$duplicateId."];
             }
-        } elseif ($feePlanId) {
-            $duplicate = $this->conn->prepare("SELECT id FROM fee_invoices
-                WHERE institution_id = ? AND student_id = ? AND fee_plan_id = ?
-                  AND session_id <=> ? AND due_date = ?
-                  AND status <> 'cancelled'
-                LIMIT 1");
-            $duplicate->bind_param('iiiis', $this->institutionId, $studentId, $feePlanId, $invoiceSessionId, $dueDate);
-            $duplicate->execute();
-            $duplicateId = (int)($duplicate->get_result()->fetch_assoc()['id'] ?? 0);
-            $duplicate->close();
-            if ($duplicateId > 0) {
-                return ['status' => 'error', 'message' => "Package invoice #$duplicateId already occupies this due-date slot."];
-            }
         }
 
         $token = bin2hex(random_bytes(32));
@@ -522,11 +540,55 @@ class FeeInvoiceService {
             $this->conn->begin_transaction();
         }
         try {
+            if ($createImplicitAssignment) {
+                $planContractGross = round(max($grossAmount, (float)($plan_data['total_amount'] ?? 0)), 2);
+                $planContractNet = $planContractGross;
+                $purpose = match (strtolower((string)($plan_data['plan_type'] ?? ''))) {
+                    'admission' => 'admission',
+                    'tuition', 'scholarship' => 'tuition',
+                    default => 'other',
+                };
+                $admissionId = isset($admRow['id']) ? (int)$admRow['id'] : null;
+                $assignmentInsert = $this->conn->prepare("INSERT INTO student_fee_plan_assignments
+                    (institution_id,session_id,admission_id,student_id,fee_plan_id,financial_purpose,billing_mode,
+                     academic_year_no,start_date,first_due_date,contract_gross_amount,contract_discount_amount,
+                     contract_net_amount,next_installment_no,next_due_date,status)
+                    VALUES (?,?,?,?,?,?,'manual',?,?,?, ?,0,?,2,?,'active')");
+                if (!$assignmentInsert) throw new RuntimeException('Unable to prepare the student fee contract.');
+                $startDate = (new DateTimeImmutable('today', $this->instTz))->format('Y-m-d');
+                $assignmentInsert->bind_param(
+                    'iiiiisissdds',
+                    $this->institutionId,
+                    $invoiceSessionId,
+                    $admissionId,
+                    $studentId,
+                    $feePlanId,
+                    $purpose,
+                    $academicYearNo,
+                    $startDate,
+                    $dueDate,
+                    $planContractGross,
+                    $planContractNet,
+                    $dueDate
+                );
+                if (!$assignmentInsert->execute() || $assignmentInsert->affected_rows !== 1) {
+                    $error = $assignmentInsert->error;
+                    $assignmentInsert->close();
+                    throw new RuntimeException('Unable to create the student fee contract. ' . $error);
+                }
+                $assignmentId = (int)$this->conn->insert_id;
+                $assignmentInsert->close();
+            }
+            // Legacy service callers retain a NULL header assignment for backward
+            // compatibility, but every line item is immutably linked to the new
+            // contract. Contract issued-total queries already treat this as the
+            // canonical legacy linkage, so later billing remains capped.
+            $invoiceAssignmentId = $createImplicitAssignment ? null : $assignmentId;
             $challan_seq = $this->getNextChallanSequenceNo($invoiceSessionId);
             $consumer_number = $this->nextConsumerNumber($studentId, $studentRollNo, $invoiceSessionId, $challan_seq);
             $invoiceStatus = $fullyWaived ? 'exempted' : 'unpaid';
             $stmt = $this->conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, fee_plan_id, fee_assignment_id, billing_period_key, charge_scope, installment_no, installment_count, academic_year_no, title, due_date, total_amount, discount_amount, discount_reason, status, paid_amount, consumer_number, challan_sequence_no, token, email_sent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 0)");
-            $stmt->bind_param("iiiiissiiissddsssis", $this->institutionId, $invoiceSessionId, $studentId, $feePlanId, $assignmentId, $billingPeriodKey, $chargeScope, $installmentNo, $installmentCount, $academicYearNo, $title, $dueDate, $amount, $discountAmount, $discountReason, $invoiceStatus, $consumer_number, $challan_seq, $token);
+            $stmt->bind_param("iiiiissiiissddsssis", $this->institutionId, $invoiceSessionId, $studentId, $feePlanId, $invoiceAssignmentId, $billingPeriodKey, $chargeScope, $installmentNo, $installmentCount, $academicYearNo, $title, $dueDate, $amount, $discountAmount, $discountReason, $invoiceStatus, $consumer_number, $challan_seq, $token);
             if (!$stmt->execute() || $stmt->affected_rows !== 1) {
                 throw new Exception($stmt->error, $this->conn->errno);
             }
@@ -840,7 +902,35 @@ class FeeInvoiceService {
      * Find Invoice by Reference (Voucher ID or Consumer #)
      */
     public function findInvoiceByRef(string $ref, bool $includePaid = false): array {
-        $searchId = intval(str_replace('#', '', $ref));
+        $ref = strtoupper(trim($ref));
+        if (preg_match('/^F-\d{5,}$/', $ref)) {
+            $emergency = $this->conn->prepare("SELECT i.id,i.student_id,i.title,i.due_date,i.total_amount,i.paid_amount,i.status,i.consumer_number,i.token,s.name student_name,s.class_name,s.roll_no,a.amount applied_amount,p.id payment_id
+                FROM emergency_receipts r
+                JOIN student_fee_credits c ON c.emergency_receipt_id=r.id AND c.institution_id=r.institution_id
+                JOIN student_fee_credit_applications a ON a.credit_id=c.id AND a.institution_id=c.institution_id AND a.reversed_at IS NULL
+                JOIN fee_payments p ON p.id=a.fee_payment_id AND p.institution_id=a.institution_id AND p.status='captured'
+                JOIN fee_invoices i ON i.id=p.invoice_id AND i.institution_id=p.institution_id
+                JOIN students s ON s.id=i.student_id AND s.institution_id=i.institution_id
+                WHERE r.institution_id=? AND r.receipt_code=? ORDER BY a.id");
+            $emergency->bind_param('is',$this->institutionId,$ref);
+            $emergency->execute(); $linkedRows=$emergency->get_result()->fetch_all(MYSQLI_ASSOC); $emergency->close();
+            if ($linkedRows) {
+                $selected=null;
+                foreach ($linkedRows as &$linked) {
+                    $balance=(float)$linked['total_amount']-(float)$linked['paid_amount'];
+                    $linked['status']=$balance<=0.009?'paid':((float)$linked['paid_amount']>0.009?'partial':'unpaid');
+                    if ($selected === null && ($includePaid || $linked['status'] !== 'paid')) $selected=$linked;
+                }
+                unset($linked);
+                if ($selected === null) {
+                    $numbers=implode(', ',array_values(array_unique(array_column($linkedRows,'consumer_number'))));
+                    return ['status'=>'error','message'=>"Emergency voucher {$ref} is already fully applied across official voucher(s): {$numbers}.",'emergency_allocations'=>$linkedRows];
+                }
+                return ['status'=>'success','invoice'=>$selected,'emergency_voucher'=>$ref,'emergency_allocations'=>$linkedRows];
+            }
+            return ['status'=>'error','message'=>'Emergency voucher found, but it has not yet been connected to an official fee invoice. Reconcile it from Emergency Receipts using its validation code and roll number.'];
+        }
+        $searchId = preg_match('/^#?\d+$/', $ref) ? (int)ltrim($ref, '#') : 0;
         $stmt = $this->conn->prepare("SELECT i.id, i.student_id, i.title, i.due_date, i.total_amount, i.paid_amount, i.status, i.consumer_number, i.token, s.name as student_name, s.class_name, s.roll_no
                 FROM fee_invoices i
                 JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id
@@ -1306,13 +1396,18 @@ class FeeInvoiceService {
                                AND sfpa.student_id = i.student_id
                                AND sfpa.fee_plan_id = i.fee_plan_id
                                AND (
-                                   sfpa.id = i.fee_assignment_id
-                                   OR (COALESCE(i.installment_group_id, 0) > 0 AND i.fee_assignment_id IS NULL)
-                                   OR EXISTS (
-                                       SELECT 1 FROM fee_invoice_items linked_item
-                                       WHERE linked_item.institution_id = i.institution_id
-                                         AND linked_item.invoice_id = i.id
-                                         AND linked_item.fee_assignment_id = sfpa.id
+                                   (i.fee_assignment_id IS NOT NULL AND sfpa.id = i.fee_assignment_id)
+                                   OR (
+                                       i.fee_assignment_id IS NULL
+                                       AND (
+                                           COALESCE(i.installment_group_id, 0) > 0
+                                           OR EXISTS (
+                                               SELECT 1 FROM fee_invoice_items linked_item
+                                               WHERE linked_item.institution_id = i.institution_id
+                                                 AND linked_item.invoice_id = i.id
+                                                 AND linked_item.fee_assignment_id = sfpa.id
+                                           )
+                                       )
                                    )
                                )
                                AND sfpa.status = 'active'
@@ -3866,13 +3961,10 @@ class FeeInvoiceService {
         }
     }
 
-    public function bulkMarkPaid(array $ids, int $userId, string $userEmail, array $institution, string $method = 'cash'): array {
+    public function bulkMarkPaid(array $ids, int $userId, string $userEmail, array $institution, string $method = 'cash', ?string $paymentDate = null, ?string $notes = null, ?string $transactionRef = null, array $payer = []): array {
         $method = PaymentMethodService::normalize($method);
         if (!PaymentMethodService::isAllowed($method)) {
             return ['status' => 'error', 'message' => 'Invalid payment method selected.'];
-        }
-        if (PaymentMethodService::isBankMethod($method)) {
-            return ['status' => 'error', 'message' => 'Bank and voucher payments require an individual transaction reference. Record them from the invoice payment form.'];
         }
         $sanitized_ids = array_values(array_unique(array_map('intval', $ids)));
         if (empty($sanitized_ids) || count($sanitized_ids) !== count($ids) || min($sanitized_ids) <= 0) {
@@ -3882,128 +3974,69 @@ class FeeInvoiceService {
             return ['status' => 'error', 'message' => 'Select no more than ' . self::BULK_ACTION_LIMIT . ' invoices at a time.'];
         }
 
+        $notes = trim((string)$notes);
+        $transactionRef = trim((string)$transactionRef);
+        if (mb_strlen($notes) > 500) return ['status' => 'error', 'message' => 'Payment remarks cannot exceed 500 characters.'];
+        if (mb_strlen($transactionRef) > 75) return ['status' => 'error', 'message' => 'Bulk transaction reference cannot exceed 75 characters.'];
+        if (PaymentMethodService::isBankMethod($method) && $transactionRef === '') {
+            return ['status' => 'error', 'message' => 'Transaction reference is required for voucher, deposit slip, and bank transfer payments.'];
+        }
+        require_once __DIR__ . '/DaybookService.php';
+        (new DaybookService($this->conn, $this->institutionId, $userId))->ensureDefaultVoucherTypes();
         $this->conn->begin_transaction();
         try {
             $placeholders = implode(',', array_fill(0, count($sanitized_ids), '?'));
             $types = str_repeat('i', count($sanitized_ids)) . 'i';
             $params = array_merge($sanitized_ids, [$this->institutionId]);
 
-            $scopeStmt = $this->conn->prepare("SELECT DISTINCT student_id, session_id FROM fee_invoices WHERE id IN ($placeholders) AND institution_id = ? ORDER BY student_id, session_id");
+            $scopeStmt = $this->conn->prepare("SELECT i.id, i.student_id, i.session_id, i.total_amount, i.paid_amount, i.status, s.name AS student_name
+                FROM fee_invoices i
+                JOIN students s ON s.id = i.student_id AND s.institution_id = i.institution_id
+                WHERE i.id IN ($placeholders) AND i.institution_id = ? ORDER BY i.student_id, i.session_id, i.id");
             if (!$scopeStmt) throw new RuntimeException('Unable to verify selected invoice scopes.');
             $scopeStmt->bind_param($types, ...$params);
             $scopeStmt->execute();
-            $paymentGuard = new FeePaymentService($this->conn, $this->institutionId, $this->activeSessionId, $this->instTz);
-            foreach ($scopeStmt->get_result()->fetch_all(MYSQLI_ASSOC) as $scope) {
+            $selectedInvoices = $scopeStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $scopeStmt->close();
+            if (count($selectedInvoices) !== count($sanitized_ids)) throw new DomainException('One or more selected invoices are missing or outside your institution.');
+            $scopeKeys = [];
+            foreach ($selectedInvoices as $scope) {
                 $studentId = (int)($scope['student_id'] ?? 0);
                 $sessionId = (int)($scope['session_id'] ?? 0);
                 if ($studentId <= 0 || $sessionId <= 0) throw new DomainException('A selected invoice is not linked to a valid admission financial scope.');
-                $paymentGuard->lockFinancialScopeAndAssertNoPendingConcession($studentId, $sessionId);
+                $scopeKeys[$studentId . ':' . $sessionId] = true;
+                InvoiceStatusPolicy::assertAllowed((string)($scope['status'] ?? ''), 'bulk_mark_paid');
             }
-            $scopeStmt->close();
+            if (count($scopeKeys) !== 1) throw new DomainException('Bulk collection may include only vouchers for the same student and academic session.');
+            if (trim((string)($payer['name'] ?? '')) === '') $payer['name'] = (string)($selectedInvoices[0]['student_name'] ?? 'Student');
+            if (trim((string)($payer['relationship'] ?? '')) === '') $payer['relationship'] = 'student';
 
-            // Lock and validate the complete batch before changing any invoice.
-            $sel = $this->conn->prepare("SELECT id, session_id, student_id, total_amount, paid_amount, status FROM fee_invoices WHERE id IN ($placeholders) AND institution_id = ? FOR UPDATE");
-            $sel->bind_param($types, ...$params);
-            $sel->execute();
-            $res = $sel->get_result();
-            $unpaid_invoices = [];
-            while ($r = $res->fetch_assoc()) $unpaid_invoices[] = $r;
-            $sel->close();
-            if (count($unpaid_invoices) !== count($sanitized_ids)) {
-                throw new DomainException('One or more selected invoices are missing or outside your institution.');
-            }
-            foreach ($unpaid_invoices as $inv) {
-                InvoiceStatusPolicy::assertAllowed((string)($inv['status'] ?? ''), 'bulk_mark_paid');
-            }
-
+            $paymentService = new FeePaymentService($this->conn, $this->institutionId, $this->activeSessionId, $this->instTz);
+            $paymentResults = [];
+            $stagedDeliveries = [];
             $count = 0;
-            $curr_date = (new DateTime('now', $this->instTz))->format('Y-m-d');
-
-            $upd = $this->conn->prepare("UPDATE fee_invoices SET paid_amount = total_amount, status = 'paid' WHERE id = ? AND institution_id = ?");
-            $updItems = $this->conn->prepare("UPDATE fee_invoice_items SET paid_amount = GREATEST(0, amount - discount_amount) WHERE invoice_id = ? AND institution_id = ?");
-            $ins_pay = $this->conn->prepare("INSERT INTO fee_payments (institution_id, session_id, invoice_id, student_id, amount, payment_method, recorded_by, payment_date, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'captured')");
-
-            $insertedPaymentIds = [];
-            $invoiceSessions = [];
-            foreach ($unpaid_invoices as $inv) {
+            foreach ($selectedInvoices as $index => $inv) {
                 $rem = round(floatval($inv['total_amount']) - floatval($inv['paid_amount']), 2);
-                if ($rem > 0) {
-                    $upd->bind_param("ii", $inv['id'], $this->institutionId);
-                    if (!$upd->execute() || $upd->affected_rows !== 1) {
-                        throw new RuntimeException('Unable to mark an invoice paid. ' . $upd->error);
-                    }
-                    $updItems->bind_param("ii", $inv['id'], $this->institutionId);
-                    if (!$updItems->execute()) {
-                        throw new RuntimeException('Unable to update paid invoice line items. ' . $updItems->error);
-                    }
-
-                    $sess_id = (int)($inv['session_id'] ?? 0);
-                    if ($sess_id <= 0) {
-                        throw new DomainException('An invoice is not linked to a valid academic session.');
-                    }
-                    $stud_id = !empty($inv['student_id']) ? (int)$inv['student_id'] : null;
-                    $ins_pay->bind_param("iiiidsis", $this->institutionId, $sess_id, $inv['id'], $stud_id, $rem, $method, $userId, $curr_date);
-                    if (!$ins_pay->execute() || $ins_pay->affected_rows !== 1) {
-                        throw new RuntimeException('Unable to record the bulk invoice payment. ' . $ins_pay->error);
-                    }
-                    $insertedPaymentIds[] = (int)$this->conn->insert_id;
-                    $invoiceSessions[(int)$inv['id']] = $sess_id;
-                    $count++;
-                }
-            }
-            $upd->close();
-            $updItems->close();
-            $ins_pay->close();
-
-            // Re-evaluate transfer requests and the two-payment admission gate.
-            require_once __DIR__ . '/AdmissionTransferService.php';
-            $paymentGate = new AdmissionPaymentGateService($this->conn, $this->institutionId, $this->instTz);
-            $affectedStudentIds = [];
-            foreach ($sanitized_ids as $invId) {
-                $invId = intval($invId);
-                if (isset($invoiceSessions[$invId])) {
-                    $transferService = new AdmissionTransferService($this->conn, $this->institutionId, $invoiceSessions[$invId]);
-                    $transferResult = $transferService->completePaidTransferForInvoice($invId, $userId, $userEmail);
-                    if (($transferResult['status'] ?? 'noop') !== 'success' && ($transferResult['status'] ?? 'noop') !== 'noop') {
-                        throw new DomainException((string)($transferResult['message'] ?? 'A transfer could not be applied, so no selected payments were recorded.'));
-                    }
-                }
-                $sStmt = $this->conn->prepare("SELECT student_id FROM fee_invoices WHERE id = ? AND institution_id = ?");
-                $sStmt->bind_param("ii", $invId, $this->institutionId);
-                $sStmt->execute();
-                $sRow = $sStmt->get_result()->fetch_assoc();
-                $sStmt->close();
-                if (!$sRow) continue;
-                $studentId = (int)$sRow['student_id'];
-                if ($studentId > 0) {
-                    $affectedStudentIds[$studentId] = true;
-                }
-            }
-            foreach (array_keys($affectedStudentIds) as $studentId) {
-                $paymentGate->reconcile((int)$studentId, $userId, $userEmail);
-            }
-
-            // Keep every configured accounting voucher in the same transaction as
-            // its bulk fee payment. Missing COA setup remains an explicit skip.
-            if ($insertedPaymentIds) {
-                require_once __DIR__ . '/DaybookService.php';
-                $daybookService = new DaybookService($this->conn, $this->institutionId);
-                foreach ($insertedPaymentIds as $paymentId) {
-                    $accountingResult = $daybookService->postFeeCollectionVoucher($paymentId, $userId, false);
-                    if (empty($accountingResult['success'])
-                        && empty($accountingResult['setup_missing'])
-                        && empty($accountingResult['already_posted'])) {
-                        throw new RuntimeException($accountingResult['message'] ?? 'Accounting voucher posting failed.');
-                    }
-                }
+                if ($rem <= 0) throw new DomainException('A selected voucher has no outstanding balance.');
+                $reference = $transactionRef === '' ? null : ($transactionRef . (count($selectedInvoices) > 1 ? '-' . ($index + 1) : ''));
+                $result = $paymentService->recordPayment(
+                    (int)$inv['id'], $rem, $method, $userId, $userEmail, $institution,
+                    $paymentDate, $notes, false, $reference, null, $payer,
+                    ['outer_transaction' => true]
+                );
+                if (($result['status'] ?? '') !== 'success') throw new DomainException((string)($result['message'] ?? 'A selected payment could not be recorded.'));
+                $paymentResults[] = $result;
+                array_push($stagedDeliveries, ...($result['staged_email_deliveries'] ?? []));
+                $count++;
             }
 
             if (!logAdminAction($this->conn, $this->institutionId, $userEmail, "BULK_MARK_PAID", "Marked $count invoices as paid via " . PaymentMethodService::label($method) . ".")) {
                 throw new RuntimeException('Bulk payment audit evidence could not be recorded.');
             }
             if (!$this->conn->commit()) throw new RuntimeException('Unable to commit bulk invoice payments.');
+            foreach ($stagedDeliveries as $index => $delivery) $stagedDeliveries[$index] = EmailService::dispatchStagedResult($this->institutionId, $delivery);
 
-            return ['status' => 'success', 'message' => "Successfully marked $count invoices as paid."];
+            return ['status' => 'success', 'message' => "Successfully collected $count vouchers through the standard payment workflow.", 'payments' => $paymentResults, 'email_deliveries' => $stagedDeliveries];
         } catch (DomainException $e) {
             $this->conn->rollback();
             return ['status' => 'error', 'message' => $e->getMessage()];
@@ -4555,7 +4588,7 @@ class FeeInvoiceService {
             $studentRollNo = (string)($rollStmt->get_result()->fetch_assoc()['roll_no'] ?? '');
             $rollStmt->close();
 
-            $itemStmt = $this->conn->prepare("SELECT fii.fee_plan_item_id, fii.fee_head_id, fii.fee_head_code, fii.fee_head_title, fii.category_type, fii.amount, fii.discount_amount, fii.sort_order, fpi.academic_year_no FROM fee_invoice_items fii LEFT JOIN fee_plan_items fpi ON fpi.id = fii.fee_plan_item_id WHERE fii.invoice_id = ? AND fii.institution_id = ? ORDER BY fii.sort_order, fii.id");
+            $itemStmt = $this->conn->prepare("SELECT fii.fee_plan_item_id, fii.fee_head_id, fii.fee_assignment_id, fii.fee_head_code, fii.fee_head_title, fii.category_type, fii.amount, fii.discount_amount, fii.sort_order, fpi.academic_year_no FROM fee_invoice_items fii LEFT JOIN fee_plan_items fpi ON fpi.id = fii.fee_plan_item_id WHERE fii.invoice_id = ? AND fii.institution_id = ? ORDER BY fii.sort_order, fii.id");
             $itemStmt->bind_param('ii', $id, $this->institutionId);
             $itemStmt->execute();
             $sourceItems = $itemStmt->get_result()->fetch_all(MYSQLI_ASSOC);
@@ -4569,6 +4602,7 @@ class FeeInvoiceService {
                 $sourceItems = [[
                     'fee_plan_item_id' => null,
                     'fee_head_id' => null,
+                    'fee_assignment_id' => $inv['fee_assignment_id'] ?? null,
                     'fee_head_code' => null,
                     'fee_head_title' => preg_replace('/\s*\(Inst \d+\/\d+\)$/', '', $inv['title']),
                     'category_type' => FeeCatalogService::classifyFeeCategory($inv['title']),
@@ -4678,15 +4712,16 @@ class FeeInvoiceService {
                 throw new RuntimeException('Unable to replace original invoice line items. ' . $error);
             }
             $deleteItems->close();
-            $insertItem = $this->conn->prepare('INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_plan_item_id, fee_head_id, fee_head_code, fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)');
+            $insertItem = $this->conn->prepare('INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_plan_item_id, fee_head_id, fee_assignment_id, fee_head_code, fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)');
             if (!$insertItem) throw new RuntimeException('Unable to prepare installment line items.');
             foreach ($invoiceIds as $partIndex => $invoiceId) {
                 foreach ($partItems[$partIndex] as $partItem) {
                     $planItemId = !empty($partItem['fee_plan_item_id']) ? (int)$partItem['fee_plan_item_id'] : null;
                     $headId = !empty($partItem['fee_head_id']) ? (int)$partItem['fee_head_id'] : null;
+                    $partAssignmentId = !empty($partItem['fee_assignment_id']) ? (int)$partItem['fee_assignment_id'] : null;
                     $headCode = $partItem['fee_head_code'] ?: null;
                     $sortOrder = (int)$partItem['sort_order'];
-                    $insertItem->bind_param('iiiisssddi', $this->institutionId, $invoiceId, $planItemId, $headId, $headCode, $partItem['fee_head_title'], $partItem['category_type'], $partItem['amount'], $partItem['discount_amount'], $sortOrder);
+                    $insertItem->bind_param('iiiiisssddi', $this->institutionId, $invoiceId, $planItemId, $headId, $partAssignmentId, $headCode, $partItem['fee_head_title'], $partItem['category_type'], $partItem['amount'], $partItem['discount_amount'], $sortOrder);
                     if (!$insertItem->execute() || $insertItem->affected_rows !== 1) {
                         throw new RuntimeException('Unable to create an installment line item. ' . $insertItem->error);
                     }
@@ -4982,16 +5017,21 @@ class FeeInvoiceService {
                                WHERE sfpa.institution_id = i.institution_id
                                  AND sfpa.student_id = i.student_id
                                  AND sfpa.fee_plan_id = i.fee_plan_id
-                                 AND (
-                                     sfpa.id = i.fee_assignment_id
-                                     OR (COALESCE(i.installment_group_id, 0) > 0 AND i.fee_assignment_id IS NULL)
-                                     OR EXISTS (
-                                         SELECT 1 FROM fee_invoice_items linked_item
-                                         WHERE linked_item.institution_id = i.institution_id
-                                           AND linked_item.invoice_id = i.id
-                                           AND linked_item.fee_assignment_id = sfpa.id
-                                     )
-                                 )
+                                  AND (
+                                      (i.fee_assignment_id IS NOT NULL AND sfpa.id = i.fee_assignment_id)
+                                      OR (
+                                          i.fee_assignment_id IS NULL
+                                          AND (
+                                              COALESCE(i.installment_group_id, 0) > 0
+                                              OR EXISTS (
+                                                  SELECT 1 FROM fee_invoice_items linked_item
+                                                  WHERE linked_item.institution_id = i.institution_id
+                                                    AND linked_item.invoice_id = i.id
+                                                    AND linked_item.fee_assignment_id = sfpa.id
+                                              )
+                                          )
+                                      )
+                                  )
                                  AND sfpa.status = 'active'
                                  AND (sfpa.session_id IS NULL OR sfpa.session_id = i.session_id)
                            ) AS has_active_plan_assignment,

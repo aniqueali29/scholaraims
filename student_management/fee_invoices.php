@@ -58,6 +58,7 @@ try {
 } catch (Exception $e) {
     $inst_tz = new DateTimeZone('Asia/Karachi');
 }
+$businessDate = (new DateTimeImmutable('now', $inst_tz))->format('Y-m-d');
 
 // Delegate Data Assembly to FeeService
 $feeService = new FeeService($conn, $institution_id, $active_session_id, $inst_tz);

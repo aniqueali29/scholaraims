@@ -57,6 +57,9 @@
                             $stockClass = 'status-low-stock';
                             $stockText = "Low Stock ($avail/$total)";
                         }
+                        $stockMobileText = $avail <= 0
+                            ? "Out 0/$total"
+                            : ($avail <= $threshold ? "Low $avail/$total" : "In $avail/$total");
                     ?>
                         <tr class="lib-book-row" data-id="<?= (int)$b['id'] ?>">
                             <td class="ps-3 pe-2 text-center align-middle book-cell-select">
@@ -81,7 +84,6 @@
                                             </div>
                                         </div>
                                     </div>
-                                    <span class="status-badge <?= $stockClass ?> lib-stock-pill-mob"><?= $stockText ?></span>
                                 </div>
                             </td>
                             <td class="book-cell-isbn" data-label="ISBN / Identifier">
@@ -101,6 +103,7 @@
                                 <span class="lib-field-value">
                                     <span class="badge-rack"><i class="ti ti-map-pin"></i> <?= htmlspecialchars($b['location_rack'] ?: 'Unassigned', ENT_QUOTES, 'UTF-8') ?></span>
                                 </span>
+                                <span class="status-badge <?= $stockClass ?> lib-stock-pill-mob" title="<?= htmlspecialchars($stockText, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($stockMobileText, ENT_QUOTES, 'UTF-8') ?></span>
                                 <span class="lib-mob-price fw-bold text-dark"><?= ((float)$b['price'] > 0) ? 'Rs. ' . number_format($b['price'], 2) : '<span class="text-muted">Free</span>' ?></span>
                             </td>
                             <td class="book-cell-stock" data-label="Stock Status">
@@ -120,7 +123,7 @@
                             <td class="text-end pe-4 book-cell-actions" data-label="Actions">
                                 <div class="dropdown d-inline-block lib-book-action-menu">
                                     <button type="button" class="action-btn lib-book-action-toggle dropdown-toggle no-caret" data-bs-toggle="dropdown" data-bs-boundary="viewport" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="Book actions">
-                                        <i class="ti ti-dots-vertical"></i>
+                                        <i class="fas fa-ellipsis-h" aria-hidden="true"></i>
                                     </button>
                                     <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-3 py-2 lib-book-action-dropdown">
                                         <li>

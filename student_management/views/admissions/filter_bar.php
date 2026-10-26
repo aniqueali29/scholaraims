@@ -3,6 +3,21 @@
  * ScholarAIMS - Admissions Filter Toolbar Partial
  */
 if (!defined('CSP_NONCE')) exit;
+require_once __DIR__ . '/../layout/responsive_filter_drawer.php';
+
+$admissionActiveFilterCount = (int)(trim((string)($search ?? '')) !== '')
+    + (int)(trim((string)($status_filter ?? '')) !== '')
+    + (int)((int)($session_filter ?? 0) > 0)
+    + (int)((string)($archive_filter ?? 'active') !== 'active')
+    + (int)(trim((string)($assignee_filter ?? '')) !== '')
+    + (int)(trim((string)($document_filter ?? '')) !== '')
+    + (int)(trim((string)($date_from ?? '')) !== '')
+    + (int)(trim((string)($date_to ?? '')) !== '')
+    + (int)($score_min !== null)
+    + (int)($score_max !== null)
+    + (int)((int)($per_page ?? 25) !== 25);
+
+ob_start();
 ?>
 <!-- Filter Bar -->
 <form id="filterForm" method="GET" class="filter-bar" data-ajax-self="true">
@@ -95,3 +110,12 @@ if (!defined('CSP_NONCE')) exit;
         </button>
     </div>
 </form>
+<?php
+$admissionFilterControls = ob_get_clean();
+renderResponsiveFilterDrawer([
+    'id' => 'admissionFilterDrawer',
+    'title' => 'Filter admission applications',
+    'content' => $admissionFilterControls,
+    'active_count' => $admissionActiveFilterCount,
+]);
+?>

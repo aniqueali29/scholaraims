@@ -29,6 +29,7 @@ $studentsJsVersion = getAssetVersion() . '_' . (file_exists($studentsJsFile) ? f
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo $pageHeaderCssVersion; ?>">
+    <link rel="stylesheet" href="assets/css/responsive_filter_drawer.css?v=<?php echo file_exists(__DIR__ . '/../../assets/css/responsive_filter_drawer.css') ? filemtime(__DIR__ . '/../../assets/css/responsive_filter_drawer.css') : getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/students.css?v=<?php echo $studentsCssVersion; ?>">
 </head>
 <body class="bg-light">
@@ -39,6 +40,7 @@ $studentsJsVersion = getAssetVersion() . '_' . (file_exists($studentsJsFile) ? f
 <link rel="stylesheet" href="assets/vendors/intl-tel-input/css/intlTelInput.css">
 <link rel="stylesheet" href="assets/vendors/cropperjs/cropper.min.css">
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo $pageHeaderCssVersion; ?>">
+<link rel="stylesheet" href="assets/css/responsive_filter_drawer.css?v=<?php echo file_exists(__DIR__ . '/../../assets/css/responsive_filter_drawer.css') ? filemtime(__DIR__ . '/../../assets/css/responsive_filter_drawer.css') : getAssetVersion(); ?>">
 <link rel="stylesheet" href="assets/css/students.css?v=<?php echo $studentsCssVersion; ?>">
 <?php endif; ?>
 

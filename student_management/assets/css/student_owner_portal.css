@@ -878,6 +878,7 @@
 
 .admission-intake-card {
     border-radius: 8px !important;
+    overflow: visible !important;
 }
 
 .admission-intake-filter-panel {
@@ -1210,5 +1211,377 @@
     .admission-intake-page-actions > .btn,
     .admission-intake-page-actions > .dropdown {
         flex-basis: 100%;
+    }
+}
+
+/* Admission Intake: shared responsive header, filters, and mobile actions. */
+.admission-intake-issue-fab {
+    position: fixed;
+    right: 16px;
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    z-index: 1035;
+    display: grid;
+    width: 52px;
+    height: 52px;
+    padding: 0;
+    place-items: center;
+    border: 0;
+    border-radius: 50%;
+    background: #0d6efd;
+    color: #fff;
+    box-shadow: 0 10px 28px rgba(13, 110, 253, 0.3);
+}
+
+.admission-intake-page-actions .admission-intake-export-btn,
+.admission-intake-page-actions .admission-intake-refresh-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+}
+
+@media (max-width: 991.98px) {
+    .admission-intake-page-wrap > .sa-page-header {
+        align-items: flex-start;
+        flex-direction: row;
+        flex-wrap: nowrap;
+    }
+
+    .admission-intake-page-wrap > .sa-page-header .sa-page-header-actions {
+        flex: 0 0 auto;
+        justify-content: flex-end;
+        width: auto;
+    }
+
+    .admission-intake-page-wrap .sa-filter-drawer .admission-intake-filters {
+        grid-template-columns: 1fr;
+    }
+
+    .admission-intake-page-wrap .sa-filter-drawer .admission-intake-filter,
+    .admission-intake-page-wrap .sa-filter-drawer .admission-intake-filter-search,
+    .admission-intake-page-wrap .sa-filter-drawer .admission-intake-filter-stage,
+    .admission-intake-page-wrap .sa-filter-drawer .admission-intake-filter-lifecycle,
+    .admission-intake-page-wrap .sa-filter-drawer .admission-intake-filter-origin,
+    .admission-intake-page-wrap .sa-filter-drawer .admission-intake-filter-date,
+    .admission-intake-page-wrap .sa-filter-drawer .admission-intake-filter-limit,
+    .admission-intake-page-wrap .sa-filter-drawer .admission-intake-filter-actions {
+        grid-column: 1;
+        grid-area: auto;
+    }
+
+    .admission-intake-filter-panel { padding: 0.8rem 1rem; }
+    .admission-intake-results-meta { margin-top: 0; padding-top: 0; border-top: 0; }
+}
+
+@media (max-width: 767.98px) {
+    .admission-intake-page-wrap,
+    .admission-intake-page-wrap > .sa-page-header,
+    .admission-intake-page-wrap > .admission-intake-stage-nav,
+    .admission-intake-page-wrap > .admission-intake-card,
+    .admission-intake-card,
+    .admission-intake-card .card-body,
+    .admission-intake-card .table-responsive,
+    .admission-intake-card .table,
+    .admission-intake-card .table tbody,
+    .admission-intake-record-card {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
+    }
+
+    .admission-intake-page-wrap > .admission-intake-issue-fab,
+    .admission-intake-page-wrap > .sa-filter-drawer-trigger {
+        width: 52px;
+        max-width: 52px;
+        min-width: 52px;
+    }
+
+    .admission-intake-page-wrap > .sa-page-header {
+        gap: 0.55rem;
+        margin-bottom: 1rem;
+    }
+
+    .admission-intake-page-wrap .sa-page-title {
+        align-items: center;
+        flex-wrap: nowrap;
+        gap: 0.45rem;
+        margin-bottom: 0.2rem !important;
+        font-size: 1.12rem !important;
+        white-space: nowrap;
+    }
+
+    .admission-intake-page-wrap .sa-page-title span {
+        white-space: nowrap;
+    }
+
+    .admission-intake-page-wrap .sa-page-title .page-title-icon {
+        font-size: 1.12rem !important;
+    }
+
+    .admission-intake-page-wrap .sa-page-subtitle {
+        font-size: 0.78rem;
+        line-height: 1.35;
+    }
+
+    .admission-intake-page-actions {
+        width: auto;
+    }
+
+    .admission-intake-page-actions > .btn,
+    .admission-intake-page-actions > .dropdown {
+        flex: 0 0 auto;
+    }
+
+    .admission-intake-page-actions > .dropdown > .admission-intake-export-btn,
+    .admission-intake-page-actions .admission-intake-refresh-btn {
+        width: 40px !important;
+        min-width: 40px;
+        height: 40px;
+        padding: 0 !important;
+        border-radius: 50% !important;
+    }
+
+    .admission-intake-page-actions .admission-intake-export-btn::after,
+    .admission-intake-page-actions .admission-intake-export-btn span,
+    .admission-intake-page-actions .admission-intake-refresh-btn span {
+        display: none;
+    }
+
+    .admission-intake-stage-nav {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.5rem;
+        overflow: visible;
+        padding-bottom: 0;
+    }
+
+    .admission-intake-stage-card {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        grid-template-rows: auto auto;
+        gap: 2px 8px;
+        min-height: 62px;
+        padding: 0.5rem;
+        border-radius: 12px;
+    }
+
+    .admission-intake-stage-card-icon {
+        grid-column: 1;
+        grid-row: 1 / 3;
+        width: 32px;
+        height: 32px;
+        align-self: center;
+        border-radius: 10px;
+    }
+
+    .admission-intake-stage-card strong {
+        grid-column: 2;
+        grid-row: 1;
+        align-self: end;
+        font-size: 0.96rem;
+        line-height: 1;
+    }
+
+    .admission-intake-stage-card-label {
+        grid-column: 2;
+        grid-row: 2;
+        align-self: start;
+        font-size: 0.7rem;
+        line-height: 1.15;
+        white-space: normal;
+    }
+
+    .admission-intake-stage-card:last-child:nth-child(odd) {
+        grid-column: 1 / -1;
+    }
+
+    .admission-intake-card {
+        border: 0;
+        background: transparent;
+        box-shadow: none !important;
+    }
+
+    .admission-intake-card .admission-intake-filter-panel {
+        margin-bottom: 0.7rem;
+        border: 1px solid #dfe6ef;
+        border-radius: 14px;
+        background: #fff;
+        box-shadow: 0 5px 16px rgba(15, 23, 42, 0.05);
+    }
+
+    .admission-intake-card .table-responsive {
+        overflow: visible;
+    }
+
+    .admission-intake-card .table {
+        display: block;
+        min-width: 0;
+        background: transparent;
+    }
+
+    .admission-intake-card .table thead {
+        display: none;
+    }
+
+    .admission-intake-card .table tbody {
+        display: grid;
+        gap: 0.7rem;
+    }
+
+    .admission-intake-card .table tbody tr.admission-intake-record-card {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-areas:
+            "candidate candidate"
+            "voucher formfee"
+            "program record"
+            "fees stage"
+            "actions actions";
+        overflow: visible;
+        border: 1px solid #dfe6ef;
+        border-radius: 14px;
+        background: #fff;
+        box-shadow: 0 5px 16px rgba(15, 23, 42, 0.06);
+    }
+
+    .admission-intake-card .table tbody tr.admission-intake-record-card:hover {
+        background: #fff;
+    }
+
+    .admission-intake-record-card > td {
+        display: block;
+        min-width: 0;
+        padding: 0.48rem 0.62rem !important;
+        border: 0;
+        text-align: left !important;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        background: transparent !important;
+        box-shadow: none;
+    }
+
+    .admission-intake-record-card > td::before {
+        display: block;
+        margin-bottom: 0.16rem;
+        color: #8492a8;
+        content: attr(data-mobile-label);
+        font-size: 0.56rem;
+        font-weight: 800;
+        letter-spacing: 0.045em;
+        line-height: 1.1;
+        text-transform: uppercase;
+    }
+
+    .admission-intake-record-card .admission-intake-candidate {
+        grid-area: candidate;
+        padding: 0.58rem 0.62rem !important;
+        border-bottom: 1px solid #edf1f5;
+    }
+
+    .admission-intake-record-card .admission-intake-candidate::before {
+        display: none;
+    }
+
+    .admission-intake-record-card .admission-intake-candidate .fw-semibold {
+        overflow: hidden;
+        font-size: 0.86rem;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .admission-intake-record-card .admission-intake-voucher-column {
+        grid-area: voucher;
+    }
+
+    .admission-intake-record-card .admission-intake-form-fee {
+        grid-area: formfee;
+        min-width: 108px;
+    }
+
+    .admission-intake-record-card .admission-intake-program {
+        grid-area: program;
+        border-top: 1px solid #f1f4f8;
+        border-right: 1px solid #f1f4f8;
+    }
+
+    .admission-intake-record-card .admission-intake-record {
+        grid-area: record;
+        border-top: 1px solid #f1f4f8;
+    }
+
+    .admission-intake-record-card .admission-intake-fee-summary {
+        grid-area: fees;
+        border-top: 1px solid #f1f4f8;
+        border-right: 1px solid #f1f4f8;
+    }
+
+    .admission-intake-record-card .admission-intake-stage {
+        grid-area: stage;
+        border-top: 1px solid #f1f4f8;
+    }
+
+    .admission-intake-record-card .small,
+    .admission-intake-record-card .badge {
+        font-size: 0.66rem;
+        line-height: 1.2;
+    }
+
+    .admission-intake-record-card .admission-intake-form-fee > .badge,
+    .admission-intake-record-card .admission-intake-stage > .badge {
+        max-width: 100%;
+        padding: 0.16rem 0.34rem;
+        font-size: 0.56rem;
+        line-height: 1;
+        white-space: normal;
+    }
+
+    .admission-intake-record-card .admission-intake-payment-checks {
+        gap: 0.2rem 0.4rem;
+        margin-top: 0.3rem !important;
+        font-size: 0.64rem;
+    }
+
+    .admission-intake-record-card .admission-intake-action-column {
+        position: static;
+        grid-area: actions;
+        width: auto;
+        min-width: 0;
+        border-top: 1px solid #e5eaf1;
+        padding: 0.48rem 0.62rem !important;
+        border-radius: 0 0 14px 14px;
+        background: #f8fafc !important;
+    }
+
+    .admission-intake-record-card .admission-intake-action-column::before {
+        display: none;
+    }
+
+    .admission-intake-record-card .admission-intake-row-actions {
+        justify-content: flex-end;
+        width: 100%;
+        min-width: 0;
+    }
+
+    .admission-intake-record-card .admission-intake-row-actions > .btn:not(.rounded-circle),
+    .admission-intake-record-card .admission-intake-row-actions > a.btn {
+        overflow: hidden;
+        flex: 1 1 auto;
+        min-width: 0;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .admission-intake-card .table tbody tr.admission-intake-empty-row {
+        display: block;
+        overflow: hidden;
+        border: 1px solid #dfe6ef;
+        border-radius: 14px;
+        background: #fff;
+    }
+
+    .admission-intake-card .table tbody tr.admission-intake-empty-row td {
+        display: block;
+        border: 0;
     }
 }

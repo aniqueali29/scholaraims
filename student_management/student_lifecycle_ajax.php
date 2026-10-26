@@ -259,7 +259,7 @@ try {
                 'cancellation_reason' => $_POST['cancellation_reason'] ?? '',
                 'remarks' => $_POST['remarks'] ?? '',
                 'refund_amount' => $refundAmount,
-                'refund_method' => $_POST['refund_method'] ?? 'cheque',
+                'refund_method' => $_POST['refund_method'] ?? 'cash',
                 'refund_reference_no' => $_POST['refund_reference_no'] ?? null
             ], $userId);
             echo json_encode($res);
@@ -464,11 +464,12 @@ try {
             $res = $refundService->issueRefund($admissionId, [
                 'amount' => (float)($_POST['amount'] ?? 0),
                 'refund_date' => $_POST['refund_date'] ?? date('Y-m-d'),
-                'refund_method' => $_POST['refund_method'] ?? 'cheque',
+                'refund_method' => $_POST['refund_method'] ?? 'cash',
                 'reference_no' => $_POST['reference_no'] ?? null,
                 'reason' => $_POST['reason'] ?? 'Admission Refund',
                 'payment_id' => !empty($_POST['payment_id']) ? (int)$_POST['payment_id'] : null,
-                'invoice_id' => !empty($_POST['invoice_id']) ? (int)$_POST['invoice_id'] : null
+                'invoice_id' => !empty($_POST['invoice_id']) ? (int)$_POST['invoice_id'] : null,
+                'student_credit_id' => !empty($_POST['student_credit_id']) ? (int)$_POST['student_credit_id'] : null
             ], $userId);
             echo json_encode($res);
             exit;

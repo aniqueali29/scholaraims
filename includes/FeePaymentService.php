@@ -22,6 +22,7 @@ require_once __DIR__ . '/AdmissionPaymentGateService.php';
 require_once __DIR__ . '/ProgramCapacityService.php';
 require_once __DIR__ . '/PaymentMethodService.php';
 require_once __DIR__ . '/InvoiceStatusPolicy.php';
+require_once __DIR__ . '/FinancePeriodService.php';
 
 class FeePaymentService {
     private mysqli $conn;
@@ -52,7 +53,7 @@ class FeePaymentService {
         return $value;
     }
 
-    public function lockFinancialScopeAndAssertNoPendingConcession(int $studentId, int $sessionId): void {
+    public function lockFinancialScopeAndAssertNoPendingConcession(int $studentId, int $sessionId, ?int $invoiceId = null): void {
         $admissions = $this->conn->prepare("SELECT id FROM student_admissions
             WHERE institution_id = ? AND student_id = ? AND academic_session_id = ?
             ORDER BY id FOR UPDATE");
@@ -72,9 +73,9 @@ class FeePaymentService {
         $admissionResult->fetch_all(MYSQLI_ASSOC);
         $admissions->close();
 
-        $pending = $this->conn->prepare("SELECT id FROM fee_exemptions
+        $pending = $this->conn->prepare("SELECT id, requested_concession_type FROM fee_exemptions
             WHERE institution_id = ? AND student_id = ? AND session_id = ? AND status = 'pending'
-            ORDER BY id LIMIT 1 FOR UPDATE");
+            ORDER BY id FOR UPDATE");
         if (!$pending) throw new RuntimeException('Unable to verify pending concession requests.');
         $pending->bind_param('iii', $this->institutionId, $studentId, $sessionId);
         if (!$pending->execute()) {
@@ -88,9 +89,45 @@ class FeePaymentService {
             $pending->close();
             throw new RuntimeException('Unable to verify pending concession requests. ' . $error);
         }
-        $hasPending = (bool)$pendingResult->fetch_assoc();
+        $pendingRequests = $pendingResult->fetch_all(MYSQLI_ASSOC);
         $pending->close();
-        if ($hasPending) {
+        $hasBlockingPending = !empty($pendingRequests);
+        if ($hasBlockingPending && (int)$invoiceId > 0) {
+            $scope = $this->conn->prepare("SELECT fp.plan_type, a.financial_purpose AS assignment_purpose,
+                    EXISTS(SELECT 1 FROM fee_invoice_items fii WHERE fii.institution_id = i.institution_id AND fii.invoice_id = i.id AND fii.category_type IN ('tuition','tuition_academic')) AS has_tuition_items,
+                    EXISTS(SELECT 1 FROM fee_invoice_items fii WHERE fii.institution_id = i.institution_id AND fii.invoice_id = i.id AND fii.category_type = 'admission') AS has_admission_items
+                FROM fee_invoices i
+                LEFT JOIN fee_plans fp ON fp.id = i.fee_plan_id AND fp.institution_id = i.institution_id
+                LEFT JOIN student_fee_plan_assignments a ON a.id = i.fee_assignment_id AND a.institution_id = i.institution_id
+                WHERE i.id = ? AND i.institution_id = ? AND i.student_id = ? AND i.session_id = ? LIMIT 1 FOR UPDATE");
+            if (!$scope) throw new RuntimeException('Unable to verify the invoice concession scope.');
+            $scope->bind_param('iiii', $invoiceId, $this->institutionId, $studentId, $sessionId);
+            $scope->execute();
+            $invoiceScope = $scope->get_result()->fetch_assoc();
+            $scope->close();
+            if (!$invoiceScope) throw new DomainException('Invoice not found or access denied');
+
+            $purpose = strtolower(trim((string)($invoiceScope['assignment_purpose'] ?? '')));
+            $hasAssignmentPurpose = in_array($purpose, ['admission', 'tuition', 'other'], true);
+            $isTuition = $purpose === 'tuition' || (!$hasAssignmentPurpose && (
+                strtolower((string)($invoiceScope['plan_type'] ?? '')) === 'tuition'
+                || (int)($invoiceScope['has_tuition_items'] ?? 0) === 1
+            ));
+            $isAdmission = $purpose === 'admission' || (!$hasAssignmentPurpose && (
+                strtolower((string)($invoiceScope['plan_type'] ?? '')) === 'admission'
+                || (int)($invoiceScope['has_admission_items'] ?? 0) === 1
+            ));
+            $hasBlockingPending = false;
+            foreach ($pendingRequests as $request) {
+                $requestType = (string)($request['requested_concession_type'] ?? '');
+                if (($requestType === 'Exempted' && ($isAdmission || $isTuition))
+                    || ($requestType !== 'Exempted' && $isTuition)) {
+                    $hasBlockingPending = true;
+                    break;
+                }
+            }
+        }
+        if ($hasBlockingPending) {
             throw new DomainException('Payment is blocked while this admission has a pending concession request. Decide or withdraw the request first.');
         }
     }
@@ -98,9 +135,11 @@ class FeePaymentService {
     /**
      * Record Invoice Payment
      */
-    public function recordPayment(int $invoiceId, float $amount, string $method, int $userId, string $userEmail, array $institution, ?string $paymentDate = null, ?string $notes = null, bool $allowCrossInvoiceAllocation = false, ?string $transactionRef = null): array {
-        $method = PaymentMethodService::normalize($method);
-        if (!PaymentMethodService::isAllowed($method)) return ['status' => 'error', 'message' => 'Invalid payment method selected.'];
+    public function recordPayment(int $invoiceId, float $amount, string $method, int $userId, string $userEmail, array $institution, ?string $paymentDate = null, ?string $notes = null, bool $allowCrossInvoiceAllocation = false, ?string $transactionRef = null, ?int $studentCreditId = null, array $payer = [], array $execution = []): array {
+        $manageTransaction = empty($execution['outer_transaction']);
+        $studentCreditId = (int)($studentCreditId ?? 0);
+        $method = $studentCreditId > 0 ? 'student_credit' : PaymentMethodService::normalize($method);
+        if ($method !== 'student_credit' && !PaymentMethodService::isAllowed($method)) return ['status' => 'error', 'message' => 'Invalid payment method selected.'];
         if ($invoiceId <= 0) return ['status' => 'error', 'message' => 'Invalid invoice ID'];
         if ($amount <= 0 || $amount > 10000000) return ['status' => 'error', 'message' => 'Payment amount must be valid (0 - 10M)'];
         $notes = trim((string)$notes);
@@ -112,9 +151,17 @@ class FeePaymentService {
             return ['status' => 'error', 'message' => 'Transaction reference is required for voucher, deposit slip, and bank transfer payments.'];
         }
         $transactionRef = $transactionRef !== '' ? $transactionRef : null;
+        $payerName=mb_substr(trim((string)($payer['name'] ?? '')),0,150);
+        $payerRelationship=mb_substr(trim((string)($payer['relationship'] ?? '')),0,40);
+        $payerCnic=mb_substr(trim((string)($payer['cnic'] ?? '')),0,25) ?: null;
+        $payerPhone=mb_substr(trim((string)($payer['phone'] ?? '')),0,30) ?: null;
+        $payerSignatureRef=mb_substr(trim((string)($payer['signature_ref'] ?? '')),0,120) ?: null;
         try {
             $actualPaymentDate = $this->validatePaymentDate($paymentDate);
+            (new FinancePeriodService($this->conn, $this->institutionId))->assertDateOpen($actualPaymentDate);
         } catch (DomainException $e) {
+            return ['status' => 'error', 'message' => $e->getMessage()];
+        } catch (Throwable $e) {
             return ['status' => 'error', 'message' => $e->getMessage()];
         }
 
@@ -122,11 +169,11 @@ class FeePaymentService {
         // their setup routine owns its own transactions and cannot be nested safely.
         require_once __DIR__ . '/DaybookService.php';
         $daybookService = new DaybookService($this->conn, $this->institutionId, $userId);
-        $daybookService->ensureDefaultVoucherTypes();
+        if ($manageTransaction) $daybookService->ensureDefaultVoucherTypes();
 
-        $this->conn->begin_transaction();
+        if ($manageTransaction) $this->conn->begin_transaction();
         try {
-            $scopeStmt = $this->conn->prepare('SELECT student_id, session_id FROM fee_invoices WHERE id = ? AND institution_id = ? LIMIT 1');
+            $scopeStmt = $this->conn->prepare('SELECT i.student_id,i.session_id,s.name student_name FROM fee_invoices i JOIN students s ON s.id=i.student_id AND s.institution_id=i.institution_id WHERE i.id = ? AND i.institution_id = ? LIMIT 1');
             if (!$scopeStmt) throw new RuntimeException('Unable to verify the invoice financial scope.');
             $scopeStmt->bind_param('ii', $invoiceId, $this->institutionId);
             $scopeStmt->execute();
@@ -136,6 +183,29 @@ class FeePaymentService {
             $scopeStudentId = (int)($invoiceScope['student_id'] ?? 0);
             $scopeSessionId = (int)($invoiceScope['session_id'] ?? 0);
             if ($scopeStudentId <= 0 || $scopeSessionId <= 0) throw new DomainException('This invoice is not linked to a valid admission financial scope.');
+            if ($payerName==='') $payerName=(string)$invoiceScope['student_name'];
+            if ($payerRelationship==='') $payerRelationship='student';
+            $studentCredit = null;
+            if ($studentCreditId > 0) {
+                $creditStmt = $this->conn->prepare("SELECT c.*, r.receipt_code
+                    FROM student_fee_credits c
+                    JOIN emergency_receipts r ON r.id=c.emergency_receipt_id AND r.institution_id=c.institution_id
+                    WHERE c.id=? AND c.institution_id=? FOR UPDATE");
+                if (!$creditStmt) throw new RuntimeException('Unable to lock the student credit.');
+                $creditStmt->bind_param('ii', $studentCreditId, $this->institutionId);
+                $creditStmt->execute();
+                $studentCredit = $creditStmt->get_result()->fetch_assoc();
+                $creditStmt->close();
+                if (!$studentCredit || !in_array($studentCredit['status'], ['open','partial'], true)) throw new DomainException('Student credit is unavailable.');
+                if ((int)$studentCredit['student_id'] !== $scopeStudentId || (int)$studentCredit['session_id'] !== $scopeSessionId) throw new DomainException('Student credit does not belong to this invoice scope.');
+                if ($amount > (float)$studentCredit['available_amount'] + 0.009) throw new DomainException('Payment exceeds the available student credit.');
+                $applicationCountStmt = $this->conn->prepare("SELECT COUNT(*) FROM student_fee_credit_applications WHERE institution_id=? AND credit_id=?");
+                $applicationCountStmt->bind_param('ii', $this->institutionId, $studentCreditId);
+                $applicationCountStmt->execute();
+                $priorApplications = (int)$applicationCountStmt->get_result()->fetch_column();
+                $applicationCountStmt->close();
+                $transactionRef = (string)$studentCredit['receipt_code'] . ($priorApplications > 0 ? '-A' . ($priorApplications + 1) : '');
+            }
             if ($transactionRef !== null) {
                 $duplicateRef = $this->conn->prepare('SELECT id FROM fee_payments WHERE institution_id = ? AND transaction_ref = ? LIMIT 1 FOR UPDATE');
                 if (!$duplicateRef) throw new RuntimeException('Unable to verify the transaction reference.');
@@ -145,9 +215,12 @@ class FeePaymentService {
                 $duplicateRef->close();
                 if ($existingReference) throw new DomainException('This transaction reference has already been recorded.');
             }
-            $this->lockFinancialScopeAndAssertNoPendingConcession($scopeStudentId, $scopeSessionId);
+            $this->lockFinancialScopeAndAssertNoPendingConcession($scopeStudentId, $scopeSessionId, $invoiceId);
 
-            $inv_stmt = $this->conn->prepare("SELECT i.total_amount, i.paid_amount, i.title, i.student_id, i.session_id, i.status, i.token, i.fee_assignment_id, i.installment_group_id, s.name as student_name, COALESCE(u.email, s.email) as student_email
+            $inv_stmt = $this->conn->prepare("SELECT i.total_amount, i.paid_amount, i.title, i.student_id, i.session_id, i.status, i.token, i.fee_assignment_id, i.installment_group_id,
+                                               DATE(COALESCE(i.issued_at, i.created_at)) AS invoice_issue_date,
+                                               s.name as student_name, COALESCE(u.email, s.email) as student_email,
+                                               s.parent_email
                                         FROM fee_invoices i
                                         JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id
                                         LEFT JOIN users u ON u.id = (
@@ -165,7 +238,7 @@ class FeePaymentService {
 
             if ($inv_result->num_rows === 0) {
                 $inv_stmt->close();
-                $this->conn->rollback();
+                if ($manageTransaction) $this->conn->rollback();
                 return ['status' => 'error', 'message' => 'Invoice not found or access denied'];
             }
 
@@ -173,6 +246,9 @@ class FeePaymentService {
             $inv_stmt->close();
             if ((int)$invoice['student_id'] !== $scopeStudentId || (int)$invoice['session_id'] !== $scopeSessionId) {
                 throw new DomainException('The invoice financial scope changed before payment could be recorded.');
+            }
+            if ($actualPaymentDate < (string)$invoice['invoice_issue_date']) {
+                throw new DomainException('Received date cannot be earlier than the invoice issue date.');
             }
 
             $invoiceSessionId = (int)($invoice['session_id'] ?? 0);
@@ -400,12 +476,12 @@ class FeePaymentService {
                     $systemNote = "Exceptional payment allocation from invoice #{$invoiceId}";
                     $paymentNotes = $paymentNotes ? $paymentNotes . ' | ' . $systemNote : $systemNote;
                 }
-                $insertPayment = $this->conn->prepare("INSERT INTO fee_payments (institution_id, session_id, invoice_id, student_id, amount, payment_method, transaction_ref, payment_date, recorded_by, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'captured', ?)");
+                $insertPayment = $this->conn->prepare("INSERT INTO fee_payments (institution_id, session_id, invoice_id, student_id, amount, payment_method, transaction_ref, payment_date, recorded_by, status, notes,payer_name,payer_relationship,payer_cnic,payer_phone,payer_signature_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'captured', ?,?,?,?,?,?)");
                 if (!$insertPayment) throw new RuntimeException('Unable to prepare the payment record.');
                 $allocationSessionId = (int)$allocationInvoice['session_id'];
                 $allocationStudentId = (int)$allocationInvoice['student_id'];
                 $allocationReference = $transactionRef === null || !$paymentIds ? $transactionRef : $transactionRef . '#' . (count($paymentIds) + 1);
-                $insertPayment->bind_param('iiiidsssis', $this->institutionId, $allocationSessionId, $allocationInvoiceId, $allocationStudentId, $allocatedAmount, $method, $allocationReference, $actualPaymentDate, $userId, $paymentNotes);
+                $insertPayment->bind_param('iiiidsssissssss', $this->institutionId, $allocationSessionId, $allocationInvoiceId, $allocationStudentId, $allocatedAmount, $method, $allocationReference, $actualPaymentDate, $userId, $paymentNotes,$payerName,$payerRelationship,$payerCnic,$payerPhone,$payerSignatureRef);
                 if (!$insertPayment->execute() || $insertPayment->affected_rows !== 1) {
                     $error = $insertPayment->error;
                     $insertPayment->close();
@@ -415,6 +491,17 @@ class FeePaymentService {
                 $insertPayment->close();
                 $paymentIds[] = $allocationPaymentId;
                 $allocationSummary[] = ['invoice_id' => $allocationInvoiceId, 'amount' => $allocatedAmount];
+                if ($studentCreditId > 0) {
+                    $creditApplication = $this->conn->prepare("INSERT INTO student_fee_credit_applications (institution_id,credit_id,fee_payment_id,amount,applied_by) VALUES (?,?,?,?,?)");
+                    if (!$creditApplication) throw new RuntimeException('Unable to prepare the student-credit application.');
+                    $creditApplication->bind_param('iiidi', $this->institutionId, $studentCreditId, $allocationPaymentId, $allocatedAmount, $userId);
+                    if (!$creditApplication->execute()) {
+                        $error = $creditApplication->error;
+                        $creditApplication->close();
+                        throw new RuntimeException('Unable to link the student credit to its fee payment. ' . $error);
+                    }
+                    $creditApplication->close();
+                }
 
                 if ($newStatus === 'paid') {
                     (new AdmissionPaymentGateService($this->conn, $this->institutionId))->reconcile($allocationStudentId, $userId, $userEmail);
@@ -430,7 +517,8 @@ class FeePaymentService {
                     throw new RuntimeException('Payment audit evidence could not be recorded.');
                 }
 
-                $emailDelivery = ['status' => 'skipped', 'accepted' => false, 'message' => 'No student email address.'];
+                $allocationEmailDeliveries = [];
+                $emailDelivery = ['status' => 'skipped', 'accepted' => false, 'message' => 'No student or guardian email address.'];
                 if (!empty($invoice['student_email'])) {
                     $receiptUrl = EmailService::getAppBaseUrl('print-fee-payment-receipt?payment_id=' . $allocationPaymentId);
                     $emailDelivery = EmailService::sendPaymentConfirmation(
@@ -443,13 +531,49 @@ class FeePaymentService {
                         $allocationInvoiceId,
                         $institution['institution_name'] ?? 'Your Institution',
                         $receiptUrl,
-                        ['business_type' => 'payment_confirmation', 'business_id' => (string)$allocationInvoiceId, 'transactional_outbox' => true]
+                        [
+                            'business_type' => 'payment_confirmation',
+                            'business_id' => (string)$allocationInvoiceId,
+                            'idempotency_key' => 'payment-confirmation-' . $this->institutionId . '-' . $allocationPaymentId . '-student',
+                            'transactional_outbox' => true,
+                        ]
                     );
                     if (($emailDelivery['status'] ?? '') === 'failed') {
                         throw new RuntimeException('Payment confirmation could not be staged for delivery.');
                     }
+                    $allocationEmailDeliveries[] = $emailDelivery;
                 }
-                $emailDeliveries[] = $emailDelivery;
+                $guardianEmail = strtolower(trim((string)($invoice['parent_email'] ?? '')));
+                $studentEmail = strtolower(trim((string)($invoice['student_email'] ?? '')));
+                if (filter_var($guardianEmail, FILTER_VALIDATE_EMAIL) && $guardianEmail !== $studentEmail) {
+                    $receiptUrl ??= EmailService::getAppBaseUrl('print-fee-payment-receipt?payment_id=' . $allocationPaymentId);
+                    $guardianDelivery = EmailService::sendPaymentConfirmation(
+                        $this->institutionId,
+                        $guardianEmail,
+                        $invoice['student_name'],
+                        (string)$allocationInvoice['title'],
+                        $allocatedAmount,
+                        $newStatus,
+                        $allocationInvoiceId,
+                        $institution['institution_name'] ?? 'Your Institution',
+                        $receiptUrl,
+                        [
+                            'business_type' => 'payment_confirmation',
+                            'business_id' => (string)$allocationInvoiceId,
+                            'recipient_owner_type' => 'student_guardian',
+                            'recipient_owner_id' => $allocationStudentId,
+                            'idempotency_key' => 'payment-confirmation-' . $this->institutionId . '-' . $allocationPaymentId . '-guardian',
+                            'transactional_outbox' => true,
+                        ]
+                    );
+                    if (($guardianDelivery['status'] ?? '') === 'failed') {
+                        throw new RuntimeException('Guardian payment confirmation could not be staged for delivery.');
+                    }
+                    $allocationEmailDeliveries[] = $guardianDelivery;
+                    if (($emailDelivery['status'] ?? '') === 'skipped') $emailDelivery = $guardianDelivery;
+                }
+                if (!$allocationEmailDeliveries) $allocationEmailDeliveries[] = $emailDelivery;
+                array_push($emailDeliveries, ...$allocationEmailDeliveries);
 
                 $accountingResult = $daybookService->postFeeCollectionVoucher($allocationPaymentId, $userId, false);
                 if (empty($accountingResult['success']) && empty($accountingResult['setup_missing']) && empty($accountingResult['already_posted'])) {
@@ -462,6 +586,20 @@ class FeePaymentService {
             if ($remainingToAllocate > 0 || !$paymentIds) {
                 throw new RuntimeException('The complete payment amount could not be allocated.');
             }
+            if ($studentCreditId > 0) {
+                $remainingCredit = round((float)$studentCredit['available_amount'] - $requestedAmount, 2);
+                $creditStatus = $remainingCredit <= 0.004 ? 'allocated' : 'partial';
+                $creditUpdate = $this->conn->prepare("UPDATE student_fee_credits SET available_amount=?,status=? WHERE id=? AND institution_id=?");
+                $creditUpdate->bind_param('dsii', $remainingCredit, $creditStatus, $studentCreditId, $this->institutionId);
+                if (!$creditUpdate->execute() || $creditUpdate->affected_rows !== 1) {
+                    $creditUpdate->close();
+                    throw new RuntimeException('Unable to update the student-credit balance.');
+                }
+                $creditUpdate->close();
+                if (!logAdminAction($this->conn, $this->institutionId, $userEmail, 'STUDENT_FEE_CREDIT_APPLIED', "Applied emergency voucher {$studentCredit['receipt_code']} credit of {$requestedAmount} to official fee invoice payments " . implode(',', $paymentIds))) {
+                    throw new RuntimeException('Student-credit audit evidence could not be recorded.');
+                }
+            }
             $paymentId = $paymentIds[0];
             $accountingResult = $accountingResults[0];
             $emailDelivery = $emailDeliveries[0];
@@ -469,11 +607,13 @@ class FeePaymentService {
                 logAdminAction($this->conn, $this->institutionId, $userEmail, 'FEE_PAYMENT_OVERRIDE_ALLOCATED', 'OTP-authorized payment of ' . number_format($requestedAmount, 2, '.', '') . ' from invoice #' . $invoiceId . ' allocated as ' . json_encode($allocationSummary, JSON_UNESCAPED_SLASHES));
             }
 
-            if (!$this->conn->commit()) {
-                throw new RuntimeException('Unable to commit the fee payment.');
-            }
-            foreach ($emailDeliveries as $index => $stagedDelivery) {
-                $emailDeliveries[$index] = EmailService::dispatchStagedResult($this->institutionId, $stagedDelivery);
+            if ($manageTransaction) {
+                if (!$this->conn->commit()) {
+                    throw new RuntimeException('Unable to commit the fee payment.');
+                }
+                foreach ($emailDeliveries as $index => $stagedDelivery) {
+                    $emailDeliveries[$index] = EmailService::dispatchStagedResult($this->institutionId, $stagedDelivery);
+                }
             }
             $emailDelivery = $emailDeliveries[0];
 
@@ -509,12 +649,14 @@ class FeePaymentService {
                 'allocations' => $allocationSummary,
                 'accounting' => $accountingResult,
                 'email_delivery' => $emailDelivery,
+                'email_deliveries' => $emailDeliveries,
+                'staged_email_deliveries' => $manageTransaction ? [] : $emailDeliveries,
             ];
         } catch (DomainException $e) {
-            $this->conn->rollback();
+            if ($manageTransaction) $this->conn->rollback();
             return ['status' => 'error', 'message' => $e->getMessage()];
         } catch (Throwable $e) {
-            $this->conn->rollback();
+            if ($manageTransaction) $this->conn->rollback();
             error_log('Fee payment recording failed: ' . $e->getMessage());
             return ['status' => 'error', 'message' => 'Unable to record the payment. Please try again or contact an administrator.'];
         }
@@ -531,13 +673,17 @@ class FeePaymentService {
         }
         try {
             $newDate = $this->validatePaymentDate($newDate);
+            (new FinancePeriodService($this->conn, $this->institutionId))->assertDateOpen($newDate);
         } catch (DomainException $e) {
+            return ['status' => 'error', 'message' => $e->getMessage()];
+        } catch (Throwable $e) {
             return ['status' => 'error', 'message' => $e->getMessage()];
         }
 
         $this->conn->begin_transaction();
         try {
-            $stmt = $this->conn->prepare("SELECT p.payment_date, p.status, p.invoice_id, p.amount, s.name AS student_name
+            $stmt = $this->conn->prepare("SELECT p.payment_date, p.status, p.invoice_id, p.amount,
+                       DATE(COALESCE(i.issued_at, i.created_at)) AS invoice_issue_date, s.name AS student_name
                 FROM fee_payments p
                 JOIN fee_invoices i ON i.id = p.invoice_id AND i.institution_id = p.institution_id
                 JOIN students s ON s.id = i.student_id AND s.institution_id = i.institution_id
@@ -550,6 +696,7 @@ class FeePaymentService {
 
             if (!$payment) throw new DomainException('Payment not found or access denied.');
             if (($payment['status'] ?? '') !== 'captured') throw new DomainException('Only a captured payment date can be corrected.');
+            if ($newDate < (string)$payment['invoice_issue_date']) throw new DomainException('Received date cannot be earlier than the invoice issue date.');
             $oldDate = substr((string)$payment['payment_date'], 0, 10);
             if ($oldDate === $newDate) throw new DomainException('The selected received date is already recorded.');
 
@@ -616,7 +763,7 @@ class FeePaymentService {
     public function voidPayment(int $paymentId, string $userEmail, int $actorUserId = 0): array {
         $this->conn->begin_transaction();
         try {
-            $p_stmt = $this->conn->prepare("SELECT amount, invoice_id, institution_id, status, recorded_by FROM fee_payments WHERE id = ? AND institution_id = ? FOR UPDATE");
+            $p_stmt = $this->conn->prepare("SELECT amount, invoice_id, institution_id, status, recorded_by, payment_method, payment_date FROM fee_payments WHERE id = ? AND institution_id = ? FOR UPDATE");
             $p_stmt->bind_param("ii", $paymentId, $this->institutionId);
             $p_stmt->execute();
             $payment_res = $p_stmt->get_result();
@@ -625,6 +772,7 @@ class FeePaymentService {
 
             if (!$payment) throw new DomainException("Payment not found or access denied.");
             if ($payment['status'] === 'voided') throw new DomainException("This payment is already voided.");
+            (new FinancePeriodService($this->conn, $this->institutionId))->assertDateOpen((string)$payment['payment_date']);
 
             $amount = (float)$payment['amount'];
             $invoice_id = $payment['invoice_id'];
@@ -713,6 +861,31 @@ class FeePaymentService {
             }
             $upd_p->close();
 
+            if (($payment['payment_method'] ?? '') === 'student_credit') {
+                $applicationStmt = $this->conn->prepare("SELECT a.id,a.credit_id,a.amount,c.original_amount,c.available_amount
+                    FROM student_fee_credit_applications a
+                    JOIN student_fee_credits c ON c.id=a.credit_id AND c.institution_id=a.institution_id
+                    WHERE a.institution_id=? AND a.fee_payment_id=? AND a.reversed_at IS NULL LIMIT 1 FOR UPDATE");
+                $applicationStmt->bind_param('ii', $this->institutionId, $paymentId);
+                $applicationStmt->execute();
+                $application = $applicationStmt->get_result()->fetch_assoc();
+                $applicationStmt->close();
+                if (!$application) throw new RuntimeException('Student-credit application link is missing.');
+                $restored = min((float)$application['original_amount'], (float)$application['available_amount'] + (float)$application['amount']);
+                $creditStatus = $restored + 0.004 >= (float)$application['original_amount'] ? 'open' : 'partial';
+                $creditId = (int)$application['credit_id'];
+                $creditUpdate = $this->conn->prepare("UPDATE student_fee_credits SET available_amount=?,status=? WHERE id=? AND institution_id=?");
+                $creditUpdate->bind_param('dsii', $restored, $creditStatus, $creditId, $this->institutionId);
+                if (!$creditUpdate->execute() || $creditUpdate->affected_rows !== 1) throw new RuntimeException('Unable to restore the student credit.');
+                $creditUpdate->close();
+                $applicationId = (int)$application['id'];
+                $reverseApplication = $this->conn->prepare("UPDATE student_fee_credit_applications SET reversed_at=NOW(),reversed_by=? WHERE id=? AND institution_id=? AND reversed_at IS NULL");
+                $reverseApplication->bind_param('iii', $actorUserId, $applicationId, $this->institutionId);
+                if (!$reverseApplication->execute() || $reverseApplication->affected_rows !== 1) throw new RuntimeException('Unable to reverse the student-credit application.');
+                $reverseApplication->close();
+                if (!logAdminAction($this->conn, $this->institutionId, $userEmail, 'STUDENT_FEE_CREDIT_RESTORED', "Restored {$application['amount']} to student credit #{$creditId} after voiding payment #{$paymentId}.")) throw new RuntimeException('Credit-restoration audit evidence could not be recorded.');
+            }
+
             $paymentGate = new AdmissionPaymentGateService($this->conn, $this->institutionId);
             $gateResult = $paymentGate->reconcile((int)$invoice['student_id'], (int)($payment['recorded_by'] ?? 0), $userEmail);
             if (($gateResult['status'] ?? '') === 'active_ineligible') {
@@ -776,6 +949,7 @@ class FeePaymentService {
         $stmt = $this->conn->prepare("SELECT
                     p.id AS receipt_id, p.amount, p.payment_method, p.transaction_ref,
                     p.payment_date, p.created_at AS recorded_at, p.notes AS payment_notes,
+                    p.payer_name,p.payer_relationship,p.payer_cnic,p.payer_phone,p.payer_signature_ref,
                     i.id AS invoice_id, i.title AS invoice_title, i.consumer_number,
                     s.id AS student_id, s.name AS student_name, s.father_name, s.roll_no, s.class_name, s.shift,
                     COALESCE(t.name, d.name, 'N/A') AS program_name,

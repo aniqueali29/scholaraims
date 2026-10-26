@@ -194,6 +194,19 @@ $exportParams = array_filter($exportParams, static fn($v) => $v !== '' && $v !==
 if (!defined('CSP_NONCE')) {
     define('CSP_NONCE', $_SESSION['csp_nonce'] ?? '');
 }
+require_once __DIR__ . '/views/layout/page_header.php';
+require_once __DIR__ . '/views/layout/responsive_filter_drawer.php';
+
+$admissionIntakeActiveFilterCount = (int)(trim((string)($filters['q'] ?? '')) !== '')
+    + (int)(trim((string)($filters['session_id'] ?? '')) !== (string)($active_session_id ?: ''))
+    + (int)(trim((string)($filters['technology_id'] ?? '')) !== '')
+    + (int)((string)($filters['status'] ?? 'all') !== 'all')
+    + (int)((string)($filters['admission_stage'] ?? 'all') !== 'all')
+    + (int)((string)($filters['lifecycle_status'] ?? 'all') !== 'all')
+    + (int)((string)($filters['origin'] ?? 'all') !== 'all')
+    + (int)(trim((string)($filters['date_from'] ?? '')) !== '')
+    + (int)(trim((string)($filters['date_to'] ?? '')) !== '')
+    + (int)($limit !== 25);
 
 $admissionVoucherJsFile = __DIR__ . '/assets/js/admission_form_vouchers.js';
 $admissionVoucherJsVersion = getAssetVersion() . '_' . (file_exists($admissionVoucherJsFile) ? filemtime($admissionVoucherJsFile) : '1');
@@ -211,6 +224,8 @@ if (empty($_GET['ajax'])):
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/ui_components.css?v=<?php echo getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/responsive_filter_drawer.css?v=<?php echo file_exists('assets/css/responsive_filter_drawer.css') ? filemtime('assets/css/responsive_filter_drawer.css') : getAssetVersion(); ?>">
 </head>
 <body>
 <?php include('../includes/layout/nav.php'); ?>
@@ -218,27 +233,21 @@ if (empty($_GET['ajax'])):
 
 <?php if (!empty($_GET['ajax'])): ?>
 <link rel="stylesheet" href="assets/vendors/intl-tel-input/css/intlTelInput.css">
+<link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : getAssetVersion(); ?>">
+<link rel="stylesheet" href="assets/css/responsive_filter_drawer.css?v=<?php echo file_exists('assets/css/responsive_filter_drawer.css') ? filemtime('assets/css/responsive_filter_drawer.css') : getAssetVersion(); ?>">
 <?php endif; ?>
 
-<div class="sa-module-page finance-container">
-    <div class="d-md-flex align-items-center justify-content-between gap-3 mb-4 admission-intake-page-header">
-        <div>
-            <h4 class="fw-bold mb-1 text-dark d-flex align-items-center gap-2">
-                <i class="fas fa-clipboard-list text-primary"></i>
-                <span>Admission Intake</span>
-            </h4>
-            <div class="text-muted small">Issue admission forms, track payments, reserve seats, and start provisional admissions.</div>
-            <div class="text-muted small mt-1"><i class="fas fa-circle-info me-1"></i>Selected-session intake includes First Year and genuine direct-entry admissions; promoted students are excluded.</div>
-        </div>
-        <div class="d-flex flex-wrap align-items-center gap-2 mt-3 mt-md-0 admission-intake-page-actions">
+<div class="sa-module-page finance-container admission-intake-page-wrap">
+    <?php ob_start(); ?>
+        <div class="d-flex align-items-center gap-2 admission-intake-page-actions">
             <?php if ($can_issue_form_voucher): ?>
-                <button type="button" class="btn btn-primary rounded-pill px-4" data-bs-toggle="modal" data-bs-target="#issueFormVoucherModal">
-                    <i class="fas fa-file-circle-plus me-1"></i> Issue Form Voucher
+                <button type="button" class="btn btn-primary rounded-pill px-4 d-none d-md-inline-flex align-items-center admission-intake-desktop-issue" data-bs-toggle="modal" data-bs-target="#issueFormVoucherModal">
+                    <i class="fas fa-file-circle-plus me-1"></i><span>Issue Form Voucher</span>
                 </button>
             <?php endif; ?>
             <div class="dropdown">
-                <button class="btn btn-outline-success rounded-pill px-4 dropdown-toggle" type="button" id="btnVoucherExport" data-bs-toggle="dropdown" aria-expanded="false">
-                    <i class="fas fa-file-export me-1"></i> Export
+                <button class="btn btn-outline-success rounded-pill px-4 dropdown-toggle admission-intake-export-btn" type="button" id="btnVoucherExport" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Export admission intake" title="Export admission intake">
+                    <i class="fas fa-file-export" aria-hidden="true"></i><span>Export</span>
                 </button>
                 <ul class="dropdown-menu dropdown-menu-end shadow-sm" aria-labelledby="btnVoucherExport">
                     <li>
@@ -254,11 +263,25 @@ if (empty($_GET['ajax'])):
                 </ul>
             </div>
             <?php $refreshUrl = $buildPageUrl($page); ?>
-            <a href="<?php echo htmlspecialchars($refreshUrl, ENT_QUOTES, 'UTF-8'); ?>" data-module="<?php echo htmlspecialchars($refreshUrl, ENT_QUOTES, 'UTF-8'); ?>" class="btn btn-outline-secondary rounded-pill px-3" title="Refresh Admission Intake">
-                <i class="fas fa-rotate-right me-1"></i> Refresh
+            <a href="<?php echo htmlspecialchars($refreshUrl, ENT_QUOTES, 'UTF-8'); ?>" data-module="<?php echo htmlspecialchars($refreshUrl, ENT_QUOTES, 'UTF-8'); ?>" class="btn btn-outline-secondary rounded-pill px-3 admission-intake-refresh-btn" title="Refresh Admission Intake" aria-label="Refresh Admission Intake">
+                <i class="fas fa-rotate-right" aria-hidden="true"></i><span>Refresh</span>
             </a>
         </div>
-    </div>
+    <?php
+    $admissionIntakeHeaderActions = ob_get_clean();
+    renderPageHeader([
+        'icon' => 'fas fa-clipboard-list',
+        'title' => 'Admission Intake',
+        'subtitle' => 'Issue admission forms, track payments, reserve seats, and start provisional admissions.',
+        'actions' => $admissionIntakeHeaderActions,
+    ]);
+    ?>
+
+    <?php if ($can_issue_form_voucher): ?>
+        <button type="button" class="admission-intake-issue-fab d-md-none" data-bs-toggle="modal" data-bs-target="#issueFormVoucherModal" aria-label="Issue form voucher" title="Issue form voucher">
+            <i class="fas fa-plus" aria-hidden="true"></i>
+        </button>
+    <?php endif; ?>
 
     <nav class="admission-intake-stage-nav" aria-label="Admission workflow stages">
         <?php foreach ($stageCards as $stageKey => $stageCard): ?>
@@ -274,8 +297,9 @@ if (empty($_GET['ajax'])):
         <?php endforeach; ?>
     </nav>
 
-    <div class="card border-0 shadow-sm rounded-3 overflow-hidden admission-intake-card">
+    <div class="card border-0 shadow-sm rounded-3 admission-intake-card">
         <div class="card-body admission-intake-filter-panel">
+            <?php ob_start(); ?>
             <form method="get" action="admission_form_vouchers.php" class="admission-intake-filters">
                 <div class="admission-intake-filter admission-intake-filter-search">
                     <label class="form-label small fw-bold text-muted">Search candidate or voucher</label>
@@ -382,6 +406,15 @@ if (empty($_GET['ajax'])):
                     </button>
                 </div>
             </form>
+            <?php
+            $admissionIntakeFilterControls = ob_get_clean();
+            renderResponsiveFilterDrawer([
+                'id' => 'admissionIntakeFilterDrawer',
+                'title' => 'Filter admission intake',
+                'content' => $admissionIntakeFilterControls,
+                'active_count' => $admissionIntakeActiveFilterCount,
+            ]);
+            ?>
             <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 admission-intake-results-meta small text-muted">
                 <div>
                     Showing <?php echo empty($rows) ? 0 : (($page - 1) * $limit + 1); ?>-<?php echo min($totalRows, $page * $limit); ?>
@@ -409,7 +442,7 @@ if (empty($_GET['ajax'])):
                 </thead>
                 <tbody>
                     <?php if (empty($rows)): ?>
-                        <tr><td colspan="8" class="text-center text-muted py-5">No admission intake records found.</td></tr>
+                        <tr class="admission-intake-empty-row"><td colspan="8" class="text-center text-muted py-5">No admission intake records found.</td></tr>
                     <?php endif; ?>
                     <?php foreach ($rows as $row): ?>
                         <?php
@@ -465,8 +498,8 @@ if (empty($_GET['ajax'])):
                                 'cancelled' => 'Cancelled',
                             ];
                         ?>
-                        <tr>
-                            <td class="admission-intake-voucher-column">
+                        <tr class="admission-intake-record-card">
+                            <td class="admission-intake-voucher-column" data-mobile-label="Form voucher">
                                 <div class="fw-bold font-monospace admission-intake-voucher-no"><?php echo htmlspecialchars((string)$row['voucher_no'], ENT_QUOTES, 'UTF-8'); ?></div>
                                 <?php if (!empty($row['legacy_form_no']) && (string)$row['legacy_form_no'] !== (string)$row['voucher_no']): ?>
                                     <div class="small text-muted font-monospace">Orig Form: <?php echo htmlspecialchars((string)$row['legacy_form_no'], ENT_QUOTES, 'UTF-8'); ?></div>
@@ -477,15 +510,15 @@ if (empty($_GET['ajax'])):
                                 <div class="small text-muted mt-1">Issued <?php echo htmlspecialchars(formatDisplayDate($row['issue_date'] ?? null), ENT_QUOTES, 'UTF-8'); ?></div>
                                 <div class="small text-muted">Due <?php echo htmlspecialchars(formatDisplayDate($row['due_date'] ?? null), ENT_QUOTES, 'UTF-8'); ?></div>
                             </td>
-                            <td>
+                            <td class="admission-intake-candidate" data-mobile-label="Candidate">
                                 <div class="fw-semibold text-dark"><?php echo htmlspecialchars((string)$row['candidate_name'], ENT_QUOTES, 'UTF-8'); ?></div>
                                 <div class="small text-muted"><?php echo htmlspecialchars(trim((string)$row['father_name'] . ' ' . (string)$row['phone']), ENT_QUOTES, 'UTF-8'); ?></div>
                             </td>
-                            <td>
+                            <td class="admission-intake-program" data-mobile-label="Session / program">
                                 <div><?php echo htmlspecialchars((string)($row['session_name'] ?? 'No session'), ENT_QUOTES, 'UTF-8'); ?></div>
                                 <div class="small text-muted"><?php echo htmlspecialchars((string)($row['technology_name'] ?? 'Program not selected'), ENT_QUOTES, 'UTF-8'); ?></div>
                             </td>
-                            <td>
+                            <td class="admission-intake-record" data-mobile-label="Admission record">
                                 <?php if (!empty($row['student_id'])): ?>
                                     <div class="fw-semibold text-dark"><?php echo htmlspecialchars((string)($row['linked_student_name'] ?? 'Linked student'), ENT_QUOTES, 'UTF-8'); ?></div>
                                     <div class="small text-muted font-monospace"><?php echo htmlspecialchars((string)($row['linked_roll_no'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></div>
@@ -520,7 +553,7 @@ if (empty($_GET['ajax'])):
                                     <span class="badge rounded-pill text-bg-light border text-muted">Pending admission</span>
                                 <?php endif; ?>
                             </td>
-                            <td class="admission-intake-form-fee text-end">
+                            <td class="admission-intake-form-fee text-end" data-mobile-label="Form fee">
                                 <div class="fw-bold"><?php echo htmlspecialchars(defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.', ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format((float)$row['amount'], 2); ?></div>
                                 <?php if (!empty($row['is_historical']) && empty($row['fee_verified'])): ?>
                                     <span class="badge rounded-pill mt-1 text-bg-secondary">FEE UNVERIFIED</span>
@@ -534,7 +567,7 @@ if (empty($_GET['ajax'])):
                                     <?php endif; ?>
                                 <?php endif; ?>
                             </td>
-                            <td class="admission-intake-fee-summary">
+                            <td class="admission-intake-fee-summary" data-mobile-label="Admission &amp; tuition fees">
                                 <?php if ($isProvisional && $admissionFeeSummary): ?>
                                     <div class="small"><span class="text-muted">Admission:</span> <strong><?php echo htmlspecialchars(defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.', ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format((float)($admissionFeeSummary['admission_total'] ?? 0), 2); ?></strong></div>
                                     <div class="small"><span class="text-muted">Tuition:</span> <strong><?php echo htmlspecialchars(defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.', ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format((float)($admissionFeeSummary['tuition_total'] ?? 0), 2); ?></strong></div>
@@ -548,7 +581,7 @@ if (empty($_GET['ajax'])):
                                     <span class="small text-muted">No academic fee record</span>
                                 <?php endif; ?>
                             </td>
-                            <td class="admission-intake-stage">
+                            <td class="admission-intake-stage" data-mobile-label="Admission stage">
                                 <?php if ($isProvisional): ?>
                                 <span class="badge rounded-pill <?php echo $exemptionPending ? 'text-bg-info' : ($reservationExpired ? 'text-bg-danger' : ($provisionalPaymentComplete ? 'text-bg-success' : 'text-bg-warning')); ?>">
                                     <?php echo $exemptionPending ? 'CONCESSION APPROVAL PENDING' : ($reservationExpired ? 'HOLD EXPIRED - REVIEW' : ($provisionalPaymentComplete ? 'READY TO CONFIRM' : 'ADMISSION FEES PENDING')); ?>
@@ -590,7 +623,7 @@ if (empty($_GET['ajax'])):
                                 <?php endif; ?>
                                 <?php endif; ?>
                             </td>
-                            <td class="text-end admission-intake-action-column">
+                            <td class="text-end admission-intake-action-column" data-mobile-label="Actions">
                                 <div class="admission-intake-row-actions">
                                 <?php if ($status === 'paid' && empty($row['student_id']) && $can_manage_admissions): ?>
                                     <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-2 js-open-provisional-modal" data-voucher-ref="<?php echo htmlspecialchars((string)$row['voucher_no'], ENT_QUOTES, 'UTF-8'); ?>" title="Reserve a seat and prepare admission fee challans">

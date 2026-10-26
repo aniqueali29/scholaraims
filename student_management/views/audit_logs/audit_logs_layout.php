@@ -18,17 +18,19 @@ if (!$isAjax): ?>
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
-    <link rel="stylesheet" href="assets/css/audit_logs.css?v=<?php echo getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/responsive_filter_drawer.css?v=<?php echo file_exists('assets/css/responsive_filter_drawer.css') ? filemtime('assets/css/responsive_filter_drawer.css') : getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/audit_logs.css?v=<?php echo file_exists('assets/css/audit_logs.css') ? filemtime('assets/css/audit_logs.css') : getAssetVersion(); ?>">
 </head>
 <body>
 <?php endif; ?>
 
 <?php if ($isAjax): ?>
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
-<link rel="stylesheet" href="assets/css/audit_logs.css?v=<?php echo getAssetVersion(); ?>">
+<link rel="stylesheet" href="assets/css/responsive_filter_drawer.css?v=<?php echo file_exists('assets/css/responsive_filter_drawer.css') ? filemtime('assets/css/responsive_filter_drawer.css') : getAssetVersion(); ?>">
+<link rel="stylesheet" href="assets/css/audit_logs.css?v=<?php echo file_exists('assets/css/audit_logs.css') ? filemtime('assets/css/audit_logs.css') : getAssetVersion(); ?>">
 <?php endif; ?>
 
-<div class="sa-module-page">
+<div class="sa-module-page audit-page-wrap">
     <!-- Header Partial -->
     <?php include(__DIR__ . '/header.php'); ?>
 

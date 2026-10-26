@@ -398,8 +398,8 @@ class FeeService {
     /**
      * Record Invoice Payment
      */
-    public function recordPayment(int $invoiceId, float $amount, string $method, int $userId, string $userEmail, array $institution, ?string $paymentDate = null, ?string $notes = null, bool $allowCrossInvoiceAllocation = false, ?string $transactionRef = null): array {
-        return $this->paymentService->recordPayment($invoiceId, $amount, $method, $userId, $userEmail, $institution, $paymentDate, $notes, $allowCrossInvoiceAllocation, $transactionRef);
+    public function recordPayment(int $invoiceId, float $amount, string $method, int $userId, string $userEmail, array $institution, ?string $paymentDate = null, ?string $notes = null, bool $allowCrossInvoiceAllocation = false, ?string $transactionRef = null, ?int $studentCreditId = null, array $payer = [], array $execution = []): array {
+        return $this->paymentService->recordPayment($invoiceId, $amount, $method, $userId, $userEmail, $institution, $paymentDate, $notes, $allowCrossInvoiceAllocation, $transactionRef, $studentCreditId, $payer, $execution);
     }
 
     public function getPaymentReceipt(int $paymentId, ?int $studentId = null): ?array {
@@ -1504,8 +1504,8 @@ class FeeService {
     /**
      * Bulk Mark Invoices as Paid
      */
-    public function bulkMarkPaid(array $ids, int $userId, string $userEmail, array $institution, string $method = 'cash'): array {
-        return $this->invoiceService->bulkMarkPaid($ids, $userId, $userEmail, $institution, $method);
+    public function bulkMarkPaid(array $ids, int $userId, string $userEmail, array $institution, string $method = 'cash', ?string $paymentDate = null, ?string $notes = null, ?string $transactionRef = null, array $payer = []): array {
+        return $this->invoiceService->bulkMarkPaid($ids, $userId, $userEmail, $institution, $method, $paymentDate, $notes, $transactionRef, $payer);
     }
 
     /**

@@ -8,10 +8,14 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 }
 ?>
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?= file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time() ?>">
-<link rel="stylesheet" href="assets/css/library.css?v=<?= getAssetVersion() ?>">
+<link rel="stylesheet" href="assets/css/responsive_filter_drawer.css?v=<?= file_exists('assets/css/responsive_filter_drawer.css') ? filemtime('assets/css/responsive_filter_drawer.css') : getAssetVersion() ?>">
+<link rel="stylesheet" href="assets/css/library.css?v=<?= file_exists('assets/css/library.css') ? filemtime('assets/css/library.css') : getAssetVersion() ?>">
 
 <div class="sa-module-page library-books-page-wrap">
     <?php include(__DIR__ . '/books_header.php'); ?>
+    <button type="button" class="library-add-book-fab d-md-none" data-bs-toggle="modal" data-bs-target="#addBookModal" aria-label="Add book" title="Add book">
+        <i class="fas fa-plus" aria-hidden="true"></i>
+    </button>
     <?php include(__DIR__ . '/books_toolbar.php'); ?>
     <?php include(__DIR__ . '/books_table.php'); ?>
     <?php include(__DIR__ . '/books_bulk_toolbar.php'); ?>

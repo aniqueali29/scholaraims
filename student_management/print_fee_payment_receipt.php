@@ -11,7 +11,12 @@ require_once __DIR__ . '/../includes/FeeService.php';
 requireLogin($_SERVER['REQUEST_URI'] ?? null, false, null, 'Access Denied');
 $institution = requireInstitutionApproval($conn);
 $institutionId = (int)$institution['id'];
-$paymentId = (int)($_GET['payment_id'] ?? 0);
+$paymentIds = [];
+if (!empty($_GET['payment_ids']) && preg_match('/^\d+(?:,\d+)*$/', (string)$_GET['payment_ids'])) {
+    $paymentIds = array_values(array_unique(array_filter(array_map('intval', explode(',', (string)$_GET['payment_ids'])))));
+}
+if (!$paymentIds) $paymentIds = [(int)($_GET['payment_id'] ?? 0)];
+if (count($paymentIds) > 50) { http_response_code(400); die('Too many payment records requested.'); }
 $isStudent = strtolower((string)($_SESSION['role'] ?? '')) === 'student';
 if (!$isStudent && !checkPermission('fee_invoice_view') && !checkPermission('fee_payment_collect') && !checkPermission('fee_reports')) {
     http_response_code(403);
@@ -21,17 +26,35 @@ if (!$isStudent && !checkPermission('fee_invoice_view') && !checkPermission('fee
 $studentId = $isStudent ? (getStudentIdForSession($conn) ?? (int)($_SESSION['student_id'] ?? 0)) : null;
 $sessionId = !empty($institution['active_session_id']) ? (int)$institution['active_session_id'] : null;
 $tz = new DateTimeZone($institution['timezone'] ?? 'Asia/Karachi');
-$receipt = (new FeeService($conn, $institutionId, $sessionId, $tz))->getPaymentReceipt($paymentId, $studentId);
-if (!$receipt) {
-    http_response_code(404);
-    die('Payment receipt not found or access denied.');
+$feeService = new FeeService($conn, $institutionId, $sessionId, $tz);
+$receipts = [];
+foreach ($paymentIds as $paymentId) {
+    $row = $feeService->getPaymentReceipt($paymentId, $studentId);
+    if (!$row) { http_response_code(404); die('Payment receipt not found or access denied.'); }
+    $receipts[] = $row;
+}
+$receipt = $receipts[0];
+$isCombined = count($receipts) > 1;
+if ($isCombined) {
+    $scope = [(int)$receipt['student_id'], (string)$receipt['payment_date'], (string)$receipt['payment_method']];
+    $collectionRef = preg_replace('/-A\d+$/', '', (string)$receipt['transaction_ref']);
+    if (!preg_match('/^F-\d{5,}$/', $collectionRef)) { http_response_code(400); die('Combined receipts are available only for one emergency-voucher collection.'); }
+    foreach ($receipts as $row) {
+        $rowRef = preg_replace('/-A\d+$/', '', (string)$row['transaction_ref']);
+        if ([(int)$row['student_id'], (string)$row['payment_date'], (string)$row['payment_method']] !== $scope || $rowRef !== $collectionRef) {
+            http_response_code(400); die('These payments do not belong to one collection.');
+        }
+    }
+    $receipt['amount'] = array_sum(array_map(static fn($row)=>(float)$row['amount'],$receipts));
 }
 
 $h = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
 $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
 $currencyName = defined('INST_CURRENCY_NAME') ? INST_CURRENCY_NAME : 'Rupees';
 $method = ucwords(str_replace('_', ' ', (string)$receipt['payment_method']));
-$receiptCode = 'RCPT-' . str_pad((string)(int)$receipt['receipt_id'], 6, '0', STR_PAD_LEFT);
+$receiptCode = $isCombined
+    ? 'COLL-' . str_pad((string)(int)$receipt['receipt_id'], 6, '0', STR_PAD_LEFT)
+    : 'RCPT-' . str_pad((string)(int)$receipt['receipt_id'], 6, '0', STR_PAD_LEFT);
 $amountWords = FeeService::numberToWords((float)$receipt['amount'], $currencyName);
 $institutionContact = array_values(array_filter([
     trim((string)($institution['address'] ?? '')),
@@ -80,6 +103,7 @@ body{margin:0;padding:32px;background:#edf2f8;color:var(--ink);font-family:Arial
 .amount-total .label{color:#dbeafe}
 .amount-total strong{font-size:27px;line-height:1.15}
 .remarks{min-height:70px;padding:14px 16px;border:1px solid var(--line);color:#334155;font-size:12px;line-height:1.55;white-space:pre-wrap}
+.allocations{width:100%;border-collapse:collapse;font-size:12px}.allocations th,.allocations td{padding:10px 12px;border:1px solid var(--line);text-align:left}.allocations th{background:var(--soft);color:#475569;font-size:9px;letter-spacing:.7px;text-transform:uppercase}.allocations td:last-child,.allocations th:last-child{text-align:right}
 .audit-line{display:flex;justify-content:space-between;gap:18px;margin-top:14px;padding:11px 14px;background:var(--soft);color:#475569;font-size:11px}
 .signatures{display:grid;grid-template-columns:1fr 1fr;gap:90px;margin-top:72px;text-align:center;color:#475569;font-size:10px;font-weight:700;text-transform:uppercase}
 .sig{padding-top:9px;border-top:1px solid #64748b}
@@ -125,20 +149,23 @@ body{margin:0;padding:32px;background:#edf2f8;color:var(--ink);font-family:Arial
 </div>
 
 <section class="section"><h2 class="section-title">Received from</h2><div class="details">
+    <div class="field"><span class="label">Payer / depositor</span><span class="value"><?= $h($receipt['payer_name'] ?: $receipt['student_name']) ?></span></div>
+    <div class="field"><span class="label">Relationship</span><span class="value"><?= $h(ucwords(str_replace('_',' ',(string)($receipt['payer_relationship'] ?: 'student')))) ?></span></div>
     <div class="field"><span class="label">Student name</span><span class="value"><?= $h($receipt['student_name']) ?></span></div>
     <div class="field"><span class="label">Father name</span><span class="value"><?= $h($receipt['father_name'] ?: 'N/A') ?></span></div>
     <div class="field"><span class="label">Roll number</span><span class="value"><?= $h($receipt['roll_no']) ?></span></div>
     <div class="field"><span class="label">Program / Class</span><span class="value"><?= $h(trim(($receipt['program_name'] ?? '') . ' / ' . ($receipt['class_name'] ?? ''))) ?></span></div>
     <div class="field field-wide"><span class="label">Academic session / Shift</span><span class="value"><?= $h(trim(($receipt['session_name'] ?? '') . ' / ' . ($receipt['shift'] ?? ''))) ?></span></div>
+    <?php if (!empty($receipt['payer_cnic']) || !empty($receipt['payer_phone']) || !empty($receipt['payer_signature_ref'])): ?><div class="field field-wide"><span class="label">Payer identification</span><span class="value"><?= $h(implode(' · ',array_filter([$receipt['payer_cnic'] ?? '',$receipt['payer_phone'] ?? '',$receipt['payer_signature_ref'] ?? '']))) ?></span></div><?php endif; ?>
 </div></section>
 
-<section class="section"><h2 class="section-title">Payment details</h2><div class="details">
+<section class="section"><h2 class="section-title">Payment details</h2><?php if ($isCombined): ?><table class="allocations"><thead><tr><th>Official voucher</th><th>Fee / invoice</th><th>Receipt</th><th>Amount</th></tr></thead><tbody><?php foreach ($receipts as $allocation): ?><tr><td><?= $h($allocation['consumer_number'] ?: ('#'.(int)$allocation['invoice_id'])) ?></td><td><?= $h(formatDisplayPeriodText($allocation['invoice_title'] ?? '')) ?></td><td>#<?= (int)$allocation['receipt_id'] ?></td><td><?= $h($currency) ?> <?= number_format((float)$allocation['amount'],2) ?></td></tr><?php endforeach; ?></tbody></table><?php else: ?><div class="details">
     <div class="field field-wide"><span class="label">Against invoice</span><span class="value"><?= $h(formatDisplayPeriodText($receipt['invoice_title'] ?? '')) ?> &nbsp;·&nbsp; Invoice #<?= (int)$receipt['invoice_id'] ?></span></div>
     <div class="field"><span class="label">Fee category</span><span class="value"><?= $h($receipt['payment_source']) ?></span></div>
     <div class="field"><span class="label">Challan / Consumer number</span><span class="value"><?= $h($receipt['consumer_number'] ?: 'N/A') ?></span></div>
     <div class="field"><span class="label">Transaction reference</span><span class="value"><?= $h($receipt['transaction_ref'] ?: 'Not provided') ?></span></div>
     <div class="field"><span class="label">Received by</span><span class="value"><?= $h($receipt['cashier_name']) ?></span></div>
-</div></section>
+</div><?php endif; ?></section>
 
 <div class="amount-panel"><div class="amount-copy"><span class="label">Amount in words</span><p><?= $h($amountWords) ?></p></div><div class="amount-total"><span class="label">Amount received</span><strong><?= $h($currency) ?> <?= number_format((float)$receipt['amount'], 2) ?></strong></div></div>
 

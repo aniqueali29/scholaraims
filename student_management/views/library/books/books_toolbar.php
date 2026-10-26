@@ -2,14 +2,23 @@
 /**
  * View Partial: Library Books Toolbar & Advanced Multi-Field Filters
  */
+require_once __DIR__ . '/../../layout/responsive_filter_drawer.php';
 $startItem = $total_records > 0 ? (($current_page - 1) * $per_page + 1) : 0;
 $endItem = min($current_page * $per_page, $total_records);
+$libraryBookActiveFilterCount = (int)(trim((string)$active_search) !== '')
+    + (int)(trim((string)$active_category) !== '')
+    + (int)(trim((string)$active_rack) !== '')
+    + (int)(trim((string)$active_source) !== '')
+    + (int)(!in_array((string)$active_stock_status, ['', 'all'], true))
+    + (int)(!in_array((string)$active_sort, ['', 'newest'], true))
+    + (int)((int)$per_page !== 10);
 ?>
 <div class="card border-0 shadow-sm rounded-4 mb-4 lib-filter-card">
     <div class="card-body p-3 p-md-3.5">
         <div class="d-flex flex-column gap-3">
             
             <!-- Filter Controls Grid -->
+            <?php ob_start(); ?>
             <div class="lib-books-toolbar-row d-flex align-items-center justify-content-between gap-2.5">
                 
                 <!-- Search Input: Triggers on Enter or Search Button Click -->
@@ -91,6 +100,15 @@ $endItem = min($current_page * $per_page, $total_records);
 
                 </div>
             </div>
+            <?php
+            $libraryBookFilterControls = ob_get_clean();
+            renderResponsiveFilterDrawer([
+                'id' => 'libraryBookFilterDrawer',
+                'title' => 'Filter library books',
+                'content' => $libraryBookFilterControls,
+                'active_count' => $libraryBookActiveFilterCount,
+            ]);
+            ?>
 
             <!-- Results Summary Bar -->
             <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 pt-2 border-top">

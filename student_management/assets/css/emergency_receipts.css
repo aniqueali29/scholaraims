@@ -1,0 +1,305 @@
+.emergency-receipts-page {
+  --er-border: #e3e9f1;
+  --er-heading: #0f172a;
+  --er-muted: #64748b;
+  padding: 0 0 5rem;
+}
+
+.emergency-receipts-page .card {
+  border: 1px solid var(--er-border) !important;
+  border-radius: 1rem;
+  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.05) !important;
+}
+
+.emergency-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.emergency-metric-card {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-width: 0;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--er-border);
+  border-radius: 1rem;
+  background: #fff;
+  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.04);
+}
+
+.emergency-metric-icon {
+  display: grid;
+  flex: 0 0 54px;
+  width: 54px;
+  height: 54px;
+  place-items: center;
+  border-radius: 0.9rem;
+  background: #f1f5f9;
+  color: #64748b;
+}
+.emergency-metric-icon i { display: block; font-size: 1.3rem; line-height: 1; }
+
+.emergency-metric-icon.is-primary { background: #eaf2ff; color: #0d6efd; }
+.emergency-metric-icon.is-info { background: #e9f7fb; color: #0891b2; }
+.emergency-metric-icon.is-success { background: #eaf8f0; color: #198754; }
+.emergency-metric-icon.is-danger { background: #fff0f0; color: #dc3545; }
+.emergency-metric-icon.is-muted { background: #f1f5f9; color: #64748b; }
+
+.emergency-metric-card div { min-width: 0; }
+.emergency-metric-card small { display: block; }
+.emergency-metric-card div > span {
+  display: block;
+  overflow: hidden;
+  color: var(--er-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.emergency-metric-card strong {
+  display: block;
+  color: var(--er-heading);
+  font-size: 1.45rem;
+  line-height: 1.25;
+}
+.emergency-metric-card small { color: #94a3b8; font-size: 0.75rem; }
+
+.emergency-action-card .card-body { padding: 1.35rem; }
+
+.emergency-card-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+  margin-bottom: 1.15rem;
+}
+
+.emergency-card-heading > div { min-width: 0; }
+.emergency-eyebrow {
+  display: block;
+  margin-bottom: 0.15rem;
+  color: #94a3b8;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.emergency-card-heading h5 {
+  margin: 0;
+  color: var(--er-heading);
+  font-size: 1.08rem;
+  font-weight: 750;
+}
+.emergency-card-heading p {
+  margin: 0.25rem 0 0;
+  color: var(--er-muted);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+.emergency-card-icon {
+  display: grid;
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 0.8rem;
+  background: #eaf2ff;
+  color: #0d6efd;
+}
+.emergency-card-icon-warning { background: #fff7df; color: #b77900; }
+.emergency-card-icon-danger { background: #fff0f0; color: #dc3545; }
+
+.emergency-receipts-page .form-label {
+  margin-bottom: 0.35rem;
+  color: #334155;
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+.emergency-receipts-page .form-control,
+.emergency-receipts-page .form-select {
+  min-height: 42px;
+  border-color: #dbe3ee;
+  border-radius: 0.65rem;
+  font-size: 0.88rem;
+}
+.emergency-receipts-page .form-control:focus,
+.emergency-receipts-page .form-select:focus {
+  border-color: #86b7fe;
+  box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.12);
+}
+
+.emergency-tool-card .card-body { padding: 1.15rem; }
+.emergency-receipts-page .card-header {
+  display: flex;
+  align-items: center;
+  min-height: 64px;
+  padding: 0.9rem 1.1rem;
+  border-bottom-color: #edf1f6;
+  border-radius: 1rem 1rem 0 0 !important;
+}
+.emergency-receipts-page .card-header h5 { color: var(--er-heading); font-size: 1rem; font-weight: 750; }
+.emergency-receipts-page .card-header p { margin: 0.18rem 0 0; color: var(--er-muted); font-size: 0.78rem; }
+.emergency-receipts-page .table th { white-space: nowrap; color: #64748b; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.025em; }
+.emergency-receipts-page .table > :not(caption) > * > * { padding: 0.8rem 1rem; border-bottom-color: #edf1f6; }
+.emergency-receipts-page .table tbody tr:last-child td { border-bottom: 0; }
+.emergency-receipts-page .badge { border-radius: 999px; padding: 0.38rem 0.6rem; }
+.emergency-activity-card { overflow: hidden; }
+.emergency-activity-header { justify-content: space-between; gap: 1rem; }
+.emergency-activity-title { display: flex; align-items: center; gap: 0.65rem; white-space: nowrap; }
+.emergency-activity-title i { font-size: 1.05rem; }
+.emergency-activity-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  background: #f8fafc;
+}
+.emergency-activity-tabs .nav-link {
+  padding: 0.45rem 0.85rem;
+  border: 0;
+  border-radius: 999px;
+  color: #475569;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.emergency-activity-tabs .nav-link:hover { color: #0d6efd; }
+.emergency-activity-tabs .nav-link.active { background: #fff; color: #0d6efd; box-shadow: 0 1px 4px rgba(15, 23, 42, 0.1); }
+.emergency-activity-tabs .nav-link span { margin-left: 0.3rem; padding: 0.12rem 0.42rem; border-radius: 999px; background: #e8eef7; color: #64748b; font-size: 0.68rem; }
+.emergency-activity-tabs .nav-link.active span { background: #eaf2ff; color: #0d6efd; }
+.emergency-pane-caption { padding: 0.7rem 1rem; border-bottom: 1px solid #edf1f6; background: #fbfcfe; color: var(--er-muted); font-size: 0.78rem; }
+.emergency-fab {
+  right: 24px !important;
+  bottom: 24px !important;
+  z-index: 1035 !important;
+}
+.emergency-issue-modal {
+  overflow: hidden;
+  border: 0;
+  border-radius: 1rem;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.2);
+}
+.emergency-issue-modal .modal-header,
+.emergency-issue-modal .modal-footer { padding: 1rem 1.25rem; border-color: #edf1f6; }
+.emergency-issue-modal .modal-body { padding: 1.25rem; }
+.emergency-issue-modal .modal-title { color: var(--er-heading); font-weight: 750; }
+
+@media (max-width: 1199.98px) {
+  .emergency-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 767.98px) {
+  .emergency-receipts-page { padding-bottom: 4.5rem; }
+  .emergency-metrics { gap: 0.75rem; margin-bottom: 1rem; }
+  .emergency-metric-card { padding: 0.85rem; }
+  .emergency-metric-icon { flex-basis: 46px; width: 46px; height: 46px; }
+  .emergency-metric-icon i { font-size: 1.1rem; }
+  .emergency-action-card .card-body { padding: 1rem; }
+  .emergency-activity-header { align-items: stretch !important; flex-direction: column; }
+  .emergency-activity-title { white-space: normal; }
+  .emergency-activity-tabs {
+    width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .emergency-activity-tabs::-webkit-scrollbar { display: none; }
+  .emergency-activity-tabs .nav-item { flex: 1 0 auto; }
+  .emergency-activity-tabs .nav-link { width: 100%; }
+  .emergency-pane-caption { padding: 0.65rem 0.8rem; }
+
+  .emergency-activity-card .table-responsive { overflow: visible; }
+  .emergency-activity-card table,
+  .emergency-activity-card tbody { display: block; width: 100%; }
+  .emergency-activity-card thead { display: none; }
+  .emergency-activity-card tbody { padding: 0.75rem; }
+  .emergency-activity-card tbody tr:not(.emergency-empty-row) {
+    display: grid;
+    width: 100%;
+    margin-bottom: 0.75rem;
+    overflow: hidden;
+    border: 1px solid var(--er-border);
+    border-radius: 0.85rem;
+    background: #fff;
+  }
+  .emergency-activity-card tbody tr:not(.emergency-empty-row):last-child { margin-bottom: 0; }
+  .emergency-activity-card tbody tr:not(.emergency-empty-row) td {
+    display: grid;
+    grid-template-columns: minmax(105px, 0.7fr) minmax(0, 1fr);
+    gap: 0.75rem;
+    align-items: center;
+    width: 100%;
+    padding: 0.65rem 0.8rem !important;
+    border-bottom: 1px solid #edf1f6;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+  .emergency-activity-card tbody tr:not(.emergency-empty-row) td::before {
+    content: attr(data-label);
+    color: #64748b;
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    text-align: left;
+    text-transform: uppercase;
+  }
+  .emergency-activity-card tbody tr:not(.emergency-empty-row) td:last-child { border-bottom: 0; }
+  .emergency-activity-card tbody td > .d-flex { justify-content: flex-end; }
+  .emergency-activity-card .emergency-empty-row {
+    display: block;
+    width: 100%;
+    border: 0;
+  }
+  .emergency-activity-card .emergency-empty-row td {
+    display: block;
+    width: 100%;
+    border: 0;
+    text-align: center !important;
+  }
+  .emergency-activity-card .emergency-empty-row td::before { content: none; }
+
+  .emergency-receipts-page .modal-dialog { margin: 0.75rem; }
+  .emergency-receipts-page .modal-content { max-height: calc(100dvh - 1.5rem); }
+  .emergency-receipts-page .modal-body { overflow-y: auto; }
+  .emergency-receipts-page .modal-footer { flex-wrap: nowrap; }
+  .emergency-receipts-page .modal-footer .btn { flex: 1 1 0; }
+}
+
+@media (max-width: 575.98px) {
+  .emergency-metrics { grid-template-columns: 1fr; }
+  .emergency-metric-card small { display: none; }
+  .emergency-metric-card strong { font-size: 1.3rem; }
+  .emergency-card-heading p { font-size: 0.78rem; }
+  .emergency-tool-card .card-body { padding: 1rem; }
+  .emergency-receipts-page .btn { min-height: 40px; }
+  .emergency-receipts-page .table-responsive { border-radius: 0.75rem; }
+  .emergency-activity-card tbody tr:not(.emergency-empty-row) td {
+    grid-template-columns: minmax(92px, 0.65fr) minmax(0, 1fr);
+    gap: 0.55rem;
+  }
+  .emergency-issue-modal .modal-header,
+  .emergency-issue-modal .modal-footer,
+  .emergency-issue-modal .modal-body { padding: 0.9rem; }
+  .emergency-fab {
+    right: 16px !important;
+    bottom: 16px !important;
+    width: 52px !important;
+    height: 52px !important;
+  }
+}
+
+@media (max-width: 359.98px) {
+  .emergency-metric-icon { flex-basis: 42px; width: 42px; height: 42px; }
+  .emergency-activity-tabs .nav-link { padding: 0.42rem 0.55rem; font-size: 0.72rem; }
+  .emergency-activity-tabs .nav-link i { display: none; }
+  .emergency-activity-card tbody { padding: 0.55rem; }
+  .emergency-activity-card tbody tr:not(.emergency-empty-row) td {
+    grid-template-columns: minmax(80px, 0.6fr) minmax(0, 1fr);
+    padding: 0.6rem !important;
+  }
+}

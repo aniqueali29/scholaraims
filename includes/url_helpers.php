@@ -108,6 +108,7 @@ if (!function_exists('getCleanModuleRoute')) {
             'finance_settings'          => 'finance-settings',
             'bank_reconciliation'       => 'bank-reconciliation',
             'finance_help'              => 'finance-help',
+            'emergency_receipts'        => 'emergency-receipts',
             'manage_classes'            => 'classes',
             'registration_builder'      => 'reg-builder',
             'performance'               => 'performance',

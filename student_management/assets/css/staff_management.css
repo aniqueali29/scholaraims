@@ -861,6 +861,129 @@ button.staff-action-btn i {
     background: #94a3b8;
 }
 
+/* Responsive edit-profile modal */
+#editStaffModal .staff-edit-modal-title {
+    min-width: 0;
+}
+
+#editStaffModal .staff-edit-modal-title > div:last-child {
+    min-width: 0;
+}
+
+@media (max-width: 991.98px) {
+    #editStaffModal .modal-dialog {
+        width: calc(100% - 30px);
+        max-width: 820px;
+        margin: 15px auto;
+    }
+
+    #editStaffModal .modal-content {
+        max-height: calc(100vh - 30px);
+        max-height: calc(100dvh - 30px);
+    }
+}
+
+@media (max-width: 575.98px) {
+    #editStaffModal .modal-dialog {
+        width: calc(100% - 16px);
+        max-height: calc(100vh - 16px);
+        max-height: calc(100dvh - 16px);
+        margin: 8px auto;
+    }
+
+    #editStaffModal .modal-content {
+        max-height: calc(100vh - 16px);
+        max-height: calc(100dvh - 16px);
+        border-radius: 14px;
+    }
+
+    #editStaffModal .modal-header-clean {
+        gap: 0.75rem;
+        padding: 0.9rem 1rem;
+    }
+
+    #editStaffModal .staff-edit-modal-title {
+        align-items: flex-start !important;
+        gap: 0.65rem !important;
+    }
+
+    #editStaffModal .staff-edit-modal-title > div:first-child {
+        flex: 0 0 34px;
+        width: 34px !important;
+        height: 34px !important;
+    }
+
+    #editStaffModal .modal-nav-bar {
+        padding: 0.5rem 1rem;
+    }
+
+    #editStaffModal .staff-modal-nav-pills .nav-link {
+        min-height: 42px;
+        padding: 0.4rem 0.5rem !important;
+        white-space: normal;
+    }
+
+    #editStaffModal .modal-body-clean {
+        overflow-x: hidden !important;
+        padding: 1rem;
+    }
+
+    #editStaffModal .staff-compact-photo-card {
+        gap: 0.75rem !important;
+        padding: 0.75rem;
+    }
+
+    #editStaffModal .staff-compact-photo-card .flex-grow-1 > .d-flex {
+        align-items: flex-start !important;
+        flex-wrap: wrap;
+    }
+
+    #editStaffModal .modal-footer {
+        align-items: stretch !important;
+        flex-direction: column;
+        gap: 0.65rem;
+        padding: 0.8rem 1rem;
+    }
+
+    #editStaffModal .staff-required-note {
+        display: none;
+    }
+
+    #editStaffModal .modal-footer > .d-flex {
+        width: 100%;
+    }
+
+    #editStaffModal .modal-footer .btn {
+        flex: 1 1 0;
+        min-width: 0;
+        padding-right: 0.75rem !important;
+        padding-left: 0.75rem !important;
+    }
+}
+
+@media (max-width: 359.98px) {
+    #editStaffModal .modal-header-clean,
+    #editStaffModal .modal-nav-bar,
+    #editStaffModal .modal-body-clean,
+    #editStaffModal .modal-footer {
+        padding-right: 0.75rem;
+        padding-left: 0.75rem;
+    }
+
+    #editStaffModal .staff-modal-nav-pills .nav-link {
+        font-size: 0.72rem !important;
+    }
+
+    #editStaffModal .staff-modal-nav-pills .nav-link i {
+        display: none;
+    }
+
+    #editStaffModal .modal-footer > .d-flex {
+        align-items: stretch !important;
+        flex-direction: column;
+    }
+}
+
 /* Compact Staff Photo Upload Box */
 .staff-compact-photo-card {
     background: #f8fafc;

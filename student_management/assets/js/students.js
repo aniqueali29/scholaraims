@@ -802,6 +802,7 @@
         if (!window.studentProfileReadOnly) checkEditStudentEmailAvailability();
         document.getElementById('edit_phone').value = data.phone;
         document.getElementById('edit_parent_phone').value = data.parent_phone;
+        document.getElementById('edit_parent_email').value = data.parent_email || '';
         document.getElementById('edit_gender').value = data.gender;
         document.getElementById('edit_dob').value = data.dob;
         document.getElementById('edit_address').value = data.address;
@@ -3291,6 +3292,15 @@
         }
 
         const exportAction = e.target.closest('[data-students-action]');
+        if (exportAction?.dataset.studentsAction === 'reset-filters') {
+            const context = document.getElementById('studentsContext')?.value || 'academic';
+            const resetUrl = context && context !== 'academic'
+                ? 'students.php?context=' + encodeURIComponent(context)
+                : 'students.php';
+            if (typeof window.loadModule === 'function') window.loadModule(resetUrl);
+            else window.location.href = resetUrl;
+            return;
+        }
         if (exportAction?.dataset.studentsAction === 'open-export-modal') {
             window.openStudentExportModal();
             return;

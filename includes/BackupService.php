@@ -23,14 +23,17 @@ require_once(__DIR__ . '/EnvLoader.php');
 
 class BackupService {
 
+    public static function isSingleInstitutionInstallation(mysqli $conn): bool {
+        $result = $conn->query('SELECT COUNT(*) AS total FROM institutions');
+        return $result && (int)($result->fetch_assoc()['total'] ?? 0) === 1;
+    }
+
     /**
      * Full-system archives are installation-wide. Tenant-scoped portal admins
      * must never create or read them from a shared multi-institution database.
      */
     public static function assertSingleInstitutionInstallation(mysqli $conn): void {
-        $result = $conn->query('SELECT COUNT(*) AS total FROM institutions');
-        $count = $result ? (int)($result->fetch_assoc()['total'] ?? 0) : 0;
-        if ($count !== 1) {
+        if (!self::isSingleInstitutionInstallation($conn)) {
             http_response_code(403);
             exit('System backups are unavailable because this database is not a single-institution installation.');
         }

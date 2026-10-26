@@ -1029,6 +1029,107 @@ CREATE TABLE `fee_legacy_installments` (
 -- Table structure for table `fee_challan_sequences`
 --
 
+CREATE TABLE `emergency_receipt_sequences` (
+  `institution_id` int(11) NOT NULL,
+  `sequence_year` smallint(5) unsigned NOT NULL,
+  `next_sequence` int(10) unsigned NOT NULL DEFAULT 1,
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`institution_id`,`sequence_year`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `emergency_receipt_batches` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL,
+  `session_id` int(11) DEFAULT NULL,
+  `batch_code` varchar(40) NOT NULL,
+  `serial_start` int(10) unsigned NOT NULL,
+  `serial_end` int(10) unsigned NOT NULL,
+  `quantity` smallint(5) unsigned NOT NULL,
+  `status` enum('open','closed') NOT NULL DEFAULT 'open',
+  `assigned_to` varchar(120) DEFAULT NULL,
+  `assigned_to_user_id` int(11) DEFAULT NULL,
+  `notes` varchar(500) DEFAULT NULL,
+  `issued_by` int(11) DEFAULT NULL,
+  `printed_at` datetime DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`), UNIQUE KEY `uq_emergency_batch_code` (`institution_id`,`batch_code`),
+  KEY `idx_emergency_batches_status` (`institution_id`,`status`,`created_at`),
+  KEY `idx_emergency_batch_custodian` (`institution_id`,`assigned_to_user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `emergency_receipt_batch_custody` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL,
+  `batch_id` bigint(20) unsigned NOT NULL,
+  `from_user_id` int(11) DEFAULT NULL,
+  `to_user_id` int(11) NOT NULL,
+  `transferred_by` int(11) NOT NULL,
+  `reason` varchar(500) NOT NULL,
+  `transferred_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_emergency_custody_batch` (`institution_id`,`batch_id`,`transferred_at`),
+  CONSTRAINT `fk_emergency_custody_batch` FOREIGN KEY (`batch_id`) REFERENCES `emergency_receipt_batches` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `emergency_receipts` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL, `batch_id` bigint(20) unsigned NOT NULL,
+  `receipt_code` varchar(40) NOT NULL, `verification_code` char(12) NOT NULL,
+  `status` enum('available','reconciled','void','lost') NOT NULL DEFAULT 'available',
+  `student_id` int(11) DEFAULT NULL, `handwritten_roll_no` varchar(64) DEFAULT NULL,
+  `amount` decimal(12,2) DEFAULT NULL, `received_date` date DEFAULT NULL,
+  `notes` varchar(500) DEFAULT NULL, `reconciled_by` int(11) DEFAULT NULL,
+  `fee_purpose` varchar(40) DEFAULT NULL,
+  `handwritten_fee_description` varchar(255) DEFAULT NULL,
+  `target_kind` enum('invoice','assignment','unapplied') DEFAULT NULL,
+  `target_id` int(11) DEFAULT NULL,
+  `payer_name` varchar(150) DEFAULT NULL,
+  `payer_relationship` varchar(40) DEFAULT NULL,
+  `payer_cnic` varchar(25) DEFAULT NULL,
+  `payer_phone` varchar(30) DEFAULT NULL,
+  `payer_signature_ref` varchar(120) DEFAULT NULL,
+  `reconciled_at` datetime DEFAULT NULL, `voided_by` int(11) DEFAULT NULL,
+  `void_reason` varchar(500) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`), UNIQUE KEY `uq_emergency_receipt_code` (`institution_id`,`receipt_code`),
+  KEY `idx_emergency_receipts_batch` (`institution_id`,`batch_id`,`status`),
+  KEY `idx_emergency_receipts_student` (`institution_id`,`student_id`,`received_date`),
+  KEY `idx_emergency_receipt_target` (`institution_id`,`target_kind`,`target_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `student_fee_credits` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL, `session_id` int(11) DEFAULT NULL,
+  `student_id` int(11) NOT NULL, `emergency_receipt_id` bigint(20) unsigned NOT NULL,
+  `original_amount` decimal(12,2) NOT NULL, `available_amount` decimal(12,2) NOT NULL,
+  `status` enum('open','partial','allocated','refunded') NOT NULL DEFAULT 'open',
+  `allocation_state` enum('pending','applied','attention') NOT NULL DEFAULT 'pending',
+  `allocation_message` varchar(500) DEFAULT NULL,
+  `allocation_attempted_at` datetime DEFAULT NULL,
+  `created_by` int(11) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`), UNIQUE KEY `uq_student_credit_receipt` (`institution_id`,`emergency_receipt_id`),
+  KEY `idx_student_fee_credits_open` (`institution_id`,`student_id`,`status`,`available_amount`),
+  KEY `idx_credit_allocation_state` (`institution_id`,`allocation_state`,`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `student_fee_credit_applications` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL, `credit_id` bigint(20) unsigned NOT NULL,
+  `fee_payment_id` int(11) NOT NULL, `amount` decimal(12,2) NOT NULL,
+  `applied_by` int(11) DEFAULT NULL, `applied_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `reversed_by` int(11) DEFAULT NULL, `reversed_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`), UNIQUE KEY `uq_credit_application_payment` (`institution_id`,`fee_payment_id`),
+  KEY `idx_credit_applications_credit` (`institution_id`,`credit_id`,`reversed_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Table structure for table `fee_challan_sequences`
+--
+
 CREATE TABLE `fee_challan_sequences` (
   `id` int(10) unsigned NOT NULL,
   `institution_id` int(10) unsigned NOT NULL,
@@ -1057,6 +1158,11 @@ CREATE TABLE `fee_payments` (
   `recorded_by` int(11) DEFAULT NULL,
   `status` enum('captured','voided') DEFAULT 'captured',
   `notes` text DEFAULT NULL,
+  `payer_name` varchar(150) DEFAULT NULL,
+  `payer_relationship` varchar(40) DEFAULT NULL,
+  `payer_cnic` varchar(25) DEFAULT NULL,
+  `payer_phone` varchar(30) DEFAULT NULL,
+  `payer_signature_ref` varchar(120) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
@@ -3223,6 +3329,7 @@ CREATE TABLE `students` (
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   `parent_phone` varchar(20) DEFAULT NULL,
+  `parent_email` varchar(255) DEFAULT NULL,
   `fee_plan_id` int(11) DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -5790,6 +5897,7 @@ CREATE TABLE IF NOT EXISTS `student_admission_refunds` (
   `admission_id` INT NOT NULL,
   `payment_id` INT NULL,
   `invoice_id` INT NULL,
+  `student_credit_id` BIGINT UNSIGNED NULL,
   `amount` DECIMAL(10,2) NOT NULL,
   `refund_date` DATE NOT NULL,
   `refund_method` VARCHAR(50) NOT NULL DEFAULT 'cheque',
@@ -5808,9 +5916,36 @@ CREATE TABLE IF NOT EXISTS `student_admission_refunds` (
   UNIQUE KEY `uq_refund_import_key` (`institution_id`, `legacy_import_key`),
   INDEX `idx_student` (`student_id`),
   INDEX `idx_refund_date` (`refund_date`),
+  INDEX `idx_refund_student_credit` (`institution_id`, `student_credit_id`),
   CONSTRAINT `fk_sar_inst_student` FOREIGN KEY (`institution_id`, `student_id`) REFERENCES `students` (`institution_id`, `id`) ON DELETE RESTRICT,
-  CONSTRAINT `fk_sar_admission` FOREIGN KEY (`admission_id`) REFERENCES `student_admissions` (`id`) ON DELETE RESTRICT
+  CONSTRAINT `fk_sar_admission` FOREIGN KEY (`admission_id`) REFERENCES `student_admissions` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_sar_student_credit` FOREIGN KEY (`student_credit_id`) REFERENCES `student_fee_credits` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS `student_admission_refund_allocations` (
+  `id` BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `institution_id` INT NOT NULL,
+  `refund_id` INT NOT NULL,
+  `payment_id` INT NOT NULL,
+  `invoice_id` INT NOT NULL,
+  `amount` DECIMAL(12,2) NOT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY `uq_refund_payment_allocation` (`institution_id`, `refund_id`, `payment_id`),
+  KEY `idx_refund_allocation_payment` (`institution_id`, `payment_id`),
+  KEY `idx_refund_allocation_invoice` (`institution_id`, `invoice_id`),
+  CONSTRAINT `fk_refund_allocation_refund` FOREIGN KEY (`refund_id`) REFERENCES `student_admission_refunds` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_refund_allocation_payment` FOREIGN KEY (`payment_id`) REFERENCES `fee_payments` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_refund_allocation_invoice` FOREIGN KEY (`invoice_id`) REFERENCES `fee_invoices` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `finance_period_controls` (
+  `institution_id` int(11) NOT NULL,
+  `closed_through_date` date DEFAULT NULL,
+  `close_reason` varchar(500) DEFAULT NULL,
+  `closed_by` int(11) DEFAULT NULL,
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`institution_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
 

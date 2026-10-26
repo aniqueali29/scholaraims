@@ -17,6 +17,7 @@ require_once __DIR__ . '/../includes/AdmissionLifecycleService.php';
 require_once __DIR__ . '/../includes/AuditEventService.php';
 require_once __DIR__ . '/../includes/StudentFeePlanService.php';
 require_once __DIR__ . '/../includes/FeePaymentOverrideService.php';
+require_once __DIR__ . '/../includes/EmergencyReceiptService.php';
 
 $rateLimiter = new DatabaseRateLimiter($conn);
 $securityHelper = new SecurityHelper($conn);
@@ -80,6 +81,7 @@ if (!in_array($active_subview, ['plans', 'scholarships', 'catalog'], true)) {
 }
 $userEmail = $_SESSION['email'] ?? '';
 $userId = (int)($_SESSION['user_id'] ?? 0);
+$emergencyReceiptService = new EmergencyReceiptService($conn, $institution_id, $active_session_id, $userId, $inst_tz);
 $userRole = strtolower((string)($_SESSION['role'] ?? ''));
 $can_manage_admissions = checkPermission('admission_lifecycle')
     || in_array($userRole, ['admin', 'super_admin'], true);
@@ -147,6 +149,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         'adjust_payment_date' => ['fee_payment_date_adjust'],
         'adjust_admission_form_payment_date' => ['admission_form_payment_date_adjust'],
         'find_invoice_by_ref' => ['fee_invoice_view', 'fee_invoices'],
+        'lookup_emergency_voucher_student' => ['fee_payment_collect'],
+        'collect_emergency_voucher' => ['fee_payment_collect'],
         'collect_admission_form_voucher' => ['fee_payment_collect', 'admission_collect_fees'],
         'search_students' => ['fee_invoice_view', 'fee_invoices'],
         'get_student_ledger' => ['fee_invoice_view', 'fee_invoices'],
@@ -214,7 +218,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
 
     // Rate Limiting on search & lookup
-    if (in_array($action, ['find_invoice_by_ref', 'search_students'])) {
+    if (in_array($action, ['find_invoice_by_ref', 'lookup_emergency_voucher_student', 'search_students'])) {
         $ip_hash = md5($_SERVER['REMOTE_ADDR'] ?? '');
         $limit_check = $rateLimiter->check($ip_hash, 'fees_' . $action, 60, 60);
         if (!$limit_check['allowed']) {
@@ -385,6 +389,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 break;
             }
             $feePlanId = !empty($_POST['fee_plan_id']) ? intval($_POST['fee_plan_id']) : null;
+            if ($feePlanId !== null) {
+                $response = ['status' => 'error', 'message' => 'Select an active student fee contract for package billing. Direct package invoices are not allowed.'];
+                break;
+            }
             $selectedPlanItemIds = null;
             if ($feePlanId !== null) {
                 $rawItemIds = $_POST['fee_plan_item_ids'] ?? [];
@@ -433,7 +441,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $_POST['payment_date'] ?? null,
                 $_POST['payment_notes'] ?? null,
                 !empty($override['authorized']),
-                $_POST['transaction_ref'] ?? null
+                $_POST['transaction_ref'] ?? null,
+                null,
+                ['name'=>$_POST['payer_name'] ?? '','relationship'=>$_POST['payer_relationship'] ?? '','cnic'=>$_POST['payer_cnic'] ?? '','phone'=>$_POST['payer_phone'] ?? '','signature_ref'=>$_POST['payer_signature_ref'] ?? '']
             );
             if (($response['status'] ?? '') === 'success' && !empty($override['authorized'])) {
                 $feePaymentOverrideService->consume();
@@ -478,9 +488,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             break;
 
         case 'find_invoice_by_ref':
-            $response = $feeService->findInvoiceByRef(trim($_POST['ref'] ?? ''));
-            if (($response['status'] ?? '') !== 'success') {
-                $afvResponse = $admissionFormVoucherService->findByRef(trim($_POST['ref'] ?? ''));
+            $lookupRef = strtoupper(trim((string)($_POST['ref'] ?? '')));
+            if (str_starts_with($lookupRef, 'F-') && !checkPermission('fee_payment_collect')) {
+                $response = ['status'=>'error','message'=>'Fee collection permission is required for emergency vouchers.'];
+                break;
+            }
+            $response = preg_match('/^F-\d{5,}$/', $lookupRef)
+                ? $emergencyReceiptService->prepareCollection($lookupRef)
+                : $feeService->findInvoiceByRef($lookupRef);
+            if (($response['status'] ?? '') !== 'success' && !str_starts_with($lookupRef, 'F-')) {
+                $afvResponse = $admissionFormVoucherService->findByRef($lookupRef);
                 if (($afvResponse['status'] ?? '') === 'success') {
                     $voucher = $afvResponse['voucher'];
                     $response = [
@@ -502,6 +519,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     ];
                 }
             }
+            break;
+
+        case 'lookup_emergency_voucher_student':
+            $response = $emergencyReceiptService->lookupForCollection(
+                (string)($_POST['receipt_code'] ?? ''),
+                (string)($_POST['verification_code'] ?? ''),
+                (string)($_POST['roll_no'] ?? '')
+            );
+            break;
+
+        case 'collect_emergency_voucher':
+            $response = $emergencyReceiptService->collectForCollection(
+                (string)($_POST['receipt_code'] ?? ''),
+                (string)($_POST['verification_code'] ?? ''),
+                (string)($_POST['roll_no'] ?? ''),
+                (float)($_POST['amount'] ?? 0),
+                (string)($_POST['received_date'] ?? ''),
+                (string)($_POST['notes'] ?? ''),
+                $institution,
+                $userEmail,
+                (string)($_POST['target_kind'] ?? ''),
+                (int)($_POST['target_id'] ?? 0),
+                (string)($_POST['fee_purpose'] ?? ''),
+                (string)($_POST['fee_description'] ?? ''),
+                ['name'=>$_POST['payer_name'] ?? '','relationship'=>$_POST['payer_relationship'] ?? '','cnic'=>$_POST['payer_cnic'] ?? '','phone'=>$_POST['payer_phone'] ?? '','signature_ref'=>$_POST['payer_signature_ref'] ?? '']
+            );
             break;
 
         case 'collect_admission_form_voucher':
@@ -720,7 +763,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             break;
 
         case 'bulk_mark_paid':
-            $response = $feeService->bulkMarkPaid($_POST['ids'] ?? [], $userId, $userEmail, $institution, (string)($_POST['method'] ?? 'cash'));
+            $response = $feeService->bulkMarkPaid(
+                $_POST['ids'] ?? [],
+                $userId,
+                $userEmail,
+                $institution,
+                (string)($_POST['method'] ?? 'cash'),
+                isset($_POST['payment_date']) ? (string)$_POST['payment_date'] : null,
+                isset($_POST['notes']) ? (string)$_POST['notes'] : null,
+                isset($_POST['transaction_ref']) ? (string)$_POST['transaction_ref'] : null,
+                [
+                    'name' => (string)($_POST['payer_name'] ?? ''),
+                    'relationship' => (string)($_POST['payer_relationship'] ?? ''),
+                    'cnic' => (string)($_POST['payer_cnic'] ?? ''),
+                    'phone' => (string)($_POST['payer_phone'] ?? ''),
+                    'signature_ref' => (string)($_POST['payer_signature_ref'] ?? ''),
+                ]
+            );
             break;
 
         case 'bulk_get_tokens':

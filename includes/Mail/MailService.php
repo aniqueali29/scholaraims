@@ -513,6 +513,21 @@ class MailService
                     $stmt->close();
                 }
             }
+            if (!$matches) {
+                $stmt = $conn->prepare(
+                    "SELECT id FROM students
+                     WHERE institution_id = ? AND LOWER(parent_email) = LOWER(?)
+                       AND status NOT IN ('inactive', 'suspended', 'graduated')
+                     ORDER BY id LIMIT 2"
+                );
+                if ($stmt) {
+                    $stmt->bind_param('is', $institutionId, $recipient);
+                    $stmt->execute();
+                    $result = $stmt->get_result();
+                    while ($row = $result->fetch_assoc()) $matches[] = ['type' => 'student_guardian', 'id' => (int)$row['id']];
+                    $stmt->close();
+                }
+            }
         }
 
         if (count($matches) === 1) {

@@ -31,6 +31,7 @@ requireLogin($_SERVER['REQUEST_URI'] ?? null, $isAjax, ['status' => 'error', 'me
 require_once(__DIR__ . '/../includes/app_context.php');
 require_once(__DIR__ . '/../includes/FeeService.php');
 require_once(__DIR__ . '/../includes/PayrollService.php');
+require_once(__DIR__ . '/../includes/FinancePeriodService.php');
 
 // 2. Multi-Tenant Institution Scope
 $institution = requireInstitutionApproval($conn);
@@ -62,6 +63,7 @@ try {
 
 $feeService = new FeeService($conn, $institution_id, $active_session_id, $inst_tz);
 $payrollService = new PayrollService($conn, (int)($_SESSION['user_id'] ?? 0));
+$financePeriodService = new FinancePeriodService($conn, $institution_id);
 
 // 5. CSRF Token
 if (empty($_SESSION['csrf_token'])) {
@@ -119,6 +121,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             case 'save_due_date_defaults':
                 $response = $feeService->saveDueDateDefaults($_POST);
+                break;
+
+            case 'save_accounting_period':
+                $response = $financePeriodService->save(
+                    ($_POST['closed_through_date'] ?? '') !== '' ? (string)$_POST['closed_through_date'] : null,
+                    (string)($_POST['close_reason'] ?? ''),
+                    $user_id
+                );
                 break;
 
             // --- Legacy All-In-One Settings (Safe Hydration) ---
@@ -238,6 +248,7 @@ $tab_aliases = [
     'print'           => 'challan_print',
     'late_fee'        => 'challan_print',
     'due_dates'       => 'due_date_defaults',
+    'period'          => 'accounting_period',
     'salary'          => 'salary_policy',
     'deduction'       => 'salary_policy',
     'attendance'      => 'salary_policy',
@@ -248,7 +259,7 @@ $tab_aliases = [
 ];
 
 $active_tab = $tab_aliases[$raw_tab] ?? $raw_tab;
-$allowed_tabs = ['voucher_bank', 'challan_print', 'due_date_defaults', 'salary_policy', 'tax_statutory', 'eobi_policy', 'data_import'];
+$allowed_tabs = ['voucher_bank', 'challan_print', 'due_date_defaults', 'accounting_period', 'salary_policy', 'tax_statutory', 'eobi_policy', 'data_import'];
 if (!in_array($active_tab, $allowed_tabs, true)) {
     $active_tab = 'voucher_bank';
 }
@@ -261,6 +272,7 @@ if ($freshInst) {
 $sms_settings     = $feeService->getFinanceSettings();
 $due_date_defaults = $feeService->getDueDateDefaults($inst_tz);
 $due_period_defaults = $feeService->getDuePeriodDefaults();
+$finance_period_control = $financePeriodService->getControl();
 $payroll_settings = $payrollService->getPayrollSettings($institution_id);
 $eobi_slabs       = $payrollService->getEobiSlabs($institution_id, false);
 $tax_slabs        = $payrollService->getIncomeTaxSlabs($institution_id, false);

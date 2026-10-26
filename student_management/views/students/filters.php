@@ -4,20 +4,31 @@
  * Part of the ScholarAIMS ERP Modularization Architecture
  */
 require_once __DIR__ . '/../layout/page_header.php';
+require_once __DIR__ . '/../layout/responsive_filter_drawer.php';
 ?>
 
 <div class="sa-module-page students-page-wrap">
 
     <?php ob_start(); ?>
         <div>
-            <button class="btn btn-outline-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm sa-btn-export" type="button" data-students-action="open-export-modal" style="min-width: 120px;">
-                <i class="fas fa-file-export me-2"></i>Export
+            <button class="btn btn-outline-primary rounded-pill text-nowrap shadow-sm sa-btn-export" type="button" data-students-action="open-export-modal" aria-label="Export students" title="Export students">
+                <i class="fas fa-file-export" aria-hidden="true"></i><span class="sa-btn-export-label">Export</span>
             </button>
         </div>
     <?php
     $studentsHeaderActions = ob_get_clean();
     $isExaminationStudents = ($students_context ?? 'academic') === 'examination';
     $isAcademicStudents = ($students_context ?? 'academic') === 'academic';
+    $studentActiveFilterCount = (int)(trim((string)$class_filter) !== '')
+        + (int)(trim((string)$section_filter) !== '')
+        + (int)(trim((string)($shift_filter ?? '')) !== '')
+        + (int)((string)$status_filter !== 'active')
+        + (int)((int)($session_filter ?? 0) !== (int)$active_session_id)
+        + (int)(trim((string)($technology_filter ?? '')) !== '')
+        + (int)((string)($concession_filter ?? 'all') !== 'all')
+        + (int)((string)($academic_record_filter ?? 'all') !== 'all')
+        + (int)((string)($sbte_status_filter ?? 'all') !== 'all')
+        + (int)(trim((string)$search_roll) !== '');
     renderPageHeader([
         'icon' => 'fas fa-users',
         'title' => 'Students',
@@ -49,7 +60,9 @@ require_once __DIR__ . '/../layout/page_header.php';
         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
 
         <div class="student-filter-bar-inner">
-            <!-- Select All Checkbox -->
+            <?php ob_start(); ?>
+            <div class="student-filter-drawer-content">
+            <!-- Bulk selection belongs with the other list controls. -->
             <div class="select-all-wrap">
                 <div class="form-check m-0 d-flex align-items-center">
                     <input class="form-check-input checkbox-md cursor-pointer border-secondary m-0" type="checkbox" id="selectAll">
@@ -162,5 +175,18 @@ require_once __DIR__ . '/../layout/page_header.php';
                     <input type="text" id="liveSearch" class="search-input search-input-clearable" aria-label="Search students" placeholder="Search name or roll no..." value="<?php echo htmlspecialchars($search_roll, ENT_QUOTES, 'UTF-8'); ?>">
                 </div>
             </div>
+            <button type="button" class="btn btn-outline-secondary d-lg-none sa-filter-drawer-reset" data-students-action="reset-filters">
+                <i class="fas fa-rotate-left me-2"></i>Reset filters
+            </button>
+            </div>
+            <?php
+            $studentFilterControls = ob_get_clean();
+            renderResponsiveFilterDrawer([
+                'id' => 'studentFilterDrawer',
+                'title' => 'Filter students',
+                'content' => $studentFilterControls,
+                'active_count' => $studentActiveFilterCount,
+            ]);
+            ?>
         </div>
     </div>

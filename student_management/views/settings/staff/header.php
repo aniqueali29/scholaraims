@@ -4,6 +4,7 @@
  */
 if (!defined('CSP_NONCE')) exit;
 require_once __DIR__ . '/../../layout/page_header.php';
+require_once __DIR__ . '/../../layout/responsive_filter_drawer.php';
 
 $currentStaffStatus = strtolower(trim((string)($filters['status'] ?? ($_GET['status'] ?? 'active'))));
 if (!in_array($currentStaffStatus, ['active', 'all', 'inactive', 'left'], true)) {
@@ -15,10 +16,15 @@ $roleCounts = $filter_counts['role'] ?? [];
 $deptCounts = $filter_counts['dept'] ?? [];
 $techCounts = $filter_counts['tech'] ?? [];
 $designationCounts = $filter_counts['designation'] ?? [];
+$activeStaffFilterCount = (int)($currentStaffStatus !== 'active')
+    + (int)(trim((string)($filters['role'] ?? '')) !== '')
+    + (int)(trim((string)($filters['dept'] ?? '')) !== '')
+    + (int)(trim((string)($filters['designation'] ?? '')) !== '')
+    + (int)(trim((string)($filters['search'] ?? '')) !== '');
 
 ob_start();
 ?>
-<div class="header-right-side">
+<div class="header-right-side sa-filter-drawer-fields">
     <select id="staffStatusFilter" class="pro-filter-select shadow-none staff-status-filter" data-current-status="<?= htmlspecialchars($currentStaffStatus, ENT_QUOTES, 'UTF-8') ?>" autocomplete="off">
         <option value="active" <?= $currentStaffStatus === 'active' ? 'selected' : '' ?>><?= htmlspecialchars($staffFilterCountLabel('Active Staff', $statusCounts['active'] ?? 0)) ?></option>
         <option value="all" <?= $currentStaffStatus === 'all' ? 'selected' : '' ?>><?= htmlspecialchars($staffFilterCountLabel('All Statuses', $statusCounts['all'] ?? 0)) ?></option>
@@ -63,6 +69,9 @@ ob_start();
         <input type="text" id="staffSearchInput" class="form-control pro-search-input shadow-none staff-search-input search-input-clearable" placeholder="Search team..." value="<?= htmlspecialchars($filters['search'] ?? '') ?>">
         <button type="button" class="btn-search-clear <?= !empty($filters['search']) ? 'is-visible' : '' ?>" style="<?= empty($filters['search']) ? 'display:none !important;' : 'display:inline-flex !important;' ?>" aria-label="Clear search"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display:block;pointer-events:none;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
     </div>
+    <button type="button" class="btn btn-outline-secondary d-lg-none sa-filter-drawer-reset" data-staff-action="reset-filters">
+        <i class="fas fa-rotate-left me-2"></i>Reset filters
+    </button>
 </div>
 <script nonce="<?= CSP_NONCE ?>">
 (() => {
@@ -73,6 +82,14 @@ ob_start();
 })();
 </script>
 <?php
+$staffFilterControls = ob_get_clean();
+ob_start();
+renderResponsiveFilterDrawer([
+    'id' => 'staffFilterDrawer',
+    'title' => 'Filter staff',
+    'content' => $staffFilterControls,
+    'active_count' => $activeStaffFilterCount,
+]);
 $staffHeaderActions = ob_get_clean();
 
 renderPageHeader([
