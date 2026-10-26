@@ -542,8 +542,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 (string)($_POST['target_kind'] ?? ''),
                 (int)($_POST['target_id'] ?? 0),
                 (string)($_POST['fee_purpose'] ?? ''),
-                (string)($_POST['fee_description'] ?? ''),
-                ['name'=>$_POST['payer_name'] ?? '','relationship'=>$_POST['payer_relationship'] ?? '','cnic'=>$_POST['payer_cnic'] ?? '','phone'=>$_POST['payer_phone'] ?? '','signature_ref'=>$_POST['payer_signature_ref'] ?? '']
+                (string)($_POST['fee_description'] ?? '')
             );
             break;
 

@@ -9,22 +9,18 @@
   };
   const printBatch = batchId => {
     const form = document.createElement('form');
-    form.method = 'post'; form.action = 'print-emergency-receipts'; form.target = '_blank';
-    const csrf = document.createElement('input'); csrf.type = 'hidden'; csrf.name = 'csrf_token'; csrf.value = batch?.querySelector('[name="csrf_token"]')?.value || '';
+    form.method = 'post'; form.action = page.dataset.printUrl || 'print-emergency-receipts'; form.target = '_blank';
+    const csrf = document.createElement('input'); csrf.type = 'hidden'; csrf.name = 'csrf_token'; csrf.value = page.dataset.csrf || '';
     const id = document.createElement('input'); id.type = 'hidden'; id.name = 'batch_id'; id.value = String(batchId);
-    form.append(csrf, id); document.body.appendChild(form); form.submit(); form.remove();
+    form.append(csrf, id); document.body.appendChild(form); form.submit();
+    window.setTimeout(() => form.remove(), 10000);
   };
   const batch = document.getElementById('emergencyBatchForm');
   if (batch) batch.addEventListener('submit', async event => {
     event.preventDefault(); const button = batch.querySelector('button[type="submit"]'); button.disabled = true;
-    try { const result = await submit(batch); notify(result.message, result.status === 'success' ? 'success' : 'error'); if (result.status === 'success') { printBatch(result.batch_id); window.location.reload(); } }
+    try { const result = await submit(batch); notify(result.message, result.status === 'success' ? 'success' : 'error'); if (result.status === 'success') { printBatch(result.batch_id); window.setTimeout(() => window.location.reload(), 1500); } }
     catch (_) { notify('Unable to reserve the receipt batch.', 'error'); } finally { button.disabled = false; }
   });
-  document.querySelectorAll('.printEmergencyBatchForm').forEach(form => form.addEventListener('submit', event => {
-    event.preventDefault();
-    const id = form.querySelector('[name="batch_id"]')?.value;
-    if (id) printBatch(id);
-  }));
   const unavailable = document.getElementById('emergencyUnavailableForm');
   if (unavailable) unavailable.addEventListener('submit', async event => {
     event.preventDefault(); const button = unavailable.querySelector('button[type="submit"]'); button.disabled = true;

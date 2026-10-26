@@ -34,7 +34,7 @@ $service = new EmergencyReceiptService(
     $tz
 );
 $batchId = (int)($_POST['batch_id'] ?? 0);
-$claim = $service->claimBatchForFirstPrint($batchId);
+$claim = $service->authorizeBatchPrint($batchId);
 if (($claim['status'] ?? '') !== 'success') {
     http_response_code(409);
     exit(htmlspecialchars((string)($claim['message'] ?? 'This batch cannot be printed.'), ENT_QUOTES, 'UTF-8'));
@@ -43,6 +43,10 @@ $batch = $service->batchForPrint($batchId);
 if (!$batch) {
     http_response_code(404);
     exit('Batch not found.');
+}
+if (empty($batch['receipts'])) {
+    http_response_code(409);
+    exit('No available vouchers remain in this batch. Reconciled, lost, and void vouchers cannot be reprinted.');
 }
 
 $bank_name = (string)(!empty($institution['bank_name']) ? $institution['bank_name'] : 'Any Scheduled Bank');

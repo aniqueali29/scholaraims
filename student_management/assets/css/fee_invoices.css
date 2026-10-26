@@ -2416,6 +2416,26 @@
     white-space: nowrap;
 }
 
+#voucherRefModal .select2-container {
+    width: 100% !important;
+    max-width: 100%;
+}
+
+#voucherRefModal .select2-selection__rendered {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#voucherRefModal .select2-dropdown {
+    max-width: calc(100vw - 2rem);
+}
+
+#voucherRefModal .select2-results__option {
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
 .emergency-roll-row {
     display: flex;
     gap: .65rem;
