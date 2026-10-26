@@ -88,7 +88,8 @@ try {
     $invoiceModal = file_get_contents(__DIR__ . '/../student_management/views/fees/invoices_modals.php');
     $invoiceScript = file_get_contents(__DIR__ . '/../student_management/assets/js/fee_invoices.js');
     $invoiceStyles = file_get_contents(__DIR__ . '/../student_management/assets/css/fee_invoices.css');
-    $check(str_contains($service, 'claimBatchForFirstPrint') && str_contains($service, 'printed_at IS NULL') && str_contains($printController, "REQUEST_METHOD'] !== 'POST'"), 'controlled batches are claimed atomically and cannot be printed twice');
+    $check(str_contains($service, 'authorizeBatchPrint') && str_contains($service, "'print_type'=>\$isReprint ? 'reprint' : 'initial'") && str_contains($printController, "REQUEST_METHOD'] !== 'POST'"), 'initial prints and controlled reprints require POST and preserve audit evidence');
+    $check(str_contains($emergencyLayout, 'Reprint available vouchers') && str_contains($emergencyLayout, "getAppBaseUrl().'print-emergency-receipts'"), 'Batch History exposes a stable tenant-authorized reprint action');
     $check(str_contains($feesController, "\$_POST['verification_code']") && str_contains($invoiceModal, 'emergencyVoucherVerificationCode') && str_contains($invoiceScript, "data.set('verification_code'"), 'Collect Fee requires the validation code printed on the physical voucher');
     $check(str_contains($feesController, "case 'lookup_emergency_voucher_student'") && str_contains($feesController, "case 'collect_emergency_voucher'"), 'Collect Fee controller exposes the controlled F-voucher workflow');
     $check(!str_contains($emergencyLayout, 'emergencyReconcileForm') && !str_contains($emergencyController, "\$action === 'reconcile'"), 'Emergency Receipts page does not duplicate the Collect Fee workflow');
@@ -97,6 +98,9 @@ try {
     $check(str_contains($invoiceModal, 'emergencyVoucherRollNo') && str_contains($invoiceModal, 'emergencyVoucherAmount'), 'Collect Fee modal asks for roll number and handwritten amount');
     $check(str_contains($invoiceScript, 'findEmergencyVoucherStudent') && str_contains($invoiceScript, 'collectEmergencyVoucher'), 'Collect Fee UI verifies the student before recording payment');
     $check(str_contains($invoiceModal, 'emergencyVoucherFeeTarget') && str_contains($invoiceModal, 'emergencyVoucherPurpose') && str_contains($invoiceScript, "data.set('target_kind'"), 'Collect Fee requires purpose and an explicit official target');
+    $check(str_contains($service, 'JOIN fee_invoices legacy') && str_contains($service, 'legacy.fee_assignment_id IS NULL'), 'fee targets count both direct and legacy package charges before offering a new charge');
+    $check(!str_contains($invoiceModal, 'emergencyVoucherPayerName') && !str_contains($invoiceModal, 'emergencyVoucherSignatureRef') && !str_contains($invoiceScript, "data.set('payer_name'"), 'verified student collection omits redundant payer and signature fields');
+    $check(str_contains($invoiceScript, "dropdownParent: jQuery('#voucherRefModal')") && str_contains($invoiceStyles, '#voucherRefModal .select2-results__option'), 'official fee choices stay readable inside the collection modal');
     $receiptController = file_get_contents(__DIR__ . '/../student_management/print_fee_payment_receipt.php');
     $check(str_contains($service, 'payment_ids=') && str_contains($receiptController, 'COLL-') && str_contains($receiptController, 'foreach ($receipts as $allocation)'), 'split emergency collection prints one combined allocation receipt');
     $check(str_contains($invoiceScript, "msg.textContent = ''") && str_contains($invoiceStyles, '.emergency-roll-row') && str_contains($invoiceStyles, '@media (max-width: 575.98px)'), 'accepted voucher state clears stale errors and the roll-number step stacks on mobile');

@@ -1138,12 +1138,16 @@ window.FinanceModule = window.FinanceModule || {};
             const emergencyBox = document.getElementById('emergencyVoucherCollectBox');
             if (emergencyBox) emergencyBox.classList.add('d-none');
             document.getElementById('emergencyStudentMatch')?.classList.add('d-none');
-            ['emergencyVoucherVerificationCode', 'emergencyVoucherRollNo', 'emergencyVoucherAmount', 'emergencyVoucherNotes', 'emergencyVoucherPurpose', 'emergencyVoucherFeeDescription', 'emergencyVoucherPayerName', 'emergencyVoucherPayerRelationship', 'emergencyVoucherPayerCnic', 'emergencyVoucherPayerPhone', 'emergencyVoucherSignatureRef'].forEach(id => {
+            ['emergencyVoucherVerificationCode', 'emergencyVoucherRollNo', 'emergencyVoucherAmount', 'emergencyVoucherNotes', 'emergencyVoucherPurpose', 'emergencyVoucherFeeDescription'].forEach(id => {
                 const input = document.getElementById(id);
                 if (input) input.value = '';
             });
             const emergencyTarget = document.getElementById('emergencyVoucherFeeTarget');
-            if (emergencyTarget) { emergencyTarget.innerHTML = '<option value="">Find the student first</option>'; emergencyTarget.disabled = true; }
+            if (emergencyTarget) {
+                emergencyTarget.innerHTML = '<option value="">Find the student first</option>';
+                emergencyTarget.disabled = true;
+                if (window.jQuery && jQuery.fn.select2 && jQuery(emergencyTarget).hasClass('select2-hidden-accessible')) jQuery(emergencyTarget).trigger('change');
+            }
             modal.show();
         }
     };
@@ -1190,8 +1194,25 @@ window.FinanceModule = window.FinanceModule || {};
                 const target = document.getElementById('emergencyVoucherFeeTarget');
                 if (target) {
                     target.innerHTML = '<option value="">Select exact written fee target</option>';
-                    (result.fee_targets || []).forEach(item => { const option=document.createElement('option'); option.value=`${item.kind}:${item.id}`; option.dataset.kind=item.kind; option.dataset.id=item.id; option.textContent=item.available_amount == null ? item.label : `${item.label} — Rs. ${Number(item.available_amount).toFixed(2)}`; target.appendChild(option); });
+                    (result.fee_targets || []).forEach(item => {
+                        const option = document.createElement('option');
+                        option.value = `${item.kind}:${item.id}`;
+                        option.dataset.kind = item.kind;
+                        option.dataset.id = item.id;
+                        const amount = Number(item.available_amount).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                        option.textContent = item.available_amount == null
+                            ? item.label
+                            : `${item.kind === 'invoice' ? 'Open invoice' : 'New approved charge'} · ${item.label} · Rs. ${amount}`;
+                        target.appendChild(option);
+                    });
                     target.disabled = false;
+                    if (window.jQuery && jQuery.fn.select2) {
+                        const $target = jQuery(target);
+                        if (!$target.hasClass('select2-hidden-accessible')) {
+                            $target.select2({ width: '100%', dropdownParent: jQuery('#voucherRefModal') });
+                        }
+                        $target.val('').trigger('change');
+                    }
                 }
                 document.getElementById('emergencyStudentMatch')?.classList.remove('d-none');
                 document.getElementById('emergencyVoucherAmount')?.focus();
@@ -1210,10 +1231,8 @@ window.FinanceModule = window.FinanceModule || {};
         const targetOption = document.getElementById('emergencyVoucherFeeTarget')?.selectedOptions[0];
         const purpose = document.getElementById('emergencyVoucherPurpose')?.value || '';
         const feeDescription = document.getElementById('emergencyVoucherFeeDescription')?.value.trim() || '';
-        const payerName = document.getElementById('emergencyVoucherPayerName')?.value.trim() || '';
-        const payerRelationship = document.getElementById('emergencyVoucherPayerRelationship')?.value || '';
-        if (Number(amount) <= 0 || !receivedDate || !targetOption?.dataset.kind || !purpose || !feeDescription || !payerName || !payerRelationship) {
-            if (typeof showToast === 'function') showToast('Enter amount, date, payer, handwritten purpose, description, and the exact official fee target.', 'danger');
+        if (Number(amount) <= 0 || !receivedDate || !targetOption?.dataset.kind || !purpose || !feeDescription) {
+            if (typeof showToast === 'function') showToast('Enter the amount, date, handwritten purpose, description, and exact official fee target.', 'danger');
             return;
         }
         const original = button.innerHTML;
@@ -1233,11 +1252,6 @@ window.FinanceModule = window.FinanceModule || {};
         data.set('target_id', targetOption.dataset.id || '0');
         data.set('fee_purpose', purpose);
         data.set('fee_description', feeDescription);
-        data.set('payer_name', payerName);
-        data.set('payer_relationship', payerRelationship);
-        data.set('payer_cnic', document.getElementById('emergencyVoucherPayerCnic')?.value.trim() || '');
-        data.set('payer_phone', document.getElementById('emergencyVoucherPayerPhone')?.value.trim() || '');
-        data.set('payer_signature_ref', document.getElementById('emergencyVoucherSignatureRef')?.value.trim() || '');
         data.set('csrf_token', window.currentCsrfToken);
         fetch(window.ACTION_HUB, { method: 'POST', body: data })
             .then(parseFeeResponse)

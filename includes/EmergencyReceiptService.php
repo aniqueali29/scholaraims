@@ -176,12 +176,19 @@ final class EmergencyReceiptService {
         foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $row) $targets[]=['kind'=>'invoice','id'=>(int)$row['id'],'label'=>$row['consumer_number'].' — '.$row['title'],'available_amount'=>(float)$row['available_amount']];
         $stmt->close();
         $stmt=$this->conn->prepare("SELECT a.id,fp.name,
-                GREATEST(0,a.contract_net_amount-COALESCE((SELECT SUM(i.total_amount) FROM fee_invoices i WHERE i.institution_id=a.institution_id AND i.fee_assignment_id=a.id AND i.status NOT IN ('cancelled','exempted')),0)) available_amount
+                GREATEST(0,a.contract_net_amount
+                    - COALESCE((SELECT SUM(i.total_amount) FROM fee_invoices i WHERE i.institution_id=a.institution_id AND i.fee_assignment_id=a.id AND i.status NOT IN ('cancelled','exempted')),0)
+                    - COALESCE((SELECT SUM(fii.amount-fii.discount_amount)
+                        FROM fee_invoice_items fii
+                        JOIN fee_invoices legacy ON legacy.id=fii.invoice_id AND legacy.institution_id=fii.institution_id
+                        WHERE fii.institution_id=a.institution_id AND fii.fee_assignment_id=a.id
+                          AND legacy.fee_assignment_id IS NULL AND legacy.status NOT IN ('cancelled','exempted')),0)
+                ) available_amount
             FROM student_fee_plan_assignments a JOIN fee_plans fp ON fp.id=a.fee_plan_id AND fp.institution_id=a.institution_id
             WHERE a.institution_id=? AND a.student_id=? AND a.session_id=? AND a.status='active' AND a.contract_net_amount IS NOT NULL
             HAVING available_amount>0 ORDER BY a.id");
         $stmt->bind_param('iii',$this->institutionId,$studentId,$this->sessionId); $stmt->execute();
-        foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $row) $targets[]=['kind'=>'assignment','id'=>(int)$row['id'],'label'=>'Create next approved charge — '.$row['name'],'available_amount'=>(float)$row['available_amount']];
+        foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $row) $targets[]=['kind'=>'assignment','id'=>(int)$row['id'],'label'=>$row['name'],'available_amount'=>(float)$row['available_amount']];
         $stmt->close();
         $targets[]=['kind'=>'unapplied','id'=>0,'label'=>'Keep as unapplied advance for later resolution','available_amount'=>null];
         return $targets;
@@ -203,8 +210,8 @@ final class EmergencyReceiptService {
         return $this->lookup($receiptCode, $verificationCode, $rollNo);
     }
 
-    public function collectForCollection(string $receiptCode, string $verificationCode, string $rollNo, float $amount, string $receivedDate, string $notes, array $institution, string $actorEmail, string $targetKind = '', int $targetId = 0, string $feePurpose = '', string $feeDescription = '', array $payer = []): array {
-        $result = $this->reconcile($receiptCode, $verificationCode, $rollNo, $amount, $receivedDate, $notes, $institution, $actorEmail,$targetKind,$targetId,$feePurpose,$feeDescription,$payer);
+    public function collectForCollection(string $receiptCode, string $verificationCode, string $rollNo, float $amount, string $receivedDate, string $notes, array $institution, string $actorEmail, string $targetKind = '', int $targetId = 0, string $feePurpose = '', string $feeDescription = ''): array {
+        $result = $this->reconcile($receiptCode, $verificationCode, $rollNo, $amount, $receivedDate, $notes, $institution, $actorEmail,$targetKind,$targetId,$feePurpose,$feeDescription);
         if (($result['status'] ?? '') === 'success' && !empty($result['application']['payment_ids'][0])) {
             $paymentIds = array_values(array_unique(array_map('intval',$result['application']['payment_ids'])));
             $paymentId = $paymentIds[0];
@@ -216,7 +223,7 @@ final class EmergencyReceiptService {
         return $result;
     }
 
-    public function reconcile(string $receiptCode, string $verificationCode, string $rollNo, float $amount, string $receivedDate, string $notes, array $institution = [], string $actorEmail = '', string $targetKind = '', int $targetId = 0, string $feePurpose = '', string $feeDescription = '', array $payer = []): array {
+    public function reconcile(string $receiptCode, string $verificationCode, string $rollNo, float $amount, string $receivedDate, string $notes, array $institution = [], string $actorEmail = '', string $targetKind = '', int $targetId = 0, string $feePurpose = '', string $feeDescription = ''): array {
         $amount = round($amount, 2);
         if ($amount <= 0 || $amount > 999999999.99) return $this->error('Enter a valid received amount.');
         $date = DateTimeImmutable::createFromFormat('!Y-m-d', $receivedDate, $this->timezone);
@@ -234,12 +241,11 @@ final class EmergencyReceiptService {
         if (!in_array($feePurpose,$allowedPurposes,true)) return $this->error('Select the handwritten fee purpose.');
         $feeDescription=mb_substr(trim($feeDescription),0,255);
         if ($feeDescription === '') return $this->error('Enter the fee description written on the paper voucher.');
-        $payerName=mb_substr(trim((string)($payer['name'] ?? '')),0,150);
-        $payerRelationship=mb_substr(trim((string)($payer['relationship'] ?? '')),0,40);
-        if ($payerName==='' || $payerRelationship==='') return $this->error('Enter the payer name and relationship written on the paper voucher.');
-        $payerCnic=mb_substr(trim((string)($payer['cnic'] ?? '')),0,25) ?: null;
-        $payerPhone=mb_substr(trim((string)($payer['phone'] ?? '')),0,30) ?: null;
-        $payerSignatureRef=mb_substr(trim((string)($payer['signature_ref'] ?? '')),0,120) ?: null;
+        $payerName=null;
+        $payerRelationship=null;
+        $payerCnic=null;
+        $payerPhone=null;
+        $payerSignatureRef=null;
 
         $daybook = new DaybookService($this->conn, $this->institutionId, $this->actorUserId);
         $cash = $daybook->resolveSystemAccount('fee_cash') ?: $daybook->resolveSystemAccount('cash');
@@ -399,7 +405,14 @@ final class EmergencyReceiptService {
                 FROM student_fee_plan_assignments a
                 WHERE a.institution_id=? AND a.student_id=? AND a.session_id=? AND a.status='active'
                   AND a.contract_net_amount IS NOT NULL
-                  AND a.contract_net_amount > COALESCE((SELECT SUM(i.total_amount) FROM fee_invoices i WHERE i.institution_id=a.institution_id AND i.fee_assignment_id=a.id AND i.status NOT IN ('cancelled','exempted')),0)
+                  AND a.contract_net_amount > (
+                      COALESCE((SELECT SUM(i.total_amount) FROM fee_invoices i WHERE i.institution_id=a.institution_id AND i.fee_assignment_id=a.id AND i.status NOT IN ('cancelled','exempted')),0)
+                      + COALESCE((SELECT SUM(fii.amount-fii.discount_amount)
+                          FROM fee_invoice_items fii
+                          JOIN fee_invoices legacy ON legacy.id=fii.invoice_id AND legacy.institution_id=fii.institution_id
+                          WHERE fii.institution_id=a.institution_id AND fii.fee_assignment_id=a.id
+                            AND legacy.fee_assignment_id IS NULL AND legacy.status NOT IN ('cancelled','exempted')),0)
+                  )
                   {$assignmentFilter} ORDER BY a.id LIMIT 1");
             if ($targetKind === 'assignment') $stmt->bind_param('iiii',$this->institutionId,$studentId,$sessionId,$targetId);
             else $stmt->bind_param('iii',$this->institutionId,$studentId,$sessionId);
@@ -436,7 +449,14 @@ final class EmergencyReceiptService {
         $stmt->execute(); $outstanding=(float)$stmt->get_result()->fetch_column(); $stmt->close();
         $unbilled=0.0;
         if ($assignmentId>0 && $targetKind === '') {
-            $stmt=$this->conn->prepare("SELECT GREATEST(0,a.contract_net_amount-COALESCE((SELECT SUM(i.total_amount) FROM fee_invoices i WHERE i.institution_id=a.institution_id AND i.fee_assignment_id=a.id AND i.status NOT IN ('cancelled','exempted')),0)) unbilled FROM student_fee_plan_assignments a WHERE a.id=? AND a.institution_id=? AND a.student_id=? LIMIT 1");
+            $stmt=$this->conn->prepare("SELECT GREATEST(0,a.contract_net_amount
+                - COALESCE((SELECT SUM(i.total_amount) FROM fee_invoices i WHERE i.institution_id=a.institution_id AND i.fee_assignment_id=a.id AND i.status NOT IN ('cancelled','exempted')),0)
+                - COALESCE((SELECT SUM(fii.amount-fii.discount_amount)
+                    FROM fee_invoice_items fii
+                    JOIN fee_invoices legacy ON legacy.id=fii.invoice_id AND legacy.institution_id=fii.institution_id
+                    WHERE fii.institution_id=a.institution_id AND fii.fee_assignment_id=a.id
+                      AND legacy.fee_assignment_id IS NULL AND legacy.status NOT IN ('cancelled','exempted')),0)
+            ) unbilled FROM student_fee_plan_assignments a WHERE a.id=? AND a.institution_id=? AND a.student_id=? LIMIT 1");
             $stmt->bind_param('iii',$assignmentId,$this->institutionId,$studentId); $stmt->execute(); $unbilled=(float)($stmt->get_result()->fetch_column() ?: 0); $stmt->close();
         }
         $applyAmount=round(min((float)$credit['available_amount'],$outstanding+$unbilled),2);
@@ -470,7 +490,7 @@ final class EmergencyReceiptService {
         return $batch;
     }
 
-    public function claimBatchForFirstPrint(int $batchId): array {
+    public function authorizeBatchPrint(int $batchId): array {
         if ($batchId <= 0) return $this->error('Batch not found.');
         try {
             $this->conn->begin_transaction();
@@ -478,17 +498,30 @@ final class EmergencyReceiptService {
             $stmt->bind_param('ii', $batchId, $this->institutionId);
             $stmt->execute(); $batch = $stmt->get_result()->fetch_assoc(); $stmt->close();
             if (!$batch) throw new DomainException('Batch not found.');
-            if (!empty($batch['printed_at'])) throw new DomainException('This controlled batch has already been printed. Create a replacement batch instead of producing duplicate serials.');
-            $stmt = $this->conn->prepare("UPDATE emergency_receipt_batches SET printed_at=NOW() WHERE id=? AND institution_id=? AND printed_at IS NULL");
+            $stmt = $this->conn->prepare("SELECT COUNT(*) FROM emergency_receipts WHERE batch_id=? AND institution_id=? AND status='available'");
             $stmt->bind_param('ii', $batchId, $this->institutionId);
-            $stmt->execute();
-            if ($stmt->affected_rows !== 1) throw new RuntimeException('The batch print state changed. Reload and retry.');
-            $stmt->close();
-            if (!$this->audit('EMERGENCY_RECEIPT_BATCH_PRINTED', 'emergency_receipt_batch', $batchId, 'Controlled emergency receipt batch printed for the first time.', ['batch_code'=>(string)$batch['batch_code']])) {
+            $stmt->execute(); $availableCount = (int)$stmt->get_result()->fetch_column(); $stmt->close();
+            if ($availableCount < 1) throw new DomainException('No available vouchers remain in this batch. Reconciled, lost, and void vouchers cannot be reprinted.');
+            $isReprint = !empty($batch['printed_at']);
+            if (!$isReprint) {
+                $stmt = $this->conn->prepare("UPDATE emergency_receipt_batches SET printed_at=NOW() WHERE id=? AND institution_id=? AND printed_at IS NULL");
+                $stmt->bind_param('ii', $batchId, $this->institutionId);
+                $stmt->execute();
+                if ($stmt->affected_rows !== 1) throw new RuntimeException('The batch print state changed. Reload and retry.');
+                $stmt->close();
+            }
+            $summary = $isReprint
+                ? 'Controlled emergency receipt batch reprinted from batch history.'
+                : 'Controlled emergency receipt batch printed for the first time.';
+            if (!$this->audit('EMERGENCY_RECEIPT_BATCH_PRINTED', 'emergency_receipt_batch', $batchId, $summary, [
+                'batch_code'=>(string)$batch['batch_code'],
+                'print_type'=>$isReprint ? 'reprint' : 'initial',
+                'original_printed_at'=>$batch['printed_at'] ?: null,
+            ])) {
                 throw new RuntimeException('Printing was blocked because audit evidence was unavailable.');
             }
             $this->conn->commit();
-            return ['status'=>'success'];
+            return ['status'=>'success','reprint'=>$isReprint];
         } catch (Throwable $e) {
             $this->conn->rollback();
             return $this->error($e->getMessage());
