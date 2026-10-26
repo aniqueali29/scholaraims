@@ -169,11 +169,11 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
                 <h5 class="modal-title fw-bold text-dark"><i class="fas fa-cash-register me-2 text-primary"></i>Collect Payment</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" data-tour="inv-modal-pay-close"></button>
             </div>
-            <div class="modal-body p-0 payment-modal-body">
-                <form id="recordPaymentForm" method="POST" data-ajax-self="true" data-fee-submit="submit-payment">
-                    <input type="hidden" name="action" value="record_payment">
-                    <input type="hidden" name="invoice_id" id="payInvId">
-                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+            <form id="recordPaymentForm" class="payment-modal-form" method="POST" data-ajax-self="true" data-fee-submit="submit-payment">
+                <input type="hidden" name="action" value="record_payment">
+                <input type="hidden" name="invoice_id" id="payInvId">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                <div class="modal-body p-0 payment-modal-body">
                     <div class="payment-modal-top">
                         <div class="payment-student-strip">
                             <div class="bg-primary bg-opacity-10 text-primary rounded-circle d-flex align-items-center justify-content-center pay-avatar-badge">
@@ -247,13 +247,16 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
                             <div class="form-text">Shown in payment history, reports, and the payment receipt.</div>
                         </div>
                     </div>
-                    <div class="payment-modal-footer">
-                        <button type="submit" class="btn btn-primary w-100 rounded-pill fw-bold shadow-lg payment-submit-btn">
-                            <i class="fas fa-check-circle me-2"></i>CONFIRM &amp; RECORD PAYMENT
-                        </button>
-                    </div>
-                </form>
-            </div>
+                </div>
+                <div class="payment-modal-footer">
+                    <button type="button" class="btn btn-light border rounded-pill fw-semibold payment-cancel-btn" data-bs-dismiss="modal">
+                        Cancel
+                    </button>
+                    <button type="submit" class="btn btn-primary rounded-pill fw-bold payment-submit-btn">
+                        <i class="fas fa-check-circle me-2"></i>CONFIRM &amp; RECORD PAYMENT
+                    </button>
+                </div>
+            </form>
         </div>
     </div>
 </div>

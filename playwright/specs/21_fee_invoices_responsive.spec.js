@@ -263,6 +263,23 @@ test.describe('Phase 3.1 — Fee Invoices responsive UI', () => {
     await expect(payModal.locator('#paymentNotes')).toBeVisible();
     await expect(payModal.locator('#paymentNotes')).toHaveAttribute('maxlength', '500');
     await expect(payModal.locator('label[for="paymentNotes"]')).toContainText('OPTIONAL');
+    const paymentBody = payModal.locator('.payment-modal-body');
+    const paymentCancel = payModal.locator('.payment-cancel-btn');
+    const paymentSubmit = payModal.locator('.payment-submit-btn');
+    await expect(paymentCancel).toBeVisible();
+    await expect(paymentCancel).toHaveAttribute('type', 'button');
+    await expect(paymentCancel).toHaveAttribute('data-bs-dismiss', 'modal');
+    await expect(paymentSubmit).toBeVisible();
+    expect(await paymentSubmit.evaluate(button => button.getBoundingClientRect().height)).toBeLessThanOrEqual(44);
+    expect(await paymentCancel.evaluate(button => button.getBoundingClientRect().width)).toBeGreaterThan(250);
+    await paymentBody.evaluate(body => { body.scrollTop = body.scrollHeight; });
+    await expect(paymentSubmit).toBeInViewport();
+    await expect(paymentCancel).toBeInViewport();
+    await page.setViewportSize({ width: 1024, height: 900 });
+    expect(await paymentSubmit.evaluate(button => {
+      const footer = button.closest('.payment-modal-footer');
+      return footer ? button.getBoundingClientRect().width < footer.getBoundingClientRect().width : false;
+    })).toBe(true);
     await closeModal(page, 'payModal');
 
     await row.locator('.invoice-btn-more').click();
