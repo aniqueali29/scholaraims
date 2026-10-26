@@ -2,7 +2,6 @@
 
 require_once __DIR__ . '/RolePermissionCatalog.php';
 require_once __DIR__ . '/AuditEventService.php';
-require_once __DIR__ . '/InstitutionService.php';
 require_once __DIR__ . '/AuthSessionService.php';
 
 final class UserImpersonationService
@@ -40,10 +39,9 @@ final class UserImpersonationService
         if ((int)($target['blocked'] ?? 0) === 1) {
             return ['success' => false, 'message' => 'Suspended accounts cannot be opened.', 'code' => 403];
         }
-        if ((int)($target['is_verified'] ?? 0) !== 1
-            && !InstitutionService::isLoginVerificationBypassActive($this->conn, $institutionId)) {
-            return ['success' => false, 'message' => 'Unverified accounts cannot be opened.', 'code' => 403];
-        }
+        // Login as User is an audited Super Admin view, not authentication as the
+        // target. Keep real password logins verification-gated in AuthService, but
+        // allow an admin to preview an active account before its owner completes setup.
         $targetRole = strtolower(trim((string)$target['role']));
         if (!in_array($targetRole, ['super_admin', 'admin', 'owner', 'student'], true)
             && in_array(strtolower((string)($target['staff_status'] ?? 'active')), ['inactive', 'left'], true)) {
@@ -175,7 +173,7 @@ final class UserImpersonationService
         if ($userId <= 0) return null;
         $stmt = $this->conn->prepare(
             "SELECT id, name, email, username, institution_id, role, permissions,
-                    technology_id, department_id, force_password_change, blocked, is_verified, staff_status,
+                    technology_id, department_id, force_password_change, blocked, staff_status,
                     NULL AS student_id
              FROM users
              WHERE id = ? AND institution_id = ?
@@ -213,7 +211,7 @@ final class UserImpersonationService
     {
         $stmt = $this->conn->prepare(
             "SELECT u.id, u.name, u.email, u.username, u.institution_id, u.role, u.permissions,
-                    u.technology_id, u.department_id, u.force_password_change, u.blocked, u.is_verified, u.staff_status,
+                    u.technology_id, u.department_id, u.force_password_change, u.blocked, u.staff_status,
                     s.id AS student_id, s.status AS student_status
              FROM students s
              JOIN users u
