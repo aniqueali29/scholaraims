@@ -102,6 +102,7 @@ try {
 } finally {
     if ($conn->errno === 0) $conn->rollback();
     if ($admissionId > 0) $conn->query("DELETE FROM student_admission_status_history WHERE institution_id = 1 AND admission_id = {$admissionId}");
+    if ($admissionId > 0) $conn->query("DELETE FROM student_admission_refund_allocations WHERE institution_id = 1 AND refund_id IN (SELECT id FROM student_admission_refunds WHERE institution_id = 1 AND admission_id = {$admissionId})");
     if ($admissionId > 0) $conn->query("DELETE FROM student_admission_refunds WHERE institution_id = 1 AND admission_id = {$admissionId}");
     if ($paymentId > 0) $conn->query("DELETE FROM fee_payments WHERE institution_id = 1 AND id = {$paymentId}");
     if ($invoiceId > 0) $conn->query("DELETE FROM fee_invoices WHERE institution_id = 1 AND id = {$invoiceId}");

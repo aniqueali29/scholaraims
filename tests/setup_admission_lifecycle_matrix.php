@@ -47,6 +47,14 @@ $queries = [
     "INSERT INTO academic_class_sections (institution_id, class_name, section, is_active) VALUES
         (1, 'First Year', 'A', 1),
         (2, 'First Year', 'A', 1)",
+    "INSERT INTO accounting_accounts (institution_id, account_code, account_name, account_type, normal_balance, is_cash_account, is_bank_account, is_active) VALUES
+        (1, 'DEV-CASH', 'DEV_TEST Cash', 'asset', 'debit', 1, 0, 1),
+        (1, 'DEV-BANK', 'DEV_TEST Bank', 'asset', 'debit', 0, 1, 1),
+        (1, 'DEV-FEE-INCOME', 'DEV_TEST Fee Income', 'income', 'credit', 0, 0, 1),
+        (1, 'STUDENT-ADV', 'DEV_TEST Student Advances', 'liability', 'credit', 0, 0, 1)",
+    "INSERT INTO accounting_voucher_types (institution_id, type_code, label, prefix, affects_cashbook, affects_bankbook, is_active) VALUES
+        (1, 'CPV', 'Cash Payment Voucher', 'CPV', 1, 0, 1),
+        (1, 'BPV', 'Bank Payment Voucher', 'BPV', 0, 1, 1)",
 ];
 
 foreach ($queries as $sql) {

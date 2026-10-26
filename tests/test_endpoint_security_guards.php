@@ -139,8 +139,11 @@ try {
 
     $backupControllerContent = file_get_contents(__DIR__ . '/../student_management/system_backups.php');
     $backupServiceContent = file_get_contents(__DIR__ . '/../includes/BackupService.php');
+    $sidebarContent = file_get_contents(__DIR__ . '/../student_management/views/layout/sidebar.php');
     endpoint_guard_assert($backupControllerContent !== false && str_contains($backupControllerContent, 'BackupService::assertSingleInstitutionInstallation($conn)'), 'Full-system backup access does not fail closed for shared multi-institution databases.');
     endpoint_guard_assert($backupServiceContent !== false && str_contains($backupServiceContent, "SELECT COUNT(*) AS total FROM institutions"), 'Backup tenant boundary does not verify the single-institution invariant.');
+    endpoint_guard_assert(str_contains($backupServiceContent, 'public static function isSingleInstitutionInstallation'), 'Backup installation eligibility is not centralized in BackupService.');
+    endpoint_guard_assert($sidebarContent !== false && str_contains($sidebarContent, '$can_see_system_backups = $is_inst_admin && BackupService::isSingleInstitutionInstallation($conn)') && str_contains($sidebarContent, 'if ($can_see_system_backups)'), 'Sidebar exposes System Backups when the installation-wide backup guard will reject it.');
 
     $googleDriveContent = file_get_contents(__DIR__ . '/../includes/GoogleDriveAdapter.php');
     $oauthGatewayContent = file_get_contents(__DIR__ . '/../api/oauth_gateway.php');

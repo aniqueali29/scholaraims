@@ -217,7 +217,7 @@ class StudentService {
         if (($access['status'] ?? '') !== 'success') return $access;
 
         $stmt = $this->conn->prepare('SELECT id, roll_no, name, father_name, father_cnic, father_profession,
-                                             email, phone, parent_phone, gender, dob, address, nationality,
+                                             email, phone, parent_phone, parent_email, gender, dob, address, nationality,
                                              place_of_birth, permanent_address, domicile_province, domicile_city,
                                              domicile_district, domicile_town, cnic, religion, admission_form_no,
                                              session_id, enrollment_date, class_name, section, shift, admission_type,
@@ -448,6 +448,7 @@ class StudentService {
         $student_email = trim((string)($postData['email'] ?? ''));
         $phone = self::normalizePhoneNumber((string)($postData['phone'] ?? ''));
         $parent_phone = self::normalizePhoneNumber((string)($postData['parent_phone'] ?? ''));
+        $parent_email = strtolower(trim((string)($postData['parent_email'] ?? '')));
         $class_name = substr(trim($postData['class_name'] ?? ''), 0, 50);
         $section = trim((string)($postData['section'] ?? ''));
         $shift = trim($postData['shift'] ?? 'Morning');
@@ -674,8 +675,11 @@ class StudentService {
                 return ['status' => 'error', 'message' => 'Marks obtained cannot exceed total marks.'];
             }
         }
-        if (strlen($student_email) > 100 || strlen($section) > 10) {
+        if (strlen($student_email) > 100 || strlen($parent_email) > 255 || strlen($section) > 10) {
             return ['status' => 'error', 'message' => 'Student email or section exceeds the allowed length.'];
+        }
+        if ($parent_email !== '' && !filter_var($parent_email, FILTER_VALIDATE_EMAIL)) {
+            return ['status' => 'error', 'message' => 'Enter a valid parent / guardian email address.', 'errors' => ['parent_email' => 'Enter a valid parent / guardian email address.']];
         }
         if ($gender === '') {
             $gender = null;
@@ -778,10 +782,10 @@ class StudentService {
             }
             $gen_username = $user_created['username'];
 
-            $sql = "INSERT INTO students (institution_id, session_id, name, father_name, father_cnic, father_profession, religion, admission_form_no, email, phone, parent_phone, class_name, section, roll_no, old_roll_no, gender, dob, address, cnic, technology_id, fee_plan_id, enrollment_date, admission_type, shift, student_image, status, username)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+            $sql = "INSERT INTO students (institution_id, session_id, name, father_name, father_cnic, father_profession, religion, admission_form_no, email, phone, parent_phone, parent_email, class_name, section, roll_no, old_roll_no, gender, dob, address, cnic, technology_id, fee_plan_id, enrollment_date, admission_type, shift, student_image, status, username)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
             $stmt = $this->conn->prepare($sql);
-            $stmt->bind_param("iisssssssssssssssssiissssss",
+            $stmt->bind_param("iissssssssssssssssssiissssss",
                 $this->institutionId,
                 $studentSessionId,
                 $student_name,
@@ -793,6 +797,7 @@ class StudentService {
                 $student_email,
                 $phone,
                 $parent_phone,
+                $parent_email,
                 $class_name,
                 $section,
                 $roll_no,
@@ -1130,6 +1135,7 @@ class StudentService {
         $student_email = trim((string)($postData['email'] ?? ''));
         $phone = self::normalizePhoneNumber((string)($postData['phone'] ?? ''));
         $parent_phone = self::normalizePhoneNumber((string)($postData['parent_phone'] ?? ''));
+        $parent_email = strtolower(trim((string)($postData['parent_email'] ?? '')));
         $class_name = substr(trim($postData['class_name'] ?? ''), 0, 50);
         $section = trim((string)($postData['section'] ?? ''));
         $shift = trim((string)($postData['shift'] ?? ''));
@@ -1155,8 +1161,11 @@ class StudentService {
         if (empty($student_name) || mb_strlen($student_name) > 100 || !preg_match('/^[a-zA-Z\s\.\'\-]+$/', $student_name)) {
             return ['status' => 'error', 'message' => 'Valid Student Name required (letters, spaces, dots, hyphens only).'];
         }
-        if (strlen($student_email) > 100 || strlen($section) > 10) {
+        if (strlen($student_email) > 100 || strlen($parent_email) > 255 || strlen($section) > 10) {
             return ['status' => 'error', 'message' => 'Student email or section exceeds the allowed length.'];
+        }
+        if ($parent_email !== '' && !filter_var($parent_email, FILTER_VALIDATE_EMAIL)) {
+            return ['status' => 'error', 'message' => 'Enter a valid parent / guardian email address.', 'errors' => ['parent_email' => 'Enter a valid parent / guardian email address.']];
         }
         if ($gender === '') {
             $gender = null;
@@ -1479,11 +1488,11 @@ class StudentService {
                 $admissionVoucher = $voucherCheck['voucher'];
             }
 
-            $sql = "UPDATE students SET name=?, father_name=?, father_cnic=?, father_profession=?, religion=?, admission_form_no=?, session_id=?, email=?, phone=?, parent_phone=?, class_name=?, section=?, roll_no=?, old_roll_no=?, gender=?, dob=?, address=?, cnic=?, department_id=?, technology_id=?, shift=?, fee_plan_id=?, enrollment_date=?, student_image=? WHERE id=? AND institution_id=?";
+            $sql = "UPDATE students SET name=?, father_name=?, father_cnic=?, father_profession=?, religion=?, admission_form_no=?, session_id=?, email=?, phone=?, parent_phone=?, parent_email=?, class_name=?, section=?, roll_no=?, old_roll_no=?, gender=?, dob=?, address=?, cnic=?, department_id=?, technology_id=?, shift=?, fee_plan_id=?, enrollment_date=?, student_image=? WHERE id=? AND institution_id=?";
             $stmt = $this->conn->prepare($sql);
-            $stmt->bind_param("ssssssisssssssssssiisissii",
+            $stmt->bind_param("ssssssissssssssssssiisissii",
                 $student_name, $father_name, $father_cnic, $father_profession, $religion, $admission_form_no,
-                $studentSessionId, $student_email, $phone, $parent_phone, $class_name, $section, $roll_no, $old_roll_no, $gender, $dob, $address, $cnic,
+                $studentSessionId, $student_email, $phone, $parent_phone, $parent_email, $class_name, $section, $roll_no, $old_roll_no, $gender, $dob, $address, $cnic,
                 $department_id, $technology_id, $shift, $fee_plan_id, $enrollment_date, $student_image, $student_id, $this->institutionId
             );
             if (!$stmt->execute()) {

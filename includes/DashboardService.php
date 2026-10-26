@@ -446,9 +446,9 @@ class DashboardService {
             $month_start = date('Y-m-01');
             $month_end   = date('Y-m-t');
             $monthly_revenue = 0.0;
-            $rev_stmt = $conn->prepare("SELECT SUM(amount) as revenue FROM fee_payments WHERE institution_id = ? AND (status = 'captured' OR status IS NULL) AND payment_date >= ? AND payment_date <= ?");
+            $rev_stmt = $conn->prepare("SELECT COALESCE((SELECT SUM(amount) FROM fee_payments WHERE institution_id=? AND (status='captured' OR status IS NULL) AND payment_date>=? AND payment_date<=?),0) - COALESCE((SELECT SUM(amount) FROM student_admission_refunds WHERE institution_id=? AND refund_date>=? AND refund_date<=?),0) AS revenue");
             if ($rev_stmt) {
-                $rev_stmt->bind_param("iss", $institution_id, $month_start, $month_end);
+                $rev_stmt->bind_param("ississ", $institution_id, $month_start, $month_end, $institution_id, $month_start, $month_end);
                 $rev_stmt->execute();
                 $rev_row = $rev_stmt->get_result()->fetch_assoc();
                 $rev_stmt->close();
@@ -611,9 +611,9 @@ class DashboardService {
         $month_end   = date('Y-m-t');
         $monthly_revenue = 0.0;
         $pending_dues    = 0.0;
-        $rev_stmt = $conn->prepare("SELECT SUM(amount) as revenue FROM fee_payments WHERE institution_id = ? AND (status = 'captured' OR status IS NULL) AND payment_date >= ? AND payment_date <= ?");
+        $rev_stmt = $conn->prepare("SELECT COALESCE((SELECT SUM(amount) FROM fee_payments WHERE institution_id=? AND (status='captured' OR status IS NULL) AND payment_date>=? AND payment_date<=?),0) - COALESCE((SELECT SUM(amount) FROM student_admission_refunds WHERE institution_id=? AND refund_date>=? AND refund_date<=?),0) AS revenue");
         if ($rev_stmt) {
-            $rev_stmt->bind_param("iss", $institution_id, $month_start, $month_end);
+            $rev_stmt->bind_param("ississ", $institution_id, $month_start, $month_end, $institution_id, $month_start, $month_end);
             $rev_stmt->execute();
             $rev_row = $rev_stmt->get_result()->fetch_assoc();
             $monthly_revenue = floatval($rev_row['revenue'] ?? 0);
@@ -1066,23 +1066,22 @@ class DashboardService {
 
         // Today's collections
         $s1 = $conn->prepare(
-            "SELECT COALESCE(SUM(amount),0) AS amt, COUNT(*) AS cnt
-             FROM fee_payments
-             WHERE institution_id=? AND status='captured' AND payment_date=?"
+            "SELECT COALESCE((SELECT SUM(amount) FROM fee_payments WHERE institution_id=? AND status='captured' AND payment_date=?),0)
+                    - COALESCE((SELECT SUM(amount) FROM student_admission_refunds WHERE institution_id=? AND refund_date=?),0) AS amt,
+                    (SELECT COUNT(*) FROM fee_payments WHERE institution_id=? AND status='captured' AND payment_date=?) AS cnt"
         );
-        $s1->bind_param("is", $institution_id, $today);
+        $s1->bind_param("isisis", $institution_id, $today, $institution_id, $today, $institution_id, $today);
         $s1->execute();
         $r1 = $s1->get_result()->fetch_assoc();
         $s1->close();
 
         // MTD collections
         $s2 = $conn->prepare(
-            "SELECT COALESCE(SUM(amount),0) AS amt, COUNT(*) AS cnt
-             FROM fee_payments
-             WHERE institution_id=? AND status='captured'
-               AND payment_date>=? AND payment_date<=?"
+            "SELECT COALESCE((SELECT SUM(amount) FROM fee_payments WHERE institution_id=? AND status='captured' AND payment_date>=? AND payment_date<=?),0)
+                    - COALESCE((SELECT SUM(amount) FROM student_admission_refunds WHERE institution_id=? AND refund_date>=? AND refund_date<=?),0) AS amt,
+                    (SELECT COUNT(*) FROM fee_payments WHERE institution_id=? AND status='captured' AND payment_date>=? AND payment_date<=?) AS cnt"
         );
-        $s2->bind_param("iss", $institution_id, $month_start, $today);
+        $s2->bind_param("issississ", $institution_id, $month_start, $today, $institution_id, $month_start, $today, $institution_id, $month_start, $today);
         $s2->execute();
         $r2 = $s2->get_result()->fetch_assoc();
         $s2->close();
@@ -1139,12 +1138,10 @@ class DashboardService {
         $s1->close();
 
         $s2 = $conn->prepare(
-            "SELECT COALESCE(SUM(amount),0) AS collected
-             FROM fee_payments
-             WHERE institution_id=? AND status='captured'
-               AND payment_date>=? AND payment_date<=?"
+            "SELECT COALESCE((SELECT SUM(amount) FROM fee_payments WHERE institution_id=? AND status='captured' AND payment_date>=? AND payment_date<=?),0)
+                    - COALESCE((SELECT SUM(amount) FROM student_admission_refunds WHERE institution_id=? AND refund_date>=? AND refund_date<=?),0) AS collected"
         );
-        $s2->bind_param("iss", $institution_id, $month_start, $today);
+        $s2->bind_param("ississ", $institution_id, $month_start, $today, $institution_id, $month_start, $today);
         $s2->execute();
         $collected = floatval($s2->get_result()->fetch_assoc()['collected'] ?? 0);
         $s2->close();

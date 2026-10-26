@@ -210,7 +210,7 @@ try {
         $halfStudentId,
         'Tuition Adjustment Fee',
         5000.00,
-        '2026-10-25',
+        date('Y-m-d'),
         null, // No fee_plan_id!
         1,
         $userEmail,
@@ -241,8 +241,8 @@ try {
     concession_test_assert(abs((float)$summary['balance'] - 50000.00) < 0.01, "balance is strictly total_billed - total_paid (50,000.00, got: {$summary['balance']})");
 
     // Record partial payment of 15,000 on tuition invoice
-    $payRes = $paymentService->recordPayment($tuiInv['id'], 15000.00, 'cash', $userId, $userEmail, $instArray, '2026-10-02');
-    concession_test_assert(($payRes['status'] ?? '') === 'success', "Payment recorded on tuition invoice");
+    $payRes = $paymentService->recordPayment($tuiInv['id'], 15000.00, 'cash', $userId, $userEmail, $instArray, date('Y-m-d'));
+    concession_test_assert(($payRes['status'] ?? '') === 'success', "Payment recorded on tuition invoice: " . ($payRes['message'] ?? ''));
 
     $ledgerAfter = $paymentService->getStudentLedger($quarterStudentId);
     $sumAfter = $ledgerAfter['summary'];

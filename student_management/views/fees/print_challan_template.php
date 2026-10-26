@@ -7,6 +7,11 @@ if (!defined('SCHOLARAIMS_ROOT')) {
     define('SCHOLARAIMS_ROOT', dirname(__DIR__, 2));
 }
 
+if (!empty($data['is_emergency_blank'])) {
+    include __DIR__ . '/emergency_blank_voucher_template.php';
+    return;
+}
+
 $isPaidInvoice = strtolower((string)($data['status'] ?? '')) === 'paid' || (float)($data['paid_amount'] ?? 0) >= (float)($data['total_amount'] ?? 0);
 $containerClasses = 'page-container' . (!empty($is_bulk) ? ' bulk-invoice-page' : '');
 $invoiceSuffix = !empty($is_bulk) ? ('_' . (int)($data['invoice_id'] ?? ($voucher_index ?? 0))) : '';

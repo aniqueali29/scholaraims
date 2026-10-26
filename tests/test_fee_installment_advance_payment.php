@@ -7,6 +7,7 @@ require_once __DIR__ . '/../includes/FeePaymentService.php';
 $suffix = 'ADV_' . bin2hex(random_bytes(4));
 $institutionId = $sessionId = $departmentId = $technologyId = $studentId = 0;
 $planId = $assignmentId = $userId = 0;
+$emergencyBatchId = $emergencyReceiptId = $studentCreditId = 0;
 $invoiceIds = [];
 $paymentIds = [];
 $failures = 0;
@@ -56,6 +57,11 @@ try {
     $studentId = (int)$stmt->insert_id;
     $stmt->close();
 
+    $stmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, academic_session_id, roll_number, department_id, technology_id, class_name, section, admission_type, shift, status, admission_date) VALUES (?, ?, ?, ?, ?, ?, '1st Year', 'A', 'regular', 'Morning', 'active', CURDATE())");
+    $stmt->bind_param('iiisii', $institutionId, $studentId, $sessionId, $rollNo, $departmentId, $technologyId);
+    $stmt->execute();
+    $stmt->close();
+
     $password = password_hash('Pass123!', PASSWORD_BCRYPT);
     $stmt = $conn->prepare("INSERT INTO users (institution_id, name, email, password, role) VALUES (?, 'Advance Test Admin', ?, ?, 'admin')");
     $stmt->bind_param('iss', $institutionId, $email, $password);
@@ -90,16 +96,30 @@ try {
     $firstInvoiceId = (int)($first['invoice_id'] ?? 0);
     if ($firstInvoiceId > 0) $invoiceIds[] = $firstInvoiceId;
 
+    $batchCode = 'FB-TEST-' . $suffix;
+    $receiptCode = 'F-' . substr(str_pad((string)random_int(1, 99999), 5, '0', STR_PAD_LEFT), -5);
+    $stmt = $conn->prepare("INSERT INTO emergency_receipt_batches (institution_id,session_id,batch_code,serial_start,serial_end,quantity,issued_by) VALUES (?,?,?,1,1,1,?)");
+    $stmt->bind_param('iisi', $institutionId, $sessionId, $batchCode, $userId);
+    $stmt->execute(); $emergencyBatchId = (int)$stmt->insert_id; $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO emergency_receipts (institution_id,batch_id,receipt_code,verification_code,status,student_id,handwritten_roll_no,amount,received_date,reconciled_by,reconciled_at) VALUES (?,?,?,'TESTCODE1234','reconciled',?,?,10000.00,CURDATE(),?,NOW())");
+    $stmt->bind_param('iisisi', $institutionId, $emergencyBatchId, $receiptCode, $studentId, $rollNo, $userId);
+    $stmt->execute(); $emergencyReceiptId = (int)$stmt->insert_id; $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO student_fee_credits (institution_id,session_id,student_id,emergency_receipt_id,original_amount,available_amount,created_by) VALUES (?,?,?,?,10000.00,10000.00,?)");
+    $stmt->bind_param('iiiii', $institutionId, $sessionId, $studentId, $emergencyReceiptId, $userId);
+    $stmt->execute(); $studentCreditId = (int)$stmt->insert_id; $stmt->close();
+
     $payment = (new FeePaymentService($conn, $institutionId, $sessionId))->recordPayment(
         $firstInvoiceId,
         10000.00,
-        'cash',
+        'student_credit',
         $userId,
         $email,
         $institution,
         null,
         'DEV_TEST advance installment payment',
-        true
+        true,
+        null,
+        $studentCreditId
     );
     advance_payment_assert(($payment['status'] ?? '') === 'success', 'Authorized Rs. 10,000 payment succeeds against a Rs. 5,000 installment');
     foreach (($payment['payment_ids'] ?? []) as $paymentId) $paymentIds[] = (int)$paymentId;
@@ -110,8 +130,20 @@ try {
     advance_payment_assert(count($rows) === 2, 'The next installment is issued automatically');
     advance_payment_assert(array_sum(array_column($rows, 'paid_amount')) === 10000.0, 'Rs. 10,000 is allocated across both installments');
     advance_payment_assert(count(array_filter($rows, static fn(array $row): bool => $row['status'] === 'paid')) === 2, 'Both installments are marked paid');
+    $credit = $conn->query("SELECT available_amount,status FROM student_fee_credits WHERE id = {$studentCreditId}")->fetch_assoc();
+    advance_payment_assert($credit && (float)$credit['available_amount'] === 0.0 && $credit['status'] === 'allocated', 'Emergency voucher credit is fully consumed without double-counting cash');
+    $applicationCount = (int)$conn->query("SELECT COUNT(*) FROM student_fee_credit_applications WHERE institution_id = {$institutionId} AND credit_id = {$studentCreditId} AND reversed_at IS NULL")->fetch_column();
+    advance_payment_assert($applicationCount === 2, 'Each official invoice payment is immutably linked back to the F voucher');
+    $fLookup = $invoiceService->findInvoiceByRef($receiptCode, true);
+    advance_payment_assert(($fLookup['status'] ?? '') === 'success' && ($fLookup['emergency_voucher'] ?? '') === $receiptCode, 'Collect Fees resolves the F voucher to its official invoice');
     $schedule = $conn->query("SELECT next_installment_no, next_due_date FROM student_fee_plan_assignments WHERE id = {$assignmentId}")->fetch_assoc();
     advance_payment_assert($schedule && $schedule['next_installment_no'] === null && $schedule['next_due_date'] === null, 'The completed two-installment schedule has no further due item');
+    $voided = (new FeePaymentService($conn, $institutionId, $sessionId))->voidPayment($paymentIds[0], $email, $userId);
+    advance_payment_assert(($voided['status'] ?? '') === 'success', 'Voiding an F-voucher payment succeeds');
+    $restoredCredit = $conn->query("SELECT available_amount,status FROM student_fee_credits WHERE id = {$studentCreditId}")->fetch_assoc();
+    advance_payment_assert($restoredCredit && (float)$restoredCredit['available_amount'] === 5000.0 && $restoredCredit['status'] === 'partial', 'Voiding restores the amount to student credit instead of creating or deleting cash');
+    $activeApplications = (int)$conn->query("SELECT COUNT(*) FROM student_fee_credit_applications WHERE institution_id = {$institutionId} AND credit_id = {$studentCreditId} AND reversed_at IS NULL")->fetch_column();
+    advance_payment_assert($activeApplications === 1, 'The reversed credit link is retained as audit history and excluded from the active balance');
 } finally {
     if ($institutionId > 0) {
         $conn->query("DELETE FROM accounting_ledger_entries WHERE institution_id = {$institutionId}");
@@ -120,12 +152,17 @@ try {
         $conn->query("DELETE FROM accounting_voucher_types WHERE institution_id = {$institutionId}");
         $conn->query("DELETE FROM accounting_account_mappings WHERE institution_id = {$institutionId}");
         $conn->query("DELETE FROM accounting_accounts WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM student_fee_credit_applications WHERE institution_id = {$institutionId}");
         $conn->query("DELETE FROM fee_payments WHERE institution_id = {$institutionId}");
         $conn->query("DELETE FROM fee_invoice_items WHERE institution_id = {$institutionId}");
         $conn->query("DELETE FROM fee_invoices WHERE institution_id = {$institutionId}");
         $conn->query("DELETE FROM student_fee_plan_assignments WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM student_fee_credits WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM emergency_receipts WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM emergency_receipt_batches WHERE institution_id = {$institutionId}");
         $conn->query("DELETE FROM fee_plan_items WHERE plan_id = {$planId}");
         $conn->query("DELETE FROM fee_plans WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM student_admissions WHERE institution_id = {$institutionId}");
         $conn->query("DELETE FROM students WHERE institution_id = {$institutionId}");
         $conn->query("DELETE FROM users WHERE institution_id = {$institutionId}");
         $conn->query("DELETE FROM technologies WHERE dept_id = {$departmentId}");

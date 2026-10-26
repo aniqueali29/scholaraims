@@ -13,7 +13,7 @@
     },
     "accounts_operations": {
       "label": "Accounts Operations",
-      "permissions": ["dashboard_finance", "finance", "fee_management", "expense_management", "fee_invoices", "fee_invoice_view", "fee_invoice_issue", "fee_payment_collect", "fee_invoice_notify", "fee_invoice_export", "fee_reports", "fee_report_export", "bank_reconciliation_view", "bank_reconciliation_upload", "bank_reconciliation_export", "accounting_daybook", "finance_help", "payroll"],
+      "permissions": ["dashboard_finance", "finance", "fee_management", "expense_management", "fee_invoices", "fee_invoice_view", "fee_invoice_issue", "fee_payment_collect", "emergency_receipts", "emergency_receipt_issue", "emergency_receipt_reconcile", "fee_invoice_notify", "fee_invoice_export", "fee_reports", "fee_report_export", "bank_reconciliation_view", "bank_reconciliation_upload", "bank_reconciliation_export", "accounting_daybook", "finance_help", "payroll"],
       "scope_requirements": ["active_staff_account", "finance_authorization"]
     },
     "accounts_full": {

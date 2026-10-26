@@ -23,6 +23,8 @@ require_once __DIR__ . '/../includes/StudentAdmissionService.php';
 require_once __DIR__ . '/../includes/AdmissionLifecycleService.php';
 require_once __DIR__ . '/../includes/AdmissionTransferService.php';
 require_once __DIR__ . '/../includes/AdmissionRefundService.php';
+require_once __DIR__ . '/../includes/FinancePeriodService.php';
+require_once __DIR__ . '/../includes/FeeReportService.php';
 
 echo "===============================================================================\n";
 echo "         ScholarAIMS — Admission Lifecycle RBAC & Security Suite               \n";
@@ -122,6 +124,26 @@ assertSecurity("6. Negative refund amount blocked", $res['success'] === false &&
 $res = $refundSvc->issueRefund($admissionIdA, ['amount' => 0, 'reason' => 'Zero refund attack'], 1);
 assertSecurity("7. Zero refund amount blocked", $res['success'] === false && $res['error'] === 'INVALID_AMOUNT', "Error: " . ($res['error'] ?? 'none'));
 
+$res = $refundSvc->issueRefund($admissionIdA, ['amount' => 10, 'refund_date' => '2026-02-31'], 1);
+assertSecurity("7a. Invalid refund calendar date blocked", $res['success'] === false && $res['error'] === 'INVALID_REFUND_DATE', "Error: " . ($res['error'] ?? 'none'));
+
+$res = $refundSvc->issueRefund($admissionIdA, ['amount' => 10, 'refund_date' => date('Y-m-d', strtotime('+1 day'))], 1);
+assertSecurity("7b. Future refund date blocked", $res['success'] === false && $res['error'] === 'INVALID_REFUND_DATE', "Error: " . ($res['error'] ?? 'none'));
+
+$res = $refundSvc->issueRefund($admissionIdA, ['amount' => 10, 'refund_method' => 'crypto'], 1);
+assertSecurity("7c. Unknown refund method blocked", $res['success'] === false && $res['error'] === 'INVALID_REFUND_METHOD', "Error: " . ($res['error'] ?? 'none'));
+
+$res = $refundSvc->issueRefund($admissionIdA, ['amount' => 10, 'refund_method' => 'bank_transfer'], 1);
+assertSecurity("7d. Bank refund without reference blocked", $res['success'] === false && $res['error'] === 'REFUND_REFERENCE_REQUIRED', "Error: " . ($res['error'] ?? 'none'));
+
+$periodService = new FinancePeriodService($conn, $inst1);
+$closed = $periodService->save('2026-01-31', 'DEV_TEST January close', 1);
+assertSecurity("7e. Authorized accounting period close succeeds", ($closed['status'] ?? '') === 'success', $closed['message'] ?? 'missing');
+$res = $refundSvc->issueRefund($admissionIdA, ['amount' => 10, 'refund_date' => '2026-01-31'], 1);
+assertSecurity("7f. Refund inside a closed period is blocked", $res['success'] === false && $res['error'] === 'CLOSED_ACCOUNTING_PERIOD', "Error: " . ($res['error'] ?? 'none'));
+$reopened = $periodService->save(null, 'DEV_TEST reopen period', 1);
+assertSecurity("7g. Authorized accounting period reopen succeeds", ($reopened['status'] ?? '') === 'success', $reopened['message'] ?? 'missing');
+
 // Test 8: Forged nonexistent admission ID
 $res = $lifecycleSvc->freezeAdmission(9999999, ['reason' => 'Ghost admission'], 1);
 assertSecurity("8. Forged admission ID fails cleanly", $res['success'] === false && $res['error'] === 'ADMISSION_NOT_FOUND', "Error: " . ($res['error'] ?? 'none'));
@@ -192,6 +214,52 @@ assertSecurity(
         && (int)($refundAudit['target_id'] ?? 0) === (int)$partialRefundId
         && (float)($refundChanges['amount']['after'] ?? 0) === 400.0,
     "Audit action: " . ($refundAudit['action_code'] ?? 'missing')
+);
+
+$reversedInvoice = $conn->query("SELECT paid_amount, status FROM fee_invoices WHERE id = {$invoiceIdA} AND institution_id = {$inst1}")->fetch_assoc();
+$allocationAmount = (float)($conn->query("SELECT COALESCE(SUM(amount),0) FROM student_admission_refund_allocations WHERE institution_id = {$inst1} AND refund_id = {$partialRefundId}")->fetch_row()[0] ?? 0);
+$refundVoucher = $conn->query("SELECT id, status FROM accounting_vouchers WHERE institution_id = {$inst1} AND source_module = 'admission_refund' AND source_id = {$partialRefundId} LIMIT 1")->fetch_assoc();
+assertSecurity(
+    "17c. Refund reverses invoice, preserves allocation evidence, and posts accounting",
+    abs((float)($reversedInvoice['paid_amount'] ?? -1) - 600.0) < 0.001
+        && ($reversedInvoice['status'] ?? '') === 'partial'
+        && abs($allocationAmount - 400.0) < 0.001
+        && ($refundVoucher['status'] ?? '') === 'posted',
+    "Invoice paid: " . ($reversedInvoice['paid_amount'] ?? 'missing') . ", allocation: {$allocationAmount}, voucher: " . ($refundVoucher['status'] ?? 'missing')
+);
+$todayReport = FeeReportService::getPaymentReport($conn, $inst1, 1, 'custom', date('Y-m-d'), date('Y-m-d'), new DateTimeZone('Asia/Karachi'), null, false);
+$expectedGrossCollections = (float)($conn->query("SELECT COALESCE(SUM(amount),0) FROM fee_payments WHERE institution_id={$inst1} AND session_id=1 AND status='captured' AND payment_date=CURDATE()")->fetch_row()[0] ?? 0);
+$expectedRefunds = (float)($conn->query("SELECT COALESCE(SUM(r.amount),0) FROM student_admission_refunds r JOIN student_admissions a ON a.id=r.admission_id AND a.institution_id=r.institution_id WHERE r.institution_id={$inst1} AND a.academic_session_id=1 AND r.refund_date=CURDATE()")->fetch_row()[0] ?? 0);
+assertSecurity(
+    "17d. Collection report presents captured payments net of refunds",
+    abs((float)($todayReport['total_collected'] ?? -1) - ($expectedGrossCollections - $expectedRefunds)) < 0.001
+        && abs((float)($todayReport['total_refunded'] ?? -1) - $expectedRefunds) < 0.001,
+    "Net: " . ($todayReport['total_collected'] ?? 'missing') . ", refunds: " . ($todayReport['total_refunded'] ?? 'missing')
+);
+
+$conn->query("INSERT INTO emergency_receipt_batches (institution_id,session_id,batch_code,serial_start,serial_end,quantity,assigned_to,issued_by) VALUES ({$inst1},1,'DEV_TEST_CREDIT_BATCH_{$studentIdA}',90001,90001,1,'DEV_TEST Desk',1)");
+$creditBatchId = (int)$conn->insert_id;
+$conn->query("INSERT INTO emergency_receipts (institution_id,batch_id,receipt_code,verification_code,status,student_id,handwritten_roll_no,amount,received_date,reconciled_by,reconciled_at) VALUES ({$inst1},{$creditBatchId},'F-90001','ABCDEF123456','reconciled',{$studentIdA},'{$rollA}',300.00,CURDATE(),1,NOW())");
+$creditReceiptId = (int)$conn->insert_id;
+$conn->query("INSERT INTO student_fee_credits (institution_id,session_id,student_id,emergency_receipt_id,original_amount,available_amount,status,created_by) VALUES ({$inst1},1,{$studentIdA},{$creditReceiptId},300.00,300.00,'open',1)");
+$studentCreditId = (int)$conn->insert_id;
+$creditRefund = $refundSvc->issueRefund($admissionIdA, ['amount'=>120.00,'student_credit_id'=>$studentCreditId,'refund_method'=>'cash','reason'=>'Return unapplied emergency advance'], 1);
+$creditAfterPartial = $conn->query("SELECT available_amount,status FROM student_fee_credits WHERE id={$studentCreditId} AND institution_id={$inst1}")->fetch_assoc();
+assertSecurity(
+    "17e. Unapplied emergency credit can be partially refunded officially",
+    ($creditRefund['success'] ?? false) === true
+        && abs((float)($creditAfterPartial['available_amount'] ?? -1) - 180.0) < 0.001
+        && ($creditAfterPartial['status'] ?? '') === 'partial',
+    "Available: " . ($creditAfterPartial['available_amount'] ?? 'missing') . ", status: " . ($creditAfterPartial['status'] ?? 'missing')
+);
+$finalCreditRefund = $refundSvc->issueRefund($admissionIdA, ['amount'=>180.00,'student_credit_id'=>$studentCreditId,'refund_method'=>'cash','reason'=>'Return remaining emergency advance'], 1);
+$creditAfterFinal = $conn->query("SELECT available_amount,status FROM student_fee_credits WHERE id={$studentCreditId} AND institution_id={$inst1}")->fetch_assoc();
+assertSecurity(
+    "17f. Fully returned emergency credit reaches refunded state",
+    ($finalCreditRefund['success'] ?? false) === true
+        && abs((float)($creditAfterFinal['available_amount'] ?? -1)) < 0.001
+        && ($creditAfterFinal['status'] ?? '') === 'refunded',
+    "Available: " . ($creditAfterFinal['available_amount'] ?? 'missing') . ", status: " . ($creditAfterFinal['status'] ?? 'missing')
 );
 
 // Test 18: Second refund on same payment exceeding remaining balance (Remaining is 600, requesting 700)
@@ -377,7 +445,11 @@ $allStudents = implode(',', [$studentIdA, $studentCanId, $studentIdB]);
 
 $conn->query("DELETE FROM student_admission_roll_history WHERE admission_id IN ($allAdmissions)");
 $conn->query("DELETE FROM student_admission_status_history WHERE admission_id IN ($allAdmissions)");
+$conn->query("DELETE FROM student_admission_refund_allocations WHERE refund_id IN (SELECT id FROM student_admission_refunds WHERE admission_id IN ($allAdmissions))");
 $conn->query("DELETE FROM student_admission_refunds WHERE admission_id IN ($allAdmissions)");
+$conn->query("DELETE FROM student_fee_credits WHERE student_id IN ($allStudents)");
+$conn->query("DELETE FROM emergency_receipts WHERE student_id IN ($allStudents)");
+if (!empty($creditBatchId)) $conn->query("DELETE FROM emergency_receipt_batches WHERE id={$creditBatchId} AND institution_id={$inst1}");
 $conn->query("DELETE FROM student_admissions WHERE id IN ($allAdmissions)");
 $conn->query("DELETE FROM fee_payments WHERE student_id IN ($allStudents)");
 $conn->query("DELETE FROM fee_invoices WHERE student_id IN ($allStudents)");

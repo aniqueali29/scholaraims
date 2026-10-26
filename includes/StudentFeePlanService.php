@@ -444,7 +444,7 @@ class StudentFeePlanService {
             $policyTypes = 'i' . str_repeat('i', count($policyIds));
             $policyParams = array_merge([$this->institutionId], $policyIds);
             $policyStmt = $this->conn->prepare("SELECT id, fee_plan_id, name, discount_type, discount_value,
-                    discount_scope, payment_condition, academic_year_no, session_id, reason, is_active
+                    discount_scope, payment_condition, academic_year_no, session_id, effective_from, effective_to, reason, is_active
                 FROM fee_concession_policies
                 WHERE institution_id = ? AND id IN ({$policyPlaceholders})");
             if (!$policyStmt) return ['valid' => false, 'message' => 'Unable to validate the selected discount policy.'];
@@ -587,6 +587,12 @@ class StudentFeePlanService {
                 if (!$discountPolicy || (empty($discountPolicy['is_active']) && !$isExistingPolicy) || (int)$discountPolicy['fee_plan_id'] !== $pid) {
                     return ['valid' => false, 'message' => 'The selected discount policy is inactive, unavailable, or belongs to another fee package.'];
                 }
+                $today = (new DateTimeImmutable('today', $this->instTz))->format('Y-m-d');
+                if (!$isExistingPolicy
+                    && ((!empty($discountPolicy['effective_from']) && $discountPolicy['effective_from'] > $today)
+                        || (!empty($discountPolicy['effective_to']) && $discountPolicy['effective_to'] < $today))) {
+                    return ['valid' => false, 'message' => 'The selected discount policy is outside its effective date range.'];
+                }
                 if (!empty($discountPolicy['session_id']) && (int)$discountPolicy['session_id'] !== (int)$sessionId) {
                     return ['valid' => false, 'message' => 'The selected discount policy belongs to a different academic session.'];
                 }
@@ -704,11 +710,11 @@ class StudentFeePlanService {
         return null;
     }
 
-    private function resolveStudentConcessionType(int $studentId): string {
+    private function resolveStudentConcessionType(int $studentId, int $sessionId): string {
         $stmt = $this->conn->prepare("
             SELECT concession_type
             FROM student_admissions
-            WHERE student_id = ? AND institution_id = ?
+            WHERE student_id = ? AND institution_id = ? AND academic_session_id = ?
               AND status IN ('pending_payment','pending_confirmation','active')
             ORDER BY id DESC
             LIMIT 1
@@ -717,7 +723,7 @@ class StudentFeePlanService {
             return 'None';
         }
 
-        $stmt->bind_param("ii", $studentId, $this->institutionId);
+        $stmt->bind_param("iii", $studentId, $this->institutionId, $sessionId);
         $stmt->execute();
         $row = $stmt->get_result()->fetch_assoc();
         $stmt->close();
@@ -726,7 +732,7 @@ class StudentFeePlanService {
         return $type !== '' ? $type : 'None';
     }
 
-    private function resolveContractPricing(int $studentId, array $assignment, ?int $academicYearNo): array {
+    private function resolveContractPricing(int $studentId, array $assignment, ?int $academicYearNo, int $sessionId): array {
         $planId = (int)$assignment['fee_plan_id'];
         $sum = $this->conn->prepare("SELECT COALESCE(SUM(pi.amount), 0) AS gross_amount,
                 COALESCE(SUM(CASE WHEN fh.category_type = 'tuition_academic' OR LOWER(pi.label) LIKE '%tuition%' THEN pi.amount ELSE 0 END), 0) AS tuition_amount
@@ -765,7 +771,7 @@ class StudentFeePlanService {
                 $discount = $concessionService->calculateConcessionAmount($discountBase, $policy);
                 $reason = trim((string)($policy['reason'] ?? $policy['name'] ?? 'Fee concession'));
             } elseif ($isTuition) {
-                $concession = $this->resolveStudentConcessionType($studentId);
+                $concession = $this->resolveStudentConcessionType($studentId, $sessionId);
                 $rate = match($concession) {
                     'Quarter' => 0.25,
                     'Half' => 0.50,
@@ -893,7 +899,7 @@ class StudentFeePlanService {
                 $firstDue = !empty($a['first_due_date']) ? $a['first_due_date'] : $effectiveEnrollmentDate;
                 $promiseDueDate = $mode === 'deferred' ? ($a['promise_due_date'] ?? null) : null;
                 $arrangementNotes = $a['arrangement_notes'] ?? null;
-                $pricing = $this->resolveContractPricing($studentId, $a, $academicYearNo);
+                $pricing = $this->resolveContractPricing($studentId, $a, $academicYearNo, $effectiveSessionId);
                 $contractGross = $pricing['gross'];
                 $contractDiscount = $pricing['discount'];
                 $contractNet = $pricing['net'];
@@ -965,7 +971,7 @@ class StudentFeePlanService {
                 $invoiceDiscountReason = null;
                 $planType = strtolower((string)($a['plan_type'] ?? ''));
                 $planName = strtolower((string)($a['plan_name'] ?? ''));
-                $concessionType = $this->resolveStudentConcessionType($studentId);
+                $concessionType = $this->resolveStudentConcessionType($studentId, $effectiveSessionId);
                 $isTuitionPlan = ($planType === 'tuition' || str_contains($planName, 'tuition'));
                 $isScholarship = ($planType === 'scholarship' || str_contains($planName, 'scholarship'));
 
@@ -1878,7 +1884,7 @@ class StudentFeePlanService {
                         ?? (new DateTimeImmutable('today', $this->instTz))->format('Y-m-d');
                     $promiseDueDate = $mode === 'deferred' ? ($a['promise_due_date'] ?? null) : null;
                     $arrangementNotes = $a['arrangement_notes'] ?? null;
-                    $pricing = $this->resolveContractPricing($studentId, $a, $academicYearNo);
+                    $pricing = $this->resolveContractPricing($studentId, $a, $academicYearNo, $effectiveSessionId);
                     $contractGross = $pricing['gross'];
                     $contractDiscount = $pricing['discount'];
                     $contractNet = $pricing['net'];

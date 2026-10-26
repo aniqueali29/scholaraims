@@ -81,6 +81,7 @@ $isAjax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP
 
 <link rel="stylesheet" href="assets/vendors/intl-tel-input/css/intlTelInput.css">
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists(__DIR__ . '/../assets/css/page_header.css') ? filemtime(__DIR__ . '/../assets/css/page_header.css') : time(); ?>">
+<link rel="stylesheet" href="assets/css/responsive_filter_drawer.css?v=<?php echo file_exists(__DIR__ . '/../assets/css/responsive_filter_drawer.css') ? filemtime(__DIR__ . '/../assets/css/responsive_filter_drawer.css') : getAssetVersion(); ?>">
 <link rel="stylesheet" href="assets/css/staff_management.css?v=<?php echo file_exists(__DIR__ . '/../assets/css/staff_management.css') ? filemtime(__DIR__ . '/../assets/css/staff_management.css') : getAssetVersion(); ?>">
 
 <div class="sa-module-page main-wrapper-refined">

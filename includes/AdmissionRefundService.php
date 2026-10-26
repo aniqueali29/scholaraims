@@ -6,6 +6,9 @@
 
 require_once __DIR__ . '/student_security_helpers.php';
 require_once __DIR__ . '/audit_helpers.php';
+require_once __DIR__ . '/PaymentMethodService.php';
+require_once __DIR__ . '/DaybookService.php';
+require_once __DIR__ . '/FinancePeriodService.php';
 
 class AdmissionRefundService {
     private mysqli $conn;
@@ -27,16 +30,44 @@ class AdmissionRefundService {
         }
 
         $refundDate = !empty($data['refund_date']) ? trim($data['refund_date']) : date('Y-m-d');
-        $refundMethod = !empty($data['refund_method']) ? trim($data['refund_method']) : 'cheque';
+        $refundMethod = PaymentMethodService::normalize(!empty($data['refund_method']) ? (string)$data['refund_method'] : 'cash');
         $referenceNo = !empty($data['reference_no']) ? trim($data['reference_no']) : null;
         $reason = !empty($data['reason']) ? trim($data['reason']) : 'Admission Refund';
         $paymentId = !empty($data['payment_id']) ? (int)$data['payment_id'] : null;
         $invoiceId = !empty($data['invoice_id']) ? (int)$data['invoice_id'] : null;
+        $studentCreditId = !empty($data['student_credit_id']) ? (int)$data['student_credit_id'] : null;
+        if ($studentCreditId !== null && ($paymentId !== null || $invoiceId !== null)) {
+            return ['success'=>false,'error'=>'AMBIGUOUS_REFUND_SOURCE','message'=>'Select either an unapplied student credit or an invoice/payment source, not both.'];
+        }
 
         $legacySource = !empty($data['legacy_source']) ? trim($data['legacy_source']) : null;
         $legacyRecordNo = !empty($data['legacy_record_no']) ? (int)$data['legacy_record_no'] : null;
         $legacyField = !empty($data['legacy_field']) ? trim($data['legacy_field']) : null;
         $legacyOrigAmount = isset($data['legacy_original_amount']) ? (float)$data['legacy_original_amount'] : null;
+
+        $timezone = $this->institutionTimezone();
+        $parsedRefundDate = DateTimeImmutable::createFromFormat('!Y-m-d', $refundDate, $timezone);
+        $today = new DateTimeImmutable('today', $timezone);
+        if (!$parsedRefundDate || $parsedRefundDate->format('Y-m-d') !== $refundDate || $parsedRefundDate > $today) {
+            return ['success' => false, 'error' => 'INVALID_REFUND_DATE', 'message' => 'Refund date must be a valid non-future calendar date.'];
+        }
+        try { (new FinancePeriodService($this->conn, $this->institutionId))->assertDateOpen($refundDate); }
+        catch (Throwable $e) { return ['success'=>false,'error'=>'CLOSED_ACCOUNTING_PERIOD','message'=>$e->getMessage()]; }
+        if (!PaymentMethodService::isAllowed($refundMethod)) {
+            return ['success' => false, 'error' => 'INVALID_REFUND_METHOD', 'message' => 'Select a valid refund method.'];
+        }
+        if (PaymentMethodService::isBankMethod($refundMethod) && $referenceNo === null) {
+            return ['success' => false, 'error' => 'REFUND_REFERENCE_REQUIRED', 'message' => 'A bank, cheque, or voucher refund requires a transaction reference.'];
+        }
+        if ($referenceNo !== null && mb_strlen($referenceNo) > 100) {
+            return ['success' => false, 'error' => 'INVALID_REFERENCE', 'message' => 'Refund reference cannot exceed 100 characters.'];
+        }
+        if (mb_strlen($reason) > 500) {
+            return ['success' => false, 'error' => 'INVALID_REASON', 'message' => 'Refund reason cannot exceed 500 characters.'];
+        }
+
+        $daybook = new DaybookService($this->conn, $this->institutionId, $userId);
+        if (!$hasActiveTransaction) $daybook->ensureDefaultVoucherTypes();
 
         if (!$hasActiveTransaction) {
             $this->conn->begin_transaction();
@@ -62,6 +93,22 @@ class AdmissionRefundService {
 
         $studentId = (int)$adm['student_id'];
         $admissionSessionId = (int)$adm['academic_session_id'];
+        $studentCredit = null;
+        if ($studentCreditId !== null) {
+            $creditStmt = $this->conn->prepare("SELECT c.*,r.receipt_code FROM student_fee_credits c JOIN emergency_receipts r ON r.id=c.emergency_receipt_id AND r.institution_id=c.institution_id WHERE c.id=? AND c.institution_id=? FOR UPDATE");
+            if (!$creditStmt) return $fail(['success'=>false,'error'=>'DB_ERROR','message'=>'Unable to verify the student credit.']);
+            $creditStmt->bind_param('ii', $studentCreditId, $this->institutionId);
+            $creditStmt->execute();
+            $studentCredit = $creditStmt->get_result()->fetch_assoc();
+            $creditStmt->close();
+            if (!$studentCredit) return $fail(['success'=>false,'error'=>'CREDIT_NOT_FOUND','message'=>'Unapplied emergency credit was not found.']);
+            if ((int)$studentCredit['student_id'] !== $studentId || (int)$studentCredit['session_id'] !== $admissionSessionId) {
+                return $fail(['success'=>false,'error'=>'CREDIT_OWNERSHIP_MISMATCH','message'=>'The emergency credit does not belong to this admission.']);
+            }
+            if (!in_array((string)$studentCredit['status'], ['open','partial'], true) || $amount > (float)$studentCredit['available_amount'] + 0.009) {
+                return $fail(['success'=>false,'error'=>'EXCEEDS_CREDIT_BALANCE','message'=>'Refund amount exceeds the available unapplied emergency credit.']);
+            }
+        }
 
         // Strict multi-tenancy and ownership verification on linked payment and invoice
         if ($paymentId !== null) {
@@ -139,7 +186,7 @@ class AdmissionRefundService {
             }
         }
 
-        if ($paymentId === null && $invoiceId === null) {
+        if ($paymentId === null && $invoiceId === null && $studentCreditId === null) {
             // General student refund cap: check total payments made by student
             $totPaidStmt = $this->conn->prepare("SELECT COALESCE(SUM(amount), 0) AS total_paid FROM fee_payments WHERE student_id = ? AND institution_id = ? AND session_id = ? AND status = 'captured'");
             $totPaidStmt->bind_param("iii", $studentId, $this->institutionId, $admissionSessionId);
@@ -163,6 +210,12 @@ class AdmissionRefundService {
         }
 
         try {
+            $allocations = $studentCreditId !== null ? [] : $this->buildPaymentAllocations($studentId, $admissionSessionId, $amount, $paymentId, $invoiceId);
+        } catch (DomainException $e) {
+            return $fail(['success' => false, 'error' => 'INSUFFICIENT_REFUNDABLE_BALANCE', 'message' => $e->getMessage()]);
+        }
+
+        try {
             $legacyImportKey = trim($data['legacy_import_key'] ?? '');
             if ($legacyImportKey === '') {
                 $legacyImportKey = "sar_inst_{$this->institutionId}_adm_{$admissionId}_" . time() . '_' . bin2hex(random_bytes(4));
@@ -171,11 +224,11 @@ class AdmissionRefundService {
             $stmt = $this->conn->prepare("
                 INSERT INTO `student_admission_refunds` (
                     `institution_id`, `student_id`, `admission_id`,
-                    `payment_id`, `invoice_id`, `amount`,
+                    `payment_id`, `invoice_id`, `student_credit_id`, `amount`,
                     `refund_date`, `refund_method`, `reference_no`, `reason`,
                     `legacy_source`, `legacy_record_no`, `legacy_field`, `legacy_original_amount`,
                     `legacy_import_key`, `approved_by_user_id`, `created_by_user_id`
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ");
 
             if (!$stmt) {
@@ -186,9 +239,9 @@ class AdmissionRefundService {
             $createdBy = $userId;
 
             $stmt->bind_param(
-                "iiiiidsssssisdsii",
+                "iiiiiidsssssisdsii",
                 $this->institutionId, $studentId, $admissionId,
-                $paymentId, $invoiceId, $amount,
+                $paymentId, $invoiceId, $studentCreditId, $amount,
                 $refundDate, $refundMethod, $referenceNo, $reason,
                 $legacySource, $legacyRecordNo, $legacyField, $legacyOrigAmount,
                 $legacyImportKey, $approvedBy, $createdBy
@@ -200,6 +253,54 @@ class AdmissionRefundService {
 
             $refundId = $stmt->insert_id;
             $stmt->close();
+
+            if ($studentCredit !== null) {
+                $remainingCredit = round((float)$studentCredit['available_amount'] - $amount, 2);
+                $creditStatus = $remainingCredit <= 0.009 ? 'refunded' : 'partial';
+                $creditUpdate = $this->conn->prepare("UPDATE student_fee_credits SET available_amount=?,status=? WHERE id=? AND institution_id=?");
+                if (!$creditUpdate) throw new RuntimeException('Unable to prepare the student-credit refund.');
+                $creditUpdate->bind_param('dsii', $remainingCredit, $creditStatus, $studentCreditId, $this->institutionId);
+                if (!$creditUpdate->execute() || $creditUpdate->affected_rows !== 1) throw new RuntimeException('Unable to update the refunded student credit.');
+                $creditUpdate->close();
+            }
+
+            $allocationInsert = $this->conn->prepare("INSERT INTO student_admission_refund_allocations (institution_id,refund_id,payment_id,invoice_id,amount) VALUES (?,?,?,?,?)");
+            if (!$allocationInsert) throw new RuntimeException('Unable to prepare refund allocation evidence.');
+            $invoiceRefunds = [];
+            foreach ($allocations as $allocation) {
+                $allocatedPaymentId = (int)$allocation['payment_id'];
+                $allocatedInvoiceId = (int)$allocation['invoice_id'];
+                $allocatedAmount = (float)$allocation['amount'];
+                $allocationInsert->bind_param('iiiid', $this->institutionId, $refundId, $allocatedPaymentId, $allocatedInvoiceId, $allocatedAmount);
+                if (!$allocationInsert->execute()) throw new RuntimeException('Unable to preserve refund allocation evidence. ' . $allocationInsert->error);
+                $invoiceRefunds[$allocatedInvoiceId] = round(($invoiceRefunds[$allocatedInvoiceId] ?? 0) + $allocatedAmount, 2);
+            }
+            $allocationInsert->close();
+            foreach ($invoiceRefunds as $allocatedInvoiceId => $invoiceRefundAmount) {
+                $this->reverseInvoicePaidAmount((int)$allocatedInvoiceId, (float)$invoiceRefundAmount, $today->format('Y-m-d'));
+            }
+
+            $isBankRefund = PaymentMethodService::isBankMethod($refundMethod);
+            $assetAccount = $isBankRefund
+                ? ($daybook->resolveSystemAccount('fee_bank') ?: $daybook->resolveSystemAccount('bank'))
+                : ($daybook->resolveSystemAccount('fee_cash') ?: $daybook->resolveSystemAccount('cash'));
+            $sourceAccount = $studentCredit !== null ? $daybook->resolveSystemAccount('student_advance') : $daybook->resolveSystemAccount('fee_income');
+            if ($studentCredit !== null && !$sourceAccount) $sourceAccount = $this->findAccountByCode('STUDENT-ADV');
+            if (!$assetAccount || !$sourceAccount) throw new RuntimeException('Refund accounting accounts are not configured. Configure the source and selected cash/bank account first.');
+            $accounting = $daybook->postVoucher(
+                $isBankRefund ? 'BPV' : 'CPV',
+                $refundDate,
+                [
+                    ['account_id'=>(int)$sourceAccount['id'],'debit'=>$amount,'credit'=>0.0,'description'=>$studentCredit !== null ? "Student advance refund #{$refundId}" : "Fee refund #{$refundId}"],
+                    ['account_id'=>(int)$assetAccount['id'],'debit'=>0.0,'credit'=>$amount,'description'=>"Refund paid to student #{$studentId}"],
+                ],
+                "Admission fee refund #{$refundId} for {$adm['roll_number']}",
+                $userId,
+                'admission_refund',
+                (int)$refundId,
+                false
+            );
+            if (empty($accounting['success'])) throw new RuntimeException($accounting['message'] ?? 'Unable to post the refund accounting voucher.');
 
             // Record status history event to document financial lifecycle refund
             $histStmt = $this->conn->prepare("
@@ -250,6 +351,7 @@ class AdmissionRefundService {
                     'student_id' => $studentId,
                     'payment_id' => $paymentId,
                     'invoice_id' => $invoiceId,
+                    'student_credit_id' => $studentCreditId,
                     'reference_no' => $referenceNo,
                     'reason' => $reason,
                 ],
@@ -267,7 +369,8 @@ class AdmissionRefundService {
                 'refund_id' => $refundId,
                 'admission_id' => $admissionId,
                 'amount' => $amount,
-                'message' => 'Refund recorded successfully.'
+                'accounting_voucher_no' => $accounting['voucher_no'] ?? null,
+                'message' => 'Refund recorded and financial balances reversed successfully.'
             ];
         } catch (Exception $e) {
             if (!$hasActiveTransaction) {
@@ -314,5 +417,79 @@ class AdmissionRefundService {
         $total = (float)$stmt->get_result()->fetch_row()[0];
         $stmt->close();
         return $total;
+    }
+
+    private function buildPaymentAllocations(int $studentId, int $sessionId, float $amount, ?int $paymentId, ?int $invoiceId): array {
+        $where = ["p.institution_id = ?", "p.student_id = ?", "p.session_id = ?", "p.status = 'captured'"];
+        $types = 'iii';
+        $params = [$this->institutionId, $studentId, $sessionId];
+        if ($paymentId !== null) { $where[] = 'p.id = ?'; $types .= 'i'; $params[] = $paymentId; }
+        if ($invoiceId !== null) { $where[] = 'p.invoice_id = ?'; $types .= 'i'; $params[] = $invoiceId; }
+        $stmt = $this->conn->prepare("SELECT p.id payment_id,p.invoice_id,p.amount,
+                COALESCE((SELECT SUM(a.amount) FROM student_admission_refund_allocations a WHERE a.institution_id=p.institution_id AND a.payment_id=p.id),0)
+                + COALESCE((SELECT SUM(r.amount) FROM student_admission_refunds r WHERE r.institution_id=p.institution_id AND r.payment_id=p.id AND NOT EXISTS (SELECT 1 FROM student_admission_refund_allocations a2 WHERE a2.institution_id=r.institution_id AND a2.refund_id=r.id)),0) refunded_amount
+            FROM fee_payments p
+            WHERE " . implode(' AND ', $where) . "
+            ORDER BY p.payment_date,p.id FOR UPDATE");
+        if (!$stmt) throw new RuntimeException('Unable to prepare refundable payment allocation.');
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute(); $payments = $stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
+        $remaining = round($amount, 2);
+        $allocations = [];
+        foreach ($payments as $payment) {
+            $available = round(max(0, (float)$payment['amount'] - (float)$payment['refunded_amount']), 2);
+            if ($available <= 0) continue;
+            $allocated = min($remaining, $available);
+            $allocations[] = ['payment_id'=>(int)$payment['payment_id'],'invoice_id'=>(int)$payment['invoice_id'],'amount'=>$allocated];
+            $remaining = round($remaining - $allocated, 2);
+            if ($remaining <= 0.009) break;
+        }
+        if ($remaining > 0.009) throw new DomainException('Refund amount exceeds the remaining captured payment balance in this admission session.');
+        return $allocations;
+    }
+
+    private function reverseInvoicePaidAmount(int $invoiceId, float $amount, string $businessDate): void {
+        $stmt = $this->conn->prepare("SELECT total_amount,paid_amount,due_date FROM fee_invoices WHERE id=? AND institution_id=? FOR UPDATE");
+        $stmt->bind_param('ii', $invoiceId, $this->institutionId);
+        $stmt->execute(); $invoice = $stmt->get_result()->fetch_assoc(); $stmt->close();
+        if (!$invoice || $amount > (float)$invoice['paid_amount'] + 0.009) throw new RuntimeException('Refund allocation exceeds the invoice paid balance.');
+        $newPaid = round(max(0, (float)$invoice['paid_amount'] - $amount), 2);
+        $newStatus = $newPaid >= (float)$invoice['total_amount'] - 0.009 ? 'paid' : ($newPaid > 0 ? 'partial' : ((string)$invoice['due_date'] < $businessDate ? 'overdue' : 'unpaid'));
+        $update = $this->conn->prepare("UPDATE fee_invoices SET paid_amount=?,status=? WHERE id=? AND institution_id=?");
+        $update->bind_param('dsii', $newPaid, $newStatus, $invoiceId, $this->institutionId);
+        if (!$update->execute() || $update->affected_rows !== 1) throw new RuntimeException('Unable to reverse the invoice refund balance.');
+        $update->close();
+
+        $items = $this->conn->prepare("SELECT id,paid_amount FROM fee_invoice_items WHERE invoice_id=? AND institution_id=? ORDER BY sort_order DESC,id DESC FOR UPDATE");
+        $items->bind_param('ii', $invoiceId, $this->institutionId);
+        $items->execute(); $rows = $items->get_result()->fetch_all(MYSQLI_ASSOC); $items->close();
+        $remaining = $amount;
+        $itemUpdate = $this->conn->prepare("UPDATE fee_invoice_items SET paid_amount=? WHERE id=? AND institution_id=?");
+        foreach ($rows as $row) {
+            if ($remaining <= 0.009) break;
+            $reduce = min($remaining, (float)$row['paid_amount']);
+            if ($reduce <= 0) continue;
+            $newItemPaid = round((float)$row['paid_amount'] - $reduce, 2);
+            $itemId = (int)$row['id'];
+            $itemUpdate->bind_param('dii', $newItemPaid, $itemId, $this->institutionId);
+            if (!$itemUpdate->execute()) throw new RuntimeException('Unable to reverse invoice-item refund allocation.');
+            $remaining = round($remaining - $reduce, 2);
+        }
+        $itemUpdate->close();
+    }
+
+    private function institutionTimezone(): DateTimeZone {
+        $timezone = date_default_timezone_get() ?: 'Asia/Karachi';
+        try { return new DateTimeZone($timezone); } catch (Throwable) { return new DateTimeZone('Asia/Karachi'); }
+    }
+
+    private function findAccountByCode(string $code): ?array {
+        $stmt = $this->conn->prepare('SELECT id FROM accounting_accounts WHERE institution_id=? AND account_code=? AND is_active=1 LIMIT 1');
+        if (!$stmt) return null;
+        $stmt->bind_param('is', $this->institutionId, $code);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return $row ?: null;
     }
 }

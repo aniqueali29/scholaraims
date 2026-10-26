@@ -769,8 +769,58 @@ final class AuditActionRegistry {
             'actor_categories' => ['admin', 'staff'],
             'filter_visible' => true,
         ],
+        'FINANCE_PERIOD_CLOSED' => [
+            'module' => 'finance', 'label' => 'Accounting Period Closed', 'severity' => 'warning',
+            'retention_class' => 'critical', 'target_type' => 'finance_period_control',
+            'actor_categories' => ['admin', 'staff'], 'filter_visible' => true,
+        ],
+        'FINANCE_PERIOD_REOPENED' => [
+            'module' => 'finance', 'label' => 'Accounting Period Reopened', 'severity' => 'warning',
+            'retention_class' => 'critical', 'target_type' => 'finance_period_control',
+            'actor_categories' => ['admin', 'staff'], 'filter_visible' => true,
+        ],
 
         // --- Fees, Finance & Concessions ---
+        'EMERGENCY_RECEIPT_BATCH_CREATED' => [
+            'module' => 'finance', 'label' => 'Emergency Receipt Batch Created', 'severity' => 'warning',
+            'retention_class' => 'critical', 'target_type' => 'emergency_receipt_batch',
+            'actor_categories' => ['admin', 'staff'], 'filter_visible' => true,
+        ],
+        'EMERGENCY_RECEIPT_BATCH_PRINTED' => [
+            'module' => 'finance', 'label' => 'Emergency Receipt Batch Printed', 'severity' => 'warning',
+            'retention_class' => 'critical', 'target_type' => 'emergency_receipt_batch',
+            'actor_categories' => ['admin', 'staff'], 'filter_visible' => true,
+        ],
+        'EMERGENCY_RECEIPT_STATUS_CHANGED' => [
+            'module' => 'finance', 'label' => 'Emergency Receipt Status Changed', 'severity' => 'warning',
+            'retention_class' => 'critical', 'target_type' => 'emergency_receipt',
+            'actor_categories' => ['admin', 'staff'], 'filter_visible' => true,
+        ],
+        'EMERGENCY_RECEIPT_RECONCILED' => [
+            'module' => 'finance', 'label' => 'Emergency Receipt Reconciled', 'severity' => 'warning',
+            'retention_class' => 'critical', 'target_type' => 'emergency_receipt',
+            'actor_categories' => ['admin', 'staff'], 'filter_visible' => true,
+        ],
+        'STUDENT_FEE_CREDIT_APPLIED' => [
+            'module' => 'finance', 'label' => 'Student Fee Credit Applied', 'severity' => 'notice',
+            'retention_class' => 'critical', 'target_type' => 'student_fee_credit',
+            'actor_categories' => ['admin', 'staff'], 'filter_visible' => true,
+        ],
+        'STUDENT_FEE_CREDIT_RESTORED' => [
+            'module' => 'finance', 'label' => 'Student Fee Credit Restored', 'severity' => 'warning',
+            'retention_class' => 'critical', 'target_type' => 'student_fee_credit',
+            'actor_categories' => ['admin', 'staff'], 'filter_visible' => true,
+        ],
+        'STUDENT_FEE_CREDIT_REASSIGNED' => [
+            'module' => 'finance', 'label' => 'Student Fee Credit Reassigned', 'severity' => 'warning',
+            'retention_class' => 'critical', 'target_type' => 'student_fee_credit',
+            'actor_categories' => ['admin', 'staff'], 'filter_visible' => true,
+        ],
+        'EMERGENCY_RECEIPT_CUSTODY_TRANSFERRED' => [
+            'module' => 'finance', 'label' => 'Emergency Receipt Custody Transferred', 'severity' => 'warning',
+            'retention_class' => 'critical', 'target_type' => 'emergency_receipt_batch',
+            'actor_categories' => ['admin', 'staff'], 'filter_visible' => true,
+        ],
         'FEE_SETTINGS_UPDATED' => [
             'module' => 'fee',
             'label' => 'Fee Settings Updated',

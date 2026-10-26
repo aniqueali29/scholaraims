@@ -107,8 +107,9 @@ try {
 
     $studentName = "E2E_TEST Exempted Student {$suffix}";
     $roll = "E2E-EX-{$suffix}";
-    $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, gender, class_name) VALUES (?, ?, ?, ?, 'Other', ?)");
-    $stmt->bind_param('iisss', $institutionId, $sessionId, $roll, $studentName, $className);
+    $guardianEmail = strtolower("e2e_guardian_{$suffix}@example.invalid");
+    $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, gender, class_name, parent_email) VALUES (?, ?, ?, ?, 'Other', ?, ?)");
+    $stmt->bind_param('iissss', $institutionId, $sessionId, $roll, $studentName, $className, $guardianEmail);
     if (!$stmt->execute()) throw new RuntimeException('Student fixture failed: ' . $stmt->error);
     $studentId = (int)$stmt->insert_id;
     $stmt->close();
@@ -143,8 +144,21 @@ try {
     $stmt->execute();
     $invoiceId = (int)$stmt->insert_id;
     $stmt->close();
-    $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order) VALUES (?, ?, 'Annual Fees', 'tuition', 60000, 0, 0, 0)");
+    $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order) VALUES (?, ?, 'Annual Fees', 'tuition_academic', 60000, 0, 0, 0)");
     $stmt->bind_param('ii', $institutionId, $invoiceId);
+    $stmt->execute();
+    $stmt->close();
+
+    // A standalone charge whose title contains "Tuition" must still remain
+    // outside the concession when its authoritative fee item is non-tuition.
+    $libraryToken = bin2hex(random_bytes(32));
+    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, charge_scope, title, due_date, total_amount, discount_amount, paid_amount, status, token) VALUES (?, ?, ?, 'standalone', 'E2E_TEST Tuition Library Card', CURDATE(), 1500, 0, 0, 'unpaid', ?)");
+    $stmt->bind_param('iiis', $institutionId, $sessionId, $studentId, $libraryToken);
+    $stmt->execute();
+    $libraryInvoiceId = (int)$stmt->insert_id;
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order) VALUES (?, ?, 'Library Card', 'other_auxiliary', 1500, 0, 0, 0)");
+    $stmt->bind_param('ii', $institutionId, $libraryInvoiceId);
     $stmt->execute();
     $stmt->close();
 
@@ -195,6 +209,14 @@ try {
         'Concession request is rejected when the targeted fee contract already has a payment discount.'
     );
     $conn->query("UPDATE student_fee_plan_assignments SET discount_policy_id = NULL WHERE id = {$exemptAssignmentId}");
+    $conn->query("UPDATE student_fee_plan_assignments SET contract_discount_amount = 1000, contract_net_amount = 59000 WHERE id = {$exemptAssignmentId}");
+    $legacyDiscountRequest = $service->request($studentId, $admissionId, $sessionId, 'Exempted', 'Approved hardship case for full institutional support.', 'VP-' . $suffix, $requesterId, $requesterEmail, true, [$approverId, $approver2Id]);
+    exemptionAssert(
+        ($legacyDiscountRequest['status'] ?? '') === 'error'
+        && str_contains(strtolower((string)($legacyDiscountRequest['message'] ?? '')), 'discount'),
+        'Concession request rejects an existing contract discount even when its legacy policy ID is missing.'
+    );
+    $conn->query("UPDATE student_fee_plan_assignments SET contract_discount_amount = 0, contract_net_amount = 60000 WHERE id = {$exemptAssignmentId}");
 
     // Submit with multiple eligible approvers (approverId and approver2Id)
     $request = $service->request($studentId, $admissionId, $sessionId, 'Exempted', 'Approved hardship case for full institutional support.', 'VP-' . $suffix, $requesterId, $requesterEmail, true, [$approverId, $approver2Id]);
@@ -238,6 +260,11 @@ try {
     );
     $unchangedPendingInvoice = $conn->query("SELECT paid_amount, status FROM fee_invoices WHERE id = {$invoiceId} AND institution_id = {$institutionId}")->fetch_assoc() ?: [];
     exemptionAssert((float)($unchangedPendingInvoice['paid_amount'] ?? -1) === 0.0 && ($unchangedPendingInvoice['status'] ?? '') === 'unpaid', 'Blocked payment attempts leave the invoice unchanged.');
+    $unrelatedPayment = $paymentService->recordPayment($libraryInvoiceId, 100.00, 'cash', $requesterId, $requesterEmail, ['institution_name' => 'E2E_TEST']);
+    exemptionAssert(
+        ($unrelatedPayment['status'] ?? '') === 'success',
+        'A pending tuition concession does not block payment of an unrelated standalone fee.'
+    );
 
     $concurrentConn = new mysqli(
         $_ENV['DB_HOST'] ?? getenv('DB_HOST') ?: 'localhost',
@@ -310,7 +337,11 @@ try {
     // 4. Test "First decision wins" rule
     $approved = $service->approve($exemptionId, $approverId, $approverEmail, true);
     exemptionAssert(($approved['status'] ?? '') === 'success', 'First assigned approver successfully approves the concession.');
-    exemptionAssert(($approved['email_delivery']['status'] ?? '') === 'skipped', 'Approval returns an explicit student-email outcome when no student email is available.');
+    exemptionAssert(
+        count($approved['email_deliveries'] ?? []) === 1
+        && in_array((string)($approved['email_delivery']['status'] ?? ''), ['skipped', 'simulated', 'queued'], true),
+        'Approval returns an explicit guardian-email outcome without synchronous provider delivery.'
+    );
 
     // Check assignee statuses after decision
     $assigneeStatuses = $conn->query("SELECT approver_user_id, assignment_status, closure_reason, completed_at FROM fee_exemption_assignees WHERE exemption_id = {$exemptionId}")->fetch_all(MYSQLI_ASSOC);
@@ -349,11 +380,26 @@ try {
         && ($dossier['concession_approval']['approved_by_name'] ?? '') === 'E2E_TEST Finance Approver',
         'Student dossier includes the approved concession reason and deciding authority.');
     exemptionAssert($invoice['status'] === 'exempted' && (float)$invoice['paid_amount'] === 0.0, 'Invoice is exempted without recording a fake payment.');
-    $exemptContract = $conn->query("SELECT contract_gross_amount, contract_discount_amount, contract_net_amount FROM student_fee_plan_assignments WHERE id = {$exemptAssignmentId}")->fetch_assoc();
+    $libraryInvoice = $conn->query("SELECT total_amount, discount_amount, paid_amount, status FROM fee_invoices WHERE id = {$libraryInvoiceId}")->fetch_assoc();
+    exemptionAssert(
+        (float)$libraryInvoice['total_amount'] === 1500.0
+        && (float)$libraryInvoice['discount_amount'] === 0.0
+        && (float)$libraryInvoice['paid_amount'] === 100.0
+        && $libraryInvoice['status'] === 'partial',
+        'Full exemption leaves unrelated standalone charges unchanged even when their title contains Tuition.'
+    );
+    $exemptContract = $conn->query("SELECT contract_gross_amount, contract_discount_amount, contract_net_amount, discount_policy_id, discount_policy_snapshot FROM student_fee_plan_assignments WHERE id = {$exemptAssignmentId}")->fetch_assoc();
     exemptionAssert((float)$exemptContract['contract_gross_amount'] === 60000.0
         && (float)$exemptContract['contract_discount_amount'] === 60000.0
         && (float)$exemptContract['contract_net_amount'] === 0.0,
         'Full exemption settles the contract snapshot so scheduled billing cannot recreate the waived amount.');
+    $approvalSnapshot = json_decode((string)($exemptContract['discount_policy_snapshot'] ?? ''), true);
+    exemptionAssert(
+        $exemptContract['discount_policy_id'] === null
+        && ($approvalSnapshot['source'] ?? '') === 'fee_exemption'
+        && (int)($approvalSnapshot['exemption_id'] ?? 0) === $exemptionId,
+        'Approved concession replaces stale payment-policy provenance with its immutable approval snapshot.'
+    );
 
     // 5. Test Backward-Compatibility (fail closed on requests without assignees)
     $legacySessionName = "E2E-LEGACY-{$suffix}";
@@ -363,10 +409,11 @@ try {
     $legacySessionId = (int)$stmt->insert_id;
     $stmt->close();
 
+    $legacyRoll = $roll . '-L';
     $stmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, department_id, class_name, section, admission_type, shift, status, admission_date, concession_type, created_by_user_id)
-        VALUES (?, ?, ?, ?, ?, ?, 'A', 'regular', 'Morning', 'active', CURDATE(), 'None', ?)");
-    $stmt->bind_param('iisiisi', $institutionId, $studentId, $roll, $legacySessionId, $departmentId, $className, $requesterId);
-    $stmt->execute();
+        VALUES (?, ?, ?, ?, ?, ?, 'A', 'regular', 'Morning', 'completed', CURDATE(), 'None', ?)");
+    $stmt->bind_param('iisiisi', $institutionId, $studentId, $legacyRoll, $legacySessionId, $departmentId, $className, $requesterId);
+    if (!$stmt->execute()) throw new RuntimeException('Legacy admission fixture failed: ' . $stmt->error);
     $legacyAdmissionId = (int)$stmt->insert_id;
     $stmt->close();
 
@@ -376,16 +423,17 @@ try {
     $stmt->execute();
     $legacyInvoiceId = (int)$stmt->insert_id;
     $stmt->close();
-    $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order) VALUES (?, ?, 'Tuition Fees', 'tuition', 20000, 0, 0, 0)");
+    $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order) VALUES (?, ?, 'Tuition Fees', 'tuition_academic', 20000, 0, 0, 0)");
     $stmt->bind_param('ii', $institutionId, $legacyInvoiceId);
     $stmt->execute();
     $stmt->close();
 
     // Directly insert legacy fee_exemptions record WITHOUT assignees
+    $legacyAuthorityReference = "FEX-LEGACY-{$suffix}";
     $stmt = $conn->prepare("INSERT INTO fee_exemptions (institution_id, session_id, student_id, admission_id, requested_concession_type, reason, authority_reference, requested_by_user_id, status)
-        VALUES (?, ?, ?, ?, 'Half', 'Legacy unassigned request', 'FEX-LEGACY-001', ?, 'pending')");
-    $stmt->bind_param('iiiii', $institutionId, $legacySessionId, $studentId, $legacyAdmissionId, $requesterId);
-    $stmt->execute();
+        VALUES (?, ?, ?, ?, 'Half', 'Legacy unassigned request', ?, ?, 'pending')");
+    $stmt->bind_param('iiiisi', $institutionId, $legacySessionId, $studentId, $legacyAdmissionId, $legacyAuthorityReference, $requesterId);
+    if (!$stmt->execute()) throw new RuntimeException('Legacy exemption fixture failed: ' . $stmt->error);
     $legacyExemptionId = (int)$stmt->insert_id;
     $stmt->close();
 
@@ -432,8 +480,10 @@ try {
     exemptionAssert($legacyStatusMap[$approver2Id] === 'pending' && $legacyClosureMap[$approver2Id] === null, 'Newly assigned approver is pending with closure_reason = NULL.');
 
     // Newly assigned approver can now approve the request
+    $legacyInvoiceScope = $conn->query("SELECT i.id, i.total_amount, i.status, GROUP_CONCAT(fii.category_type) AS categories FROM fee_invoices i LEFT JOIN fee_invoice_items fii ON fii.invoice_id = i.id AND fii.institution_id = i.institution_id WHERE i.id = {$legacyInvoiceId} AND i.institution_id = {$institutionId} GROUP BY i.id")->fetch_assoc();
+    exemptionAssert(!empty($legacyInvoiceScope), 'Recovered legacy concession retains its session invoice fixture: ' . json_encode($legacyInvoiceScope));
     $recoveredApproval = $service->approve($legacyExemptionId, $approver2Id, $approver2Email, true);
-    exemptionAssert(($recoveredApproval['status'] ?? '') === 'success', 'Newly assigned approver successfully approves the recovered concession.');
+    exemptionAssert(($recoveredApproval['status'] ?? '') === 'success', 'Newly assigned approver successfully approves the recovered concession: ' . ($recoveredApproval['message'] ?? ''));
 
     // Revoked approver access control on decided case
     $revokedDecidedView = $service->getCaseFile($legacyExemptionId, $approverId, false);
@@ -495,7 +545,7 @@ try {
         $stmt->close();
 
         $stmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, department_id, class_name, section, admission_type, shift, status, admission_date, concession_type, created_by_user_id)
-            VALUES (?, ?, ?, ?, ?, ?, 'A', 'regular', 'Morning', 'active', CURDATE(), 'None', ?)");
+            VALUES (?, ?, ?, ?, ?, ?, 'A', 'regular', 'Morning', 'completed', CURDATE(), 'None', ?)");
         $stmt->bind_param('iisiisi', $institutionId, $studentId, $roll, $sessId, $departmentId, $className, $reqUserId);
         $stmt->execute();
         $admId = (int)$stmt->insert_id;
@@ -648,7 +698,7 @@ try {
     $stmt->close();
     $quarterLegacyKey = "e2e:fee-concession:quarter:{$suffix}";
     $stmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, department_id, class_name, section, admission_type, shift, status, admission_date, concession_type, legacy_import_key, created_by_user_id)
-        VALUES (?, ?, ?, ?, ?, ?, 'A', 'regular', 'Morning', 'active', CURDATE(), 'None', ?, ?)");
+        VALUES (?, ?, ?, ?, ?, ?, 'A', 'regular', 'Morning', 'completed', CURDATE(), 'None', ?, ?)");
     $stmt->bind_param('iisiissi', $institutionId, $studentId, $roll, $quarterSessionId, $departmentId, $className, $quarterLegacyKey, $requesterId);
     $stmt->execute();
     $quarterAdmissionId = (int)$stmt->insert_id;
@@ -659,7 +709,7 @@ try {
     $stmt->execute();
     $quarterInvoiceId = (int)$stmt->insert_id;
     $stmt->close();
-    $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order) VALUES (?, ?, 'Tuition Fees', 'tuition', 40000, 0, 0, 0)");
+    $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order) VALUES (?, ?, 'Tuition Fees', 'tuition_academic', 40000, 0, 0, 0)");
     $stmt->bind_param('ii', $institutionId, $quarterInvoiceId);
     $stmt->execute();
     $stmt->close();
@@ -672,7 +722,11 @@ try {
     // Test rejection by secondary approver (approver2Id)
     $rejected = $quarterService->reject($quarterExemptionId, 'Insufficient supporting documents provided.', $approver2Id, $approver2Email, true);
     exemptionAssert(($rejected['status'] ?? '') === 'success', 'Peer approver can reject the concession request.');
-    exemptionAssert(($rejected['email_delivery']['status'] ?? '') === 'skipped', 'Rejection returns an explicit student-email outcome when no student email is available.');
+    exemptionAssert(
+        count($rejected['email_deliveries'] ?? []) === 1
+        && in_array((string)($rejected['email_delivery']['status'] ?? ''), ['skipped', 'simulated', 'queued'], true),
+        'Rejection returns an explicit guardian-email outcome without synchronous provider delivery.'
+    );
 
     exemptionAssert(MailQueue::supportsBusinessType('fee_exemption_decision'), 'Email queue recognizes concession decision notifications.');
     exemptionAssert(MailTemplate::loadDefault('fee_exemption_approved')['subject'] !== '', 'Approved concession email template is registered.');
@@ -708,7 +762,7 @@ try {
     $stmt->close();
     $mixedLegacyKey = "e2e:fee-concession:mixed:{$suffix}";
     $stmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, department_id, class_name, section, admission_type, shift, status, admission_date, concession_type, legacy_import_key, created_by_user_id)
-        VALUES (?, ?, ?, ?, ?, ?, 'A', 'regular', 'Morning', 'active', CURDATE(), 'None', ?, ?)");
+        VALUES (?, ?, ?, ?, ?, ?, 'A', 'regular', 'Morning', 'completed', CURDATE(), 'None', ?, ?)");
     $stmt->bind_param('iisiissi', $institutionId, $studentId, $roll, $mixedSessionId, $departmentId, $className, $mixedLegacyKey, $requesterId);
     $stmt->execute();
     $mixedAdmissionId = (int)$stmt->insert_id;
@@ -736,7 +790,7 @@ try {
     $stmt->execute();
     $paidAdmissionInvoiceId = (int)$stmt->insert_id;
     $stmt->close();
-    $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order) VALUES (?, ?, 'Admission Fee', 'admission', 20000, 0, 20000, 0)");
+    $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order) VALUES (?, ?, 'Admission Fee', 'other_auxiliary', 20000, 0, 20000, 0)");
     $stmt->bind_param('ii', $institutionId, $paidAdmissionInvoiceId);
     $stmt->execute();
     $stmt->close();
@@ -751,7 +805,7 @@ try {
     $stmt->execute();
     $unpaidTuitionInvoiceId = (int)$stmt->insert_id;
     $stmt->close();
-    $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order) VALUES (?, ?, 'Tuition Fee', 'tuition', 40000, 0, 0, 0)");
+    $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order) VALUES (?, ?, 'Tuition Fee', 'tuition_academic', 40000, 0, 0, 0)");
     $stmt->bind_param('ii', $institutionId, $unpaidTuitionInvoiceId);
     $stmt->execute();
     $stmt->close();
@@ -809,7 +863,7 @@ try {
     $stmt->close();
     $paidLegacyKey = "e2e:fee-exemption:paid:{$suffix}";
     $stmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, department_id, class_name, section, admission_type, shift, status, admission_date, concession_type, legacy_import_key, created_by_user_id)
-        VALUES (?, ?, ?, ?, ?, ?, 'A', 'regular', 'Morning', 'active', CURDATE(), 'None', ?, ?)");
+        VALUES (?, ?, ?, ?, ?, ?, 'A', 'regular', 'Morning', 'completed', CURDATE(), 'None', ?, ?)");
     $stmt->bind_param('iisiissi', $institutionId, $studentId, $roll, $paidSessionId, $departmentId, $className, $paidLegacyKey, $requesterId);
     $stmt->execute();
     $paidAdmissionId = (int)$stmt->insert_id;
@@ -819,6 +873,10 @@ try {
     $stmt->bind_param('iiis', $institutionId, $paidSessionId, $studentId, $paidToken);
     $stmt->execute();
     $paidInvoiceId = (int)$stmt->insert_id;
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order) VALUES (?, ?, 'Tuition Fees', 'tuition_academic', 1000, 0, 100, 0)");
+    $stmt->bind_param('ii', $institutionId, $paidInvoiceId);
+    if (!$stmt->execute()) throw new RuntimeException('Paid tuition item fixture failed: ' . $stmt->error);
     $stmt->close();
     $paidService = new FeeExemptionService($conn, $institutionId, $paidSessionId);
     $paidRequest = $paidService->request($studentId, $paidAdmissionId, $paidSessionId, 'Exempted', 'Test request blocked by payment activity.', '', $requesterId, $requesterEmail, true, [$approverId]);

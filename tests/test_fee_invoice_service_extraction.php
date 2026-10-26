@@ -374,6 +374,22 @@ try {
     $studentIds[] = $studentB1;
     $stmt->close();
 
+    // Invoice creation is lifecycle-aware: every billable student must have an
+    // admission in the invoice session, not only a legacy students row.
+    $admissionFixtures = [
+        [$tenantA, $studentA1, $rollA1, $sessionA, $deptIds[1], $techIds[1], '1st Year', 'regular'],
+        [$tenantA, $studentA2, $rollA2, $sessionA, $deptIds[1], $techIds[1], '2nd Year', 'direct_2nd_year'],
+        [$tenantA, $studentA3, $rollA3, $sessionA, $deptIds[1], $techIds[1], 'Bulk Year', 'regular'],
+        [$tenantB, $studentB1, $rollB1, $sessionB, $deptIds[2], $techIds[2], '1st Year', 'regular'],
+    ];
+    $stmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, department_id, technology_id, class_name, admission_type, shift, status, admission_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Morning', 'active', CURDATE())");
+    foreach ($admissionFixtures as $fixture) {
+        [$fixtureInstitutionId, $fixtureStudentId, $fixtureRollNo, $fixtureSessionId, $fixtureDepartmentId, $fixtureTechnologyId, $fixtureClassName, $fixtureAdmissionType] = $fixture;
+        $stmt->bind_param('iisiiiss', $fixtureInstitutionId, $fixtureStudentId, $fixtureRollNo, $fixtureSessionId, $fixtureDepartmentId, $fixtureTechnologyId, $fixtureClassName, $fixtureAdmissionType);
+        $stmt->execute();
+    }
+    $stmt->close();
+
     // Create Fee Heads in Tenant A
     $stmt = $conn->prepare("INSERT INTO fee_heads (institution_id, head_code, title, category_type) VALUES (?, 'TUT-Y1-INS1', 'Admission + Tuition', 'tuition'), (?, 'ADMISSION', 'Admission Fee', 'auxiliary')");
     $stmt->bind_param('ii', $tenantA, $tenantA);
@@ -477,7 +493,7 @@ try {
     $pastCreate = $invoiceServiceA->createInvoice($studentA1, 'DEV_TEST Past Package', 0.00, $pastDueDate, $planId, $adminUserId, $adminEmail, $instData);
     invoice_test_assert(($pastCreate['status'] ?? '') === 'error', 'createInvoice rejects a past due date');
     $duplicatePackage = $invoiceServiceA->createInvoice($studentA1, 'DEV_TEST Duplicate Package', 0.00, $dueDate, $planId, $adminUserId, $adminEmail, $instData);
-    invoice_test_assert(($duplicatePackage['status'] ?? '') === 'error' && strpos((string)($duplicatePackage['message'] ?? ''), 'occupies this due-date slot') !== false, 'createInvoice rejects a duplicate package due-date slot');
+    invoice_test_assert(($duplicatePackage['status'] ?? '') === 'error' && strpos((string)($duplicatePackage['message'] ?? ''), 'remaining contract amount') !== false, 'createInvoice rejects package billing beyond the student contract');
     $pastTransfer = $invoiceServiceA->createLifecycleTransferInvoice($studentA1, $sessionA, 'Shift Transfer Fee', 500.00, $adminUserId, $adminEmail, false, $pastDueDate);
     invoice_test_assert(($pastTransfer['status'] ?? '') === 'error', 'createLifecycleTransferInvoice rejects a past due date');
     $transferDueDate = date('Y-m-d', strtotime('+11 days'));
@@ -647,46 +663,27 @@ try {
     $tuitionItemId = (int)$dbPlanItems[0]['id'];
     $admissionItemId = (int)$dbPlanItems[1]['id'];
 
-    // 3. Select ONLY Tuition Fee item (ID: $tuitionItemId, Amount: 8000.00). Server total must be 8000.00.
-    // Staff passes a bogus client amount (e.g. 999.00), server MUST calculate server-side from selected items, ignoring browser amount
+    // 3. A second selective charge cannot exceed the already fully invoiced contract.
     $singleItemDueDate = date('Y-m-d', strtotime('+11 days'));
     $singleItemRes = $invoiceServiceA->createInvoice($studentA1, 'Client Untrusted Title', 999.00, $singleItemDueDate, $planId, $adminUserId, $adminEmail, $instData, null, false, [$tuitionItemId]);
-    invoice_test_assert(($singleItemRes['status'] ?? '') === 'success', 'createInvoice with single selected item succeeded: ' . ($singleItemRes['message'] ?? ''));
-    $singleItemInvId = (int)($singleItemRes['invoice_id'] ?? 0);
-    $invoiceIds[] = $singleItemInvId;
-
-    // Verify persisted invoice has server-derived amount and plan title
-    $stmt = $conn->prepare("SELECT title, total_amount, discount_amount FROM fee_invoices WHERE id = ?");
-    $stmt->bind_param('i', $singleItemInvId);
-    $stmt->execute();
-    $singleInvRow = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
-    invoice_test_assert($singleInvRow['title'] !== 'Client Untrusted Title', 'Invoice title derived from plan, not untrusted client title');
-    invoice_test_assert(abs((float)$singleInvRow['total_amount'] - 8000.00) < 0.01, "Invoice total calculated server-side as 8000.00 (actual: {$singleInvRow['total_amount']})");
-    invoice_test_assert(abs((float)$singleInvRow['discount_amount'] - 0.00) < 0.01, "Invoice discount remains zero without explicit discount (actual: {$singleInvRow['discount_amount']})");
-
-    // Verify invoice items: only Tuition Fee item is created, Admission Fee is omitted
-    $stmt = $conn->prepare("SELECT fee_plan_item_id, fee_head_title, amount FROM fee_invoice_items WHERE invoice_id = ?");
-    $stmt->bind_param('i', $singleItemInvId);
-    $stmt->execute();
-    $createdInvItems = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-    $stmt->close();
-    invoice_test_assert(count($createdInvItems) === 1, 'Only 1 fee invoice item created for checked plan item');
-    invoice_test_assert((int)$createdInvItems[0]['fee_plan_item_id'] === $tuitionItemId, 'Created invoice item matches selected fee_plan_item_id');
-    invoice_test_assert(abs((float)$createdInvItems[0]['amount'] - 8000.00) < 0.01, 'Created invoice item amount matches selected plan item amount');
+    invoice_test_assert(
+        ($singleItemRes['status'] ?? '') === 'error'
+        && strpos((string)($singleItemRes['message'] ?? ''), 'remaining contract amount') !== false,
+        'createInvoice blocks a selective item charge after the contract is fully invoiced'
+    );
 
     // 4. Invalid item ID in selectedPlanItemIds returns clean error
     $invalidItemRes = $invoiceServiceA->createInvoice($studentA1, 'Invalid Item Test', 0.0, $dueDate, $planId, $adminUserId, $adminEmail, $instData, null, false, [$tuitionItemId, 999999]);
     invoice_test_assert(($invalidItemRes['status'] ?? '') === 'error' && strpos($invalidItemRes['message'] ?? '', 'invalid or not applicable') !== false, 'createInvoice rejects non-existent or foreign fee plan item ID');
 
-    // 5. Direct 2nd Year follows the same fee package as Regular admission.
+    // 5. Direct 2nd Year follows the same contract cap as Regular admission.
     $directSameFeeDue = date('Y-m-d', strtotime($dueDate . ' +1 day'));
     $directEntryRes = $invoiceServiceA->createInvoice($studentA2, 'Direct Entry Same Fees', 0.0, $directSameFeeDue, $planId, $adminUserId, $adminEmail, $instData, null, false, [$tuitionItemId, $admissionItemId]);
-    invoice_test_assert(($directEntryRes['status'] ?? '') === 'success', 'createInvoice accepts the complete fee package for a Direct 2nd Year student');
-    if (!empty($directEntryRes['invoice_id'])) {
-        $conn->query('DELETE FROM fee_invoice_items WHERE invoice_id = ' . (int)$directEntryRes['invoice_id']);
-        $conn->query('DELETE FROM fee_invoices WHERE id = ' . (int)$directEntryRes['invoice_id']);
-    }
+    invoice_test_assert(
+        ($directEntryRes['status'] ?? '') === 'error'
+        && strpos((string)($directEntryRes['message'] ?? ''), 'remaining contract amount') !== false,
+        'createInvoice blocks a second full fee package after the Direct 2nd Year contract is fully invoiced'
+    );
 
     // 6. Direct and Regular students receive identical plan details.
     $planDetailsA1 = $feeServiceA->getFeePlanDetails($planId, $studentA1);
@@ -786,6 +783,10 @@ try {
     $stmt->execute();
     $partialStudentId = (int)$stmt->insert_id;
     $studentIds[] = $partialStudentId;
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, department_id, technology_id, class_name, admission_type, shift, status, admission_date) VALUES (?, ?, ?, ?, ?, ?, '1st Year', 'regular', 'Morning', 'active', CURDATE())");
+    $stmt->bind_param('iisiii', $tenantA, $partialStudentId, $partialRoll, $sessionA, $deptIds[1], $techIds[1]);
+    $stmt->execute();
     $stmt->close();
     $partialToken = bin2hex(random_bytes(16));
     $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, due_date, total_amount, paid_amount, status, token) VALUES (?, ?, ?, 'Partial Past Due', ?, 500.00, 125.00, 'partial', ?)");
@@ -1425,8 +1426,23 @@ try {
     $afterRejectedBulk = $conn->query("SELECT status, paid_amount FROM fee_invoices WHERE id = {$overdueInvId} AND institution_id = {$tenantA}")->fetch_assoc();
     invoice_test_assert(($rejectedBulk['status'] ?? '') === 'error', 'bulkMarkPaid rejects a mixed valid/missing batch');
     invoice_test_assert($afterRejectedBulk === $beforeRejectedBulk, 'Rejected bulkMarkPaid batch changes zero invoice state');
-    $markRes = $invoiceServiceA->bulkMarkPaid([$overdueInvId, $bulkInvId], $adminUserId, $adminEmail, $instData);
-    invoice_test_assert(($markRes['status'] ?? '') === 'success', "bulkMarkPaid succeeded: " . ($markRes['message'] ?? ''));
+    $mixedStudentBulk = $invoiceServiceA->bulkMarkPaid([$overdueInvId, $bulkInvId], $adminUserId, $adminEmail, $instData);
+    invoice_test_assert(
+        ($mixedStudentBulk['status'] ?? '') === 'error'
+        && strpos((string)($mixedStudentBulk['message'] ?? ''), 'same student') !== false,
+        'bulkMarkPaid rejects a batch whose shared payer identity would span multiple students'
+    );
+    $bulkPayer = [
+        'name' => 'DEV_TEST Counter Payer',
+        'relationship' => 'guardian',
+        'cnic' => '42101-1234567-1',
+        'phone' => '03001234567',
+        'signature_ref' => 'DEV_TEST_SIGN_001',
+    ];
+    $bulkNotes = 'DEV_TEST bulk standard workflow';
+    $markRes = $invoiceServiceA->bulkMarkPaid([$overdueInvId], $adminUserId, $adminEmail, $instData, 'cash', date('Y-m-d'), $bulkNotes, null, $bulkPayer);
+    $markResSecond = $invoiceServiceA->bulkMarkPaid([$bulkInvId], $adminUserId, $adminEmail, $instData, 'cash', date('Y-m-d'), $bulkNotes, null, $bulkPayer);
+    invoice_test_assert(($markRes['status'] ?? '') === 'success' && ($markResSecond['status'] ?? '') === 'success', 'bulkMarkPaid records each same-student batch through the standard payment workflow');
 
     $stmt = $conn->prepare("SELECT status, paid_amount FROM fee_invoices WHERE id = ?");
     $stmt->bind_param('i', $overdueInvId);
@@ -1441,6 +1457,20 @@ try {
     $bulkItemTotals = $stmt->get_result()->fetch_assoc();
     $stmt->close();
     invoice_test_assert(abs((float)$bulkItemTotals['net_amount'] - (float)$bulkItemTotals['paid_amount']) < 0.01, 'bulkMarkPaid closes item-level balances with the invoice header');
+    $stmt = $conn->prepare("SELECT notes, payer_name, payer_relationship, payer_cnic, payer_phone, payer_signature_ref FROM fee_payments WHERE institution_id = ? AND invoice_id = ? ORDER BY id DESC LIMIT 1");
+    $stmt->bind_param('ii', $tenantA, $bulkInvId);
+    $stmt->execute();
+    $bulkPaymentRow = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    invoice_test_assert(
+        ($bulkPaymentRow['notes'] ?? '') === $bulkNotes
+        && ($bulkPaymentRow['payer_name'] ?? '') === $bulkPayer['name']
+        && ($bulkPaymentRow['payer_relationship'] ?? '') === $bulkPayer['relationship']
+        && ($bulkPaymentRow['payer_cnic'] ?? '') === $bulkPayer['cnic']
+        && ($bulkPaymentRow['payer_phone'] ?? '') === $bulkPayer['phone']
+        && ($bulkPaymentRow['payer_signature_ref'] ?? '') === $bulkPayer['signature_ref'],
+        'bulkMarkPaid persists remarks and complete payer identity through FeePaymentService'
+    );
 
     // 4.12 Test getStudentPortalInvoices
     echo "\n--- 4.12 getStudentPortalInvoices ---\n";
@@ -1682,6 +1712,7 @@ PHP;
     // Delete students
     if (!empty($studentIds)) {
         $stdList = implode(',', array_map('intval', $studentIds));
+        $conn->query("DELETE FROM student_admissions WHERE student_id IN ($stdList)");
         $conn->query("DELETE FROM students WHERE id IN ($stdList)");
     }
 

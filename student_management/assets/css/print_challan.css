@@ -319,6 +319,8 @@ body {
     white-space: nowrap;
 }
 
+.emergency-write-row{display:flex;align-items:flex-end;gap:4px;min-height:20px}.emergency-write-line{display:block;flex:1;min-width:0;height:17px;border-bottom:1px solid #555}.emergency-validation{font-size:10px;letter-spacing:.35px}.emergency-fee-table td{height:25px}.emergency-total-cell{position:relative;text-align:left;padding-left:5px!important}.emergency-total-cell:after{content:'';display:inline-block;width:calc(100% - 25px);margin-left:4px;border-bottom:1px solid #555}.emergency-words{display:grid;grid-template-columns:auto 1fr;gap:3px 5px;align-items:end;min-height:41px;font-size:10px;margin-bottom:7px}.emergency-words .emergency-write-line:last-child{grid-column:1/-1}.emergency-note{font-size:8px;line-height:1.25}
+
 .bulk-challan-print {
     background: #f1f5f9;
     padding: 12mm 0;

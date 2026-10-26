@@ -35,6 +35,10 @@
             if ($('.modal.show').length > 0) return;
             loadStaffList(1);
         });
+
+        $(document).on('click.staffManagementFilters', '[data-staff-action="reset-filters"]', function() {
+            resetFilters();
+        });
     }
 
     function cleanupModalEffects() {

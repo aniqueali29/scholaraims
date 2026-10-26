@@ -47,6 +47,12 @@ require_once __DIR__ . '/../includes/FeePaymentService.php';
 require_once __DIR__ . '/../includes/FeePaymentOverrideService.php';
 require_once __DIR__ . '/../includes/FeeService.php';
 require_once __DIR__ . '/../includes/DaybookService.php';
+require_once __DIR__ . '/../includes/FinancePeriodService.php';
+
+$financePeriodMigration = require __DIR__ . '/../includes/migrations/list/m251_finance_period_control.php';
+$financePeriodMigration($conn);
+$payerIdentityMigration = require __DIR__ . '/../includes/migrations/list/m256_fee_payer_identity.php';
+$payerIdentityMigration($conn);
 
 echo "=== Phase 2.8 FeePaymentService Extraction Test Suite ===\n\n";
 if (session_status() === PHP_SESSION_NONE) session_start();
@@ -328,11 +334,12 @@ try {
 
     // Create Students in Tenant A
     // Student A1 (with email)
-    $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, technology_id, roll_no, name, father_name, class_name, section, email, status) VALUES (?, ?, ?, ?, ?, 'DEV_TEST_Father A1', '10th', 'A', ?, 'active')");
+    $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, technology_id, roll_no, name, father_name, class_name, section, email, parent_email, status) VALUES (?, ?, ?, ?, ?, 'DEV_TEST_Father A1', '10th', 'A', ?, ?, 'active')");
     $rollA1 = "PAY-A1-{$suffix}";
     $nameA1 = "Student A1 {$suffix}";
     $emailA1 = strtolower($prefix) . "student_a1@example.invalid";
-    $stmt->bind_param('iiisss', $tenantA, $sessionA, $techIds[1], $rollA1, $nameA1, $emailA1);
+    $parentEmailA1 = strtolower($prefix) . "parent_a1@example.invalid";
+    $stmt->bind_param('iiissss', $tenantA, $sessionA, $techIds[1], $rollA1, $nameA1, $emailA1, $parentEmailA1);
     $stmt->execute();
     $studentA1 = (int)$stmt->insert_id;
     $studentIds[] = $studentA1;
@@ -442,7 +449,7 @@ try {
 
     // Helper to create an invoice directly
     $createInvoiceSql = function(int $instId, int $sessId, int $studId, string $title, float $total) use ($conn, &$invoiceIds): int {
-        $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, total_amount, paid_amount, status, due_date, created_at) VALUES (?, ?, ?, ?, ?, 0.00, 'unpaid', DATE_ADD(CURDATE(), INTERVAL 7 DAY), NOW())");
+        $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, total_amount, paid_amount, status, due_date, issued_at, created_at) VALUES (?, ?, ?, ?, ?, 0.00, 'unpaid', DATE_ADD(CURDATE(), INTERVAL 7 DAY), '2026-01-01 00:00:00', NOW())");
         $stmt->bind_param('iiisd', $instId, $sessId, $studId, $title, $total);
         $stmt->execute();
         $id = (int)$stmt->insert_id;
@@ -452,6 +459,16 @@ try {
     };
 
     $invA1 = $createInvoiceSql($tenantA, $sessionA, $studentA1, "{$prefix}Tuition Fee A1", 6000.00);
+    $preInvoiceId = $createInvoiceSql($tenantA, $sessionA, $studentA1, "{$prefix}Pre-invoice date guard", 100.00);
+    $conn->query("UPDATE fee_invoices SET issued_at='2026-08-16 00:00:00' WHERE id={$preInvoiceId} AND institution_id={$tenantA}");
+    $preInvoicePayment = $payServiceA->recordPayment($preInvoiceId, 10.00, 'cash', $adminUserId, $adminEmail, $institutionDataA, '2026-08-15');
+    payment_test_assert(($preInvoicePayment['status'] ?? '') === 'error' && str_contains((string)($preInvoicePayment['message'] ?? ''), 'invoice issue date'), 'Payment received before invoice issue date is rejected');
+    $conn->query("DELETE FROM fee_invoices WHERE id={$preInvoiceId} AND institution_id={$tenantA}");
+    $periodService = new FinancePeriodService($conn, $tenantA);
+    $periodService->save('2026-08-15', "{$prefix}period close", $adminUserId);
+    $closedPeriodPayment = $payServiceA->recordPayment($invA1, 10.00, 'cash', $adminUserId, $adminEmail, $institutionDataA, '2026-08-15');
+    payment_test_assert(($closedPeriodPayment['status'] ?? '') === 'error' && str_contains((string)($closedPeriodPayment['message'] ?? ''), 'closed through'), 'Payment inside a closed accounting period is rejected');
+    $periodService->save(null, "{$prefix}period reopen", $adminUserId);
     $missingBankReference = $payServiceA->recordPayment($invA1, 1.00, 'bank_transfer', $adminUserId, $adminEmail, $institutionDataA);
     payment_test_assert(
         ($missingBankReference['status'] ?? '') === 'error'
@@ -545,8 +562,17 @@ try {
     // Record partial payment of 2500.00 via FeePaymentService directly
     $payDate = '2026-08-15';
     $paymentRemark = 'Received against deposit slip #1234';
-    $res = $payServiceA->recordPayment($invA1, 2500.00, 'cash', $adminUserId, $adminEmail, $institutionDataA, $payDate, $paymentRemark);
+    $payer=['name'=>'DEV_TEST Parent Payer','relationship'=>'father','cnic'=>'42101-1234567-1','phone'=>'03001234567','signature_ref'=>'DEV_TEST_SIGN_1234'];
+    $res = $payServiceA->recordPayment($invA1, 2500.00, 'cash', $adminUserId, $adminEmail, $institutionDataA, $payDate, $paymentRemark,false,null,null,$payer);
     payment_test_assert($res['status'] === 'success', "Partial payment of 2500.00 recorded successfully");
+    payment_test_assert(count($res['email_deliveries'] ?? []) === 2, 'Payment confirmation returns separate student and guardian delivery outcomes');
+    payment_test_assert(
+        count(array_filter(
+            $res['email_deliveries'] ?? [],
+            static fn(array $delivery): bool => in_array((string)($delivery['status'] ?? ''), ['skipped', 'simulated', 'queued'], true)
+        )) === 2,
+        'Student and guardian confirmations are staged separately without synchronous provider delivery'
+    );
     $payId1 = (int)($res['payment_id'] ?? 0);
     payment_test_assert($payId1 > 0, "Valid payment ID returned: #{$payId1}");
     $paymentIds[] = $payId1;
@@ -561,7 +587,7 @@ try {
     payment_test_assert($invRow['status'] === 'partial', "Invoice status transitioned to 'partial'");
 
     // Verify fee_payments row
-    $pStmt = $conn->prepare("SELECT institution_id, invoice_id, amount, payment_method, payment_date, status, notes FROM fee_payments WHERE id = ?");
+    $pStmt = $conn->prepare("SELECT institution_id, invoice_id, amount, payment_method, payment_date, status, notes,payer_name,payer_relationship,payer_cnic,payer_phone,payer_signature_ref FROM fee_payments WHERE id = ?");
     $pStmt->bind_param('i', $payId1);
     $pStmt->execute();
     $pRow = $pStmt->get_result()->fetch_assoc();
@@ -573,10 +599,12 @@ try {
     payment_test_assert($pRow['payment_date'] === $payDate, "Payment date preserved custom date 2026-08-15");
     payment_test_assert($pRow['status'] === 'captured', "Payment status is captured");
     payment_test_assert($pRow['notes'] === $paymentRemark, "Payment remarks are persisted exactly");
+    payment_test_assert($pRow['payer_name']===$payer['name'] && $pRow['payer_relationship']==='father' && $pRow['payer_signature_ref']===$payer['signature_ref'], 'Payment preserves parent/payer identity and signature reference');
     $receipt = $payServiceA->getPaymentReceipt($payId1);
     payment_test_assert(($receipt['payment_notes'] ?? '') === $paymentRemark, "Payment receipt exposes the persisted remarks");
     payment_test_assert(!empty($receipt['payment_source']), "Payment receipt exposes a source label");
     payment_test_assert(($receipt['father_name'] ?? '') === 'DEV_TEST_Father A1', "Payment receipt exposes the student's father name");
+    payment_test_assert(($receipt['payer_name'] ?? '')===$payer['name'] && ($receipt['payer_cnic'] ?? '')===$payer['cnic'], 'Official receipt exposes payer identity');
     payment_test_assert($payServiceB->getPaymentReceipt($payId1) === null, "Payment receipt lookup fails closed across tenants");
 
     // Verify Daybook CRV voucher posted
@@ -1254,6 +1282,7 @@ try {
         $conn->query("DELETE FROM accounting_voucher_types WHERE institution_id IN ($instList)");
         $conn->query("DELETE FROM accounting_account_mappings WHERE institution_id IN ($instList)");
         $conn->query("DELETE FROM accounting_accounts WHERE institution_id IN ($instList)");
+        $conn->query("DELETE FROM finance_period_controls WHERE institution_id IN ($instList)");
     }
 
     // Delete payments
@@ -1278,6 +1307,7 @@ try {
     // Delete institution artifacts
     if (!empty($institutionIds)) {
         $instList = implode(',', array_map('intval', $institutionIds));
+        $conn->query("DELETE FROM audit_events WHERE institution_id IN ($instList)");
         $conn->query("DELETE FROM admin_logs WHERE institution_id IN ($instList)");
         $conn->query("DELETE FROM users WHERE institution_id IN ($instList)");
         $conn->query("DELETE FROM technologies WHERE dept_id IN (SELECT id FROM departments WHERE institution_id IN ($instList))");

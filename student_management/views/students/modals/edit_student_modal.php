@@ -83,6 +83,7 @@ $admissionEditReadOnly = empty($can_access_admission_form) ? 'readonly' : '';
                         <div class="col-md-6"><label class="form-label-pro">Father CNIC</label><input type="text" class="form-control-pro" name="father_cnic" id="edit_father_cnic"></div>
                         <div class="col-md-6"><label class="form-label-pro">Father Profession</label><input type="text" class="form-control-pro" name="father_profession" id="edit_father_profession"></div>
                         <div class="col-md-6"><label class="form-label-pro">Parent / Guardian Phone <span class="text-danger">*</span></label><input type="tel" class="form-control-pro phone-input" name="parent_phone" id="edit_parent_phone"></div>
+                        <div class="col-md-6"><label class="form-label-pro">Parent / Guardian Email</label><input type="email" class="form-control-pro" name="parent_email" id="edit_parent_email" maxlength="255" placeholder="guardian@example.com"></div>
 
                         <div class="col-12"><div class="admission-details-section-title"><i class="fas fa-graduation-cap text-primary"></i><div><strong>Academic Placement &amp; Enrollment</strong><span>Complete placement in order; the roll number is generated last</span></div></div></div>
                         <div class="col-12 d-none" id="editPlacementLifecycleNotice"><div class="alert alert-info py-2 px-3 mb-0"><i class="fas fa-lock me-2"></i>Active placement is lifecycle-controlled. Use Admission Lifecycle for transfer, promotion, readmission, or roll correction.</div></div>

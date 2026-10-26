@@ -13,7 +13,7 @@
             <i class="fas fa-user-shield"></i>
         </div>
         <div class="audit-kpi-body">
-            <div class="audit-kpi-label">Admin Actions Today</div>
+            <div class="audit-kpi-label">Admin actions</div>
             <div class="audit-kpi-value"><?= number_format($stats['admin_today']) ?></div>
         </div>
     </div>
@@ -25,7 +25,7 @@
             <i class="fas fa-users-gear"></i>
         </div>
         <div class="audit-kpi-body">
-            <div class="audit-kpi-label">Staff Actions Today</div>
+            <div class="audit-kpi-label">Staff actions</div>
             <div class="audit-kpi-value"><?= number_format($stats['activity_today']) ?></div>
         </div>
     </div>
@@ -37,7 +37,7 @@
             <i class="fas fa-user-graduate"></i>
         </div>
         <div class="audit-kpi-body">
-            <div class="audit-kpi-label">Student Actions Today</div>
+            <div class="audit-kpi-label">Student actions</div>
             <div class="audit-kpi-value"><?= number_format($stats['student_today']) ?></div>
         </div>
     </div>
@@ -49,7 +49,7 @@
             <i class="fas fa-triangle-exclamation"></i>
         </div>
         <div class="audit-kpi-body">
-            <div class="audit-kpi-label">Failed Logins Today</div>
+            <div class="audit-kpi-label">Failed logins</div>
             <div class="audit-kpi-value"><?= number_format($stats['login_failures']) ?></div>
         </div>
     </div>

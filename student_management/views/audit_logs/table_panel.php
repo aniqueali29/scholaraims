@@ -14,12 +14,22 @@
  * - $total_pages: int
  */
 
+require_once __DIR__ . '/../layout/responsive_filter_drawer.php';
+
 $filters = is_array($filters ?? null) ? $filters : [];
 $hasAdvancedFilters = !empty($filters['severity']) || !empty($filters['target_type'])
     || !empty($filters['target_id']) || !empty($filters['ip_address'])
     || !empty($filters['request_id']) || !empty($filters['authentication_stage']);
 $hasFilters = (!empty($search) || !empty($action_filter) || !empty($actor_filter)
     || array_filter($filters, static fn($value) => $value !== '') || $limit != 20);
+$auditFilterKeys = ['date_from', 'date_to', 'module', 'outcome', 'sort_order', 'severity', 'target_type', 'target_id', 'authentication_stage', 'ip_address', 'request_id'];
+$auditActiveFilterCount = (int)(trim((string)$search) !== '')
+    + (int)(trim((string)$action_filter) !== '')
+    + (int)(trim((string)$actor_filter) !== '')
+    + (int)((int)$limit !== 20);
+foreach ($auditFilterKeys as $auditFilterKey) {
+    $auditActiveFilterCount += (int)(trim((string)($filters[$auditFilterKey] ?? '')) !== '');
+}
 
 function getAuditPillClass(string $outcome, string $severity, string $module): string {
     if ($severity === 'critical' || in_array($outcome, ['failure', 'denied', 'blocked', 'revoked'], true)) return 'pill-red';
@@ -92,6 +102,7 @@ $canViewAll = $canViewAdmin && $canViewStaff && $canViewStudent && $canViewLogin
         </div>
 
         <!-- Filter Form Dock -->
+        <?php ob_start(); ?>
         <form id="auditFilterForm" class="audit-toolbar-form" method="GET" action="audit_logs.php">
             <input type="hidden" name="tab" value="<?= htmlspecialchars($tab) ?>">
 
@@ -225,6 +236,15 @@ $canViewAll = $canViewAdmin && $canViewStaff && $canViewStudent && $canViewLogin
                 </div>
             </details>
         </form>
+        <?php
+        $auditFilterControls = ob_get_clean();
+        renderResponsiveFilterDrawer([
+            'id' => 'auditFilterDrawer',
+            'title' => 'Filter audit events',
+            'content' => $auditFilterControls,
+            'active_count' => $auditActiveFilterCount,
+        ]);
+        ?>
     </div>
 
     <!-- Table Content -->

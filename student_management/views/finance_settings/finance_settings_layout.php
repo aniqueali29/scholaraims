@@ -60,6 +60,11 @@ defined('APP_SECURE') or define('APP_SECURE', true);
             </button>
         </li>
         <li class="nav-item">
+            <button class="nav-link <?= $active_tab === 'accounting_period' ? 'active' : '' ?>" data-bs-toggle="tab" data-bs-target="#tab-accounting-period" data-tab-name="accounting_period" type="button" role="tab">
+                <i class="fas fa-lock me-2"></i>Period Lock
+            </button>
+        </li>
+        <li class="nav-item">
             <button class="nav-link <?= $active_tab === 'salary_policy' ? 'active' : '' ?>" data-bs-toggle="tab" data-bs-target="#tab-salary-policy" data-tab-name="salary_policy" type="button" role="tab">
                 <i class="fas fa-sliders-h me-2"></i>Salary &amp; Deductions
             </button>
@@ -86,6 +91,7 @@ defined('APP_SECURE') or define('APP_SECURE', true);
         <?php include(__DIR__ . '/partials/tab_voucher_bank.php'); ?>
         <?php include(__DIR__ . '/partials/tab_challan_print.php'); ?>
         <?php include(__DIR__ . '/partials/tab_due_date_defaults.php'); ?>
+        <?php include(__DIR__ . '/partials/tab_accounting_period.php'); ?>
         <?php include(__DIR__ . '/partials/tab_salary_policy.php'); ?>
         <?php include(__DIR__ . '/partials/tab_tax_statutory.php'); ?>
         <?php include(__DIR__ . '/partials/tab_eobi.php'); ?>

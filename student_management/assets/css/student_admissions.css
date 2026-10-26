@@ -536,6 +536,18 @@
     .filter-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
+@media (max-width: 991.98px) {
+    .admissions-container .sa-filter-drawer .filter-bar {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        padding: 0;
+        margin: 0;
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
+    }
+    .admissions-container .sa-filter-drawer .filter-actions { grid-column: 1 / -1; }
+}
+
 @media (max-width: 768px) {
     .btn-add-main {
         padding: 8px 16px;
@@ -565,6 +577,8 @@
     .reject-action-block { align-items: stretch; flex-direction: column; }
     .rejection-reason-select { width: 100%; max-width: none; }
     .filter-bar { grid-template-columns: 1fr; padding: 18px; }
+    .admissions-container .sa-filter-drawer .filter-bar { grid-template-columns: 1fr; padding: 0; }
+    .admissions-container .sa-filter-drawer .filter-actions { grid-column: 1; }
     .filter-actions { width: 100%; }
     .btn-filter { flex: 1; }
 }

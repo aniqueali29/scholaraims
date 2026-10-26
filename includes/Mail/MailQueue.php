@@ -18,6 +18,7 @@ class MailQueue
         'email_verification', 'secure_auth_verification', 'secure_staff_setup',
         'secure_staff_reset', 'secure_admission_approval', 'secure_admission_confirmation',
         'announcement', 'fee_exemption_approval', 'fee_exemption_decision',
+        'fee_payment_override_otp',
     ];
 
     public static function supportsBusinessType(string $businessType): bool
@@ -726,6 +727,18 @@ class MailQueue
             $valid = $stmt->get_result()->num_rows === 1;
             $stmt->close();
             if (!$valid) return ['valid' => false, 'reason' => 'Student address or eligibility changed before delivery.'];
+        } elseif ($ownerType === 'student_guardian') {
+            $stmt = $conn->prepare(
+                "SELECT 1 FROM students
+                 WHERE id = ? AND institution_id = ? AND LOWER(parent_email) = ?
+                   AND status NOT IN ('inactive', 'suspended', 'graduated') LIMIT 1"
+            );
+            if (!$stmt) return ['valid' => false, 'reason' => 'Guardian recipient ownership could not be verified.'];
+            $stmt->bind_param('iis', $ownerId, $institutionId, $recipient);
+            $stmt->execute();
+            $valid = $stmt->get_result()->num_rows === 1;
+            $stmt->close();
+            if (!$valid) return ['valid' => false, 'reason' => 'Guardian address or student eligibility changed before delivery.'];
         } elseif ($ownerType !== 'external') {
             return ['valid' => false, 'reason' => 'Queued message lacks a recognized recipient owner policy.'];
         }
@@ -762,7 +775,7 @@ class MailQueue
         }
         if ($businessType === 'fee_exemption_decision'
             && preg_match('/^(\d+):(approved|rejected)$/', $businessId, $matches)
-            && $ownerType === 'student') {
+            && in_array($ownerType, ['student', 'student_guardian'], true)) {
             $exemptionId = (int)$matches[1];
             $decision = $matches[2];
             $stmt = $conn->prepare(
@@ -775,6 +788,32 @@ class MailQueue
             $valid = $stmt->get_result()->num_rows === 1;
             $stmt->close();
             return $valid ? ['valid' => true] : ['valid' => false, 'reason' => 'Concession decision changed before delivery.'];
+        }
+        if ($businessType === 'fee_payment_override_otp'
+            && preg_match('/^(\d+):(\d+):(\d+)$/', $businessId, $matches)
+            && $ownerType === 'user') {
+            $businessInstitutionId = (int)$matches[1];
+            $actorUserId = (int)$matches[2];
+            $invoiceId = (int)$matches[3];
+            if ($businessInstitutionId !== $institutionId || $actorUserId !== $ownerId) {
+                return ['valid' => false, 'reason' => 'Payment-override identity changed before delivery.'];
+            }
+            $stmt = $conn->prepare(
+                "SELECT 1
+                 FROM fee_invoices i
+                 INNER JOIN users u ON u.id = ? AND u.institution_id = i.institution_id
+                 WHERE i.id = ? AND i.institution_id = ?
+                   AND i.status IN ('unpaid', 'partial', 'overdue')
+                   AND i.total_amount > i.paid_amount
+                   AND u.blocked = 0 AND u.staff_status = 'active'
+                 LIMIT 1"
+            );
+            if (!$stmt) return ['valid' => false, 'reason' => 'Payment-override state could not be verified.'];
+            $stmt->bind_param('iii', $ownerId, $invoiceId, $institutionId);
+            $stmt->execute();
+            $valid = $stmt->get_result()->num_rows === 1;
+            $stmt->close();
+            return $valid ? ['valid' => true] : ['valid' => false, 'reason' => 'Payment-override eligibility changed before delivery.'];
         }
         if (in_array($businessType, ['fee_invoice', 'fee_invoice_bundle', 'payment_confirmation'], true)) {
             $ids = array_values(array_unique(array_filter(array_map('intval', explode(',', $businessId)), static fn(int $id): bool => $id > 0)));

@@ -368,6 +368,7 @@ class FeeReportService {
             'summary' => [
                 'total_billed'      => 0.0,
                 'total_collected'   => 0.0,
+                'total_refunded'    => 0.0,
                 'total_discount'    => 0.0,
                 'total_pending'     => 0.0,
                 'total_outstanding' => 0.0,
@@ -375,6 +376,7 @@ class FeeReportService {
             ],
             'total_billed'      => 0.0,
             'total_collected'   => 0.0,
+            'total_refunded'    => 0.0,
             'total_discount'    => 0.0,
             'total_pending'     => 0.0,
             'total_outstanding' => 0.0,
@@ -457,10 +459,31 @@ class FeeReportService {
         $stmt->bind_param($collTypes, ...$collParams);
         if (!$stmt->execute()) throw new RuntimeException('Unable to load collected-payment totals.');
         $row = $stmt->get_result()->fetch_assoc();
-        $collected = (float)($row['total_amount'] ?? 0);
-        $result['total_collected'] = $collected;
-        $result['summary']['total_collected'] = $collected;
+        $grossCollected = (float)($row['total_amount'] ?? 0);
         $stmt->close();
+
+        $refundSql = "SELECT COALESCE(SUM(r.amount),0) AS total_refunded
+            FROM student_admission_refunds r
+            JOIN student_admissions a ON a.id=r.admission_id AND a.institution_id=r.institution_id
+            WHERE r.institution_id=? AND r.refund_date BETWEEN ? AND ?";
+        $refundParams = [$institutionId, $startDate, $endDate];
+        $refundTypes = 'iss';
+        if ($active_session_id !== null && (int)$active_session_id > 0) {
+            $refundSql .= ' AND a.academic_session_id=?';
+            $refundParams[] = (int)$active_session_id;
+            $refundTypes .= 'i';
+        }
+        $refundStmt = $conn->prepare($refundSql);
+        if (!$refundStmt) throw new RuntimeException('Unable to prepare refund totals.');
+        $refundStmt->bind_param($refundTypes, ...$refundParams);
+        if (!$refundStmt->execute()) throw new RuntimeException('Unable to load refund totals.');
+        $refunded = (float)($refundStmt->get_result()->fetch_assoc()['total_refunded'] ?? 0);
+        $refundStmt->close();
+        $collected = round($grossCollected - $refunded, 2);
+        $result['total_collected'] = $collected;
+        $result['total_refunded'] = $refunded;
+        $result['summary']['total_collected'] = $collected;
+        $result['summary']['total_refunded'] = $refunded;
 
         // 2. Total billed in period (invoices created in period)
         $billedSql = "
@@ -590,6 +613,13 @@ class FeeReportService {
             $result['payment_methods'][] = $row;
         }
         $stmt->close();
+        if ($refunded > 0) {
+            $result['payment_methods'][] = [
+                'method' => 'refunds', 'label' => 'Refunds', 'transaction_count' => 0, 'count' => 0,
+                'total_amount' => -$refunded, 'total' => -$refunded,
+                'percentage' => $collected != 0.0 ? round((-$refunded / abs($collected)) * 100, 1) : 0.0,
+            ];
+        }
 
         // 7. Fee-Head / True Itemization & Invoice Title Breakdown for Period (Phase 4)
         $itemsSql = "

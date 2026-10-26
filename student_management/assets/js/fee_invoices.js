@@ -1133,15 +1133,134 @@ window.FinanceModule = window.FinanceModule || {};
             if (lookupMessage) lookupMessage.innerText = '';
             const afvBox = document.getElementById('admissionVoucherCollectBox');
             if (afvBox) afvBox.classList.add('d-none');
-        const paymentNotes = document.getElementById('admissionVoucherPaymentNotes');
-        if (paymentNotes) paymentNotes.value = '';
+            const paymentNotes = document.getElementById('admissionVoucherPaymentNotes');
+            if (paymentNotes) paymentNotes.value = '';
+            const emergencyBox = document.getElementById('emergencyVoucherCollectBox');
+            if (emergencyBox) emergencyBox.classList.add('d-none');
+            document.getElementById('emergencyStudentMatch')?.classList.add('d-none');
+            ['emergencyVoucherVerificationCode', 'emergencyVoucherRollNo', 'emergencyVoucherAmount', 'emergencyVoucherNotes', 'emergencyVoucherPurpose', 'emergencyVoucherFeeDescription', 'emergencyVoucherPayerName', 'emergencyVoucherPayerRelationship', 'emergencyVoucherPayerCnic', 'emergencyVoucherPayerPhone', 'emergencyVoucherSignatureRef'].forEach(id => {
+                const input = document.getElementById(id);
+                if (input) input.value = '';
+            });
+            const emergencyTarget = document.getElementById('emergencyVoucherFeeTarget');
+            if (emergencyTarget) { emergencyTarget.innerHTML = '<option value="">Find the student first</option>'; emergencyTarget.disabled = true; }
             modal.show();
         }
+    };
+
+    window.showEmergencyVoucherCollect = function(voucher) {
+        const box = document.getElementById('emergencyVoucherCollectBox');
+        if (!box || !voucher) return;
+        document.getElementById('admissionVoucherCollectBox')?.classList.add('d-none');
+        const code = voucher.receipt_code || '';
+        box.dataset.receiptCode = code;
+        const number = document.getElementById('emergencyVoucherNumber');
+        if (number) number.textContent = code;
+        document.getElementById('emergencyStudentMatch')?.classList.add('d-none');
+        const roll = document.getElementById('emergencyVoucherRollNo');
+        if (roll) { roll.value = ''; setTimeout(() => roll.focus(), 100); }
+        box.classList.remove('d-none');
+    };
+
+    window.findEmergencyVoucherStudent = function(button) {
+        const box = document.getElementById('emergencyVoucherCollectBox');
+        const receiptCode = box?.dataset.receiptCode || '';
+        const verificationCode = document.getElementById('emergencyVoucherVerificationCode')?.value.trim() || '';
+        const rollNo = document.getElementById('emergencyVoucherRollNo')?.value.trim() || '';
+        if (!receiptCode || !verificationCode || !rollNo) {
+            if (typeof showToast === 'function') showToast('Enter the security code printed on the voucher and the student roll number.', 'danger');
+            return;
+        }
+        const original = button.innerHTML;
+        button.disabled = true;
+        button.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Searching...';
+        const data = new FormData();
+        data.set('action', 'lookup_emergency_voucher_student');
+        data.set('receipt_code', receiptCode);
+        data.set('verification_code', verificationCode);
+        data.set('roll_no', rollNo);
+        data.set('csrf_token', window.currentCsrfToken);
+        fetch(window.ACTION_HUB, { method: 'POST', body: data })
+            .then(parseFeeResponse)
+            .then(result => {
+                if (result.status !== 'success') throw new Error(result.message || 'Student was not found.');
+                const student = result.student || {};
+                document.getElementById('emergencyStudentName').textContent = student.name || 'Student';
+                document.getElementById('emergencyStudentMeta').textContent = [student.roll_no, student.class_name, student.shift].filter(Boolean).join(' | ');
+                const target = document.getElementById('emergencyVoucherFeeTarget');
+                if (target) {
+                    target.innerHTML = '<option value="">Select exact written fee target</option>';
+                    (result.fee_targets || []).forEach(item => { const option=document.createElement('option'); option.value=`${item.kind}:${item.id}`; option.dataset.kind=item.kind; option.dataset.id=item.id; option.textContent=item.available_amount == null ? item.label : `${item.label} — Rs. ${Number(item.available_amount).toFixed(2)}`; target.appendChild(option); });
+                    target.disabled = false;
+                }
+                document.getElementById('emergencyStudentMatch')?.classList.remove('d-none');
+                document.getElementById('emergencyVoucherAmount')?.focus();
+            })
+            .catch(error => {
+                document.getElementById('emergencyStudentMatch')?.classList.add('d-none');
+                if (typeof showToast === 'function') showToast(error.message, 'danger');
+            })
+            .finally(() => { button.disabled = false; button.innerHTML = original; });
+    };
+
+    window.collectEmergencyVoucher = function(button) {
+        const box = document.getElementById('emergencyVoucherCollectBox');
+        const amount = document.getElementById('emergencyVoucherAmount')?.value || '';
+        const receivedDate = document.getElementById('emergencyVoucherDate')?.value || '';
+        const targetOption = document.getElementById('emergencyVoucherFeeTarget')?.selectedOptions[0];
+        const purpose = document.getElementById('emergencyVoucherPurpose')?.value || '';
+        const feeDescription = document.getElementById('emergencyVoucherFeeDescription')?.value.trim() || '';
+        const payerName = document.getElementById('emergencyVoucherPayerName')?.value.trim() || '';
+        const payerRelationship = document.getElementById('emergencyVoucherPayerRelationship')?.value || '';
+        if (Number(amount) <= 0 || !receivedDate || !targetOption?.dataset.kind || !purpose || !feeDescription || !payerName || !payerRelationship) {
+            if (typeof showToast === 'function') showToast('Enter amount, date, payer, handwritten purpose, description, and the exact official fee target.', 'danger');
+            return;
+        }
+        const original = button.innerHTML;
+        const receiptWindow = window.open('about:blank', '_blank');
+        if (receiptWindow) receiptWindow.opener = null;
+        button.disabled = true;
+        button.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Recording...';
+        const data = new FormData();
+        data.set('action', 'collect_emergency_voucher');
+        data.set('receipt_code', box?.dataset.receiptCode || '');
+        data.set('verification_code', document.getElementById('emergencyVoucherVerificationCode')?.value.trim() || '');
+        data.set('roll_no', document.getElementById('emergencyVoucherRollNo')?.value.trim() || '');
+        data.set('amount', amount);
+        data.set('received_date', receivedDate);
+        data.set('notes', document.getElementById('emergencyVoucherNotes')?.value.trim() || '');
+        data.set('target_kind', targetOption.dataset.kind);
+        data.set('target_id', targetOption.dataset.id || '0');
+        data.set('fee_purpose', purpose);
+        data.set('fee_description', feeDescription);
+        data.set('payer_name', payerName);
+        data.set('payer_relationship', payerRelationship);
+        data.set('payer_cnic', document.getElementById('emergencyVoucherPayerCnic')?.value.trim() || '');
+        data.set('payer_phone', document.getElementById('emergencyVoucherPayerPhone')?.value.trim() || '');
+        data.set('payer_signature_ref', document.getElementById('emergencyVoucherSignatureRef')?.value.trim() || '');
+        data.set('csrf_token', window.currentCsrfToken);
+        fetch(window.ACTION_HUB, { method: 'POST', body: data })
+            .then(parseFeeResponse)
+            .then(result => {
+                if (result.status !== 'success') throw new Error(result.message || 'Unable to collect the emergency voucher.');
+                if (fm.vRefModal) fm.vRefModal.hide();
+                if (typeof showToast === 'function') showToast(result.message || 'Emergency voucher collected.', 'success');
+                if (result.receipt_url && receiptWindow) receiptWindow.location.replace(result.receipt_url);
+                else if (receiptWindow) receiptWindow.close();
+                if (typeof loadModule === 'function') loadModule(window.MODULE_SELF);
+            })
+            .catch(error => {
+                if (receiptWindow) receiptWindow.close();
+                button.disabled = false;
+                button.innerHTML = original;
+                if (typeof showToast === 'function') showToast(error.message, 'danger');
+            });
     };
 
     window.showAdmissionVoucherCollect = function(voucher) {
         const box = document.getElementById('admissionVoucherCollectBox');
         if (!box || !voucher) return;
+        document.getElementById('emergencyVoucherCollectBox')?.classList.add('d-none');
         const candidate = document.getElementById('admissionVoucherCandidate');
         const meta = document.getElementById('admissionVoucherMeta');
         const amount = document.getElementById('admissionVoucherAmount');
@@ -1233,7 +1352,11 @@ window.FinanceModule = window.FinanceModule || {};
             }
             btn.disabled = false; btn.innerText = 'Find & Collect';
             if (d.status === 'success') {
-                if (d.type === 'admission_form_voucher') {
+                msg.className = 'mt-3 text-center small fw-bold';
+                msg.textContent = '';
+                if (d.type === 'emergency_voucher') {
+                    window.showEmergencyVoucherCollect(d.emergency_voucher);
+                } else if (d.type === 'admission_form_voucher') {
                     window.showAdmissionVoucherCollect(d.admission_voucher);
                 } else {
                     if (fm.vRefModal) fm.vRefModal.hide();
@@ -1382,26 +1505,31 @@ window.FinanceModule = window.FinanceModule || {};
         const checkboxes = document.querySelectorAll('.invoice-check:checked');
         if (checkboxes.length === 0) return;
         if (checkboxes.length > MAX_BULK_INVOICE_ACTIONS) return showToast(`Select no more than ${MAX_BULK_INVOICE_ACTIONS} invoices at a time.`, 'warning');
-        const ids = Array.from(checkboxes).map(cb => cb.value);
-        const method = document.getElementById('bulkPaymentMethod')?.value || 'cash';
-        safeConfirm('Bulk Mark Paid', `Are you sure you want to mark ${ids.length} invoices as fully PAID? This will update their balance to zero.`, () => {
-            const fd = new FormData();
-            fd.append('action', 'bulk_mark_paid');
-            ids.forEach(id => fd.append('ids[]', id));
-            fd.append('method', method);
-            fd.append('csrf_token', window.currentCsrfToken);
-            fetch(window.ACTION_HUB, { method: 'POST', body: fd })
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('bulkPaymentModal')).show();
+    };
+
+    document.getElementById('bulkPaymentForm')?.addEventListener('submit', function(event) {
+        event.preventDefault();
+        const ids = Array.from(document.querySelectorAll('.invoice-check:checked')).map(cb => cb.value);
+        if (!ids.length) return showToast('Select at least one voucher.', 'warning');
+        const fd = new FormData(this);
+        fd.append('action', 'bulk_mark_paid');
+        ids.forEach(id => fd.append('ids[]', id));
+        fd.append('csrf_token', window.currentCsrfToken);
+        const button = this.querySelector('button[type="submit"]');
+        if (button) button.disabled = true;
+        fetch(window.ACTION_HUB, { method: 'POST', body: fd })
             .then(parseFeeResponse)
             .then(d => {
-                if (d.status === 'success') {
-                    if (typeof showToast === 'function') showToast(d.message, 'success');
-                    if (typeof loadModule === 'function') loadModule(window.MODULE_SELF);
-                } else {
-                    if (typeof showToast === 'function') showToast(d.message || 'Error', 'danger');
-                }
-            }).catch(err => console.error(err));
-        });
-    };
+                if (d.new_csrf) window.updateCsrfState(d.new_csrf);
+                if (d.status !== 'success') throw new Error(d.message || 'Bulk collection failed.');
+                bootstrap.Modal.getInstance(document.getElementById('bulkPaymentModal'))?.hide();
+                showToast(d.message, 'success');
+                if (typeof loadModule === 'function') loadModule(window.MODULE_SELF);
+            })
+            .catch(error => showToast(error.message || 'Bulk collection failed.', 'danger'))
+            .finally(() => { if (button) button.disabled = false; });
+    });
 
     window.bulkPrintSelected = function() {
         const checkboxes = document.querySelectorAll('.invoice-check:checked');
@@ -3018,6 +3146,8 @@ window.FinanceModule = window.FinanceModule || {};
             case 'clear-export-columns': return window.setInvoiceExportColumns(false);
             case 'open-voucher-ref': return window.openVoucherRefModal();
             case 'collect-admission-voucher': return window.collectAdmissionVoucher(trigger);
+            case 'find-emergency-student': return window.findEmergencyVoucherStudent(trigger);
+            case 'collect-emergency-voucher': return window.collectEmergencyVoucher(trigger);
             case 'show-bulk-modal': return window.showBulkModal();
             case 'preview-bulk-one-off': return window.previewBulkOneOffRun(trigger);
             case 'export-bulk-one-off-preview': return window.exportBulkOneOffPreview(trigger);

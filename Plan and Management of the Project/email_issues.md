@@ -1895,6 +1895,23 @@ actual Brevo outcome is supplied; the tool does not guess or resend them.
   staff recipient selection and cross-tenant failure, while the complete payment suite
   passes 231 checks.
 
+#### EMAIL-114 - Fee lifecycle notifications excluded the responsible guardian (`P1`, `RESOLVED`)
+
+- **Problem:** Payment confirmations and final concession decisions addressed only the
+  student account, even when a parent or guardian was responsible for the fee.
+- **Resolution (2026-10-26):** Students now retain an optional validated guardian email.
+  Payment and concession services create a separate guardian outbox message, suppress an
+  address identical to the student's, and preserve separate delivery outcomes.
+- **Policy:** Guardian mail uses `recipient_owner_type=student_guardian`, the tenant-scoped
+  student ID, and a role-specific idempotency key. Business data and both outbox records
+  commit in one transaction; dispatch occurs only after commit. The worker rechecks the
+  current guardian address, tenant, student status, and payment/concession business state
+  before delivery. No CC/BCC or direct transport call is used.
+- **Verification:** `tests/test_fee_payment_service_extraction.php` passed 239 checks,
+  `tests/test_fee_exemption_workflow.php` passed end to end, and
+  `tests/test_email_queue_policy.php` plus `tests/test_email_transport_security.php`
+  passed. No real provider recipient was used.
+
 ---
 
 ## 4. Current Flow Classification
@@ -1905,8 +1922,8 @@ This classification records the audited behavior, not the desired design.
 | :--- | :--- | :---: | :--- |
 | Authentication verification / OTP / password change | Verification uses secure intent; password-reset OTP uses a bounded high-priority queue in queue mode; session/backup OTP remains immediate; notices use transactional outbox | Yes | Tenant-scoped; failed resend preserves prior usable secret |
 | Staff credentials / password reset | Delivery-time secure intent with hashed expiring token | Yes | Tenant-scoped; no token or rendered link is stored in the outbox |
-| Fee invoice / payment confirmation | Transactional outbox plus typed business state | Yes | Provider acceptance and recipient delivery remain distinct |
-| Fee concession approval and decision | Transactional outbox for approver assignments and student decisions | Yes | Pending assignments and final student-owned decisions are revalidated at delivery |
+| Fee invoice / payment confirmation | Transactional outbox plus typed business state; separate student and guardian recipients | Yes | Provider acceptance and recipient delivery remain distinct; ownership is revalidated |
+| Fee concession approval and decision | Transactional outbox for approver assignments and separate student/guardian decisions | Yes | Pending assignments and final owned recipients are revalidated at delivery |
 | Registration received / rejection | Transactional outbox with exact post-commit dispatch | Yes | Typed lifecycle and tenant ownership enforced |
 | Admission approved | Delivery-time secure intent | Yes | User and admission eligibility rechecked before delivery |
 | Provisional reserved / admission confirmed | Transactional outbox; final credentials use secure intent | Yes | Reservation and account state commit with the outbox intent |

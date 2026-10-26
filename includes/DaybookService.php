@@ -7,6 +7,7 @@
  */
 
 require_once __DIR__ . '/AuditEventService.php';
+require_once __DIR__ . '/FinancePeriodService.php';
 
 class DaybookService {
     private mysqli $conn;
@@ -271,6 +272,11 @@ class DaybookService {
         $dateObj = DateTime::createFromFormat('Y-m-d', $date);
         if (!$dateObj || $dateObj->format('Y-m-d') !== $date) {
             return ['success' => false, 'message' => 'Invalid voucher date.'];
+        }
+        try {
+            (new FinancePeriodService($this->conn, $this->institutionId))->assertDateOpen($date);
+        } catch (Throwable $e) {
+            return ['success' => false, 'message' => $e->getMessage()];
         }
         if (count($entries) < 2) {
             return ['success' => false, 'message' => 'A voucher requires at least two ledger entries.'];
@@ -840,6 +846,15 @@ class DaybookService {
             return $mapped;
         }
 
+        if ($purpose === 'student_advance') {
+            $stmt = $this->conn->prepare("SELECT * FROM accounting_accounts WHERE institution_id = ? AND account_code = 'STUDENT-ADV' AND account_type = 'liability' AND is_active = 1 LIMIT 1");
+            $stmt->bind_param('i', $this->institutionId);
+            $stmt->execute();
+            $account = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            return $account ?: null;
+        }
+
         // 2. Dynamic discovery fallback
         if (in_array($purpose, ['cash', 'fee_cash', 'payroll_cash'], true)) {
             $stmt = $this->conn->prepare("
@@ -1047,7 +1062,13 @@ class DaybookService {
         $isBank = PaymentMethodService::isBankMethod($method);
 
         // 3. Resolve accounts
-        if ($isBank) {
+        if ($method === 'student_credit') {
+            $debitAccount = $this->resolveSystemAccount('student_advance');
+            $typeCode = 'JV';
+            if (!$debitAccount) {
+                return ['success'=>false, 'setup_missing'=>true, 'message'=>'Student advance liability account is not configured.'];
+            }
+        } elseif ($isBank) {
             $debitAccount = $this->resolveSystemAccount('fee_bank') ?: $this->resolveSystemAccount('bank');
             $typeCode = 'BRV';
             if (!$debitAccount) {

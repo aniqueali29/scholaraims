@@ -64,13 +64,14 @@ $can_see_finance_dashboard = $has_finance_module && checkPermission('dashboard_f
 $can_see_fees = $has_finance_module && (checkPermission('fee_management') || checkPermission('finance'));
 $can_see_expenses = $has_finance_module && (checkPermission('expense_management') || checkPermission('finance'));
 $can_see_invoices = $has_finance_module && checkPermission('fee_invoices');
+$can_see_emergency_receipts = $has_finance_module && checkPermission('emergency_receipts');
 $can_see_fee_reports = $has_finance_module && (checkPermission('fee_reports') || checkPermission('finance') || checkPermission('fee_invoices'));
 $can_see_bank_reconciliation = $has_finance_module && checkPermission('bank_reconciliation_view');
 $can_see_payroll = $has_finance_module && checkPermission('payroll');
 $can_see_daybook = $has_finance_module && (checkPermission('accounting_daybook') || checkPermission('finance') || in_array($_SESSION['role'] ?? '', ['admin', 'super_admin', 'accountant']));
 $can_see_finance_settings = $has_finance_module && (checkPermission('finance_settings') || checkPermission('finance') || in_array($_SESSION['role'] ?? '', ['admin', 'super_admin']));
 $can_see_finance_help = $has_finance_module && (checkPermission('finance_help') || checkPermission('dashboard_finance') || checkPermission('finance') || checkPermission('fee_invoices'));
-$show_finance = ($can_see_finance_dashboard || $can_see_fees || $can_see_expenses || $can_see_invoices || $can_see_fee_reports || $can_see_bank_reconciliation || $can_see_payroll || $can_see_daybook || $can_see_finance_settings || $can_see_finance_help);
+$show_finance = ($can_see_finance_dashboard || $can_see_fees || $can_see_expenses || $can_see_invoices || $can_see_emergency_receipts || $can_see_fee_reports || $can_see_bank_reconciliation || $can_see_payroll || $can_see_daybook || $can_see_finance_settings || $can_see_finance_help);
 
 // 6. Online Admissions
 $can_see_registration_records = isModuleEnabled('registration', $institution) && checkPermission('registration_records');
@@ -122,6 +123,7 @@ $can_see_staff_mgmt = checkPermission('staff_management');
 $can_see_role_mgmt = in_array($_SESSION['role'] ?? '', ['super_admin']);
 $can_see_module_mgmt = checkPermission('module_management');
 $is_inst_admin = ($_SESSION['role'] ?? '') === 'super_admin';
+$can_see_system_backups = $is_inst_admin && BackupService::isSingleInstitutionInstallation($conn);
 $can_see_audit_logs = checkPermission('audit_logs');
 $can_see_security_center = checkPermission('security_sessions_view') || checkPermission('security_alerts_view');
 $can_see_student_credentials = ($is_inst_admin || in_array($_SESSION['role'] ?? '', ['admin', 'super_admin'], true) || checkPermission('student_credentials'));
@@ -473,6 +475,14 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                       <a class="sidebar-link" href="fee_invoices.php" data-module="fee_invoices.php">
                         <span><i class="ti ti-file-invoice"></i></span>
                         <span class="hide-menu">Invoices</span>
+                      </a>
+                    </li>
+                  <?php endif; ?>
+                  <?php if ($can_see_emergency_receipts): ?>
+                    <li class="sidebar-item">
+                      <a class="sidebar-link" href="emergency_receipts.php" data-module="emergency_receipts.php">
+                        <span><i class="ti ti-receipt"></i></span>
+                        <span class="hide-menu">Emergency Receipts</span>
                       </a>
                     </li>
                   <?php endif; ?>
@@ -848,12 +858,14 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                         <span class="hide-menu">License Intelligence</span>
                       </a>
                     </li>
-                    <li class="sidebar-item">
-                      <a class="sidebar-link" href="system_backups.php" data-module="system_backups.php">
-                        <span><i class="ti ti-database-export"></i></span>
-                        <span class="hide-menu">System Backups</span>
-                      </a>
-                    </li>
+                    <?php if ($can_see_system_backups): ?>
+                      <li class="sidebar-item">
+                        <a class="sidebar-link" href="system_backups.php" data-module="system_backups.php">
+                          <span><i class="ti ti-database-export"></i></span>
+                          <span class="hide-menu">System Backups</span>
+                        </a>
+                      </li>
+                    <?php endif; ?>
                   <?php endif; ?>
                   <?php if ($can_see_audit_logs): ?>
                     <li class="sidebar-item">

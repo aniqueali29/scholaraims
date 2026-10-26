@@ -161,6 +161,33 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
     </div>
 </div>
 
+<?php if (!empty($can_collect_payments)): ?>
+<div class="modal fade" id="bulkPaymentModal" tabindex="-1" aria-labelledby="bulkPaymentModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <form id="bulkPaymentForm">
+                <div class="modal-header"><h5 class="modal-title" id="bulkPaymentModalLabel">Collect Selected Vouchers</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+                <div class="modal-body">
+                    <div class="alert alert-info py-2">Selected vouchers must belong to one student and academic session. Each voucher is recorded through the standard payment, receipt, notification, and accounting workflow.</div>
+                    <div class="row g-3">
+                        <div class="col-md-6"><label class="form-label">Payment method</label><select class="form-select" name="method" id="bulkPaymentMethod" required><?php foreach (($paymentMethods ?? []) as $methodKey => $methodMeta): ?><option value="<?= htmlspecialchars($methodKey, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($methodMeta['label'], ENT_QUOTES, 'UTF-8') ?></option><?php endforeach; ?></select></div>
+                        <div class="col-md-6"><label class="form-label">Received date</label><input type="date" class="form-control" name="payment_date" value="<?= htmlspecialchars(date('Y-m-d'), ENT_QUOTES, 'UTF-8') ?>" required></div>
+                        <div class="col-12"><label class="form-label">Transaction / deposit reference</label><input class="form-control" name="transaction_ref" maxlength="75" placeholder="Required for voucher, deposit slip, cheque, and bank transfer"></div>
+                        <div class="col-md-7"><label class="form-label">Payer / depositor name</label><input class="form-control" name="payer_name" maxlength="150" required></div>
+                        <div class="col-md-5"><label class="form-label">Relationship</label><select class="form-select" name="payer_relationship" required><option value="">Select</option><option value="student">Student</option><option value="father">Father</option><option value="mother">Mother</option><option value="guardian">Guardian</option><option value="sponsor">Sponsor</option><option value="other">Other</option></select></div>
+                        <div class="col-md-6"><label class="form-label">CNIC / ID</label><input class="form-control" name="payer_cnic" maxlength="25"></div>
+                        <div class="col-md-6"><label class="form-label">Phone</label><input class="form-control" name="payer_phone" maxlength="30"></div>
+                        <div class="col-12"><label class="form-label">Signature / paper reference</label><input class="form-control" name="payer_signature_ref" maxlength="120"></div>
+                        <div class="col-12"><label class="form-label">Payment remarks</label><textarea class="form-control" name="notes" maxlength="500" rows="2"></textarea></div>
+                    </div>
+                </div>
+                <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-success"><i class="fas fa-check-circle me-1"></i>Confirm Collection</button></div>
+            </form>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
 <!-- Payment Modal -->
 <div class="modal fade" id="payModal" tabindex="-1" aria-hidden="true" data-tour="inv-modal-pay">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable payment-modal-dialog">
@@ -230,6 +257,7 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
                             <input type="date" class="form-control" id="paymentDate" name="payment_date" required value="<?php echo htmlspecialchars((new DateTimeImmutable('today', $inst_tz))->format('Y-m-d'), ENT_QUOTES, 'UTF-8'); ?>" max="<?php echo htmlspecialchars((new DateTimeImmutable('today', $inst_tz))->format('Y-m-d'), ENT_QUOTES, 'UTF-8'); ?>">
                             <div class="form-text">The actual date the institution received this payment. Future dates are not allowed.</div>
                         </div>
+                        <div class="payment-form-block"><label class="form-label fw-bold small text-secondary">PAYER / DEPOSITOR <span class="text-danger">*</span></label><div class="row g-2"><div class="col-sm-7"><input class="form-control" name="payer_name" maxlength="150" placeholder="Full name" required></div><div class="col-sm-5"><select class="form-select" name="payer_relationship" required><option value="">Relationship</option><option value="student">Student</option><option value="father">Father</option><option value="mother">Mother</option><option value="guardian">Guardian</option><option value="sponsor">Sponsor</option><option value="other">Other</option></select></div><div class="col-sm-6"><input class="form-control" name="payer_cnic" maxlength="25" placeholder="CNIC / ID (optional)"></div><div class="col-sm-6"><input class="form-control" name="payer_phone" maxlength="30" placeholder="Phone (optional)"></div><div class="col-12"><input class="form-control" name="payer_signature_ref" maxlength="120" placeholder="Paper signature / deposit-slip reference (optional)"></div></div></div>
                         <div class="payment-form-block">
                                 <label class="form-label fw-bold small text-secondary mb-3">SELECT PAYMENT METHOD</label>
                                 <input type="hidden" name="method" id="selectedMethod" value="<?php echo htmlspecialchars($defaultPaymentMethod, ENT_QUOTES, 'UTF-8'); ?>">
@@ -263,7 +291,7 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
 
 <!-- Correct Received Date Modal -->
 <div class="modal fade" id="paymentDateCorrectionModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered voucher-ref-dialog">
         <div class="modal-content border-0 rounded-4 shadow-lg">
             <div class="modal-header border-0 pb-0">
                 <div>
@@ -356,6 +384,50 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
                     <button type="submit" class="btn btn-success w-100 rounded-pill py-2 fw-bold" id="findVoucherBtn">Find &amp; Collect</button>
                     <div id="voucherLookupMsg" class="mt-3 text-center small fw-bold"></div>
                 </form>
+                <div id="emergencyVoucherCollectBox" class="d-none mt-4 emergency-voucher-step">
+                    <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+                        <div><div class="emergency-step-label">Step 2 of 3</div><div class="fw-bold text-dark">Match the student</div></div>
+                        <span class="emergency-voucher-code" id="emergencyVoucherNumber">—</span>
+                    </div>
+                    <div id="emergencyRollLookup">
+                        <label class="form-label fw-bold" for="emergencyVoucherVerificationCode">Security Code on Voucher</label>
+                        <input type="text" class="form-control text-uppercase mb-3" id="emergencyVoucherVerificationCode" placeholder="Example: 7K9M4Q2X" maxlength="12" autocomplete="off">
+                        <label class="form-label fw-bold" for="emergencyVoucherRollNo">Student Roll Number</label>
+                        <div class="emergency-roll-row">
+                            <input type="text" class="form-control form-control-lg text-uppercase" id="emergencyVoucherRollNo" placeholder="e.g. 26-AI-2" maxlength="64" autocomplete="off">
+                            <button type="button" class="btn btn-primary px-4" id="findEmergencyStudentBtn" data-fee-action="find-emergency-student"><i class="fas fa-user-check me-1"></i> Find Student</button>
+                        </div>
+                        <div class="form-text mt-2">Enter the roll number written on the paper voucher.</div>
+                    </div>
+                    <div id="emergencyStudentMatch" class="d-none mt-3">
+                        <div class="p-3 rounded-3 bg-white border mb-3">
+                            <div class="fw-bold text-dark" id="emergencyStudentName">—</div>
+                            <div class="small text-muted" id="emergencyStudentMeta">—</div>
+                        </div>
+                        <div class="row g-3">
+                            <div class="col-sm-5"><label class="form-label fw-bold" for="emergencyVoucherPurpose">Fee Purpose</label><select class="form-select" id="emergencyVoucherPurpose"><option value="">Select</option><option value="admission">Admission</option><option value="tuition">Tuition</option><option value="examination">Examination</option><option value="transport">Transport</option><option value="library">Library</option><option value="other">Other</option></select></div>
+                            <div class="col-sm-7"><label class="form-label fw-bold" for="emergencyVoucherFeeDescription">Written Fee Description</label><input class="form-control" id="emergencyVoucherFeeDescription" maxlength="255" placeholder="Example: October tuition fee"></div>
+                            <div class="col-12"><label class="form-label fw-bold" for="emergencyVoucherFeeTarget">Official Fee Target</label><select class="form-select" id="emergencyVoucherFeeTarget" disabled><option value="">Find the student first</option></select><div class="form-text">Choose the invoice/package written on paper; do not let the system guess.</div></div>
+                            <div class="col-sm-7"><label class="form-label fw-bold" for="emergencyVoucherPayerName">Payer / Depositor</label><input class="form-control" id="emergencyVoucherPayerName" maxlength="150" placeholder="Full name"></div><div class="col-sm-5"><label class="form-label fw-bold" for="emergencyVoucherPayerRelationship">Relationship</label><select class="form-select" id="emergencyVoucherPayerRelationship"><option value="">Select</option><option value="student">Student</option><option value="father">Father</option><option value="mother">Mother</option><option value="guardian">Guardian</option><option value="sponsor">Sponsor</option><option value="other">Other</option></select></div><div class="col-sm-6"><input class="form-control" id="emergencyVoucherPayerCnic" maxlength="25" placeholder="CNIC / ID (optional)"></div><div class="col-sm-6"><input class="form-control" id="emergencyVoucherPayerPhone" maxlength="30" placeholder="Phone (optional)"></div><div class="col-12"><input class="form-control" id="emergencyVoucherSignatureRef" maxlength="120" placeholder="Signature / paper reference (optional)"></div>
+                            <div class="col-sm-6">
+                                <label class="form-label fw-bold" for="emergencyVoucherAmount">Amount Received</label>
+                                <input type="number" class="form-control" id="emergencyVoucherAmount" min="0.01" max="999999999.99" step="0.01" placeholder="0.00">
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label fw-bold" for="emergencyVoucherDate">Received Date</label>
+                                <input type="date" class="form-control" id="emergencyVoucherDate" value="<?= htmlspecialchars($businessDate, ENT_QUOTES, 'UTF-8') ?>" max="<?= htmlspecialchars($businessDate, ENT_QUOTES, 'UTF-8') ?>">
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label fw-bold" for="emergencyVoucherNotes">Remarks <span class="fw-normal text-muted">(optional)</span></label>
+                                <textarea class="form-control" id="emergencyVoucherNotes" rows="2" maxlength="500" placeholder="Details written on the paper voucher"></textarea>
+                            </div>
+                        </div>
+                        <button type="button" class="btn btn-success w-100 rounded-pill fw-bold mt-3" id="collectEmergencyVoucherBtn" data-fee-action="collect-emergency-voucher">
+                            <i class="fas fa-check-circle me-1"></i> Create Invoice &amp; Record Payment
+                        </button>
+                        <div class="small text-muted text-center mt-2">The amount is applied only against approved student fees. Any excess remains as student credit.</div>
+                    </div>
+                </div>
                 <div id="admissionVoucherCollectBox" class="d-none mt-4 p-3 rounded-4 border bg-light">
                     <div class="small text-muted fw-bold text-uppercase mb-1">Admission Form Voucher</div>
                     <div class="fw-bold text-dark" id="admissionVoucherCandidate">—</div>

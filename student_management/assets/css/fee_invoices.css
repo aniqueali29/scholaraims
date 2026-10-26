@@ -2381,3 +2381,80 @@
         max-height: calc(100dvh - 1rem);
     }
 }
+.voucher-ref-dialog {
+    max-width: 640px;
+}
+
+#voucherRefModal .modal-body {
+    max-height: calc(100vh - 150px);
+    overflow-y: auto;
+}
+
+.emergency-voucher-step {
+    padding: 1.25rem;
+    border: 1px solid #dbe5f2;
+    border-radius: 1rem;
+    background: linear-gradient(145deg, #f8fbff 0%, #f4f7fb 100%);
+}
+
+.emergency-step-label {
+    margin-bottom: .15rem;
+    color: #0d6efd;
+    font-size: .72rem;
+    font-weight: 800;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+}
+
+.emergency-voucher-code {
+    padding: .45rem .7rem;
+    border: 1px solid #bfd5ff;
+    border-radius: 999px;
+    background: #fff;
+    color: #0d6efd;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.emergency-roll-row {
+    display: flex;
+    gap: .65rem;
+}
+
+.emergency-roll-row .form-control,
+.emergency-roll-row .btn {
+    min-height: 48px;
+    border-radius: .75rem;
+}
+
+.emergency-roll-row .form-control {
+    min-width: 0;
+}
+
+.emergency-roll-row .btn {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+@media (max-width: 575.98px) {
+    #voucherRefModal .modal-dialog {
+        margin: .75rem;
+    }
+
+    #voucherRefModal .modal-body {
+        max-height: calc(100vh - 110px);
+        padding: 1.1rem !important;
+    }
+
+    .emergency-voucher-step {
+        padding: 1rem;
+    }
+
+    .emergency-roll-row {
+        flex-direction: column;
+    }
+
+    .emergency-roll-row .btn {
+        width: 100%;
+    }
+}

@@ -245,6 +245,11 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                 <input type="tel" class="form-control rounded-pill phone-input" name="parent_phone" id="create_parent_phone" placeholder="0300 1234567" value="<?= htmlspecialchars($formData['parent_phone'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                                 <div class="form-text small text-muted ps-2">Used for guardian contact and student alerts.</div>
                             </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Parent / Guardian Email</label>
+                                <input type="email" class="form-control rounded-pill" name="parent_email" id="create_parent_email" maxlength="255" placeholder="guardian@example.com" value="<?= htmlspecialchars($formData['parent_email'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                                <div class="form-text small text-muted ps-2">Receives fee receipts and concession decisions when provided.</div>
+                            </div>
                         </div>
                     </div>
                 </div>
