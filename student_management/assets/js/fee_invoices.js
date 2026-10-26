@@ -3183,6 +3183,11 @@ window.FinanceModule = window.FinanceModule || {};
             case 'start-scanner-scan': return window.startScannerScan();
             case 'retry-invoice-content': return window.loadInitialInvoices();
             case 'refresh-module': return window.searchInvoices(null, window.currentPage || 1);
+            case 'reset-invoice-filters':
+                document.querySelectorAll('[data-invoice-filter-default]').forEach((field) => {
+                    field.value = field.dataset.invoiceFilterDefault || '';
+                });
+                return window.searchInvoices(null, 1);
             case 'sort-table': return window.sortFeeInvoicesTable(Number(trigger.dataset.column), trigger);
             case 'open-payment-modal':
                 return window.openPaymentModal(JSON.parse(trigger.dataset.invoice || '{}'));

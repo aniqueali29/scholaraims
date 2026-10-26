@@ -54,6 +54,7 @@ $all_students = $attendanceService->getAllActiveStudents();
 ?>
 
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
+<link rel="stylesheet" href="assets/css/responsive_filter_drawer.css?v=<?php echo file_exists('assets/css/responsive_filter_drawer.css') ? filemtime('assets/css/responsive_filter_drawer.css') : getAssetVersion(); ?>">
 <link rel="stylesheet" href="assets/css/global_attendance_records.css?v=<?php echo file_exists('assets/css/global_attendance_records.css') ? filemtime('assets/css/global_attendance_records.css') : time(); ?>">
 <meta name="csrf-token" content="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
 <input type="hidden" id="global_att_csrf" value="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">

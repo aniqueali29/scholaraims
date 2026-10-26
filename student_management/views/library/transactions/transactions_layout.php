@@ -8,7 +8,8 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 }
 ?>
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?= file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time() ?>">
-<link rel="stylesheet" href="assets/css/library.css?v=<?= getAssetVersion() ?>">
+<link rel="stylesheet" href="assets/css/responsive_filter_drawer.css?v=<?= file_exists('assets/css/responsive_filter_drawer.css') ? filemtime('assets/css/responsive_filter_drawer.css') : getAssetVersion() ?>">
+<link rel="stylesheet" href="assets/css/library.css?v=<?= file_exists('assets/css/library.css') ? filemtime('assets/css/library.css') : getAssetVersion() ?>">
 
 <div class="sa-module-page library-transactions-page-wrap">
     <?php include(__DIR__ . '/transactions_header.php'); ?>

@@ -63,6 +63,13 @@
         loadTxList(1, status, search, $(this).val());
     });
 
+    $(document).off('click', '[data-library-action="reset-transaction-filters"]').on('click', '[data-library-action="reset-transaction-filters"]', function() {
+        document.querySelectorAll('[data-transaction-filter-default]').forEach((field) => {
+            field.value = field.dataset.transactionFilterDefault || '';
+        });
+        loadTxList(1, '', '', 10);
+    });
+
     // 4. Pagination
     $(document).off('click', '.js-tx-page-btn').on('click', '.js-tx-page-btn', function(e) {
         e.preventDefault();

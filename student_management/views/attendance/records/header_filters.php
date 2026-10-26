@@ -28,8 +28,8 @@ ob_start();
         </ul>
     </div>
     <!-- Mobile Filter Drawer Button -->
-    <button class="btn btn-outline-primary rounded-pill px-3 d-lg-none flex-shrink-0 mobile-icon-btn" style="min-width: 0;" type="button" data-bs-toggle="offcanvas" data-bs-target="#filterSidebar" aria-controls="filterSidebar" title="Filters">
-        <i class="fas fa-filter me-0 me-md-2"></i><span class="d-none d-md-inline">Filters</span>
+    <button class="sa-filter-drawer-trigger d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#filterSidebar" aria-controls="filterSidebar" aria-label="Filter attendance records" title="Filter attendance records">
+        <i class="fas fa-filter" aria-hidden="true"></i>
     </button>
 
     <!-- Refresh Button -->

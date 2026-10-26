@@ -215,6 +215,38 @@
     }
 }
 
+@media (max-width: 991.98px) {
+    .library-transactions-page-wrap > .sa-filter-drawer-trigger + .sa-filter-drawer {
+        margin-bottom: 0 !important;
+    }
+
+    .library-transactions-page-wrap .sa-filter-drawer .lib-transactions-filter-card {
+        margin: 0 !important;
+        border: 0 !important;
+        box-shadow: none !important;
+    }
+
+    .library-transactions-page-wrap .sa-filter-drawer .lib-transactions-filter-card .card-body,
+    .library-transactions-page-wrap .sa-filter-drawer .lib-transactions-filter-card .card-body > div,
+    .library-transactions-page-wrap .sa-filter-drawer .lib-toolbar-controls {
+        display: flex !important;
+        align-items: stretch !important;
+        flex-direction: column !important;
+        gap: 0.75rem !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    .library-transactions-page-wrap .sa-filter-drawer .lib-filter-select,
+    .library-transactions-page-wrap .sa-filter-drawer .lib-per-page-select,
+    .library-transactions-page-wrap .sa-filter-drawer .search-input-wrapper {
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: none !important;
+    }
+}
+
 .lib-search-control {
     height: 40px;
     border-radius: 50px !important;

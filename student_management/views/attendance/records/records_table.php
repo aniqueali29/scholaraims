@@ -28,18 +28,18 @@ if (isset($institution['active_session_id']) && $institution['active_session_id'
                     <label class="form-label small fw-bold text-dark">Date Range</label>
                     <div class="filter-date-input-wrap mb-2">
                         <i class="fas fa-calendar-alt filter-date-icon"></i>
-                        <input type="date" id="filter-date-start" class="filter-date-input" value="<?php echo $def_start; ?>">
+                        <input type="date" id="filter-date-start" class="filter-date-input" value="<?php echo $def_start; ?>" data-attendance-filter-default="<?php echo $def_start; ?>">
                     </div>
                     <div class="text-center my-1.5 small text-muted fw-semibold" style="font-size: 0.78rem;">to</div>
                     <div class="filter-date-input-wrap">
                         <i class="fas fa-calendar-check filter-date-icon"></i>
-                        <input type="date" id="filter-date-end" class="filter-date-input" value="<?php echo $def_end; ?>">
+                        <input type="date" id="filter-date-end" class="filter-date-input" value="<?php echo $def_end; ?>" data-attendance-filter-default="<?php echo $def_end; ?>">
                     </div>
                 </div>
 
                 <div class="mb-3">
                     <label class="form-label small fw-bold text-dark">Technology / Program</label>
-                    <select id="filter-technology" class="filter-select-input">
+                    <select id="filter-technology" class="filter-select-input" data-attendance-filter-default="0">
                         <option value="0">All Technologies</option>
                         <?php foreach($technologies as $tech): ?>
                             <option value="<?php echo $tech['id']; ?>">
@@ -51,7 +51,7 @@ if (isset($institution['active_session_id']) && $institution['active_session_id'
 
                 <div class="mb-3">
                     <label class="form-label small fw-bold text-dark">Subject</label>
-                    <select id="filter-subject" class="filter-select-input">
+                    <select id="filter-subject" class="filter-select-input" data-attendance-filter-default="">
                         <option value="">All Subjects</option>
                         <?php foreach($subjects as $sub): ?>
                             <option value="<?php echo $sub['id']; ?>"><?php echo htmlspecialchars($sub['subject_name']); ?> (<?php echo htmlspecialchars($sub['code'] ?? '--'); ?>)</option>
@@ -61,7 +61,7 @@ if (isset($institution['active_session_id']) && $institution['active_session_id'
 
                 <div class="mb-3">
                     <label class="form-label small fw-bold text-dark">Class</label>
-                    <select id="filter-class" class="filter-select-input">
+                    <select id="filter-class" class="filter-select-input" data-attendance-filter-default="">
                         <option value="">All Classes</option>
                         <?php foreach($classes as $cls): ?>
                             <option value="<?php echo htmlspecialchars($cls); ?>">Class <?php echo htmlspecialchars($cls); ?></option>
@@ -71,7 +71,7 @@ if (isset($institution['active_session_id']) && $institution['active_session_id'
 
                 <div class="mb-3">
                     <label class="form-label small fw-bold text-dark">Section</label>
-                    <select id="filter-section" class="filter-select-input">
+                    <select id="filter-section" class="filter-select-input" data-attendance-filter-default="">
                         <option value="">All Sections</option>
                         <?php foreach($sections as $sec): ?>
                             <option value="<?php echo htmlspecialchars($sec); ?>">Section <?php echo htmlspecialchars($sec); ?></option>
@@ -81,7 +81,7 @@ if (isset($institution['active_session_id']) && $institution['active_session_id'
 
                 <div class="mb-3">
                     <label class="form-label small fw-bold text-dark">Student</label>
-                    <select id="filter-student" class="filter-select-input select2-student-filter">
+                    <select id="filter-student" class="filter-select-input select2-student-filter" data-attendance-filter-default="">
                         <option value="">All Students</option>
                         <?php foreach($all_students as $st): ?>
                             <option value="<?php echo $st['id']; ?>" <?php echo ((isset($_GET['q_student_id']) && $_GET['q_student_id'] == $st['id']) ? 'selected' : ''); ?>>
@@ -93,6 +93,9 @@ if (isset($institution['active_session_id']) && $institution['active_session_id'
 
                 <button class="btn btn-primary w-100 rounded-pill mt-4 shadow-sm js-load-history">
                     Apply Filters
+                </button>
+                <button type="button" class="btn btn-outline-secondary w-100 rounded-pill mt-2" data-attendance-action="reset-filters">
+                    <i class="fas fa-rotate-left me-2"></i>Reset filters
                 </button>
             </div>
         </div>

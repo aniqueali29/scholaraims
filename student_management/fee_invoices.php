@@ -180,7 +180,7 @@ if ($isInvoiceContentRequest) {
     <div id="invoice-list-fragment" data-current-page="<?php echo (int)$page; ?>" data-current-limit="<?php echo (int)$limit; ?>">
         <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
             <div class="card-body p-0">
-                <div class="p-4 pb-2"><?php include(__DIR__ . '/views/fees/invoices_toolbar.php'); ?></div>
+                <div class="p-4 pb-2 invoice-filter-shell"><?php include(__DIR__ . '/views/fees/invoices_toolbar.php'); ?></div>
                 <?php include(__DIR__ . '/views/fees/invoices_table.php'); ?>
             </div>
         </div>
@@ -203,6 +203,7 @@ if (!$isAjax): ?>
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/ui_typography.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/ui_components.css?v=<?php echo getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/responsive_filter_drawer.css?v=<?php echo file_exists(__DIR__ . '/assets/css/responsive_filter_drawer.css') ? filemtime(__DIR__ . '/assets/css/responsive_filter_drawer.css') : getAssetVersion(); ?>">
     <?php include __DIR__ . '/views/layout/direct_entry_tour_head.php'; ?>
     <link rel="stylesheet" href="assets/css/fee_invoices.css?v=<?php echo htmlspecialchars($feeInvoicesCssVersion, ENT_QUOTES, 'UTF-8'); ?>">
     <link rel="stylesheet" href="assets/css/fees.css?v=<?php echo getAssetVersion(); ?>">
@@ -213,6 +214,7 @@ if (!$isAjax): ?>
 <?php if (!$isAjax) include('../includes/layout/nav.php'); ?>
 
 <?php if ($isAjax && !$isListFragment): ?>
+<link rel="stylesheet" href="assets/css/responsive_filter_drawer.css?v=<?php echo file_exists(__DIR__ . '/assets/css/responsive_filter_drawer.css') ? filemtime(__DIR__ . '/assets/css/responsive_filter_drawer.css') : getAssetVersion(); ?>">
 <link rel="stylesheet" href="assets/css/fee_invoices.css?v=<?php echo htmlspecialchars($feeInvoicesCssVersion, ENT_QUOTES, 'UTF-8'); ?>">
 <link rel="stylesheet" href="assets/css/fees.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
@@ -245,7 +247,7 @@ if (!$isAjax): ?>
     <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
         <div class="card-body p-0">
             <!-- Filter Toolbar Partial -->
-            <div class="p-4 pb-2">
+            <div class="p-4 pb-2 invoice-filter-shell">
                 <?php include(__DIR__ . '/views/fees/invoices_toolbar.php'); ?>
             </div>
 
