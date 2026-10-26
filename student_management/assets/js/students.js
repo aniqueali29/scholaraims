@@ -3127,7 +3127,9 @@
             e.preventDefault();
             const form = document.createElement('form');
             form.method = 'POST';
-            form.action = 'impersonation.php';
+            form.action = typeof window.getAjaxTargetUrl === 'function'
+                ? window.getAjaxTargetUrl('impersonation.php')
+                : 'impersonation.php';
             form.innerHTML = '<input type="hidden" name="action" value="start">'
                 + '<input type="hidden" name="student_id">'
                 + '<input type="hidden" name="csrf_token">';
