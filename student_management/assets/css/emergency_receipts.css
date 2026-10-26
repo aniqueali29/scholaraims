@@ -173,7 +173,9 @@
 .emergency-activity-tabs .nav-link span { margin-left: 0.3rem; padding: 0.12rem 0.42rem; border-radius: 999px; background: #e8eef7; color: #64748b; font-size: 0.68rem; }
 .emergency-activity-tabs .nav-link.active span { background: #eaf2ff; color: #0d6efd; }
 .emergency-pane-caption { padding: 0.7rem 1rem; border-bottom: 1px solid #edf1f6; background: #fbfcfe; color: var(--er-muted); font-size: 0.78rem; }
-.emergency-fab {
+/* Keep this page's FAB stable even when SPA navigation leaves another
+   module's generic .floating-add-btn rules loaded in the document. */
+body .floating-add-btn.emergency-fab {
   right: 24px !important;
   bottom: 24px !important;
   z-index: 1035 !important;
@@ -285,7 +287,7 @@
   .emergency-issue-modal .modal-header,
   .emergency-issue-modal .modal-footer,
   .emergency-issue-modal .modal-body { padding: 0.9rem; }
-  .emergency-fab {
+  body .floating-add-btn.emergency-fab {
     right: 16px !important;
     bottom: 16px !important;
     width: 52px !important;
