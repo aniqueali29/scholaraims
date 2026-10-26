@@ -11,6 +11,7 @@ $studentPortal = file_get_contents($root . '/student_management/student_portal.p
 $studentPortalLayout = file_get_contents($root . '/student_management/views/student_portal/student_portal_layout.php');
 $staffJs = file_get_contents($root . '/student_management/assets/js/staff_management.js');
 $studentsJs = file_get_contents($root . '/student_management/assets/js/students.js');
+$authService = file_get_contents($root . '/includes/AuthService.php');
 
 $checks = [
     'Only super_admin can start impersonation' => str_contains($service, '$actorRole !== \'super_admin\''),
@@ -18,6 +19,9 @@ $checks = [
     'Target student lookup is institution scoped' => str_contains($service, 'WHERE s.id = ? AND s.institution_id = ?'),
     'Effective role replaces the session role' => str_contains($service, "\$_SESSION['role'] = \$targetRole"),
     'Target permissions replace the session permissions' => str_contains($service, "\$_SESSION['permissions'] = \$permissions"),
+    'Impersonation does not reject an active account only because setup is unverified' => !str_contains($service, 'is_verified'),
+    'Real password login remains verification gated' => str_contains($authService, '$is_verified != 1')
+        && str_contains($authService, 'isLoginVerificationBypassActive'),
     'Original Super Admin identity is retained server-side' => str_contains($service, "'actor_user_id' => \$actorUserId"),
     'Session ID rotates entering and leaving user view' => substr_count($service, 'session_regenerate_id(true)') === 2,
     'State changes require POST and CSRF' => str_contains($controller, "\$_SERVER['REQUEST_METHOD'] !== 'POST'") && str_contains($controller, '!verifyCSRFToken()'),
