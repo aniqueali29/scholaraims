@@ -21,18 +21,18 @@
                     <label class="form-label small fw-bold text-dark">Date Range</label>
                     <div class="filter-date-input-wrap mb-2">
                         <i class="fas fa-calendar-alt filter-date-icon"></i>
-                        <input type="date" id="g-filter-start" class="filter-date-input" value="<?php echo date('Y-m-d', strtotime('-30 days')); ?>">
+                        <input type="date" id="g-filter-start" class="filter-date-input" value="<?php echo date('Y-m-d', strtotime('-30 days')); ?>" data-global-attendance-filter-default="<?php echo date('Y-m-d', strtotime('-30 days')); ?>">
                     </div>
                     <div class="text-center my-1.5 small text-muted fw-semibold" style="font-size: 0.78rem;">to</div>
                     <div class="filter-date-input-wrap">
                         <i class="fas fa-calendar-check filter-date-icon"></i>
-                        <input type="date" id="g-filter-end" class="filter-date-input" value="<?php echo date('Y-m-d'); ?>">
+                        <input type="date" id="g-filter-end" class="filter-date-input" value="<?php echo date('Y-m-d'); ?>" data-global-attendance-filter-default="<?php echo date('Y-m-d'); ?>">
                     </div>
                 </div>
 
                 <div class="mb-3">
                     <label class="form-label small fw-bold text-dark">Technology / Program</label>
-                    <select id="g-filter-tech" class="filter-select-input">
+                    <select id="g-filter-tech" class="filter-select-input" data-global-attendance-filter-default="0">
                         <option value="0">All Technologies</option>
                         <?php foreach($technologies as $tech): ?>
                             <option value="<?php echo $tech['id']; ?>"><?php echo htmlspecialchars($tech['tech_name'] ?? $tech['name'] ?? ''); ?></option>
@@ -42,7 +42,7 @@
 
                 <div class="mb-3">
                     <label class="form-label small fw-bold text-dark">Class</label>
-                    <select id="g-filter-class" class="filter-select-input">
+                    <select id="g-filter-class" class="filter-select-input" data-global-attendance-filter-default="">
                         <option value="">All Classes</option>
                         <?php foreach($classes as $cls): ?>
                             <option value="<?php echo htmlspecialchars($cls); ?>">Class <?php echo htmlspecialchars($cls); ?></option>
@@ -52,7 +52,7 @@
 
                 <div class="mb-3">
                     <label class="form-label small fw-bold text-dark">Section</label>
-                    <select id="g-filter-section" class="filter-select-input">
+                    <select id="g-filter-section" class="filter-select-input" data-global-attendance-filter-default="">
                         <option value="">All Sections</option>
                         <?php foreach($sections as $sec): ?>
                             <option value="<?php echo htmlspecialchars($sec); ?>">Section <?php echo htmlspecialchars($sec); ?></option>
@@ -62,7 +62,7 @@
 
                 <div class="mb-3">
                     <label class="form-label small fw-bold text-dark">Student</label>
-                    <select id="g-filter-student" class="filter-select-input select2-student-filter">
+                    <select id="g-filter-student" class="filter-select-input select2-student-filter" data-global-attendance-filter-default="">
                         <option value="">All Students</option>
                         <?php foreach(($all_students ?? []) as $st): ?>
                             <option value="<?php echo $st['id']; ?>" <?php echo ((isset($_GET['q_student_id']) && $_GET['q_student_id'] == $st['id']) ? 'selected' : ''); ?>>
@@ -74,7 +74,7 @@
 
                 <div class="mb-4">
                     <label class="form-label small fw-bold text-dark">Status</label>
-                    <select id="g-filter-status" class="filter-select-input">
+                    <select id="g-filter-status" class="filter-select-input" data-global-attendance-filter-default="">
                         <option value="">All Statuses</option>
                         <option value="present">Present</option>
                         <option value="absent">Absent</option>
@@ -84,6 +84,9 @@
 
                 <button class="btn btn-primary w-100 rounded-pill py-2 fw-bold shadow-sm" data-global-records-action="refresh">
                     Apply Filters
+                </button>
+                <button type="button" class="btn btn-outline-secondary w-100 rounded-pill mt-2" data-global-records-action="reset-filters">
+                    <i class="fas fa-rotate-left me-2"></i>Reset filters
                 </button>
             </div>
         </div>

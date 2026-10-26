@@ -3,15 +3,23 @@
  * ScholarAIMS - Invoices Filter Toolbar Partial (Single Unified Row)
  */
 if (!defined('CSP_NONCE')) exit;
+require_once __DIR__ . '/../layout/responsive_filter_drawer.php';
+
+$invoiceActiveFilterCount = (int)(trim((string)$q_inv) !== '')
+    + (int)(trim((string)($filter_dt ?? '')) !== '')
+    + (int)(!in_array((string)$f_sess, ['', 'all', (string)$active_session_id], true))
+    + (int)((string)$f_status !== 'all')
+    + (int)((string)($f_type ?? 'all') !== 'all');
+ob_start();
 ?>
 <!-- Search & Filter Bar (Single Unified Row) -->
 <div class="invoice-filter-toolbar w-100">
     <div class="position-relative flex-grow-1 d-flex align-items-center toolbar-search-container">
         <span class="position-absolute start-0 top-50 translate-middle-y ms-3 text-muted"><i class="fas fa-search"></i></span>
-        <input type="text" id="invoiceSearch" class="form-control rounded-pill ps-5 py-2 border-0 shadow-sm search-input-clearable" placeholder="ID, Voucher #..." value="<?php echo htmlspecialchars($q_inv); ?>" data-tour="inv-search">
+        <input type="text" id="invoiceSearch" class="form-control rounded-pill ps-5 py-2 border-0 shadow-sm search-input-clearable" placeholder="ID, Voucher #..." value="<?php echo htmlspecialchars($q_inv); ?>" data-tour="inv-search" data-invoice-filter-default="">
         <button type="button" class="btn-search-clear <?php echo empty($q_inv) ? '' : 'is-visible'; ?>" aria-label="Clear search"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="d-block pe-none"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
     </div>
-    <select id="filterSession" class="form-select rounded-pill border-0 shadow-sm py-2 ps-3 pe-4 text-nowrap toolbar-session-select" data-tour="inv-filter-session">
+    <select id="filterSession" class="form-select rounded-pill border-0 shadow-sm py-2 ps-3 pe-4 text-nowrap toolbar-session-select" data-tour="inv-filter-session" data-invoice-filter-default="<?php echo (int)$active_session_id; ?>">
         <option value="all" <?php echo ($f_sess === 'all') ? 'selected' : ''; ?>>All Sessions</option>
         <?php foreach ($sessions as $sess): ?>
             <option value="<?php echo $sess['id']; ?>" <?php echo ($f_sess == $sess['id'] || (empty($f_sess) && $sess['id'] == $active_session_id)) ? 'selected' : ''; ?>>
@@ -19,7 +27,7 @@ if (!defined('CSP_NONCE')) exit;
             </option>
         <?php endforeach; ?>
     </select>
-    <select id="filterDeptTech" class="form-select rounded-pill border-0 shadow-sm py-2 ps-3 pe-4 text-nowrap toolbar-dept-select" data-tour="inv-filter-dept">
+    <select id="filterDeptTech" class="form-select rounded-pill border-0 shadow-sm py-2 ps-3 pe-4 text-nowrap toolbar-dept-select" data-tour="inv-filter-dept" data-invoice-filter-default="">
         <option value="">All Departs/Progs</option>
         <?php foreach ($departments as $dept): ?>
             <optgroup label="<?php echo htmlspecialchars($dept['name']); ?>">
@@ -32,7 +40,7 @@ if (!defined('CSP_NONCE')) exit;
             </optgroup>
         <?php endforeach; ?>
     </select>
-    <select id="filterStatus" class="form-select rounded-pill border-0 shadow-sm py-2 ps-3 pe-4 text-nowrap toolbar-status-select" data-tour="inv-filter-status">
+    <select id="filterStatus" class="form-select rounded-pill border-0 shadow-sm py-2 ps-3 pe-4 text-nowrap toolbar-status-select" data-tour="inv-filter-status" data-invoice-filter-default="all">
         <option value="all">All Status</option>
         <option value="paid" <?php echo ($f_status === 'paid') ? 'selected' : ''; ?>>Paid</option>
         <option value="unpaid" <?php echo ($f_status === 'unpaid') ? 'selected' : ''; ?>>Unpaid</option>
@@ -42,7 +50,7 @@ if (!defined('CSP_NONCE')) exit;
         <option value="cancelled" <?php echo ($f_status === 'cancelled') ? 'selected' : ''; ?>>Cancelled</option>
         <option value="exempted" <?php echo ($f_status === 'exempted') ? 'selected' : ''; ?>>Exempted</option>
     </select>
-    <select id="filterRecordType" class="form-select rounded-pill border-0 shadow-sm py-2 ps-3 pe-4 text-nowrap toolbar-status-select">
+    <select id="filterRecordType" class="form-select rounded-pill border-0 shadow-sm py-2 ps-3 pe-4 text-nowrap toolbar-status-select" data-invoice-filter-default="all">
         <option value="all" <?php echo (($f_type ?? 'all') === 'all') ? 'selected' : ''; ?>>All Records</option>
         <option value="student_invoices" <?php echo (($f_type ?? 'all') === 'student_invoices') ? 'selected' : ''; ?>>Student Invoices</option>
         <option value="admission_forms" <?php echo (($f_type ?? 'all') === 'admission_forms') ? 'selected' : ''; ?>>Admission Forms</option>
@@ -64,5 +72,16 @@ if (!defined('CSP_NONCE')) exit;
         <button class="btn btn-white rounded-circle shadow-sm flex-shrink-0 btn-refresh-module" title="Refresh" data-fee-action="refresh-module">
             <i class="fas fa-sync-alt text-primary"></i>
         </button>
+        <button type="button" class="btn btn-outline-secondary d-lg-none sa-filter-drawer-reset" data-fee-action="reset-invoice-filters">
+            <i class="fas fa-rotate-left me-2"></i>Reset filters
+        </button>
     </div>
 </div>
+<?php
+$invoiceFilterControls = ob_get_clean();
+renderResponsiveFilterDrawer([
+    'id' => 'invoiceFilterDrawer',
+    'title' => 'Filter invoices',
+    'content' => $invoiceFilterControls,
+    'active_count' => $invoiceActiveFilterCount,
+]);

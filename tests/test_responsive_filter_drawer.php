@@ -34,11 +34,27 @@ $libraryFilters = (string)file_get_contents(__DIR__ . '/../student_management/vi
 $admissionIntake = (string)file_get_contents(__DIR__ . '/../student_management/admission_form_vouchers.php');
 $portalCss = (string)file_get_contents(__DIR__ . '/../student_management/assets/css/student_owner_portal.css');
 $shellCss = (string)file_get_contents(__DIR__ . '/../student_management/assets/css/app_shell.css');
+$invoiceController = (string)file_get_contents(__DIR__ . '/../student_management/fee_invoices.php');
+$invoiceToolbar = (string)file_get_contents(__DIR__ . '/../student_management/views/fees/invoices_toolbar.php');
+$invoiceJs = (string)file_get_contents(__DIR__ . '/../student_management/assets/js/fee_invoices.js');
+$invoiceCss = (string)file_get_contents(__DIR__ . '/../student_management/assets/css/fee_invoices.css');
+$attendanceController = (string)file_get_contents(__DIR__ . '/../student_management/attendance_records.php');
+$attendanceHeader = (string)file_get_contents(__DIR__ . '/../student_management/views/attendance/records/header_filters.php');
+$attendanceTable = (string)file_get_contents(__DIR__ . '/../student_management/views/attendance/records/records_table.php');
+$attendanceJs = (string)file_get_contents(__DIR__ . '/../student_management/assets/js/attendance_records.js');
+$globalAttendanceController = (string)file_get_contents(__DIR__ . '/../student_management/global_attendance_records.php');
+$globalAttendanceHeader = (string)file_get_contents(__DIR__ . '/../student_management/views/attendance/global_records/header_filters.php');
+$globalAttendanceTable = (string)file_get_contents(__DIR__ . '/../student_management/views/attendance/global_records/logs_table.php');
+$globalAttendanceJs = (string)file_get_contents(__DIR__ . '/../student_management/assets/js/global_attendance_records.js');
+$libraryTransactionsLayout = (string)file_get_contents(__DIR__ . '/../student_management/views/library/transactions/transactions_layout.php');
+$libraryTransactionsToolbar = (string)file_get_contents(__DIR__ . '/../student_management/views/library/transactions/transactions_toolbar.php');
+$libraryTransactionsJs = (string)file_get_contents(__DIR__ . '/../student_management/assets/js/library_transactions.js');
 
 $check(str_contains($html, 'id="staffFilter"') && str_contains($html, 'data-bs-target="#staffFilter"'), 'drawer IDs are safe and the trigger targets the drawer');
 $check(str_contains($html, 'sa-filter-drawer-count') && str_contains($html, '>2</span>'), 'active filter count is visible on the mobile trigger');
 $check(str_contains($html, '<select id="sampleFilter">'), 'the same supplied filter controls render inside the responsive shell');
 $check(str_contains($css, '@media (min-width: 992px)') && str_contains($css, '@media (max-width: 991.98px)') && str_contains($css, '@media (max-width: 359.98px)'), 'shared styles cover desktop, tablet/mobile, and narrow phones');
+$check(str_contains($css, 'position: fixed !important') && str_contains($css, 'visibility: hidden') && str_contains($css, 'transform: translateX(-100%)') && str_contains($css, '.sa-filter-drawer.show:not(.hiding)'), 'shared mobile drawer stays off-canvas until explicitly opened');
 $check(str_contains($staffHeader, "'id' => 'staffFilterDrawer'") && str_contains($staffHeader, 'sa-filter-drawer-fields'), 'Staff Management uses the shared filter drawer sample');
 $check(str_contains($staffJs, 'data-staff-action="reset-filters"'), 'Staff Management keeps a mobile reset action');
 $check(str_contains($studentsFilters, "'id' => 'studentFilterDrawer'") && substr_count($studentsFilters, 'id="classFilter"') === 1, 'Students uses one reusable filter control set');
@@ -55,7 +71,7 @@ $check(str_contains($portalCss, '.admission-intake-form-fee > .badge') && str_co
 $check(str_contains($portalCss, 'grid-template-columns: repeat(2, minmax(0, 1fr))') && str_contains($portalCss, 'overflow-wrap: anywhere'), 'Admission Intake prevents narrow mobile card columns from collapsing');
 $check(str_contains($portalCss, '.admission-intake-card .admission-intake-filter-panel') && str_contains($portalCss, 'background: #fff'), 'Admission Intake retains a visible mobile results-summary background');
 $check(!str_contains($portalCss, '.admission-intake-page-wrap > *,') && str_contains($portalCss, '.admission-intake-page-wrap > .admission-intake-card') && str_contains($portalCss, '.admission-intake-page-wrap > .admission-intake-issue-fab'), 'Admission Intake constrains structural wrappers without stretching floating actions');
-$check(str_contains($css, 'bottom: calc(16px + env(safe-area-inset-bottom))') && !str_contains($studentsCss, 'sa-filter-drawer-trigger') && !str_contains($libraryCss, 'sa-filter-drawer-trigger'), 'filter triggers share one bottom position across pages');
+$check(str_contains($css, 'bottom: calc(16px + env(safe-area-inset-bottom))') && !preg_match('/sa-filter-drawer-trigger[^}]*(?<![-\w])bottom\s*:/s', $studentsCss) && !preg_match('/sa-filter-drawer-trigger[^}]*(?<![-\w])bottom\s*:/s', $libraryCss), 'filter triggers share one bottom position across pages');
 $check(str_contains($css, ':not([type="checkbox"]):not([type="radio"])') && str_contains($css, 'input[type="checkbox"]'), 'shared drawer preserves native checkbox and radio sizing');
 $check(str_contains($shellCss, '.app-shell-module') && str_contains($shellCss, 'padding-top: 0.75rem'), 'shared module layout provides universal header breathing room');
 $check(str_contains($admissionFilters, "'id' => 'admissionFilterDrawer'") && substr_count($admissionFilters, 'id="filterForm"') === 1, 'Admission Intake uses one filter form in the shared drawer');
@@ -80,6 +96,22 @@ $check(!str_contains($admissionIntake, 'Selected-session intake includes') && st
 $check(str_contains($portalCss, 'grid-template-columns: repeat(2, minmax(0, 1fr))') && str_contains($portalCss, '.admission-intake-page-wrap .sa-filter-drawer'), 'Admission Intake cards and drawer have responsive mobile layouts');
 $check(str_contains($portalCss, '.admission-intake-stage-card:last-child:nth-child(odd)') && str_contains($portalCss, 'grid-column: 1 / -1'), 'Admission Intake expands an unpaired final stage card across the row');
 $check(str_contains($portalCss, '> .dropdown > .admission-intake-export-btn') && str_contains($portalCss, 'border-radius: 50% !important'), 'Admission Intake mobile header actions remain circular');
+$check(str_contains($invoiceController, 'responsive_filter_drawer.css') && str_contains($invoiceToolbar, "'id' => 'invoiceFilterDrawer'") && substr_count($invoiceToolbar, 'id="invoiceSearch"') === 1, 'Fee Invoices uses one filter toolbar in the shared responsive drawer');
+$check(str_contains($invoiceToolbar, 'data-invoice-filter-default') && str_contains($invoiceToolbar, 'reset-invoice-filters') && str_contains($invoiceJs, "case 'reset-invoice-filters':"), 'Fee Invoices provides deterministic mobile filter reset behavior');
+$check(str_contains($invoiceCss, '.sa-filter-drawer .invoice-filter-toolbar') && str_contains($invoiceCss, 'flex-direction: column') && str_contains($invoiceCss, '#invoice-list-fragment > .card') && str_contains($invoiceCss, 'overflow: visible !important'), 'Fee Invoices stacks drawer controls and does not clip its mobile trigger');
+$check(str_contains($invoiceCss, '.invoice-installment-toggle .invoice-btn-label') && str_contains($invoiceCss, 'width: 36px !important') && str_contains($invoiceCss, 'border-radius: 50% !important'), 'Fee Invoices keeps the mobile group expander compact and icon-only');
+$check(str_contains($invoiceCss, 'tr.invoice-row > .invoice-cell-select') && str_contains($invoiceCss, 'tr.invoice-row > .invoice-cell-student') && str_contains($invoiceCss, 'white-space: normal !important;') && str_contains($invoiceCss, 'overflow-wrap: anywhere;'), 'Fee Invoices removes desktop cell borders and wraps complete student names on mobile');
+$check(str_contains($invoiceCss, '.invoice-cell-consumer') && str_contains($invoiceCss, 'max-width: none !important;') && str_contains($invoiceCss, 'text-overflow: clip;') && str_contains($invoiceCss, 'tr.invoice-row > .invoice-cell-student'), 'Fee Invoices preserves complete voucher counts and removes the desktop student-width cap on mobile');
+$check(str_contains($invoiceCss, 'grid-template-columns: auto minmax(0, 1fr) max-content max-content !important;') && str_contains($invoiceCss, 'width: max-content !important;') && str_contains($invoiceCss, '.invoice-cell-title .invoice-installment-meta'), 'Fee Invoices keeps status and voucher controls visible while wrapping the mobile package summary');
+$check((bool)preg_match('/#invoice-list-fragment > \\.card\\s*\\{[^}]*background:\\s*transparent\\s*!important;[^}]*box-shadow:\\s*none\\s*!important;/s', $invoiceCss) && (bool)preg_match('/\\.table-responsive-invoices tbody\\s*\\{[^}]*gap:\\s*12px\\s*!important;/s', $invoiceCss), 'Fee Invoices removes the mobile list wrapper background while preserving separation between record cards');
+$check(str_contains($invoiceCss, 'tr.invoice-installment-child > .invoice-cell-student') && (bool)preg_match('/tr\\.invoice-installment-child\\s*\\{[^}]*width:\\s*100%\\s*!important;[^}]*margin-left:\\s*0\\s*!important;[^}]*border-color:\\s*#d8e0eb\\s*!important;/s', $invoiceCss), 'Fee Invoices centers compact mobile installment cards without the accent rail or duplicate student identity');
+$check(str_contains($invoiceCss, 'content: "\\21B3  Linked voucher";') && str_contains($invoiceCss, 'background: #f8fafc !important;') && str_contains($invoiceCss, 'box-shadow: none !important;'), 'Fee Invoices visually distinguishes linked mobile vouchers from their main card without horizontal indentation');
+$check(str_contains($attendanceController, 'responsive_filter_drawer.css') && str_contains($attendanceHeader, 'sa-filter-drawer-trigger') && str_contains($attendanceHeader, 'data-bs-target="#filterSidebar"'), 'Attendance Records uses the shared fixed mobile filter trigger');
+$check(str_contains($attendanceTable, 'data-attendance-filter-default') && str_contains($attendanceTable, 'data-attendance-action="reset-filters"') && str_contains($attendanceJs, "[data-attendance-action=\"reset-filters\"]"), 'Attendance Records restores every filter to a known default');
+$check(str_contains($globalAttendanceController, 'responsive_filter_drawer.css') && str_contains($globalAttendanceHeader, 'sa-filter-drawer-trigger') && str_contains($globalAttendanceHeader, 'data-bs-target="#globalFilterSidebar"'), 'Daily Attendance Records uses the same fixed mobile filter trigger');
+$check(str_contains($globalAttendanceTable, 'data-global-attendance-filter-default') && str_contains($globalAttendanceTable, 'data-global-records-action="reset-filters"') && str_contains($globalAttendanceJs, "[data-global-records-action=\"reset-filters\"]"), 'Daily Attendance Records restores every filter to a known default');
+$check(str_contains($libraryTransactionsLayout, 'responsive_filter_drawer.css') && str_contains($libraryTransactionsToolbar, "'id' => 'libraryTransactionFilterDrawer'") && substr_count($libraryTransactionsToolbar, 'id="txSearchInput"') === 1, 'Library Transactions uses one filter toolbar in the shared responsive drawer');
+$check(str_contains($libraryTransactionsToolbar, 'data-transaction-filter-default') && str_contains($libraryTransactionsToolbar, 'reset-transaction-filters') && str_contains($libraryTransactionsJs, '[data-library-action="reset-transaction-filters"]'), 'Library Transactions provides deterministic mobile filter reset behavior');
 
 exit($failures === 0 ? 0 : 1);
 

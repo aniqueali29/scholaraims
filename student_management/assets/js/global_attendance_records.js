@@ -733,6 +733,15 @@
             loadGlobalHistory();
         });
 
+        $(document).off('click.globalAttReset').on('click.globalAttReset', '[data-global-records-action="reset-filters"]', function (e) {
+            e.preventDefault();
+            document.querySelectorAll('[data-global-attendance-filter-default]').forEach((field) => {
+                field.value = field.dataset.globalAttendanceFilterDefault || '';
+                if (field.classList.contains('select2-student-filter')) $(field).trigger('change.select2');
+            });
+            loadGlobalHistory(1);
+        });
+
         const searchInput = document.getElementById('g-table-search');
         if (searchInput) {
             searchInput.onkeydown = function (e) {

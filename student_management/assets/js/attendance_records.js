@@ -876,6 +876,14 @@
             loadHistory(1);
         });
 
+        $(document).on('click.attendanceRecordsModule', '[data-attendance-action="reset-filters"]', function () {
+            document.querySelectorAll('[data-attendance-filter-default]').forEach((field) => {
+                field.value = field.dataset.attendanceFilterDefault || '';
+                if (field.classList.contains('select2-student-filter')) $(field).trigger('change.select2');
+            });
+            loadHistory(1);
+        });
+
         $(document).on('click.attendanceRecordsModule', '.js-export-attendance', function (e) {
             e.preventDefault();
             exportAttendance(this.dataset.format);
