@@ -21,7 +21,7 @@ $fallbackBase = 'erb_' . preg_replace('/[^A-Za-z0-9_-]/', '_', $receiptCode) . '
         <div class="details-section emergency-details">
             <div class="headings"><div class="row-kv">Voucher #: <?= htmlspecialchars($receiptCode, ENT_QUOTES, 'UTF-8') ?></div><div class="row-kv emergency-validation">Security Code: <?= htmlspecialchars($verificationCode, ENT_QUOTES, 'UTF-8') ?></div><div class="row-kv">Acc #: <?= htmlspecialchars((string)$acc_num, ENT_QUOTES, 'UTF-8') ?></div><div class="row-kv"><b><?= htmlspecialchars((string)$bank_name, ENT_QUOTES, 'UTF-8') ?></b></div></div>
             <div class="row-kv"><span class="key">Session:</span> <b><?= htmlspecialchars($activeSessionLabel, ENT_QUOTES, 'UTF-8') ?></b></div>
-            <?php foreach (['Form No','Issued Date','Due Date','Payment','Name','Father Name','ID/Roll'] as $label): ?><div class="row-kv emergency-write-row"><span class="key"><?= $label ?>:</span><span class="emergency-write-line"></span></div><?php endforeach; ?>
+            <?php foreach (['Form No','Issued Date','Due Date','Name','Father Name','ID/Roll'] as $label): ?><div class="row-kv emergency-write-row"><span class="key"><?= $label ?>:</span><span class="emergency-write-line"></span></div><?php endforeach; ?>
         </div>
         <table class="fee-table emergency-fee-table"><thead><tr><th class="desc-col">Description / Fee Head</th><th class="amount-col">Amount</th></tr></thead><tbody>
             <?php for ($row = 0; $row < 5; $row++): ?><tr><td>&nbsp;</td><td>&nbsp;</td></tr><?php endfor; ?>
