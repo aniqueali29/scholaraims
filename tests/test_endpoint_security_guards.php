@@ -339,6 +339,21 @@ try {
     endpoint_guard_assert(str_contains($securityHeadersContent, "object-src 'none'"), 'CSP lacks object-src hardening.');
     endpoint_guard_assert(str_contains($securityHeadersContent, "frame-ancestors 'self'"), 'CSP lacks frame-ancestors hardening.');
     endpoint_guard_assert(str_contains($securityHeadersContent, 'Permissions-Policy: camera=(self), microphone=(), geolocation=(), payment=(), usb=(), fullscreen=(self)'), 'Security headers do not send the expected Permissions-Policy.');
+    endpoint_guard_assert(str_contains($securityHeadersContent, "header_remove('X-Powered-By')"), 'Dynamic responses still disclose the PHP version header.');
+
+    $rootControllerContent = file_get_contents(__DIR__ . '/../index.php');
+    endpoint_guard_assert($rootControllerContent !== false && str_contains($rootControllerContent, "require_once __DIR__ . '/includes/security_headers.php';"), 'Root redirects bypass the global security-header policy.');
+
+    $installerContent = file_get_contents(__DIR__ . '/../install/index.php');
+    endpoint_guard_assert($installerContent !== false && strpos($installerContent, 'if (file_exists($lock_file))') < strpos($installerContent, 'session_start();'), 'Locked installer starts a session before terminating.');
+    endpoint_guard_assert(str_contains($installerContent, "session_name('Scholaraims_install_session')"), 'Installer does not isolate its session cookie name.');
+    endpoint_guard_assert(str_contains($installerContent, "'httponly' => true") && str_contains($installerContent, "'samesite' => 'Lax'"), 'Installer session cookie lacks HttpOnly or SameSite protection.');
+    endpoint_guard_assert(!str_contains($installerContent, "SERVER_NAME'] === 'localhost'"), 'Installer development error display is still selectable through the Host header.');
+
+    $rootHtaccessSecurityContent = file_get_contents(__DIR__ . '/../.htaccess');
+    endpoint_guard_assert($rootHtaccessSecurityContent !== false && str_contains($rootHtaccessSecurityContent, 'Header always unset X-Powered-By'), 'Apache responses still expose X-Powered-By.');
+    endpoint_guard_assert(str_contains($rootHtaccessSecurityContent, '<FilesMatch "\\.(txt|xml)$">'), 'Static text/XML responses lack a server-level security-header policy.');
+    endpoint_guard_assert(str_contains($rootHtaccessSecurityContent, 'Header always set Strict-Transport-Security'), 'Static HTTPS responses lack server-level HSTS.');
 
     $sessionManagerContent = file_get_contents(__DIR__ . '/../includes/layout/session_manager.php');
     endpoint_guard_assert($sessionManagerContent !== false && !str_contains($sessionManagerContent, 'DEV OTP'), 'Session manager still logs development OTPs to the browser console.');

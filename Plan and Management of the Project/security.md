@@ -1,6 +1,6 @@
 # ScholarAIMS Security Review
 
-Updated: 2026-08-21  
+Updated: 2026-10-27
 Scope: whole-project source review of installer, license activation, CSP, secrets, uploads/add-ons, auth/session controls, deployment deny rules, and public entry points.
 
 Latest review pass: 2026-09-04 — full-source weakness audit. New/open items are recorded under "## Open Findings — 2026-09-04 Full-Source Audit" below; the resolved history in "## Findings" is unchanged.
@@ -57,7 +57,24 @@ Resolution:
 - **Safe Pipeline Execution**: DB connection, DB creation, schema import, and remote license verification execute *prior* to touching configuration on disk.
 - **Atomic File Writing**: Configuration is written to a temporary file (`.env.tmp.[random]`) and atomically renamed to `.env` only after complete end-to-end setup verification; failed finalization deletes the temp file before aborting.
 - **Release Hygiene**: `install/install.lock` and `.env.tmp.*` are ignored so customer release/fresh clone installs are not pre-locked and secret-bearing temp files cannot be accidentally tracked.
-- **Deny Rules**: Retained Apache (`install/.htaccess`), Nginx (`nginx_security.conf.example`), and IIS rules denying public access to `/install/`.
+- **Deny Rules**: Apache `install/.htaccess` blocks installer secrets (`.sql`, `.lock`, and Markdown files), while the Nginx/IIS production examples deny `/install/` outright. On Apache installations, `install/index.php` checks `install.lock` before starting session state and terminates locked requests without exposing the installer.
+
+### [RESOLVED] P1/P2 - ZAP Redirect, Installer Cookie, and Response-Header Gaps
+
+Status: **Resolved in current working tree; production deployment and rescan pending**
+
+Evidence reviewed: OWASP ZAP report dated 2026-10-27 for `https://lms.jpikhi.edu.pk` plus a same-day live header recheck.
+
+Resolution:
+- The root redirect now loads `includes/security_headers.php`, so unauthenticated `302` responses receive the same CSP, clickjacking, MIME-sniffing, referrer, permissions, and HSTS policy as rendered application pages.
+- A locked installer now exits before starting PHP session state, eliminating the unnecessary weak `PHPSESSID` observed by ZAP. An unlocked fresh installer uses its own strict, cookie-only `Scholaraims_install_session` with `HttpOnly`, `SameSite=Lax`, and HTTPS-aware `Secure` handling.
+- Installer error display is controlled only by explicit `APP_ENV=development|testing`; Host-controlled server names cannot enable it.
+- Dynamic and Apache-served responses suppress `X-Powered-By`. Static text/XML and matching error responses receive `nosniff`, frame, referrer, restrictive CSP, and HTTPS-only HSTS headers through `.htaccess`.
+- Regression assertions were added to `tests/test_endpoint_security_guards.php`; local HTTP probes confirmed the root redirect and locked installer header behavior, absence of an installer cookie, and static/error response headers.
+
+Scanner disposition:
+- ZAP's PHP 8.3.36 known-vulnerability alert was a version-mapping false positive; PHP 8.3.36 is the patched 8.3 security release. Version disclosure was still removed as defense in depth.
+- Cloudflare Turnstile SRI, Cloudflare CORS, cached public branding, authentication/session detection, Hostinger 404 timestamps, and the server-generated/escaped CSRF-field XSS hotspot are not application vulnerabilities.
 
 ### [RESOLVED] P1 - License Controller Website Must Stay Separate From Customer Portal
 

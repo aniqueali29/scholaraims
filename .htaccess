@@ -6,6 +6,19 @@ RewriteRule ^(.*)$ https://%1/$1 [R=301,L]
 
 Options -Indexes
 
+<IfModule mod_headers.c>
+    Header always unset X-Powered-By
+
+    # Static and error responses do not pass through the PHP header bootstrap.
+    <FilesMatch "\.(txt|xml)$">
+        Header always set X-Content-Type-Options "nosniff"
+        Header always set X-Frame-Options "SAMEORIGIN"
+        Header always set Referrer-Policy "strict-origin-when-cross-origin"
+        Header always set Content-Security-Policy "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"
+        Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" "expr=%{HTTPS} == 'on'"
+    </FilesMatch>
+</IfModule>
+
 AddType text/javascript .mjs
 AddType application/wasm .wasm
 AddType application/octet-stream .tflite

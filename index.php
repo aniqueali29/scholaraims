@@ -6,8 +6,8 @@ if (!EnvLoader::getEnvPath() || !file_exists(__DIR__ . '/install/install.lock'))
     exit();
 }
 
-require_once 'includes/session_config.php';
-include 'connection/db_config.php';
+require_once __DIR__ . '/includes/security_headers.php';
+include __DIR__ . '/connection/db_config.php';
 
 if (!isset($_SESSION['user_id'])) {
     header("Location: " . getLoginUrl());
