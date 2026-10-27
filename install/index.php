@@ -5,20 +5,16 @@
  */
 
 error_reporting(E_ALL);
-$is_dev = (getenv('APP_ENV') === 'development' || (isset($_SERVER['SERVER_NAME']) && ($_SERVER['SERVER_NAME'] === 'localhost' || strpos($_SERVER['SERVER_NAME'], '127.0.0.1') !== false)));
+$is_dev = in_array(strtolower((string)getenv('APP_ENV')), ['development', 'testing'], true);
 ini_set('display_errors', $is_dev ? 1 : 0);
 if (function_exists('mysqli_report')) {
     mysqli_report(MYSQLI_REPORT_OFF);
 }
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_start();
-}
-if (empty($_SESSION['installer_csrf_token'])) {
-    $_SESSION['installer_csrf_token'] = bin2hex(random_bytes(32));
-}
-$installerCsrfToken = (string)$_SESSION['installer_csrf_token'];
 
 $lock_file = __DIR__ . '/install.lock';
+define('SCHOLARAIMS_STATELESS_PUBLIC_REQUEST', true);
+require_once __DIR__ . '/../includes/security_headers.php';
+
 if (file_exists($lock_file)) {
     if (!in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true)) {
         http_response_code(403);
@@ -27,6 +23,29 @@ if (file_exists($lock_file)) {
     header('Location: ../', true, 302);
     exit;
 }
+
+if (session_status() !== PHP_SESSION_ACTIVE) {
+    $forwardedProto = strtolower(trim(explode(',', (string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''))[0]));
+    $isHttps = (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off')
+        || $forwardedProto === 'https'
+        || (int)($_SERVER['SERVER_PORT'] ?? 0) === 443;
+    ini_set('session.use_strict_mode', '1');
+    ini_set('session.use_only_cookies', '1');
+    session_name('Scholaraims_install_session');
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path' => '/',
+        'secure' => $isHttps,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+    session_start();
+}
+if (empty($_SESSION['installer_csrf_token'])) {
+    $_SESSION['installer_csrf_token'] = bin2hex(random_bytes(32));
+}
+$installerCsrfToken = (string)$_SESSION['installer_csrf_token'];
+
 require_once __DIR__ . '/../includes/license_helper.php';
 require_once __DIR__ . '/../includes/version.php';
 require_once __DIR__ . '/../includes/BackupEngine.php';
