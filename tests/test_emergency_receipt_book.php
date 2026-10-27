@@ -80,7 +80,7 @@ try {
     $blankTemplate = file_get_contents(__DIR__ . '/../student_management/views/fees/emergency_blank_voucher_template.php');
     $check(str_contains($printController, 'voucher_print_document.php'), 'emergency printing reuses the real challan renderer');
     $check(str_contains($printController, "checkPermission('emergency_receipt_issue')") && str_contains($printController, "\$batch['session_name']"), 'printing requires issue permission and uses the batch session label');
-    $check(str_contains($blankTemplate, 'Description / Fee Head') && str_contains($blankTemplate, 'ID/Roll'), 'blank voucher contains writable challan fields');
+    $check(str_contains($blankTemplate, 'Description / Fee Head') && str_contains($blankTemplate, 'Form No') && str_contains($blankTemplate, 'ID/Roll'), 'blank voucher contains writable challan fields');
     $feesController = file_get_contents(__DIR__ . '/../student_management/fees.php');
     $emergencyController = file_get_contents(__DIR__ . '/../student_management/emergency_receipts.php');
     $emergencyLayout = file_get_contents(__DIR__ . '/../student_management/views/fees/emergency_receipts_layout.php');
