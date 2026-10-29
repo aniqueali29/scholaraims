@@ -693,3 +693,9 @@ C:\xampp\php\php.exe tools/test_backup_restore.php
 # 6. Production Release Packager
 C:\xampp\php\php.exe tools/build_release_package.php
 ```
+
+# Finance date-correction controls (2026-10-29)
+
+- A payment received before its invoice issue date is accepted only when the actor has `fee_payment_date_adjust`; ordinary fee collectors remain fail-closed.
+- Invoice issue-date correction requires `fee_invoice_adjust`, a reason, tenant scoping, and a canonical audit event.
+- A corrected issue date cannot be in the future, after the invoice due date, or after the first captured payment date.

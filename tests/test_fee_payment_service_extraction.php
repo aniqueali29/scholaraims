@@ -464,6 +464,50 @@ try {
     $preInvoicePayment = $payServiceA->recordPayment($preInvoiceId, 10.00, 'cash', $adminUserId, $adminEmail, $institutionDataA, '2026-08-15');
     payment_test_assert(($preInvoicePayment['status'] ?? '') === 'error' && str_contains((string)($preInvoicePayment['message'] ?? ''), 'invoice issue date'), 'Payment received before invoice issue date is rejected');
     $conn->query("DELETE FROM fee_invoices WHERE id={$preInvoiceId} AND institution_id={$tenantA}");
+    $permittedPreInvoiceId = $createInvoiceSql($tenantA, $sessionA, $studentA1, "{$prefix}Permitted pre-invoice payment", 100.00);
+    $conn->query("UPDATE fee_invoices SET issued_at='2026-08-16 00:00:00' WHERE id={$permittedPreInvoiceId} AND institution_id={$tenantA}");
+    $permittedPreInvoicePayment = $payServiceA->recordPayment(
+        $permittedPreInvoiceId,
+        10.00,
+        'cash',
+        $adminUserId,
+        $adminEmail,
+        $institutionDataA,
+        '2026-08-15',
+        null,
+        false,
+        null,
+        null,
+        [],
+        ['allow_payment_before_issue_date' => true]
+    );
+    payment_test_assert(($permittedPreInvoicePayment['status'] ?? '') === 'success', 'Correct Received Dates permission allows collection before invoice issue date');
+    $issueDateCorrection = $feeServiceA->adjustInvoiceIssueDate(
+        $permittedPreInvoiceId,
+        '2026-08-15',
+        'DEV_TEST align issue date with backdated receipt',
+        $adminUserId,
+        $adminEmail
+    );
+    payment_test_assert(($issueDateCorrection['status'] ?? '') === 'success', 'Invoice schedule-adjustment permission can align issue date with a backdated receipt');
+    $correctedIssueDate = $conn->query("SELECT DATE(issued_at) AS issue_date FROM fee_invoices WHERE id={$permittedPreInvoiceId} AND institution_id={$tenantA}")->fetch_assoc()['issue_date'] ?? '';
+    payment_test_assert($correctedIssueDate === '2026-08-15', 'Issue-date correction persists the selected business date');
+    $invalidIssueDateCorrection = $feeServiceA->adjustInvoiceIssueDate(
+        $permittedPreInvoiceId,
+        '2026-08-16',
+        'DEV_TEST reject issue date after receipt',
+        $adminUserId,
+        $adminEmail
+    );
+    payment_test_assert(($invalidIssueDateCorrection['status'] ?? '') === 'error' && str_contains((string)($invalidIssueDateCorrection['message'] ?? ''), 'first received date'), 'Issue date cannot be corrected later than the first received date');
+    $permittedPreInvoicePaymentId = (int)($permittedPreInvoicePayment['payment_id'] ?? 0);
+    if ($permittedPreInvoicePaymentId > 0) {
+        $conn->query("DELETE FROM accounting_ledger_entries WHERE voucher_id IN (SELECT id FROM accounting_vouchers WHERE institution_id={$tenantA} AND source_module='fee_payment' AND source_id={$permittedPreInvoicePaymentId})");
+        $conn->query("DELETE FROM accounting_vouchers WHERE institution_id={$tenantA} AND source_module='fee_payment' AND source_id={$permittedPreInvoicePaymentId}");
+        $conn->query("DELETE FROM fee_payments WHERE id={$permittedPreInvoicePaymentId} AND institution_id={$tenantA}");
+    }
+    $conn->query("DELETE FROM fee_invoices WHERE id={$permittedPreInvoiceId} AND institution_id={$tenantA}");
+    $invoiceIds = array_values(array_filter($invoiceIds, static fn(int $id): bool => $id !== $permittedPreInvoiceId));
     $periodService = new FinancePeriodService($conn, $tenantA);
     $periodService->save('2026-08-15', "{$prefix}period close", $adminUserId);
     $closedPeriodPayment = $payServiceA->recordPayment($invA1, 10.00, 'cash', $adminUserId, $adminEmail, $institutionDataA, '2026-08-15');

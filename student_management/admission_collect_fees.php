@@ -113,7 +113,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $_POST['payment_date'] ?? null,
                     $_POST['payment_notes'] ?? null,
                     false,
-                    $_POST['transaction_ref'] ?? null
+                    $_POST['transaction_ref'] ?? null,
+                    null,
+                    [],
+                    ['allow_payment_before_issue_date' => checkPermission('fee_payment_date_adjust')]
                 );
             }
         } elseif ($action === 'collect_admission_form_voucher') {

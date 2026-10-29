@@ -2675,10 +2675,13 @@ window.FinanceModule = window.FinanceModule || {};
                         const correctDateButton = window.CAN_ADJUST_FEE_PAYMENT_DATES && !isSnapshot
                             ? `<button type="button" class="btn btn-link text-primary p-0 text-decoration-none small" data-fee-action="open-payment-date-correction" data-id="${pay.id}" data-date="${escapeHtml(pay.payment_date || '')}" title="Correct Received Date"><i class="fas fa-calendar-alt"></i></button>`
                             : '';
+                        const correctIssueDateButton = window.CAN_ADJUST_FEE_INVOICE_DATES && !isSnapshot
+                            ? `<button type="button" class="btn btn-link text-primary p-0 text-decoration-none small" data-fee-action="open-invoice-issue-date-correction" data-id="${pay.invoice_id}" data-date="${escapeHtml(pay.invoice_issue_date || '')}" title="Correct Issue Date"><i class="fas fa-calendar-alt"></i></button>`
+                            : '';
                         const receiptLink = isSnapshot
                             ? '<div class="small fw-normal text-muted">No individual receipt record</div>'
                             : `<div><a href="${window.FEE_PAYMENT_RECEIPT_URL || 'print-fee-payment-receipt'}?payment_id=${encodeURIComponent(pay.id)}" target="_blank" rel="noopener" class="small fw-normal"><i class="fas fa-print me-1"></i>Receipt #${pay.id}</a></div>`;
-                        tr.innerHTML = `<td class="py-3 ps-3 text-muted ledger-date-cell">${issueDate}</td><td class="py-3 text-muted ledger-date-cell">${dueDate}</td><td class="py-3 text-muted ledger-date-cell"><div>${payDate}</div>${correctDateButton}</td><td class="py-3 fw-bold text-dark">${safePayTitle} <span class="text-muted">#${pay.invoice_id}</span>${receiptLink}</td><td><span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle">${safeSource}</span><div class="small text-muted mt-1">${safeNotes}</div></td><td><span class="badge bg-light text-dark border">${safeMethod.toUpperCase()}</span></td><td class="py-3 text-end fw-bold text-success pe-3"><div class="d-flex align-items-center justify-content-end gap-3"><span>${window.INST_CURRENCY_SYMBOL} ${parseFloat(pay.amount).toLocaleString()}</span>${voidButton}</div></td>`;
+                        tr.innerHTML = `<td class="py-3 ps-3 text-muted ledger-date-cell"><div>${issueDate}</div>${correctIssueDateButton}</td><td class="py-3 text-muted ledger-date-cell">${dueDate}</td><td class="py-3 text-muted ledger-date-cell"><div>${payDate}</div>${correctDateButton}</td><td class="py-3 fw-bold text-dark">${safePayTitle} <span class="text-muted">#${pay.invoice_id}</span>${receiptLink}</td><td><span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle">${safeSource}</span><div class="small text-muted mt-1">${safeNotes}</div></td><td><span class="badge bg-light text-dark border">${safeMethod.toUpperCase()}</span></td><td class="py-3 text-end fw-bold text-success pe-3"><div class="d-flex align-items-center justify-content-end gap-3"><span>${window.INST_CURRENCY_SYMBOL} ${parseFloat(pay.amount).toLocaleString()}</span>${voidButton}</div></td>`;
                         payBody.appendChild(tr);
                     });
                 } else { payBody.innerHTML = '<tr><td colspan="7" class="text-center py-5 text-muted small">No payment records found.</td></tr>'; }
@@ -2767,6 +2770,59 @@ window.FinanceModule = window.FinanceModule || {};
             })
             .catch(error => {
                 if (typeof showToast === 'function') showToast(error.message || 'Unable to correct the received date.', 'danger');
+            })
+            .finally(() => {
+                if (button) {
+                    button.disabled = false;
+                    button.innerHTML = original;
+                }
+            });
+    };
+
+    window.openInvoiceIssueDateCorrection = function(invoiceId, currentDate) {
+        const form = document.getElementById('invoiceIssueDateCorrectionForm');
+        if (!form) return;
+        form.reset();
+        document.getElementById('invoiceIssueDateCorrectionId').value = invoiceId;
+        const dateInput = document.getElementById('correctedInvoiceIssueDate');
+        dateInput.value = String(currentDate || '').slice(0, 10);
+        dateInput.max = window.INSTITUTION_TODAY || dateInput.max;
+        getModal('invoiceIssueDateCorrectionModal')?.show();
+    };
+
+    window.submitInvoiceIssueDateCorrection = function(e) {
+        e.preventDefault();
+        const form = e.target;
+        if (!form.reportValidity()) return;
+        const button = form.querySelector('button[type="submit"]');
+        const original = button?.innerHTML || '';
+        if (button) {
+            button.disabled = true;
+            button.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Saving...';
+        }
+        const data = new FormData(form);
+        data.set('csrf_token', window.currentCsrfToken);
+        fetch(window.ACTION_HUB, { method: 'POST', body: data })
+            .then(parseFeeResponse)
+            .then(result => {
+                if (result.new_csrf) window.updateCsrfState(result.new_csrf);
+                if (result.status !== 'success') throw new Error(result.message || 'Unable to correct the issue date.');
+                if (typeof showToast === 'function') showToast(result.message, 'success');
+                const correctionElement = document.getElementById('invoiceIssueDateCorrectionModal');
+                const ledgerElement = document.getElementById('ledgerModal');
+                const refreshLedger = () => {
+                    const studentId = Number(ledgerElement?.dataset.studentId || 0);
+                    if (studentId > 0) window.openLedger(studentId);
+                    else if (typeof loadModule === 'function') loadModule(window.MODULE_SELF);
+                };
+                const correctionModal = bootstrap.Modal.getInstance(correctionElement);
+                if (correctionModal) {
+                    correctionElement.addEventListener('hidden.bs.modal', refreshLedger, { once: true });
+                    correctionModal.hide();
+                } else refreshLedger();
+            })
+            .catch(error => {
+                if (typeof showToast === 'function') showToast(error.message || 'Unable to correct the issue date.', 'danger');
             })
             .finally(() => {
                 if (button) {
@@ -3218,6 +3274,7 @@ window.FinanceModule = window.FinanceModule || {};
             case 'print-ledger': return window.printLedger();
             case 'void-payment': return window.voidPayment(Number(trigger.dataset.id), Number(trigger.dataset.amount));
             case 'open-payment-date-correction': return window.openPaymentDateCorrection(Number(trigger.dataset.id), trigger.dataset.date || '');
+            case 'open-invoice-issue-date-correction': return window.openInvoiceIssueDateCorrection(Number(trigger.dataset.id), trigger.dataset.date || '');
             case 'open-admission-form-payment-date-correction': return window.openAdmissionFormPaymentDateCorrection(Number(trigger.dataset.id), trigger.dataset.date || '', trigger.dataset.voucher || '');
         }
     };
@@ -3230,6 +3287,7 @@ window.FinanceModule = window.FinanceModule || {};
             case 'submit-invoice-export': return window.submitInvoiceExport(e);
             case 'submit-payment': return window.submitPayment(e);
             case 'submit-payment-date-correction': return window.submitPaymentDateCorrection(e);
+            case 'submit-invoice-issue-date-correction': return window.submitInvoiceIssueDateCorrection(e);
             case 'submit-admission-form-payment-date-correction': return window.submitAdmissionFormPaymentDateCorrection(e);
             case 'find-invoice-by-ref': return window.findInvoiceByRef(e);
             case 'submit-bulk-gen': return window.submitBulkGen(e);

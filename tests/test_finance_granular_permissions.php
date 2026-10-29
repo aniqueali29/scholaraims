@@ -57,6 +57,7 @@ $actionContracts = [
     "'record_payment' => ['fee_payment_collect']",
     "'void_payment' => ['fee_payment_reverse']",
     "'adjust_payment_date' => ['fee_payment_date_adjust']",
+    "'adjust_invoice_issue_date' => ['fee_invoice_adjust']",
     "'adjust_admission_form_payment_date' => ['admission_form_payment_date_adjust']",
     "'delete_invoice' => ['fee_invoice_delete']",
     "'apply_discount' => ['fee_invoice_discount']",
@@ -124,6 +125,13 @@ finance_permission_assert(
         && str_contains($invoiceModalView, 'adjust_payment_date')
         && str_contains($invoiceModalView, 'name="reason"'),
     'Historical received-date correction requires its dedicated permission and audit reason'
+);
+finance_permission_assert(
+    str_contains($invoicePageController, 'window.CAN_ADJUST_FEE_INVOICE_DATES')
+        && str_contains($invoiceScript, 'open-invoice-issue-date-correction')
+        && str_contains($invoiceModalView, 'adjust_invoice_issue_date')
+        && str_contains($invoiceModalView, 'invoiceIssueDateCorrectionReason'),
+    'Invoice issue-date correction requires schedule-adjustment permission and an audit reason'
 );
 finance_permission_assert(
     str_contains($invoicePageController, "checkPermission('admission_form_payment_date_adjust')")

@@ -283,6 +283,7 @@ window.institutionLogo = <?php echo json_encode(!empty($institution['logo_path']
 window.AUTO_OPEN_PAYMENT_INVOICE_ID = <?php echo max(0, (int)($_GET['open_payment'] ?? 0)); ?>;
 window.CAN_REVERSE_FEE_PAYMENTS = <?php echo $can_reverse_payments ? 'true' : 'false'; ?>;
 window.CAN_ADJUST_FEE_PAYMENT_DATES = <?php echo $can_adjust_payment_dates ? 'true' : 'false'; ?>;
+window.CAN_ADJUST_FEE_INVOICE_DATES = <?php echo $can_adjust_invoices ? 'true' : 'false'; ?>;
 window.INSTITUTION_TODAY = <?php echo json_encode((new DateTimeImmutable('today', $inst_tz))->format('Y-m-d')); ?>;
 </script>
 <script nonce="<?php echo CSP_NONCE; ?>" src="assets/js/fee_invoices.js?v=<?php echo htmlspecialchars($feeInvoicesJsVersion, ENT_QUOTES, 'UTF-8'); ?>"></script>
