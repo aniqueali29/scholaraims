@@ -1,6 +1,6 @@
 # ScholarAIMS Security Review
 
-Updated: 2026-10-27
+Updated: 2026-10-29
 Scope: whole-project source review of installer, license activation, CSP, secrets, uploads/add-ons, auth/session controls, deployment deny rules, and public entry points.
 
 Latest review pass: 2026-09-04 — full-source weakness audit. New/open items are recorded under "## Open Findings — 2026-09-04 Full-Source Audit" below; the resolved history in "## Findings" is unchanged.
@@ -75,6 +75,18 @@ Resolution:
 Scanner disposition:
 - ZAP's PHP 8.3.36 known-vulnerability alert was a version-mapping false positive; PHP 8.3.36 is the patched 8.3 security release. Version disclosure was still removed as defense in depth.
 - Cloudflare Turnstile SRI, Cloudflare CORS, cached public branding, authentication/session detection, Hostinger 404 timestamps, and the server-generated/escaped CSRF-field XSS hotspot are not application vulnerabilities.
+
+### [RESOLVED] P1 - Fee Invoice Permission Inherited Fee Report Access
+
+Status: **Resolved in current working tree**
+
+Issue:
+- `fee_invoices` was treated as an alternative to `fee_reports` in both sidebar visibility and server-side report controllers. A staff account authorized only for invoice work could therefore browse, print, and preview institution-wide fee reports.
+
+Resolution:
+- Fee Reports navigation and the main/print controllers now require `fee_reports` or the broader `finance` permission.
+- Unified finance-report previews no longer accept `fee_invoices` as report authorization; invoice previews retain their separate `fee_invoice_export` permission.
+- Regression assertions cover the sidebar, report controller, print controller, and preview controller so invoice-only accounts cannot regain report access.
 
 ### [RESOLVED] P1 - License Controller Website Must Stay Separate From Customer Portal
 

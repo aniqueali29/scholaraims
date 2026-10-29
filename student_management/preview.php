@@ -119,7 +119,7 @@ $allowedPayrollRoles = ['admin', 'super_admin', 'accountant'];
 $financeSources = ['fee_reports', 'fee_heads', 'trial_balance', 'cash_book', 'bank_book', 'voucher_summary', 'fee_reconciliation', 'receivable_aging', 'finance_rollup'];
 
 if (in_array($source, $financeSources, true)) {
-    $hasPreviewPermission = checkPermission('fee_reports') || checkPermission('accounting_daybook') || checkPermission('finance') || checkPermission('fee_invoices') || in_array($userRole, $allowedPayrollRoles, true);
+    $hasPreviewPermission = checkPermission('fee_reports') || checkPermission('accounting_daybook') || checkPermission('finance') || in_array($userRole, $allowedPayrollRoles, true);
 } elseif ($source === 'staff_payroll') {
     $hasPreviewPermission = checkPermission('payroll');
 } elseif ($source === 'student_credentials') {

@@ -52,6 +52,20 @@ try {
     endpoint_guard_assert(!str_contains($feesContent, "case 'reject_fee_exemption':"), 'fees.php still handles reject_fee_exemption action.');
     endpoint_guard_assert(!str_contains($feesContent, "'exemptions'"), 'fees.php still exposes the obsolete exemptions subview.');
 
+    $feeReportsContent = file_get_contents(__DIR__ . '/../student_management/fee_reports.php');
+    $printFeeReportContent = file_get_contents(__DIR__ . '/../student_management/print_fee_report.php');
+    $previewContent = file_get_contents(__DIR__ . '/../student_management/preview.php');
+    $sidebarContent = file_get_contents(__DIR__ . '/../student_management/views/layout/sidebar.php');
+    foreach ([
+        'Fee Reports controller' => $feeReportsContent,
+        'Fee Reports print controller' => $printFeeReportContent,
+        'Fee Reports sidebar' => $sidebarContent,
+    ] as $label => $content) {
+        endpoint_guard_assert($content !== false && str_contains($content, "checkPermission('fee_reports')") && str_contains($content, "checkPermission('finance')"), $label . ' does not enforce a report-capable permission.');
+        endpoint_guard_assert(!preg_match("/checkPermission\\('fee_reports'\\)[^;\\n]*checkPermission\\('fee_invoices'\\)/", $content), $label . ' still grants reports through fee_invoices.');
+    }
+    endpoint_guard_assert($previewContent !== false && !preg_match('/\$hasPreviewPermission\s*=.*checkPermission\(\'fee_invoices\'\).*\$allowedPayrollRoles/', $previewContent), 'Finance report preview still grants access through fee_invoices.');
+
     $caseFileContent = file_get_contents(__DIR__ . '/../student_management/fee_concession_case.php');
     endpoint_guard_assert($caseFileContent !== false && str_contains($caseFileContent, "requireLogin("), 'fee_concession_case.php does not enforce login.');
     endpoint_guard_assert(str_contains($caseFileContent, "checkPermission('approve_fee_exemption')"), 'fee_concession_case.php does not enforce approve_fee_exemption permission.');

@@ -28,6 +28,16 @@ $institution     = requireInstitutionApproval($conn);
 $institution_id  = $institution['id'];
 $raw_session_id  = $institution['active_session_id'] ?? null;
 
+$can_view_fee_reports = checkPermission('fee_reports') || checkPermission('finance');
+if (!$can_view_fee_reports) {
+    if (isset($_GET['ajax']) || isset($_POST['ajax'])) {
+        header('Content-Type: application/json');
+        die(json_encode(['status' => 'error', 'message' => 'Access Denied.']));
+    }
+    http_response_code(403);
+    die("Access Denied.");
+}
+
 // Retrieve all academic sessions for the institution
 $academic_sessions = FeeReportService::getAcademicSessions($conn, $institution_id);
 
@@ -108,16 +118,6 @@ $student_position_deferred = $active_report === 'student-fee-position' && !$stud
 $class_year_options = $student_position_deferred
     ? []
     : FeeReportService::getClassYearOptions($conn, (int)$institution_id, $active_session_id ? (int)$active_session_id : null);
-
-$can_manage_finance = checkPermission('fee_reports') || checkPermission('finance') || checkPermission('fee_invoices');
-if (!$can_manage_finance) {
-    if (isset($_GET['ajax']) || isset($_POST['ajax'])) {
-        header('Content-Type: application/json');
-        die(json_encode(['status' => 'error', 'message' => 'Access Denied.']));
-    }
-    http_response_code(403);
-    die("Access Denied.");
-}
 
 $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']);
 
