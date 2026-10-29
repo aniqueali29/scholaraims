@@ -137,6 +137,7 @@ class FeePaymentService {
      */
     public function recordPayment(int $invoiceId, float $amount, string $method, int $userId, string $userEmail, array $institution, ?string $paymentDate = null, ?string $notes = null, bool $allowCrossInvoiceAllocation = false, ?string $transactionRef = null, ?int $studentCreditId = null, array $payer = [], array $execution = []): array {
         $manageTransaction = empty($execution['outer_transaction']);
+        $allowPaymentBeforeIssueDate = !empty($execution['allow_payment_before_issue_date']);
         $studentCreditId = (int)($studentCreditId ?? 0);
         $method = $studentCreditId > 0 ? 'student_credit' : PaymentMethodService::normalize($method);
         if ($method !== 'student_credit' && !PaymentMethodService::isAllowed($method)) return ['status' => 'error', 'message' => 'Invalid payment method selected.'];
@@ -247,8 +248,9 @@ class FeePaymentService {
             if ((int)$invoice['student_id'] !== $scopeStudentId || (int)$invoice['session_id'] !== $scopeSessionId) {
                 throw new DomainException('The invoice financial scope changed before payment could be recorded.');
             }
-            if ($actualPaymentDate < (string)$invoice['invoice_issue_date']) {
-                throw new DomainException('Received date cannot be earlier than the invoice issue date.');
+            $paymentPredatesIssue = $actualPaymentDate < (string)$invoice['invoice_issue_date'];
+            if ($paymentPredatesIssue && !$allowPaymentBeforeIssueDate) {
+                throw new DomainException('Received date cannot be earlier than the invoice issue date without Correct Received Dates permission.');
             }
 
             $invoiceSessionId = (int)($invoice['session_id'] ?? 0);
@@ -421,6 +423,9 @@ class FeePaymentService {
             $allocationSummary = [];
             $methodLabel = PaymentMethodService::label($method);
             $auditRemark = $notes !== null ? ' | Remarks: ' . $notes : '';
+            if ($paymentPredatesIssue) {
+                $auditRemark .= " | Authorized backdated collection: received {$actualPaymentDate} before issue {$invoice['invoice_issue_date']}";
+            }
 
             foreach ($allocationRows as $allocationInvoice) {
                 if ($remainingToAllocate <= 0) break;

@@ -147,6 +147,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         'request_payment_override_otp' => ['fee_payment_collect'],
         'void_payment' => ['fee_payment_reverse'],
         'adjust_payment_date' => ['fee_payment_date_adjust'],
+        'adjust_invoice_issue_date' => ['fee_invoice_adjust'],
         'adjust_admission_form_payment_date' => ['admission_form_payment_date_adjust'],
         'find_invoice_by_ref' => ['fee_invoice_view', 'fee_invoices'],
         'lookup_emergency_voucher_student' => ['fee_payment_collect'],
@@ -443,7 +444,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 !empty($override['authorized']),
                 $_POST['transaction_ref'] ?? null,
                 null,
-                ['name'=>$_POST['payer_name'] ?? '','relationship'=>$_POST['payer_relationship'] ?? '','cnic'=>$_POST['payer_cnic'] ?? '','phone'=>$_POST['payer_phone'] ?? '','signature_ref'=>$_POST['payer_signature_ref'] ?? '']
+                ['name'=>$_POST['payer_name'] ?? '','relationship'=>$_POST['payer_relationship'] ?? '','cnic'=>$_POST['payer_cnic'] ?? '','phone'=>$_POST['payer_phone'] ?? '','signature_ref'=>$_POST['payer_signature_ref'] ?? ''],
+                ['allow_payment_before_issue_date' => checkPermission('fee_payment_date_adjust')]
             );
             if (($response['status'] ?? '') === 'success' && !empty($override['authorized'])) {
                 $feePaymentOverrideService->consume();
@@ -471,6 +473,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $response = $feeService->adjustPaymentDate(
                 intval($_POST['payment_id'] ?? 0),
                 trim((string)($_POST['payment_date'] ?? '')),
+                trim((string)($_POST['reason'] ?? '')),
+                $userId,
+                $userEmail
+            );
+            break;
+
+        case 'adjust_invoice_issue_date':
+            $response = $feeService->adjustInvoiceIssueDate(
+                intval($_POST['invoice_id'] ?? 0),
+                trim((string)($_POST['issue_date'] ?? '')),
                 trim((string)($_POST['reason'] ?? '')),
                 $userId,
                 $userEmail

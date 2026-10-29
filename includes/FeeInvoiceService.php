@@ -4748,6 +4748,74 @@ class FeeInvoiceService {
         }
     }
 
+    /** Correct an invoice issue date while preserving the original issue time and audit history. */
+    public function adjustIssueDate(int $invoiceId, string $newDate, string $reason, int $actorUserId, string $actorEmail): array {
+        if ($invoiceId <= 0) return ['status' => 'error', 'message' => 'Invalid invoice ID.'];
+        $reason = trim($reason);
+        if (mb_strlen($reason) < 5 || mb_strlen($reason) > 500) {
+            return ['status' => 'error', 'message' => 'Enter a correction reason between 5 and 500 characters.'];
+        }
+        $newDate = trim($newDate);
+        $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $newDate, $this->instTz);
+        $errors = DateTimeImmutable::getLastErrors();
+        if (!$parsed || ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0)) || $parsed->format('Y-m-d') !== $newDate) {
+            return ['status' => 'error', 'message' => 'Issue date must be a valid calendar date.'];
+        }
+        if ($parsed > new DateTimeImmutable('today', $this->instTz)) {
+            return ['status' => 'error', 'message' => 'Issue date cannot be in the future.'];
+        }
+
+        $this->conn->begin_transaction();
+        try {
+            $stmt = $this->conn->prepare("SELECT i.title, i.due_date, i.issued_at, i.created_at, s.name AS student_name,
+                    (SELECT MIN(p.payment_date) FROM fee_payments p WHERE p.invoice_id=i.id AND p.institution_id=i.institution_id AND p.status='captured') AS first_received_date
+                FROM fee_invoices i
+                JOIN students s ON s.id=i.student_id AND s.institution_id=i.institution_id
+                WHERE i.id=? AND i.institution_id=? FOR UPDATE");
+            if (!$stmt) throw new RuntimeException('Unable to prepare the invoice issue-date correction.');
+            $stmt->bind_param('ii', $invoiceId, $this->institutionId);
+            $stmt->execute();
+            $invoice = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            if (!$invoice) throw new DomainException('Invoice not found or access denied.');
+
+            $oldIssuedAt = (string)($invoice['issued_at'] ?: $invoice['created_at']);
+            $oldDate = substr($oldIssuedAt, 0, 10);
+            if ($oldDate === $newDate) throw new DomainException('The selected issue date is already recorded.');
+            if (!empty($invoice['due_date']) && $newDate > (string)$invoice['due_date']) {
+                throw new DomainException('Issue date cannot be later than the invoice due date.');
+            }
+            if (!empty($invoice['first_received_date']) && $newDate > (string)$invoice['first_received_date']) {
+                throw new DomainException('Issue date cannot be later than the first received date.');
+            }
+
+            $time = preg_match('/\s(\d{2}:\d{2}:\d{2})$/', $oldIssuedAt, $match) ? $match[1] : '00:00:00';
+            $newIssuedAt = $newDate . ' ' . $time;
+            $update = $this->conn->prepare('UPDATE fee_invoices SET issued_at=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND institution_id=?');
+            if (!$update) throw new RuntimeException('Unable to prepare the invoice issue-date update.');
+            $update->bind_param('sii', $newIssuedAt, $invoiceId, $this->institutionId);
+            if (!$update->execute() || $update->affected_rows !== 1) {
+                $update->close();
+                throw new RuntimeException('Unable to update the invoice issue date.');
+            }
+            $update->close();
+
+            $details = "Corrected issue date for invoice #{$invoiceId} ({$invoice['student_name']} - {$invoice['title']}): {$oldDate} -> {$newDate}. Actor user ID: {$actorUserId}. Reason: {$reason}";
+            if (!logAdminAction($this->conn, $this->institutionId, $actorEmail, 'FEE_INVOICE_ISSUE_DATE_CORRECTED', $details)) {
+                throw new RuntimeException('Invoice issue-date correction audit evidence could not be recorded.');
+            }
+            if (!$this->conn->commit()) throw new RuntimeException('Unable to commit the invoice issue-date correction.');
+            return ['status' => 'success', 'message' => 'Invoice issue date corrected successfully.'];
+        } catch (DomainException $e) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => $e->getMessage()];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            error_log('Invoice issue date correction failed: ' . $e->getMessage());
+            return ['status' => 'error', 'message' => 'Unable to correct the invoice issue date.'];
+        }
+    }
+
     /**
      * Reissue one untouched fee voucher while preserving the financial invoice and its history.
      */

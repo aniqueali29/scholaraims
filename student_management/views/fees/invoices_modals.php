@@ -326,6 +326,43 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
     </div>
 </div>
 
+<?php if (!empty($can_adjust_invoices)): ?>
+<!-- Correct Invoice Issue Date Modal -->
+<div class="modal fade" id="invoiceIssueDateCorrectionModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered voucher-ref-dialog">
+        <div class="modal-content border-0 rounded-4 shadow-lg">
+            <div class="modal-header border-0 pb-0">
+                <div>
+                    <div class="small text-uppercase fw-bold text-primary mb-1">Controlled invoice correction</div>
+                    <h5 class="modal-title fw-bold"><i class="fas fa-calendar-check me-2 text-primary"></i>Correct Issue Date</h5>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="invoiceIssueDateCorrectionForm" data-fee-submit="submit-invoice-issue-date-correction">
+                <div class="modal-body">
+                    <input type="hidden" name="action" value="adjust_invoice_issue_date">
+                    <input type="hidden" name="invoice_id" id="invoiceIssueDateCorrectionId">
+                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                    <div class="alert alert-warning border-0 small">The corrected issue date cannot be after the due date or the first received date. Every correction is audited.</div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold" for="correctedInvoiceIssueDate">Issue Date</label>
+                        <input type="date" class="form-control" id="correctedInvoiceIssueDate" name="issue_date" required max="<?php echo htmlspecialchars((new DateTimeImmutable('today', $inst_tz))->format('Y-m-d'), ENT_QUOTES, 'UTF-8'); ?>">
+                    </div>
+                    <div>
+                        <label class="form-label fw-bold" for="invoiceIssueDateCorrectionReason">Correction Reason</label>
+                        <textarea class="form-control" id="invoiceIssueDateCorrectionReason" name="reason" rows="3" minlength="5" maxlength="500" required placeholder="Explain why the invoice issue date is being corrected"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-check me-2"></i>Save Correction</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
 <?php if (!empty($can_adjust_admission_form_payment_dates)): ?>
 <!-- Admission Form Payment Received Date Correction Modal -->
 <div class="modal fade" id="admissionFormPaymentDateCorrectionModal" tabindex="-1" aria-hidden="true">

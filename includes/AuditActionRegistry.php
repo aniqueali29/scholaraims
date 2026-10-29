@@ -1019,6 +1019,15 @@ final class AuditActionRegistry {
             'actor_categories' => ['admin', 'staff'],
             'filter_visible' => true,
         ],
+        'FEE_INVOICE_ISSUE_DATE_CORRECTED' => [
+            'module' => 'fee',
+            'label' => 'Fee Invoice Issue Date Corrected',
+            'severity' => 'warning',
+            'retention_class' => 'critical',
+            'target_type' => 'invoice',
+            'actor_categories' => ['admin', 'staff'],
+            'filter_visible' => true,
+        ],
         'FEE_VOUCHER_REISSUED' => [
             'module' => 'fee',
             'label' => 'Fee Voucher Reissued',

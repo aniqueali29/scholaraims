@@ -1554,6 +1554,10 @@ class FeeService {
         return $this->invoiceService->syncOverdueStatuses();
     }
 
+    public function adjustInvoiceIssueDate(int $invoiceId, string $newDate, string $reason, int $actorUserId, string $actorEmail): array {
+        return $this->invoiceService->adjustIssueDate($invoiceId, $newDate, $reason, $actorUserId, $actorEmail);
+    }
+
     public function reissueInvoiceVoucher(int $invoiceId, string $newDueDate, string $reason, int $actorUserId, string $actorEmail): array {
         return $this->invoiceService->reissueInvoiceVoucher($invoiceId, $newDueDate, $reason, $actorUserId, $actorEmail);
     }
