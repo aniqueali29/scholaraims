@@ -82,18 +82,13 @@ class DesignationService {
     }
 
     /**
-     * Check if a recommended role slug is valid (system role or institution custom role).
+     * Check if a recommended role slug exists in this institution.
      */
     public static function isValidRecommendedRole(mysqli $conn, int $institutionId, ?string $role): bool {
         if ($role === null || trim($role) === '') {
             return true;
         }
         $cleanRole = strtolower(trim($role));
-        $systemRoles = ['admin', 'principal', 'teacher', 'staff', 'hod', 'coordinator', 'accountant', 'operator'];
-        if (in_array($cleanRole, $systemRoles, true)) {
-            return true;
-        }
-
         $stmt = $conn->prepare("SELECT id FROM roles WHERE institution_id = ? AND role_slug = ?");
         if ($stmt) {
             $stmt->bind_param("is", $institutionId, $cleanRole);
@@ -363,7 +358,7 @@ class DesignationService {
         if ($recommendedRole !== null && trim($recommendedRole) !== '') {
             $candidateRole = strtolower(trim($recommendedRole));
             if (!self::isValidRecommendedRole($conn, $institutionId, $candidateRole)) {
-                return ['success' => false, 'message' => "Invalid recommended role '{$recommendedRole}'. Must be a valid system or custom role.", 'code' => 400];
+                return ['success' => false, 'message' => "Invalid recommended role '{$recommendedRole}'. Select an existing institution role.", 'code' => 400];
             }
             $roleVal = $candidateRole;
         } else {
@@ -424,7 +419,7 @@ class DesignationService {
         if ($recommendedRole !== null && trim($recommendedRole) !== '') {
             $candidateRole = strtolower(trim($recommendedRole));
             if (!self::isValidRecommendedRole($conn, $institutionId, $candidateRole)) {
-                return ['success' => false, 'message' => "Invalid recommended role '{$recommendedRole}'. Must be a valid system or custom role.", 'code' => 400];
+                return ['success' => false, 'message' => "Invalid recommended role '{$recommendedRole}'. Select an existing institution role.", 'code' => 400];
             }
             $roleVal = $candidateRole;
         }

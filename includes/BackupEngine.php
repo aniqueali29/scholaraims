@@ -526,6 +526,7 @@ class BackupEngine {
         self::updateJob($conn, $jobToken, ['status' => 'running', 'current_stage' => 'dumping_db', 'progress' => 10]);
 
         $dbHost = $_ENV['DB_HOST'] ?? getenv('DB_HOST') ?: 'localhost';
+        $dbPort = (int)($_ENV['DB_PORT'] ?? getenv('DB_PORT') ?: 3306);
         $dbUser = $_ENV['DB_USER'] ?? getenv('DB_USER') ?: 'root';
         $dbPass = $_ENV['DB_PASS'] ?? getenv('DB_PASS') ?: '';
         $dbName = $_ENV['DB_NAME'] ?? getenv('DB_NAME') ?: 'scholaraims';
@@ -542,7 +543,7 @@ class BackupEngine {
             $manifestFile = "{$tempFolder}/manifest.json";
 
             // Step 1: Database Dump
-            $dbSuccess = self::dumpDatabase($dbHost, $dbUser, $dbPass, $dbName, $dbDumpFile, $conn);
+            $dbSuccess = self::dumpDatabase($dbHost, $dbPort, $dbUser, $dbPass, $dbName, $dbDumpFile, $conn);
             $dbSize = 0;
 
             if (!$dbSuccess || !is_file($dbDumpFile) || filesize($dbDumpFile) <= 100) {
@@ -725,23 +726,28 @@ class BackupEngine {
         $stmt->close();
     }
 
-    private static function dumpDatabase($host, $user, $pass, $name, $outputPath, $conn) {
+    private static function dumpDatabase($host, $port, $user, $pass, $name, $outputPath, $conn) {
         $mysqldumpBin = 'mysqldump';
         $canUseCli = function_exists('exec') && !in_array('exec', array_map('trim', explode(',', (string)ini_get('disable_functions'))), true);
         if (filter_var($_ENV['BACKUP_FORCE_PHP_DUMP'] ?? getenv('BACKUP_FORCE_PHP_DUMP') ?: false, FILTER_VALIDATE_BOOL)) {
             $canUseCli = false;
         }
         if (strtoupper(substr(PHP_OS, 0, 3)) === 'WIN') {
-            $xamppDump = 'C:\\xampp\\mysql\\bin\\mysqldump.exe';
-            if (file_exists($xamppDump)) {
-                $mysqldumpBin = "\"{$xamppDump}\"";
+            $windowsCandidates = array_filter([
+                (string)($_ENV['MYSQLDUMP_PATH'] ?? getenv('MYSQLDUMP_PATH') ?: ''),
+                'C:\\Program Files\\MySQL\\MySQL Server 8.0\\bin\\mysqldump.exe',
+                'C:\\xampp\\mysql\\bin\\mysqldump.exe',
+            ]);
+            $windowsDump = current(array_filter($windowsCandidates, 'is_file'));
+            if ($windowsDump) {
+                $mysqldumpBin = "\"{$windowsDump}\"";
             } else {
                 $canUseCli = false;
             }
         }
 
         $passArg = !empty($pass) ? "-p" . escapeshellarg($pass) : "";
-        $cmd = "{$mysqldumpBin} -h " . escapeshellarg($host) . " -u " . escapeshellarg($user) . " {$passArg} --max_allowed_packet=512M --single-transaction --routines --events --triggers " . escapeshellarg($name) . " > " . escapeshellarg($outputPath);
+        $cmd = "{$mysqldumpBin} -h " . escapeshellarg($host) . " -P " . (int)$port . " -u " . escapeshellarg($user) . " {$passArg} --max_allowed_packet=512M --single-transaction --routines --events --triggers " . escapeshellarg($name) . " > " . escapeshellarg($outputPath);
 
         if ($canUseCli) {
             @exec($cmd, $output, $returnVar);

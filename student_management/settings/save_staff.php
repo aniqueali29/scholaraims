@@ -114,6 +114,7 @@ try {
             sendJson(['success' => true, 'permissions' => $perms]);
             break;
 
+
         default:
             sendJson(['success' => false, 'message' => 'Invalid or unrecognized staff action.']);
     }

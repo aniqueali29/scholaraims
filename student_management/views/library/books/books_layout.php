@@ -13,7 +13,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 
 <div class="sa-module-page library-books-page-wrap">
     <?php include(__DIR__ . '/books_header.php'); ?>
-    <button type="button" class="library-add-book-fab d-md-none" data-bs-toggle="modal" data-bs-target="#addBookModal" aria-label="Add book" title="Add book">
+    <button type="button" class="library-add-book-fab sa-mobile-fab d-md-none" data-bs-toggle="modal" data-bs-target="#addBookModal" aria-label="Add book" title="Add book">
         <i class="fas fa-plus" aria-hidden="true"></i>
     </button>
     <?php include(__DIR__ . '/books_toolbar.php'); ?>

@@ -578,19 +578,12 @@ function checkPermission($module) {
                 $_SESSION['role'] = !empty($row['role']) ? $row['role'] : 'staff';
                 $inst_id = $row['institution_id'];
 
-                // 2025 Standard: Super admins and Institution heads bypass granular checks
-                if (!in_array($_SESSION['role'], ['super_admin', 'owner'])) {
-                    
-                    // 1. PRIORITY 1: User-Specific Overrides (Granular fine-tuning)
-                    $_SESSION['permissions'] = RolePermissionCatalog::resolveEffectivePermissions(
-                        $conn,
-                        (int)$inst_id,
-                        (string)$_SESSION['role'],
-                        $row['permissions'] !== null ? (string)$row['permissions'] : null
-                    );
-                } else {
-                    $_SESSION['permissions'] = ['all']; // Root access
-                }
+                $_SESSION['permissions'] = RolePermissionCatalog::resolveEffectivePermissions(
+                    $conn,
+                    (int)$inst_id,
+                    (string)$_SESSION['role'],
+                    $row['permissions'] !== null ? (string)$row['permissions'] : null
+                );
             }
             $stmt->close();
         }
@@ -599,11 +592,6 @@ function checkPermission($module) {
     }
 
     $role = $_SESSION['role'];
-
-    // Platform Owners & Root Admins Bypass All
-    if (in_array($role, ['super_admin', 'owner'])) {
-        return true;
-    }
 
     // Evaluate against the unified permission session
     if (isset($_SESSION['permissions']) && is_array($_SESSION['permissions'])) {

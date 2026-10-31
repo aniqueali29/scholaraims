@@ -21,6 +21,7 @@ if ($envFilePath) {
 
 // Database credentials
 $servername = $_ENV['DB_HOST'] ?? getenv('DB_HOST') ?: "localhost";
+$dbport = (int)($_ENV['DB_PORT'] ?? getenv('DB_PORT') ?: 3306);
 $username = $_ENV['DB_USER'] ?? getenv('DB_USER') ?: "root";
 $password = $_ENV['DB_PASS'] ?? getenv('DB_PASS') ?: "";
 $dbname = $_ENV['DB_NAME'] ?? getenv('DB_NAME') ?: "";
@@ -40,7 +41,7 @@ if (!function_exists('mysqli_connect')) {
 mysqli_report(MYSQLI_REPORT_OFF);
 
 // Create connection
-$conn = @new mysqli($servername, $username, $password, $dbname);
+$conn = @new mysqli($servername, $username, $password, $dbname, $dbport);
 
 // Check connection
 if ($conn->connect_error) {

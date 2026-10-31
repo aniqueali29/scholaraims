@@ -95,6 +95,7 @@ class StaffService {
 
         $roleFilter        = $filters['role'] ?? '';
         $deptFilter        = $filters['dept'] ?? '';
+        $staffDepartmentFilter = (int)($filters['staff_department'] ?? 0);
         $designationFilter = trim((string)($filters['designation'] ?? ''));
         $statusFilter      = strtolower(trim((string)($filters['status'] ?? 'active')));
         $search            = $filters['search'] ?? '';
@@ -144,6 +145,11 @@ class StaffService {
             $params[] = $roleFilter;
             $types .= "s";
         }
+        if ($staffDepartmentFilter > 0) {
+            $whereClauses[] = "u.staff_department_id = ?";
+            $params[] = $staffDepartmentFilter;
+            $types .= "i";
+        }
         if ($deptFilter !== '' && $deptFilter !== null) {
             $parts = preg_split('/[_|]/', (string)$deptFilter);
             $dId = !empty($parts[0]) ? (int)$parts[0] : 0;
@@ -190,7 +196,7 @@ class StaffService {
         $totalPages = ceil($totalRecords / $limit);
 
         // Fetch staff records
-        $staffSql = "SELECT u.id, u.name, u.email, u.phone, u.role, u.designation, u.employment_type, u.staff_status, u.created_at, u.blocked, u.profile_photo, u.profile_lock_level, u.profile_locked_by, u.profile_locked_at, u.profile_lock_reason, d.name as department_name, GROUP_CONCAT(DISTINCT t.name SEPARATOR ', ') as technology_names FROM users u LEFT JOIN departments d ON u.department_id = d.id AND d.institution_id = u.institution_id LEFT JOIN user_technologies ut ON u.id = ut.user_id LEFT JOIN technologies t ON ut.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = u.institution_id) WHERE $whereSql GROUP BY u.id ORDER BY $sortBy $sortOrder LIMIT ? OFFSET ?";
+        $staffSql = "SELECT u.id, u.name, u.email, u.phone, u.role, u.designation, u.employment_type, u.staff_status, u.created_at, u.blocked, u.profile_photo, u.profile_lock_level, u.profile_locked_by, u.profile_locked_at, u.profile_lock_reason, u.staff_department_id, sd.name AS organizational_department_name, d.name as department_name, GROUP_CONCAT(DISTINCT t.name SEPARATOR ', ') as technology_names FROM users u LEFT JOIN staff_departments sd ON sd.id = u.staff_department_id AND sd.institution_id = u.institution_id LEFT JOIN departments d ON u.department_id = d.id AND d.institution_id = u.institution_id LEFT JOIN user_technologies ut ON u.id = ut.user_id LEFT JOIN technologies t ON ut.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = u.institution_id) WHERE $whereSql GROUP BY u.id ORDER BY $sortBy $sortOrder LIMIT ? OFFSET ?";
         $typesStaff = $types . "ii";
         $paramsStaff = array_merge($params, [$limit, $offset]);
 
@@ -209,6 +215,7 @@ class StaffService {
 
         // Departments Tree
         $departmentsTree = $this->getDepartmentsTree($institutionId);
+        $staffDepartments = $this->getStaffDepartments($institutionId);
 
         // Dynamic Roles
         $dynamicRoles = $this->getDynamicRoles($institutionId);
@@ -225,6 +232,7 @@ class StaffService {
             'can_add_more'        => $canAddMore,
             'is_pro'              => $isPro,
             'departments_tree'          => $departmentsTree,
+            'staff_departments'         => $staffDepartments,
             'dynamic_roles'             => $dynamicRoles,
             'filter_counts'             => $filterCounts,
             'role_default_designations' => $this->getRoleDefaultDesignations($institutionId),
@@ -235,6 +243,7 @@ class StaffService {
             'filters'                   => [
                 'role'        => $roleFilter,
                 'dept'        => $deptFilter,
+                'staff_department' => $staffDepartmentFilter,
                 'designation' => $designationFilter,
                 'status'      => $statusFilter,
                 'search'      => $search,
@@ -254,6 +263,7 @@ class StaffService {
 
         $roleFilter = $filters['role'] ?? '';
         $deptFilter = $filters['dept'] ?? '';
+        $staffDepartmentFilter = (int)($filters['staff_department'] ?? 0);
         $designationFilter = trim((string)($filters['designation'] ?? ''));
         $statusFilter = strtolower(trim((string)($filters['status'] ?? 'active')));
         $search = $filters['search'] ?? '';
@@ -272,6 +282,12 @@ class StaffService {
             $whereClauses[] = "u.role = ?";
             $params[] = $roleFilter;
             $types .= "s";
+        }
+
+        if ($exclude !== 'staff_department' && $staffDepartmentFilter > 0) {
+            $whereClauses[] = "u.staff_department_id = ?";
+            $params[] = $staffDepartmentFilter;
+            $types .= "i";
         }
 
         if ($exclude !== 'dept' && $deptFilter !== '' && $deptFilter !== null) {
@@ -356,6 +372,7 @@ class StaffService {
         ];
 
         $roleCounts = $this->getGroupedStaffCounts($institutionId, $filters, 'role', 'u.role', 'u.role', '', $includeAdministrators);
+        $staffDepartmentCounts = $this->getGroupedStaffCounts($institutionId, $filters, 'staff_department', 'u.staff_department_id', 'u.staff_department_id', '', $includeAdministrators);
         $deptCounts = $this->getGroupedStaffCounts($institutionId, $filters, 'dept', 'u.department_id', 'u.department_id', '', $includeAdministrators);
         $techCounts = $this->getGroupedStaffCounts(
             $institutionId,
@@ -379,6 +396,7 @@ class StaffService {
         return [
             'status' => $statusCounts,
             'role' => ['all' => $this->countStaffForFilters($institutionId, $filters, 'role', $includeAdministrators)] + $roleCounts,
+            'staff_department' => ['all' => $this->countStaffForFilters($institutionId, $filters, 'staff_department', $includeAdministrators)] + $staffDepartmentCounts,
             'dept' => ['all' => $this->countStaffForFilters($institutionId, $filters, 'dept', $includeAdministrators)] + $deptCounts,
             'tech' => $techCounts,
             'designation' => ['all' => $this->countStaffForFilters($institutionId, $filters, 'designation', $includeAdministrators)] + $designationCounts,
@@ -411,6 +429,7 @@ class StaffService {
         }
         $role           = strtolower(trim($data['role'] ?? 'staff'));
         $phone          = trim($data['phone'] ?? '');
+        $staffDepartmentId = (int)($data['staff_department_id'] ?? 0);
         $departmentTech = $data['department_tech'] ?? '';
         $designation    = trim($data['designation'] ?? '');
         if ($designation === '') {
@@ -451,6 +470,12 @@ class StaffService {
         if (!$this->isAssignableStaffRole($institutionId, $role)) {
             return ['success' => false, 'message' => 'Invalid staff role.'];
         }
+
+        $staffDepartment = $this->resolveStaffDepartmentId($institutionId, $staffDepartmentId);
+        if (!$staffDepartment['valid']) {
+            return ['success' => false, 'message' => $staffDepartment['message']];
+        }
+        $staffDepartmentId = $staffDepartment['staff_department_id'];
 
         // Email uniqueness check
         $checkStmt = $this->conn->prepare("SELECT id FROM users WHERE email = ? LIMIT 1");
@@ -513,6 +538,17 @@ class StaffService {
         if ($stmt->execute()) {
             $newUserId = $stmt->insert_id;
             $stmt->close();
+
+            $orgStmt = $this->conn->prepare("UPDATE users SET staff_department_id = ? WHERE id = ? AND institution_id = ?");
+            $orgStmt->bind_param('iii', $staffDepartmentId, $newUserId, $institutionId);
+            if (!$orgStmt->execute()) {
+                $error = $orgStmt->error;
+                $orgStmt->close();
+                $this->conn->rollback();
+                $this->removeAvatarFile($profilePhoto);
+                return ['success' => false, 'message' => 'Unable to assign the organizational department: ' . $error];
+            }
+            $orgStmt->close();
 
             // Technologies (validate against current institution departments)
             $techIds = $data['technology_ids'] ?? [];
@@ -591,6 +627,9 @@ class StaffService {
         $username       = strtolower(trim((string)($data['username'] ?? ($currUser['username'] ?? ''))));
         $role           = strtolower(trim($data['role'] ?? $currUser['role']));
         $phone          = trim($data['phone'] ?? '');
+        $staffDepartmentId = array_key_exists('staff_department_id', $data)
+            ? (int)$data['staff_department_id']
+            : (int)($currUser['staff_department_id'] ?? 0);
         $departmentTech = $data['department_tech'] ?? '';
         $designation    = trim($data['designation'] ?? '');
         if ($designation === '') {
@@ -628,13 +667,15 @@ class StaffService {
             return ['success' => false, 'message' => 'Username must be 3-50 characters and use only letters, numbers, dots, underscores, or hyphens.'];
         }
 
-        $currentRole = strtolower(trim((string)$currUser['role']));
-        if ($currentRole === 'admin' && $role !== 'admin') {
-            return ['success' => false, 'message' => 'Administrator role cannot be changed from Staff Management.'];
-        }
-        if ($currentRole !== 'admin' && !$this->isAssignableStaffRole($institutionId, $role)) {
+        if (!$this->isAssignableStaffRole($institutionId, $role)) {
             return ['success' => false, 'message' => 'Invalid staff role.'];
         }
+
+        $staffDepartment = $this->resolveStaffDepartmentId($institutionId, $staffDepartmentId);
+        if (!$staffDepartment['valid']) {
+            return ['success' => false, 'message' => $staffDepartment['message']];
+        }
+        $staffDepartmentId = $staffDepartment['staff_department_id'];
 
         // Email uniqueness
         if ($email !== $currUser['email']) {
@@ -694,9 +735,9 @@ class StaffService {
         }
 
         $this->conn->begin_transaction();
-        $stmt = $this->conn->prepare("UPDATE users SET name=?, email=?, username=?, role=?, phone=?, department_id=?, designation=?, employment_type=?, staff_status=?, blocked=?, base_salary=?, joining_date=?, cnic=?, dob=?, gender=?, bank_account=?, emergency_contact=?, address=?, qualifications=?, subjects=?, profile_photo=? WHERE id=? AND institution_id=?");
-        $stmt->bind_param("sssssisssidssssssssssii",
-            $name, $email, $username, $role, $phone, $deptId, $designation, $employmentType,
+        $stmt = $this->conn->prepare("UPDATE users SET name=?, email=?, username=?, role=?, phone=?, department_id=?, staff_department_id=?, designation=?, employment_type=?, staff_status=?, blocked=?, base_salary=?, joining_date=?, cnic=?, dob=?, gender=?, bank_account=?, emergency_contact=?, address=?, qualifications=?, subjects=?, profile_photo=? WHERE id=? AND institution_id=?");
+        $stmt->bind_param("sssssiisssidssssssssssii",
+            $name, $email, $username, $role, $phone, $deptId, $staffDepartmentId, $designation, $employmentType,
             $staffStatus, $blocked,
             $baseSalary, $joiningDate, $cnic, $dob, $gender, $bankAccount,
             $emergency, $address, $qualifications, $subjects, $profilePhoto,
@@ -1214,17 +1255,6 @@ class StaffService {
     public function getRolePermissions(int $institutionId, string $roleSlug): array {
         $roleSlug = strtolower(trim($roleSlug));
 
-        $roleDefaultPermissions = RolePermissionCatalog::permissionsForRole($roleSlug);
-
-        // System roles are canonical JSON-backed profiles. Database permissions
-        // remain authoritative only for institution-defined custom roles.
-        if ($roleDefaultPermissions !== []) {
-            return in_array('all', $roleDefaultPermissions, true)
-                ? array_keys(self::FULL_MODULES_LIST)
-                : $roleDefaultPermissions;
-        }
-
-        // Check if defined in DB roles table
         $stmt = $this->conn->prepare("SELECT permissions FROM roles WHERE institution_id = ? AND role_slug = ? LIMIT 1");
         if ($stmt) {
             $stmt->bind_param("is", $institutionId, $roleSlug);
@@ -1232,11 +1262,11 @@ class StaffService {
             $res = $stmt->get_result()->fetch_assoc();
             $stmt->close();
 
-            if ($res && isset($res['permissions']) && $res['permissions'] !== '') {
-                if ($res['permissions'] === 'all') {
+            if ($res) {
+                if (($res['permissions'] ?? '') === 'all') {
                     return array_keys(self::FULL_MODULES_LIST);
                 }
-                return array_values(array_filter(explode(',', $res['permissions'])));
+                return array_values(array_filter(explode(',', (string)($res['permissions'] ?? ''))));
             }
         }
 
@@ -1275,11 +1305,38 @@ class StaffService {
         return $departmentsTree;
     }
 
-    /**
-     * Get dynamic roles merged with base defaults
-     */
+    /** Get active organizational departments used for staff placement. */
+    public function getStaffDepartments(int $institutionId, bool $includeInactive = false): array {
+        $sql = "SELECT id, source_role_id, name, code, description, is_active, display_order
+                FROM staff_departments
+                WHERE institution_id = ? AND source_role_id IS NOT NULL" . ($includeInactive ? '' : ' AND is_active = 1') . "
+                ORDER BY display_order ASC, name ASC";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->bind_param('i', $institutionId);
+        $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $rows;
+    }
+
+    private function resolveStaffDepartmentId(int $institutionId, int $staffDepartmentId): array {
+        if ($staffDepartmentId <= 0) {
+            return ['valid' => false, 'message' => 'Please select an organizational department.'];
+        }
+        $stmt = $this->conn->prepare("SELECT id FROM staff_departments WHERE id = ? AND institution_id = ? AND source_role_id IS NOT NULL AND is_active = 1 LIMIT 1");
+        $stmt->bind_param('ii', $staffDepartmentId, $institutionId);
+        $stmt->execute();
+        $exists = (bool)$stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        if (!$exists) {
+            return ['valid' => false, 'message' => 'The selected organizational department is unavailable.'];
+        }
+        return ['valid' => true, 'staff_department_id' => $staffDepartmentId];
+    }
+
+    /** Get the institution's current role register. */
     public function getDynamicRoles(int $institutionId): array {
-        $dynamicRoles = self::BASE_ROLES;
+        $dynamicRoles = [];
         $roleStmt = $this->conn->prepare("SELECT role_slug, role_name FROM roles WHERE institution_id = ?");
         $roleStmt->bind_param("i", $institutionId);
         $roleStmt->execute();
@@ -1298,16 +1355,7 @@ class StaffService {
      * Get default designation mapping for all roles in an institution
      */
     public function getRoleDefaultDesignations(int $institutionId): array {
-        $defaults = [
-            'admin'       => 'Administrator',
-            'principal'   => 'Principal',
-            'teacher'     => 'Teacher / Lecturer',
-            'staff'       => 'Office Staff',
-            'hod'         => 'Head of Department',
-            'coordinator' => 'Program Coordinator',
-            'accountant'  => 'Accountant',
-            'operator'    => 'Data Entry Operator'
-        ];
+        $defaults = [];
 
         $stmt = $this->conn->prepare("SELECT role_slug, default_designation FROM roles WHERE institution_id = ?");
         if ($stmt) {
@@ -1418,7 +1466,7 @@ class StaffService {
 
 
     private function isAssignableStaffRole(int $institutionId, string $role): bool {
-        if (in_array($role, ['super_admin', 'admin', 'owner', 'student'], true)) {
+        if (in_array($role, ['student', 'super_admin', 'owner'], true)) {
             return false;
         }
 

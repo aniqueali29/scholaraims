@@ -1,6 +1,6 @@
 /**
  * ScholarAIMS - Role & Permission Manager Client Controller
- * Handles dynamic custom role creation, slug generation, permission modal rendering,
+ * Handles dynamic role creation, slug generation, permission modal rendering,
  * and AJAX deletions with single-binding delegated event listeners.
  */
 
@@ -73,7 +73,7 @@
         });
     }
 
-    function editRole(id, isSystem) {
+    function editRole(id) {
         const idInput = document.getElementById('edit_role_id_val');
         if (idInput) idInput.value = id;
 
@@ -82,9 +82,7 @@
         const saveBtn = document.querySelector('#editRoleForm button[type="submit"]');
 
         if (modalTitle) {
-            modalTitle.innerHTML = isSystem
-                ? '<i class="ti ti-shield-lock me-2 text-primary"></i>Configure Role & Designation <span class="badge bg-primary-subtle text-primary border border-primary-subtle fw-normal ms-2 small">System Role</span>'
-                : '<i class="ti ti-sparkles me-2 text-success"></i>Configure Role & Designation <span class="badge bg-success-subtle text-success border border-success-subtle fw-normal ms-2 small">Custom Role</span>';
+            modalTitle.innerHTML = '<i class="ti ti-shield-cog me-2 text-primary"></i>Configure Role & Designation';
         }
         if (saveBtn) {
             saveBtn.classList.remove('d-none');
@@ -119,9 +117,7 @@
             if (content) {
                 if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(content);
                 content.innerHTML = html;
-                if (isSystem) {
-                    content.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.disabled = true);
-                }
+                initPermissionJumpbar(content);
             }
         })
         .catch(err => {
@@ -131,6 +127,31 @@
                 if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(content);
                 content.innerHTML = '<div class="alert alert-danger">Failed to load permissions.</div>';
             }
+        });
+    }
+
+    function syncPermissionScrollCues(shell) {
+        if (!shell) return;
+        const bar = shell.querySelector('.role-permission-jumpbar');
+        const leftCue = shell.querySelector('.role-permission-scroll-cue.is-left');
+        const rightCue = shell.querySelector('.role-permission-scroll-cue.is-right');
+        if (!bar || !leftCue || !rightCue) return;
+
+        const maxScrollLeft = Math.max(0, bar.scrollWidth - bar.clientWidth);
+        leftCue.classList.toggle('is-visible', bar.scrollLeft > 4);
+        rightCue.classList.toggle('is-visible', maxScrollLeft - bar.scrollLeft > 4);
+    }
+
+    function initPermissionJumpbar(container) {
+        const scope = container || document;
+        scope.querySelectorAll('.role-permission-jump-shell').forEach(shell => {
+            const bar = shell.querySelector('.role-permission-jumpbar');
+            if (!bar) return;
+            if (bar.dataset.scrollCuesBound !== '1') {
+                bar.dataset.scrollCuesBound = '1';
+                bar.addEventListener('scroll', () => syncPermissionScrollCues(shell), { passive: true });
+            }
+            window.requestAnimationFrame(() => syncPermissionScrollCues(shell));
         });
     }
 
@@ -224,7 +245,7 @@
             });
         };
 
-        const confirmMsg = `Are you sure you want to delete the custom role "${name}"? Users assigned to this role will need to be re-assigned.`;
+        const confirmMsg = `Delete the role "${name}"? If staff are assigned, the system will require you to transfer them first.`;
         if (typeof window.smartConfirm === 'function') {
             window.smartConfirm('Delete Role', confirmMsg, doDelete);
         } else {
@@ -864,19 +885,22 @@
     function filterRoleCards() {
         const searchInput = document.getElementById('roleSearchInput');
         const query = searchInput ? searchInput.value.toLowerCase().trim() : '';
-        const activeFilterBtn = document.querySelector('.role-filter-btn.active');
-        const filterType = activeFilterBtn ? (activeFilterBtn.dataset.roleFilter || 'all') : 'all';
+        const staffFilter = document.getElementById('roleStaffFilter')?.value || 'all';
+        const accessFilter = document.getElementById('roleAccessFilter')?.value || 'all';
+        const designationFilter = document.getElementById('roleDesignationFilter')?.value || 'all';
+        const hasActiveFilters = staffFilter !== 'all' || accessFilter !== 'all' || designationFilter !== 'all';
 
         const cards = document.querySelectorAll('.role-card-col');
         let visibleCount = 0;
 
         cards.forEach(card => {
-            const cardType = card.dataset.roleType || 'all';
             const searchPayload = card.dataset.roleSearch || '';
-            const matchesType = (filterType === 'all' || cardType === filterType);
+            const matchesStaff = staffFilter === 'all' || card.dataset.staffState === staffFilter;
+            const matchesAccess = accessFilter === 'all' || card.dataset.accessScope === accessFilter;
+            const matchesDesignation = designationFilter === 'all' || card.dataset.designationState === designationFilter;
             const matchesQuery = (query === '' || searchPayload.includes(query));
 
-            if (matchesType && matchesQuery) {
+            if (matchesStaff && matchesAccess && matchesDesignation && matchesQuery) {
                 card.classList.remove('d-none');
                 visibleCount++;
             } else {
@@ -895,23 +919,16 @@
             if (visibleCount === 0) {
                 emptyState.classList.remove('d-none');
 
-                if (filterType === 'custom' && query === '') {
-                    if (emptyIconWrap) {
-                        emptyIconWrap.style.background = 'rgba(124, 58, 237, 0.08)';
-                        emptyIconWrap.style.color = '#7c3aed';
-                    }
-                    if (emptyIcon) emptyIcon.className = 'ti ti-sparkles';
-                    if (emptyTitle) emptyTitle.textContent = 'No Custom Roles Created Yet';
-                    if (emptyText) emptyText.textContent = 'Create custom administrative authority roles with bespoke module permissions and official designation titles for specialized institution personnel.';
-                    if (emptyCreateBtn) emptyCreateBtn.classList.remove('d-none');
-                } else if (query !== '') {
+                if (query !== '' || hasActiveFilters) {
                     if (emptyIconWrap) {
                         emptyIconWrap.style.background = '#f1f5f9';
                         emptyIconWrap.style.color = '#64748b';
                     }
                     if (emptyIcon) emptyIcon.className = 'ti ti-search';
                     if (emptyTitle) emptyTitle.textContent = 'No Matching Roles Found';
-                    if (emptyText) emptyText.textContent = `No roles or designations matched "${query}". Try checking your spelling or searching for another term.`;
+                    if (emptyText) emptyText.textContent = query !== ''
+                        ? `No roles or designations matched "${query}". Try another term or adjust the filters.`
+                        : 'No roles match the selected staffing, permission, and designation filters.';
                     if (emptyCreateBtn) emptyCreateBtn.classList.add('d-none');
                 } else {
                     if (emptyIconWrap) {
@@ -1018,6 +1035,12 @@
         }
     }
 
+    function syncRoleHeaderAction(tabKey) {
+        document.querySelectorAll('[data-role-create-action]').forEach(action => {
+            action.classList.toggle('d-none', action.dataset.roleCreateAction !== tabKey);
+        });
+    }
+
     function switchRoleTab(tabKey, updateUrl = false, pushToHistory = false) {
         if (!ROLE_MGMT_ALLOWED_TABS.includes(tabKey)) {
             tabKey = 'roles';
@@ -1026,6 +1049,8 @@
         const btnId = tabKey === 'designations' ? 'tab-designations-btn' : 'tab-roles-btn';
         const targetBtn = document.getElementById(btnId);
         if (!targetBtn) return;
+
+        syncRoleHeaderAction(tabKey);
 
         const isAlreadyActive = targetBtn.classList.contains('active');
 
@@ -1058,6 +1083,8 @@
         if (isProgrammaticRoleTabSwitch) return;
         if (!ROLE_MGMT_ALLOWED_TABS.includes(tabKey)) return;
 
+        syncRoleHeaderAction(tabKey);
+
         try {
             localStorage.setItem(ROLE_MGMT_TAB_STORAGE_KEY, tabKey);
         } catch (e) {}
@@ -1088,6 +1115,19 @@
         const tabsContainer = document.getElementById('roleMgmtTabs');
         if (!tabsContainer) return;
 
+        // Remove fields leaked by legacy/global GET form interception.
+        const currentUrl = new URL(window.location.href);
+        let cleanedLegacyFormParams = false;
+        ['role_name', 'role_slug', 'default_designation'].forEach(key => {
+            if (currentUrl.searchParams.has(key)) {
+                currentUrl.searchParams.delete(key);
+                cleanedLegacyFormParams = true;
+            }
+        });
+        if (cleanedLegacyFormParams) {
+            window.history.replaceState(window.history.state, '', currentUrl.pathname + currentUrl.search + currentUrl.hash);
+        }
+
         const resolvedTab = getResolvedRoleTab();
         const urlParams = new URLSearchParams(window.location.search);
         const hasUrlTab = urlParams.has('tab');
@@ -1099,6 +1139,28 @@
                 updateRoleTabUrl('roles', false);
             }
             switchRoleTab('roles', false, false);
+        }
+    }
+
+    function openDesignationMasterForNewTitle() {
+        const openDesignationForm = function() {
+            switchRoleTab('designations', true, true);
+            const addModalEl = document.getElementById('addDesignationModal');
+            if (addModalEl && window.bootstrap && window.bootstrap.Modal) {
+                bootstrap.Modal.getOrCreateInstance(addModalEl).show();
+            } else if (window.jQuery && $('#addDesignationModal').length) {
+                $('#addDesignationModal').modal('show');
+            }
+        };
+
+        const roleModalEl = document.getElementById('editRoleModal');
+        if (roleModalEl && window.bootstrap && window.bootstrap.Modal) {
+            roleModalEl.addEventListener('hidden.bs.modal', openDesignationForm, { once: true });
+            bootstrap.Modal.getOrCreateInstance(roleModalEl).hide();
+        } else if (window.jQuery && $('#editRoleModal').length) {
+            $('#editRoleModal').one('hidden.bs.modal', openDesignationForm).modal('hide');
+        } else {
+            openDesignationForm();
         }
     }
 
@@ -1124,22 +1186,34 @@
                 return;
             }
 
-            const filterBtn = e.target.closest('[data-role-filter]');
-            if (filterBtn) {
+            const permissionJump = e.target.closest('[data-role-permission-target]');
+            if (permissionJump) {
                 e.preventDefault();
-                document.querySelectorAll('.role-filter-btn').forEach(btn => btn.classList.remove('active'));
-                filterBtn.classList.add('active');
-                filterRoleCards();
+                const target = document.getElementById(permissionJump.dataset.rolePermissionTarget || '');
+                if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 return;
             }
 
-            if (e.target && e.target.id === 'roleResetFilterBtn') {
+            const permissionScrollCue = e.target.closest('[data-role-permission-scroll]');
+            if (permissionScrollCue) {
+                e.preventDefault();
+                const shell = permissionScrollCue.closest('.role-permission-jump-shell');
+                const bar = shell ? shell.querySelector('.role-permission-jumpbar') : null;
+                if (!bar) return;
+                const direction = permissionScrollCue.dataset.rolePermissionScroll === 'left' ? -1 : 1;
+                bar.scrollBy({ left: direction * Math.max(180, bar.clientWidth * 0.65), behavior: 'smooth' });
+                return;
+            }
+
+            const roleFilterReset = e.target.closest('[data-role-filter-reset]');
+            if (roleFilterReset) {
                 e.preventDefault();
                 const searchInput = document.getElementById('roleSearchInput');
                 if (searchInput) searchInput.value = '';
-                document.querySelectorAll('.role-filter-btn').forEach(btn => btn.classList.remove('active'));
-                const allBtn = document.querySelector('.role-filter-btn[data-role-filter="all"]');
-                if (allBtn) allBtn.classList.add('active');
+                ['roleStaffFilter', 'roleAccessFilter', 'roleDesignationFilter'].forEach(id => {
+                    const filter = document.getElementById(id);
+                    if (filter) filter.value = 'all';
+                });
                 filterRoleCards();
                 return;
             }
@@ -1148,7 +1222,7 @@
             if (el) {
                 e.preventDefault();
                 if (el.dataset.roleAction === 'edit-role') {
-                    window.editRole(Number(el.dataset.id || 0), el.dataset.system === '1');
+                    window.editRole(Number(el.dataset.id || 0));
                 } else if (el.dataset.roleAction === 'delete-role') {
                     window.deleteRole(Number(el.dataset.id || 0), el.dataset.name || '');
                 }
@@ -1239,8 +1313,16 @@
         });
 
         document.addEventListener('change', function(e) {
+            if (e.target && e.target.id === 'edit_role_default_desig' && e.target.value === '__add_new_designation__') {
+                e.target.value = '';
+                openDesignationMasterForNewTitle();
+                return;
+            }
             if (e.target && e.target.id === 'designationRoleFilter') {
                 filterDesignations();
+            }
+            if (e.target && ['roleStaffFilter', 'roleAccessFilter', 'roleDesignationFilter'].includes(e.target.id)) {
+                filterRoleCards();
             }
             if (e.target && e.target.id === 'edit_designation_is_active_toggle') {
                 const activeVal = document.getElementById('edit_designation_is_active');

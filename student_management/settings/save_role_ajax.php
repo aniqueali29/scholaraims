@@ -17,9 +17,9 @@ if (!isset($_SESSION['role'])) {
     die(json_encode(['success' => false, 'message' => 'Session expired. Please login again.']));
 }
 
-if (!in_array($_SESSION['role'] ?? '', ['super_admin'], true)) {
+if (!checkPermission('role_management')) {
     http_response_code(403);
-    die(json_encode(['success' => false, 'message' => 'Unauthorized: Only Super Administrators can manage authority roles and designations.']));
+    die(json_encode(['success' => false, 'message' => 'You do not have permission to manage roles and designations.']));
 }
 
 $institution_id = (int)($_SESSION['institution_id'] ?? 0);
@@ -48,22 +48,25 @@ switch ($action) {
         $name  = trim($_POST['role_name'] ?? '');
         $slug  = trim($_POST['role_slug'] ?? '');
         $desig = isset($_POST['default_designation']) ? trim($_POST['default_designation']) : null;
-        $res   = RoleService::createRole($conn, $institution_id, $name, $slug, $user_email, $desig);
+        $isDepartmentHead = isset($_POST['is_department_head']) && $_POST['is_department_head'] === '1';
+        $res   = RoleService::createRole($conn, $institution_id, $name, $slug, $user_email, $desig, $isDepartmentHead);
         http_response_code($res['code'] ?? 200);
         echo json_encode($res);
         exit;
     case 'get_role':
         $id = intval($_GET['id'] ?? 0);
         $role = RoleService::getRoleForEdit($conn, $institution_id, $id);
+        $designations = DesignationService::getDesignations($conn, $institution_id);
         header('Content-Type: text/html');
-        echo $role ? RoleService::renderRoleEditHtml($role) : "<div class='alert alert-danger'>Role not found.</div>";
+        echo $role ? RoleService::renderRoleEditHtml($role, $designations) : "<div class='alert alert-danger'>Role not found.</div>";
         exit;
     case 'update_permissions':
         header('Content-Type: application/json');
         $id = intval($_POST['role_id'] ?? 0);
         $submitted_perms = is_array($_POST['permissions'] ?? null) ? $_POST['permissions'] : [];
         $desig = isset($_POST['default_designation']) ? trim($_POST['default_designation']) : null;
-        $res = RoleService::updatePermissions($conn, $institution_id, $id, $submitted_perms, $user_email, $desig);
+        $isDepartmentHead = isset($_POST['is_department_head']) && $_POST['is_department_head'] === '1';
+        $res = RoleService::updatePermissions($conn, $institution_id, $id, $submitted_perms, $user_email, $desig, $isDepartmentHead);
         http_response_code($res['code'] ?? 200);
         echo json_encode($res);
         exit;

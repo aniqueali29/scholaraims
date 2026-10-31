@@ -651,6 +651,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
         if (!$stmt->execute()) throw new Exception('Administrator creation failed: ' . $stmt->error);
         $stmt->close();
 
+        require_once __DIR__ . '/../includes/RoleService.php';
+        if (!RoleService::seedInitialRoles($conn, (int)$inst_id)) {
+            throw new Exception('Initial role provisioning failed.');
+        }
+
         // 6. Stage the finalized .env file before binding the license.
         $env_content = build_install_env_content($db_host, $db_name, $db_user, $db_pass, $session_name, $app_key, $inst_id, $app_url);
         $temp_env = __DIR__ . '/../.env.tmp.' . bin2hex(random_bytes(8));

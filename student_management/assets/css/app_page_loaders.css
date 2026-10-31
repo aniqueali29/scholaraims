@@ -2,7 +2,7 @@
   to { transform: translateX(100%); }
 }
 
-/* Roles & permissions: four metrics, dual views, role cards and designation register. */
+/* Roles & permissions: desktop registers and mobile role cards. */
 .sa-roles-loader-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; margin-bottom:18px; }
 .sa-roles-loader-kpis article,.sa-roles-loader-card,.sa-roles-loader-table { background:#fff; border:1px solid #e3e9f1; border-radius:16px; }
 .sa-roles-loader-kpis article { display:flex; align-items:center; gap:14px; min-height:108px; padding:18px; }
@@ -11,6 +11,10 @@
 .sa-roles-loader-tabs { display:flex; gap:8px; margin-bottom:18px; }.sa-roles-loader-tabs .is-tab { width:190px; height:42px; border-radius:10px; }
 .sa-roles-loader-toolbar { display:flex; justify-content:space-between; gap:16px; margin-bottom:18px; }.sa-roles-loader-toolbar .is-search { width:340px; height:42px; }.sa-roles-loader-toolbar > div { display:flex; gap:8px; }.sa-roles-loader-toolbar .is-pill { width:110px; height:36px; }
 .sa-roles-loader-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
+.sa-roles-loader-mobile-grid { display:none; }
+.sa-roles-loader-register { overflow:hidden; background:#fff; border:1px solid #e3e9f1; border-radius:16px; }
+.sa-roles-loader-role-head,.sa-roles-loader-role-row { display:grid; grid-template-columns:1.3fr 1.15fr .8fr .6fr .7fr; gap:14px; align-items:center; min-height:68px; padding:12px 18px; border-bottom:1px solid #edf1f5; }
+.sa-roles-loader-role-head { min-height:46px; background:#f8fafc; }
 .sa-roles-loader-card { min-height:210px; padding:18px; }.sa-roles-loader-card > div:first-child { display:flex; align-items:center; gap:12px; }.sa-roles-loader-card .is-icon { width:44px; height:44px; flex:0 0 44px; border-radius:12px; }.sa-roles-loader-card span { flex:1; }.sa-roles-loader-card .is-action { width:34px; height:34px; }.sa-roles-loader-card > div:nth-child(2),.sa-roles-loader-permissions { display:flex; flex-wrap:wrap; gap:8px; margin-top:18px; }.sa-roles-loader-card .is-pill { width:95px; height:23px; }.sa-roles-loader-card .is-chip { width:72px; height:25px; border-radius:999px; }
 .sa-roles-loader-table { overflow:auto; }.sa-roles-loader-designation-head,.sa-roles-loader-designation-row { display:grid; grid-template-columns:1.2fr 1fr .8fr .8fr .8fr .5fr; gap:14px; align-items:center; min-width:850px; min-height:68px; padding:12px 18px; border-bottom:1px solid #edf1f5; }.sa-roles-loader-designation-head { min-height:46px; background:#f8fafc; }
 
@@ -44,6 +48,7 @@
 @media (max-width:700px) {
   .sa-roles-loader,.sa-credentials-loader,.sa-finance-help-loader,.sa-locations-loader { padding:.75rem; }
   .sa-roles-loader-kpis,.sa-roles-loader-grid,.sa-credentials-loader-split,.sa-finance-help-loader-roles,.sa-locations-loader-form { grid-template-columns:1fr; }
+  .sa-roles-loader-register { display:none; }.sa-roles-loader-mobile-grid { display:grid; grid-template-columns:1fr; gap:12px; }
   .sa-roles-loader-toolbar,.sa-finance-help-loader-banner,.sa-finance-help-loader-controls { align-items:stretch; flex-direction:column; }.sa-roles-loader-toolbar .is-search,.sa-finance-help-loader-controls .is-search,.sa-finance-help-loader-banner > div { width:100%; }.sa-roles-loader-toolbar > div,.sa-finance-help-loader-controls div { overflow:hidden; }.sa-roles-loader-toolbar .is-pill { flex:0 0 100px; }
   .sa-roles-loader-designation-head { display:none; }.sa-roles-loader-table { display:grid; gap:10px; overflow:visible; padding:0; border:0; background:transparent; }.sa-roles-loader-designation-row { grid-template-columns:repeat(2,minmax(0,1fr)); min-width:0; min-height:150px; padding:16px; background:#fff; border:1px solid #e3e9f1; border-radius:14px; }
   .sa-credentials-loader-tabs { margin-right:-.75rem; }.sa-credentials-loader-tabs .is-tab { flex-basis:150px; }.sa-credentials-loader-fields,.sa-credentials-loader-tiles { grid-template-columns:1fr; }.sa-credentials-loader-preview { min-height:300px; }.sa-credentials-loader-search { flex-direction:column; }.sa-credentials-loader-search .is-button { width:100%; }.sa-credentials-loader-card { overflow:auto; }

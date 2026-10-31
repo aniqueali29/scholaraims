@@ -34,6 +34,7 @@ $staffService = new StaffService($conn);
 $filters = [
     'role'        => $_GET['role'] ?? '',
     'dept'        => $_GET['dept'] ?? '',
+    'staff_department' => $_GET['staff_department'] ?? '',
     'designation' => $_GET['designation'] ?? '',
     'status'      => $_GET['status'] ?? 'active',
     'search'      => $_GET['search'] ?? '',
@@ -41,7 +42,8 @@ $filters = [
     'order'       => $_GET['order'] ?? 'DESC'
 ];
 $page = isset($_GET['page']) ? (int)$_GET['page'] : 1;
-$limit = 20;
+$limit = isset($_GET['limit']) ? (int)$_GET['limit'] : 24;
+if (!in_array($limit, [12, 24, 48, 96], true)) $limit = 24;
 
 $includeAdministrators = (($_SESSION['role'] ?? '') === 'super_admin');
 $currentStaffActorRole = strtolower(trim((string)($_SESSION['role'] ?? '')));
@@ -55,6 +57,7 @@ $staff_limit         = $overview['staff_limit'];
 $can_add_more        = $overview['can_add_more'];
 $is_pro              = $overview['is_pro'];
 $departments_tree          = $overview['departments_tree'];
+$staff_departments         = $overview['staff_departments'] ?? [];
 $dynamic_roles             = $overview['dynamic_roles'];
 $filter_counts             = $overview['filter_counts'] ?? [];
 $role_default_designations = $overview['role_default_designations'] ?? [];

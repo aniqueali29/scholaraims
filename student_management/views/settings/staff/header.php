@@ -5,6 +5,7 @@
 if (!defined('CSP_NONCE')) exit;
 require_once __DIR__ . '/../../layout/page_header.php';
 require_once __DIR__ . '/../../layout/responsive_filter_drawer.php';
+$staff_departments = $staff_departments ?? [];
 
 $currentStaffStatus = strtolower(trim((string)($filters['status'] ?? ($_GET['status'] ?? 'active'))));
 if (!in_array($currentStaffStatus, ['active', 'all', 'inactive', 'left'], true)) {
@@ -14,10 +15,12 @@ $staffFilterCountLabel = static fn($label, $count) => $label . ' (' . (int)$coun
 $statusCounts = $filter_counts['status'] ?? [];
 $roleCounts = $filter_counts['role'] ?? [];
 $deptCounts = $filter_counts['dept'] ?? [];
+$staffDepartmentCounts = $filter_counts['staff_department'] ?? [];
 $techCounts = $filter_counts['tech'] ?? [];
 $designationCounts = $filter_counts['designation'] ?? [];
 $activeStaffFilterCount = (int)($currentStaffStatus !== 'active')
     + (int)(trim((string)($filters['role'] ?? '')) !== '')
+    + (int)((int)($filters['staff_department'] ?? 0) > 0)
     + (int)(trim((string)($filters['dept'] ?? '')) !== '')
     + (int)(trim((string)($filters['designation'] ?? '')) !== '')
     + (int)(trim((string)($filters['search'] ?? '')) !== '');
@@ -37,8 +40,16 @@ ob_start();
             <option value="<?= htmlspecialchars($slug) ?>" <?= ($filters['role'] ?? '') == $slug ? 'selected' : '' ?>><?= htmlspecialchars($staffFilterCountLabel($name, $roleCounts[$slug] ?? 0)) ?></option>
         <?php endforeach; ?>
     </select>
+    <select id="staffDepartmentFilter" class="pro-filter-select shadow-none staff-dept-filter">
+        <option value=""><?= htmlspecialchars($staffFilterCountLabel('All Departments', $staffDepartmentCounts['all'] ?? 0)) ?></option>
+        <?php foreach($staff_departments as $department): ?>
+            <option value="<?= (int)$department['id'] ?>" <?= (int)($filters['staff_department'] ?? 0) === (int)$department['id'] ? 'selected' : '' ?>>
+                <?= htmlspecialchars($staffFilterCountLabel($department['name'], $staffDepartmentCounts[(string)$department['id']] ?? 0)) ?>
+            </option>
+        <?php endforeach; ?>
+    </select>
     <select id="deptFilter" class="pro-filter-select shadow-none staff-dept-filter">
-        <option value=""><?= htmlspecialchars($staffFilterCountLabel('All Program', $deptCounts['all'] ?? 0)) ?></option>
+        <option value=""><?= htmlspecialchars($staffFilterCountLabel('All Academic Programs', $deptCounts['all'] ?? 0)) ?></option>
         <?php foreach($departments_tree as $d): ?>
             <optgroup label="<?= htmlspecialchars($d['name']) ?>">
                 <option value="<?= $d['id'] ?>_0" <?= (($filters['dept'] ?? '') === ($d['id'] . '_0') || ($filters['dept'] ?? '') === (string)$d['id']) ? 'selected' : '' ?>>

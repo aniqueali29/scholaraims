@@ -649,6 +649,7 @@
         <?php endforeach; ?>
         </div>
 
+        <?php if ($students_total_pages > 1): ?>
         <div class="students-pagination-wrap d-flex flex-column flex-md-row align-items-center justify-content-between gap-3">
             <label class="students-page-size" for="studentLimitFilter">
                 <span>Show</span>
@@ -660,8 +661,7 @@
                 </select>
                 <span>per page</span>
             </label>
-            <?php if ($students_total_pages > 1): ?>
-                <nav class="students-pagination-nav" aria-label="Students pagination">
+            <nav class="students-pagination-nav" aria-label="Students pagination">
                     <ul class="pagination pagination-sm mb-0">
                         <li class="page-item <?php echo $students_page <= 1 ? 'disabled' : ''; ?>">
                             <button type="button" class="page-link js-student-page" data-page="<?php echo max(1, $students_page - 1); ?>" aria-label="Previous page"><i class="fas fa-chevron-left"></i></button>
@@ -680,9 +680,9 @@
                             <button type="button" class="page-link js-student-page" data-page="<?php echo min($students_total_pages, $students_page + 1); ?>" aria-label="Next page"><i class="fas fa-chevron-right"></i></button>
                         </li>
                     </ul>
-                </nav>
-            <?php endif; ?>
+            </nav>
         </div>
+        <?php endif; ?>
     </div>
 <?php endif; ?>
 </div>
