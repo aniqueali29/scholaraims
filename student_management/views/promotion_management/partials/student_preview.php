@@ -7,19 +7,18 @@ defined('APP_SECURE') or define('APP_SECURE', true);
 <div class="pm-table-wrapper">
     <!-- Toolbar -->
     <div class="pm-table-toolbar">
-        <div class="d-flex align-items-center gap-3">
+        <div class="pm-selection-controls">
             <div class="form-check mb-0">
                 <input class="form-check-input" type="checkbox" id="masterSelectCheckbox">
                 <label class="form-check-label fw-bold small text-dark" for="masterSelectCheckbox">
                     Select All (<span id="tableTotalCount"><?= count($preloadedStudents) ?></span> matched)
                 </label>
             </div>
-            <span class="text-muted small">|</span>
             <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2 py-0 small" id="btnSelectAllVisible">
-                Select All
+                Select
             </button>
             <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2 py-0 small" id="btnDeselectAllVisible">
-                Deselect All
+                Clear
             </button>
         </div>
 
@@ -58,10 +57,10 @@ defined('APP_SECURE') or define('APP_SECURE', true);
                             data-session-name="<?= htmlspecialchars($st['session_name'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
                             data-technology="<?= htmlspecialchars($st['technology_name'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
                             data-status="<?= htmlspecialchars($st['status'] ?? 'active', ENT_QUOTES, 'UTF-8') ?>">
-                            <td class="text-center">
+                            <td class="text-center" data-label="Select">
                                 <input type="checkbox" class="form-check-input student-row-checkbox" value="<?= (int)$st['id'] ?>" checked>
                             </td>
-                            <td>
+                            <td data-label="Student">
                                 <div class="d-flex align-items-center gap-2">
                                     <div class="pm-avatar">
                                         <?= strtoupper(substr(trim($st['name']), 0, 1) ?: 'S') ?>
@@ -72,22 +71,22 @@ defined('APP_SECURE') or define('APP_SECURE', true);
                                     </div>
                                 </div>
                             </td>
-                            <td class="fw-semibold text-secondary">
+                            <td class="fw-semibold text-secondary" data-label="Roll number">
                                 <?= htmlspecialchars($st['roll_no'] ?: '—', ENT_QUOTES, 'UTF-8') ?>
                             </td>
-                            <td>
+                            <td data-label="Class &amp; section">
                                 <span class="badge bg-light text-dark border">
                                     <?= htmlspecialchars($st['class_name'] ?: 'No Class', ENT_QUOTES, 'UTF-8') ?>
                                     <?= !empty($st['section']) ? ' - ' . htmlspecialchars($st['section'], ENT_QUOTES, 'UTF-8') : '' ?>
                                 </span>
                             </td>
-                            <td>
+                            <td data-label="Session">
                                 <span class="text-muted small"><?= htmlspecialchars($st['session_name'], ENT_QUOTES, 'UTF-8') ?></span>
                             </td>
-                            <td>
+                            <td data-label="Program">
                                 <span class="text-muted small"><?= htmlspecialchars($st['technology_name'], ENT_QUOTES, 'UTF-8') ?></span>
                             </td>
-                            <td>
+                            <td data-label="Status">
                                 <?php
                                 $stClass = 'pm-status-active';
                                 if ($st['status'] === 'suspended') $stClass = 'pm-status-suspended';
@@ -97,7 +96,7 @@ defined('APP_SECURE') or define('APP_SECURE', true);
                                     <?= htmlspecialchars(ucfirst($st['status']), ENT_QUOTES, 'UTF-8') ?>
                                 </span>
                             </td>
-                            <td>
+                            <td data-label="Destination">
                                 <span class="badge bg-primary text-white projected-badge">
                                     Pending Selection
                                 </span>
