@@ -19,8 +19,8 @@ $vJs = file_exists('assets/js/promotion_management.js') ? filemtime('assets/js/p
     <!-- Canonical ScholarAIMS Page Header -->
     <?php
     $headerActions = '
-        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold me-2" id="btnOpenHistoryModal">
-            <i class="ti ti-history me-1"></i>Promotion Logs
+        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold" id="btnOpenHistoryModal">
+            <i class="ti ti-history me-1"></i><span class="pm-logs-label">Promotion Logs</span>
         </button>
     ';
 
@@ -28,11 +28,7 @@ $vJs = file_exists('assets/js/promotion_management.js') ? filemtime('assets/js/p
         'icon' => 'ti ti-arrow-up-right-circle',
         'title' => 'Promotion Management',
         'subtitle' => 'Bulk academic transitions, class promotion, re-admissions, and alumni lifecycle management.',
-        'actions' => $headerActions,
-        'breadcrumb' => [
-            ['label' => 'System & Settings'],
-            ['label' => 'Promotion Management']
-        ]
+        'actions' => $headerActions
     ]);
     ?>
 

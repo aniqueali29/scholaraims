@@ -9,7 +9,7 @@ defined('APP_SECURE') or define('APP_SECURE', true);
     <div class="pm-card-header">
         <h5 class="pm-card-title">
             <span class="badge bg-success text-white rounded-pill px-2 py-1 me-1">Step 2</span>
-            <span>Target Destination (Action & Placement)</span>
+            <span>Target &amp; Placement</span>
         </h5>
         <span class="badge bg-light text-secondary border">Academic Destination</span>
     </div>

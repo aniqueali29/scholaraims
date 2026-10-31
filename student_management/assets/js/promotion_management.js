@@ -500,10 +500,10 @@
                     data-session-name="${escapeHtml(st.session_name || '')}"
                     data-technology="${escapeHtml(st.technology_name || '')}"
                     data-status="${escapeHtml(st.status || 'active')}">
-                    <td class="text-center">
+                    <td class="text-center" data-label="Select">
                         <input type="checkbox" class="form-check-input student-row-checkbox" value="${id}">
                     </td>
-                    <td>
+                    <td data-label="Student">
                         <div class="d-flex align-items-center gap-2">
                             <div class="pm-avatar">${escapeHtml(firstLetter)}</div>
                             <div>
@@ -512,20 +512,20 @@
                             </div>
                         </div>
                     </td>
-                    <td class="fw-semibold text-secondary">${escapeHtml(st.roll_no || '—')}</td>
-                    <td>
+                    <td class="fw-semibold text-secondary" data-label="Roll number">${escapeHtml(st.roll_no || '—')}</td>
+                    <td data-label="Class & section">
                         <span class="badge bg-light text-dark border">
                             ${escapeHtml(st.class_name || 'No Class')}${st.section ? ' - ' + escapeHtml(st.section) : ''}
                         </span>
                     </td>
-                    <td><span class="text-muted small">${escapeHtml(st.session_name || 'N/A')}</span></td>
-                    <td><span class="text-muted small">${escapeHtml(st.technology_name || 'General')}</span></td>
-                    <td>
+                    <td data-label="Session"><span class="text-muted small">${escapeHtml(st.session_name || 'N/A')}</span></td>
+                    <td data-label="Program"><span class="text-muted small">${escapeHtml(st.technology_name || 'General')}</span></td>
+                    <td data-label="Status">
                         <span class="pm-status-pill ${stBadge}">
                             ${escapeHtml(st.status ? st.status.charAt(0).toUpperCase() + st.status.slice(1) : 'Active')}
                         </span>
                     </td>
-                    <td>
+                    <td data-label="Destination">
                         <span class="badge bg-primary text-white projected-badge">Pending Selection</span>
                     </td>
                 </tr>
