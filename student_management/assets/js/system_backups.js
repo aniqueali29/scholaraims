@@ -130,7 +130,7 @@
                     $('#backup-progress-bar').attr('class', 'progress-bar bg-success');
                     $('#backup-stage-percent').text('100%');
                     $('#backup-stage-label').text('Backup Created & Encrypted Successfully!');
-                    $('#backup-main-icon').attr('class', 'ti ti-circle-check-filled fa-2x text-success');
+                    $('#backup-main-icon').attr('class', 'ti ti-circle-check-filled fs-2 text-success');
                 }
                 notifyUser(`Backup created successfully! Archive: ${data.file}`, 'success');
                 setTimeout(() => {
@@ -234,7 +234,7 @@
             const stagePercent = $('#restore-stage-percent');
             const closeBtn = $('#restore-modal-close-btn');
 
-            mainIcon.attr('class', 'ti ti-rotate-clockwise icon-spin fa-2x text-primary');
+            mainIcon.attr('class', 'ti ti-rotate-clockwise icon-spin fs-2 text-primary');
             $('#restore-progress-bar').attr('class', 'progress-bar progress-bar-striped progress-bar-animated bg-primary');
             setBackupProgress(progressBar, 15);
             stageLabel.attr('class', 'fw-bold text-dark small').text('Initializing System Recovery...');
@@ -303,7 +303,7 @@
                     $('#restore-progress-bar').attr('class', 'progress-bar bg-success');
                     stagePercent.text('100%');
                     stageLabel.attr('class', 'fw-bold text-success small').text('System & Database Restored Successfully!');
-                    mainIcon.attr('class', 'ti ti-circle-check-filled fa-2x text-success');
+                    mainIcon.attr('class', 'ti ti-circle-check-filled fs-2 text-success');
 
                     steps.forEach(s => {
                         $(`#step-icon-${s}`).attr('class', 'ti ti-circle-check-filled me-2 fs-5 text-success');
@@ -317,7 +317,7 @@
                     $('#restore-progress-bar').attr('class', 'progress-bar bg-danger');
                     stagePercent.text('Failed');
                     stageLabel.attr('class', 'fw-bold text-danger small').text(data.message || 'System restore failed.');
-                    mainIcon.attr('class', 'ti ti-circle-x-filled fa-2x text-danger');
+                    mainIcon.attr('class', 'ti ti-circle-x-filled fs-2 text-danger');
 
                     closeBtn.prop('disabled', false).text('Close').attr('class', 'btn btn-danger rounded-pill px-4');
                     notifyUser(data.message || 'Restore failed.', 'danger');
@@ -329,7 +329,7 @@
                 $('#restore-progress-bar').attr('class', 'progress-bar bg-danger');
                 stagePercent.text('Error');
                 stageLabel.attr('class', 'fw-bold text-danger small').text('Network error during system restore.');
-                mainIcon.attr('class', 'ti ti-circle-x-filled fa-2x text-danger');
+                mainIcon.attr('class', 'ti ti-circle-x-filled fs-2 text-danger');
 
                 closeBtn.prop('disabled', false).text('Close').attr('class', 'btn btn-danger rounded-pill px-4');
             });

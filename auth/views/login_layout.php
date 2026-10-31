@@ -17,7 +17,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
   <?php include __DIR__ . '/../../includes/favicons.php'; ?>
   <link rel="stylesheet" href="<?php echo $appBase; ?>student_management/assets/vendors/bootstrap/css/bootstrap.min.css" />
   <?php if (!empty($turnstileEnabled)): ?>
-  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" defer></script>
   <?php endif; ?>
   <style>
       *, html, body {
@@ -173,8 +173,11 @@ if (!defined('SCHOLARAIMS_EXEC')) {
           font-size: 13px;
       }
       .btn-primary:disabled {
-          cursor: wait;
+          cursor: not-allowed;
           opacity: .82;
+      }
+      .btn-primary.is-submitting:disabled {
+          cursor: wait;
       }
       @media (max-width: 575.98px) {
           .login-card .card-body {
@@ -246,9 +249,16 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                     <label for="captcha" class="form-label">Security Verification</label>
                     <?php if (!empty($turnstileEnabled)): ?>
                     <div class="turnstile-box">
-                        <div class="cf-turnstile" data-sitekey="<?php echo htmlspecialchars($turnstileSiteKey); ?>" data-action="login" data-size="flexible"></div>
+                        <div class="cf-turnstile"
+                             data-sitekey="<?php echo htmlspecialchars($turnstileSiteKey); ?>"
+                             data-action="login"
+                             data-size="flexible"
+                             data-callback="onTurnstileVerified"
+                             data-expired-callback="onTurnstileInvalid"
+                             data-error-callback="onTurnstileInvalid"
+                             data-timeout-callback="onTurnstileInvalid"></div>
                     </div>
-                    <small class="text-muted">Complete the verification check to continue.</small>
+                    <small class="text-muted" id="captchaHelp" aria-live="polite">Security verification is loading. Complete the check to continue.</small>
                     <?php else: ?>
                     <div class="captcha-row d-flex align-items-center gap-2 mb-1">
                         <img src="<?php echo $appBase; ?>auth/captcha_gen.php" alt="CAPTCHA" id="captcha-img" class="captcha-img rounded border" title="Click to refresh">
@@ -261,7 +271,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                     <?php endif; ?>
                   </div>
 
-                  <button type="submit" class="btn btn-primary w-100 fs-5" id="loginSubmit" data-loading-text="Signing in...">Sign In</button>
+                  <button type="submit" class="btn btn-primary w-100 fs-5" id="loginSubmit" data-loading-text="Signing in..." disabled aria-disabled="true">Sign In</button>
                 </form>
                 <div class="text-center mt-3">
                   <a class="forgot-link text-primary fw-bold" href="<?php echo htmlspecialchars($appBase . 'fee-voucher', ENT_QUOTES, 'UTF-8'); ?>">
@@ -290,17 +300,52 @@ if (!defined('SCHOLARAIMS_EXEC')) {
         });
       }
 
+      const loginForm = document.getElementById('loginForm');
+      const submitBtn = document.getElementById('loginSubmit');
+      const captchaInput = document.getElementById('captcha');
+      const captchaHelp = document.getElementById('captchaHelp');
+      let captchaReady = false;
+      let submitting = false;
+
+      function setCaptchaReady(ready, message = '') {
+          captchaReady = Boolean(ready);
+          if (submitBtn && !submitting) {
+              submitBtn.disabled = !captchaReady;
+              submitBtn.setAttribute('aria-disabled', String(!captchaReady));
+          }
+          if (captchaHelp && message) captchaHelp.textContent = message;
+      }
+
+      window.onTurnstileVerified = function (token) {
+          setCaptchaReady(typeof token === 'string' && token.length > 0, 'Verification complete. You can sign in.');
+      };
+      window.onTurnstileInvalid = function () {
+          setCaptchaReady(false, 'Verification expired or failed. Complete it again.');
+      };
+
       function refreshCaptcha() {
           const img = document.getElementById('captcha-img');
           if (img) img.src = '<?php echo $appBase; ?>auth/captcha_gen.php?' + Math.random();
+          if (captchaInput) captchaInput.value = '';
+          setCaptchaReady(false);
       }
       document.getElementById('captcha-img')?.addEventListener('click', refreshCaptcha);
       document.getElementById('btnRefreshCaptcha')?.addEventListener('click', refreshCaptcha);
+      captchaInput?.addEventListener('input', function () {
+          setCaptchaReady(this.value.trim() !== '');
+      });
+      if (captchaInput) setCaptchaReady(captchaInput.value.trim() !== '');
 
-      document.getElementById('loginForm')?.addEventListener('submit', function () {
-          const submitBtn = document.getElementById('loginSubmit');
+      loginForm?.addEventListener('submit', function (event) {
+          if (!captchaReady) {
+              event.preventDefault();
+              return;
+          }
           if (!submitBtn) return;
+          submitting = true;
           submitBtn.disabled = true;
+          submitBtn.setAttribute('aria-disabled', 'true');
+          submitBtn.classList.add('is-submitting');
           submitBtn.textContent = submitBtn.dataset.loadingText || 'Signing in...';
       });
   </script>

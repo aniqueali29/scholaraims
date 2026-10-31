@@ -6,12 +6,12 @@ require_once __DIR__ . '/../../layout/page_header.php';
 
 ob_start();
 ?>
-<div class="d-flex flex-wrap flex-md-nowrap gap-2 align-items-center">
+<div class="d-flex flex-wrap flex-md-nowrap gap-2 align-items-center backup-header-actions">
     <div class="dropdown">
-        <button type="button" class="btn btn-outline-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" style="min-width: 140px;">
+        <button type="button" class="btn btn-outline-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm dropdown-toggle" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" style="min-width: 140px;">
             <i class="ti ti-tool me-2"></i>Backup Tools
         </button>
-        <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+        <ul class="dropdown-menu dropdown-menu-end shadow-sm backup-tools-menu">
             <li>
                 <button type="button" class="dropdown-item js-open-cron-modal">
                     <i class="ti ti-clock me-2"></i>Smart Scheduler

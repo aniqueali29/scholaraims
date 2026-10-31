@@ -33,6 +33,10 @@ try {
     $loginView = file_get_contents(__DIR__ . '/../auth/views/login_layout.php');
     $assert(str_contains($loginView, 'data-size="flexible"'), 'The login Turnstile widget uses Cloudflare flexible sizing on narrow screens.');
     $assert(str_contains($loginView, '.turnstile-box .cf-turnstile'), 'The responsive Turnstile container is constrained to the login card width.');
+    $assert(str_contains($loginView, 'data-callback="onTurnstileVerified"') && str_contains($loginView, 'data-expired-callback="onTurnstileInvalid"') && str_contains($loginView, 'data-error-callback="onTurnstileInvalid"'), 'Turnstile completion, expiry, and errors control login readiness.');
+    $assert(str_contains($loginView, 'id="loginSubmit"') && str_contains($loginView, 'disabled aria-disabled="true"'), 'Login starts fail-closed while CAPTCHA is incomplete.');
+    $assert(str_contains($loginView, "captchaInput?.addEventListener('input'") && str_contains($loginView, "setCaptchaReady(this.value.trim() !== '')"), 'The Math challenge enables login only after an answer is entered.');
+    $assert(str_contains($loginView, "if (!captchaReady)") && str_contains($loginView, 'event.preventDefault()'), 'Form submission is blocked client-side until CAPTCHA readiness is confirmed.');
     $assert(str_contains($loginView, 'white-space: nowrap;') && str_contains($loginView, 'padding-right: 4rem !important;'), 'The mobile password toggle stays on one line without covering the password field.');
     $assert(str_contains($view, 'autocomplete="new-password"'), 'The secret field opts out of credential autofill.');
 } finally {
