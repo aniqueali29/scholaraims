@@ -42,6 +42,7 @@
 .backup-card-footerline { border-top: 1px solid #f1f5f9; }
 .backup-meta-text { font-size: 0.78rem; }
 .backup-small-btn { border-radius: 8px; font-size: 0.78rem; }
+.backup-small-btn { display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; }
 .backup-connect-btn { border-radius: 10px; font-weight: 600; font-size: 0.85rem; background: #4b49ac; color: #fff; border: none; height: 40px; }
 .backup-primary-btn:hover,
 .backup-primary-btn:focus,
@@ -84,9 +85,11 @@
 .backup-switch-label { font-size: 0.85rem; }
 .backup-save-btn { border-radius: 10px; background: #4b49ac; color: #fff; border: none; font-size: 0.85rem; font-weight: 600; height: 38px; }
 .backup-console-card { overflow: hidden; max-width: 100%; border-radius: 16px; }
+.backup-tools-menu { z-index: 1090; }
 .backup-console-header { border-radius: 16px 16px 0 0; border-bottom: 1px solid #f1f5f9; }
 .backup-tabs,
 .backup-log-search { background: #f1f5f9; }
+.backup-tabs { box-sizing: border-box; }
 .backup-tab-btn { padding: 0.3rem 0.9rem; font-size: 0.8rem; }
 .backup-tab-badge-active { font-size: 0.68rem; background: #4b49ac; color: #fff; }
 .backup-tab-badge-muted { font-size: 0.68rem; background: #e2e8f0; color: #64748b; }
@@ -157,10 +160,167 @@
 .backup-toast-danger { background: #ef4444; }
 .backup-toast-info { background: #3b82f6; }
 
-@media (max-width: 575.98px) {
+@media (max-width: 767.98px) {
+    .backup-page .sa-page-header-actions > .backup-header-actions {
+        overflow: visible !important;
+    }
+    .backup-header-actions,
+    .backup-header-actions .dropdown {
+        position: relative;
+    }
+    .backup-tools-menu {
+        position: fixed;
+        max-width: calc(100vw - 24px);
+    }
+    .backup-card .card-body {
+        padding: 1rem !important;
+    }
+    .backup-drive-footer {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr);
+        align-items: stretch !important;
+        gap: 0.75rem;
+    }
+    .backup-drive-footer > .d-flex {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.5rem !important;
+    }
+    .backup-drive-footer form,
+    .backup-drive-footer .backup-small-btn {
+        width: 100%;
+    }
+    .backup-scheduler-header {
+        gap: 0.75rem;
+        margin-bottom: 1rem !important;
+    }
+    .backup-scheduler-header .backup-settings-icon-wrap {
+        display: none !important;
+    }
+    .backup-scheduler-header .backup-section-title {
+        line-height: 1.25;
+    }
+    .backup-scheduler-footer {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center !important;
+        gap: 0.75rem;
+    }
+    .backup-scheduler-footer .backup-save-btn {
+        min-width: 112px;
+        white-space: nowrap;
+    }
+    .backup-console-card {
+        overflow: visible;
+    }
+    .backup-console-header {
+        padding: 1rem !important;
+    }
+    .backup-console-nav,
+    .backup-tabs {
+        width: 100%;
+    }
+    .backup-console-nav {
+        align-items: stretch !important;
+        gap: 0.75rem !important;
+    }
+    .backup-console-nav > .backup-section-title {
+        display: block;
+        width: 100%;
+    }
+    .backup-tabs {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        border-radius: 12px !important;
+    }
+    .backup-tabs .nav-item,
+    .backup-tab-btn {
+        width: 100%;
+    }
+    .backup-tab-btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0.45rem 0.5rem;
+        font-size: 0.74rem;
+    }
     .backup-console-tools { width: 100%; }
     .backup-log-search { flex: 1 1 auto; min-width: 0; }
     .backup-refresh-btn { flex: 0 0 auto; }
+    .backup-table-wrap {
+        overflow: visible !important;
+        padding: 0.75rem;
+    }
+    .backup-table,
+    .backup-table tbody {
+        display: block;
+        width: 100%;
+        min-width: 0;
+    }
+    .backup-table thead {
+        display: none;
+    }
+    .backup-table tbody {
+        display: grid;
+        gap: 0.75rem;
+    }
+    .backup-table tbody tr:not(.backup-empty-row) {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        overflow: visible;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        background: #fff;
+        box-shadow: 0 5px 14px rgba(15, 23, 42, 0.05);
+    }
+    .backup-table tbody tr:not(.backup-empty-row) > td {
+        display: block;
+        min-width: 0;
+        padding: 0.65rem 0.75rem !important;
+        border: 0 !important;
+        white-space: normal !important;
+        overflow-wrap: anywhere;
+    }
+    .backup-table tbody tr:not(.backup-empty-row) > td::before {
+        display: block;
+        margin-bottom: 0.25rem;
+        color: #64748b;
+        content: attr(data-label);
+        font-size: 0.64rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+    }
+    .backup-table tbody tr:not(.backup-empty-row) > td:first-child,
+    .backup-table tbody tr:not(.backup-empty-row) > .backup-actions-cell {
+        grid-column: 1 / -1;
+    }
+    .backup-file-name {
+        max-width: 100%;
+    }
+    .backup-actions-cell {
+        text-align: left !important;
+    }
+    .backup-action-menu {
+        z-index: 1090;
+    }
+    .backup-progress-cell {
+        width: auto;
+    }
+    .backup-empty-row,
+    .backup-empty-row > td {
+        display: block;
+        width: 100%;
+    }
+}
+
+@media (max-width: 380px) {
+    .backup-scheduler-footer {
+        grid-template-columns: 1fr;
+    }
+    .backup-scheduler-footer .backup-save-btn {
+        width: 100%;
+    }
 }
 
 /* Dynamic percentage utility classes */

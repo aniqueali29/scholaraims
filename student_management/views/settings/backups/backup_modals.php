@@ -58,7 +58,7 @@
             <div class="modal-body p-4">
                 <div class="text-center mb-4">
                     <div class="d-inline-flex align-items-center justify-content-center mb-3 bg-primary-subtle text-primary rounded-circle backup-modal-icon-wrap">
-                        <i class="ti ti-rotate-clockwise icon-spin fa-2x text-primary" id="restore-main-icon"></i>
+                        <i class="ti ti-rotate-clockwise icon-spin fs-2 text-primary" id="restore-main-icon"></i>
                     </div>
                     <h6 class="fw-bold text-dark mb-1">Restoring System Snapshot</h6>
                     <small class="text-muted font-monospace" id="restore-target-file">scholaraims-backup.slbackup</small>
@@ -118,7 +118,7 @@
             </div>
             <div class="modal-body p-4 text-center">
                 <div class="d-inline-flex align-items-center justify-content-center mb-3 bg-primary-subtle text-primary rounded-circle backup-modal-icon-wrap">
-                    <i class="ti ti-player-play icon-spin fa-2x text-primary" id="backup-main-icon"></i>
+                    <i class="ti ti-player-play icon-spin fs-2 text-primary" id="backup-main-icon"></i>
                 </div>
                 <h6 class="fw-bold text-dark mb-1">Creating Encrypted System Snapshot</h6>
                 <small class="text-muted font-monospace mb-4 d-block">Generating AES-256 HMAC Encrypted Archive</small>

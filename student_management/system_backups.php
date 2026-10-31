@@ -54,7 +54,7 @@ extract($overviewData);
     window.BACKUP_CSRF_TOKEN = <?= json_encode($csrfToken) ?>;
 </script>
 
-<div class="sa-module-page">
+<div class="sa-module-page backup-page">
     <?php include('views/settings/backups/backup_header.php'); ?>
     <?php include('views/settings/backups/backup_banner.php'); ?>
     <?php include('views/settings/backups/backup_cards.php'); ?>

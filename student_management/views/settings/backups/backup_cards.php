@@ -13,7 +13,7 @@
                 <div class="d-flex justify-content-between align-items-center mb-4">
                     <div class="d-flex align-items-center gap-2">
                         <div class="rounded-3 d-flex align-items-center justify-content-center backup-drive-icon-wrap">
-                            <i class="fab fa-google-drive backup-drive-icon"></i>
+                            <i class="ti ti-brand-google-drive backup-drive-icon"></i>
                         </div>
                         <span class="fw-bold text-dark backup-section-title">Google Drive Backup</span>
                     </div>
@@ -54,11 +54,11 @@
 
                 <!-- Footer -->
                 <?php if (!empty($settings['gdrive_connected'])): ?>
-                    <div class="d-flex justify-content-between align-items-center pt-3 backup-card-footerline">
+                    <div class="d-flex justify-content-between align-items-center pt-3 backup-card-footerline backup-drive-footer">
                         <span class="text-muted backup-meta-text"><i class="ti ti-lock me-1 backup-primary-text"></i>Encrypted via <code>drive.file</code> scope</span>
                         <div class="d-flex gap-2">
                             <button type="button" class="btn btn-sm btn-light border px-3 js-open-api-config backup-small-btn">
-                                <i class="ti ti-key me-1"></i>API Keys
+                                <i class="ti ti-key me-1"></i><span>API Keys</span>
                             </button>
                             <form action="system_backups.php?action=disconnect_gdrive" method="POST" class="d-inline js-confirm-disconnect-gdrive" data-ajax-self>
                                 <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>">
@@ -69,7 +69,7 @@
                 <?php else: ?>
                     <div class="d-flex gap-2 mt-auto pt-3 backup-card-footerline">
                         <a href="<?= htmlspecialchars($gdriveConnectUrl ?? 'system-backups?action=connect_gdrive') ?>" class="btn flex-grow-1 d-flex align-items-center justify-content-center gap-2 backup-connect-btn">
-                            <i class="fab fa-google"></i> Connect Google Drive
+                            <i class="ti ti-brand-google"></i> Connect Google Drive
                         </a>
                         <button type="button" class="btn btn-light border js-open-api-config backup-icon-btn" title="Configure API Credentials">
                             <i class="ti ti-key"></i>
@@ -88,7 +88,7 @@
                     <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>">
 
                     <!-- Header -->
-                    <div class="d-flex justify-content-between align-items-center mb-4">
+                    <div class="d-flex justify-content-between align-items-center mb-4 backup-scheduler-header">
                         <div class="d-flex align-items-center gap-2">
                             <div class="rounded-3 d-flex align-items-center justify-content-center backup-settings-icon-wrap">
                                 <i class="ti ti-settings backup-settings-icon"></i>
@@ -96,7 +96,7 @@
                             <span class="fw-bold text-dark backup-section-title">Automatic Configuration</span>
                         </div>
                         <span class="badge rounded-pill px-3 py-1 <?= !empty($settings['enabled']) ? 'backup-smart-badge' : 'backup-drive-disconnected' ?>">
-                            <?= !empty($settings['enabled']) ? 'Smart Trigger Active' : 'Scheduler Paused' ?>
+                            <?= !empty($settings['enabled']) ? 'Active' : 'Paused' ?>
                         </span>
                     </div>
 
@@ -122,7 +122,7 @@
                     </div>
 
                     <!-- Footer -->
-                    <div class="d-flex justify-content-between align-items-center pt-3 backup-card-footerline">
+                    <div class="d-flex justify-content-between align-items-center pt-3 backup-card-footerline backup-scheduler-footer">
                         <div class="form-check form-switch mb-0">
                             <input class="form-check-input" type="checkbox" name="enabled" value="1" id="autoBackupSwitch" <?= !empty($settings['enabled']) ? 'checked' : '' ?>>
                             <label class="form-check-label fw-semibold text-dark backup-switch-label" for="autoBackupSwitch">Enable Auto Scheduler</label>

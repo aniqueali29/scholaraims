@@ -16,7 +16,7 @@ $searchQuery = $search !== '' ? '&search=' . rawurlencode($search) : '';
 <div class="card border-0 shadow-sm backup-console-card">
     <div class="card-header bg-white py-3 px-4 backup-console-header">
         <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
-            <div class="d-flex align-items-center gap-3 flex-wrap">
+            <div class="d-flex align-items-center gap-3 flex-wrap backup-console-nav">
                 <span class="fw-bold text-dark backup-section-title">Backup Console</span>
                 <ul class="nav p-1 rounded-pill gap-1 backup-tabs" id="backupConsoleTabs" role="tablist">
                     <li class="nav-item" role="presentation">
@@ -27,7 +27,7 @@ $searchQuery = $search !== '' ? '&search=' . rawurlencode($search) : '';
                     </li>
                     <li class="nav-item" role="presentation">
                         <button class="nav-link <?= $activeTab === 'audit' ? 'active' : '' ?> rounded-pill fw-semibold text-nowrap backup-tab-btn" id="tab-audit" data-bs-toggle="pill" data-bs-target="#pane-audit" type="button" role="tab" aria-selected="<?= $activeTab === 'audit' ? 'true' : 'false' ?>">
-                            <i class="ti ti-history me-1"></i>Execution Audit Logs
+                            <i class="ti ti-history me-1"></i>Audit Logs
                             <span class="badge rounded-pill ms-1 backup-tab-badge-muted"><?= count($auditJobs) ?></span>
                         </button>
                     </li>
@@ -65,9 +65,9 @@ $searchQuery = $search !== '' ? '&search=' . rawurlencode($search) : '';
                         </thead>
                         <tbody>
                             <?php if (empty($archiveJobs)): ?>
-                                <tr>
+                                <tr class="backup-empty-row">
                                     <td colspan="7" class="text-center py-5 text-muted">
-                                        <i class="ti ti-box fa-3x mb-3 text-secondary opacity-50"></i>
+                                        <i class="ti ti-box fs-1 mb-3 text-secondary opacity-50"></i>
                                         <p class="mb-0 fw-semibold">No backup archives available.</p>
                                         <small>Click "Backup Now" above to create an encrypted backup snapshot.</small>
                                     </td>
@@ -75,7 +75,7 @@ $searchQuery = $search !== '' ? '&search=' . rawurlencode($search) : '';
                             <?php else: ?>
                                 <?php foreach ($archiveJobs as $j): ?>
                                     <tr>
-                                        <td class="ps-4 py-3 text-nowrap">
+                                        <td class="ps-4 py-3 text-nowrap" data-label="Archive">
                                             <div class="d-flex align-items-center">
                                                 <div class="me-2 fs-4 text-primary">
                                                     <i class="ti ti-shield-lock"></i>
@@ -88,7 +88,7 @@ $searchQuery = $search !== '' ? '&search=' . rawurlencode($search) : '';
                                                 </div>
                                             </div>
                                         </td>
-                                        <td class="py-3 text-nowrap">
+                                        <td class="py-3 text-nowrap" data-label="Status">
                                             <?php if ($j['status'] === 'completed'): ?>
                                                 <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill backup-status-badge"><i class="ti ti-circle-check me-1"></i> Completed</span>
                                             <?php elseif ($j['status'] === 'running'): ?>
@@ -97,10 +97,10 @@ $searchQuery = $search !== '' ? '&search=' . rawurlencode($search) : '';
                                                 <span class="badge bg-danger-subtle text-danger rounded-pill backup-status-badge">Failed</span>
                                             <?php endif; ?>
                                         </td>
-                                        <td class="py-3 fw-semibold text-dark text-nowrap backup-body-small">
+                                        <td class="py-3 fw-semibold text-dark text-nowrap backup-body-small" data-label="File size">
                                             <?= $j['file_size'] > 0 ? BackupHelper::formatBytes($j['file_size']) : '—' ?>
                                         </td>
-                                        <td class="py-3 font-monospace small text-muted text-nowrap backup-meta-text">
+                                        <td class="py-3 font-monospace small text-muted text-nowrap backup-meta-text" data-label="Checksum">
                                             <?php if (!empty($j['checksum_sha256'])): ?>
                                                 <span title="<?= htmlspecialchars($j['checksum_sha256']) ?>" class="js-copy-checksum backup-clickable" data-checksum="<?= htmlspecialchars($j['checksum_sha256'], ENT_QUOTES) ?>">
                                                     <?= htmlspecialchars(substr($j['checksum_sha256'], 0, 14)) ?>...
@@ -110,17 +110,17 @@ $searchQuery = $search !== '' ? '&search=' . rawurlencode($search) : '';
                                                 —
                                             <?php endif; ?>
                                         </td>
-                                        <td class="py-3 text-nowrap">
+                                        <td class="py-3 text-nowrap" data-label="Cloud">
                                             <?php if (!empty($j['drive_file_id'])): ?>
-                                                <span class="badge bg-success-subtle text-success rounded-pill backup-status-badge"><i class="fab fa-google-drive me-1"></i> Mirrored</span>
+                                                <span class="badge bg-success-subtle text-success rounded-pill backup-status-badge"><i class="ti ti-brand-google-drive me-1"></i> Mirrored</span>
                                             <?php else: ?>
                                                 <span class="badge bg-light text-muted border rounded-pill backup-status-badge">Local Only</span>
                                             <?php endif; ?>
                                         </td>
-                                        <td class="py-3 text-muted small text-nowrap backup-meta-text">
+                                        <td class="py-3 text-muted small text-nowrap backup-meta-text" data-label="Created">
                                             <?= date('d M Y, h:i A', strtotime($j['created_at'])) ?>
                                         </td>
-                                        <td class="text-end pe-4 py-3 text-nowrap backup-actions-cell">
+                                        <td class="text-end pe-4 py-3 text-nowrap backup-actions-cell" data-label="Actions">
                                             <?php if (!empty($j['file_path'])): ?>
                                                 <?php $downloadToken = hash('sha256', basename($j['file_path']) . $csrfToken . SecurityHelper::getEncryptionKey()); ?>
                                                 <div class="dropdown d-inline-block">
@@ -205,16 +205,16 @@ $searchQuery = $search !== '' ? '&search=' . rawurlencode($search) : '';
                         </thead>
                         <tbody>
                             <?php if (empty($auditJobs)): ?>
-                                <tr>
+                                <tr class="backup-empty-row">
                                     <td colspan="6" class="text-center py-5 text-muted">
-                                        <i class="ti ti-history fa-3x mb-3 text-secondary opacity-50"></i>
+                                        <i class="ti ti-history fs-1 mb-3 text-secondary opacity-50"></i>
                                         <p class="mb-0 fw-semibold">No audit logs available.</p>
                                     </td>
                                 </tr>
                             <?php else: ?>
                                 <?php foreach ($auditJobs as $a): ?>
                                     <tr>
-                                        <td class="ps-4 py-3 text-nowrap">
+                                        <td class="ps-4 py-3 text-nowrap" data-label="Job">
                                             <div class="d-flex align-items-center">
                                                 <div class="me-2 fs-5 text-secondary">
                                                     <i class="ti ti-activity"></i>
@@ -229,17 +229,17 @@ $searchQuery = $search !== '' ? '&search=' . rawurlencode($search) : '';
                                                 </div>
                                             </div>
                                         </td>
-                                        <td class="py-3 text-nowrap">
+                                        <td class="py-3 text-nowrap" data-label="Trigger">
                                             <span class="badge bg-light text-dark border rounded-pill backup-status-badge backup-audit-badge">
                                                 <i class="ti ti-bolt me-1 text-warning"></i><?= strtoupper(htmlspecialchars($a['type'] ?? 'daily')) ?>
                                             </span>
                                         </td>
-                                        <td class="py-3 text-nowrap">
+                                        <td class="py-3 text-nowrap" data-label="Stage">
                                             <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill backup-status-badge backup-audit-badge">
                                                 <?= htmlspecialchars($a['current_stage'] ?? 'completed') ?>
                                             </span>
                                         </td>
-                                        <td class="py-3 text-nowrap backup-progress-cell">
+                                        <td class="py-3 text-nowrap backup-progress-cell" data-label="Progress">
                                             <div class="d-flex align-items-center gap-2">
                                                 <div class="progress flex-grow-1 backup-progress-mini">
                                                     <div class="progress-bar bg-success backup-pct-<?= max(0, min(100, (int)round($a['progress'] ?? 100))) ?>"></div>
@@ -247,7 +247,7 @@ $searchQuery = $search !== '' ? '&search=' . rawurlencode($search) : '';
                                                 <small class="fw-bold text-muted backup-progress-label"><?= intval($a['progress'] ?? 100) ?>%</small>
                                             </div>
                                         </td>
-                                        <td class="py-3 text-nowrap">
+                                        <td class="py-3 text-nowrap" data-label="Status">
                                             <?php if (($a['status'] ?? '') === 'completed'): ?>
                                                 <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill backup-status-badge backup-audit-badge">
                                                     <i class="ti ti-check me-1"></i>Completed
@@ -262,7 +262,7 @@ $searchQuery = $search !== '' ? '&search=' . rawurlencode($search) : '';
                                                 </span>
                                             <?php endif; ?>
                                         </td>
-                                        <td class="py-3 text-muted small text-nowrap backup-file-type">
+                                        <td class="py-3 text-muted small text-nowrap backup-file-type" data-label="Created">
                                             <?= date('d M Y, h:i A', strtotime($a['created_at'])) ?>
                                         </td>
                                     </tr>
