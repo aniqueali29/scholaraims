@@ -897,7 +897,7 @@
                 form.reset();
                 $('#edit_tech_select').val([]).trigger('change');
                 const btn = form.querySelector('[type=submit]');
-                if (btn) { btn.disabled = false; btn.innerHTML = 'Update Profile Details'; }
+                if (btn) { btn.disabled = false; btn.innerHTML = '<i class="ti ti-check me-1"></i>Update'; }
             }
             window.editPhoneIti = null;
         });
@@ -908,7 +908,7 @@
                 form.reset();
                 $('#add_tech_select').val([]).trigger('change');
                 const btn = form.querySelector('[type=submit]');
-                if (btn) { btn.disabled = false; btn.innerHTML = 'Create Personnel Account'; }
+                if (btn) { btn.disabled = false; btn.innerHTML = '<i class="ti ti-check me-1"></i>Create'; }
             }
             addPhoneIti = null;
         });

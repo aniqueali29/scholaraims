@@ -122,10 +122,16 @@ if (!defined('SCHOLARAIMS_EXEC')) {
           border: 0;
           color: #2563eb;
           cursor: pointer;
-          width: 44px;
+          width: auto;
+          min-width: 48px;
           height: 34px;
+          padding: 0 8px;
           font-size: 12px;
           font-weight: 700;
+          white-space: nowrap;
+      }
+      #exampleInputPassword1 {
+          padding-right: 4rem !important;
       }
       .password-toggle-btn:hover {
           color: #1d4ed8;
@@ -152,6 +158,11 @@ if (!defined('SCHOLARAIMS_EXEC')) {
       }
       .turnstile-box {
           min-height: 65px;
+          max-width: 100%;
+          overflow: hidden;
+      }
+      .turnstile-box .cf-turnstile {
+          width: 100%;
       }
       .session-note {
           color: #64748b;
@@ -235,7 +246,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                     <label for="captcha" class="form-label">Security Verification</label>
                     <?php if (!empty($turnstileEnabled)): ?>
                     <div class="turnstile-box">
-                        <div class="cf-turnstile" data-sitekey="<?php echo htmlspecialchars($turnstileSiteKey); ?>" data-action="login"></div>
+                        <div class="cf-turnstile" data-sitekey="<?php echo htmlspecialchars($turnstileSiteKey); ?>" data-action="login" data-size="flexible"></div>
                     </div>
                     <small class="text-muted">Complete the verification check to continue.</small>
                     <?php else: ?>
