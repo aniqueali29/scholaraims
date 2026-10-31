@@ -15,7 +15,7 @@ if (!defined('CSP_NONCE')) exit;
 
             <!-- Modal Header -->
             <div class="modal-header-clean d-flex justify-content-between align-items-center">
-                <div class="d-flex align-items-center gap-3 staff-edit-modal-title">
+                <div class="d-flex align-items-center gap-3 staff-modal-title staff-edit-modal-title">
                     <div class="rounded-3 bg-primary bg-opacity-10 text-primary p-2 d-flex align-items-center justify-content-center" style="width: 38px; height: 38px;">
                         <i class="ti ti-edit fs-5"></i>
                     </div>
@@ -246,7 +246,7 @@ if (!defined('CSP_NONCE')) exit;
                 <div class="d-flex align-items-center gap-2">
                     <button type="button" class="btn btn-light rounded-pill px-4 border" data-bs-dismiss="modal">Cancel</button>
                     <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold shadow-sm">
-                        <i class="ti ti-check me-1"></i>Update Profile Details
+                        <i class="ti ti-check me-1"></i>Update
                     </button>
                 </div>
             </div>

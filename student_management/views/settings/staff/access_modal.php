@@ -15,7 +15,7 @@ if (!defined('CSP_NONCE')) exit;
             </div>
             <input type="hidden" name="id" id="access_staff_id">
             <div class="modal-body-clean modal-body p-4 pt-2">
-                <div class="d-flex justify-content-between align-items-center mb-4">
+                <div class="staff-access-intro d-flex justify-content-between align-items-center mb-4">
                     <p class="text-muted small mb-0">Check the modules this user is allowed to access and manage.</p>
                     <div class="d-flex gap-2">
                          <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-1 d-flex align-items-center staff-access-btn" data-staff-action="set-access" data-checked="0">
@@ -29,10 +29,6 @@ if (!defined('CSP_NONCE')) exit;
                 <div class="alert alert-info py-2 px-3 rounded-3 mb-4 d-flex align-items-center staff-access-tip">
                     <i class="ti ti-info-circle me-2 fs-5"></i>
                     <span id="staffAccessRule"><strong>Access rule:</strong> Saving with every box unchecked gives this user <span class="fw-bold">no module access</span>.</span>
-                </div>
-                <div class="alert alert-warning py-2 px-3 rounded-3 mb-4 d-flex align-items-start staff-access-scope-tip">
-                    <i class="ti ti-map-pin me-2 fs-5 mt-1"></i>
-                    <span><strong>Student data scope:</strong> Students and other academic permissions do not grant institution-wide records to restricted staff. Assign their permitted program(s) in <strong>Edit Profile</strong>; without a program assignment, student results intentionally remain empty.</span>
                 </div>
                 <div class="staff-permission-jump-shell">
                     <button type="button" class="staff-permission-scroll-cue is-left" data-staff-action="scroll-permission-categories" data-direction="left" aria-label="Scroll permission categories left"><i class="ti ti-chevron-left" aria-hidden="true"></i></button>
@@ -63,9 +59,9 @@ if (!defined('CSP_NONCE')) exit;
                     <?php endforeach; ?>
                 </div>
             </div>
-            <div class="modal-footer bg-light p-4 pt-0 border-top-0 d-flex flex-row justify-content-end align-items-center gap-2">
+            <div class="modal-footer staff-access-footer bg-light p-4 pt-0 border-top-0 d-flex flex-row justify-content-end align-items-center gap-2">
                 <button type="button" class="btn btn-light rounded-pill px-4 w-auto" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold w-auto">Update Authorized Roles</button>
+                <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold w-auto">Update</button>
             </div>
         </form>
     </div>

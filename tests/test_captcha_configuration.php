@@ -29,6 +29,11 @@ try {
 
     $view = file_get_contents(__DIR__ . '/../student_management/views/settings/institution_profile/tab_captcha.php');
     $assert(!str_contains($view, 'value="<?php echo htmlspecialchars($turnstileSecretKey)'), 'The stored Turnstile secret is never rendered back into the page.');
+
+    $loginView = file_get_contents(__DIR__ . '/../auth/views/login_layout.php');
+    $assert(str_contains($loginView, 'data-size="flexible"'), 'The login Turnstile widget uses Cloudflare flexible sizing on narrow screens.');
+    $assert(str_contains($loginView, '.turnstile-box .cf-turnstile'), 'The responsive Turnstile container is constrained to the login card width.');
+    $assert(str_contains($loginView, 'white-space: nowrap;') && str_contains($loginView, 'padding-right: 4rem !important;'), 'The mobile password toggle stays on one line without covering the password field.');
     $assert(str_contains($view, 'autocomplete="new-password"'), 'The secret field opts out of credential autofill.');
 } finally {
     foreach ($original as $key => $value) {

@@ -1053,6 +1053,17 @@ button.staff-action-btn i {
     background: #ffffff;
 }
 
+#manageAccessModal .modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto !important;
+}
+
+#manageAccessModal .modal-header-clean,
+#manageAccessModal .modal-footer {
+    flex-shrink: 0;
+}
+
 .staff-access-card {
     transition: all 0.15s ease-in-out;
     background-color: #f8fafc !important;
@@ -1083,6 +1094,78 @@ button.staff-action-btn i {
     #manageAccessModal .modal-dialog {
         max-width: calc(100% - 30px);
         margin: 15px auto;
+    }
+}
+
+@media (max-width: 575.98px) {
+    #manageAccessModal .modal-dialog {
+        width: calc(100% - 16px);
+        max-width: none;
+        max-height: calc(100dvh - 16px);
+        margin: 8px auto;
+    }
+
+    #manageAccessModal .modal-content {
+        max-height: calc(100vh - 16px);
+        max-height: calc(100dvh - 16px);
+        border-radius: 14px;
+    }
+
+    #manageAccessModal .modal-header-clean {
+        gap: 0.5rem;
+        padding: 0.8rem 1rem !important;
+    }
+
+    #manageAccessModal .modal-header-clean h5 {
+        min-width: 0;
+        font-size: 1rem;
+        line-height: 1.25;
+    }
+
+    #manageAccessModal .modal-body-clean {
+        overflow-x: hidden !important;
+        padding: 0.75rem 1rem !important;
+    }
+
+    #manageAccessModal .staff-access-intro {
+        align-items: stretch !important;
+        flex-direction: column;
+        gap: 0.65rem;
+        margin-bottom: 0.75rem !important;
+    }
+
+    #manageAccessModal .staff-access-intro > p {
+        line-height: 1.4;
+    }
+
+    #manageAccessModal .staff-access-intro > div {
+        width: 100%;
+    }
+
+    #manageAccessModal .staff-access-btn {
+        flex: 1 1 0;
+        justify-content: center;
+        min-width: 0;
+        padding: 0.4rem 0.55rem !important;
+    }
+
+    #manageAccessModal .staff-access-tip {
+        margin-bottom: 0.75rem !important;
+    }
+
+    #manageAccessModal .staff-access-card {
+        padding: 0.75rem !important;
+    }
+
+    #manageAccessModal .staff-access-footer {
+        padding: 0.75rem 1rem max(0.75rem, env(safe-area-inset-bottom)) !important;
+    }
+
+    #manageAccessModal .staff-access-footer .btn {
+        flex: 1 1 0;
+        min-width: 0;
+        padding-right: 0.75rem !important;
+        padding-left: 0.75rem !important;
     }
 }
 
@@ -1122,6 +1205,11 @@ button.staff-action-btn i {
     border-radius: 12px;
     padding: 3px;
     gap: 3px;
+    flex-wrap: nowrap;
+}
+
+.staff-modal-nav-pills .nav-item {
+    min-width: 0;
 }
 
 .staff-modal-nav-pills .nav-link {
@@ -1183,22 +1271,26 @@ button.staff-action-btn i {
     background: #94a3b8;
 }
 
-/* Responsive edit-profile modal */
-#editStaffModal .staff-edit-modal-title {
+/* Responsive staff modals */
+#addStaffModal .staff-modal-title,
+#editStaffModal .staff-modal-title {
     min-width: 0;
 }
 
-#editStaffModal .staff-edit-modal-title > div:last-child {
+#addStaffModal .staff-modal-title > div:last-child,
+#editStaffModal .staff-modal-title > div:last-child {
     min-width: 0;
 }
 
 @media (max-width: 991.98px) {
+    #addStaffModal .modal-dialog,
     #editStaffModal .modal-dialog {
         width: calc(100% - 30px);
         max-width: 820px;
         margin: 15px auto;
     }
 
+    #addStaffModal .modal-content,
     #editStaffModal .modal-content {
         max-height: calc(100vh - 30px);
         max-height: calc(100dvh - 30px);
@@ -1206,6 +1298,7 @@ button.staff-action-btn i {
 }
 
 @media (max-width: 575.98px) {
+    #addStaffModal .modal-dialog,
     #editStaffModal .modal-dialog {
         width: calc(100% - 16px);
         max-height: calc(100vh - 16px);
@@ -1213,49 +1306,58 @@ button.staff-action-btn i {
         margin: 8px auto;
     }
 
+    #addStaffModal .modal-content,
     #editStaffModal .modal-content {
         max-height: calc(100vh - 16px);
         max-height: calc(100dvh - 16px);
         border-radius: 14px;
     }
 
+    #addStaffModal .modal-header-clean,
     #editStaffModal .modal-header-clean {
         gap: 0.5rem;
         padding: 0.65rem 0.8rem;
     }
 
-    #editStaffModal .staff-edit-modal-title {
+    #addStaffModal .staff-modal-title,
+    #editStaffModal .staff-modal-title {
         align-items: flex-start !important;
         gap: 0.5rem !important;
     }
 
-    #editStaffModal .staff-edit-modal-title > div:first-child {
+    #addStaffModal .staff-modal-title > div:first-child,
+    #editStaffModal .staff-modal-title > div:first-child {
         flex: 0 0 30px;
         width: 30px !important;
         height: 30px !important;
         padding: 0.3rem !important;
     }
 
-    #editStaffModal .staff-edit-modal-title h5 {
+    #addStaffModal .staff-modal-title h5,
+    #editStaffModal .staff-modal-title h5 {
         font-size: 0.9rem !important;
         line-height: 1.2;
     }
 
-    #editStaffModal .staff-edit-modal-title > div:last-child > .text-muted {
+    #addStaffModal .staff-modal-title > div:last-child > .text-muted,
+    #editStaffModal .staff-modal-title > div:last-child > .text-muted {
         font-size: 0.65rem !important;
         line-height: 1.3;
     }
 
+    #addStaffModal .modal-nav-bar,
     #editStaffModal .modal-nav-bar {
         padding: 0.35rem 0.75rem;
     }
 
+    #addStaffModal .staff-modal-nav-pills,
     #editStaffModal .staff-modal-nav-pills {
         border-radius: 10px;
         gap: 2px;
         padding: 2px;
     }
 
+    #addStaffModal .staff-modal-nav-pills .nav-link,
     #editStaffModal .staff-modal-nav-pills .nav-link {
         border-radius: 8px;
         font-size: 0.72rem;
@@ -1264,23 +1366,36 @@ button.staff-action-btn i {
         white-space: normal;
     }
 
+    #addStaffModal .staff-modal-nav-pills .nav-link {
+        font-size: 0.66rem;
+        line-height: 1.2;
+    }
+
+    #addStaffModal .staff-modal-nav-pills .nav-link i {
+        display: none;
+    }
+
+    #addStaffModal .modal-body-clean,
     #editStaffModal .modal-body-clean {
         overflow-x: hidden !important;
         padding: 0.75rem;
     }
 
+    #addStaffModal .staff-compact-photo-card,
     #editStaffModal .staff-compact-photo-card {
         gap: 0.5rem !important;
         margin-bottom: 0.75rem !important;
         padding: 0.55rem;
     }
 
+    #addStaffModal .staff-compact-avatar,
     #editStaffModal .staff-compact-avatar {
         flex-basis: 44px;
         height: 44px;
         width: 44px;
     }
 
+    #addStaffModal .staff-compact-photo-card .flex-grow-1 > .d-flex,
     #editStaffModal .staff-compact-photo-card .flex-grow-1 > .d-flex {
         align-items: flex-start !important;
         gap: 0.25rem !important;
@@ -1288,32 +1403,38 @@ button.staff-action-btn i {
         flex-wrap: wrap;
     }
 
+    #addStaffModal .staff-compact-photo-card .btn,
     #editStaffModal .staff-compact-photo-card .btn {
         font-size: 0.66rem !important;
         line-height: 1.25;
         padding: 0.2rem 0.45rem !important;
     }
 
+    #addStaffModal .staff-compact-photo-card .text-muted,
     #editStaffModal .staff-compact-photo-card .text-muted {
         font-size: 0.62rem !important;
         line-height: 1.35;
     }
 
+    #addStaffModal .modal-footer,
     #editStaffModal .modal-footer {
         align-items: stretch !important;
         flex-direction: column;
         gap: 0.65rem;
-        padding: 0.8rem 1rem;
+        padding: 0.8rem 1rem max(0.8rem, env(safe-area-inset-bottom));
     }
 
+    #addStaffModal .staff-required-note,
     #editStaffModal .staff-required-note {
         display: none;
     }
 
+    #addStaffModal .modal-footer > .d-flex,
     #editStaffModal .modal-footer > .d-flex {
         width: 100%;
     }
 
+    #addStaffModal .modal-footer .btn,
     #editStaffModal .modal-footer .btn {
         flex: 1 1 0;
         min-width: 0;
@@ -1323,6 +1444,10 @@ button.staff-action-btn i {
 }
 
 @media (max-width: 359.98px) {
+    #addStaffModal .modal-header-clean,
+    #addStaffModal .modal-nav-bar,
+    #addStaffModal .modal-body-clean,
+    #addStaffModal .modal-footer,
     #editStaffModal .modal-header-clean,
     #editStaffModal .modal-nav-bar,
     #editStaffModal .modal-body-clean,
@@ -1331,18 +1456,16 @@ button.staff-action-btn i {
         padding-left: 0.75rem;
     }
 
+    #addStaffModal .staff-modal-nav-pills .nav-link,
     #editStaffModal .staff-modal-nav-pills .nav-link {
         font-size: 0.72rem !important;
     }
 
+    #addStaffModal .staff-modal-nav-pills .nav-link i,
     #editStaffModal .staff-modal-nav-pills .nav-link i {
         display: none;
     }
 
-    #editStaffModal .modal-footer > .d-flex {
-        align-items: stretch !important;
-        flex-direction: column;
-    }
 }
 
 /* Compact Staff Photo Upload Box */

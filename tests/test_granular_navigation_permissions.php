@@ -72,8 +72,8 @@ granularNavigationAssert(
 granularNavigationAssert(
     str_contains($students, '$student_scope_missing = $student_scope_restricted && empty($user_tech_ids);')
         && str_contains($studentTable, 'No program access assigned')
-        && str_contains($accessModal, 'Student data scope:'),
-    'Restricted staff without program assignments receive an actionable scope explanation'
+        && !str_contains($accessModal, 'Student data scope:'),
+    'Restricted staff scope guidance remains on the student results page without cluttering the access modal'
 );
 
 echo "Granular navigation permission checks passed.\n";

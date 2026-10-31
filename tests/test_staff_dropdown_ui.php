@@ -110,7 +110,9 @@ assert_test(strpos($htmlActive, 'class="table-responsive d-none d-md-block staff
 assert_test(strpos($htmlActive, 'class="staff-mobile-list d-md-none"') !== false, "Phone layout renders a dedicated staff card list");
 assert_test(strpos($htmlActive, 'class="staff-mobile-card"') !== false, "Each phone staff record renders as a card");
 $staffCss = (string)file_get_contents(__DIR__ . '/../student_management/assets/css/staff_management.css');
+$addStaffModal = (string)file_get_contents(__DIR__ . '/../student_management/views/settings/staff/add_modal.php');
 $editStaffModal = (string)file_get_contents(__DIR__ . '/../student_management/views/settings/staff/edit_modal.php');
+$accessModal = (string)file_get_contents(__DIR__ . '/../student_management/views/settings/staff/access_modal.php');
 $staffJs = (string)file_get_contents(__DIR__ . '/../student_management/assets/js/staff_management.js');
 $staffController = (string)file_get_contents(__DIR__ . '/../student_management/settings/staff_management.php');
 assert_test((bool)preg_match('/\.staff-technologies-list\s*\{[^}]*flex-wrap:\s*wrap;/s', $staffCss), "Technology badge container wraps instead of widening the page");
@@ -118,8 +120,12 @@ assert_test((bool)preg_match('/td\.staff-technologies-cell\s*\{[^}]*white-space:
 assert_test((bool)preg_match('/\.table-responsive\s*\{[^}]*max-width:\s*100%;[^}]*overflow-x:\s*auto\s*!important;/s', $staffCss), "Staff table keeps horizontal overflow inside its responsive container");
 assert_test(strpos($staffCss, '@media (min-width: 992px)') === false || !preg_match('/@media\s*\(min-width:\s*992px\)[\s\S]*?\.table-responsive\s*\{[^}]*overflow:\s*visible/s', $staffCss), "Desktop layout does not disable responsive table scrolling");
 assert_test((bool)preg_match('/\.main-wrapper-refined\s*\{[^}]*min-width:\s*0;[^}]*max-width:\s*100%;[^}]*overflow-x:\s*hidden;/s', $staffCss), "Staff page cannot widen the application shell");
-assert_test(strpos($editStaffModal, 'gap-3 staff-edit-modal-title') !== false, "Edit Staff heading keeps visible space between its icon and title");
+assert_test(strpos($editStaffModal, 'staff-modal-title staff-edit-modal-title') !== false && strpos($addStaffModal, 'staff-modal-title') !== false, "Staff modal headings keep visible space between icons and titles");
 assert_test(strpos($staffCss, '#editStaffModal .modal-content') !== false && strpos($staffCss, 'calc(100dvh - 16px)') !== false && strpos($staffCss, '@media (max-width: 359.98px)') !== false, "Edit Staff modal adapts to tablet, phone, and narrow-phone viewports");
+assert_test((bool)preg_match('/@media\s*\(max-width:\s*575\.98px\)[\s\S]*?#addStaffModal \.staff-compact-photo-card,[\s\S]*?#editStaffModal \.staff-compact-photo-card/s', $staffCss), "Add and Edit Staff share the same compact mobile photo uploader");
+assert_test(strpos($addStaffModal, 'me-1"></i>Create') !== false && strpos($editStaffModal, 'me-1"></i>Update') !== false, "Staff modal actions use concise mobile-safe labels");
+assert_test(!str_contains($accessModal, 'Student data scope:') && str_contains($accessModal, '>Update</button>'), "Authorization modal removes redundant scope copy and uses a concise action");
+assert_test(strpos($staffCss, '#manageAccessModal .staff-access-intro') !== false && strpos($staffCss, 'max(0.75rem, env(safe-area-inset-bottom))') !== false, "Authorization modal aligns phone controls and preserves its footer above the safe area");
 assert_test((bool)preg_match('/@media\s*\(max-width:\s*575\.98px\)[\s\S]*?#editStaffModal \.staff-modal-nav-pills \.nav-link\s*\{[^}]*min-height:\s*34px;/s', $staffCss), "Edit Staff tabs use compact phone sizing");
 assert_test((bool)preg_match('/@media\s*\(max-width:\s*575\.98px\)[\s\S]*?#editStaffModal \.staff-compact-avatar\s*\{[^}]*height:\s*44px;[^}]*width:\s*44px;/s', $staffCss), "Edit Staff photo panel uses a compact phone avatar");
 assert_test((bool)preg_match('/@media\s*\(max-width:\s*767\.98px\)[\s\S]*?\.staff-mobile-list/s', $staffCss), "Staff card layout is scoped to phone widths");
