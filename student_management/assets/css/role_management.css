@@ -20,6 +20,25 @@
     --role-shadow-card: 0 4px 6px -1px rgba(15, 23, 42, 0.03), 0 2px 4px -2px rgba(15, 23, 42, 0.02);
 }
 
+.role-modal-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    flex: 0 0 38px;
+    border-radius: 10px;
+    background: var(--role-primary-light);
+    color: var(--role-primary);
+    font-size: 1.25rem;
+}
+
+.role-modal-subtitle {
+    margin-top: 0.15rem;
+    color: var(--role-text-muted);
+    font-size: 0.75rem;
+}
+
 /* ── 1. KPI Summary Cards ───────────────────────────────────── */
 .role-kpi-card {
     background: var(--role-surface);
@@ -28,6 +47,15 @@
     box-shadow: var(--role-shadow-card);
     position: relative;
     overflow: hidden;
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    min-height: 108px;
+}
+
+.role-kpi-copy {
+    min-width: 0;
+    flex: 1;
 }
 
 .role-kpi-label {
@@ -62,6 +90,12 @@
     font-size: 1.15rem;
     flex-shrink: 0;
 }
+
+.role-create-fab {
+    display: none;
+}
+
+.role-tab-label-short { display: none; }
 
 /* ── 2. Toolbar & Search ────────────────────────────────────── */
 .role-toolbar-card {
@@ -228,6 +262,138 @@
 }
 
 /* ── 5. Permissions Section ─────────────────────────────────── */
+.role-permission-categories {
+    display: grid;
+    gap: 1.25rem;
+}
+
+.role-permission-jump-shell {
+    position: sticky;
+    top: -1rem;
+    z-index: 3;
+    margin: 0 -0.15rem 1rem;
+    background: var(--role-surface);
+}
+
+.role-permission-jumpbar {
+    display: flex;
+    gap: 0.4rem;
+    margin: 0;
+    padding: 0.55rem 1.9rem;
+    overflow-x: auto;
+    background: var(--role-surface);
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+    scroll-behavior: smooth;
+    scroll-padding-inline: 1.9rem;
+}
+
+.role-permission-jumpbar::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+}
+
+.role-permission-scroll-cue {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    width: 2.15rem;
+    padding: 0;
+    border: 0;
+    color: var(--role-primary);
+    font-size: 1rem;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 160ms ease;
+}
+
+.role-permission-scroll-cue.is-left {
+    left: 0;
+    justify-content: flex-start;
+    padding-left: 0.2rem;
+    background: linear-gradient(90deg, var(--role-surface) 58%, rgba(255, 255, 255, 0));
+}
+
+.role-permission-scroll-cue.is-right {
+    right: 0;
+    justify-content: flex-end;
+    padding-right: 0.2rem;
+    background: linear-gradient(270deg, var(--role-surface) 58%, rgba(255, 255, 255, 0));
+}
+
+.role-permission-scroll-cue.is-visible {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.role-permission-scroll-cue:hover,
+.role-permission-scroll-cue:focus-visible {
+    color: var(--role-primary-hover);
+    outline: none;
+}
+
+.role-permission-jump {
+    flex: 0 0 auto;
+    padding: 0.35rem 0.7rem;
+    border: 1px solid var(--role-border-hover);
+    border-radius: 999px;
+    background: var(--role-surface);
+    color: var(--role-text-muted);
+    font-size: 0.72rem;
+    font-weight: 600;
+}
+
+.role-permission-jump:hover,
+.role-permission-jump:focus-visible {
+    border-color: var(--role-primary);
+    color: var(--role-primary);
+    outline: none;
+}
+
+.role-permission-category {
+    scroll-margin-top: 4.25rem;
+}
+
+.role-permission-category-title {
+    margin: 0 0 0.65rem;
+    padding-bottom: 0.45rem;
+    border-bottom: 1px solid var(--role-border);
+    color: #475569;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.055em;
+    text-transform: uppercase;
+}
+
+.role-permission-option {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    width: 100%;
+    min-height: 3.5rem;
+    margin: 0;
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--role-border);
+    border-radius: var(--role-radius-sm);
+    background: var(--role-surface-muted);
+    color: #334155;
+    cursor: pointer;
+}
+
+.role-permission-option:hover {
+    border-color: var(--role-border-hover);
+    background: #f1f5f9;
+}
+
+.role-permission-option:has(.role-perm-cb:checked) {
+    border-color: rgba(79, 70, 229, 0.35);
+    background: var(--role-primary-light);
+}
+
 .role-perm-section {
     display: flex;
     flex-direction: column;
@@ -381,6 +547,36 @@
     cursor: pointer;
 }
 
+.role-table-desktop {
+    overflow: hidden;
+    background: #fff;
+    border: 1px solid var(--role-border);
+    border-radius: var(--role-radius-lg);
+    box-shadow: var(--role-shadow-card);
+}
+
+.role-register-table th {
+    padding: 0.85rem 1.1rem;
+    background: #f8fafc;
+    color: #64748b;
+    border-bottom: 1px solid var(--role-border);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.role-register-table td {
+    padding: 0.9rem 1.1rem;
+    border-bottom: 1px solid #f1f5f9;
+    color: var(--role-text-main);
+    font-size: 0.86rem;
+}
+
+.role-register-table tbody tr:last-child td { border-bottom: 0; }
+.role-register-table tbody tr:hover { background: #f8fafc; }
+
 /* ── 7. Responsive Breakpoints ──────────────────────────────── */
 @media (max-width: 1199.98px) {
     .role-cards-grid .col-md-6 {
@@ -389,16 +585,56 @@
 }
 
 @media (max-width: 767.98px) {
+    .role-header-desktop-action {
+        display: none !important;
+    }
+    .role-create-fab:not(.d-none) {
+        position: fixed;
+        right: var(--sa-mobile-fab-edge);
+        bottom: var(--sa-mobile-fab-bottom);
+        z-index: 1040;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: var(--sa-mobile-fab-size);
+        height: var(--sa-mobile-fab-size);
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: var(--role-primary);
+        color: #fff;
+        box-shadow: 0 12px 26px rgba(79, 70, 229, 0.34);
+        font-size: 1rem;
+    }
+    .role-create-fab:hover,
+    .role-create-fab:focus-visible {
+        color: #fff;
+        transform: translateY(-2px);
+        outline: none;
+        box-shadow: 0 15px 30px rgba(79, 70, 229, 0.4);
+    }
+    .role-kpi-row {
+        margin-bottom: 1rem !important;
+    }
     .sa-page-header-main {
         min-width: 0 !important;
         max-width: 100% !important;
     }
     .sa-page-title {
+        align-items: flex-start !important;
+        display: flex !important;
+        flex-wrap: nowrap !important;
         white-space: normal !important;
         word-break: break-word !important;
     }
     .sa-page-title span {
+        flex: 1 1 auto;
+        min-width: 0;
         white-space: normal !important;
+    }
+    .sa-page-title .page-title-icon {
+        flex: 0 0 auto;
+        margin-top: 0.12rem;
     }
     .role-toolbar-card {
         padding: 0.75rem 0.85rem !important;
@@ -411,8 +647,10 @@
         font-size: 0.74rem !important;
     }
     .role-kpi-card {
-        padding: 0.75rem 0.85rem !important;
+        padding: 0.65rem 0.7rem !important;
         border-radius: var(--role-radius-md);
+        gap: 0.5rem;
+        min-height: 76px;
     }
     .role-kpi-icon {
         width: 32px;
@@ -421,8 +659,9 @@
         border-radius: 8px;
     }
     .role-kpi-label {
-        font-size: 0.66rem;
+        font-size: 0.62rem;
         letter-spacing: 0.02em;
+        white-space: nowrap;
     }
     .role-kpi-val {
         font-size: 1.3rem;
@@ -433,9 +672,47 @@
         line-height: 1.2;
     }
     .role-kpi-sub {
-        font-size: 0.68rem;
+        font-size: 0.62rem;
         line-height: 1.25;
     }
+    .role-tabs-wrapper {
+        width: 100%;
+        margin-bottom: 1rem !important;
+        overflow: hidden;
+    }
+    .role-mgmt-tabs {
+        width: 100%;
+        flex-wrap: nowrap;
+        gap: 0.25rem;
+        overflow: hidden;
+        border-radius: 14px;
+    }
+    .role-mgmt-tabs .nav-item {
+        flex: 1 1 50%;
+        min-width: 0;
+    }
+    .role-mgmt-tab-btn {
+        justify-content: center;
+        width: 100%;
+        min-height: 38px;
+        padding: 0.4rem 0.45rem !important;
+        white-space: nowrap;
+    }
+    .role-mgmt-tab-btn > i { display: none; }
+    .role-tab-label-full { display: none; }
+    .role-tab-label-short { display: inline; }
+    .role-tab-badge { margin-left: 0.3rem !important; padding-inline: 0.42rem; }
+    .sa-filter-drawer .role-toolbar-card {
+        padding: 0 !important;
+        margin: 0 !important;
+        border: 0 !important;
+        box-shadow: none !important;
+    }
+    .sa-filter-drawer .role-search-box { margin-bottom: 0; }
+    .sa-filter-drawer .row { --bs-gutter-y: 0.75rem; }
+    .sa-filter-drawer .role-select-filter { max-width: none; width: 100%; }
+    .sa-filter-drawer .role-filter-controls { align-items: stretch !important; flex-direction: column; }
+    .sa-filter-drawer .role-filter-reset { min-height: 40px; width: 100%; }
     .role-title-text {
         font-size: 1.05rem;
     }
@@ -448,7 +725,7 @@
 
 @media (max-width: 575.98px) {
     .role-kpi-card {
-        padding: 0.65rem 0.75rem !important;
+        min-height: 74px;
     }
     .role-card-luxury .card-body {
         padding: 1.15rem 1rem !important;
@@ -473,16 +750,18 @@
 
 @media (max-width: 420px) {
     .role-kpi-card {
-        padding: 0.6rem 0.65rem !important;
+        padding: 0.55rem 0.6rem !important;
+        gap: 0.4rem;
+        min-height: 70px;
     }
     .role-kpi-icon {
-        width: 26px;
-        height: 26px;
-        font-size: 0.85rem;
-        border-radius: 6px;
+        width: 28px;
+        height: 28px;
+        font-size: 0.82rem;
+        border-radius: 9px;
     }
     .role-kpi-label {
-        font-size: 0.6rem;
+        font-size: 0.58rem;
         letter-spacing: 0.01em;
     }
     .role-kpi-val {
@@ -493,7 +772,7 @@
         line-height: 1.15;
     }
     .role-kpi-sub {
-        font-size: 0.62rem;
+        display: none;
     }
     .role-filter-btn {
         padding: 0.22rem 0.5rem !important;
@@ -701,19 +980,6 @@
     border-bottom: none;
 }
 
-.desig-avatar-icon {
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
-    background: rgba(79, 70, 229, 0.08);
-    color: var(--role-primary);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 0.95rem;
-    flex-shrink: 0;
-}
-
 .designation-title-text {
     font-size: 0.92rem;
     color: #0f172a;
@@ -751,6 +1017,16 @@
     border: 1px solid #e2e8f0;
     display: inline-flex;
     align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    min-height: 30px;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.badge-staff-pill i {
+    margin-left: 0 !important;
+    flex: 0 0 auto;
 }
 
 .badge-staff-clickable {
@@ -860,6 +1136,225 @@
     background: #fee2e2;
     color: #dc2626;
     border-color: #fca5a5;
+}
+
+.designation-form-dialog {
+    max-width: 560px;
+}
+
+.designation-form-content {
+    overflow: hidden;
+}
+
+@media (max-width: 575.98px) {
+    .designation-form-dialog {
+        width: auto;
+        height: calc(100dvh - 1rem);
+        min-height: 0;
+        margin: 0.5rem;
+    }
+
+    .designation-form-content {
+        max-height: calc(100dvh - 1rem) !important;
+        border-radius: 16px !important;
+    }
+
+    .designation-form-header {
+        align-items: flex-start;
+        flex: 0 0 auto;
+        gap: 0.6rem;
+        padding: 1rem !important;
+        border-bottom: 1px solid #eef2f7 !important;
+    }
+
+    .designation-form-header > div {
+        min-width: 0;
+        flex: 1 1 auto;
+    }
+
+    .designation-form-header > div > div:first-child {
+        flex: 0 0 38px;
+    }
+
+    .designation-form-header > div > div:last-child {
+        min-width: 0;
+    }
+
+    .designation-form-header > .btn-close {
+        flex: 0 0 auto;
+        margin: 0;
+        padding: 0.45rem;
+    }
+
+    .designation-form-header h5 {
+        line-height: 1.2;
+    }
+
+    .designation-form-header h5 + .text-muted {
+        margin-top: 0.3rem;
+        line-height: 1.35;
+    }
+
+    .designation-form-body {
+        min-height: 0;
+        padding: 1.15rem 1rem 1rem !important;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    .designation-form-body .form-control,
+    .designation-form-body .form-select {
+        min-height: 44px;
+    }
+
+    .designation-form-body .form-text,
+    .designation-form-body .alert {
+        font-size: 0.76rem !important;
+        line-height: 1.4;
+    }
+
+    .designation-form-body .alert {
+        padding: 0.7rem 0.75rem !important;
+    }
+
+    .designation-form-footer {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        flex: 0 0 auto;
+        gap: 0.5rem;
+        padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0px)) !important;
+        border-top: 1px solid #eef2f7 !important;
+        background: #fff;
+    }
+
+    .designation-form-footer .btn {
+        min-height: 42px;
+        margin: 0;
+        padding-inline: 0.85rem !important;
+        white-space: nowrap;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .designation-table-card {
+        overflow: visible !important;
+        border: 0 !important;
+        background: transparent !important;
+        box-shadow: none !important;
+    }
+
+    .designation-table-card .table-responsive {
+        overflow: visible;
+    }
+
+    .designation-table,
+    .designation-table tbody {
+        display: block;
+        width: 100%;
+    }
+
+    .designation-table thead {
+        display: none;
+    }
+
+    .designation-table tbody {
+        display: grid;
+        gap: 0.75rem;
+    }
+
+    .designation-table .designation-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+            "title status"
+            "role role"
+            "staff source"
+            "actions actions";
+        gap: 0.7rem 0.6rem;
+        width: 100%;
+        padding: 0.85rem;
+        border: 1px solid var(--role-border);
+        border-radius: 14px;
+        background: #fff;
+        box-shadow: var(--role-shadow-card);
+    }
+
+    .designation-table .designation-row:hover {
+        background: #fff;
+    }
+
+    .designation-table .designation-row > td {
+        display: flex;
+        min-width: 0;
+        padding: 0;
+        border: 0;
+    }
+
+    .designation-title-cell { grid-area: title; align-items: center; }
+    .designation-role-cell { grid-area: role; }
+    .designation-staff-cell { grid-area: staff; }
+    .designation-source-cell { grid-area: source; }
+    .designation-status-cell { grid-area: status; align-items: flex-start; justify-content: flex-end; }
+    .designation-actions-cell { grid-area: actions; padding-top: 0.65rem !important; border-top: 1px solid #eef2f7 !important; }
+
+    .designation-title-text {
+        overflow-wrap: anywhere;
+        font-size: 0.98rem;
+    }
+
+    .designation-role-cell,
+    .designation-staff-cell,
+    .designation-source-cell {
+        gap: 0.4rem;
+        padding: 0.6rem !important;
+        border-radius: 10px !important;
+        background: #f8fafc;
+    }
+
+    .designation-role-cell {
+        align-items: center;
+        justify-content: space-between;
+    }
+
+    .designation-staff-cell,
+    .designation-source-cell {
+        align-items: flex-start;
+        flex-direction: column;
+        justify-content: center;
+    }
+
+    .designation-role-cell::before,
+    .designation-staff-cell::before,
+    .designation-source-cell::before {
+        color: #64748b;
+        font-size: 0.6rem;
+        font-weight: 750;
+        letter-spacing: 0.04em;
+        line-height: 1;
+        text-transform: uppercase;
+    }
+
+    .designation-role-cell::before { content: "Recommended role"; }
+    .designation-staff-cell::before { content: "Staff usage"; }
+    .designation-source-cell::before { content: "Source"; }
+
+    .designation-actions-cell > div {
+        display: flex !important;
+        justify-content: flex-end;
+        width: 100%;
+    }
+
+    .designation-empty-row,
+    .designation-empty-row > td {
+        display: block;
+        width: 100%;
+    }
+
+    .designation-empty-row > td {
+        border: 1px solid var(--role-border);
+        border-radius: 14px;
+        background: #fff;
+    }
 }
 
 /* ── 9. Staff Members by Designation Modal ──────────────────── */

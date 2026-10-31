@@ -33,12 +33,6 @@ final class FeeExemptionService {
         }
 
         $eligibleRoleSlugs = [];
-        foreach (RolePermissionCatalog::systemRoles() as $slug => $definition) {
-            $permissions = array_values(array_filter(array_map('trim', explode(',', (string)$definition['perms']))));
-            if (RolePermissionCatalog::hasPermission($permissions, 'approve_fee_exemption')) {
-                $eligibleRoleSlugs[] = strtolower(trim((string)$slug));
-            }
-        }
         foreach ($customRolePerms as $slug => $permissions) {
             if (RolePermissionCatalog::hasPermission($permissions, 'approve_fee_exemption')) {
                 $eligibleRoleSlugs[] = $slug;

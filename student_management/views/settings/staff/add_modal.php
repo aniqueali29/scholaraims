@@ -150,22 +150,32 @@ if (!defined('CSP_NONCE')) exit;
                                 <div class="form-text text-muted small mt-1"><i class="ti ti-badge me-1"></i>Official job title shown in staff records & rosters.</div>
                             </div>
 
-                            <!-- Department & Academic Assignment Section -->
+                            <!-- Organizational department and optional academic assignment -->
                             <div class="col-12">
-                                <div class="staff-field-divider"><span>Program Assignment</span></div>
+                                <div class="staff-field-divider"><span>Organizational Assignment</span></div>
                             </div>
 
-                            <div class="col-md-6">
-                                <label class="small fw-bold text-slate-700 mb-1">Primary Program Group <span class="text-danger">*</span></label>
-                                <select name="department_tech" id="add_department_tech" class="form-select rounded-3" required data-staff-change="filter-tech" data-target="add_tech_select">
-                                    <option value="">-- Select Program Group --</option>
+                            <div class="col-md-4">
+                                <label class="small fw-bold text-slate-700 mb-1">Organizational Department <span class="text-danger">*</span></label>
+                                <select name="staff_department_id" id="add_staff_department_id" class="form-select rounded-3" required>
+                                    <option value="">-- Select Department --</option>
+                                    <?php foreach($staff_departments as $department): ?>
+                                        <option value="<?= (int)$department['id'] ?>"><?= htmlspecialchars($department['name']) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <div class="form-text text-muted small mt-1">The operational unit responsible for this staff member.</div>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="small fw-bold text-slate-700 mb-1">Academic Program <span class="text-muted fw-normal">(optional)</span></label>
+                                <select name="department_tech" id="add_department_tech" class="form-select rounded-3" data-staff-change="filter-tech" data-target="add_tech_select">
+                                    <option value="">-- No Academic Program --</option>
                                     <?php foreach($departments_tree as $d): ?>
                                         <option value="<?= $d['id'] ?>|0"><?= htmlspecialchars($d['name']) ?></option>
                                     <?php endforeach; ?>
                                 </select>
                             </div>
-                            <div class="col-md-6">
-                                <label class="small fw-bold text-slate-700 mb-1">Assigned Programs</label>
+                            <div class="col-md-4">
+                                <label class="small fw-bold text-slate-700 mb-1">Technology / Specialization <span class="text-muted fw-normal">(optional)</span></label>
                                 <select name="technology_ids[]" id="add_tech_select" class="form-select rounded-3 tech-select2" multiple="multiple">
                                     <?php foreach($departments_tree as $d): ?>
                                         <optgroup label="<?= htmlspecialchars($d['name']) ?>" data-dept-id="<?= $d['id'] ?>">
@@ -175,6 +185,7 @@ if (!defined('CSP_NONCE')) exit;
                                         </optgroup>
                                     <?php endforeach; ?>
                                 </select>
+                                <div class="form-text text-muted small mt-1">Use only for teaching staff assigned to an academic program.</div>
                             </div>
                         </div>
                     </div>
@@ -239,11 +250,15 @@ if (!defined('CSP_NONCE')) exit;
                             <i class="ti ti-info-circle fs-5 text-primary flex-shrink-0"></i>
                             <span>Permissions are pre-selected based on the chosen <strong>Account Role</strong>. You can customize them below for this staff member.</span>
                         </div>
-                        <nav class="staff-permission-jumpbar" aria-label="Permission categories">
-                            <?php foreach($permission_categories as $category => $permissionKeys): $categoryId = 'add_category_' . md5($category); ?>
-                            <button type="button" class="staff-permission-jump" data-staff-action="jump-permission-category" data-target="<?= $categoryId ?>" aria-controls="<?= $categoryId ?>"><?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?></button>
-                            <?php endforeach; ?>
-                        </nav>
+                        <div class="staff-permission-jump-shell">
+                            <button type="button" class="staff-permission-scroll-cue is-left" data-staff-action="scroll-permission-categories" data-direction="left" aria-label="Scroll permission categories left"><i class="ti ti-chevron-left" aria-hidden="true"></i></button>
+                            <nav class="staff-permission-jumpbar" aria-label="Permission categories">
+                                <?php foreach($permission_categories as $category => $permissionKeys): $categoryId = 'add_category_' . md5($category); ?>
+                                <button type="button" class="staff-permission-jump" data-staff-action="jump-permission-category" data-target="<?= $categoryId ?>" aria-controls="<?= $categoryId ?>"><?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?></button>
+                                <?php endforeach; ?>
+                            </nav>
+                            <button type="button" class="staff-permission-scroll-cue is-right" data-staff-action="scroll-permission-categories" data-direction="right" aria-label="Scroll permission categories right"><i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+                        </div>
                         <div class="staff-permission-categories">
                             <?php foreach($permission_categories as $category => $permissionKeys): ?>
                             <section class="staff-permission-category" aria-labelledby="add_category_<?= md5($category) ?>">

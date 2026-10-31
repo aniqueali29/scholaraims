@@ -28,7 +28,7 @@ test.describe('Responsive filter drawer — batch 1', () => {
         await expect(page.locator(module.drawer)).toHaveCount(1);
         await expect(page.locator(module.control)).toHaveCount(1);
 
-        const trigger = page.locator(`[data-bs-target="${module.drawer}"]`);
+        const trigger = page.locator(`[data-bs-toggle="offcanvas"][data-bs-target="${module.drawer}"]`);
         if (width < 992) {
           await expect(trigger).toBeVisible();
           await expect(page.locator(module.control)).toBeHidden();

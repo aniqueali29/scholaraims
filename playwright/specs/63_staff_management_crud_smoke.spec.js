@@ -50,6 +50,12 @@ async function searchStaff(page, text) {
   await page.waitForTimeout(700);
 }
 
+async function selectFirstAvailableOption(select) {
+  const value = await select.locator('option:not([value=""])').first().getAttribute('value');
+  expect(value).toBeTruthy();
+  await select.selectOption(value);
+}
+
 test.describe('Phase 4.7 — Staff Management critical CRUD smoke', () => {
   test.beforeAll(() => {
     if (!credentials.admin.email || !credentials.admin.password) return;
@@ -95,6 +101,7 @@ test.describe('Phase 4.7 — Staff Management critical CRUD smoke', () => {
     await addModal.locator('#add_staff_phone').fill('+923001234567');
     await addModal.locator('#add_role').selectOption('staff');
     await addModal.locator('#add_staff_status').selectOption('active');
+    await selectFirstAvailableOption(addModal.locator('#add_staff_department_id'));
     await addModal.locator('#add_department_tech').selectOption(`${fixture.department_id}|0`);
     await addModal.locator('#add_tech_select').selectOption(String(fixture.technology_id));
     await addModal.locator('[data-staff-submit="add-staff"] button[type="submit"], button[type="submit"]').last().click();

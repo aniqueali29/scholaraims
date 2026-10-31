@@ -123,23 +123,28 @@ try {
     expectTrue(strpos($addModal, '<option value="female">Female</option>') !== false, "Add modal gender option uses lowercase DB enum value");
     expectTrue(strpos($staffJs, "String(staff.gender || '').trim().toLowerCase()") !== false, "Edit modal JS normalizes staff.gender before select binding");
 
-    // 3a. Verify that creating staff WITHOUT department leaves department_id NULL (product-generic behavior)
+    $orgDepartmentId = (int)($conn->query("SELECT id FROM staff_departments WHERE institution_id = {$institutionId} AND is_active = 1 ORDER BY display_order, id LIMIT 1")->fetch_assoc()['id'] ?? 0);
+    expectTrue($orgDepartmentId > 0, "An organizational department is available for staff placement");
+
+    // 3a. Verify that academic assignment remains optional while organizational placement is explicit.
     $emailNoDept = 'dev_test_nodept_' . time() . '_' . mt_rand(100, 999) . '@scholaraims.local';
     $resNoDept = $staffService->createStaff($institutionId, [
         'name'            => 'DEV_TEST_NoDept_Staff',
         'email'           => $emailNoDept,
         'role'            => 'staff',
+        'staff_department_id' => $orgDepartmentId,
         'employment_type' => 'Full-time',
         'gender'          => 'Male',
         'designation'     => 'Support Staff'
     ], null, 'admin@scholaraims.local', ['id' => $institutionId]);
 
-    expectTrue($resNoDept['success'] === true, "createStaff without department succeeds");
+    expectTrue($resNoDept['success'] === true, "createStaff without an academic program succeeds");
     $noDeptUserId = (int)$resNoDept['user_id'];
     $createdUserIds[] = $noDeptUserId;
 
     $noDeptDetails = $staffService->getStaffDetails($institutionId, $noDeptUserId);
-    expectTrue(empty($noDeptDetails['data']['department_id']), "Staff created without department keeps department_id NULL (no silent default injection)");
+    expectTrue(empty($noDeptDetails['data']['department_id']), "Staff created without an academic program keeps department_id NULL");
+    expectTrue((int)$noDeptDetails['data']['staff_department_id'] === $orgDepartmentId, "Staff keeps its explicit organizational department");
     expectTrue($noDeptDetails['data']['employment_type'] === 'full_time', "Employment type normalized to 'full_time'");
     expectTrue($noDeptDetails['data']['gender'] === 'male', "Gender normalized to lowercase DB enum value on create");
 
@@ -150,6 +155,7 @@ try {
             'name'            => 'DEV_TEST_Assigned_Staff',
             'email'           => $emailWithDept,
             'role'            => 'staff',
+            'staff_department_id' => $orgDepartmentId,
             'phone'           => '03001234567',
             'department_tech' => $testDeptId . '|0',
             'employment_type' => 'Full-time',

@@ -3,6 +3,21 @@
  */
 
 const { expect } = require('@playwright/test');
+const crypto = require('crypto');
+
+function generateTotp(secret) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const clean = secret.toUpperCase().replace(/[^A-Z2-7]/g, '');
+  let bits = '';
+  for (const char of clean) bits += alphabet.indexOf(char).toString(2).padStart(5, '0');
+  const key = Buffer.from((bits.match(/.{8}/g) || []).map(byte => parseInt(byte, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
+  const digest = crypto.createHmac('sha1', key).update(counter).digest();
+  const offset = digest[digest.length - 1] & 0x0f;
+  const value = (digest.readUInt32BE(offset) & 0x7fffffff) % 1000000;
+  return value.toString().padStart(6, '0');
+}
 
 class AuthHelper {
   constructor(page) {
@@ -54,6 +69,10 @@ class AuthHelper {
    * Performs end-to-end login via the UI
    */
   async login(email, password, expectedRedirect = '/dashboard', loginUrl = 'auth/login.php') {
+    await this.page.addInitScript(() => {
+      const hourKey = new Date().toISOString().slice(0, 13);
+      sessionStorage.setItem(`sa_backup_scheduler_tick_${hourKey}`, '1');
+    });
     const isAlreadyOnLogin = this.page.url().includes('login.php') || this.page.url().endsWith('/login');
     if (!isAlreadyOnLogin) {
       await this.page.goto(loginUrl, { waitUntil: 'domcontentloaded' });
@@ -75,6 +94,16 @@ class AuthHelper {
         this.page.waitForNavigation({ timeout: 15000 }).catch(() => {}),
         this.page.click('#loginSubmit')
       ]);
+
+      if (this.page.url().includes('verify_2fa.php')) {
+        const secret = process.env.E2E_ADMIN_TOTP_SECRET || '';
+        if (!secret) throw new Error('E2E_ADMIN_TOTP_SECRET is required for the configured two-factor test account.');
+        await this.page.fill('input[name="code"]', generateTotp(secret));
+        await Promise.all([
+          this.page.waitForNavigation({ timeout: 15000 }),
+          this.page.click('button[type="submit"]')
+        ]);
+      }
 
       // Check for error alert
       const alertDanger = this.page.locator('.alert-danger');

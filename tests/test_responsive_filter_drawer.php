@@ -20,6 +20,8 @@ $staffHeader = (string)file_get_contents(__DIR__ . '/../student_management/views
 $staffJs = (string)file_get_contents(__DIR__ . '/../student_management/assets/js/staff_management.js');
 $studentsFilters = (string)file_get_contents(__DIR__ . '/../student_management/views/students/filters.php');
 $studentsCss = (string)file_get_contents(__DIR__ . '/../student_management/assets/css/students.css');
+$staffCss = (string)file_get_contents(__DIR__ . '/../student_management/assets/css/staff_management.css');
+$roleCss = (string)file_get_contents(__DIR__ . '/../student_management/assets/css/role_management.css');
 $libraryCss = (string)file_get_contents(__DIR__ . '/../student_management/assets/css/library.css');
 $libraryLayout = (string)file_get_contents(__DIR__ . '/../student_management/views/library/books/books_layout.php');
 $libraryHeader = (string)file_get_contents(__DIR__ . '/../student_management/views/library/books/books_header.php');
@@ -51,6 +53,7 @@ $libraryTransactionsToolbar = (string)file_get_contents(__DIR__ . '/../student_m
 $libraryTransactionsJs = (string)file_get_contents(__DIR__ . '/../student_management/assets/js/library_transactions.js');
 
 $check(str_contains($html, 'id="staffFilter"') && str_contains($html, 'data-bs-target="#staffFilter"'), 'drawer IDs are safe and the trigger targets the drawer');
+$check(str_contains($html, 'sa-filter-drawer-trigger sa-mobile-fab'), 'shared filter triggers use the global mobile widget box');
 $check(str_contains($html, 'sa-filter-drawer-count') && str_contains($html, '>2</span>'), 'active filter count is visible on the mobile trigger');
 $check(str_contains($html, '<select id="sampleFilter">'), 'the same supplied filter controls render inside the responsive shell');
 $check(str_contains($css, '@media (min-width: 992px)') && str_contains($css, '@media (max-width: 991.98px)') && str_contains($css, '@media (max-width: 359.98px)'), 'shared styles cover desktop, tablet/mobile, and narrow phones');
@@ -71,7 +74,20 @@ $check(str_contains($portalCss, '.admission-intake-form-fee > .badge') && str_co
 $check(str_contains($portalCss, 'grid-template-columns: repeat(2, minmax(0, 1fr))') && str_contains($portalCss, 'overflow-wrap: anywhere'), 'Admission Intake prevents narrow mobile card columns from collapsing');
 $check(str_contains($portalCss, '.admission-intake-card .admission-intake-filter-panel') && str_contains($portalCss, 'background: #fff'), 'Admission Intake retains a visible mobile results-summary background');
 $check(!str_contains($portalCss, '.admission-intake-page-wrap > *,') && str_contains($portalCss, '.admission-intake-page-wrap > .admission-intake-card') && str_contains($portalCss, '.admission-intake-page-wrap > .admission-intake-issue-fab'), 'Admission Intake constrains structural wrappers without stretching floating actions');
-$check(str_contains($css, 'bottom: calc(16px + env(safe-area-inset-bottom))') && !preg_match('/sa-filter-drawer-trigger[^}]*(?<![-\w])bottom\s*:/s', $studentsCss) && !preg_match('/sa-filter-drawer-trigger[^}]*(?<![-\w])bottom\s*:/s', $libraryCss), 'filter triggers share one bottom position across pages');
+$check(
+    str_contains($css, '--sa-mobile-fab-size: 52px')
+        && str_contains($css, '--sa-mobile-fab-bottom: calc(16px + env(safe-area-inset-bottom, 0px))')
+        && str_contains($css, '--sa-mobile-fab-clearance:')
+        && str_contains($css, '.sa-module-page:has(.sa-mobile-fab)')
+        && str_contains($css, 'padding-bottom: var(--sa-mobile-fab-clearance) !important')
+        && str_contains($css, 'bottom: var(--sa-mobile-fab-bottom)')
+        && str_contains($roleCss, 'bottom: var(--sa-mobile-fab-bottom)')
+        && str_contains($staffCss, 'bottom: var(--sa-mobile-fab-bottom) !important')
+        && str_contains($libraryCss, 'bottom: var(--sa-mobile-fab-bottom)')
+        && str_contains($portalCss, 'bottom: var(--sa-mobile-fab-bottom)')
+        && str_contains($css, 'min-height: var(--sa-mobile-fab-size) !important'),
+    'paired filter and create widgets share one size and bottom position across pages'
+);
 $check(str_contains($css, ':not([type="checkbox"]):not([type="radio"])') && str_contains($css, 'input[type="checkbox"]'), 'shared drawer preserves native checkbox and radio sizing');
 $check(str_contains($shellCss, '.app-shell-module') && str_contains($shellCss, 'padding-top: 0.75rem'), 'shared module layout provides universal header breathing room');
 $check(str_contains($admissionFilters, "'id' => 'admissionFilterDrawer'") && substr_count($admissionFilters, 'id="filterForm"') === 1, 'Admission Intake uses one filter form in the shared drawer');

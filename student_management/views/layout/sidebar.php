@@ -120,7 +120,7 @@ $show_communication = ($can_see_announcements || $can_see_comm_logs || $can_see_
 $can_see_profile = isset($_SESSION['role']) && $_SESSION['role'] !== 'super_admin';
 $can_see_inst_profile = checkPermission('institution_profile');
 $can_see_staff_mgmt = checkPermission('staff_management');
-$can_see_role_mgmt = in_array($_SESSION['role'] ?? '', ['super_admin']);
+$can_see_role_mgmt = checkPermission('role_management');
 $can_see_module_mgmt = checkPermission('module_management');
 $is_inst_admin = ($_SESSION['role'] ?? '') === 'super_admin';
 $can_see_system_backups = $is_inst_admin && BackupService::isSingleInstitutionInstallation($conn);
@@ -822,7 +822,7 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                   <?php if ($can_see_role_mgmt): ?>
                     <li class="sidebar-item">
                       <a class="sidebar-link" href="settings/role_management.php" data-module="settings/role_management.php">
-                        <span><i class="ti ti-shield-lock"></i></span>
+                        <span><i class="ti ti-shield-cog"></i></span>
                         <span class="hide-menu">Role &amp; Designation</span>
                       </a>
                     </li>

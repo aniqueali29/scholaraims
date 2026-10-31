@@ -409,33 +409,12 @@ class AuthService {
 
         // Permissions Resolution (aligned with app_context.php)
         $parsed_permissions = [];
-        if (in_array($final_role, ['super_admin', 'owner', 'admin'], true)) {
-            $parsed_permissions = ['all'];
-        } elseif ($permissions !== null) {
-            // NULL means inherit from the role. An empty string is an explicit
-            // user-level deny-all override saved by Module Authorization Control.
-            $parsed_permissions = array_values(array_filter(array_map('trim', explode(',', $permissions))));
-        } else {
-            // Priority 2: Centralized Dynamic Roles Table (roles.permissions)
-            $r_stmt = $this->conn->prepare("SELECT permissions FROM roles WHERE role_slug = ? AND institution_id = ? LIMIT 1");
-            if ($r_stmt) {
-                $r_stmt->bind_param("si", $final_role, $institution_id);
-                $r_stmt->execute();
-                $r_res = $r_stmt->get_result();
-                if ($r_row = $r_res->fetch_assoc()) {
-                    $raw_perms = trim((string)($r_row['permissions'] ?? ''));
-                    if ($raw_perms !== '') {
-                        $parsed_permissions = array_values(array_filter(array_map('trim', explode(',', $raw_perms))));
-                    }
-                }
-                $r_stmt->close();
-            }
-
-            // Priority 3: Hardcoded Fallback Platform Defaults
-            if (empty($parsed_permissions)) {
-                $parsed_permissions = RolePermissionCatalog::permissionsForRole($final_role);
-            }
-        }
+        $parsed_permissions = RolePermissionCatalog::resolveEffectivePermissions(
+            $this->conn,
+            (int)$institution_id,
+            (string)$final_role,
+            $permissions !== null ? (string)$permissions : null
+        );
 
         $two_factor_is_active = (int)($two_factor_enabled ?? 0) === 1;
         $trusted_two_factor_context = false;

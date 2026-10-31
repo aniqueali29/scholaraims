@@ -41,12 +41,18 @@ echo "--------------------------------------------------------------------------
 
 // 1. Take Backup using mysqldump
 echo "Step 1: Creating full SQL backup of production database `$prodDb`...\n";
-$mysqldumpPath = 'C:\\xampp\\mysql\\bin\\mysqldump.exe';
+$mysqldumpCandidates = array_filter([
+    (string)($_ENV['MYSQLDUMP_PATH'] ?? getenv('MYSQLDUMP_PATH') ?: ''),
+    'C:\\Program Files\\MySQL\\MySQL Server 8.0\\bin\\mysqldump.exe',
+    'C:\\xampp\\mysql\\bin\\mysqldump.exe',
+]);
+$mysqldumpPath = current(array_filter($mysqldumpCandidates, 'is_file')) ?: 'mysqldump';
 $dbHost = (string)($_ENV['DB_HOST'] ?? getenv('DB_HOST') ?: 'localhost');
+$dbPort = (int)($_ENV['DB_PORT'] ?? getenv('DB_PORT') ?: 3306);
 $dbUser = (string)($_ENV['DB_USER'] ?? getenv('DB_USER') ?: 'root');
 $dbPass = (string)($_ENV['DB_PASS'] ?? getenv('DB_PASS') ?: '');
 $passwordArg = $dbPass !== '' ? ' -p' . escapeshellarg($dbPass) : '';
-$cmdDump = "\"$mysqldumpPath\" -h " . escapeshellarg($dbHost) . ' -u ' . escapeshellarg($dbUser) . $passwordArg . ' ' . escapeshellarg($prodDb) . " --routines --triggers --single-transaction --result-file=\"$backupFile\" 2>&1";
+$cmdDump = "\"$mysqldumpPath\" -h " . escapeshellarg($dbHost) . ' -P ' . $dbPort . ' -u ' . escapeshellarg($dbUser) . $passwordArg . ' ' . escapeshellarg($prodDb) . " --routines --triggers --single-transaction --result-file=\"$backupFile\" 2>&1";
 
 exec($cmdDump, $outputDump, $exitDump);
 if ($exitDump !== 0 || !file_exists($backupFile) || filesize($backupFile) === 0) {
@@ -65,8 +71,13 @@ echo "  [OK] Created empty database `$restoreDb`.\n\n";
 
 // 3. Restore Backup into scholaraims_restore_test
 echo "Step 3: Restoring backup into `$restoreDb`...\n";
-$mysqlPath = 'C:\\xampp\\mysql\\bin\\mysql.exe';
-$cmdRestore = "\"$mysqlPath\" -h " . escapeshellarg($dbHost) . ' -u ' . escapeshellarg($dbUser) . $passwordArg . ' ' . escapeshellarg($restoreDb) . " < \"$backupFile\" 2>&1";
+$mysqlCandidates = array_filter([
+    (string)($_ENV['MYSQL_PATH'] ?? getenv('MYSQL_PATH') ?: ''),
+    'C:\\Program Files\\MySQL\\MySQL Server 8.0\\bin\\mysql.exe',
+    'C:\\xampp\\mysql\\bin\\mysql.exe',
+]);
+$mysqlPath = current(array_filter($mysqlCandidates, 'is_file')) ?: 'mysql';
+$cmdRestore = "\"$mysqlPath\" -h " . escapeshellarg($dbHost) . ' -P ' . $dbPort . ' -u ' . escapeshellarg($dbUser) . $passwordArg . ' ' . escapeshellarg($restoreDb) . " < \"$backupFile\" 2>&1";
 
 exec($cmdRestore, $outputRestore, $exitRestore);
 if ($exitRestore !== 0) {

@@ -13,7 +13,7 @@ if (!function_exists('renderResponsiveFilterDrawer')) {
         $activeCount = max(0, (int)($config['active_count'] ?? 0));
         ?>
         <button type="button"
-                class="sa-filter-drawer-trigger d-lg-none"
+                class="sa-filter-drawer-trigger sa-mobile-fab d-lg-none"
                 data-bs-toggle="offcanvas"
                 data-bs-target="#<?= htmlspecialchars($id, ENT_QUOTES, 'UTF-8') ?>"
                 aria-controls="<?= htmlspecialchars($id, ENT_QUOTES, 'UTF-8') ?>"

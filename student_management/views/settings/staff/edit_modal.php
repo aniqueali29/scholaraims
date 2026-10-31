@@ -21,7 +21,7 @@ if (!defined('CSP_NONCE')) exit;
                     </div>
                     <div>
                         <h5 class="fw-bold mb-0 text-slate-800" id="editStaffModalLabel" style="font-size: 1.05rem;">Update Staff Profile</h5>
-                        <div class="text-muted" style="font-size: 0.75rem;">Modify personnel credentials, program assignments, and official designation</div>
+                        <div class="text-muted" style="font-size: 0.75rem;">Update credentials, assignments, and designation</div>
                     </div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -59,9 +59,9 @@ if (!defined('CSP_NONCE')) exit;
                                     <label for="edit_staff_photo_input" class="btn btn-sm btn-outline-secondary py-0.5 px-2.5 rounded-pill mb-0" style="font-size: 0.75rem; cursor: pointer;">
                                         <i class="ti ti-upload me-1"></i>Change Photo
                                     </label>
-                                    <span class="text-muted small" style="font-size: 0.72rem;">JPG, PNG, or WEBP (Max 2MB)</span>
+                                    <span class="text-muted small" style="font-size: 0.72rem;">JPG, PNG or WEBP · Max 2 MB</span>
                                 </div>
-                                <div class="text-muted" style="font-size: 0.72rem;">Profile photograph displayed in personnel listings and official documents.</div>
+                                <div class="text-muted" style="font-size: 0.72rem;">Used in staff lists and official documents.</div>
                             </div>
                             <input type="file" id="edit_staff_photo_input" name="profile_photo" class="d-none" accept="image/jpeg,image/png,image/webp" data-staff-change="preview-avatar" data-preview="edit_staff_photo_preview">
                         </div>
@@ -141,22 +141,32 @@ if (!defined('CSP_NONCE')) exit;
                                 <div class="form-text text-muted small mt-1"><i class="ti ti-badge me-1"></i>Official job title shown in staff records & rosters.</div>
                             </div>
 
-                            <!-- Department & Academic Assignment Section -->
+                            <!-- Organizational department and optional academic assignment -->
                             <div class="col-12">
-                                <div class="staff-field-divider"><span>Program Assignment</span></div>
+                                <div class="staff-field-divider"><span>Organizational Assignment</span></div>
                             </div>
 
-                            <div class="col-md-6">
-                                <label class="small fw-bold text-slate-700 mb-1">Primary Program Group <span class="text-danger">*</span></label>
-                                <select name="department_tech" id="edit_department_tech" class="form-select rounded-3" required data-staff-change="filter-tech" data-target="edit_tech_select">
-                                    <option value="">-- Select Program Group --</option>
+                            <div class="col-md-4">
+                                <label class="small fw-bold text-slate-700 mb-1">Organizational Department <span class="text-danger">*</span></label>
+                                <select name="staff_department_id" id="edit_staff_department_id" class="form-select rounded-3" required>
+                                    <option value="">-- Select Department --</option>
+                                    <?php foreach($staff_departments as $department): ?>
+                                        <option value="<?= (int)$department['id'] ?>"><?= htmlspecialchars($department['name']) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <div class="form-text text-muted small mt-1">The operational unit responsible for this staff member.</div>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="small fw-bold text-slate-700 mb-1">Academic Program <span class="text-muted fw-normal">(optional)</span></label>
+                                <select name="department_tech" id="edit_department_tech" class="form-select rounded-3" data-staff-change="filter-tech" data-target="edit_tech_select">
+                                    <option value="">-- No Academic Program --</option>
                                     <?php foreach($departments_tree as $d): ?>
                                         <option value="<?= $d['id'] ?>|0"><?= htmlspecialchars($d['name']) ?></option>
                                     <?php endforeach; ?>
                                 </select>
                             </div>
-                            <div class="col-md-6">
-                                <label class="small fw-bold text-slate-700 mb-1">Assigned Programs</label>
+                            <div class="col-md-4">
+                                <label class="small fw-bold text-slate-700 mb-1">Technology / Specialization <span class="text-muted fw-normal">(optional)</span></label>
                                 <select name="technology_ids[]" id="edit_tech_select" class="form-select rounded-3 tech-select2" multiple="multiple">
                                     <?php foreach($departments_tree as $d): ?>
                                         <optgroup label="<?= htmlspecialchars($d['name']) ?>" data-dept-id="<?= $d['id'] ?>">
@@ -166,6 +176,7 @@ if (!defined('CSP_NONCE')) exit;
                                         </optgroup>
                                     <?php endforeach; ?>
                                 </select>
+                                <div class="form-text text-muted small mt-1">Use only for teaching staff assigned to an academic program.</div>
                             </div>
                         </div>
                     </div>

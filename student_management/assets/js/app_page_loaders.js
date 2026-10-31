@@ -517,10 +517,11 @@
     var query = String(moduleUrl || '').split('?')[1] || '';
     var designationMode = (new URLSearchParams(query).get('tab') || 'roles') === 'designations';
     var roleCard = '<article class="sa-roles-loader-card"><div>' + block('is-icon') + '<span>' + block('is-section-title') + block('is-context') + '</span>' + block('is-action') + '</div><div>' + block('is-pill') + block('is-pill') + '</div><div class="sa-roles-loader-permissions">' + block('is-chip').repeat(5) + '</div></article>';
+    var roleRow = '<div class="sa-roles-loader-role-row">' + block().repeat(5) + '</div>';
     var designationRow = '<div class="sa-roles-loader-designation-row">' + block().repeat(6) + '</div>';
     var content = designationMode
       ? '<section class="sa-roles-loader-table"><div class="sa-roles-loader-designation-head">' + block().repeat(6) + '</div>' + designationRow.repeat(6) + '</section>'
-      : '<section class="sa-roles-loader-toolbar">' + block('is-search') + '<div>' + block('is-pill').repeat(3) + '</div></section><section class="sa-roles-loader-grid">' + roleCard.repeat(6) + '</section>';
+      : '<section class="sa-roles-loader-toolbar">' + block('is-search') + '<div>' + block('is-pill') + '</div></section><section class="sa-roles-loader-register"><div class="sa-roles-loader-role-head">' + block().repeat(5) + '</div>' + roleRow.repeat(6) + '</section><section class="sa-roles-loader-mobile-grid">' + roleCard.repeat(6) + '</section>';
     return '<div class="sa-module-page sa-roles-loader" role="status" aria-live="polite" aria-label="Loading Roles and Permissions">' +
       registrationToolHeaderLoader(2) + '<section class="sa-roles-loader-kpis">' + ('<article>' + block('is-icon') + '<div>' + block('is-label') + block('is-value') + block('is-context') + '</div></article>').repeat(4) + '</section><nav class="sa-roles-loader-tabs">' + block('is-tab').repeat(2) + '</nav>' + content +
       '<span class="visually-hidden">Loading roles and permissions...</span></div>';

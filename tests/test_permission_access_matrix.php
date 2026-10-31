@@ -75,20 +75,21 @@ foreach ($roleCatalog as $key => $label) {
     matrix_assert($staffCatalog[$key] === $label, "Label matches for key '$key' ('$label')");
 }
 
-// --- Case 2: System Roles Default Permissions ---
-echo "--- Case 2: System Roles Default Permissions Profiles ---\n";
+// --- Case 2: Editable Starter Role Permission Templates ---
+echo "--- Case 2: Editable Starter Role Permission Profiles ---\n";
 $systemRoles = RoleService::getSystemRolesMap();
-matrix_assert(count($systemRoles) === 11, "Exactly 11 system roles defined (found: " . count($systemRoles) . ")");
+matrix_assert(count($systemRoles) === 12, "Exactly 12 starter roles defined (found: " . count($systemRoles) . ")");
 
 $expectedSystemPerms = [
+    'super_admin' => 'all',
     'admin'       => 'all',
     'principal'   => 'all',
     'teacher'     => 'dashboard_faculty,students,attendance,homework,performance,online_classes,quizzes',
     'staff'       => 'dashboard_faculty,students,attendance',
     'hod'         => 'dashboard_faculty,students,attendance,attendance_records,performance,manage_classes,subjects,timetable',
     'coordinator' => 'dashboard_faculty,students,attendance,timetable,timetable_manage,subjects',
-    'accountant'  => 'dashboard_finance,finance,fee_management,expense_management,fee_invoices,fee_invoice_view,fee_invoice_issue,fee_payment_collect,fee_invoice_notify,fee_invoice_export,fee_reports,fee_report_export,bank_reconciliation_view,bank_reconciliation_upload,bank_reconciliation_export,accounting_daybook,finance_help,payroll',
-    'finance_hod' => 'dashboard_finance,finance,fee_management,expense_management,fee_invoices,fee_invoice_view,fee_invoice_issue,fee_payment_collect,fee_invoice_notify,fee_invoice_export,fee_reports,fee_report_export,bank_reconciliation_view,bank_reconciliation_upload,bank_reconciliation_export,accounting_daybook,finance_help,payroll,finance_settings,fee_payment_reverse,fee_payment_date_adjust,admission_form_payment_date_adjust,fee_invoice_discount,fee_invoice_adjust,fee_invoice_delete,fee_plan_configure,approve_fee_exemption,bank_reconciliation_post',
+    'accountant'  => 'dashboard_finance,finance,fee_management,expense_management,fee_invoices,fee_invoice_view,fee_invoice_issue,fee_payment_collect,emergency_receipts,emergency_receipt_issue,emergency_receipt_reconcile,fee_invoice_notify,fee_invoice_export,fee_reports,fee_report_export,bank_reconciliation_view,bank_reconciliation_upload,bank_reconciliation_export,accounting_daybook,finance_help,payroll',
+    'finance_hod' => 'dashboard_finance,finance,fee_management,expense_management,fee_invoices,fee_invoice_view,fee_invoice_issue,fee_payment_collect,emergency_receipts,emergency_receipt_issue,emergency_receipt_reconcile,fee_invoice_notify,fee_invoice_export,fee_reports,fee_report_export,bank_reconciliation_view,bank_reconciliation_upload,bank_reconciliation_export,accounting_daybook,finance_help,payroll,finance_settings,fee_payment_reverse,fee_payment_date_adjust,admission_form_payment_date_adjust,fee_invoice_discount,fee_invoice_adjust,fee_invoice_delete,fee_plan_configure,approve_fee_exemption,bank_reconciliation_post',
     'operator'    => 'dashboard_admissions,admission_students,registration_records',
     'admission_officer' => 'dashboard_admissions,admission_students,registration_records,admission_intake,issue_admission_form_voucher,admission_collect_fees,admission_reports,admission_locations,admission_lifecycle,view_lifecycle_history',
     'admissions_hod' => 'dashboard_admissions,admission_students,registration_records,admission_intake,issue_admission_form_voucher,admission_collect_fees,admission_reports,admission_locations,admission_lifecycle,view_lifecycle_history,delete_admission_form_voucher,override_seat_capacity,freeze_admission,resume_admission,cancel_admission,dropout_student,readmit_student,transfer_student,issue_refund'
@@ -155,6 +156,7 @@ $prefix = 'PERM_TEST_' . time() . '_';
 $conn->query("INSERT INTO institutions (institution_name, email, approval_status, plan_type, currency_symbol) VALUES ('{$prefix}Inst', '{$prefix}@test.com', 'approved', 'pro', 'Rs.')");
 $testTenantId = (int)$conn->insert_id;
 matrix_assert($testTenantId > 0, "Created temporary test institution (ID: $testTenantId)");
+matrix_assert(RoleService::seedInitialRoles($conn, $testTenantId), 'Provisioned editable starter roles for the temporary institution');
 $staffService = new StaffService($conn);
 matrix_assert($staffService->getRolePermissions($testTenantId, 'admin') === array_keys($staffCatalog), "Admin role defaults expand all canonical permissions for account creation");
 
@@ -258,8 +260,9 @@ matrix_assert(checkPermission('module_management') === false, "Custom role is de
 
 // --- Teardown ---
 echo "--- Teardown: Cleaning Test Fixtures ---\n";
-$conn->query("DELETE FROM roles WHERE institution_id = $testTenantId");
 $conn->query("DELETE FROM users WHERE institution_id = $testTenantId");
+$conn->query("DELETE FROM staff_departments WHERE institution_id = $testTenantId");
+$conn->query("DELETE FROM roles WHERE institution_id = $testTenantId");
 $conn->query("DELETE FROM institutions WHERE id = $testTenantId");
 echo "  [CLEAN] Removed test institution $testTenantId.\n";
 

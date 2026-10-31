@@ -189,22 +189,12 @@ final class UserImpersonationService
 
     private function resolvePermissions(int $institutionId, string $role, ?string $userPermissions): array
     {
-        if (in_array($role, ['super_admin', 'owner', 'admin'], true)) return ['all'];
-        if ($userPermissions !== null) {
-            return array_values(array_filter(array_map('trim', explode(',', $userPermissions))));
-        }
-
-        $stmt = $this->conn->prepare('SELECT permissions FROM roles WHERE role_slug = ? AND institution_id = ? LIMIT 1');
-        if ($stmt) {
-            $stmt->bind_param('si', $role, $institutionId);
-            $stmt->execute();
-            $row = $stmt->get_result()->fetch_assoc();
-            $stmt->close();
-            $raw = trim((string)($row['permissions'] ?? ''));
-            if ($raw !== '') return array_values(array_filter(array_map('trim', explode(',', $raw))));
-        }
-
-        return RolePermissionCatalog::permissionsForRole($role);
+        return RolePermissionCatalog::resolveEffectivePermissions(
+            $this->conn,
+            $institutionId,
+            $role,
+            $userPermissions
+        );
     }
 
     private function findStudentAccount(int $institutionId, int $studentId): ?array

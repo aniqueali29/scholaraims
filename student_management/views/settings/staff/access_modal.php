@@ -34,11 +34,15 @@ if (!defined('CSP_NONCE')) exit;
                     <i class="ti ti-map-pin me-2 fs-5 mt-1"></i>
                     <span><strong>Student data scope:</strong> Students and other academic permissions do not grant institution-wide records to restricted staff. Assign their permitted program(s) in <strong>Edit Profile</strong>; without a program assignment, student results intentionally remain empty.</span>
                 </div>
-                <nav class="staff-permission-jumpbar" aria-label="Permission categories">
-                    <?php foreach($permission_categories as $category => $permissionKeys): $categoryId = 'acc_category_' . md5($category); ?>
-                    <button type="button" class="staff-permission-jump" data-staff-action="jump-permission-category" data-target="<?= $categoryId ?>" aria-controls="<?= $categoryId ?>"><?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?></button>
-                    <?php endforeach; ?>
-                </nav>
+                <div class="staff-permission-jump-shell">
+                    <button type="button" class="staff-permission-scroll-cue is-left" data-staff-action="scroll-permission-categories" data-direction="left" aria-label="Scroll permission categories left"><i class="ti ti-chevron-left" aria-hidden="true"></i></button>
+                    <nav class="staff-permission-jumpbar" aria-label="Permission categories">
+                        <?php foreach($permission_categories as $category => $permissionKeys): $categoryId = 'acc_category_' . md5($category); ?>
+                        <button type="button" class="staff-permission-jump" data-staff-action="jump-permission-category" data-target="<?= $categoryId ?>" aria-controls="<?= $categoryId ?>"><?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?></button>
+                        <?php endforeach; ?>
+                    </nav>
+                    <button type="button" class="staff-permission-scroll-cue is-right" data-staff-action="scroll-permission-categories" data-direction="right" aria-label="Scroll permission categories right"><i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+                </div>
                 <div class="staff-permission-categories">
                     <?php foreach($permission_categories as $category => $permissionKeys): ?>
                     <section class="staff-permission-category" aria-labelledby="acc_category_<?= md5($category) ?>">

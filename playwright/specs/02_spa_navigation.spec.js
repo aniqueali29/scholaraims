@@ -252,7 +252,7 @@ test.describe('Phase 3 — SPA Navigation & Module Integrity', () => {
       'Academic & Learning',
       'Attendance',
       'Admissions & Lifecycle',
-      'Exams & Identification',
+      'Registration & Examinations',
       'Library',
       'Finance & Payroll',
       'Academic Setup',

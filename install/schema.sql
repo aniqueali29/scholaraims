@@ -501,6 +501,30 @@ CREATE TABLE `departments` (
 -- --------------------------------------------------------
 
 --
+-- Organizational department master for staff. This is intentionally
+-- separate from academic programs stored in `departments`.
+--
+
+CREATE TABLE `staff_departments` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL,
+  `source_role_id` int(11) DEFAULT NULL,
+  `name` varchar(100) NOT NULL,
+  `code` varchar(30) DEFAULT NULL,
+  `description` varchar(255) DEFAULT NULL,
+  `is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `display_order` int(11) NOT NULL DEFAULT 0,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_staff_departments_name` (`institution_id`,`name`),
+  UNIQUE KEY `uq_staff_departments_source_role` (`institution_id`,`source_role_id`),
+  KEY `idx_staff_departments_active` (`institution_id`,`is_active`,`display_order`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
 -- Table structure for table `email_logs`
 --
 
@@ -2573,6 +2597,7 @@ CREATE TABLE `roles` (
   `permissions` text DEFAULT NULL,
   `default_designation` varchar(100) DEFAULT NULL,
   `is_system` tinyint(4) DEFAULT 0,
+  `is_department_head` tinyint(1) NOT NULL DEFAULT 0,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
@@ -3618,6 +3643,7 @@ CREATE TABLE `users` (
   `role` varchar(50) NOT NULL DEFAULT 'staff',
   `base_salary` decimal(10,2) DEFAULT 0.00,
   `department_id` int(11) DEFAULT NULL,
+  `staff_department_id` int(11) DEFAULT NULL,
   `technology_id` int(11) DEFAULT NULL,
   `is_demo` tinyint(1) DEFAULT 0,
   `permissions` text DEFAULT NULL,
@@ -4692,6 +4718,7 @@ ALTER TABLE `users`
   ADD UNIQUE KEY `slug` (`slug`),
   ADD UNIQUE KEY `unique_username` (`username`),
   ADD KEY `idx_institution` (`institution_id`),
+  ADD KEY `idx_users_staff_department` (`institution_id`,`staff_department_id`),
   ADD KEY `idx_users_inst_staff_status` (`institution_id`,`staff_status`),
   ADD KEY `idx_users_demo_created` (`is_demo`,`created_at`);
 
@@ -5342,6 +5369,13 @@ ALTER TABLE `users`
 --
 -- Constraints for dumped tables
 --
+
+ALTER TABLE `users`
+  ADD CONSTRAINT `fk_users_staff_department` FOREIGN KEY (`staff_department_id`) REFERENCES `staff_departments` (`id`) ON DELETE SET NULL;
+
+ALTER TABLE `staff_departments`
+  ADD CONSTRAINT `fk_staff_departments_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_staff_departments_source_role` FOREIGN KEY (`source_role_id`) REFERENCES `roles` (`id`) ON DELETE RESTRICT;
 
 --
 -- Constraints for table `attendance_day_schedules`

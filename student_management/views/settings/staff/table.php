@@ -23,6 +23,16 @@ $offset = ($page - 1) * $limit;
 $sortBy = $filters['sort'];
 $sortOrder = $filters['order'];
 $staffTableInstitutionId = (int)($institution_id ?? ($_SESSION['institution_id'] ?? 0));
+$paginationPages = array_values(array_unique(array_filter([
+    1,
+    $page - 2,
+    $page - 1,
+    $page,
+    $page + 1,
+    $page + 2,
+    $totalPages,
+], static fn(int $paginationPage): bool => $paginationPage >= 1 && $paginationPage <= $totalPages)));
+sort($paginationPages);
 
 if (!function_exists('getStaffSortAttrs')) {
     function getStaffSortAttrs($col, $page, $filters) {
@@ -57,13 +67,14 @@ if (!function_exists('getStaffSortIcon')) {
             <h5 class="fw-bold text-slate-800">No Staff Members Found</h5>
         </div>
     <?php else: ?>
-        <div class="table-responsive">
+        <div class="table-responsive d-none d-md-block staff-desktop-table">
             <table class="table align-middle mb-0" id="staffTable">
                 <thead>
                     <tr>
                         <th class="ps-3 staff-sortable" <?= getStaffSortAttrs('u.name', $page, $filters) ?>>Staff Member <?= getStaffSortIcon('u.name', $sortBy, $sortOrder) ?></th>
                         <th class="staff-sortable" <?= getStaffSortAttrs('u.role', $page, $filters) ?>>Role &amp; Access <?= getStaffSortIcon('u.role', $sortBy, $sortOrder) ?></th>
-                        <th class="staff-sortable" <?= getStaffSortAttrs('d.name', $page, $filters) ?>>Program Group <?= getStaffSortIcon('d.name', $sortBy, $sortOrder) ?></th>
+                        <th>Department</th>
+                        <th class="staff-sortable" <?= getStaffSortAttrs('d.name', $page, $filters) ?>>Academic Program <?= getStaffSortIcon('d.name', $sortBy, $sortOrder) ?></th>
                         <th class="staff-technologies-heading">Technologies</th>
                         <th class="staff-sortable" <?= getStaffSortAttrs('u.designation', $page, $filters) ?>>Designation <?= getStaffSortIcon('u.designation', $sortBy, $sortOrder) ?></th>
                         <th>Contact</th>
@@ -179,7 +190,10 @@ if (!function_exists('getStaffSortIcon')) {
                                 </div>
                             </td>
                             <td>
-                                <div class="fw-600 text-slate-700 staff-department"><?= htmlspecialchars($staff['department_name'] ?? 'General') ?></div>
+                                <div class="fw-600 text-slate-700 staff-department"><?= htmlspecialchars($staff['organizational_department_name'] ?? 'Unassigned') ?></div>
+                            </td>
+                            <td>
+                                <div class="fw-600 text-slate-700 staff-academic-program"><?= htmlspecialchars($staff['department_name'] ?? 'None') ?></div>
                             </td>
                             <td class="staff-technologies-cell">
                                 <div class="staff-technologies-list">
@@ -288,31 +302,119 @@ if (!function_exists('getStaffSortIcon')) {
             </table>
         </div>
 
-        <!-- Modern Pagination -->
+        <div class="staff-mobile-list d-md-none" aria-label="Staff members">
+            <?php foreach ($staff_members as $staff):
+                $mobileRoleSlug = strtolower(trim((string)($staff['role'] ?? '')));
+                $mobileRoleLabel = $roleMap[$mobileRoleSlug]['label'] ?? ucfirst(str_replace('_', ' ', $mobileRoleSlug ?: 'staff'));
+                $mobileStatus = strtolower(trim((string)($staff['staff_status'] ?? 'active')));
+                $mobileStatusLabel = $mobileStatus === 'left' ? 'Left' : ($mobileStatus === 'inactive' ? 'Inactive' : 'Active');
+                $mobileStatusClass = $mobileStatus === 'left' ? 'is-left' : ($mobileStatus === 'inactive' ? 'is-inactive' : 'is-active');
+                $mobileDesignation = trim((string)($staff['designation'] ?? '')) ?: $mobileRoleLabel;
+                $mobileDepartment = trim((string)($staff['organizational_department_name'] ?? '')) ?: 'Unassigned';
+                $mobileProgram = trim((string)($staff['department_name'] ?? ''));
+                $mobileTechs = array_values(array_filter(array_map('trim', explode(',', (string)($staff['technology_names'] ?? '')))));
+                $mobileCanManage = StaffService::canManageProfile((string)($currentStaffActorRole ?? ''), $mobileRoleSlug, (string)($staff['profile_lock_level'] ?? 'none'));
+                $mobileInitial = strtoupper(substr(trim((string)($staff['name'] ?? 'U')), 0, 1));
+                $mobilePhone = trim((string)($staff['phone'] ?? ''));
+                $mobileProfileToken = StaffService::getStaffProfileToken((int)$staff['id'], $staffTableInstitutionId);
+            ?>
+                <article class="staff-mobile-card">
+                    <header class="staff-mobile-card-head">
+                        <div class="staff-mobile-avatar" aria-hidden="true"><?= htmlspecialchars($mobileInitial) ?></div>
+                        <div class="staff-mobile-identity">
+                            <h3><?= htmlspecialchars((string)$staff['name']) ?></h3>
+                            <div><?= htmlspecialchars((string)($staff['email'] ?? '')) ?></div>
+                        </div>
+                        <span class="staff-mobile-status <?= $mobileStatusClass ?>"><?= htmlspecialchars($mobileStatusLabel) ?></span>
+                        <?php if ($mobileCanManage): ?>
+                            <div class="dropdown staff-mobile-more">
+                                <button class="btn action-btn" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-expanded="false" aria-label="More actions for <?= htmlspecialchars((string)$staff['name'], ENT_QUOTES, 'UTF-8') ?>">
+                                    <i class="ti ti-dots-vertical"></i>
+                                </button>
+                                <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg p-2 staff-dropdown">
+                                    <?php if ($mobileRoleSlug !== 'admin'): ?>
+                                        <li><button type="button" class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="load-profile" data-id="<?= (int)$staff['id'] ?>" data-profile-token="<?= htmlspecialchars($mobileProfileToken, ENT_QUOTES, 'UTF-8') ?>"><i class="ti ti-user-circle text-primary fs-5"></i>View HR Dossier</button></li>
+                                    <?php endif; ?>
+                                    <li><button type="button" class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="reset-password" data-id="<?= (int)$staff['id'] ?>"><i class="ti ti-key text-warning fs-5"></i>Reset Password</button></li>
+                                    <?php if (StaffService::roleRank((string)($currentStaffActorRole ?? '')) >= 2): ?>
+                                        <li><button type="button" class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="profile-lock" data-id="<?= (int)$staff['id'] ?>" data-name="<?= htmlspecialchars((string)$staff['name'], ENT_QUOTES, 'UTF-8') ?>" data-lock-level="<?= htmlspecialchars((string)($staff['profile_lock_level'] ?? 'none'), ENT_QUOTES, 'UTF-8') ?>"><i class="ti ti-lock-cog text-primary fs-5"></i>Profile Protection</button></li>
+                                    <?php endif; ?>
+                                    <?php if ($mobileStatus !== 'active' && $mobileRoleSlug !== 'admin'): ?>
+                                        <li><hr class="dropdown-divider"></li>
+                                        <li><button type="button" class="dropdown-item text-danger py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="delete-staff" data-id="<?= (int)$staff['id'] ?>" data-name="<?= htmlspecialchars((string)$staff['name'], ENT_QUOTES, 'UTF-8') ?>"><i class="ti ti-trash fs-5"></i>Delete Staff</button></li>
+                                    <?php endif; ?>
+                                </ul>
+                            </div>
+                        <?php endif; ?>
+                    </header>
+
+                    <div class="staff-mobile-card-grid">
+                        <div><span>Role</span><strong><?= htmlspecialchars($mobileRoleLabel) ?></strong></div>
+                        <div><span>Designation</span><strong><?= htmlspecialchars($mobileDesignation) ?></strong></div>
+                        <div><span>Department</span><strong><?= htmlspecialchars($mobileDepartment) ?></strong></div>
+                        <div><span>Academic Program</span><strong><?= htmlspecialchars($mobileProgram !== '' ? $mobileProgram : 'None') ?></strong></div>
+                    </div>
+
+                    <?php if ($mobileTechs): ?>
+                        <div class="staff-mobile-techs" aria-label="Technology assignments">
+                            <?php foreach ($mobileTechs as $technology): ?><span><?= htmlspecialchars($technology) ?></span><?php endforeach; ?>
+                        </div>
+                    <?php endif; ?>
+
+                    <div class="staff-mobile-contact">
+                        <i class="ti ti-phone"></i><span><?= htmlspecialchars($mobilePhone !== '' && $mobilePhone !== '---' ? $mobilePhone : 'Phone not set') ?></span>
+                    </div>
+
+                    <footer class="staff-mobile-card-actions">
+                        <?php if ($mobileCanManage): ?>
+                            <button type="button" class="btn" data-staff-action="edit-staff" data-id="<?= (int)$staff['id'] ?>"><i class="ti ti-edit"></i>Edit Profile</button>
+                            <button type="button" class="btn" data-staff-action="manage-access" data-id="<?= (int)$staff['id'] ?>"><i class="ti ti-shield-lock"></i>Permissions</button>
+                        <?php else: ?>
+                            <span class="staff-mobile-protected"><i class="ti ti-lock"></i>Protected profile</span>
+                        <?php endif; ?>
+                    </footer>
+                </article>
+            <?php endforeach; ?>
+        </div>
+
         <?php if ($totalPages > 1): ?>
-            <div class="px-4 py-3 border-top bg-light d-flex justify-content-between align-items-center">
-                <div class="text-muted small">Showing <b><?= $offset + 1 ?></b> to <b><?= min($offset + $limit, $totalRecords) ?></b> of <b><?= $totalRecords ?></b> entries</div>
-                <nav>
-                    <ul class="pagination pagination-sm m-0 border-0">
+        <div class="staff-pagination-wrap d-flex flex-column flex-md-row align-items-center justify-content-between gap-3">
+            <label class="staff-page-size" for="staffLimitFilter">
+                <span>Show</span>
+                <select id="staffLimitFilter" aria-label="Staff members per page">
+                    <option value="12" <?= $limit === 12 ? 'selected' : '' ?>>12</option>
+                    <option value="24" <?= $limit === 24 ? 'selected' : '' ?>>24</option>
+                    <option value="48" <?= $limit === 48 ? 'selected' : '' ?>>48</option>
+                    <option value="96" <?= $limit === 96 ? 'selected' : '' ?>>96</option>
+                </select>
+                <span>per page</span>
+            </label>
+            <nav class="staff-pagination-nav" aria-label="Staff pagination">
+                    <ul class="pagination pagination-sm mb-0">
                         <li class="page-item <?= $page <= 1 ? 'disabled' : '' ?>">
-                            <button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark" <?= $page > 1 ? 'data-staff-action="load-page" data-page="' . ($page - 1) . '"' : '' ?>><i class="fas fa-chevron-left small"></i></button>
+                            <button type="button" class="page-link" data-staff-action="load-page" data-page="<?= max(1, $page - 1) ?>" aria-label="Previous page"><i class="fas fa-chevron-left"></i></button>
                         </li>
-                        <?php for ($i = max(1, $page - 2); $i <= min($totalPages, $page + 2); $i++): ?>
-                            <li class="page-item <?= $page == $i ? 'active' : '' ?>">
-                                <button type="button" class="page-link rounded-2 border-0 shadow-none <?= $page == $i ? 'text-white staff-page-link-active' : 'bg-white text-dark' ?>" data-staff-action="load-page" data-page="<?= $i ?>"><?= $i ?></button>
+                        <?php $previousPaginationPage = 0; ?>
+                        <?php foreach ($paginationPages as $paginationPage): ?>
+                            <?php if ($previousPaginationPage > 0 && $paginationPage > $previousPaginationPage + 1): ?>
+                                <li class="page-item disabled staff-pagination-gap"><span class="page-link">&hellip;</span></li>
+                            <?php endif; ?>
+                            <li class="page-item <?= $paginationPage === $page ? 'active' : '' ?>">
+                                <button type="button" class="page-link" data-staff-action="load-page" data-page="<?= (int)$paginationPage ?>"><?= (int)$paginationPage ?></button>
                             </li>
-                        <?php endfor; ?>
+                            <?php $previousPaginationPage = $paginationPage; ?>
+                        <?php endforeach; ?>
                         <li class="page-item <?= $page >= $totalPages ? 'disabled' : '' ?>">
-                            <button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark" <?= $page < $totalPages ? 'data-staff-action="load-page" data-page="' . ($page + 1) . '"' : '' ?>><i class="fas fa-chevron-right small"></i></button>
+                            <button type="button" class="page-link" data-staff-action="load-page" data-page="<?= min($totalPages, $page + 1) ?>" aria-label="Next page"><i class="fas fa-chevron-right"></i></button>
                         </li>
                     </ul>
-                </nav>
-            </div>
+            </nav>
+        </div>
         <?php endif; ?>
     <?php endif; ?>
 </div>
 
 <!-- Floating Add Staff Button (FAB) -->
-<button class="floating-add-btn" data-staff-action="open-add" title="Onboard Personnel">
+<button class="floating-add-btn sa-mobile-fab" data-staff-action="open-add" title="Onboard Personnel">
     <i class="ti ti-plus"></i>
 </button>

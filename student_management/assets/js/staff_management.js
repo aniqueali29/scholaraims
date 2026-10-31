@@ -31,7 +31,7 @@
             }
         });
 
-        $(document).on('change.staffManagementFilters', '#roleFilter, #deptFilter, #designationFilter, #staffStatusFilter', function() {
+        $(document).on('change.staffManagementFilters', '#roleFilter, #staffDepartmentFilter, #deptFilter, #designationFilter, #staffStatusFilter, #staffLimitFilter', function() {
             if ($('.modal.show').length > 0) return;
             loadStaffList(1);
         });
@@ -63,13 +63,15 @@
 
         var role = (r !== '' && r !== undefined) ? r : ($('#roleFilter').val() || '');
         var dept = (d !== '' && d !== undefined) ? d : ($('#deptFilter').val() || '');
+        var staffDepartment = $('#staffDepartmentFilter').val() || '';
         var designation = (desig !== '' && desig !== undefined) ? desig : ($('#designationFilter').val() || '');
         var status = (st !== '' && st !== undefined) ? st : ($('#staffStatusFilter').val() || 'active');
         var search = (s !== undefined) ? s : ($('#staffSearchInput').val() || '');
+        var limit = $('#staffLimitFilter').val() || '24';
         var curSort = sort || (window.currentStaffSort || 'u.created_at');
         var curOrder = order || (window.currentStaffOrder || 'DESC');
         
-        var url = 'settings/staff_management.php?page='+p+'&role='+encodeURIComponent(role)+'&dept='+encodeURIComponent(dept)+'&designation='+encodeURIComponent(designation)+'&status='+encodeURIComponent(status)+'&search='+encodeURIComponent(search)+'&sort='+encodeURIComponent(curSort)+'&order='+encodeURIComponent(curOrder);
+        var url = 'settings/staff_management.php?page='+p+'&limit='+encodeURIComponent(limit)+'&role='+encodeURIComponent(role)+'&staff_department='+encodeURIComponent(staffDepartment)+'&dept='+encodeURIComponent(dept)+'&designation='+encodeURIComponent(designation)+'&status='+encodeURIComponent(status)+'&search='+encodeURIComponent(search)+'&sort='+encodeURIComponent(curSort)+'&order='+encodeURIComponent(curOrder);
         
         refreshStaffModule(url);
     }
@@ -77,6 +79,7 @@
 
     function resetFilters() {
         $('#roleFilter').val('');
+        $('#staffDepartmentFilter').val('');
         $('#deptFilter').val('');
         $('#designationFilter').val('');
         $('#staffStatusFilter').val('active');
@@ -263,6 +266,7 @@
                 if (deptEl) {
                     deptEl.value = staff.department_id ? (staff.department_id + '|0') : '';
                 }
+                setVal('edit_staff_department_id', staff.staff_department_id || '');
 
                 filterTechOptions(deptEl, 'edit_tech_select');
 
@@ -927,6 +931,29 @@
         $techSelect.trigger('change.select2');
     }
 
+    function syncStaffPermissionScrollCues(shell) {
+        const bar = shell?.querySelector('.staff-permission-jumpbar');
+        const leftCue = shell?.querySelector('.staff-permission-scroll-cue.is-left');
+        const rightCue = shell?.querySelector('.staff-permission-scroll-cue.is-right');
+        if (!bar || !leftCue || !rightCue) return;
+
+        const maxScrollLeft = Math.max(0, bar.scrollWidth - bar.clientWidth);
+        leftCue.classList.toggle('is-visible', bar.scrollLeft > 4);
+        rightCue.classList.toggle('is-visible', maxScrollLeft - bar.scrollLeft > 4);
+    }
+
+    function initStaffPermissionJumpbars(container) {
+        (container || document).querySelectorAll('.staff-permission-jump-shell').forEach(shell => {
+            const bar = shell.querySelector('.staff-permission-jumpbar');
+            if (!bar) return;
+            if (bar.dataset.scrollCuesBound !== '1') {
+                bar.dataset.scrollCuesBound = '1';
+                bar.addEventListener('scroll', () => syncStaffPermissionScrollCues(shell), { passive: true });
+            }
+            window.requestAnimationFrame(() => syncStaffPermissionScrollCues(shell));
+        });
+    }
+
     window.openAddStaffModal = openAddStaffModal;
     window.openEditStaff = openEditStaff;
     window.openManageAccess = openManageAccess;
@@ -1078,6 +1105,13 @@
                 });
             } else if (action === 'jump-permission-category') {
                 document.getElementById(el.dataset.target || '')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            } else if (action === 'scroll-permission-categories') {
+                const shell = el.closest('.staff-permission-jump-shell');
+                const bar = shell?.querySelector('.staff-permission-jumpbar');
+                if (bar) {
+                    const direction = el.dataset.direction === 'left' ? -1 : 1;
+                    bar.scrollBy({ left: direction * Math.max(180, bar.clientWidth * 0.65), behavior: 'smooth' });
+                }
             }
 
         });
@@ -1098,6 +1132,15 @@
             else if (action === 'reset-password') window.submitResetPassword(e);
             else if (action === 'profile-lock') window.submitProfileLock(e);
         }, true);
+
+        document.addEventListener('shown.bs.modal', function(e) {
+            initStaffPermissionJumpbars(e.target);
+        });
+
+        document.addEventListener('shown.bs.tab', function(e) {
+            const pane = e.target?.getAttribute('data-bs-target');
+            if (pane) initStaffPermissionJumpbars(document.querySelector(pane));
+        });
 
         document.addEventListener('input', function(e) {
             if (e.target && e.target.id === 'add_username') {

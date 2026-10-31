@@ -54,6 +54,14 @@ View Partials & UI Components (student_management/views/*, auth/views/*)
    - Upgrade migration pipeline: `includes/migrations/list/m*.php` managed via `tools/run_database_migrations.php`.
    - All migrations are deterministic and idempotent.
 
+### Institution-Owned Roles and Staff Organization
+
+- Authority roles are institution-owned records. Starter roles are provisioned once during installation, remain fully editable, and are never recreated after deletion.
+- Runtime access is resolved from the institution role's permission set or an explicit user override; role names such as `admin` and `accountant` are not the canonical permission source.
+- A role with assigned staff cannot be deleted. Staff must first be transferred, and at least one role must retain Roles & Permissions Management access to prevent administrative lockout.
+- Staff always belong to a primary organizational department. Academic program assignment is optional, allowing non-teaching staff to belong directly to departments such as Finance, Admissions, or Examinations while teaching staff may additionally be assigned to DAE programs.
+- Organizational departments are role-backed: an institution role explicitly marked as a **Department Head role** creates the corresponding staff department. Roles continue to govern access, while the linked department record governs staff placement. The system does not invent preset organizational departments, and the head flag or role cannot be removed while staff remain assigned to its department.
+
 *For complete modularization details and service layer mappings, refer to [optimized.md](file:///c:/xampp/htdocs/scholaraims/optimized.md).*
 
 ---

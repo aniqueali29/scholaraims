@@ -37,9 +37,9 @@ function renderStaffTable(array $staffList, int $institutionId = 1): string {
     $staff_members = $staffList;
     $overview = [
         'current_page'  => 1,
-        'limit'         => 20,
+        'limit'         => 24,
         'total_records' => count($staffList),
-        'total_pages'   => 1,
+        'total_pages'   => max(1, (int)ceil(count($staffList) / 24)),
     ];
     $filters = [
         'role'        => '',
@@ -106,8 +106,13 @@ echo "--- 1. Testing Active Staff Dropdown ---\n";
 $htmlActive = renderStaffTable([$mockActiveStaff]);
 assert_test(strpos($htmlActive, 'class="staff-technologies-cell"') !== false, "Technologies column has a dedicated responsive cell");
 assert_test(strpos($htmlActive, 'class="staff-technologies-list"') !== false, "Technology badges render inside a wrapping container");
+assert_test(strpos($htmlActive, 'class="table-responsive d-none d-md-block staff-desktop-table"') !== false, "Desktop and tablet staff register remains tabular");
+assert_test(strpos($htmlActive, 'class="staff-mobile-list d-md-none"') !== false, "Phone layout renders a dedicated staff card list");
+assert_test(strpos($htmlActive, 'class="staff-mobile-card"') !== false, "Each phone staff record renders as a card");
 $staffCss = (string)file_get_contents(__DIR__ . '/../student_management/assets/css/staff_management.css');
 $editStaffModal = (string)file_get_contents(__DIR__ . '/../student_management/views/settings/staff/edit_modal.php');
+$staffJs = (string)file_get_contents(__DIR__ . '/../student_management/assets/js/staff_management.js');
+$staffController = (string)file_get_contents(__DIR__ . '/../student_management/settings/staff_management.php');
 assert_test((bool)preg_match('/\.staff-technologies-list\s*\{[^}]*flex-wrap:\s*wrap;/s', $staffCss), "Technology badge container wraps instead of widening the page");
 assert_test((bool)preg_match('/td\.staff-technologies-cell\s*\{[^}]*white-space:\s*normal;/s', $staffCss), "Technologies cell overrides the table-wide no-wrap rule");
 assert_test((bool)preg_match('/\.table-responsive\s*\{[^}]*max-width:\s*100%;[^}]*overflow-x:\s*auto\s*!important;/s', $staffCss), "Staff table keeps horizontal overflow inside its responsive container");
@@ -115,6 +120,17 @@ assert_test(strpos($staffCss, '@media (min-width: 992px)') === false || !preg_ma
 assert_test((bool)preg_match('/\.main-wrapper-refined\s*\{[^}]*min-width:\s*0;[^}]*max-width:\s*100%;[^}]*overflow-x:\s*hidden;/s', $staffCss), "Staff page cannot widen the application shell");
 assert_test(strpos($editStaffModal, 'gap-3 staff-edit-modal-title') !== false, "Edit Staff heading keeps visible space between its icon and title");
 assert_test(strpos($staffCss, '#editStaffModal .modal-content') !== false && strpos($staffCss, 'calc(100dvh - 16px)') !== false && strpos($staffCss, '@media (max-width: 359.98px)') !== false, "Edit Staff modal adapts to tablet, phone, and narrow-phone viewports");
+assert_test((bool)preg_match('/@media\s*\(max-width:\s*575\.98px\)[\s\S]*?#editStaffModal \.staff-modal-nav-pills \.nav-link\s*\{[^}]*min-height:\s*34px;/s', $staffCss), "Edit Staff tabs use compact phone sizing");
+assert_test((bool)preg_match('/@media\s*\(max-width:\s*575\.98px\)[\s\S]*?#editStaffModal \.staff-compact-avatar\s*\{[^}]*height:\s*44px;[^}]*width:\s*44px;/s', $staffCss), "Edit Staff photo panel uses a compact phone avatar");
+assert_test((bool)preg_match('/@media\s*\(max-width:\s*767\.98px\)[\s\S]*?\.staff-mobile-list/s', $staffCss), "Staff card layout is scoped to phone widths");
+assert_test((bool)preg_match('/@media\s*\(max-width:\s*767\.98px\)[\s\S]*?\.custom-table-card\s*>\s*\.staff-desktop-table\s*\{\s*display:\s*none\s*!important;/s', $staffCss), "Shared table styles cannot force the desktop register onto phones");
+assert_test((bool)preg_match('/@media\s*\(max-width:\s*767\.98px\)[\s\S]*?\.custom-table-card\s*>\s*\.staff-mobile-list\s*\{\s*display:\s*block\s*!important;/s', $staffCss), "Phone staff cards are explicitly displayed below 768px");
+assert_test(strpos($htmlActive, 'id="staffLimitFilter"') === false, "Staff pagination stays hidden when filtered results fit on one page");
+$htmlPaginated = renderStaffTable(array_fill(0, 25, $mockActiveStaff));
+assert_test(strpos($htmlPaginated, 'id="staffLimitFilter"') !== false && strpos($htmlPaginated, '<option value="96"') !== false, "Staff pagination appears with the Students-style selector when a second page exists");
+assert_test(strpos($staffController, 'in_array($limit, [12, 24, 48, 96], true)') !== false, "Staff page size is validated server-side");
+assert_test(strpos($staffJs, "$('#staffLimitFilter').val() || '24'") !== false && strpos($staffJs, "'&limit='+encodeURIComponent(limit)") !== false, "Staff pagination preserves the selected page size during AJAX navigation");
+assert_test((bool)preg_match('/@media\s*\(max-width:\s*767\.98px\)[\s\S]*?\.staff-pagination-nav \.pagination\s*\{[^}]*flex-wrap:\s*nowrap;/s', $staffCss), "Staff pagination stays compact and responsive on phones");
 assert_test(strpos($htmlActive, 'data-staff-action="delete-staff"') === false, "Active staff dropdown strictly DOES NOT contain 'Delete Staff'");
 assert_test(strpos($htmlActive, 'data-staff-action="toggle-status-submenu"') !== false, "Active staff dropdown contains 'Change Status' submenu toggle");
 assert_test(strpos($htmlActive, 'dropdown-submenu-menu') !== false, "Active staff dropdown contains nested dropdown-submenu-menu");

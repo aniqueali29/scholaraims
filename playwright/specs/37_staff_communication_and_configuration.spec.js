@@ -57,7 +57,7 @@ test.describe('Phase 4.6 — Staff, Communication & Configuration Verification',
     const staffRow = page.locator('tr:has-text("Active_Teacher")');
     await expect(staffRow).toBeVisible({ timeout: 10000 });
     await expect(staffRow.locator('.staff-role-badge')).toBeVisible();
-    await expect(staffRow.locator('.staff-department')).toContainText('Department');
+    await expect(staffRow.locator('.staff-academic-program')).toContainText('Department');
 
     // Verify technology program badge is rendered
     await expect(staffRow.locator('.staff-tech-badge')).toBeVisible();
@@ -74,16 +74,16 @@ test.describe('Phase 4.6 — Staff, Communication & Configuration Verification',
 
     await page.goto('student_management/index.php?module=settings/role_management.php', { waitUntil: 'domcontentloaded' });
 
-    // Assert role cards container renders
+    // Assert the responsive role register renders.
     const pageContainer = page.locator('.sa-module-page');
     await expect(pageContainer).toBeVisible({ timeout: 15000 });
 
     // Check presence of custom role created by fixture
-    const customRoleCard = page.locator('.card:has-text("Lab_Manager")');
-    await expect(customRoleCard).toBeVisible({ timeout: 10000 });
+    const customRoleEntry = page.locator('.role-card-col:visible', { hasText: 'Lab_Manager' }).first();
+    await expect(customRoleEntry).toBeVisible({ timeout: 10000 });
 
     // Click edit on the custom role to open permission matrix modal
-    const editBtn = customRoleCard.locator('[data-role-action="edit-role"]');
+    const editBtn = customRoleEntry.locator('[data-role-action="edit-role"]');
     await expect(editBtn).toBeVisible();
     await editBtn.click();
 

@@ -3,7 +3,7 @@
  * ScholarAIMS - Role vs Designation Separation Verification Suite
  *
  * Verifies:
- * 1. Roles table default_designation column & system roles auto-seeding.
+ * 1. Roles table default_designation column & one-time starter-role provisioning.
  * 2. Custom role creation and update with default_designation.
  * 3. Staff member creation with empty designation defaulting to role default_designation.
  * 4. Staff member creation with custom designation preserving official job title.
@@ -24,6 +24,10 @@ echo "=== Running Role vs Designation Separation Verification Suite ===" . PHP_E
 
 $prefix = 'DEV_TEST_ROLEDESIG_' . bin2hex(random_bytes(3)) . '_';
 $errors = [];
+$captchaProviderRow = $conn->query("SELECT setting_value FROM app_settings WHERE setting_key = 'captcha_provider' LIMIT 1")->fetch_assoc();
+$captchaProviderExisted = $captchaProviderRow !== null;
+$captchaProviderBefore = (string)($captchaProviderRow['setting_value'] ?? '');
+$conn->query("INSERT INTO app_settings (setting_key, setting_value) VALUES ('captcha_provider', 'math') ON DUPLICATE KEY UPDATE setting_value = 'math'");
 
 $conn->query("DELETE FROM users WHERE institution_id = 0 AND email LIKE 'DEV_TEST_ROLEDESIG_%'");
 $conn->query("DELETE FROM roles WHERE institution_id = 0 AND role_slug LIKE 'lab_officer_%'");
@@ -66,11 +70,16 @@ try {
 
     $conn->query("INSERT INTO users (institution_id, name, email, password, role, blocked) VALUES ($instBId, 'Admin B', '$adminBEmail', 'hash', 'super_admin', 0)");
     $adminBId = (int)$conn->insert_id;
+    RoleService::seedInitialRoles($conn, $instAId);
+    RoleService::seedInitialRoles($conn, $instBId);
+    $staffDepartmentAId = (int)($conn->query("SELECT id FROM staff_departments WHERE institution_id = $instAId ORDER BY id LIMIT 1")->fetch_assoc()['id'] ?? 0);
+    $staffDepartmentBId = (int)($conn->query("SELECT id FROM staff_departments WHERE institution_id = $instBId ORDER BY id LIMIT 1")->fetch_assoc()['id'] ?? 0);
+    assertTest($staffDepartmentAId > 0 && $staffDepartmentBId > 0, 'Starter head roles provide organizational departments for both tenants');
 
     // -------------------------------------------------------------------------
-    // Case 1: System Roles Auto-Seeding & Default Designation Integrity
+    // Case 1: Starter Role Provisioning & Default Designation Integrity
     // -------------------------------------------------------------------------
-    echo "--- Case 1: System Roles Auto-Seeding with Default Designations ---" . PHP_EOL;
+    echo "--- Case 1: Editable Starter Roles with Default Designations ---" . PHP_EOL;
 
     $rolesA = RoleService::syncAndGetRoles($conn, $instAId);
     assertTest(!empty($rolesA), "syncAndGetRoles returns roles for Tenant A");
@@ -99,7 +108,7 @@ try {
         );
     }
 
-    // Verify system role designation customization on Role Configuration
+    // Verify starter role permissions and designation are both editable
     $teacherRoleId = null;
     foreach ($rolesA as $r) {
         if ($r['role_slug'] === 'teacher') {
@@ -109,10 +118,10 @@ try {
     }
     if ($teacherRoleId) {
         $sysUpdateRes = RoleService::updatePermissions($conn, $instAId, $teacherRoleId, ['all'], $adminAEmail, 'Faculty Member');
-        assertTest(($sysUpdateRes['success'] ?? false) === true, "System role designation can be customized on Role Configuration");
+        assertTest(($sysUpdateRes['success'] ?? false) === true, "Starter role can be customized on Role Configuration");
         $tRole = RoleService::getRole($conn, $instAId, $teacherRoleId);
         assertTest(($tRole['default_designation'] ?? '') === 'Faculty Member', "System role default_designation updated to 'Faculty Member'");
-        assertTest(($tRole['permissions'] ?? '') !== 'all', "System role permissions remained protected and immutable");
+        assertTest(($tRole['permissions'] ?? '') === 'all', "Starter role permissions are editable");
         // Revert to Teacher / Lecturer for downstream tests
         RoleService::updatePermissions($conn, $instAId, $teacherRoleId, [], $adminAEmail, 'Teacher / Lecturer');
     }
@@ -157,8 +166,15 @@ try {
     assertTest(($updatedDesigMaster['recommended_role'] ?? '') === $customRoleSlug, "Updated custom role default designation keeps recommended_role '$customRoleSlug'");
 
     // Render HTML check
-    $renderedHtml = RoleService::renderRoleEditHtml($roleForEdit);
-    assertTest(strpos($renderedHtml, "value='$updatedDesig'") !== false, "RoleService::renderRoleEditHtml contains updated designation field value");
+    $renderedHtml = RoleService::renderRoleEditHtml(
+        $roleForEdit,
+        DesignationService::getDesignations($conn, $instAId)
+    );
+    assertTest(
+        strpos($renderedHtml, "<select name='default_designation'") !== false
+            && strpos($renderedHtml, "value='$updatedDesig' selected") !== false,
+        'RoleService::renderRoleEditHtml selects the role title from Designation Master'
+    );
 
     // -------------------------------------------------------------------------
     // Case 3: Staff Creation — Empty Designation Fallback
@@ -172,6 +188,7 @@ try {
         'name'            => 'Teacher Empty Desig',
         'email'           => strtolower($prefix . "teacher_empty@test.com"),
         'role'            => 'teacher',
+        'staff_department_id' => $staffDepartmentAId,
         'designation'     => '', // Left blank intentionally
         'phone'           => '03001234567',
         'employment_type' => 'Full-time'
@@ -200,6 +217,7 @@ try {
         'name'            => 'Teacher IT Officer',
         'email'           => strtolower($prefix . "teacher_it@test.com"),
         'role'            => 'teacher',
+        'staff_department_id' => $staffDepartmentAId,
         'designation'     => 'IT Officer', // Role is Teacher, Designation is IT Officer
         'phone'           => '03009876543',
         'employment_type' => 'Full-time'
@@ -329,6 +347,7 @@ try {
         'name'            => 'General Staff with Big Title',
         'email'           => strtolower($prefix . "staff_bigtitle@test.com"),
         'role'            => 'staff',
+        'staff_department_id' => $staffDepartmentAId,
         'designation'     => 'Principal / Vice Chancellor',
         'phone'           => '03001112233',
         'employment_type' => 'Full-time'
@@ -360,7 +379,10 @@ try {
     $staff2Email = strtolower($prefix . "teacher_it@test.com");
     $_SESSION['captcha_answer'] = 42;
     $loginRes = $authService->attemptLogin($staff2Email, $staff2Pass, '42', $secHelper);
-    assertTest(($loginRes['success'] ?? false) === true, "Custom role staff member authenticated successfully");
+    assertTest(
+        ($loginRes['success'] ?? false) === true,
+        "Custom role staff member authenticated successfully (result: " . json_encode($loginRes) . ")"
+    );
     assertTest(($loginRes['role'] ?? '') === $customRoleSlug, "Runtime auth session role is '$customRoleSlug' (not coerced or demoted)");
     assertTest(
         ($loginRes['permissions'] ?? []) === ['students', 'attendance', 'library'],
@@ -381,6 +403,7 @@ try {
         'name'            => 'Empty Role Staff',
         'email'           => strtolower($prefix . "staff_empty_perms@test.com"),
         'role'            => $emptyRoleSlug,
+        'staff_department_id' => $staffDepartmentAId,
         'designation'     => 'Empty Officer',
         'phone'           => '03007778899',
         'employment_type' => 'Full-time'
@@ -424,7 +447,7 @@ try {
     echo "--- Case 7b: Available Designations Aggregation Verification ---" . PHP_EOL;
 
     $availDesigs = $staffService->getAvailableDesignations($instAId);
-    assertTest(in_array('Teacher / Lecturer', $availDesigs), "Available designations includes system role default 'Teacher / Lecturer'");
+    assertTest(in_array('Teacher / Lecturer', $availDesigs), "Available designations includes starter role default 'Teacher / Lecturer'");
     assertTest(in_array('Chief Laboratory Inspector', $availDesigs), "Available designations includes custom title assigned to staff 2 ('Chief Laboratory Inspector')");
 
     // -------------------------------------------------------------------------
@@ -449,6 +472,7 @@ try {
         'name'            => 'Tenant B Staff with Foreign Role',
         'email'           => strtolower($prefix . "tenant_b_hack@test.com"),
         'role'            => $customRoleSlug,
+        'staff_department_id' => $staffDepartmentBId,
         'designation'     => 'Hacker',
         'phone'           => '03009998877',
         'employment_type' => 'Full-time'
@@ -467,10 +491,19 @@ try {
     echo "--- Teardown: Cleaning Test Fixtures ---" . PHP_EOL;
     if (isset($instAId, $instBId)) {
         $conn->query("DELETE FROM users WHERE institution_id IN ($instAId, $instBId)");
+        $conn->query("DELETE FROM staff_departments WHERE institution_id IN ($instAId, $instBId)");
         $conn->query("DELETE FROM roles WHERE institution_id IN ($instAId, $instBId)");
         $conn->query("DELETE FROM departments WHERE institution_id IN ($instAId, $instBId)");
         $conn->query("DELETE FROM institutions WHERE id IN ($instAId, $instBId)");
         echo "  [CLEAN] Removed test institutions $instAId and $instBId." . PHP_EOL;
+    }
+    if ($captchaProviderExisted) {
+        $restoreCaptcha = $conn->prepare("UPDATE app_settings SET setting_value = ? WHERE setting_key = 'captcha_provider'");
+        $restoreCaptcha->bind_param('s', $captchaProviderBefore);
+        $restoreCaptcha->execute();
+        $restoreCaptcha->close();
+    } else {
+        $conn->query("DELETE FROM app_settings WHERE setting_key = 'captcha_provider'");
     }
 }
 

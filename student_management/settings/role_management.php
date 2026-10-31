@@ -11,8 +11,7 @@ require_once('../../includes/app_context.php');
 require_once('../../includes/RoleService.php');
 require_once('../../includes/DesignationService.php');
 
-// ACCESS CONTROL: Only Super Admin
-if (!in_array($_SESSION['role'] ?? '', ['super_admin'], true)) {
+if (!checkPermission('role_management')) {
     header("Location: ../index.php");
     exit;
 }
@@ -24,14 +23,13 @@ $full_modules_list = RoleService::getModuleCatalog();
 $designations = DesignationService::getDesignations($conn, $institution_id);
 
 $total_roles = count($roles);
-$system_roles_count = count(array_filter($roles, fn($r) => (int)($r['is_system'] ?? 0) === 1));
-$custom_roles_count = $total_roles - $system_roles_count;
 $total_staff_assigned = array_sum($staff_counts);
 $total_designations = count($designations);
 $active_designations_count = count(array_filter($designations, fn($d) => (int)($d['is_active'] ?? 0) === 1));
 $unique_designations_count = $total_designations;
 ?>
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?= file_exists(__DIR__ . '/../assets/css/page_header.css') ? filemtime(__DIR__ . '/../assets/css/page_header.css') : time() ?>">
+<link rel="stylesheet" href="assets/css/responsive_filter_drawer.css?v=<?= file_exists(__DIR__ . '/../assets/css/responsive_filter_drawer.css') ? filemtime(__DIR__ . '/../assets/css/responsive_filter_drawer.css') : time() ?>">
 <link rel="stylesheet" href="assets/css/role_management.css?v=<?= file_exists(__DIR__ . '/../assets/css/role_management.css') ? filemtime(__DIR__ . '/../assets/css/role_management.css') : time() ?>">
 
 <div class="sa-module-page" data-csrf-token="<?= htmlspecialchars((string)($_SESSION['csrf_token'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">

@@ -278,7 +278,7 @@ if (empty($_GET['ajax'])):
     ?>
 
     <?php if ($can_issue_form_voucher): ?>
-        <button type="button" class="admission-intake-issue-fab d-md-none" data-bs-toggle="modal" data-bs-target="#issueFormVoucherModal" aria-label="Issue form voucher" title="Issue form voucher">
+        <button type="button" class="admission-intake-issue-fab sa-mobile-fab d-md-none" data-bs-toggle="modal" data-bs-target="#issueFormVoucherModal" aria-label="Issue form voucher" title="Issue form voucher">
             <i class="fas fa-plus" aria-hidden="true"></i>
         </button>
     <?php endif; ?>

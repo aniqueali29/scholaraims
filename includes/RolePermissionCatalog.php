@@ -76,6 +76,7 @@ final class RolePermissionCatalog {
         'institution_profile'    => 'Institution Profile',
         'email_administration'   => 'Email Administration',
         'staff_management'       => 'Staff Management',
+        'role_management'        => 'Roles & Permissions Management',
         'module_management'      => 'Module Configuration',
         'audit_logs'             => 'Audit Logs',
         'audit_admin_activity'   => 'Audit - Admin Activity',
@@ -159,7 +160,7 @@ final class RolePermissionCatalog {
             'announcements', 'communication_logs', 'email_administration', 'sms_monitoring',
         ],
         'Administration & Security' => [
-            'institution_profile', 'staff_management', 'module_management', 'audit_logs',
+            'institution_profile', 'staff_management', 'role_management', 'module_management', 'audit_logs',
             'audit_admin_activity', 'audit_staff_activity', 'audit_student_activity',
             'audit_login_history', 'audit_authentication', 'audit_sensitive', 'audit_sensitive_data',
             'audit_export', 'audit_dpa_export', 'audit_dpa_redact',
@@ -273,10 +274,9 @@ final class RolePermissionCatalog {
 
     /**
      * Resolves effective permissions adhering to canonical runtime authorization precedence:
-     * 1. super_admin / owner platform bypass (['all'])
-     * 2. Non-null user permissions override (where null inherits; empty string is explicit deny-all)
-     * 3. Canonical system-role permissions (JSON-backed RBAC hierarchy)
-     * 4. Institution custom-role permissions (from database table roles)
+     * 1. Non-null user permissions override (where null inherits; empty string is explicit deny-all)
+     * 2. Institution role permissions (from database table roles)
+     * 3. Template permissions only for non-database bootstrap/test contexts
      *
      * @param mysqli|null $conn Database connection for looking up custom roles if needed
      * @param int $institutionId Institution ID
@@ -293,17 +293,8 @@ final class RolePermissionCatalog {
         ?array $customRoleCache = null
     ): array {
         $normalizedRole = strtolower(trim($role));
-        if (in_array($normalizedRole, ['super_admin', 'owner'], true)) {
-            return ['all'];
-        }
-
         if ($userPermissions !== null) {
             return array_values(array_filter(array_map('trim', explode(',', (string)$userPermissions))));
-        }
-
-        $systemRolePermissions = self::permissionsForRole($normalizedRole);
-        if ($systemRolePermissions !== []) {
-            return $systemRolePermissions;
         }
 
         if ($customRoleCache !== null && array_key_exists($normalizedRole, $customRoleCache)) {
@@ -324,9 +315,10 @@ final class RolePermissionCatalog {
                         : [];
                 }
             }
+            return [];
         }
 
-        return [];
+        return self::permissionsForRole($normalizedRole);
     }
 
     /**

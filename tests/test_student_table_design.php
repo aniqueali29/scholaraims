@@ -46,6 +46,8 @@ $checks = [
     str_contains($table, 'id="studentLimitFilter"'),
     !str_contains($filters, 'id="studentLimitFilter"'),
     str_contains($table, 'students-pagination-gap'),
+    str_contains($table, '<?php if ($students_total_pages > 1): ?>')
+        && strpos($table, '<?php if ($students_total_pages > 1): ?>') < strpos($table, 'class="students-pagination-wrap'),
     !str_contains($table, 'id="studentTableBulkActions"'),
     !str_contains($table, 'class="students-table-tool dropdown-toggle"'),
     str_contains($styles, 'white-space: nowrap;'),
@@ -67,7 +69,7 @@ $checks = [
     str_contains($styles, 'border-radius: 0 0 14px 14px;'),
     str_contains($styles, '.students-page-wrap.students-list-active .student-filter-bar .select-all-wrap'),
     substr_count($script, "document.getElementById('selectAllTable')") >= 1,
-    str_contains($script, 'const selectedQueue = admissionQueueBtn.dataset.admissionQueue'),
+    str_contains($script, 'const selectedQueue = admissionQueueBtn.classList.contains'),
     str_contains($script, "button.setAttribute('aria-pressed', isActive ? 'true' : 'false')"),
     str_contains($script, "e.target.id === 'selectAllTable'"),
     substr_count($service, 'AS admission_session_id') >= 2,
