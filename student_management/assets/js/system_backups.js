@@ -74,6 +74,37 @@
         document.querySelectorAll('.modal-backdrop').forEach(backdrop => backdrop.remove());
     }
 
+    function initBackupToolsMenuPortal() {
+        const dropdown = document.querySelector('.backup-tools-dropdown');
+        const toggle = dropdown?.querySelector('[data-bs-toggle="dropdown"]');
+        const menu = dropdown?.querySelector('.backup-tools-menu');
+        if (!dropdown || !toggle || !menu || dropdown.dataset.portalReady === '1') return;
+
+        dropdown.dataset.portalReady = '1';
+        const restoreMenu = () => {
+            menu.classList.remove('backup-tools-menu-portal');
+            menu.removeAttribute('style');
+            dropdown.appendChild(menu);
+        };
+
+        dropdown.addEventListener('shown.bs.dropdown', () => {
+            const rect = toggle.getBoundingClientRect();
+            document.body.appendChild(menu);
+            menu.classList.add('backup-tools-menu-portal');
+            const width = Math.min(Math.max(menu.scrollWidth, 190), window.innerWidth - 24);
+            const left = Math.min(Math.max(12, rect.left), window.innerWidth - width - 12);
+            const top = rect.bottom + 6;
+            Object.assign(menu.style, {
+                display: 'block',
+                width: width + 'px',
+                zIndex: '2050'
+            });
+            menu.style.setProperty('left', left + 'px', 'important');
+            menu.style.setProperty('top', top + 'px', 'important');
+        });
+        dropdown.addEventListener('hidden.bs.dropdown', restoreMenu);
+    }
+
     function triggerInstantBackup(btn) {
         const modalEl = document.getElementById('instantBackupProgressModal');
         let bsModal = null;
@@ -411,6 +442,8 @@
             notifyUser('Backup archive upload failed.', 'danger');
         });
     }
+
+    initBackupToolsMenuPortal();
 
     // Modal Cleanup Listener
     $('#smartSchedulerInfoModal, #gdriveApiModal, #instantBackupProgressModal, #restoreProgressModal').on('hidden.bs.modal', cleanupBackupModalState);
