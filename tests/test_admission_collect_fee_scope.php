@@ -49,6 +49,7 @@ admission_collect_scope_assert(strpos($page, '$canCollectStudentInvoices = $allo
 admission_collect_scope_assert(strpos($page, '$invoiceCollectionAllowed') !== false, 'Configured standard invoices can pass the Admission desk scope guard');
 admission_collect_scope_assert(strpos($page, '$feeService->recordPayment(') !== false, 'Admission collect page uses centralized invoice payment recording');
 admission_collect_scope_assert(strpos($page, 'name="action" value="find_fee"') !== false && strpos($page, 'retryCreditByReceiptCode') !== false, 'Emergency voucher search uses a CSRF-protected automatic credit-link action');
+admission_collect_scope_assert(strpos($page, 'action="admission_collect_fees.php" class="row g-3 align-items-end" data-native-submit') !== false, 'Voucher search preserves server redirects instead of being replaced by the SPA form interceptor');
 admission_collect_scope_assert(strpos($page, "checkPermission('emergency_receipt_reconcile')") !== false, 'Automatic emergency credit linking requires reconciliation permission');
 admission_collect_scope_assert(strpos($page, 'prepareCollection($ref)') !== false && strpos($page, "'invoices?collect_ref='") !== false, 'Unused emergency vouchers continue into the secure Finance Invoices collection workflow');
 admission_collect_scope_assert(strpos($page, 'name="transaction_ref"') !== false, 'Student invoice collection captures the required transaction reference');
