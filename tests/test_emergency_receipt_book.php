@@ -61,7 +61,7 @@ try {
     $check(str_contains($service, "FOR UPDATE"), 'receipt reconciliation uses row locking');
     $check(str_contains($service, 'createAssignmentCharge') && str_contains($service, 'recordPayment'), 'reconciliation creates only approved charges and applies the credit through the normal payment service');
     $check(str_contains($service, 'prepareCollection') && str_contains($service, 'lookupForCollection') && str_contains($service, 'collectForCollection'), 'Collect Fees supports voucher, roll-number lookup, and final collection as separate safe steps');
-    $check(str_contains($service, 'creditOptions') && str_contains($service, 'applyCreditToInvoice') && str_contains($service, 'retryCredit') && str_contains($service, 'reassignCredit'), 'stranded emergency credit has retry, manual allocation, and correction paths');
+    $check(str_contains($service, 'creditOptions') && str_contains($service, 'applyCreditToInvoice') && str_contains($service, 'retryCredit') && str_contains($service, 'retryCreditByReceiptCode') && str_contains($service, 'reassignCredit'), 'stranded emergency credit has automatic lookup retry, manual allocation, and correction paths');
     $check(str_contains($service, 'feeTargets') && str_contains($service, 'fee_purpose') && str_contains($service, 'handwritten_fee_description'), 'handwritten purpose and exact official target are preserved');
     $check(str_contains($service, 'payer_name') && str_contains($service, 'payer_relationship'), 'emergency reconciliation preserves payer identity');
     $check(str_contains($service, 'allocation_state') && str_contains($service, 'allocation_message'), 'post-capture allocation is a durable retryable stage');

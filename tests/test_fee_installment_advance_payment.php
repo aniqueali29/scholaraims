@@ -3,6 +3,7 @@ define('SUPPRESS_ERROR_HANDLER', true);
 require_once __DIR__ . '/../connection/db_config.php';
 require_once __DIR__ . '/../includes/FeeInvoiceService.php';
 require_once __DIR__ . '/../includes/FeePaymentService.php';
+require_once __DIR__ . '/../includes/EmergencyReceiptService.php';
 
 $suffix = 'ADV_' . bin2hex(random_bytes(4));
 $institutionId = $sessionId = $departmentId = $technologyId = $studentId = 0;
@@ -144,6 +145,12 @@ try {
     advance_payment_assert($restoredCredit && (float)$restoredCredit['available_amount'] === 5000.0 && $restoredCredit['status'] === 'partial', 'Voiding restores the amount to student credit instead of creating or deleting cash');
     $activeApplications = (int)$conn->query("SELECT COUNT(*) FROM student_fee_credit_applications WHERE institution_id = {$institutionId} AND credit_id = {$studentCreditId} AND reversed_at IS NULL")->fetch_column();
     advance_payment_assert($activeApplications === 1, 'The reversed credit link is retained as audit history and excluded from the active balance');
+    $relinked=(new EmergencyReceiptService($conn,$institutionId,$sessionId,$userId,new DateTimeZone('Asia/Karachi')))->retryCreditByReceiptCode($receiptCode,$institution,$email);
+    advance_payment_assert(($relinked['status'] ?? '') === 'success', 'Searching an unlinked F voucher automatically reapplies its available credit');
+    $relinkedCredit=$conn->query("SELECT available_amount,status FROM student_fee_credits WHERE id = {$studentCreditId}")->fetch_assoc();
+    advance_payment_assert($relinkedCredit && (float)$relinkedCredit['available_amount'] === 0.0 && $relinkedCredit['status'] === 'allocated', 'Automatic F-voucher linking consumes the restored credit exactly once');
+    $relinkedLookup=$invoiceService->findInvoiceByRef($receiptCode,true);
+    advance_payment_assert(($relinkedLookup['status'] ?? '') === 'success' && !empty($relinkedLookup['emergency_allocations']), 'F voucher resolves to the official system invoice after automatic linking');
 } finally {
     if ($institutionId > 0) {
         $conn->query("DELETE FROM accounting_ledger_entries WHERE institution_id = {$institutionId}");
