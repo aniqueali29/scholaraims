@@ -1148,6 +1148,8 @@ window.FinanceModule = window.FinanceModule || {};
                 emergencyTarget.disabled = true;
                 if (window.jQuery && jQuery.fn.select2 && jQuery(emergencyTarget).hasClass('select2-hidden-accessible')) jQuery(emergencyTarget).trigger('change');
             }
+            const emergencyPurpose = document.getElementById('emergencyVoucherPurpose');
+            if (emergencyPurpose && window.jQuery && jQuery.fn.select2 && jQuery(emergencyPurpose).hasClass('select2-hidden-accessible')) jQuery(emergencyPurpose).val([]).trigger('change');
             modal.show();
         }
     };
@@ -1193,7 +1195,7 @@ window.FinanceModule = window.FinanceModule || {};
                 document.getElementById('emergencyStudentMeta').textContent = [student.roll_no, student.class_name, student.shift].filter(Boolean).join(' | ');
                 const target = document.getElementById('emergencyVoucherFeeTarget');
                 if (target) {
-                    target.innerHTML = '<option value="">Select exact written fee target</option>';
+                        target.innerHTML = '';
                     (result.fee_targets || []).forEach(item => {
                         const option = document.createElement('option');
                         option.value = `${item.kind}:${item.id}`;
@@ -1212,12 +1214,16 @@ window.FinanceModule = window.FinanceModule || {};
                         if (!$target.hasClass('select2-hidden-accessible')) {
                             $target.select2({ width: '100%', dropdownParent: jQuery('#voucherRefModal') });
                         }
-                        $target.val(matchedInvoiceId > 0 ? `invoice:${matchedInvoiceId}` : '').trigger('change');
+                            $target.val(matchedInvoiceId > 0 ? [`invoice:${matchedInvoiceId}`] : []).trigger('change');
                     } else if (matchedInvoiceId > 0) {
                         target.value = `invoice:${matchedInvoiceId}`;
                     }
                 }
                 document.getElementById('emergencyStudentMatch')?.classList.remove('d-none');
+                if (window.jQuery && jQuery.fn.select2) {
+                    const $purpose = jQuery('#emergencyVoucherPurpose');
+                    if (!$purpose.hasClass('select2-hidden-accessible')) $purpose.select2({ width: '100%', dropdownParent: jQuery('#voucherRefModal'), placeholder: 'Select one or more' });
+                }
                 document.getElementById('emergencyVoucherAmount')?.focus();
             })
             .catch(error => {
@@ -1231,13 +1237,18 @@ window.FinanceModule = window.FinanceModule || {};
         const box = document.getElementById('emergencyVoucherCollectBox');
         const amount = document.getElementById('emergencyVoucherAmount')?.value || '';
         const receivedDate = document.getElementById('emergencyVoucherDate')?.value || '';
-        const targetOption = document.getElementById('emergencyVoucherFeeTarget')?.selectedOptions[0];
-        const purpose = document.getElementById('emergencyVoucherPurpose')?.value || '';
+        const targetOptions = Array.from(document.getElementById('emergencyVoucherFeeTarget')?.selectedOptions || []).filter(option => option.dataset.kind);
+        const purposes = Array.from(document.getElementById('emergencyVoucherPurpose')?.selectedOptions || []).map(option => option.value).filter(Boolean);
         const feeDescription = document.getElementById('emergencyVoucherFeeDescription')?.value.trim() || '';
-        if (Number(amount) <= 0 || !receivedDate || !targetOption?.dataset.kind || !purpose || !feeDescription) {
-            if (typeof showToast === 'function') showToast('Enter the amount, date, handwritten purpose, description, and exact official fee target.', 'danger');
+        if (Number(amount) <= 0 || !receivedDate || !targetOptions.length || !purposes.length || !feeDescription) {
+            if (typeof showToast === 'function') showToast('Enter the amount, date, at least one handwritten purpose, description, and official fee target.', 'danger');
             return;
         }
+        if (targetOptions.length > 1 && targetOptions.some(option => option.dataset.kind !== 'invoice')) {
+            if (typeof showToast === 'function') showToast('Multiple selections must all be official invoices.', 'danger');
+            return;
+        }
+        const targetOption = targetOptions[0];
         const original = button.innerHTML;
         const receiptWindow = window.open('about:blank', '_blank');
         if (receiptWindow) receiptWindow.opener = null;
@@ -1253,7 +1264,8 @@ window.FinanceModule = window.FinanceModule || {};
         data.set('notes', document.getElementById('emergencyVoucherNotes')?.value.trim() || '');
         data.set('target_kind', targetOption.dataset.kind);
         data.set('target_id', targetOption.dataset.id || '0');
-        data.set('fee_purpose', purpose);
+        targetOptions.filter(option => option.dataset.kind === 'invoice').forEach(option => data.append('target_ids[]', option.dataset.id || '0'));
+        purposes.forEach(purpose => data.append('fee_purposes[]', purpose));
         data.set('fee_description', feeDescription);
         data.set('csrf_token', window.currentCsrfToken);
         fetch(window.ACTION_HUB, { method: 'POST', body: data })

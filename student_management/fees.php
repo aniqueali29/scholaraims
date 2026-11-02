@@ -553,8 +553,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $userEmail,
                 (string)($_POST['target_kind'] ?? ''),
                 (int)($_POST['target_id'] ?? 0),
-                (string)($_POST['fee_purpose'] ?? ''),
-                (string)($_POST['fee_description'] ?? '')
+                $_POST['fee_purposes'] ?? (string)($_POST['fee_purpose'] ?? ''),
+                (string)($_POST['fee_description'] ?? ''),
+                is_array($_POST['target_ids'] ?? null) ? $_POST['target_ids'] : []
             );
             break;
 

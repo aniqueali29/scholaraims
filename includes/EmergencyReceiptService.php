@@ -210,8 +210,8 @@ final class EmergencyReceiptService {
         return $this->lookup($receiptCode, $verificationCode, $rollNo);
     }
 
-    public function collectForCollection(string $receiptCode, string $verificationCode, string $rollNo, float $amount, string $receivedDate, string $notes, array $institution, string $actorEmail, string $targetKind = '', int $targetId = 0, string $feePurpose = '', string $feeDescription = ''): array {
-        $result = $this->reconcile($receiptCode, $verificationCode, $rollNo, $amount, $receivedDate, $notes, $institution, $actorEmail,$targetKind,$targetId,$feePurpose,$feeDescription);
+    public function collectForCollection(string $receiptCode, string $verificationCode, string $rollNo, float $amount, string $receivedDate, string $notes, array $institution, string $actorEmail, string $targetKind = '', int $targetId = 0, string|array $feePurpose = '', string $feeDescription = '', array $targetIds = []): array {
+        $result = $this->reconcile($receiptCode, $verificationCode, $rollNo, $amount, $receivedDate, $notes, $institution, $actorEmail,$targetKind,$targetId,$feePurpose,$feeDescription,$targetIds);
         if (($result['status'] ?? '') === 'success' && !empty($result['application']['payment_ids'][0])) {
             $paymentIds = array_values(array_unique(array_map('intval',$result['application']['payment_ids'])));
             $paymentId = $paymentIds[0];
@@ -223,7 +223,7 @@ final class EmergencyReceiptService {
         return $result;
     }
 
-    public function reconcile(string $receiptCode, string $verificationCode, string $rollNo, float $amount, string $receivedDate, string $notes, array $institution = [], string $actorEmail = '', string $targetKind = '', int $targetId = 0, string $feePurpose = '', string $feeDescription = ''): array {
+    public function reconcile(string $receiptCode, string $verificationCode, string $rollNo, float $amount, string $receivedDate, string $notes, array $institution = [], string $actorEmail = '', string $targetKind = '', int $targetId = 0, string|array $feePurpose = '', string $feeDescription = '', array $targetIds = []): array {
         $amount = round($amount, 2);
         if ($amount <= 0 || $amount > 999999999.99) return $this->error('Enter a valid received amount.');
         $date = DateTimeImmutable::createFromFormat('!Y-m-d', $receivedDate, $this->timezone);
@@ -235,10 +235,20 @@ final class EmergencyReceiptService {
         if (!$student) return $this->error('No current admission was found with that roll number, provisional reference, form number, or official voucher number.');
         $targetKind=strtolower(trim($targetKind));
         if (!in_array($targetKind,['invoice','assignment','unapplied'],true)) return $this->error('Select the official invoice/package written on the paper voucher, or explicitly retain it as unapplied credit.');
+        $targetIds=array_values(array_unique(array_filter(array_map('intval',$targetIds),static fn(int $id): bool => $id > 0)));
+        if ($targetKind === 'invoice') {
+            if (!$targetIds && $targetId > 0) $targetIds=[$targetId];
+            if (!$targetIds) return $this->error('Select at least one official fee voucher.');
+            $validInvoiceIds=[];
+            foreach ($this->feeTargets((int)$student['id']) as $target) {
+                if (($target['kind'] ?? '') === 'invoice') $validInvoiceIds[]=(int)$target['id'];
+            }
+            if (array_diff($targetIds,$validInvoiceIds)) return $this->error('One or more selected vouchers are no longer payable for this student and session.');
+            $targetId=$targetIds[0];
+        }
         if ($targetKind !== 'unapplied' && $targetId <= 0) return $this->error('Select a valid official fee target.');
-        $allowedPurposes=['admission','tuition','examination','transport','library','other'];
-        $feePurpose=strtolower(trim($feePurpose));
-        if (!in_array($feePurpose,$allowedPurposes,true)) return $this->error('Select the handwritten fee purpose.');
+        try { $feePurpose=implode(',',self::normalizeFeePurposes($feePurpose)); }
+        catch (DomainException $e) { return $this->error($e->getMessage()); }
         $feeDescription=mb_substr(trim($feeDescription),0,255);
         if ($feeDescription === '') return $this->error('Enter the fee description written on the paper voucher.');
         $payerName=null;
@@ -287,7 +297,9 @@ final class EmergencyReceiptService {
             try {
                 $application = $targetKind === 'unapplied'
                     ? ['status'=>'retained','message'=>'Operator explicitly retained this payment as unapplied credit.']
-                    : $this->autoApplyCredit($creditId, $receivedDate, $institution, $actorEmail,$targetKind,$targetId);
+                    : (count($targetIds) > 1
+                        ? $this->autoApplyCreditToInvoices($creditId,$receivedDate,$institution,$actorEmail,$targetIds)
+                        : $this->autoApplyCredit($creditId, $receivedDate, $institution, $actorEmail,$targetKind,$targetId));
             } catch (Throwable $applicationError) {
                 error_log('Emergency receipt credit auto-application deferred: ' . $applicationError->getMessage());
                 $application = ['status'=>'retained','message'=>'The verified cash is safe as student credit, but automatic fee linking could not be completed.'];
@@ -401,7 +413,7 @@ final class EmergencyReceiptService {
         }
     }
 
-    private function autoApplyCredit(int $creditId, string $receivedDate, array $institution, string $actorEmail, string $targetKind = '', int $targetId = 0): array {
+    private function autoApplyCredit(int $creditId, string $receivedDate, array $institution, string $actorEmail, string $targetKind = '', int $targetId = 0, bool $continueAutomatically = true): array {
         $stmt = $this->conn->prepare("SELECT c.*,r.receipt_code,r.payer_name,r.payer_relationship,r.payer_cnic,r.payer_phone,r.payer_signature_ref FROM student_fee_credits c JOIN emergency_receipts r ON r.id=c.emergency_receipt_id AND r.institution_id=c.institution_id WHERE c.id=? AND c.institution_id=? LIMIT 1");
         $stmt->bind_param('ii', $creditId, $this->institutionId);
         $stmt->execute(); $credit=$stmt->get_result()->fetch_assoc(); $stmt->close();
@@ -488,7 +500,7 @@ final class EmergencyReceiptService {
         $invoiceId=(int)$invoice['id']; $stmt->bind_param('ii',$invoiceId,$this->institutionId); $stmt->execute(); $consumer=(string)($stmt->get_result()->fetch_column() ?: ('#'.$invoiceId)); $stmt->close();
         $paymentIds=array_values(array_unique(array_map('intval',$payment['payment_ids'] ?? [])));
         $allocations=$payment['allocations'] ?? [];
-        if (in_array($targetKind,['','invoice'],true)) {
+        if ($continueAutomatically && in_array($targetKind,['','invoice'],true)) {
             $stmt=$this->conn->prepare("SELECT available_amount FROM student_fee_credits WHERE id=? AND institution_id=? LIMIT 1");
             $stmt->bind_param('ii',$creditId,$this->institutionId); $stmt->execute(); $remaining=(float)$stmt->get_result()->fetch_column(); $stmt->close();
             if ($remaining > 0.009) {
@@ -500,6 +512,29 @@ final class EmergencyReceiptService {
             }
         }
         return ['status'=>'success','consumer_number'=>$consumer,'invoice_id'=>$invoiceId,'payment_ids'=>$paymentIds,'allocations'=>$allocations];
+    }
+
+    private function autoApplyCreditToInvoices(int $creditId, string $receivedDate, array $institution, string $actorEmail, array $invoiceIds): array {
+        $combined=null;
+        foreach ($invoiceIds as $invoiceId) {
+            $stmt=$this->conn->prepare("SELECT available_amount FROM student_fee_credits WHERE id=? AND institution_id=? LIMIT 1");
+            $stmt->bind_param('ii',$creditId,$this->institutionId); $stmt->execute(); $remaining=(float)$stmt->get_result()->fetch_column(); $stmt->close();
+            if ($remaining <= 0.009) break;
+            $result=$this->autoApplyCredit($creditId,$receivedDate,$institution,$actorEmail,'invoice',(int)$invoiceId,false);
+            if (($result['status'] ?? '') !== 'success') return $combined ?? $result;
+            if ($combined === null) $combined=$result;
+            else {
+                $combined['payment_ids']=array_values(array_unique(array_merge($combined['payment_ids'] ?? [],$result['payment_ids'] ?? [])));
+                $combined['allocations']=array_merge($combined['allocations'] ?? [],$result['allocations'] ?? []);
+            }
+        }
+        if ($combined === null) return ['status'=>'retained','message'=>'No selected voucher could accept this credit.'];
+        $continued=$this->autoApplyCredit($creditId,$receivedDate,$institution,$actorEmail);
+        if (($continued['status'] ?? '') === 'success') {
+            $combined['payment_ids']=array_values(array_unique(array_merge($combined['payment_ids'] ?? [],$continued['payment_ids'] ?? [])));
+            $combined['allocations']=array_merge($combined['allocations'] ?? [],$continued['allocations'] ?? []);
+        }
+        return $combined;
     }
 
     private function recordAllocationOutcome(int $creditId, string $message): void {
@@ -596,6 +631,20 @@ final class EmergencyReceiptService {
     private function findAccount(string $code): ?array {
         $stmt=$this->conn->prepare("SELECT * FROM accounting_accounts WHERE institution_id=? AND account_code=? AND is_active=1 LIMIT 1");
         $stmt->bind_param('is',$this->institutionId,$code); $stmt->execute(); $row=$stmt->get_result()->fetch_assoc(); $stmt->close(); return $row ?: null;
+    }
+
+    private static function normalizeFeePurposes(string|array $value): array {
+        $allowed=['admission','tuition','examination','transport','library','other'];
+        $values=is_array($value) ? $value : explode(',',$value);
+        $purposes=[];
+        foreach ($values as $purpose) {
+            $purpose=strtolower(trim((string)$purpose));
+            if ($purpose === '') continue;
+            if (!in_array($purpose,$allowed,true)) throw new DomainException('Select valid handwritten fee purposes.');
+            if (!in_array($purpose,$purposes,true)) $purposes[]=$purpose;
+        }
+        if (!$purposes) throw new DomainException('Select at least one handwritten fee purpose.');
+        return $purposes;
     }
 
     private function audit(string $action, string $targetType, int $targetId, string $summary, array $metadata): bool {

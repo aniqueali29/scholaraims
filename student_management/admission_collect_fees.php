@@ -140,8 +140,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $currentUserEmail,
                     (string)($_POST['target_kind'] ?? ''),
                     (int)($_POST['target_id'] ?? 0),
-                    (string)($_POST['fee_purpose'] ?? ''),
-                    (string)($_POST['fee_description'] ?? '')
+                    $_POST['fee_purposes'] ?? (string)($_POST['fee_purpose'] ?? ''),
+                    (string)($_POST['fee_description'] ?? ''),
+                    is_array($_POST['target_ids'] ?? null) ? $_POST['target_ids'] : []
                 );
                 if (($notice['status'] ?? '') !== 'success') {
                     $matched = $emergencyReceiptService->lookupForCollection($ref, (string)($_POST['verification_code'] ?? ''), (string)($_POST['student_reference'] ?? ''));
@@ -349,17 +350,19 @@ if (empty($_GET['ajax'])):
                         <input type="hidden" name="verification_code" value="<?php echo htmlspecialchars((string)$matchedEmergency['verification_code'], ENT_QUOTES, 'UTF-8'); ?>">
                         <input type="hidden" name="student_reference" value="<?php echo htmlspecialchars((string)$matchedEmergency['student_reference'], ENT_QUOTES, 'UTF-8'); ?>">
                         <div class="col-md-8">
-                            <label class="form-label small fw-bold text-muted">Official System Voucher</label>
-                            <select name="target_id" class="form-select" required>
-                                <option value="">Select the voucher written for this payment</option>
-                                <?php foreach (($matchedEmergency['fee_targets'] ?? []) as $target): if (($target['kind'] ?? '') !== 'invoice') continue; ?>
-                                    <option value="<?php echo (int)$target['id']; ?>" <?php echo $matchedInvoiceId === (int)$target['id'] ? 'selected' : ''; ?>>
-                                        <?php echo htmlspecialchars((string)$target['label'] . ' — ' . INST_CURRENCY_SYMBOL . ' ' . number_format((float)$target['available_amount'], 2), ENT_QUOTES, 'UTF-8'); ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
+                            <fieldset>
+                                <legend class="form-label small fw-bold text-muted mb-2">Official System Vouchers</legend>
+                                <div class="border rounded-3 bg-white p-2">
+                                    <?php foreach (($matchedEmergency['fee_targets'] ?? []) as $target): if (($target['kind'] ?? '') !== 'invoice') continue; ?>
+                                        <label class="d-flex align-items-start gap-2 p-2 rounded cursor-pointer">
+                                            <input class="form-check-input mt-1 flex-shrink-0" type="checkbox" name="target_ids[]" value="<?php echo (int)$target['id']; ?>" <?php echo $matchedInvoiceId === (int)$target['id'] ? 'checked' : ''; ?>>
+                                            <span><?php echo htmlspecialchars((string)$target['label'] . ' — ' . INST_CURRENCY_SYMBOL . ' ' . number_format((float)$target['available_amount'], 2), ENT_QUOTES, 'UTF-8'); ?></span>
+                                        </label>
+                                    <?php endforeach; ?>
+                                </div>
+                            </fieldset>
                             <input type="hidden" name="target_kind" value="invoice">
-                            <div class="form-text">The selected voucher is paid first. Any remaining amount automatically continues to the student's next approved invoice or installment; true excess stays as student credit.</div>
+                            <div class="form-text">Tick one or more vouchers. They are paid in the displayed order; true excess stays as student credit.</div>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label small fw-bold text-muted">Amount Received</label>
@@ -370,8 +373,14 @@ if (empty($_GET['ajax'])):
                             <input type="date" name="received_date" class="form-control" value="<?php echo htmlspecialchars($institutionToday, ENT_QUOTES, 'UTF-8'); ?>" max="<?php echo htmlspecialchars($institutionToday, ENT_QUOTES, 'UTF-8'); ?>" required>
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label small fw-bold text-muted">Fee Purpose</label>
-                            <select name="fee_purpose" class="form-select" required><option value="">Select</option><option value="admission">Admission</option><option value="tuition">Tuition</option><option value="examination">Examination</option><option value="transport">Transport</option><option value="library">Library</option><option value="other">Other</option></select>
+                            <fieldset>
+                                <legend class="form-label small fw-bold text-muted mb-2">Fee Purposes</legend>
+                                <div class="border rounded-3 bg-white p-2">
+                                    <?php foreach (['admission'=>'Admission','tuition'=>'Tuition','examination'=>'Examination','transport'=>'Transport','library'=>'Library','other'=>'Other'] as $purposeValue=>$purposeLabel): ?>
+                                        <label class="d-flex align-items-center gap-2 p-1 rounded cursor-pointer"><input class="form-check-input m-0" type="checkbox" name="fee_purposes[]" value="<?php echo $purposeValue; ?>"><span><?php echo $purposeLabel; ?></span></label>
+                                    <?php endforeach; ?>
+                                </div>
+                            </fieldset>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label small fw-bold text-muted">Written Fee Description</label>
