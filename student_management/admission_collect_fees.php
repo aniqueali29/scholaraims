@@ -217,7 +217,7 @@ if (empty($_GET['ajax'])):
 
     <div class="card border-0 shadow-sm rounded-4 mb-4">
         <div class="card-body p-4">
-            <form method="post" action="admission_collect_fees.php" class="row g-3 align-items-end">
+            <form method="post" action="admission_collect_fees.php" class="row g-3 align-items-end" data-native-submit>
                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
                 <input type="hidden" name="action" value="find_fee">
                 <div class="col-md-9">
