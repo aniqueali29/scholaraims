@@ -1201,6 +1201,7 @@ window.FinanceModule = window.FinanceModule || {};
                         option.value = `${item.kind}:${item.id}`;
                         option.dataset.kind = item.kind;
                         option.dataset.id = item.id;
+                        option.dataset.amount = item.available_amount == null ? '' : String(item.available_amount);
                         const amount = Number(item.available_amount).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                         option.textContent = item.available_amount == null
                             ? item.label
@@ -1208,6 +1209,12 @@ window.FinanceModule = window.FinanceModule || {};
                         target.appendChild(option);
                     });
                     target.disabled = false;
+                    const syncEmergencyAmount = () => {
+                        const total = Array.from(target.selectedOptions).reduce((sum, option) => sum + (Number(option.dataset.amount) || 0), 0);
+                        const amountInput = document.getElementById('emergencyVoucherAmount');
+                        if (amountInput) amountInput.value = total > 0 ? total.toFixed(2) : '';
+                    };
+                    target.onchange = syncEmergencyAmount;
                     const matchedInvoiceId = Number(result.matched_invoice_id || 0);
                     if (window.jQuery && jQuery.fn.select2) {
                         const $target = jQuery(target);
@@ -1218,6 +1225,7 @@ window.FinanceModule = window.FinanceModule || {};
                     } else if (matchedInvoiceId > 0) {
                         target.value = `invoice:${matchedInvoiceId}`;
                     }
+                    syncEmergencyAmount();
                 }
                 document.getElementById('emergencyStudentMatch')?.classList.remove('d-none');
                 if (window.jQuery && jQuery.fn.select2) {

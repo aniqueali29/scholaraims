@@ -94,6 +94,7 @@ try {
     $emergencyStyles = file_get_contents(__DIR__ . '/../student_management/assets/css/emergency_receipts.css');
     $invoiceModal = file_get_contents(__DIR__ . '/../student_management/views/fees/invoices_modals.php');
     $invoiceScript = file_get_contents(__DIR__ . '/../student_management/assets/js/fee_invoices.js');
+    $admissionCollect = file_get_contents(__DIR__ . '/../student_management/admission_collect_fees.php');
     $invoiceStyles = file_get_contents(__DIR__ . '/../student_management/assets/css/fee_invoices.css');
     $check(str_contains($service, 'authorizeBatchPrint') && str_contains($service, "'print_type'=>\$isReprint ? 'reprint' : 'initial'") && str_contains($printController, "REQUEST_METHOD'] !== 'POST'"), 'initial prints and controlled reprints require POST and preserve audit evidence');
     $check(str_contains($emergencyLayout, 'Reprint available vouchers') && str_contains($emergencyLayout, "getAppBaseUrl().'print-emergency-receipts'"), 'Batch History exposes a stable tenant-authorized reprint action');
@@ -112,6 +113,7 @@ try {
     $receiptController = file_get_contents(__DIR__ . '/../student_management/print_fee_payment_receipt.php');
     $check(str_contains($service, 'payment_ids=') && str_contains($receiptController, 'COLL-') && str_contains($receiptController, 'foreach ($receipts as $allocation)'), 'split emergency collection prints one combined allocation receipt');
     $check(str_contains($invoiceScript, "msg.textContent = ''") && str_contains($invoiceStyles, '.emergency-roll-row') && str_contains($invoiceStyles, '@media (max-width: 575.98px)'), 'accepted voucher state clears stale errors and the roll-number step stacks on mobile');
+    $check(str_contains($admissionCollect, 'data-available-amount=') && str_contains($admissionCollect, 'syncEmergencyReceivedAmount') && str_contains($invoiceScript, 'syncEmergencyAmount'), 'selected official vouchers suggest an editable received amount on both collection interfaces');
 } finally {
     $conn->select_db($dbname);
     $conn->query("DROP DATABASE IF EXISTS `{$testDb}`");

@@ -343,19 +343,19 @@ if (empty($_GET['ajax'])):
                             &bull; <?php echo htmlspecialchars((string)($student['shift'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>
                         </div>
                     </div>
-                    <form method="post" action="admission_collect_fees.php" class="row g-3">
+                    <form method="post" action="admission_collect_fees.php" class="row g-3" id="admissionEmergencyPaymentForm">
                         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
                         <input type="hidden" name="action" value="collect_emergency_voucher">
                         <input type="hidden" name="ref" value="<?php echo htmlspecialchars($emergencyCode, ENT_QUOTES, 'UTF-8'); ?>">
                         <input type="hidden" name="verification_code" value="<?php echo htmlspecialchars((string)$matchedEmergency['verification_code'], ENT_QUOTES, 'UTF-8'); ?>">
                         <input type="hidden" name="student_reference" value="<?php echo htmlspecialchars((string)$matchedEmergency['student_reference'], ENT_QUOTES, 'UTF-8'); ?>">
-                        <div class="col-md-8">
+                        <div class="col-12">
                             <fieldset>
                                 <legend class="form-label small fw-bold text-muted mb-2">Official System Vouchers</legend>
                                 <div class="border rounded-3 bg-white p-2">
                                     <?php foreach (($matchedEmergency['fee_targets'] ?? []) as $target): if (($target['kind'] ?? '') !== 'invoice') continue; ?>
                                         <label class="d-flex align-items-start gap-2 p-2 rounded cursor-pointer">
-                                            <input class="form-check-input mt-1 flex-shrink-0" type="checkbox" name="target_ids[]" value="<?php echo (int)$target['id']; ?>" <?php echo $matchedInvoiceId === (int)$target['id'] ? 'checked' : ''; ?>>
+                                            <input class="form-check-input mt-1 flex-shrink-0 js-emergency-target" type="checkbox" name="target_ids[]" value="<?php echo (int)$target['id']; ?>" data-available-amount="<?php echo number_format((float)$target['available_amount'], 2, '.', ''); ?>" <?php echo $matchedInvoiceId === (int)$target['id'] ? 'checked' : ''; ?>>
                                             <span><?php echo htmlspecialchars((string)$target['label'] . ' — ' . INST_CURRENCY_SYMBOL . ' ' . number_format((float)$target['available_amount'], 2), ENT_QUOTES, 'UTF-8'); ?></span>
                                         </label>
                                     <?php endforeach; ?>
@@ -366,25 +366,26 @@ if (empty($_GET['ajax'])):
                         </div>
                         <div class="col-md-4">
                             <label class="form-label small fw-bold text-muted">Amount Received</label>
-                            <input type="number" name="amount" class="form-control" min="0.01" max="999999999.99" step="0.01" required>
+                            <input type="number" name="amount" id="emergencyReceivedAmount" class="form-control" min="0.01" max="999999999.99" step="0.01" required>
+                            <div class="form-text">Suggested from selected vouchers; editable before submission.</div>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label small fw-bold text-muted">Received Date</label>
                             <input type="date" name="received_date" class="form-control" value="<?php echo htmlspecialchars($institutionToday, ENT_QUOTES, 'UTF-8'); ?>" max="<?php echo htmlspecialchars($institutionToday, ENT_QUOTES, 'UTF-8'); ?>" required>
                         </div>
                         <div class="col-md-4">
+                            <label class="form-label small fw-bold text-muted">Written Fee Description</label>
+                            <input type="text" name="fee_description" class="form-control" maxlength="255" placeholder="As written on the paper voucher" required>
+                        </div>
+                        <div class="col-12">
                             <fieldset>
                                 <legend class="form-label small fw-bold text-muted mb-2">Fee Purposes</legend>
-                                <div class="border rounded-3 bg-white p-2">
+                                <div class="border rounded-3 bg-white p-3 d-flex flex-wrap gap-3">
                                     <?php foreach (['admission'=>'Admission','tuition'=>'Tuition','examination'=>'Examination','transport'=>'Transport','library'=>'Library','other'=>'Other'] as $purposeValue=>$purposeLabel): ?>
-                                        <label class="d-flex align-items-center gap-2 p-1 rounded cursor-pointer"><input class="form-check-input m-0" type="checkbox" name="fee_purposes[]" value="<?php echo $purposeValue; ?>"><span><?php echo $purposeLabel; ?></span></label>
+                                        <label class="d-flex align-items-center gap-2 rounded cursor-pointer"><input class="form-check-input m-0" type="checkbox" name="fee_purposes[]" value="<?php echo $purposeValue; ?>"><span><?php echo $purposeLabel; ?></span></label>
                                     <?php endforeach; ?>
                                 </div>
                             </fieldset>
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label small fw-bold text-muted">Written Fee Description</label>
-                            <input type="text" name="fee_description" class="form-control" maxlength="255" placeholder="As written on the paper voucher" required>
                         </div>
                         <div class="col-12">
                             <label class="form-label small fw-bold text-muted">Remarks <span class="fw-normal">(optional)</span></label>
@@ -557,6 +558,21 @@ if (empty($_GET['ajax'])):
 <?php endif; ?>
 <script nonce="<?php echo CSP_NONCE; ?>">
 (function () {
+    var emergencyForm = document.getElementById('admissionEmergencyPaymentForm');
+    if (emergencyForm) {
+        var receivedAmount = document.getElementById('emergencyReceivedAmount');
+        function syncEmergencyReceivedAmount() {
+            var total = Array.from(emergencyForm.querySelectorAll('.js-emergency-target:checked')).reduce(function (sum, checkbox) {
+                return sum + (Number(checkbox.dataset.availableAmount) || 0);
+            }, 0);
+            if (receivedAmount) receivedAmount.value = total > 0 ? total.toFixed(2) : '';
+        }
+        emergencyForm.addEventListener('change', function (event) {
+            if (event.target.matches('.js-emergency-target')) syncEmergencyReceivedAmount();
+        });
+        syncEmergencyReceivedAmount();
+    }
+
     document.querySelectorAll('select[data-payment-method]').forEach(function (method) {
         var form = method.closest('form');
         var reference = form ? form.querySelector('input[name="transaction_ref"]') : null;
