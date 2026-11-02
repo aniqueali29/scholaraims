@@ -133,6 +133,7 @@ class FeeSettingsService {
             'small_payment_due_days' => 4,
             'lifecycle_transfer_auto_cancel_days' => 0,
             'invoice_due_days' => 10,
+            'allow_historical_fee_receipts' => 0,
             'billing_cycle_start_month' => 7,
             'billing_final_settlement_month' => 4,
             'billing_default_due_days' => 15,
@@ -172,6 +173,7 @@ class FeeSettingsService {
             'lifecycle_transfer_auto_cancel_days' => max(0, min(365, (int)($settings['lifecycle_transfer_auto_cancel_days'] ?? 0))),
             'invoice_due_days' => max(0, min(365, (int)($settings['invoice_due_days'] ?? 10))),
             'scheduled_installment_due_days' => max(0, min(365, (int)($settings['billing_default_due_days'] ?? 15))),
+            'allow_historical_fee_receipts' => !empty($settings['allow_historical_fee_receipts']) ? 1 : 0,
         ];
     }
 
@@ -192,25 +194,27 @@ class FeeSettingsService {
             }
             $values[$key] = (int)$raw;
         }
+        $values['allow_historical_fee_receipts'] = !empty($params['allow_historical_fee_receipts']) ? 1 : 0;
 
         $current = $this->getDuePeriodDefaults();
         $this->conn->begin_transaction();
         try {
             $stmt = $this->conn->prepare("INSERT INTO global_attendance_settings (
-                institution_id, small_payment_due_days, lifecycle_transfer_auto_cancel_days, invoice_due_days, billing_default_due_days
-            ) VALUES (?, ?, ?, ?, ?)
+                institution_id, small_payment_due_days, lifecycle_transfer_auto_cancel_days, invoice_due_days, billing_default_due_days, allow_historical_fee_receipts
+            ) VALUES (?, ?, ?, ?, ?, ?)
             ON DUPLICATE KEY UPDATE
                 small_payment_due_days = VALUES(small_payment_due_days),
                 lifecycle_transfer_auto_cancel_days = VALUES(lifecycle_transfer_auto_cancel_days),
                 invoice_due_days = VALUES(invoice_due_days),
-                billing_default_due_days = VALUES(billing_default_due_days)");
+                billing_default_due_days = VALUES(billing_default_due_days),
+                allow_historical_fee_receipts = VALUES(allow_historical_fee_receipts)");
             if (!$stmt) throw new RuntimeException($this->conn->error);
-            $stmt->bind_param('iiiii', $this->institutionId, $values['small_payment_due_days'], $values['lifecycle_transfer_auto_cancel_days'], $values['invoice_due_days'], $values['scheduled_installment_due_days']);
+            $stmt->bind_param('iiiiii', $this->institutionId, $values['small_payment_due_days'], $values['lifecycle_transfer_auto_cancel_days'], $values['invoice_due_days'], $values['scheduled_installment_due_days'], $values['allow_historical_fee_receipts']);
             if (!$stmt->execute()) throw new RuntimeException($stmt->error ?: 'Unable to update due-date defaults.');
             $stmt->close();
 
             $changes = [];
-            foreach ($keys as $key) {
+            foreach (array_merge($keys, ['allow_historical_fee_receipts']) as $key) {
                 if (($current[$key] ?? null) !== $values[$key]) $changes[$key] = ['from' => $current[$key] ?? null, 'to' => $values[$key]];
             }
             if (!$this->recordAudit('FINANCE_DUE_DATE_DEFAULTS_UPDATED', 'finance_due_date_defaults', $this->institutionId,

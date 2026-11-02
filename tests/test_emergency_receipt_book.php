@@ -72,6 +72,7 @@ try {
     $check(str_contains($service, 'assigned_to_user_id') && str_contains($service, 'transferBatchCustody') && str_contains($service, 'emergency_receipt_batch_custody'), 'controlled batches require an institution staff custodian and preserve transfers');
     $paymentService = file_get_contents(__DIR__ . '/../includes/FeePaymentService.php');
     $check(str_contains($paymentService, 'student_fee_credit_applications') && str_contains($paymentService, 'STUDENT_FEE_CREDIT_RESTORED'), 'credit applications are traceable and restored when a payment is voided');
+    $check(str_contains($paymentService, 'historicalReceiptEntryEnabled'), 'emergency credit uses the shared historical received-date policy when paying an official invoice');
     $invoiceService = file_get_contents(__DIR__ . '/../includes/FeeInvoiceService.php');
     $check(str_contains($invoiceService, "preg_match('/^F-\\d{5,}$/', \$ref)"), 'Collect Fees recognizes short F voucher codes');
     $check(str_contains($invoiceService, 'emergency_allocations') && !str_contains($invoiceService, 'ORDER BY a.id LIMIT 1'), 'F voucher lookup exposes every official allocation');

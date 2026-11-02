@@ -31,6 +31,7 @@ try {
         'lifecycle_transfer_auto_cancel_days' => 7,
         'invoice_due_days' => 9,
         'scheduled_installment_due_days' => 17,
+        'allow_historical_fee_receipts' => 1,
     ];
 
     $saved = $service->saveDueDateDefaults($values);
@@ -65,6 +66,10 @@ try {
     dueDateAssert(!str_contains($challanView, 'name="billing_default_due_days"'), 'Challan & Print no longer duplicates the installment due-period control');
     dueDateAssert(str_contains($dueDateView, 'name="scheduled_installment_due_days"'), 'Due Dates owns the scheduled installment due-period control');
     dueDateAssert(str_contains($dueDateView, 'name="lifecycle_transfer_auto_cancel_days"'), 'Due Dates exposes transfer reservation auto-cancellation');
+    dueDateAssert(str_contains($dueDateView, 'name="allow_historical_fee_receipts"'), 'Due Dates exposes the historical received-date policy');
+
+    $paymentService = file_get_contents(__DIR__ . '/../includes/FeePaymentService.php');
+    dueDateAssert(str_contains($paymentService, "modify('-7 days')") && str_contains($paymentService, 'FEE_INVOICE_ISSUE_DATE_CORRECTED'), 'historical payments backdate invoice issue dates by seven days with audit evidence');
 
     $financeJs = file_get_contents(__DIR__ . '/../student_management/assets/js/finance_settings.js');
     dueDateAssert(str_contains($financeJs, "bindAjaxForm('dueDateDefaultsForm'"), 'Finance Settings binds the due-date form to its AJAX save endpoint');
