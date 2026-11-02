@@ -98,6 +98,12 @@ try {
     if ($firstInvoiceId > 0) $invoiceIds[] = $firstInvoiceId;
     $firstConsumerNumber = (string)($conn->query("SELECT consumer_number FROM fee_invoices WHERE id = {$firstInvoiceId} AND institution_id = {$institutionId}")->fetch_column() ?: '');
 
+    $admissionConsumerNumber = 'DEV-ADM-' . $suffix;
+    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id,session_id,student_id,title,due_date,total_amount,paid_amount,status,consumer_number) VALUES (?,?,?,'DEV_TEST Admission Fee',CURDATE(),20000.00,0.00,'unpaid',?)");
+    $stmt->bind_param('iiis',$institutionId,$sessionId,$studentId,$admissionConsumerNumber);
+    $stmt->execute(); $admissionInvoiceId=(int)$stmt->insert_id; $stmt->close();
+    $invoiceIds[]=$admissionInvoiceId;
+
     $batchCode = 'FB-TEST-' . $suffix;
     $receiptCode = 'F-' . substr(str_pad((string)random_int(1, 99999), 5, '0', STR_PAD_LEFT), -5);
     $stmt = $conn->prepare("INSERT INTO emergency_receipt_batches (institution_id,session_id,batch_code,serial_start,serial_end,quantity,issued_by) VALUES (?,?,?,1,1,1,?)");
@@ -121,29 +127,21 @@ try {
     $stmt->bind_param('sii',$rollNo,$studentId,$institutionId); $stmt->execute(); $stmt->close();
     $stmt = $conn->prepare("UPDATE student_admissions SET status='active',roll_number=? WHERE student_id=? AND institution_id=?");
     $stmt->bind_param('sii',$rollNo,$studentId,$institutionId); $stmt->execute(); $stmt->close();
-    $stmt = $conn->prepare("UPDATE emergency_receipts SET status='reconciled',student_id=?,handwritten_roll_no=?,amount=10000.00,received_date=CURDATE(),reconciled_by=?,reconciled_at=NOW() WHERE id=? AND institution_id=?");
+    $stmt = $conn->prepare("UPDATE emergency_receipts SET status='reconciled',student_id=?,handwritten_roll_no=?,amount=30000.00,received_date=CURDATE(),reconciled_by=?,reconciled_at=NOW() WHERE id=? AND institution_id=?");
     $stmt->bind_param('isiii',$studentId,$rollNo,$userId,$emergencyReceiptId,$institutionId); $stmt->execute(); $stmt->close();
-    $stmt = $conn->prepare("INSERT INTO student_fee_credits (institution_id,session_id,student_id,emergency_receipt_id,original_amount,available_amount,created_by) VALUES (?,?,?,?,10000.00,10000.00,?)");
+    $stmt = $conn->prepare("INSERT INTO student_fee_credits (institution_id,session_id,student_id,emergency_receipt_id,original_amount,available_amount,created_by) VALUES (?,?,?,?,30000.00,30000.00,?)");
     $stmt->bind_param('iiiii', $institutionId, $sessionId, $studentId, $emergencyReceiptId, $userId);
     $stmt->execute(); $studentCreditId = (int)$stmt->insert_id; $stmt->close();
 
-    $payment = (new FeePaymentService($conn, $institutionId, $sessionId))->recordPayment(
-        $firstInvoiceId,
-        10000.00,
-        'student_credit',
-        $userId,
-        $email,
-        $institution,
-        null,
-        'DEV_TEST advance installment payment',
-        true,
-        null,
-        $studentCreditId
-    );
-    advance_payment_assert(($payment['status'] ?? '') === 'success', 'Authorized Rs. 10,000 payment succeeds against a Rs. 5,000 installment');
+    $autoApply = new ReflectionMethod(EmergencyReceiptService::class,'autoApplyCredit');
+    $payment = $autoApply->invoke($emergencyService,$studentCreditId,date('Y-m-d'),$institution,$email,'invoice',$admissionInvoiceId);
+    advance_payment_assert(($payment['status'] ?? '') === 'success', 'One Rs. 30,000 emergency voucher pays the selected Rs. 20,000 admission invoice first and continues automatically');
     foreach (($payment['payment_ids'] ?? []) as $paymentId) $paymentIds[] = (int)$paymentId;
     foreach (($payment['allocations'] ?? []) as $allocation) $invoiceIds[] = (int)($allocation['invoice_id'] ?? 0);
     $invoiceIds = array_values(array_unique(array_filter($invoiceIds)));
+
+    $admissionInvoice=$conn->query("SELECT paid_amount,status FROM fee_invoices WHERE id={$admissionInvoiceId} AND institution_id={$institutionId}")->fetch_assoc();
+    advance_payment_assert($admissionInvoice && (float)$admissionInvoice['paid_amount'] === 20000.0 && $admissionInvoice['status'] === 'paid','The selected Rs. 20,000 admission invoice is paid in full');
 
     $rows = $conn->query("SELECT installment_no, total_amount, paid_amount, status FROM fee_invoices WHERE institution_id = {$institutionId} AND fee_assignment_id = {$assignmentId} ORDER BY installment_no")->fetch_all(MYSQLI_ASSOC);
     advance_payment_assert(count($rows) === 2, 'The next installment is issued automatically');
@@ -152,17 +150,17 @@ try {
     $credit = $conn->query("SELECT available_amount,status FROM student_fee_credits WHERE id = {$studentCreditId}")->fetch_assoc();
     advance_payment_assert($credit && (float)$credit['available_amount'] === 0.0 && $credit['status'] === 'allocated', 'Emergency voucher credit is fully consumed without double-counting cash');
     $applicationCount = (int)$conn->query("SELECT COUNT(*) FROM student_fee_credit_applications WHERE institution_id = {$institutionId} AND credit_id = {$studentCreditId} AND reversed_at IS NULL")->fetch_column();
-    advance_payment_assert($applicationCount === 2, 'Each official invoice payment is immutably linked back to the F voucher');
+    advance_payment_assert($applicationCount === 3, 'All three official invoice payments are immutably linked back to the same F voucher');
     $fLookup = $invoiceService->findInvoiceByRef($receiptCode, true);
     advance_payment_assert(($fLookup['status'] ?? '') === 'success' && ($fLookup['emergency_voucher'] ?? '') === $receiptCode, 'Collect Fees resolves the F voucher to its official invoice');
     $schedule = $conn->query("SELECT next_installment_no, next_due_date FROM student_fee_plan_assignments WHERE id = {$assignmentId}")->fetch_assoc();
     advance_payment_assert($schedule && $schedule['next_installment_no'] === null && $schedule['next_due_date'] === null, 'The completed two-installment schedule has no further due item');
-    $voided = (new FeePaymentService($conn, $institutionId, $sessionId))->voidPayment($paymentIds[0], $email, $userId);
+    $voided = (new FeePaymentService($conn, $institutionId, $sessionId))->voidPayment($paymentIds[1], $email, $userId);
     advance_payment_assert(($voided['status'] ?? '') === 'success', 'Voiding an F-voucher payment succeeds');
     $restoredCredit = $conn->query("SELECT available_amount,status FROM student_fee_credits WHERE id = {$studentCreditId}")->fetch_assoc();
     advance_payment_assert($restoredCredit && (float)$restoredCredit['available_amount'] === 5000.0 && $restoredCredit['status'] === 'partial', 'Voiding restores the amount to student credit instead of creating or deleting cash');
     $activeApplications = (int)$conn->query("SELECT COUNT(*) FROM student_fee_credit_applications WHERE institution_id = {$institutionId} AND credit_id = {$studentCreditId} AND reversed_at IS NULL")->fetch_column();
-    advance_payment_assert($activeApplications === 1, 'The reversed credit link is retained as audit history and excluded from the active balance');
+    advance_payment_assert($activeApplications === 2, 'The reversed credit link is retained as audit history and excluded from the active balance');
     $relinked=(new EmergencyReceiptService($conn,$institutionId,$sessionId,$userId,new DateTimeZone('Asia/Karachi')))->retryCreditByReceiptCode($receiptCode,$institution,$email);
     advance_payment_assert(($relinked['status'] ?? '') === 'success', 'Searching an unlinked F voucher automatically reapplies its available credit');
     $relinkedCredit=$conn->query("SELECT available_amount,status FROM student_fee_credits WHERE id = {$studentCreditId}")->fetch_assoc();
