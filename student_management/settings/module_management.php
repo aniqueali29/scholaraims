@@ -15,7 +15,13 @@ require_once('../../includes/ModuleService.php');
 requireLogin($_SERVER['REQUEST_URI'] ?? null);
 
 // ACCESS CONTROL: Allow authorized staff with 'module_management' permission.
+$isAjax = isset($_GET['ajax']) || isset($_POST['ajax']) || strtolower((string)($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest';
 if (!checkPermission('module_management')) {
+    if ($isAjax) {
+        http_response_code(403);
+        header('Content-Type: application/json; charset=utf-8');
+        exit(json_encode(['status' => 'error', 'message' => 'You do not have permission to access Module Configuration.']));
+    }
     header("Location: ../index.php");
     exit;
 }
@@ -29,7 +35,6 @@ $all_modules = ModuleService::getModuleCatalog();
 $student_portal_modules = ModuleService::getStudentPortalModuleCatalog();
 $enabled_student_portal_modules = ModuleService::getEnabledStudentPortalModules($institution);
 
-$isAjax = isset($_GET['ajax']) || isset($_POST['ajax']);
 if (!$isAjax && !isset($_SERVER['HTTP_X_REQUESTED_WITH']) && !defined('APP_SHELL_LOADED')) {
     header("Location: ../index.php?module=settings/module_management.php");
     exit();

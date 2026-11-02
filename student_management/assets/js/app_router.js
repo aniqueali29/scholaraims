@@ -351,6 +351,16 @@
     setTimeout(() => { $('#top-loader').removeClass('finished'); }, 700);
   }
 
+  function recoverFromForbiddenModule(message) {
+    const fallback = 'dashboard_home.php';
+    try { localStorage.removeItem('sa_active_module'); } catch (e) { }
+    window.history.replaceState({ module: fallback }, '', getCleanDisplayUrl(fallback));
+    if (typeof window.showToast === 'function') {
+      window.showToast(message || 'You do not have permission to access that page.', 'warning');
+    }
+    loadModule(fallback, null, false);
+  }
+
   function clearStaleModuleModals() {
     const $ = jQuery;
     $('body > .modal').not('#smartConfirmModal, #smartPromptModal, #accountAnnouncementModal').each(function () {
@@ -502,8 +512,12 @@
           window.location.href = loginUrl;
           return;
         }
-        if (xhr.status === 403 || xhr.status === 404) {
-          renderModuleUnavailable(xhr.status === 404 ? 'This module page was not found.' : 'This module is disabled or you do not have access.');
+        if (xhr.status === 403) {
+          recoverFromForbiddenModule(xhr.responseJSON && xhr.responseJSON.message);
+          return;
+        }
+        if (xhr.status === 404) {
+          renderModuleUnavailable('This module page was not found.');
           return;
         }
         console.error("Error loading module:", error);

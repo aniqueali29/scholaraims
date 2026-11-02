@@ -116,6 +116,11 @@ try {
     endpoint_guard_assert($quizCreateContent !== false && str_contains($quizCreateContent, "\$_SESSION['quiz_form_error']"), 'Native quiz publish failures do not return through the styled application shell.');
     endpoint_guard_assert($appRouterContent !== false && str_contains($appRouterContent, "form.is('[data-page-redirect]')"), 'SPA form submissions do not support clean page redirects after successful writes.');
     endpoint_guard_assert($appRouterContent !== false && str_contains($appRouterContent, "hasAttribute('data-native-submit')"), 'SPA router does not honor native mutation forms.');
+    endpoint_guard_assert(str_contains($appRouterContent, 'function recoverFromForbiddenModule') && str_contains($appRouterContent, "window.history.replaceState({ module: fallback }") && str_contains($appRouterContent, 'loadModule(fallback, null, false)'), 'SPA router does not recover stale cross-account routes to Dashboard after a forbidden response.');
+    foreach (['staff_management.php', 'role_management.php', 'module_management.php'] as $settingsController) {
+        $settingsContent = file_get_contents(__DIR__ . '/../student_management/settings/' . $settingsController);
+        endpoint_guard_assert($settingsContent !== false && str_contains($settingsContent, 'http_response_code(403)') && str_contains($settingsContent, "'status' => 'error'"), $settingsController . ' does not return a terminal AJAX 403 for forbidden module loads.');
+    }
 
     $timetablePrintContent = file_get_contents(__DIR__ . '/../student_management/views/timetables/print_sheet.php');
     endpoint_guard_assert($timetablePrintContent !== false && str_contains($timetablePrintContent, 'htmlspecialchars($target_value)'), 'Timetable print target header is not escaped in the view.');
