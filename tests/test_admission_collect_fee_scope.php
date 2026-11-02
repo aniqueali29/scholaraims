@@ -50,6 +50,7 @@ admission_collect_scope_assert(strpos($page, '$invoiceCollectionAllowed') !== fa
 admission_collect_scope_assert(strpos($page, '$feeService->recordPayment(') !== false, 'Admission collect page uses centralized invoice payment recording');
 admission_collect_scope_assert(strpos($page, 'name="action" value="find_fee"') !== false && strpos($page, 'retryCreditByReceiptCode') !== false, 'Emergency voucher search uses a CSRF-protected automatic credit-link action');
 admission_collect_scope_assert(strpos($page, "checkPermission('emergency_receipt_reconcile')") !== false, 'Automatic emergency credit linking requires reconciliation permission');
+admission_collect_scope_assert(strpos($page, 'prepareCollection($ref)') !== false && strpos($page, "'invoices?collect_ref='") !== false, 'Unused emergency vouchers continue into the secure Finance Invoices collection workflow');
 admission_collect_scope_assert(strpos($page, 'name="transaction_ref"') !== false, 'Student invoice collection captures the required transaction reference');
 admission_collect_scope_assert(strpos($page, '$_POST[\'transaction_ref\'] ?? null') !== false, 'Student invoice collection submits the transaction reference to the payment service');
 admission_collect_scope_assert(strpos($page, "['allow_payment_before_issue_date' => checkPermission('fee_payment_date_adjust')]") !== false, 'Admission invoice collection permits pre-issue received dates only for date-adjustment users');

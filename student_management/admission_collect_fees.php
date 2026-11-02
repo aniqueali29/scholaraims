@@ -96,6 +96,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if (!$canCollectStudentInvoices || !checkPermission('emergency_receipt_reconcile')) {
                         $notice = ['status' => 'error', 'message' => 'Student invoice collection and emergency credit reconciliation permissions are required to link this voucher.'];
                     } else {
+                        $availableEmergencyVoucher = $emergencyReceiptService->prepareCollection($ref);
+                        if (($availableEmergencyVoucher['status'] ?? '') === 'success') {
+                            header('Location: ' . getAppBaseUrl() . 'invoices?collect_ref=' . rawurlencode(strtoupper($ref)));
+                            exit;
+                        }
                         $notice = $emergencyReceiptService->retryCreditByReceiptCode($ref, $institution, $currentUserEmail);
                     }
                 }

@@ -123,6 +123,16 @@ window.FinanceModule = window.FinanceModule || {};
         }
     };
 
+    window.openDeferredVoucherCollection = function() {
+        const ref = String(window.AUTO_OPEN_VOUCHER_REF || '').trim();
+        if (!ref || !document.getElementById('voucherRefModal')) return;
+        window.AUTO_OPEN_VOUCHER_REF = '';
+        window.openVoucherRefModal();
+        const input = document.getElementById('voucherRefInput');
+        if (input) input.value = ref;
+        window.findInvoiceByRef();
+    };
+
     window.loadInitialInvoices = async function() {
         const root = document.getElementById('invoiceDeferredRoot');
         if (!root || root.dataset.loading === '1' || root.dataset.loaded === '1') return;
@@ -144,6 +154,7 @@ window.FinanceModule = window.FinanceModule || {};
             document.querySelectorAll('[data-invoice-deferred-action]').forEach(button => { button.disabled = false; });
             if (typeof window.enhanceSearchBoxes === 'function') window.enhanceSearchBoxes(root);
             window.openDeferredInvoicePayment();
+            window.openDeferredVoucherCollection();
         } catch (error) {
             if (!root.isConnected) return;
             root.innerHTML = `<div class="alert alert-danger d-flex align-items-center justify-content-between gap-3"><span>${escapeHtml(error.message || 'Unable to load invoices.')}</span><button type="button" class="btn btn-sm btn-outline-danger" data-fee-action="retry-invoice-content">Retry</button></div>`;
@@ -3414,5 +3425,6 @@ window.FinanceModule = window.FinanceModule || {};
     }
 
     window.openDeferredInvoicePayment();
+    window.openDeferredVoucherCollection();
     window.loadInitialInvoices();
 })(window.FinanceModule);
