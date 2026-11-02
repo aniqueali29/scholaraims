@@ -16,7 +16,13 @@ require_once('../../includes/StaffService.php');
 requireLogin($_SERVER['REQUEST_URI'] ?? null);
 
 // ACCESS CONTROL: Authorized staff with 'staff_management' permission.
+$isAjax = isset($_GET['ajax']) || strtolower((string)($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest';
 if (!checkPermission('staff_management')) {
+    if ($isAjax) {
+        http_response_code(403);
+        header('Content-Type: application/json; charset=utf-8');
+        exit(json_encode(['status' => 'error', 'message' => 'You do not have permission to access Staff Management.']));
+    }
     if (isset($_SESSION['role']) && $_SESSION['role'] === 'student') {
         header("Location: ../student_portal.php");
         exit;
@@ -68,7 +74,6 @@ $permission_categories     = $overview['permission_categories'];
 $filters                   = $overview['filters'];
 $filters['status']         = $overview['filters']['status'] ?? ($filters['status'] ?? 'active');
 
-$isAjax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) == 'xmlhttprequest';
 ?>
 
 <?php if (!$isAjax): ?>

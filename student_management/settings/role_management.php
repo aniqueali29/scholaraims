@@ -11,7 +11,13 @@ require_once('../../includes/app_context.php');
 require_once('../../includes/RoleService.php');
 require_once('../../includes/DesignationService.php');
 
+$isAjax = isset($_GET['ajax']) || strtolower((string)($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest';
 if (!checkPermission('role_management')) {
+    if ($isAjax) {
+        http_response_code(403);
+        header('Content-Type: application/json; charset=utf-8');
+        exit(json_encode(['status' => 'error', 'message' => 'You do not have permission to access Role & Designation.']));
+    }
     header("Location: ../index.php");
     exit;
 }
