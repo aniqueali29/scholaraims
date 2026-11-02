@@ -163,8 +163,8 @@ final class EmergencyReceiptService {
         if (!$receipt) return $this->error('Receipt code or validation code is invalid.');
         if ($receipt['status'] !== 'available') return $this->error('This receipt is already reconciled or unavailable.');
         $student = $this->findStudent($rollNo);
-        if (!$student) return $this->error('No active student was found with that roll number in this session.');
-        return ['status'=>'success','receipt'=>$receipt,'student'=>$student,'fee_targets'=>$this->feeTargets((int)$student['id'])];
+        if (!$student) return $this->error('No current admission was found with that roll number, provisional reference, form number, or official voucher number.');
+        return ['status'=>'success','receipt'=>$receipt,'student'=>$student,'fee_targets'=>$this->feeTargets((int)$student['id']),'matched_invoice_id'=>(int)($student['matched_invoice_id'] ?? 0)];
     }
 
     private function feeTargets(int $studentId): array {
@@ -232,7 +232,7 @@ final class EmergencyReceiptService {
         try { (new FinancePeriodService($this->conn, $this->institutionId))->assertDateOpen($receivedDate); }
         catch (Throwable $e) { return $this->error($e->getMessage()); }
         $student = $this->findStudent(trim($rollNo));
-        if (!$student) return $this->error('No active student was found with that roll number in this session.');
+        if (!$student) return $this->error('No current admission was found with that roll number, provisional reference, form number, or official voucher number.');
         $targetKind=strtolower(trim($targetKind));
         if (!in_array($targetKind,['invoice','assignment','unapplied'],true)) return $this->error('Select the official invoice/package written on the paper voucher, or explicitly retain it as unapplied credit.');
         if ($targetKind !== 'unapplied' && $targetId <= 0) return $this->error('Select a valid official fee target.');
@@ -545,10 +545,27 @@ final class EmergencyReceiptService {
         }
     }
 
-    private function findStudent(string $rollNo): ?array {
-        if ($rollNo === '' || !$this->sessionId) return null;
-        $stmt=$this->conn->prepare("SELECT s.id,s.name,s.roll_no,s.father_name,s.class_name,s.shift FROM students s WHERE s.institution_id=? AND s.session_id=? AND s.status='active' AND s.roll_no=? AND EXISTS (SELECT 1 FROM student_admissions a WHERE a.institution_id=s.institution_id AND a.student_id=s.id AND a.academic_session_id=s.session_id AND a.status IN ('pending_payment','pending_confirmation','active')) LIMIT 1");
-        $stmt->bind_param('iis',$this->institutionId,$this->sessionId,$rollNo); $stmt->execute(); $row=$stmt->get_result()->fetch_assoc(); $stmt->close();
+    private function findStudent(string $reference): ?array {
+        $reference=trim($reference);
+        if ($reference === '' || !$this->sessionId) return null;
+        $stmt=$this->conn->prepare("SELECT s.id,s.name,s.roll_no,s.father_name,s.class_name,s.shift,i.id matched_invoice_id
+            FROM fee_invoices i
+            JOIN students s ON s.id=i.student_id AND s.institution_id=i.institution_id
+            JOIN student_admissions a ON a.institution_id=s.institution_id AND a.student_id=s.id AND a.academic_session_id=s.session_id
+            WHERE i.institution_id=? AND i.session_id=? AND i.consumer_number=?
+              AND i.status IN ('unpaid','partial','overdue') AND i.total_amount>i.paid_amount
+              AND s.status IN ('pending_payment','pending_confirmation','active')
+              AND a.status IN ('pending_payment','pending_confirmation','active') LIMIT 1");
+        $stmt->bind_param('iis',$this->institutionId,$this->sessionId,$reference); $stmt->execute(); $row=$stmt->get_result()->fetch_assoc(); $stmt->close();
+        if ($row) return $row;
+        $stmt=$this->conn->prepare("SELECT s.id,s.name,s.roll_no,s.father_name,s.class_name,s.shift,0 matched_invoice_id
+            FROM students s JOIN student_admissions a ON a.institution_id=s.institution_id AND a.student_id=s.id AND a.academic_session_id=s.session_id
+            WHERE s.institution_id=? AND s.session_id=?
+              AND s.status IN ('pending_payment','pending_confirmation','active')
+              AND a.status IN ('pending_payment','pending_confirmation','active')
+              AND (s.roll_no=? OR a.provisional_reference=? OR a.admission_form_no=?)
+            ORDER BY a.id DESC LIMIT 1");
+        $stmt->bind_param('iisss',$this->institutionId,$this->sessionId,$reference,$reference,$reference); $stmt->execute(); $row=$stmt->get_result()->fetch_assoc(); $stmt->close();
         return $row ?: null;
     }
 

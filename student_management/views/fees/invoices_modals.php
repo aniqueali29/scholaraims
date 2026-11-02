@@ -428,12 +428,12 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
                     <div id="emergencyRollLookup">
                         <label class="form-label fw-bold" for="emergencyVoucherVerificationCode">Security Code on Voucher</label>
                         <input type="text" class="form-control text-uppercase mb-3" id="emergencyVoucherVerificationCode" placeholder="Example: 7K9M4Q2X" maxlength="12" autocomplete="off">
-                        <label class="form-label fw-bold" for="emergencyVoucherRollNo">Student Roll Number</label>
+                        <label class="form-label fw-bold" for="emergencyVoucherRollNo">Student / Admission Reference</label>
                         <div class="emergency-roll-row">
-                            <input type="text" class="form-control form-control-lg text-uppercase" id="emergencyVoucherRollNo" placeholder="e.g. 26-AI-2" maxlength="64" autocomplete="off">
+                            <input type="text" class="form-control form-control-lg text-uppercase" id="emergencyVoucherRollNo" placeholder="Roll, PA reference, form no., or system voucher no." maxlength="64" autocomplete="off">
                             <button type="button" class="btn btn-primary px-4" id="findEmergencyStudentBtn" data-fee-action="find-emergency-student"><i class="fas fa-user-check me-1"></i> Find Student</button>
                         </div>
-                        <div class="form-text mt-2">Enter the roll number written on the paper voucher.</div>
+                        <div class="form-text mt-2">For a new admission, use its PA reference, admission form number, or system-generated voucher number.</div>
                     </div>
                     <div id="emergencyStudentMatch" class="d-none mt-3">
                         <div class="p-3 rounded-3 bg-white border mb-3">
