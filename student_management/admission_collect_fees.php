@@ -244,6 +244,8 @@ if ($ref !== '') {
 if (!defined('CSP_NONCE')) {
     define('CSP_NONCE', $_SESSION['csp_nonce'] ?? '');
 }
+$admissionCollectJsFile = __DIR__ . '/assets/js/admission_collect_fees.js';
+$admissionCollectJsVersion = getAssetVersion() . '_' . (file_exists($admissionCollectJsFile) ? filemtime($admissionCollectJsFile) : '1');
 
 if (empty($_GET['ajax'])):
 ?>
@@ -262,7 +264,7 @@ if (empty($_GET['ajax'])):
 <?php include('../includes/layout/nav.php'); ?>
 <?php endif; ?>
 
-<div class="sa-module-page finance-container">
+<div class="sa-module-page finance-container" data-admission-collect-fees data-controller-endpoint="<?php echo htmlspecialchars(getAppBaseUrl() . 'student_management/admission_collect_fees.php', ENT_QUOTES, 'UTF-8'); ?>">
     <div class="d-md-flex align-items-center justify-content-between gap-3 mb-4">
         <div>
             <h4 class="fw-bold mb-1 text-dark d-flex align-items-center gap-2">
@@ -280,7 +282,7 @@ if (empty($_GET['ajax'])):
 
     <div class="card border-0 shadow-sm rounded-4 mb-4">
         <div class="card-body p-4">
-            <form method="post" action="admission_collect_fees.php" class="row g-3 align-items-end">
+            <form method="post" action="admission_collect_fees.php" class="row g-3 align-items-end" data-ajax-self>
                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
                 <input type="hidden" name="action" value="find_fee">
                 <div class="col-md-9">
@@ -316,7 +318,7 @@ if (empty($_GET['ajax'])):
                 </div>
 
                 <?php if (!$matchedEmergency): ?>
-                    <form method="post" action="admission_collect_fees.php" class="row g-3">
+                    <form method="post" action="admission_collect_fees.php" class="row g-3" data-ajax-self>
                         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
                         <input type="hidden" name="action" value="lookup_emergency_voucher_student">
                         <input type="hidden" name="ref" value="<?php echo htmlspecialchars($emergencyCode, ENT_QUOTES, 'UTF-8'); ?>">
@@ -343,7 +345,7 @@ if (empty($_GET['ajax'])):
                             &bull; <?php echo htmlspecialchars((string)($student['shift'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>
                         </div>
                     </div>
-                    <form method="post" action="admission_collect_fees.php" class="row g-3" id="admissionEmergencyPaymentForm">
+                    <form method="post" action="admission_collect_fees.php" class="row g-3" id="admissionEmergencyPaymentForm" data-ajax-self>
                         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
                         <input type="hidden" name="action" value="collect_emergency_voucher">
                         <input type="hidden" name="ref" value="<?php echo htmlspecialchars($emergencyCode, ENT_QUOTES, 'UTF-8'); ?>">
@@ -433,7 +435,7 @@ if (empty($_GET['ajax'])):
                     <div class="col-md-4"><div class="p-3 rounded-4 bg-light border"><div class="small text-muted">Outstanding</div><div class="fw-bold text-danger"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format($outstanding, 2); ?></div></div></div>
                 </div>
                 <?php if ($outstanding > 0): ?>
-                    <form method="post" action="admission_collect_fees.php" class="row g-3 align-items-end">
+                    <form method="post" action="admission_collect_fees.php" class="row g-3 align-items-end" data-ajax-self>
                         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
                         <input type="hidden" name="action" value="collect_invoice">
                         <input type="hidden" name="invoice_id" value="<?php echo (int)$inv['id']; ?>">
@@ -512,7 +514,7 @@ if (empty($_GET['ajax'])):
                     <div class="col-md-4"><div class="p-3 rounded-4 bg-light border"><div class="small text-muted">Outstanding</div><div class="fw-bold text-danger"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format($voucherOutstanding, 2); ?></div></div></div>
                 </div>
                 <?php if ($status === 'unpaid' && $voucherOutstanding > 0): ?>
-                    <form method="post" action="admission_collect_fees.php" class="row g-3 align-items-end">
+                    <form method="post" action="admission_collect_fees.php" class="row g-3 align-items-end" data-ajax-self>
                         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
                         <input type="hidden" name="action" value="collect_admission_form_voucher">
                         <input type="hidden" name="ref" value="<?php echo htmlspecialchars((string)$voucher['voucher_no'], ENT_QUOTES, 'UTF-8'); ?>">
@@ -553,43 +555,10 @@ if (empty($_GET['ajax'])):
     <?php endif; ?>
 </div>
 
+<script src="assets/js/admission_collect_fees.js?v=<?php echo htmlspecialchars($admissionCollectJsVersion, ENT_QUOTES, 'UTF-8'); ?>"></script>
 <?php if (empty($_GET['ajax'])): ?>
 <?php include('../includes/toast_notifications.php'); ?>
 <?php endif; ?>
-<script nonce="<?php echo CSP_NONCE; ?>">
-(function () {
-    var emergencyForm = document.getElementById('admissionEmergencyPaymentForm');
-    if (emergencyForm) {
-        var receivedAmount = document.getElementById('emergencyReceivedAmount');
-        function syncEmergencyReceivedAmount() {
-            var total = Array.from(emergencyForm.querySelectorAll('.js-emergency-target:checked')).reduce(function (sum, checkbox) {
-                return sum + (Number(checkbox.dataset.availableAmount) || 0);
-            }, 0);
-            if (receivedAmount) receivedAmount.value = total > 0 ? total.toFixed(2) : '';
-        }
-        emergencyForm.addEventListener('change', function (event) {
-            if (event.target.matches('.js-emergency-target')) syncEmergencyReceivedAmount();
-        });
-        syncEmergencyReceivedAmount();
-    }
-
-    document.querySelectorAll('select[data-payment-method]').forEach(function (method) {
-        var form = method.closest('form');
-        var reference = form ? form.querySelector('input[name="transaction_ref"]') : null;
-        var required = form ? form.querySelector('[data-reference-required]') : null;
-        if (!reference) return;
-
-        function syncReferenceRequirement() {
-            var isRequired = method.value !== 'cash';
-            reference.required = isRequired;
-            if (required) required.classList.toggle('d-none', !isRequired);
-        }
-
-        method.addEventListener('change', syncReferenceRequirement);
-        syncReferenceRequirement();
-    });
-})();
-</script>
 <?php if ($notice): ?>
 <script nonce="<?php echo CSP_NONCE; ?>">
 (function () {

@@ -39,6 +39,7 @@ $defaultRow = $defaultResult ? $defaultResult->fetch_assoc() : [];
 admission_collect_scope_assert((string)($defaultRow['Default'] ?? '') === '0', 'Student invoice collection defaults to disabled');
 
 $page = file_get_contents(__DIR__ . '/../student_management/admission_collect_fees.php') ?: '';
+$pageJs = file_get_contents(__DIR__ . '/../student_management/assets/js/admission_collect_fees.js') ?: '';
 $transferService = file_get_contents(__DIR__ . '/../includes/AdmissionTransferService.php') ?: '';
 admission_collect_scope_assert(strpos($page, 'getTransferTypeForInvoice') !== false, 'Admission collect invoice guard delegates transfer lookup to its service');
 admission_collect_scope_assert(strpos($transferService, "transfer_type IN ('shift', 'technology')") !== false, 'Admission collect service recognizes lifecycle transfer invoices');
@@ -50,6 +51,9 @@ admission_collect_scope_assert(strpos($page, '$invoiceCollectionAllowed') !== fa
 admission_collect_scope_assert(strpos($page, '$feeService->recordPayment(') !== false, 'Admission collect page uses centralized invoice payment recording');
 admission_collect_scope_assert(strpos($page, 'name="action" value="find_fee"') !== false && strpos($page, 'retryCreditByReceiptCode') !== false, 'Emergency voucher search uses a CSRF-protected automatic credit-link action');
 admission_collect_scope_assert(strpos($page, "json_encode(['status' => 'redirect', 'redirect' => \$redirect])") !== false && strpos($page, 'data-native-submit') === false, 'Voucher searches and collections use the SPA AJAX redirect contract without full page submissions');
+admission_collect_scope_assert(substr_count($page, 'data-ajax-self') === 5 && strpos($page, 'assets/js/admission_collect_fees.js') !== false, 'Every Collect Fees form is owned by the module AJAX controller');
+admission_collect_scope_assert(strpos($pageJs, "document.addEventListener('submit'") !== false && strpos($pageJs, 'event.preventDefault()') !== false && strpos($pageJs, "window.loadModule(redirect") !== false, 'Collect Fees submits through AJAX and refreshes through SPA navigation');
+admission_collect_scope_assert(strpos($page, "student_management/admission_collect_fees.php") !== false && strpos($pageJs, 'withAjax(controllerEndpoint())') !== false, 'Collect Fees AJAX posts to the physical controller instead of the pretty shell route');
 admission_collect_scope_assert(strpos($page, "checkPermission('emergency_receipt_reconcile')") !== false, 'Automatic emergency credit linking requires reconciliation permission');
 admission_collect_scope_assert(strpos($page, "'lookup_emergency_voucher_student'") !== false && strpos($page, "'collect_emergency_voucher'") !== false, 'Admission Collect Fees owns the complete emergency voucher workflow');
 admission_collect_scope_assert(strpos($page, 'name="student_reference"') !== false && strpos($page, 'system-generated voucher number') !== false, 'Emergency collection supports provisional admissions without an official roll number');
