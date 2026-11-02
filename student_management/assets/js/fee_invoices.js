@@ -123,16 +123,6 @@ window.FinanceModule = window.FinanceModule || {};
         }
     };
 
-    window.openDeferredVoucherCollection = function() {
-        const ref = String(window.AUTO_OPEN_VOUCHER_REF || '').trim();
-        if (!ref || !document.getElementById('voucherRefModal')) return;
-        window.AUTO_OPEN_VOUCHER_REF = '';
-        window.openVoucherRefModal();
-        const input = document.getElementById('voucherRefInput');
-        if (input) input.value = ref;
-        window.findInvoiceByRef();
-    };
-
     window.loadInitialInvoices = async function() {
         const root = document.getElementById('invoiceDeferredRoot');
         if (!root || root.dataset.loading === '1' || root.dataset.loaded === '1') return;
@@ -154,7 +144,6 @@ window.FinanceModule = window.FinanceModule || {};
             document.querySelectorAll('[data-invoice-deferred-action]').forEach(button => { button.disabled = false; });
             if (typeof window.enhanceSearchBoxes === 'function') window.enhanceSearchBoxes(root);
             window.openDeferredInvoicePayment();
-            window.openDeferredVoucherCollection();
         } catch (error) {
             if (!root.isConnected) return;
             root.innerHTML = `<div class="alert alert-danger d-flex align-items-center justify-content-between gap-3"><span>${escapeHtml(error.message || 'Unable to load invoices.')}</span><button type="button" class="btn btn-sm btn-outline-danger" data-fee-action="retry-invoice-content">Retry</button></div>`;
@@ -1183,7 +1172,7 @@ window.FinanceModule = window.FinanceModule || {};
         const verificationCode = document.getElementById('emergencyVoucherVerificationCode')?.value.trim() || '';
         const rollNo = document.getElementById('emergencyVoucherRollNo')?.value.trim() || '';
         if (!receiptCode || !verificationCode || !rollNo) {
-            if (typeof showToast === 'function') showToast('Enter the security code printed on the voucher and the student roll number.', 'danger');
+            if (typeof showToast === 'function') showToast('Enter the security code and the student roll, PA/form reference, or system voucher number.', 'danger');
             return;
         }
         const original = button.innerHTML;
@@ -1217,12 +1206,15 @@ window.FinanceModule = window.FinanceModule || {};
                         target.appendChild(option);
                     });
                     target.disabled = false;
+                    const matchedInvoiceId = Number(result.matched_invoice_id || 0);
                     if (window.jQuery && jQuery.fn.select2) {
                         const $target = jQuery(target);
                         if (!$target.hasClass('select2-hidden-accessible')) {
                             $target.select2({ width: '100%', dropdownParent: jQuery('#voucherRefModal') });
                         }
-                        $target.val('').trigger('change');
+                        $target.val(matchedInvoiceId > 0 ? `invoice:${matchedInvoiceId}` : '').trigger('change');
+                    } else if (matchedInvoiceId > 0) {
+                        target.value = `invoice:${matchedInvoiceId}`;
                     }
                 }
                 document.getElementById('emergencyStudentMatch')?.classList.remove('d-none');
@@ -3425,6 +3417,5 @@ window.FinanceModule = window.FinanceModule || {};
     }
 
     window.openDeferredInvoicePayment();
-    window.openDeferredVoucherCollection();
     window.loadInitialInvoices();
 })(window.FinanceModule);

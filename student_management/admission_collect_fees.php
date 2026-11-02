@@ -56,6 +56,8 @@ $allowStudentInvoiceCollection = !empty($financeSettings['admission_collect_stud
 $canCollectStudentInvoices = $allowStudentInvoiceCollection && checkPermission('fee_payment_collect');
 $notice = $_SESSION['admission_collect_fees_notice'] ?? null;
 unset($_SESSION['admission_collect_fees_notice']);
+$emergencyMatch = $_SESSION['admission_collect_emergency_match'] ?? null;
+unset($_SESSION['admission_collect_emergency_match']);
 $lookup = null;
 $ref = trim((string)($_GET['ref'] ?? ''));
 
@@ -97,11 +99,58 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $notice = ['status' => 'error', 'message' => 'Student invoice collection and emergency credit reconciliation permissions are required to link this voucher.'];
                     } else {
                         $availableEmergencyVoucher = $emergencyReceiptService->prepareCollection($ref);
-                        if (($availableEmergencyVoucher['status'] ?? '') === 'success') {
-                            header('Location: ' . getAppBaseUrl() . 'invoices?collect_ref=' . rawurlencode(strtoupper($ref)));
-                            exit;
+                        if (($availableEmergencyVoucher['status'] ?? '') !== 'success') {
+                            $notice = $emergencyReceiptService->retryCreditByReceiptCode($ref, $institution, $currentUserEmail);
                         }
-                        $notice = $emergencyReceiptService->retryCreditByReceiptCode($ref, $institution, $currentUserEmail);
+                    }
+                }
+            }
+        } elseif ($action === 'lookup_emergency_voucher_student') {
+            if (!$canCollectStudentInvoices || !checkPermission('emergency_receipt_reconcile')) {
+                $notice = ['status' => 'error', 'message' => 'Student invoice collection and emergency credit reconciliation permissions are required.'];
+            } else {
+                $matched = $emergencyReceiptService->lookupForCollection(
+                    $ref,
+                    (string)($_POST['verification_code'] ?? ''),
+                    (string)($_POST['student_reference'] ?? '')
+                );
+                if (($matched['status'] ?? '') === 'success') {
+                    $_SESSION['admission_collect_emergency_match'] = $matched + [
+                        'receipt_code' => strtoupper($ref),
+                        'verification_code' => strtoupper(trim((string)($_POST['verification_code'] ?? ''))),
+                        'student_reference' => trim((string)($_POST['student_reference'] ?? '')),
+                    ];
+                    $notice = ['status' => 'success', 'message' => 'Student matched. Confirm the written payment details and official voucher below.'];
+                } else {
+                    $notice = $matched;
+                }
+            }
+        } elseif ($action === 'collect_emergency_voucher') {
+            if (!$canCollectStudentInvoices || !checkPermission('emergency_receipt_reconcile')) {
+                $notice = ['status' => 'error', 'message' => 'Student invoice collection and emergency credit reconciliation permissions are required.'];
+            } else {
+                $notice = $emergencyReceiptService->collectForCollection(
+                    $ref,
+                    (string)($_POST['verification_code'] ?? ''),
+                    (string)($_POST['student_reference'] ?? ''),
+                    (float)($_POST['amount'] ?? 0),
+                    (string)($_POST['received_date'] ?? ''),
+                    (string)($_POST['notes'] ?? ''),
+                    $institution,
+                    $currentUserEmail,
+                    (string)($_POST['target_kind'] ?? ''),
+                    (int)($_POST['target_id'] ?? 0),
+                    (string)($_POST['fee_purpose'] ?? ''),
+                    (string)($_POST['fee_description'] ?? '')
+                );
+                if (($notice['status'] ?? '') !== 'success') {
+                    $matched = $emergencyReceiptService->lookupForCollection($ref, (string)($_POST['verification_code'] ?? ''), (string)($_POST['student_reference'] ?? ''));
+                    if (($matched['status'] ?? '') === 'success') {
+                        $_SESSION['admission_collect_emergency_match'] = $matched + [
+                            'receipt_code' => strtoupper($ref),
+                            'verification_code' => strtoupper(trim((string)($_POST['verification_code'] ?? ''))),
+                            'student_reference' => trim((string)($_POST['student_reference'] ?? '')),
+                        ];
                     }
                 }
             }
@@ -163,7 +212,15 @@ if ($ref !== '') {
             $notice = ['status' => 'error', 'message' => admissionCollectInvoiceDeniedMessage($invoiceType, $allowAdmissionShiftTransferCollection, $allowStudentInvoiceCollection, $canCollectStudentInvoices)];
         }
     } else {
-        if ($allowAdmissionFormVoucherCollection) {
+        if (preg_match('/^F-\d{5,}$/i', $ref) && $canCollectStudentInvoices && checkPermission('emergency_receipt_reconcile')) {
+            $emergencyVoucher = $emergencyReceiptService->prepareCollection($ref);
+            if (($emergencyVoucher['status'] ?? '') === 'success') {
+                $lookup = ['type' => 'emergency_voucher', 'data' => $emergencyVoucher['emergency_voucher']];
+            }
+        }
+        if ($lookup) {
+            // The Admission desk owns this collection flow; do not fall through to unrelated voucher types.
+        } elseif ($allowAdmissionFormVoucherCollection) {
             $voucherLookup = $formVoucherService->findByRef($ref);
             if (($voucherLookup['status'] ?? '') === 'success') {
                 $lookup = ['type' => 'admission_form_voucher', 'data' => $voucherLookup['voucher']];
@@ -233,7 +290,100 @@ if (empty($_GET['ajax'])):
         </div>
     </div>
 
-    <?php if ($lookup && $lookup['type'] === 'invoice'): ?>
+    <?php if ($lookup && $lookup['type'] === 'emergency_voucher'): ?>
+        <?php
+            $emergencyCode = (string)($lookup['data']['receipt_code'] ?? $ref);
+            $matchedEmergency = is_array($emergencyMatch)
+                && strtoupper((string)($emergencyMatch['receipt_code'] ?? '')) === strtoupper($emergencyCode)
+                ? $emergencyMatch
+                : null;
+        ?>
+        <div class="card border-0 shadow-sm rounded-4">
+            <div class="card-body p-4">
+                <div class="d-flex flex-wrap justify-content-between gap-3 mb-4">
+                    <div>
+                        <div class="small text-muted fw-bold text-uppercase">Emergency Voucher</div>
+                        <h5 class="fw-bold mb-1"><?php echo htmlspecialchars($emergencyCode, ENT_QUOTES, 'UTF-8'); ?></h5>
+                        <div class="text-muted small">Verify the controlled paper voucher, match the admission, and apply it to the existing official voucher.</div>
+                    </div>
+                    <span class="badge text-bg-warning rounded-pill align-self-start">VALIDATION REQUIRED</span>
+                </div>
+
+                <?php if (!$matchedEmergency): ?>
+                    <form method="post" action="admission_collect_fees.php" class="row g-3 align-items-end" data-native-submit>
+                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
+                        <input type="hidden" name="action" value="lookup_emergency_voucher_student">
+                        <input type="hidden" name="ref" value="<?php echo htmlspecialchars($emergencyCode, ENT_QUOTES, 'UTF-8'); ?>">
+                        <div class="col-md-5">
+                            <label class="form-label small fw-bold text-muted">Security Code on Paper Voucher</label>
+                            <input type="text" name="verification_code" class="form-control text-uppercase rounded-pill" maxlength="12" autocomplete="off" required>
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label small fw-bold text-muted">Student / Admission Reference</label>
+                            <input type="text" name="student_reference" class="form-control rounded-pill" maxlength="64" placeholder="Roll, PA reference, form no., or system voucher no." required>
+                            <div class="form-text">For a new student without an official roll number, enter the PA reference, admission form number, or system-generated voucher number.</div>
+                        </div>
+                        <div class="col-md-2 d-grid">
+                            <button type="submit" class="btn btn-primary rounded-pill fw-semibold"><i class="fas fa-user-check me-1"></i> Match</button>
+                        </div>
+                    </form>
+                <?php else: ?>
+                    <?php $student = $matchedEmergency['student']; $matchedInvoiceId = (int)($matchedEmergency['matched_invoice_id'] ?? 0); ?>
+                    <div class="p-3 rounded-4 bg-light border mb-4">
+                        <div class="fw-bold"><?php echo htmlspecialchars((string)$student['name'], ENT_QUOTES, 'UTF-8'); ?></div>
+                        <div class="small text-muted">
+                            <?php echo htmlspecialchars((string)($student['roll_no'] ?: 'Official roll pending'), ENT_QUOTES, 'UTF-8'); ?>
+                            &bull; <?php echo htmlspecialchars((string)($student['class_name'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>
+                            &bull; <?php echo htmlspecialchars((string)($student['shift'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>
+                        </div>
+                    </div>
+                    <form method="post" action="admission_collect_fees.php" class="row g-3" data-native-submit>
+                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
+                        <input type="hidden" name="action" value="collect_emergency_voucher">
+                        <input type="hidden" name="ref" value="<?php echo htmlspecialchars($emergencyCode, ENT_QUOTES, 'UTF-8'); ?>">
+                        <input type="hidden" name="verification_code" value="<?php echo htmlspecialchars((string)$matchedEmergency['verification_code'], ENT_QUOTES, 'UTF-8'); ?>">
+                        <input type="hidden" name="student_reference" value="<?php echo htmlspecialchars((string)$matchedEmergency['student_reference'], ENT_QUOTES, 'UTF-8'); ?>">
+                        <div class="col-md-8">
+                            <label class="form-label small fw-bold text-muted">Official System Voucher</label>
+                            <select name="target_id" class="form-select" required>
+                                <option value="">Select the voucher written for this payment</option>
+                                <?php foreach (($matchedEmergency['fee_targets'] ?? []) as $target): if (($target['kind'] ?? '') !== 'invoice') continue; ?>
+                                    <option value="<?php echo (int)$target['id']; ?>" <?php echo $matchedInvoiceId === (int)$target['id'] ? 'selected' : ''; ?>>
+                                        <?php echo htmlspecialchars((string)$target['label'] . ' — ' . INST_CURRENCY_SYMBOL . ' ' . number_format((float)$target['available_amount'], 2), ENT_QUOTES, 'UTF-8'); ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                            <input type="hidden" name="target_kind" value="invoice">
+                            <div class="form-text">If you matched using the system-generated voucher number, that exact voucher is selected automatically.</div>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-muted">Amount Received</label>
+                            <input type="number" name="amount" class="form-control" min="0.01" max="999999999.99" step="0.01" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-muted">Received Date</label>
+                            <input type="date" name="received_date" class="form-control" value="<?php echo htmlspecialchars($institutionToday, ENT_QUOTES, 'UTF-8'); ?>" max="<?php echo htmlspecialchars($institutionToday, ENT_QUOTES, 'UTF-8'); ?>" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-muted">Fee Purpose</label>
+                            <select name="fee_purpose" class="form-select" required><option value="">Select</option><option value="admission">Admission</option><option value="tuition">Tuition</option><option value="examination">Examination</option><option value="transport">Transport</option><option value="library">Library</option><option value="other">Other</option></select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-muted">Written Fee Description</label>
+                            <input type="text" name="fee_description" class="form-control" maxlength="255" placeholder="As written on the paper voucher" required>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-bold text-muted">Remarks <span class="fw-normal">(optional)</span></label>
+                            <textarea name="notes" class="form-control" rows="2" maxlength="500"></textarea>
+                        </div>
+                        <div class="col-md-4 d-grid ms-auto">
+                            <button type="submit" class="btn btn-success rounded-pill fw-semibold"><i class="fas fa-check-circle me-1"></i> Apply Emergency Payment</button>
+                        </div>
+                    </form>
+                <?php endif; ?>
+            </div>
+        </div>
+    <?php elseif ($lookup && $lookup['type'] === 'invoice'): ?>
         <?php
             $inv = $lookup['data'];
             $invoiceStatus = strtolower((string)($inv['status'] ?? ''));
