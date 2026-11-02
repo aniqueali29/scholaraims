@@ -281,6 +281,10 @@ window.institutionName = <?php echo json_encode($institution['institution_name']
 window.institutionAddress = <?php echo json_encode($institution['address'] ?? ''); ?>;
 window.institutionLogo = <?php echo json_encode(!empty($institution['logo_path']) ? '../' . ltrim($institution['logo_path'], '/') : ''); ?>;
 window.AUTO_OPEN_PAYMENT_INVOICE_ID = <?php echo max(0, (int)($_GET['open_payment'] ?? 0)); ?>;
+window.AUTO_OPEN_VOUCHER_REF = <?php
+$autoOpenVoucherRef = strtoupper(trim((string)($_GET['collect_ref'] ?? '')));
+echo json_encode(preg_match('/^F-\d{5,}$/', $autoOpenVoucherRef) ? $autoOpenVoucherRef : '');
+?>;
 window.CAN_REVERSE_FEE_PAYMENTS = <?php echo $can_reverse_payments ? 'true' : 'false'; ?>;
 window.CAN_ADJUST_FEE_PAYMENT_DATES = <?php echo $can_adjust_payment_dates ? 'true' : 'false'; ?>;
 window.CAN_ADJUST_FEE_INVOICE_DATES = <?php echo $can_adjust_invoices ? 'true' : 'false'; ?>;
