@@ -53,6 +53,16 @@ class FeePaymentService {
         return $value;
     }
 
+    private function historicalReceiptEntryEnabled(): bool {
+        $stmt = $this->conn->prepare('SELECT allow_historical_fee_receipts FROM global_attendance_settings WHERE institution_id = ? LIMIT 1');
+        if (!$stmt) return false;
+        $stmt->bind_param('i', $this->institutionId);
+        $stmt->execute();
+        $enabled = (bool)$stmt->get_result()->fetch_column();
+        $stmt->close();
+        return $enabled;
+    }
+
     public function lockFinancialScopeAndAssertNoPendingConcession(int $studentId, int $sessionId, ?int $invoiceId = null): void {
         $admissions = $this->conn->prepare("SELECT id FROM student_admissions
             WHERE institution_id = ? AND student_id = ? AND academic_session_id = ?
@@ -249,8 +259,24 @@ class FeePaymentService {
                 throw new DomainException('The invoice financial scope changed before payment could be recorded.');
             }
             $paymentPredatesIssue = $actualPaymentDate < (string)$invoice['invoice_issue_date'];
-            if ($paymentPredatesIssue && !$allowPaymentBeforeIssueDate) {
+            $historicalEntryEnabled = $paymentPredatesIssue && $this->historicalReceiptEntryEnabled();
+            if ($paymentPredatesIssue && !$allowPaymentBeforeIssueDate && !$historicalEntryEnabled) {
                 throw new DomainException('Received date cannot be earlier than the invoice issue date without Correct Received Dates permission.');
+            }
+            if ($historicalEntryEnabled) {
+                $historicalIssueDate = (new DateTimeImmutable($actualPaymentDate, $this->instTz))->modify('-7 days')->format('Y-m-d 00:00:00');
+                $issueStmt = $this->conn->prepare('UPDATE fee_invoices SET issued_at = ? WHERE id = ? AND institution_id = ?');
+                if (!$issueStmt) throw new RuntimeException('Unable to backdate the invoice issue date.');
+                $issueStmt->bind_param('sii', $historicalIssueDate, $invoiceId, $this->institutionId);
+                if (!$issueStmt->execute() || $issueStmt->affected_rows !== 1) {
+                    $issueStmt->close();
+                    throw new RuntimeException('Unable to backdate the invoice issue date.');
+                }
+                $issueStmt->close();
+                $details = "Automatically set invoice #{$invoiceId} issue date to " . substr($historicalIssueDate, 0, 10) . " for historical receipt dated {$actualPaymentDate}. Actor user ID: {$userId}.";
+                if (!logAdminAction($this->conn, $this->institutionId, $userEmail, 'FEE_INVOICE_ISSUE_DATE_CORRECTED', $details)) {
+                    throw new RuntimeException('Historical issue-date audit evidence could not be recorded.');
+                }
             }
 
             $invoiceSessionId = (int)($invoice['session_id'] ?? 0);
