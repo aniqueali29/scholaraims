@@ -294,7 +294,11 @@ final class EmergencyReceiptService {
             }
             $this->recordAllocationOutcome($creditId,(string)($application['message'] ?? ''));
             if (($application['status'] ?? '') === 'success') {
-                return ['status'=>'success','message'=>"Receipt reconciled and connected to official voucher {$application['consumer_number']}.",'credit_id'=>$creditId,'application'=>$application];
+                $allocationCount=count($application['allocations'] ?? []);
+                $message=$allocationCount > 1
+                    ? "Receipt reconciled and applied across {$allocationCount} official vouchers."
+                    : "Receipt reconciled and connected to official voucher {$application['consumer_number']}.";
+                return ['status'=>'success','message'=>$message,'credit_id'=>$creditId,'application'=>$application];
             }
             $reason=trim((string)($application['message'] ?? 'Automatic fee linking was not completed.'));
             return ['status'=>'success','message'=>'Receipt reconciled and the cash is safe as unapplied student credit. '.$reason,'credit_id'=>$creditId,'application'=>$application];
@@ -482,7 +486,20 @@ final class EmergencyReceiptService {
         if (($payment['status'] ?? '')!=='success') return ['status'=>'retained','message'=>$payment['message'] ?? 'Credit remains unapplied.'];
         $stmt=$this->conn->prepare("SELECT consumer_number FROM fee_invoices WHERE id=? AND institution_id=? LIMIT 1");
         $invoiceId=(int)$invoice['id']; $stmt->bind_param('ii',$invoiceId,$this->institutionId); $stmt->execute(); $consumer=(string)($stmt->get_result()->fetch_column() ?: ('#'.$invoiceId)); $stmt->close();
-        return ['status'=>'success','consumer_number'=>$consumer,'invoice_id'=>$invoiceId,'payment_ids'=>$payment['payment_ids'] ?? []];
+        $paymentIds=array_values(array_unique(array_map('intval',$payment['payment_ids'] ?? [])));
+        $allocations=$payment['allocations'] ?? [];
+        if (in_array($targetKind,['','invoice'],true)) {
+            $stmt=$this->conn->prepare("SELECT available_amount FROM student_fee_credits WHERE id=? AND institution_id=? LIMIT 1");
+            $stmt->bind_param('ii',$creditId,$this->institutionId); $stmt->execute(); $remaining=(float)$stmt->get_result()->fetch_column(); $stmt->close();
+            if ($remaining > 0.009) {
+                $continued=$this->autoApplyCredit($creditId,$receivedDate,$institution,$actorEmail);
+                if (($continued['status'] ?? '') === 'success') {
+                    $paymentIds=array_values(array_unique(array_merge($paymentIds,array_map('intval',$continued['payment_ids'] ?? []))));
+                    $allocations=array_merge($allocations,$continued['allocations'] ?? []);
+                }
+            }
+        }
+        return ['status'=>'success','consumer_number'=>$consumer,'invoice_id'=>$invoiceId,'payment_ids'=>$paymentIds,'allocations'=>$allocations];
     }
 
     private function recordAllocationOutcome(int $creditId, string $message): void {

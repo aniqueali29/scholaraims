@@ -443,7 +443,7 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
                         <div class="row g-3">
                             <div class="col-sm-5"><label class="form-label fw-bold" for="emergencyVoucherPurpose">Fee Purpose</label><select class="form-select" id="emergencyVoucherPurpose"><option value="">Select</option><option value="admission">Admission</option><option value="tuition">Tuition</option><option value="examination">Examination</option><option value="transport">Transport</option><option value="library">Library</option><option value="other">Other</option></select></div>
                             <div class="col-sm-7"><label class="form-label fw-bold" for="emergencyVoucherFeeDescription">Written Fee Description</label><input class="form-control" id="emergencyVoucherFeeDescription" maxlength="255" placeholder="Example: October tuition fee"></div>
-                            <div class="col-12"><label class="form-label fw-bold" for="emergencyVoucherFeeTarget">Official Fee Target</label><select class="form-select" id="emergencyVoucherFeeTarget" disabled><option value="">Find the student first</option></select><div class="form-text">Open invoices appear first. A new approved charge is offered only for a genuinely unbilled package balance.</div></div>
+                            <div class="col-12"><label class="form-label fw-bold" for="emergencyVoucherFeeTarget">Official Fee Target</label><select class="form-select" id="emergencyVoucherFeeTarget" disabled><option value="">Find the student first</option></select><div class="form-text">The selected invoice is paid first. Any remaining amount automatically continues to the student's next approved invoice or installment; true excess stays as student credit.</div></div>
                             <div class="col-sm-6">
                                 <label class="form-label fw-bold" for="emergencyVoucherAmount">Amount Received</label>
                                 <input type="number" class="form-control" id="emergencyVoucherAmount" min="0.01" max="999999999.99" step="0.01" placeholder="0.00">
@@ -458,7 +458,7 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
                             </div>
                         </div>
                         <button type="button" class="btn btn-success w-100 rounded-pill fw-bold mt-3" id="collectEmergencyVoucherBtn" data-fee-action="collect-emergency-voucher">
-                            <i class="fas fa-check-circle me-1"></i> Create Invoice &amp; Record Payment
+                            <i class="fas fa-check-circle me-1"></i> Record Emergency Payment
                         </button>
                         <div class="small text-muted text-center mt-2">The amount is applied only against approved student fees. Any excess remains as student credit.</div>
                     </div>

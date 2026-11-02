@@ -315,7 +315,7 @@ if (empty($_GET['ajax'])):
                 </div>
 
                 <?php if (!$matchedEmergency): ?>
-                    <form method="post" action="admission_collect_fees.php" class="row g-3 align-items-end">
+                    <form method="post" action="admission_collect_fees.php" class="row g-3">
                         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
                         <input type="hidden" name="action" value="lookup_emergency_voucher_student">
                         <input type="hidden" name="ref" value="<?php echo htmlspecialchars($emergencyCode, ENT_QUOTES, 'UTF-8'); ?>">
@@ -328,7 +328,7 @@ if (empty($_GET['ajax'])):
                             <input type="text" name="student_reference" class="form-control rounded-pill" maxlength="64" placeholder="Roll, PA reference, form no., or system voucher no." required>
                             <div class="form-text">For a new student without an official roll number, enter the PA reference, admission form number, or system-generated voucher number.</div>
                         </div>
-                        <div class="col-md-2 d-grid">
+                        <div class="col-md-2 d-grid align-self-end">
                             <button type="submit" class="btn btn-primary rounded-pill fw-semibold"><i class="fas fa-user-check me-1"></i> Match</button>
                         </div>
                     </form>
@@ -359,7 +359,7 @@ if (empty($_GET['ajax'])):
                                 <?php endforeach; ?>
                             </select>
                             <input type="hidden" name="target_kind" value="invoice">
-                            <div class="form-text">If you matched using the system-generated voucher number, that exact voucher is selected automatically.</div>
+                            <div class="form-text">The selected voucher is paid first. Any remaining amount automatically continues to the student's next approved invoice or installment; true excess stays as student credit.</div>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label small fw-bold text-muted">Amount Received</label>
