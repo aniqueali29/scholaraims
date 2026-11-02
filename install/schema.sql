@@ -1104,7 +1104,7 @@ CREATE TABLE `emergency_receipts` (
   `student_id` int(11) DEFAULT NULL, `handwritten_roll_no` varchar(64) DEFAULT NULL,
   `amount` decimal(12,2) DEFAULT NULL, `received_date` date DEFAULT NULL,
   `notes` varchar(500) DEFAULT NULL, `reconciled_by` int(11) DEFAULT NULL,
-  `fee_purpose` varchar(40) DEFAULT NULL,
+  `fee_purpose` varchar(120) DEFAULT NULL,
   `handwritten_fee_description` varchar(255) DEFAULT NULL,
   `target_kind` enum('invoice','assignment','unapplied') DEFAULT NULL,
   `target_id` int(11) DEFAULT NULL,

@@ -133,9 +133,9 @@ try {
     $stmt->bind_param('iiiii', $institutionId, $sessionId, $studentId, $emergencyReceiptId, $userId);
     $stmt->execute(); $studentCreditId = (int)$stmt->insert_id; $stmt->close();
 
-    $autoApply = new ReflectionMethod(EmergencyReceiptService::class,'autoApplyCredit');
-    $payment = $autoApply->invoke($emergencyService,$studentCreditId,date('Y-m-d'),$institution,$email,'invoice',$admissionInvoiceId);
-    advance_payment_assert(($payment['status'] ?? '') === 'success', 'One Rs. 30,000 emergency voucher pays the selected Rs. 20,000 admission invoice first and continues automatically');
+    $autoApply = new ReflectionMethod(EmergencyReceiptService::class,'autoApplyCreditToInvoices');
+    $payment = $autoApply->invoke($emergencyService,$studentCreditId,date('Y-m-d'),$institution,$email,[$admissionInvoiceId,$firstInvoiceId]);
+    advance_payment_assert(($payment['status'] ?? '') === 'success', 'One Rs. 30,000 emergency voucher pays both explicitly selected official vouchers');
     foreach (($payment['payment_ids'] ?? []) as $paymentId) $paymentIds[] = (int)$paymentId;
     foreach (($payment['allocations'] ?? []) as $allocation) $invoiceIds[] = (int)($allocation['invoice_id'] ?? 0);
     $invoiceIds = array_values(array_unique(array_filter($invoiceIds)));

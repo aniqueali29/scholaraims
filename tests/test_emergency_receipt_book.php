@@ -48,6 +48,12 @@ try {
     $check($allocationStateMigration($conn) === true && $allocationStateMigration($conn) === true, 'credit allocation state migration is idempotent');
     $feeIntentMigration = require __DIR__ . '/../includes/migrations/list/m254_emergency_receipt_fee_intent.php';
     $check($feeIntentMigration($conn) === true && $feeIntentMigration($conn) === true, 'handwritten fee intent migration is idempotent');
+    $multiPurposeMigration = require __DIR__ . '/../includes/migrations/list/m262_emergency_receipt_multiple_fee_purposes.php';
+    $check($multiPurposeMigration($conn) === true && $multiPurposeMigration($conn) === true, 'multiple fee-purpose migration is idempotent');
+    $purposeColumn = $conn->query("SHOW COLUMNS FROM emergency_receipts LIKE 'fee_purpose'")->fetch_assoc();
+    $check(str_contains(strtolower((string)($purposeColumn['Type'] ?? '')), 'varchar(120)'), 'emergency vouchers can preserve multiple fee purposes');
+    $purposeNormalizer = new ReflectionMethod(EmergencyReceiptService::class, 'normalizeFeePurposes');
+    $check($purposeNormalizer->invoke(null, ['Admission','tuition','admission']) === ['admission','tuition'], 'multiple fee purposes are validated, normalized, and deduplicated');
     $custodyMigration = require __DIR__ . '/../includes/migrations/list/m255_emergency_batch_custody.php';
     $check($custodyMigration($conn) === true && $custodyMigration($conn) === true, 'controlled-stock custody migration is idempotent');
     $conn->query("CREATE TABLE fee_payments (id INT AUTO_INCREMENT PRIMARY KEY, notes TEXT NULL) ENGINE=InnoDB");
