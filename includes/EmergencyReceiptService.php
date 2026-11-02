@@ -352,6 +352,23 @@ final class EmergencyReceiptService {
         return $result;
     }
 
+    public function retryCreditByReceiptCode(string $receiptCode, array $institution, string $actorEmail): array {
+        $receiptCode=strtoupper(trim($receiptCode));
+        if (!preg_match('/^F-\d{5,}$/',$receiptCode)) return $this->error('Enter a valid emergency voucher number.');
+        $stmt=$this->conn->prepare("SELECT r.status receipt_status,c.id credit_id,c.session_id,c.status credit_status,c.available_amount
+            FROM emergency_receipts r
+            LEFT JOIN student_fee_credits c ON c.emergency_receipt_id=r.id AND c.institution_id=r.institution_id
+            WHERE r.institution_id=? AND r.receipt_code=? LIMIT 1");
+        $stmt->bind_param('is',$this->institutionId,$receiptCode); $stmt->execute(); $row=$stmt->get_result()->fetch_assoc(); $stmt->close();
+        if (!$row) return $this->error('Emergency voucher was not found.');
+        if (($row['receipt_status'] ?? '') !== 'reconciled') return $this->error('Reconcile this emergency voucher first using its validation code and student roll number.');
+        if ((int)($row['session_id'] ?? 0) !== (int)$this->sessionId) return $this->error('Switch to the emergency voucher academic session before linking it.');
+        if ((int)($row['credit_id'] ?? 0) <= 0 || !in_array((string)($row['credit_status'] ?? ''),['open','partial'],true) || (float)($row['available_amount'] ?? 0) <= 0) {
+            return $this->error('This emergency voucher has no unapplied credit available.');
+        }
+        return $this->retryCredit((int)$row['credit_id'],$institution,$actorEmail);
+    }
+
     public function reassignCredit(int $creditId, string $rollNo, string $actorEmail): array {
         $student=$this->findStudent(trim($rollNo));
         if (!$student) return $this->error('No active student admission matches this roll number in the voucher session.');

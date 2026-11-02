@@ -13,6 +13,7 @@ require_once('../includes/app_context.php');
 require_once('../includes/FeeService.php');
 require_once('../includes/AdmissionFormVoucherService.php');
 require_once('../includes/AdmissionTransferService.php');
+require_once('../includes/EmergencyReceiptService.php');
 require_once('../includes/PaymentMethodService.php');
 require_once('../includes/url_helpers.php');
 
@@ -44,6 +45,7 @@ $institutionToday = (new DateTimeImmutable('today', $inst_tz))->format('Y-m-d');
 $feeService = new FeeService($conn, $institution_id, $active_session_id, $inst_tz);
 $formVoucherService = new AdmissionFormVoucherService($conn, $institution_id, $active_session_id, $inst_tz);
 $transferService = new AdmissionTransferService($conn, $institution_id, $active_session_id, $inst_tz);
+$emergencyReceiptService = new EmergencyReceiptService($conn, $institution_id, $active_session_id, (int)($_SESSION['user_id'] ?? 0), $inst_tz);
 $currentUserEmail = (string)($_SESSION['email'] ?? $_SESSION['username'] ?? 'system');
 $userId = (int)($_SESSION['user_id'] ?? 0);
 $paymentMethods = PaymentMethodService::all();
@@ -87,7 +89,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         $action = trim((string)($_POST['action'] ?? ''));
         $ref = trim((string)($_POST['ref'] ?? $ref));
-        if ($action === 'collect_invoice') {
+        if ($action === 'find_fee') {
+            if (preg_match('/^F-\d{5,}$/i', $ref)) {
+                $existingEmergencyLink = $feeService->findInvoiceByRef($ref, true);
+                if (($existingEmergencyLink['status'] ?? '') !== 'success') {
+                    if (!$canCollectStudentInvoices || !checkPermission('emergency_receipt_reconcile')) {
+                        $notice = ['status' => 'error', 'message' => 'Student invoice collection and emergency credit reconciliation permissions are required to link this voucher.'];
+                    } else {
+                        $notice = $emergencyReceiptService->retryCreditByReceiptCode($ref, $institution, $currentUserEmail);
+                    }
+                }
+            }
+        } elseif ($action === 'collect_invoice') {
             $invoiceId = (int)($_POST['invoice_id'] ?? 0);
             $invoiceLookup = $feeService->findInvoiceByRef((string)$invoiceId, true);
             $invoice = ($invoiceLookup['status'] ?? '') === 'success' ? ($invoiceLookup['invoice'] ?? []) : [];
@@ -199,10 +212,12 @@ if (empty($_GET['ajax'])):
 
     <div class="card border-0 shadow-sm rounded-4 mb-4">
         <div class="card-body p-4">
-            <form method="get" action="admission_collect_fees.php" class="row g-3 align-items-end">
+            <form method="post" action="admission_collect_fees.php" class="row g-3 align-items-end">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
+                <input type="hidden" name="action" value="find_fee">
                 <div class="col-md-9">
                     <label class="form-label small fw-bold text-muted">Voucher / Challan Reference</label>
-                    <input type="text" name="ref" class="form-control rounded-pill" value="<?php echo htmlspecialchars($ref, ENT_QUOTES, 'UTF-8'); ?>" placeholder="AF-00013, challan number, or invoice ID" required>
+                    <input type="text" name="ref" class="form-control rounded-pill" value="<?php echo htmlspecialchars($ref, ENT_QUOTES, 'UTF-8'); ?>" placeholder="F-00070, AF-00013, challan number, or invoice ID" required>
                 </div>
                 <div class="col-md-3 d-grid">
                     <button type="submit" class="btn btn-primary rounded-pill fw-semibold">
