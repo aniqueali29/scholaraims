@@ -288,7 +288,7 @@ try {
                 )),
                 'filters' => array_intersect_key($params, array_flip([
                     'class', 'section', 'shift', 'status', 'session', 'technology', 'concession',
-                    'academic_record', 'context', 'admission_queue', 'sbte_status', 'search_roll',
+                    'academic_record', 'photo_status', 'context', 'admission_queue', 'sbte_status', 'search_roll',
                     'session_id', 'technology_id', 'class_name', 'registration_status',
                     'date_basis', 'date_from', 'date_to', 'overdue_days', 'search',
                 ])),

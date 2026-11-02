@@ -27,6 +27,7 @@ require_once __DIR__ . '/../layout/responsive_filter_drawer.php';
         + (int)(trim((string)($technology_filter ?? '')) !== '')
         + (int)((string)($concession_filter ?? 'all') !== 'all')
         + (int)((string)($academic_record_filter ?? 'all') !== 'all')
+        + (int)((string)($photo_status_filter ?? 'all') !== 'all')
         + (int)((string)($sbte_status_filter ?? 'all') !== 'all')
         + (int)(trim((string)$search_roll) !== '');
     renderPageHeader([
@@ -139,6 +140,12 @@ require_once __DIR__ . '/../layout/responsive_filter_drawer.php';
                     <option value="all" <?php echo ($academic_record_filter ?? 'all') === 'all' ? 'selected' : ''; ?>>All Academic Records</option>
                     <option value="complete" <?php echo ($academic_record_filter ?? '') === 'complete' ? 'selected' : ''; ?>>Record Complete</option>
                     <option value="pending" <?php echo ($academic_record_filter ?? '') === 'pending' ? 'selected' : ''; ?>>Record Pending</option>
+                </select>
+
+                <select id="photoStatusFilter" class="filter-select" aria-label="Filter by student image">
+                    <option value="all" <?php echo ($photo_status_filter ?? 'all') === 'all' ? 'selected' : ''; ?>>All Images</option>
+                    <option value="has" <?php echo ($photo_status_filter ?? '') === 'has' ? 'selected' : ''; ?>>Has Image</option>
+                    <option value="missing" <?php echo ($photo_status_filter ?? '') === 'missing' ? 'selected' : ''; ?>>No Image</option>
                 </select>
 
                 <?php if ($isExaminationStudents): ?>

@@ -1611,6 +1611,7 @@ class PreviewService {
             'technology' => !empty($params['technology']) ? (int)$params['technology'] : '',
             'concession' => $params['concession'] ?? 'all',
             'academic_record' => $params['academic_record'] ?? 'all',
+            'photo_status' => $params['photo_status'] ?? 'all',
             'sbte_status' => $params['sbte_status'] ?? 'all',
             'context' => $params['context'] ?? 'academic',
             'admission_queue' => $params['admission_queue'] ?? '',

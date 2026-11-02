@@ -488,6 +488,10 @@ $technology_filter = !empty($_GET['technology']) ? (int)$_GET['technology'] : ''
 $search_roll = trim($_GET['search_roll'] ?? '');
 $concession_filter = trim($_GET['concession'] ?? 'all');
 $academic_record_filter = strtolower(trim($_GET['academic_record'] ?? 'all'));
+$photo_status_filter = strtolower(trim($_GET['photo_status'] ?? 'all'));
+if (!in_array($photo_status_filter, ['all', 'has', 'missing'], true)) {
+    $photo_status_filter = 'all';
+}
 $admission_queue_filter = strtolower(trim($_GET['admission_queue'] ?? ''));
 $sbte_status_filter = strtolower(trim($_GET['sbte_status'] ?? 'all'));
 $allowed_sbte_statuses = $is_examination_context
@@ -539,6 +543,7 @@ if ($students_deferred) {
         'search_roll'=> $search_roll,
         'concession' => $concession_filter,
         'academic_record' => $academic_record_filter,
+        'photo_status' => $photo_status_filter,
         'admission_queue' => $admission_queue_filter,
         'sbte_status' => $sbte_status_filter,
         'context'    => $students_context,

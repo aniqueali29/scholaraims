@@ -32,6 +32,8 @@ $showDiscountBreakdown = $discountAmount > 0
     && !$isInstallmentVoucher
     && (bool)array_intersect($billingModes, ['one_time', 'annual']);
 $grossAmount = (float)($data['total_amount'] ?? 0) + ($showDiscountBreakdown ? $discountAmount : 0);
+$displayVoucherNumber = (string)($data['display_voucher_number'] ?? $data['consumer_number'] ?? $data['voucher_no'] ?? $data['invoice_id']);
+$isEmergencyPaid = !empty($data['emergency_voucher_numbers']);
 ?>
 <div class="<?php echo $containerClasses; ?>" style="--voucher-copy-count: <?php echo (int)$copyCount; ?>;">
     <?php foreach ($copies as $copy_name):
@@ -64,14 +66,14 @@ $grossAmount = (float)($data['total_amount'] ?? 0) + ($showDiscountBreakdown ? $
 
         <div class="details-section">
             <div class="headings">
-                <div class="row-kv">Voucher #: <?php echo htmlspecialchars((string)($data['consumer_number'] ?? $data['voucher_no'] ?? $data['invoice_id']), ENT_QUOTES, 'UTF-8'); ?></div>
+                <div class="row-kv">Voucher #: <?php echo htmlspecialchars($displayVoucherNumber, ENT_QUOTES, 'UTF-8'); ?></div>
                 <div class="row-kv">Acc #: <?php echo htmlspecialchars((string)$acc_num, ENT_QUOTES, 'UTF-8'); ?></div>
                 <div class="row-kv"><b><?php echo htmlspecialchars((string)$bank_name, ENT_QUOTES, 'UTF-8'); ?></b></div>
             </div>
             <div class="row-kv"><span class="key">Session:</span> <span class="val"><b><?php echo htmlspecialchars((string)$activeSessionLabel, ENT_QUOTES, 'UTF-8'); ?></b></span></div>
             <div class="row-kv"><span class="key">Issued Date:</span> <span class="val"><b><?php echo htmlspecialchars(formatDisplayDate($data['issue_date'] ?? null), ENT_QUOTES, 'UTF-8'); ?></b></span></div>
             <div class="row-kv"><span class="key">Due Date:</span> <span class="val"><b><?php echo htmlspecialchars(formatDisplayDate($data['due_date'] ?? null), ENT_QUOTES, 'UTF-8'); ?></b></span></div>
-            <div class="row-kv row-payment"><span class="key">Payment:</span> <span class="val"><b>Cash at Bank</b></span></div>
+            <div class="row-kv row-payment"><span class="key">Payment:</span> <span class="val"><b><?php echo $isEmergencyPaid ? 'Emergency Voucher' : 'Cash at Bank'; ?></b></span></div>
             <div class="row-kv row-student-name"><span class="key">Name:</span> <span class="val"><b><?php echo htmlspecialchars((string)($data['student_name'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></b></span></div>
             <div class="row-kv"><span class="key">ID/Roll:</span> <span class="val"><b><?php echo htmlspecialchars((string)($data['roll_no'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></b></span></div>
         </div>
@@ -164,7 +166,7 @@ $grossAmount = (float)($data['total_amount'] ?? 0) + ($showDiscountBreakdown ? $
         
         <div class="meta-info">
             <?php if (!empty($data['voucher_no']) || !empty($data['consumer_number'])): ?>
-                <strong>Ref ID: <?php echo htmlspecialchars((string)($data['consumer_number'] ?? $data['voucher_no']), ENT_QUOTES, 'UTF-8'); ?></strong><br>
+                <strong><?php echo $isEmergencyPaid ? 'System Ref' : 'Ref ID'; ?>: <?php echo htmlspecialchars((string)($data['consumer_number'] ?? $data['voucher_no']), ENT_QUOTES, 'UTF-8'); ?></strong><br>
             <?php endif; ?>
             By: <?php echo htmlspecialchars((string)($_SESSION['username'] ?? 'User'), ENT_QUOTES, 'UTF-8'); ?><br>
             For Bank related query / issue contact Administrator.<br>

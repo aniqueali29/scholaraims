@@ -111,7 +111,7 @@ $appShellCssVersion = function_exists('getAssetVersion') ? getAssetVersion() : (
                 if (!empty($vToken)):
             ?>
                 <a class="bulk-open-link" href="<?php echo htmlspecialchars(rtrim(getAppBaseUrl(), '/') . '/print-challan?token=' . rawurlencode($vToken), ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener">
-                    Open Voucher #<?php echo htmlspecialchars((string)($vData['consumer_number'] ?? $vData['voucher_no'] ?? $vData['invoice_id'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>
+                    Open Voucher #<?php echo htmlspecialchars((string)($vData['display_voucher_number'] ?? $vData['consumer_number'] ?? $vData['voucher_no'] ?? $vData['invoice_id'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>
                 </a>
             <?php endif; endforeach; ?>
         </div>
