@@ -194,6 +194,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $_SESSION['admission_collect_fees_notice'] = $notice;
     $redirect = 'admission_collect_fees.php' . ($ref !== '' ? '?ref=' . rawurlencode($ref) : '');
+    if (!empty($_GET['ajax'])) {
+        header('Content-Type: application/json');
+        echo json_encode(['status' => 'redirect', 'redirect' => $redirect]);
+        exit;
+    }
     header('Location: ' . $redirect);
     exit;
 }
@@ -274,7 +279,7 @@ if (empty($_GET['ajax'])):
 
     <div class="card border-0 shadow-sm rounded-4 mb-4">
         <div class="card-body p-4">
-            <form method="post" action="admission_collect_fees.php" class="row g-3 align-items-end" data-native-submit>
+            <form method="post" action="admission_collect_fees.php" class="row g-3 align-items-end">
                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
                 <input type="hidden" name="action" value="find_fee">
                 <div class="col-md-9">
@@ -310,7 +315,7 @@ if (empty($_GET['ajax'])):
                 </div>
 
                 <?php if (!$matchedEmergency): ?>
-                    <form method="post" action="admission_collect_fees.php" class="row g-3 align-items-end" data-native-submit>
+                    <form method="post" action="admission_collect_fees.php" class="row g-3 align-items-end">
                         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
                         <input type="hidden" name="action" value="lookup_emergency_voucher_student">
                         <input type="hidden" name="ref" value="<?php echo htmlspecialchars($emergencyCode, ENT_QUOTES, 'UTF-8'); ?>">
@@ -337,7 +342,7 @@ if (empty($_GET['ajax'])):
                             &bull; <?php echo htmlspecialchars((string)($student['shift'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>
                         </div>
                     </div>
-                    <form method="post" action="admission_collect_fees.php" class="row g-3" data-native-submit>
+                    <form method="post" action="admission_collect_fees.php" class="row g-3">
                         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
                         <input type="hidden" name="action" value="collect_emergency_voucher">
                         <input type="hidden" name="ref" value="<?php echo htmlspecialchars($emergencyCode, ENT_QUOTES, 'UTF-8'); ?>">
