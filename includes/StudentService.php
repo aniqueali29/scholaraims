@@ -3654,6 +3654,10 @@ class StudentService {
         $session_filter = ($filters['session'] ?? null) === 'all' ? -1 : (!empty($filters['session']) ? (int)$filters['session'] : null);
         $technology_filter = !empty($filters['technology']) ? intval($filters['technology']) : '';
         $search_roll = trim($filters['search_roll'] ?? '');
+        $photoStatus = strtolower(trim((string)($filters['photo_status'] ?? 'all')));
+        if (!in_array($photoStatus, ['all', 'has', 'missing'], true)) {
+            $photoStatus = 'all';
+        }
         $studentsContext = strtolower(trim((string)($filters['context'] ?? 'academic')));
         $isAdmissionContext = $studentsContext === 'admission';
         $isAcademicContext = $studentsContext === 'academic';
@@ -3835,6 +3839,12 @@ class StudentService {
             $where .= " AND students.previous_academic_record_status = 'pending'";
         } elseif ($academic_record_filter === 'complete') {
             $where .= " AND (students.previous_academic_record_status = 'complete' OR students.previous_academic_record_status IS NULL)";
+        }
+
+        if ($photoStatus === 'has') {
+            $where .= " AND LOWER(COALESCE(TRIM(students.student_image), '')) NOT IN ('', 'student_default.png', 'placeholder.png', 'user-placeholder.png')";
+        } elseif ($photoStatus === 'missing') {
+            $where .= " AND LOWER(COALESCE(TRIM(students.student_image), '')) IN ('', 'student_default.png', 'placeholder.png', 'user-placeholder.png')";
         }
 
         if ($sbteStatus !== 'all') {

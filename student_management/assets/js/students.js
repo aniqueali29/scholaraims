@@ -1844,6 +1844,7 @@
         addInput('technology', params.get('technology') || document.getElementById('techFilter')?.value || window.USER_TECH_ID || '');
         addInput('concession', params.get('concession') || document.getElementById('concessionFilter')?.value || 'all');
         addInput('academic_record', params.get('academic_record') || document.getElementById('academicRecordFilter')?.value || 'all');
+        addInput('photo_status', params.get('photo_status') || document.getElementById('photoStatusFilter')?.value || 'all');
         addInput('sbte_status', params.get('sbte_status') || document.getElementById('sbteStatusFilter')?.value || 'all');
         addInput('context', params.get('context') || document.getElementById('studentsContext')?.value || 'academic');
         addInput('admission_queue', params.get('admission_queue') || document.getElementById('admissionQueueFilter')?.value || '');
@@ -1897,6 +1898,7 @@
         const sessionVal = document.getElementById('sessionFilter')?.value || '';
         const concessionVal = document.getElementById('concessionFilter')?.value || 'all';
         const academicRecordVal = document.getElementById('academicRecordFilter')?.value || 'all';
+        const photoStatusVal = document.getElementById('photoStatusFilter')?.value || 'all';
         const sbteStatusVal = document.getElementById('sbteStatusFilter')?.value || 'all';
         const admissionQueueVal = document.getElementById('admissionQueueFilter')?.value || '';
         const techFilterEl = document.getElementById('techFilter');
@@ -1917,6 +1919,7 @@
         if (techVal) params.append('technology', techVal);
         if (concessionVal && concessionVal !== 'all') params.append('concession', concessionVal);
         if (academicRecordVal && academicRecordVal !== 'all') params.append('academic_record', academicRecordVal);
+        if (photoStatusVal && photoStatusVal !== 'all') params.append('photo_status', photoStatusVal);
         if (sbteStatusVal && sbteStatusVal !== 'all') params.append('sbte_status', sbteStatusVal);
         if (admissionQueueVal) params.append('admission_queue', admissionQueueVal);
         if (searchVal) params.append('search_roll', searchVal);
@@ -3425,7 +3428,7 @@
         if (e.target && e.target.id === 'sa_type') {
             window.toggleSuspendReason();
         }
-        if (e.target && ['classFilter', 'sectionFilter', 'shiftFilter', 'statusFilter', 'sessionFilter', 'techFilter', 'concessionFilter', 'academicRecordFilter', 'sbteStatusFilter', 'studentLimitFilter'].includes(e.target.id)) {
+        if (e.target && ['classFilter', 'sectionFilter', 'shiftFilter', 'statusFilter', 'sessionFilter', 'techFilter', 'concessionFilter', 'academicRecordFilter', 'photoStatusFilter', 'sbteStatusFilter', 'studentLimitFilter'].includes(e.target.id)) {
             if (e.target.id === 'statusFilter') {
                 const queueInput = document.getElementById('admissionQueueFilter');
                 if (queueInput) queueInput.value = '';

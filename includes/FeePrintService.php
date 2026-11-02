@@ -225,6 +225,9 @@ class FeePrintService {
 
         if (!$data) return null;
 
+        $emergencyReferences = self::getEmergencyVoucherReferences($this->conn, $this->institutionId, [(int)$data['invoice_id']]);
+        self::applyEmergencyVoucherReference($data, $emergencyReferences[(int)$data['invoice_id']] ?? null);
+
         // Double-check student IDOR
         if ($isStudentRole && (int)($data['student_id'] ?? 0) !== (int)$studentId) {
             return null;
@@ -382,6 +385,12 @@ class FeePrintService {
             return [];
         }
 
+        $emergencyReferences = self::getEmergencyVoucherReferences($conn, $instId, array_map('intval', array_column($invoices, 'invoice_id')));
+        foreach ($invoices as &$invoice) {
+            self::applyEmergencyVoucherReference($invoice, $emergencyReferences[(int)$invoice['invoice_id']] ?? null);
+        }
+        unset($invoice);
+
         // Fetch fee_invoice_items for all loaded invoices
         $invoiceIds = array_column($invoices, 'invoice_id');
         $itemsByInvoice = [];
@@ -441,6 +450,35 @@ class FeePrintService {
         unset($data);
 
         return $invoices;
+    }
+
+    private static function getEmergencyVoucherReferences(mysqli $conn, int $institutionId, array $invoiceIds): array {
+        $invoiceIds=array_values(array_unique(array_filter(array_map('intval',$invoiceIds),static fn(int $id): bool => $id>0)));
+        if (!$invoiceIds) return [];
+        $placeholders=implode(',',array_fill(0,count($invoiceIds),'?'));
+        $types='i'.str_repeat('i',count($invoiceIds));
+        $params=array_merge([$institutionId],$invoiceIds);
+        $stmt=$conn->prepare("SELECT p.invoice_id,GROUP_CONCAT(DISTINCT r.receipt_code ORDER BY r.receipt_code SEPARATOR ', ') emergency_voucher_numbers,SUM(a.amount) emergency_paid_amount
+            FROM student_fee_credit_applications a
+            JOIN fee_payments p ON p.id=a.fee_payment_id AND p.institution_id=a.institution_id AND p.status='captured'
+            JOIN student_fee_credits c ON c.id=a.credit_id AND c.institution_id=a.institution_id
+            JOIN emergency_receipts r ON r.id=c.emergency_receipt_id AND r.institution_id=c.institution_id AND r.status='reconciled'
+            WHERE a.institution_id=? AND a.reversed_at IS NULL AND p.invoice_id IN ($placeholders)
+            GROUP BY p.invoice_id");
+        if (!$stmt) return [];
+        $stmt->bind_param($types,...$params); $stmt->execute(); $rows=$stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
+        $references=[];
+        foreach ($rows as $row) $references[(int)$row['invoice_id']]=$row;
+        return $references;
+    }
+
+    private static function applyEmergencyVoucherReference(array &$invoice, ?array $reference): void {
+        $paid=(float)($invoice['paid_amount'] ?? 0);
+        if (($invoice['status'] ?? '') !== 'paid' || $paid<=0 || !$reference || (float)($reference['emergency_paid_amount'] ?? 0)+0.009<$paid) return;
+        $codes=trim((string)($reference['emergency_voucher_numbers'] ?? ''));
+        if ($codes==='') return;
+        $invoice['display_voucher_number']=$codes;
+        $invoice['emergency_voucher_numbers']=$codes;
     }
 
     /**

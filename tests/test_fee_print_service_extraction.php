@@ -382,6 +382,17 @@ try {
                   VALUES ($instA, $sessA, $studA1, '{$pfx}Paid Term Fee', 900.00, 100.00, 'Merit discount', 900.00, 'paid', '$pastDue', '$tokA3', 103, 0)");
     $invA3 = (int)$conn->insert_id;
 
+    // Invoice A3 was paid entirely through one controlled emergency voucher.
+    $conn->query("INSERT INTO emergency_receipt_batches (institution_id,session_id,batch_code,serial_start,serial_end,quantity) VALUES ($instA,$sessA,'{$pfx}EB',1,1,1)");
+    $emergencyBatchId = (int)$conn->insert_id;
+    $conn->query("INSERT INTO emergency_receipts (institution_id,batch_id,receipt_code,verification_code,status,student_id,handwritten_roll_no,amount,received_date,reconciled_at) VALUES ($instA,$emergencyBatchId,'F-90001','TESTCODE1234','reconciled',$studA1,'R-01',900.00,CURDATE(),NOW())");
+    $emergencyReceiptId = (int)$conn->insert_id;
+    $conn->query("INSERT INTO student_fee_credits (institution_id,session_id,student_id,emergency_receipt_id,original_amount,available_amount,status) VALUES ($instA,$sessA,$studA1,$emergencyReceiptId,900.00,0.00,'allocated')");
+    $emergencyCreditId = (int)$conn->insert_id;
+    $conn->query("INSERT INTO fee_payments (institution_id,session_id,invoice_id,student_id,amount,payment_method,payment_date,status) VALUES ($instA,$sessA,$invA3,$studA1,900.00,'student_credit',CURDATE(),'captured')");
+    $emergencyPaymentId = (int)$conn->insert_id;
+    $conn->query("INSERT INTO student_fee_credit_applications (institution_id,credit_id,fee_payment_id,amount) VALUES ($instA,$emergencyCreditId,$emergencyPaymentId,900.00)");
+
     $tokA4 = bin2hex(random_bytes(16));
     $tokA5 = bin2hex(random_bytes(16));
     $conn->query("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, total_amount, paid_amount, status, due_date, token, challan_sequence_no)
@@ -463,6 +474,8 @@ try {
     print_test_assert(!empty($paidChallan), "Retrieved fully paid overdue challan A3");
     print_test_assert((float)($paidChallan['data']['discount_amount'] ?? 0) === 100.00, 'Single challan exposes its discount amount');
     print_test_assert(($paidChallan['data']['discount_reason'] ?? '') === 'Merit discount', 'Single challan exposes its discount reason');
+    print_test_assert(($paidChallan['data']['display_voucher_number'] ?? '') === 'F-90001', 'Single paid challan displays its emergency voucher number');
+    print_test_assert(($paidChallan['data']['consumer_number'] ?? '') !== 'F-90001', 'Single paid challan preserves its original system reference for audit history');
     print_test_assert(($paidChallan['data']['issue_date'] ?? null) === null, "Backfilled creation timestamp after the due date is not presented as an issue date");
     $paidAfterSingle = $conn->query("SELECT total_amount, paid_amount, status, late_fee_applied, late_fee_amount, title FROM fee_invoices WHERE id = $invA3")->fetch_assoc();
     print_test_assert((float)$paidAfterSingle['total_amount'] === 900.00, "Single print did not increase a fully paid invoice total");
@@ -492,6 +505,7 @@ try {
     print_test_assert(count($bulkPaid) === 1, "Bulk print returned the fully paid invoice without applying a penalty");
     print_test_assert((float)($bulkPaid[0]['discount_amount'] ?? 0) === 100.00, 'Bulk challan exposes its discount amount');
     print_test_assert(($bulkPaid[0]['discount_reason'] ?? '') === 'Merit discount', 'Bulk challan exposes its discount reason');
+    print_test_assert(($bulkPaid[0]['display_voucher_number'] ?? '') === 'F-90001', 'Bulk paid challan displays its emergency voucher number');
     $paidAfterBulk = $conn->query("SELECT total_amount, late_fee_applied, late_fee_amount, title FROM fee_invoices WHERE id = $invA3")->fetch_assoc();
     print_test_assert((float)$paidAfterBulk['total_amount'] === 900.00, "Bulk print did not increase a fully paid invoice total");
     print_test_assert((int)$paidAfterBulk['late_fee_applied'] === 0, "Bulk print did not mark a fully paid invoice with a late fee");
@@ -588,6 +602,11 @@ try {
 } finally {
     // Teardown test fixtures cleanly
     echo "\n--- 11. Fixture Teardown ---\n";
+    $conn->query("DELETE FROM student_fee_credit_applications WHERE institution_id IN ($instA, $instB)");
+    $conn->query("DELETE FROM fee_payments WHERE institution_id IN ($instA, $instB)");
+    $conn->query("DELETE FROM student_fee_credits WHERE institution_id IN ($instA, $instB)");
+    $conn->query("DELETE FROM emergency_receipts WHERE institution_id IN ($instA, $instB)");
+    $conn->query("DELETE FROM emergency_receipt_batches WHERE institution_id IN ($instA, $instB)");
     $conn->query("DELETE FROM fee_invoice_items WHERE institution_id IN ($instA, $instB)");
     $conn->query("DELETE FROM fee_invoices WHERE institution_id IN ($instA, $instB)");
     $conn->query("DELETE FROM students WHERE institution_id IN ($instA, $instB)");
