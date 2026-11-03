@@ -65,6 +65,45 @@ $report = [
     ],
 ];
 
+$splitReceipts = [
+    ['id' => 301, 'student_id' => 11, 'invoice_id' => 401, 'payment_date' => '2026-10-29', 'payment_method' => 'cash', 'transaction_ref' => 'OLD-CHALLAN-77', 'amount' => 20000],
+    ['id' => 302, 'student_id' => 11, 'invoice_id' => 402, 'payment_date' => '2026-10-29', 'payment_method' => 'cash', 'transaction_ref' => 'OLD-CHALLAN-77#2', 'amount' => 5000],
+    ['id' => 303, 'student_id' => 11, 'invoice_id' => 403, 'payment_date' => '2026-10-29', 'payment_method' => 'cash', 'transaction_ref' => 'OLD-CHALLAN-77#3', 'amount' => 5000],
+];
+$splitCollections = FeeReportService::consolidatePaymentCollections($splitReceipts);
+xlsx_assert(count($splitCollections) === 1
+    && (float)$splitCollections[0]['amount'] === 30000.0
+    && $splitCollections[0]['invoice_ids'] === [401, 402, 403],
+    'One cashier action is consolidated without losing its invoice allocations');
+$unreferencedCollections = FeeReportService::consolidatePaymentCollections([
+    ['id' => 311, 'student_id' => 11, 'invoice_id' => 411, 'payment_date' => '2026-10-29', 'payment_method' => 'cash', 'amount' => 1000],
+    ['id' => 312, 'student_id' => 11, 'invoice_id' => 412, 'payment_date' => '2026-10-29', 'payment_method' => 'cash', 'amount' => 2000],
+]);
+xlsx_assert(count($unreferencedCollections) === 2,
+    'Unrelated same-day payments are not merged without a shared reference');
+$remarkCollections = FeeReportService::consolidatePaymentCollections([
+    ['id' => 321, 'student_id' => 11, 'invoice_id' => 421, 'payment_date' => '2026-10-29', 'payment_method' => 'cash', 'notes' => 'CHALLAN-8842', 'amount' => 20000],
+    ['id' => 322, 'student_id' => 11, 'invoice_id' => 422, 'payment_date' => '2026-10-29', 'payment_method' => 'cash', 'notes' => 'CHALLAN-8842#2', 'amount' => 10000],
+]);
+xlsx_assert(count($remarkCollections) === 1 && (float)$remarkCollections[0]['amount'] === 30000.0,
+    'A legacy challan number stored in remarks can safely identify one collection');
+$groupedRow = $row;
+$groupedRow['receipts'] = $splitReceipts;
+$groupedRow['collections'] = $splitCollections;
+$groupedReport = $report;
+$groupedReport['rows'] = [$groupedRow];
+$groupedPayments = StudentFeePositionXlsxExportService::previewSheets(
+    'student_fee_position',
+    $groupedReport,
+    'DEV_TEST_INSTITUTE',
+    '2026-2027'
+)[1]['data'] ?? [];
+xlsx_assert(count($groupedPayments) === 1
+    && ($groupedPayments[0][1] ?? '') === 'COLL-000301'
+    && ($groupedPayments[0][6] ?? '') === '#401 | #402 | #403'
+    && (float)($groupedPayments[0][10] ?? 0) === 30000.0,
+    'Payments preview shows one collection line with all vouchers and the combined amount');
+
 $previewSheets = StudentFeePositionXlsxExportService::previewSheets(
     'student_receivables_master',
     $report,

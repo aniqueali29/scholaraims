@@ -13,6 +13,75 @@ require_once __DIR__ . '/date_helpers.php';
 class FeeReportService {
 
     /**
+     * Present invoice allocations from one cashier action as one real-world collection.
+     * Request keys are authoritative for current payments; the normalized transaction
+     * reference supports legacy split vouchers. Blank references are never date-grouped.
+     */
+    public static function consolidatePaymentCollections(array $receipts): array
+    {
+        $collections = [];
+        $order = [];
+        foreach ($receipts as $receipt) {
+            $paymentId = (int)($receipt['id'] ?? $receipt['receipt_id'] ?? 0);
+            if ($paymentId <= 0) continue;
+
+            $requestKey = trim((string)($receipt['request_key'] ?? ''));
+            $requestRoot = $requestKey !== '' ? (string)preg_replace('/#\d+$/', '', $requestKey) : '';
+            $reference = trim((string)($receipt['transaction_ref'] ?? ''));
+            $referenceRoot = $reference !== ''
+                ? (string)preg_replace('/(?:#\d+|-A\d+)$/i', '', $reference)
+                : '';
+            $notes = trim((string)($receipt['notes'] ?? $receipt['payment_notes'] ?? ''));
+            $noteReference = preg_match('/^(?=.*\d)[A-Za-z0-9][A-Za-z0-9._\/#-]{2,79}$/', $notes)
+                ? (string)preg_replace('/(?:#\d+|-A\d+)$/i', '', $notes)
+                : '';
+            $anchor = $requestRoot !== '' ? 'request:' . $requestRoot
+                : ($referenceRoot !== '' ? 'reference:' . $referenceRoot
+                    : ($noteReference !== '' ? 'note-reference:' . $noteReference : 'payment:' . $paymentId));
+            $key = implode('|', [
+                (string)($receipt['student_id'] ?? 0),
+                (string)($receipt['payment_date'] ?? ''),
+                strtolower((string)($receipt['payment_method'] ?? '')),
+                $anchor,
+            ]);
+
+            if (!isset($collections[$key])) {
+                $collections[$key] = [
+                    'id' => $paymentId,
+                    'receipt_id' => $paymentId,
+                    'payment_ids' => [],
+                    'invoice_ids' => [],
+                    'allocation_count' => 0,
+                    'amount' => 0.0,
+                    'payment_date' => (string)($receipt['payment_date'] ?? ''),
+                    'payment_method' => (string)($receipt['payment_method'] ?? ''),
+                    'transaction_ref' => $referenceRoot !== '' ? $referenceRoot : $reference,
+                    'request_key' => $requestRoot,
+                    'notes' => $notes,
+                ];
+                $order[] = $key;
+            }
+            $collections[$key]['payment_ids'][] = $paymentId;
+            $invoiceId = (int)($receipt['invoice_id'] ?? 0);
+            if ($invoiceId > 0 && !in_array($invoiceId, $collections[$key]['invoice_ids'], true)) {
+                $collections[$key]['invoice_ids'][] = $invoiceId;
+            }
+            $collections[$key]['allocation_count']++;
+            $collections[$key]['amount'] = round($collections[$key]['amount'] + (float)($receipt['amount'] ?? 0), 2);
+        }
+
+        $result = [];
+        foreach ($order as $key) {
+            $collection = $collections[$key];
+            $collection['receipt_code'] = $collection['allocation_count'] > 1
+                ? 'COLL-' . str_pad((string)$collection['id'], 6, '0', STR_PAD_LEFT)
+                : '#' . $collection['id'];
+            $result[] = $collection;
+        }
+        return $result;
+    }
+
+    /**
      * Centralized report catalog for Fee Reports module.
      * Maps canonical slugs, categories, labels, descriptions, icons, legacy tabs, and permissions.
      */
@@ -3626,6 +3695,8 @@ class FeeReportService {
             $row['receipt_count'] = count($receipts);
             $row['invoices'] = $invoices;
             $row['receipts'] = $receipts;
+            $row['collections'] = self::consolidatePaymentCollections($receipts);
+            $row['collection_count'] = count($row['collections']);
 
             $row['account_context'] = '';
             if (!empty($transferMap[$studentKey])) {

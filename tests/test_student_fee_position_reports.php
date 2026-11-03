@@ -31,6 +31,9 @@ position_report_assert(str_contains($service, 'discount_policy_snapshot') && str
 position_report_assert(!str_contains($service, "'% Concession'"), 'Fee category does not invent percentage concession labels');
 position_report_assert(str_contains($service, "'current_arrears'"), 'Annual position separates current arrears from future dues');
 position_report_assert(str_contains($service, "\$row['receipts'] = \$receipts"), 'Every captured receipt is exposed in the annual statement');
+position_report_assert(str_contains($service, 'consolidatePaymentCollections')
+    && str_contains($service, "\$row['collections']"),
+    'Annual position consolidates one cashier transaction while preserving receipt allocations');
 position_report_assert(str_contains($service, 'student_transfer_requests')
     && str_contains($service, "\$row['account_context']")
     && str_contains($xlsxService, "'Account Context'"),
