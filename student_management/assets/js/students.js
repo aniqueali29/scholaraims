@@ -1176,6 +1176,7 @@
                 const selPlan = row.querySelector('.fee-plan-select');
                 const selMode = row.querySelector('.billing-mode-select');
                 const inpCount = row.querySelector('.installment-count-input');
+                const inpInitialCount = row.querySelector('.initial-installment-count-input');
                 const inpDate = row.querySelector('.schedule-due-input');
                 const immutableFirstDue = row.querySelector('.immutable-first-due-input');
                 const inpFirstAmount = row.querySelector('.first-installment-amount-input');
@@ -1187,6 +1188,7 @@
                 if (selPlan) selPlan.name = `fee_plan_assignments[${idx}][fee_plan_id]`;
                 if (selMode) selMode.name = `fee_plan_assignments[${idx}][billing_mode]`;
                 if (inpCount) inpCount.name = `fee_plan_assignments[${idx}][installment_count]`;
+                if (inpInitialCount) inpInitialCount.name = `fee_plan_assignments[${idx}][initial_installment_count]`;
                 if (inpDate) inpDate.name = `fee_plan_assignments[${idx}][${inpDate.dataset.dueField || 'first_due_date'}]`;
                 if (immutableFirstDue) immutableFirstDue.name = `fee_plan_assignments[${idx}][first_due_date]`;
                 if (inpFirstAmount) inpFirstAmount.name = `fee_plan_assignments[${idx}][first_installment_amount]`;
@@ -1211,6 +1213,7 @@
             const planId = planData?.fee_plan_id || '';
             const billingMode = planData?.billing_mode || 'annual';
             const installmentCount = planData?.installment_count ?? '';
+            const initialInstallmentCount = planData?.initial_installment_count ?? 1;
             const firstInstallmentAmount = planData?.first_installment_amount || '';
             const recurringAmount = planData?.recurring_amount || '';
             const intervalMonths = planData?.interval_months || 1;
@@ -1286,6 +1289,10 @@
                         </div>
                         <input type="number" name="fee_plan_assignments[${index}][installment_count]" class="form-control fee-plan-control text-center installment-count-input" value="${installmentCount}" min="2" max="14">
                     </div>
+                    <div class="fee-plan-col-installments initial-installment-count-wrapper" style="display: ${billingMode === 'installments' && !hasIssuedSchedule ? 'block' : 'none'};">
+                        <div class="fee-plan-label"><span title="Installments combined in the first invoice">Due Now</span></div>
+                        <input type="number" name="fee_plan_assignments[${index}][initial_installment_count]" class="form-control fee-plan-control text-center initial-installment-count-input" value="${initialInstallmentCount}" min="1" max="13">
+                    </div>
                     <div class="fee-plan-col-installments first-amount-wrapper" style="display: ${billingMode === 'installments' ? 'block' : 'none'};">
                         <div class="fee-plan-label"><span>First Amount</span></div>
                         <input type="number" min="0.01" step="0.01" name="fee_plan_assignments[${index}][first_installment_amount]" class="form-control fee-plan-control first-installment-amount-input" value="${escapeHtml(String(firstInstallmentAmount))}" placeholder="Auto">
@@ -1295,7 +1302,7 @@
                         <input type="number" min="0.01" step="0.01" name="fee_plan_assignments[${index}][recurring_amount]" class="form-control fee-plan-control recurring-amount-input" value="${escapeHtml(String(recurringAmount))}" placeholder="Auto">
                     </div>
                     <div class="fee-plan-col-installments interval-wrapper" style="display: ${billingMode === 'installments' ? 'block' : 'none'};">
-                        <div class="fee-plan-label"><span>Every (months)</span></div>
+                        <div class="fee-plan-label"><span>Future Interval (Months)</span></div>
                         <input type="number" min="1" max="12" name="fee_plan_assignments[${index}][interval_months]" class="form-control fee-plan-control text-center interval-months-input" value="${intervalMonths}">
                     </div>
                     <div class="fee-plan-col-due first-due-wrapper">
@@ -1331,6 +1338,7 @@
             const modeSelect = row.querySelector('.billing-mode-select');
             const countWrapper = row.querySelector('.installment-count-wrapper');
             const installmentOnlyWrappers = row.querySelectorAll('.installment-count-wrapper, .recurring-amount-wrapper, .interval-wrapper');
+            const initialInstallmentWrapper = row.querySelector('.initial-installment-count-wrapper');
             const firstAmountWrapper = row.querySelector('.first-amount-wrapper');
             const promiseDueWrapper = row.querySelector('.promise-due-wrapper');
             const notesWrapper = row.querySelector('.arrangement-notes-wrapper');
@@ -1338,6 +1346,7 @@
             function updateArrangementVisibility() {
                 const isInstallments = modeSelect.value === 'installments';
                 installmentOnlyWrappers.forEach(wrapper => { wrapper.style.display = isInstallments ? 'block' : 'none'; });
+                if (initialInstallmentWrapper) initialInstallmentWrapper.style.display = isInstallments && !hasIssuedSchedule ? 'block' : 'none';
                 firstAmountWrapper.style.display = (isInstallments || modeSelect.value === 'deferred') ? 'block' : 'none';
                 promiseDueWrapper.style.display = modeSelect.value === 'deferred' ? 'block' : 'none';
                 notesWrapper.style.display = (isInstallments || modeSelect.value === 'deferred') ? 'block' : 'none';
@@ -1364,8 +1373,28 @@
                 }
             }
 
+            function syncNewInstallmentTerms() {
+                if (planId || modeSelect.value !== 'installments') return;
+                const selectedOpt = planSelect.options[planSelect.selectedIndex];
+                const packageAmount = Number(selectedOpt?.dataset?.amount || 0);
+                const countInput = row.querySelector('.installment-count-input');
+                const dueNowInput = row.querySelector('.initial-installment-count-input');
+                const count = Math.min(14, Math.max(2, Number(countInput?.value || 8)));
+                const dueNow = Math.min(count - 1, Math.max(1, Number(dueNowInput?.value || 1)));
+                if (countInput) countInput.value = String(count);
+                if (dueNowInput) {
+                    dueNowInput.max = String(count - 1);
+                    dueNowInput.value = String(dueNow);
+                }
+                if (packageAmount <= 0) return;
+                const installmentAmount = packageAmount / count;
+                row.querySelector('.first-installment-amount-input').value = (installmentAmount * dueNow).toFixed(2);
+                row.querySelector('.recurring-amount-input').value = installmentAmount.toFixed(2);
+            }
+
             modeSelect.addEventListener('change', function() {
                 updateArrangementVisibility();
+                syncNewInstallmentTerms();
                 syncPrimary();
                 updatePayableSummary();
             });
@@ -1380,12 +1409,10 @@
                     modeSelect.value = 'installments';
                     if (!planId) {
                         const installmentCount = 8;
-                        const packageAmount = Number(selectedOpt?.dataset?.amount || 0);
-                        const installmentAmount = packageAmount > 0 ? packageAmount / installmentCount : 0;
                         row.querySelector('.installment-count-input').value = String(installmentCount);
-                        row.querySelector('.first-installment-amount-input').value = installmentAmount > 0 ? installmentAmount.toFixed(2) : '';
-                        row.querySelector('.recurring-amount-input').value = installmentAmount > 0 ? installmentAmount.toFixed(2) : '';
+                        row.querySelector('.initial-installment-count-input').value = '1';
                         row.querySelector('.interval-months-input').value = '1';
+                        syncNewInstallmentTerms();
                     }
                 }
                 updateArrangementVisibility();
@@ -1395,8 +1422,17 @@
             });
 
             const countInput = row.querySelector('.installment-count-input');
-            countInput.addEventListener('input', updatePayableSummary);
-            countInput.addEventListener('change', updatePayableSummary);
+            const dueNowInput = row.querySelector('.initial-installment-count-input');
+            [countInput, dueNowInput].forEach(input => {
+                input?.addEventListener('input', function() {
+                    syncNewInstallmentTerms();
+                    updatePayableSummary();
+                });
+                input?.addEventListener('change', function() {
+                    syncNewInstallmentTerms();
+                    updatePayableSummary();
+                });
+            });
 
             const dueInput = row.querySelector('.schedule-due-input');
             dueInput.addEventListener('change', updatePayableSummary);
