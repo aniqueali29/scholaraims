@@ -11,6 +11,8 @@ $previewAssetBase = (function_exists('getAppBaseUrl') ? getAppBaseUrl() : '/') .
 $previewAssetBaseEsc = htmlspecialchars($previewAssetBase, ENT_QUOTES, 'UTF-8');
 $previewCssFile = __DIR__ . '/../../assets/css/document_preview.css';
 $previewCssVersion = getAssetVersion() . '_' . (file_exists($previewCssFile) ? filemtime($previewCssFile) : '1');
+$previewJsFile = __DIR__ . '/../../assets/js/document_preview.js';
+$previewJsVersion = getAssetVersion() . '_' . (file_exists($previewJsFile) ? filemtime($previewJsFile) : '1');
 $previewSourceClass = preg_replace('/[^a-z0-9_-]/', '', strtolower((string)($previewData['source'] ?? '')));
 $previewColumnCount = count($doc_type === 'pdf' ? ($pdf_columns ?? $columns) : $columns);
 $previewColumnLayoutClass = $previewColumnCount > 12 ? ' preview-columns-wide' : '';
@@ -96,6 +98,6 @@ $previewColumnLayoutClass .= $previewColumnCount > 18 ? ' preview-columns-ultra-
     </main>
 
     <!-- Script Assets -->
-    <script nonce="<?= CSP_NONCE ?>" src="<?= $previewAssetBaseEsc ?>assets/js/document_preview.js?v=<?= getAssetVersion() ?>"></script>
+    <script nonce="<?= CSP_NONCE ?>" src="<?= $previewAssetBaseEsc ?>assets/js/document_preview.js?v=<?= $previewJsVersion ?>"></script>
 </body>
 </html>

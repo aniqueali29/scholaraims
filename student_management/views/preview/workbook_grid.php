@@ -80,6 +80,10 @@ $financeRowState = static function (array $headers, array $rows): string {
         $moneyColumns = array_flip($sheet['moneyColumns'] ?? []);
         $headers = $sheet['headers'] ?? [];
         $stickyHeaders = array_flip(['S No', 'Student', 'Roll No']);
+        $stickyColumnOrders = [];
+        foreach ($headers as $columnIndex => $header) {
+            if (isset($stickyHeaders[$header])) $stickyColumnOrders[$columnIndex] = count($stickyColumnOrders);
+        }
         $data = $sheet['data'] ?? [];
         $compactInstallments = in_array(($sheet['name'] ?? ''), ['Installment Schedule', 'Installments'], true);
         $installmentGroups = [];
@@ -97,8 +101,17 @@ $financeRowState = static function (array $headers, array $rows): string {
         foreach ($installmentGroups as $groupIndex => $rowIndexes) {
             foreach ($rowIndexes as $rowIndex) $rowGroups[$rowIndex] = ['id' => $groupIndex, 'size' => count($rowIndexes), 'first' => $rowIndex === $rowIndexes[0]];
         }
+        $displayRows = [];
+        foreach ($data as $rowIndex => $row) {
+            $group = $rowGroups[$rowIndex] ?? null;
+            if ($group && !$group['first']) continue;
+            $stateRows = $group ? array_map(static fn(int $index): array => $data[$index], $installmentGroups[$group['id']]) : [$row];
+            $displayRows[] = ['row' => $row, 'state' => $financeRowState($headers, $stateRows), 'group' => $group];
+        }
+        $initialRows = array_slice($displayRows, 0, 100);
+        $deferredRows = array_slice($displayRows, 100);
     ?>
-        <section class="workbook-sheet<?= $sheetIndex === 0 ? ' active' : '' ?>" data-workbook-sheet="<?= $sheetIndex ?>" data-row-count="<?= count($data) ?>"<?= $sheetIndex === 0 ? '' : ' hidden' ?>>
+        <section class="workbook-sheet<?= $sheetIndex === 0 ? ' active' : '' ?>" data-workbook-sheet="<?= $sheetIndex ?>" data-row-count="<?= count($displayRows) ?>"<?= $sheetIndex === 0 ? '' : ' hidden' ?>>
             <div class="workbook-sheet-meta">
                 <strong><?= htmlspecialchars((string)$sheet['name'], ENT_QUOTES, 'UTF-8') ?></strong>
                 <span><?= htmlspecialchars((string)($sheet['scope'] ?? ''), ENT_QUOTES, 'UTF-8') ?></span>
@@ -107,21 +120,16 @@ $financeRowState = static function (array $headers, array $rows): string {
                 <table class="csv-preview-table workbook-table">
                     <thead><tr>
                         <?php foreach ($headers as $columnIndex => $header): ?>
-                            <th class="<?= isset($moneyColumns[$columnIndex]) ? 'text-end ' : '' ?><?= isset($stickyHeaders[$header]) ? 'workbook-sticky-identity' : '' ?>"><?= htmlspecialchars((string)$header, ENT_QUOTES, 'UTF-8') ?></th>
+                            <th class="<?= isset($moneyColumns[$columnIndex]) ? 'text-end ' : '' ?><?= isset($stickyHeaders[$header]) ? 'workbook-sticky-identity workbook-sticky-order-' . $stickyColumnOrders[$columnIndex] : '' ?>"><?= htmlspecialchars((string)$header, ENT_QUOTES, 'UTF-8') ?></th>
                         <?php endforeach; ?>
                     </tr></thead>
                     <tbody>
                         <?php if (!$data): ?>
                             <tr class="workbook-empty-row"><td colspan="<?= max(1, count($headers)) ?>" class="text-center py-5 text-muted">No records match the selected filters.</td></tr>
-                        <?php else: foreach ($data as $rowIndex => $row):
-                            $group = $rowGroups[$rowIndex] ?? null;
-                            if ($group && !$group['first']) continue;
-                            $stateRows = $group ? array_map(static fn(int $index): array => $data[$index], $installmentGroups[$group['id']]) : [$row];
-                            $rowState = $financeRowState($headers, $stateRows);
-                        ?>
+                        <?php else: foreach ($initialRows as $displayRow): $row = $displayRow['row']; $group = $displayRow['group']; $rowState = $displayRow['state']; ?>
                             <tr data-workbook-state="<?= htmlspecialchars($rowState, ENT_QUOTES, 'UTF-8') ?>"<?= $group ? ' data-installment-group="' . (int)$group['id'] . '"' : '' ?>>
                                 <?php foreach ($headers as $columnIndex => $_): ?>
-                                    <td class="<?= isset($moneyColumns[$columnIndex]) ? 'text-end font-monospace ' : '' ?><?= isset($stickyHeaders[$headers[$columnIndex]]) ? 'workbook-sticky-identity' : '' ?>">
+                                    <td class="<?= isset($moneyColumns[$columnIndex]) ? 'text-end font-monospace ' : '' ?><?= isset($stickyHeaders[$headers[$columnIndex]]) ? 'workbook-sticky-identity workbook-sticky-order-' . $stickyColumnOrders[$columnIndex] : '' ?>">
                                         <?php if ($group && $group['first'] && $columnIndex === 0): ?>
                                             <button type="button" class="workbook-group-toggle" data-installment-toggle="<?= (int)$group['id'] ?>" aria-expanded="false" title="Show all installment lines">
                                                 <i class="fas fa-chevron-right"></i>
@@ -138,13 +146,25 @@ $financeRowState = static function (array $headers, array $rows): string {
                         <?php if (is_array($sheet['total'] ?? null)): ?>
                             <tr class="workbook-total-row">
                                 <?php foreach ($headers as $columnIndex => $_): ?>
-                                    <td class="<?= isset($moneyColumns[$columnIndex]) ? 'text-end font-monospace ' : '' ?><?= isset($stickyHeaders[$headers[$columnIndex]]) ? 'workbook-sticky-identity' : '' ?>"><?= htmlspecialchars($previewValue($sheet['total'][$columnIndex] ?? '', isset($moneyColumns[$columnIndex])), ENT_QUOTES, 'UTF-8') ?></td>
+                                    <td class="<?= isset($moneyColumns[$columnIndex]) ? 'text-end font-monospace ' : '' ?><?= isset($stickyHeaders[$headers[$columnIndex]]) ? 'workbook-sticky-identity workbook-sticky-order-' . $stickyColumnOrders[$columnIndex] : '' ?>"><?= htmlspecialchars($previewValue($sheet['total'][$columnIndex] ?? '', isset($moneyColumns[$columnIndex])), ENT_QUOTES, 'UTF-8') ?></td>
                                 <?php endforeach; ?>
                             </tr>
                         <?php endif; ?>
                     </tbody>
                 </table>
             </div>
+            <?php if ($deferredRows): ?>
+                <button type="button" class="workbook-load-more" data-workbook-load-more="<?= $sheetIndex ?>">Load more <span>100 / <?= count($displayRows) ?></span></button>
+                <script nonce="<?= CSP_NONCE ?>" type="application/json" data-workbook-deferred="<?= $sheetIndex ?>"><?= json_encode(
+                    [
+                        'rows' => array_column($deferredRows, 'row'),
+                        'states' => array_column($deferredRows, 'state'),
+                        'groups' => array_column($deferredRows, 'group'),
+                        'moneyColumns' => array_values($sheet['moneyColumns'] ?? []),
+                    ],
+                    JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE
+                ) ?></script>
+            <?php endif; ?>
             <?php if ($compactInstallments): ?>
                 <?php foreach ($installmentGroups as $groupIndex => $rowIndexes):
                     $detailRows = array_map(static fn(int $rowIndex): array => $data[$rowIndex], array_slice($rowIndexes, 1));

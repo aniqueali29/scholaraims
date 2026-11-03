@@ -137,12 +137,39 @@ $previewLayout = (string)file_get_contents(__DIR__ . '/../student_management/vie
 $workbookGrid = (string)file_get_contents(__DIR__ . '/../student_management/views/preview/workbook_grid.php');
 $previewScript = (string)file_get_contents(__DIR__ . '/../student_management/assets/js/document_preview.js');
 $reportView = (string)file_get_contents(__DIR__ . '/../student_management/views/fee_reports/student_fee_position_tab.php');
-xlsx_assert(str_contains($previewController, "['pdf', 'csv', 'workbook']") && str_contains($previewLayout, "workbook_grid.php"), 'Standalone preview page accepts workbook mode');
+xlsx_assert(str_contains($previewController, "['pdf', 'csv', 'workbook']")
+    && str_contains($previewLayout, "workbook_grid.php")
+    && str_contains($previewLayout, '$previewJsVersion'),
+    'Standalone preview page accepts workbook mode and refreshes its optimized script');
 xlsx_assert(substr_count($reportView, 'data-report-preview') === 4, 'All four fee workbooks offer Preview in Portal');
 xlsx_assert(str_contains($workbookGrid, "if (\$group && !\$group['first']) continue")
     && str_contains($workbookGrid, 'data-installment-data')
     && str_contains($previewScript, 'data-installment-generated'),
     'Installment preview renders detail rows only when a student is expanded');
+xlsx_assert(str_contains($workbookGrid, 'array_slice($displayRows, 0, 100)')
+    && str_contains($workbookGrid, 'data-workbook-deferred')
+    && str_contains($previewScript, 'appendDeferredWorkbookRows')
+    && str_contains($previewScript, 'setTimeout(filterWorkbookRows, 150)'),
+    'Workbook preview renders large sheets in 100-row batches and debounces search');
+xlsx_assert(str_contains($previewScript, '--workbook-sticky-left-')
+    && !str_contains($previewScript, "table.querySelectorAll(`tr > :nth-child"),
+    'Sticky columns update table variables instead of rewriting every workbook cell');
+if (!defined('CSP_NONCE')) define('CSP_NONCE', 'DEV_TEST_NONCE');
+$workbook_sheets = [[
+    'name' => 'Payments',
+    'headers' => ['S No', 'Student', 'Amount'],
+    'data' => array_map(static fn(int $index): array => [$index, 'DEV_TEST_STUDENT_' . $index, 1000], range(1, 250)),
+    'moneyColumns' => [2],
+    'scope' => 'DEV_TEST_SCOPE',
+]];
+$workbook_download = null;
+ob_start();
+include __DIR__ . '/../student_management/views/preview/workbook_grid.php';
+$batchedGrid = (string)ob_get_clean();
+xlsx_assert(substr_count($batchedGrid, '<tr data-workbook-state=') === 100
+    && str_contains($batchedGrid, 'data-workbook-deferred="0"')
+    && str_contains($batchedGrid, '100 / 250'),
+    'Large workbook sheets send only the first 100 table rows to the browser DOM');
 xlsx_assert(str_contains($workbookGrid, "\$sheetCount = count(array_filter("), 'Installment tab count uses student groups instead of detail lines');
 xlsx_assert(str_contains($workbookGrid, "['Installment Schedule', 'Installments']"), 'Both receivables and consolidated installment sheets use grouped lazy rendering');
 xlsx_assert(str_contains($workbookGrid, 'workbook-sticky-identity')
