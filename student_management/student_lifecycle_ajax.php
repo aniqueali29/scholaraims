@@ -400,10 +400,19 @@ try {
                 echo json_encode(['success' => false, 'error' => 'FORBIDDEN', 'message' => 'Readmission and admission fee collection permissions are required.']);
                 exit;
             }
+            $targetInvoiceIds = is_array($_POST['target_invoice_ids'] ?? null) ? $_POST['target_invoice_ids'] : [];
+            $allocationAmounts = is_array($_POST['allocation_amounts'] ?? null) ? $_POST['allocation_amounts'] : [];
+            $allocations = [];
+            foreach ($targetInvoiceIds as $index => $targetInvoiceId) {
+                $allocations[] = [
+                    'target_invoice_id' => (int)$targetInvoiceId,
+                    'amount' => (float)($allocationAmounts[$index] ?? 0),
+                ];
+            }
             $res = $creditTransferService->transfer(
                 (int)($_POST['student_id'] ?? 0),
                 (int)($_POST['source_invoice_id'] ?? 0),
-                (int)($_POST['target_invoice_id'] ?? 0),
+                $allocations,
                 (string)($_POST['transfer_date'] ?? ''),
                 (string)($_POST['reason'] ?? ''),
                 (string)($_POST['request_key'] ?? ''),

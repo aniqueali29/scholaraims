@@ -637,6 +637,19 @@
                     return;
                 }
             }
+            if (actionVal === 'transfer_previous_admission_credit') {
+                const sourceSelect = formEl.elements['source_invoice_id'];
+                const available = Number(sourceSelect?.selectedOptions?.[0]?.dataset?.credit || 0);
+                const allocated = Array.from(formEl.querySelectorAll('[name="allocation_amounts[]"]'))
+                    .reduce((sum, input) => sum + Number(input.value || 0), 0);
+                if (available <= 0 || Math.abs(available - allocated) > 0.009) {
+                    if (typeof showToast === 'function') showToast('Allocate the complete historical credit before confirming.', 'warning');
+                    isLifecycleSubmitting = false;
+                    if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = origSubmitHtml; }
+                    if (cancelBtn) { cancelBtn.disabled = false; }
+                    return;
+                }
+            }
 
             const formData = new FormData(formEl);
             const targetUrl = getLifecycleEndpoint();
@@ -1393,16 +1406,50 @@
             const requestKey = (window.crypto && typeof window.crypto.randomUUID === 'function')
                 ? window.crypto.randomUUID()
                 : `${Date.now()}-${Math.random().toString(16).slice(2)}-${Math.random().toString(16).slice(2)}`;
-            const sourceOptions = (credit.source_invoices || []).map(invoice => `<option value="${Number(invoice.id)}">#${Number(invoice.id)} · ${escapeLifecycleHtml(invoice.title)} · Paid credit ${escapeLifecycleHtml(window.INST_CURRENCY_SYMBOL || 'Rs.')} ${Number(invoice.paid_amount || 0).toFixed(2)}</option>`).join('');
-            const targetOptions = (credit.target_invoices || []).map(invoice => `<option value="${Number(invoice.id)}">#${Number(invoice.id)} · ${escapeLifecycleHtml(invoice.title)} · Balance ${escapeLifecycleHtml(window.INST_CURRENCY_SYMBOL || 'Rs.')} ${Math.max(0, Number(invoice.total_amount || 0) - Number(invoice.paid_amount || 0)).toFixed(2)}</option>`).join('');
+            const currency = escapeLifecycleHtml(window.INST_CURRENCY_SYMBOL || 'Rs.');
+            const sourceOptions = (credit.source_invoices || []).map(invoice => `<option value="${Number(invoice.id)}" data-credit="${Number(invoice.paid_amount || 0).toFixed(2)}">#${Number(invoice.id)} · ${escapeLifecycleHtml(invoice.title)} · Paid credit ${currency} ${Number(invoice.paid_amount || 0).toFixed(2)}</option>`).join('');
+            const targetRows = (credit.target_invoices || []).map(invoice => {
+                const balance = Math.max(0, Number(invoice.total_amount || 0) - Number(invoice.paid_amount || 0));
+                const due = invoice.due_date ? ` · Due ${escapeLifecycleHtml(invoice.due_date)}` : '';
+                const purpose = invoice.financial_purpose ? ` · ${escapeLifecycleHtml(String(invoice.financial_purpose).replaceAll('_', ' '))}` : '';
+                return `<div class="col-12"><div class="row g-2 align-items-center border rounded-3 bg-white p-2 mx-0">
+                    <div class="col-md-8"><div class="fw-semibold">#${Number(invoice.id)} · ${escapeLifecycleHtml(invoice.title)}</div><div class="small text-muted">Balance ${currency} ${balance.toFixed(2)}${due}${purpose}</div></div>
+                    <div class="col-md-4"><input type="hidden" name="target_invoice_ids[]" value="${Number(invoice.id)}"><label class="form-label small mb-1">Credit allocation</label><input type="number" name="allocation_amounts[]" class="form-control js-credit-allocation" min="0" max="${balance.toFixed(2)}" step="0.01" value="0.00" data-balance="${balance.toFixed(2)}"></div>
+                </div></div>`;
+            }).join('');
             fields.innerHTML = `
                 <input type="hidden" name="request_key" value="${escapeLifecycleHtml(requestKey)}">
-                <div class="col-12"><div class="alert alert-info mb-0"><strong>No new cash is recorded.</strong> The historical admission invoice is retired and its complete paid amount is applied to the linked readmission invoice with immutable audit evidence.</div></div>
+                <div class="col-12"><div class="alert alert-info mb-0"><strong>No new cash is recorded.</strong> Select the historical receipt, then allocate its complete credit across the current readmission invoices. Allocation starts with the earliest due invoice and remains editable.</div></div>
                 <div class="col-12"><label class="form-label fw-semibold">Historical Paid Admission Invoice *</label><select name="source_invoice_id" class="form-select" required><option value="">-- Select historical invoice --</option>${sourceOptions}</select></div>
-                <div class="col-12"><label class="form-label fw-semibold">Current Readmission Invoice *</label><select name="target_invoice_id" class="form-select" required><option value="">-- Select target invoice --</option>${targetOptions}</select></div>
+                <div class="col-12"><div class="d-flex justify-content-between align-items-center"><label class="form-label fw-semibold mb-0">Current Readmission Invoice Allocations *</label><span class="small fw-semibold js-credit-allocation-total">Allocated ${currency} 0.00 / Available ${currency} 0.00</span></div></div>
+                ${targetRows}
                 <div class="col-md-6"><label class="form-label fw-semibold">Transfer Date *</label><input type="date" name="transfer_date" class="form-control" value="${today}" required></div>
                 <div class="col-md-6"><label class="form-label fw-semibold">Reason *</label><input type="text" name="reason" class="form-control" minlength="10" value="Previous admission fee carried into linked readmission" required></div>
             `;
+            const creditForm = document.getElementById('lifecycleActionForm');
+            const sourceSelect = creditForm?.elements['source_invoice_id'];
+            const allocationInputs = Array.from(creditForm?.querySelectorAll('.js-credit-allocation') || []);
+            const renderAllocationTotal = () => {
+                const available = Number(sourceSelect?.selectedOptions?.[0]?.dataset?.credit || 0);
+                const allocated = allocationInputs.reduce((sum, input) => sum + Number(input.value || 0), 0);
+                const total = creditForm?.querySelector('.js-credit-allocation-total');
+                if (total) {
+                    total.textContent = `Allocated ${window.INST_CURRENCY_SYMBOL || 'Rs.'} ${allocated.toFixed(2)} / Available ${window.INST_CURRENCY_SYMBOL || 'Rs.'} ${available.toFixed(2)}`;
+                    total.classList.toggle('text-success', available > 0 && Math.abs(available - allocated) <= 0.009);
+                    total.classList.toggle('text-danger', Math.abs(available - allocated) > 0.009);
+                }
+            };
+            sourceSelect?.addEventListener('change', () => {
+                let remaining = Number(sourceSelect.selectedOptions?.[0]?.dataset?.credit || 0);
+                allocationInputs.forEach(input => {
+                    const applied = Math.min(remaining, Number(input.dataset.balance || 0));
+                    input.value = applied.toFixed(2);
+                    remaining = Math.max(0, remaining - applied);
+                });
+                renderAllocationTotal();
+            });
+            allocationInputs.forEach(input => input.addEventListener('input', renderAllocationTotal));
+            renderAllocationTotal();
         } else if (actId === 'complete') {
             formTitle.textContent = 'Complete Admission (Graduated)';
             actionInput.value = 'complete_admission';
