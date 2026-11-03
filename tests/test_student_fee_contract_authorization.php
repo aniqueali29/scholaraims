@@ -43,7 +43,9 @@ contractAuthAssert(!str_contains($client, 'const plans = window.allFeePlansData 
 contractAuthAssert(!str_contains($client, 'window.addEditFeePlanRow({ fee_plan_id: defaultPlanId })'), 'Failed assignment fetch still reconstructs a financial contract from the legacy primary plan.');
 contractAuthAssert(!str_contains($client, 'The authoritative fee-package assignment is missing.'), 'A stale legacy primary plan still blocks an authorized user from initializing the authoritative contract.');
 contractAuthAssert(str_contains($client, 'const installmentCount = 8;'), 'Readmission tuition packages do not receive the standard eight-installment default.');
-contractAuthAssert(str_contains($client, 'packageAmount / installmentCount'), 'Readmission installment amounts are not derived from the selected package total.');
+contractAuthAssert(str_contains($client, 'packageAmount / count'), 'Readmission installment amounts are not derived from the selected package total.');
+contractAuthAssert(str_contains($client, '[initial_installment_count]'), 'Readmission editor does not expose the number of installments due now.');
+contractAuthAssert(str_contains($client, 'installmentAmount * dueNow'), 'Readmission first invoice does not combine every installment selected as due now.');
 contractAuthAssert(str_contains($service, 'saveAssignmentsAndGenerateInvoices('), 'The initial readmission fee contract does not generate its first invoices.');
 contractAuthAssert(str_contains($service, "plan_type'] ?? '')) !== 'scholarship'"), 'New base-package choices still expose scholarship packages instead of the concession workflow.');
 contractAuthAssert(str_contains($client, "editForm.dataset.feePlansState = 'loading'"), 'Edit Student does not hold submission while the authoritative financial contract loads.');
