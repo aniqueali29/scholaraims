@@ -12,6 +12,99 @@ require_once __DIR__ . '/date_helpers.php';
 
 class FeeReportService {
 
+    private static function getAdmissionFormCollections(
+        mysqli $conn,
+        int $institutionId,
+        ?int $sessionId,
+        string $startDate = '',
+        string $endDate = '',
+        array $filters = []
+    ): array {
+        $sql = "SELECT v.id, v.student_id, v.voucher_no, v.token,
+                       COALESCE(NULLIF(s.name, ''), v.candidate_name) AS student_name,
+                       COALESCE(s.father_name, v.father_name, '') AS father_name,
+                       COALESCE(s.roll_no, '') AS roll_no,
+                       COALESCE(s.class_name, 'Pre-admission') AS class_name,
+                       COALESCE(s.technology_id, v.technology_id, 0) AS technology_id,
+                       COALESCE(s.shift, '') AS shift,
+                       CASE WHEN td.id IS NULL THEN 'Unassigned' ELSE COALESCE(t.name, 'Unassigned') END AS technology_name,
+                       COALESCE(sess.name, sess.session_name, '') AS session_name,
+                       v.paid_amount AS amount, DATE(v.paid_at) AS payment_date,
+                       v.paid_at AS recorded_at, COALESCE(v.payment_method, 'cash') AS payment_method,
+                       COALESCE(v.payment_notes, '') AS payment_notes
+                  FROM admission_form_vouchers v
+             LEFT JOIN students s ON s.id = v.student_id AND s.institution_id = v.institution_id
+             LEFT JOIN technologies t ON t.id = COALESCE(s.technology_id, v.technology_id)
+             LEFT JOIN departments td ON td.id = t.dept_id AND td.institution_id = v.institution_id
+             LEFT JOIN academic_sessions sess ON sess.id = v.session_id AND sess.institution_id = v.institution_id
+                 WHERE v.institution_id = ? AND v.status = 'paid'
+                   AND v.paid_amount > 0 AND v.paid_at IS NOT NULL";
+        $params = [$institutionId];
+        $types = 'i';
+        if ($sessionId !== null && $sessionId > 0) {
+            $sql .= ' AND v.session_id = ?';
+            $params[] = $sessionId;
+            $types .= 'i';
+        }
+        if ($startDate !== '') {
+            $sql .= ' AND v.paid_at >= ?';
+            $params[] = $startDate . ' 00:00:00';
+            $types .= 's';
+        }
+        if ($endDate !== '') {
+            $sql .= ' AND v.paid_at < DATE_ADD(?, INTERVAL 1 DAY)';
+            $params[] = $endDate;
+            $types .= 's';
+        }
+        $technologyId = max(0, (int)($filters['technology_id'] ?? 0));
+        if ($technologyId > 0) {
+            $sql .= ' AND COALESCE(s.technology_id, v.technology_id) = ?';
+            $params[] = $technologyId;
+            $types .= 'i';
+        }
+        $shift = trim((string)($filters['shift'] ?? 'all'));
+        if ($shift !== '' && strtolower($shift) !== 'all') {
+            $sql .= ' AND s.shift = ?';
+            $params[] = $shift;
+            $types .= 's';
+        }
+        $academicYear = trim((string)($filters['academic_year'] ?? 'all'));
+        if ($academicYear !== '' && strtolower($academicYear) !== 'all') {
+            $sql .= ' AND s.class_name = ?';
+            $params[] = $academicYear;
+            $types .= 's';
+        }
+        $search = trim((string)($filters['search'] ?? ''));
+        if ($search !== '') {
+            $needle = '%' . $search . '%';
+            $sql .= ' AND (v.candidate_name LIKE ? OR v.father_name LIKE ? OR v.voucher_no LIKE ? OR s.name LIKE ? OR s.roll_no LIKE ?)';
+            array_push($params, $needle, $needle, $needle, $needle, $needle);
+            $types .= 'sssss';
+        }
+        $sql .= ' ORDER BY v.paid_at DESC, v.id DESC';
+
+        $stmt = $conn->prepare($sql);
+        if (!$stmt) throw new RuntimeException('Unable to prepare admission form collections.');
+        $stmt->bind_param($types, ...$params);
+        if (!$stmt->execute()) throw new RuntimeException('Unable to load admission form collections.');
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        foreach ($rows as &$row) {
+            $row['id'] = (int)$row['id'];
+            $row['student_id'] = (int)($row['student_id'] ?? 0);
+            $row['amount'] = (float)$row['amount'];
+            $row['receipt_id'] = (int)$row['id'];
+            $row['receipt_code'] = (string)$row['voucher_no'];
+            $row['receipt_type'] = 'admission_form';
+            $row['invoice_title'] = 'Admission Form Fee';
+            $row['consumer_number'] = (string)$row['voucher_no'];
+            $row['transaction_ref'] = (string)$row['voucher_no'];
+            $row['payment_source'] = 'Admission Form Fee';
+        }
+        unset($row);
+        return $rows;
+    }
+
     /**
      * Present invoice allocations from one cashier action as one real-world collection.
      * Request keys are authoritative for current payments; the normalized transaction
@@ -506,6 +599,15 @@ class FeeReportService {
             return $result;
         }
 
+        $admissionFormCollections = self::getAdmissionFormCollections(
+            $conn,
+            $institutionId,
+            $active_session_id,
+            $startDate,
+            $endDate
+        );
+        $admissionFormCollected = array_sum(array_column($admissionFormCollections, 'amount'));
+
         // 1. Total collected payments (strictly filtered by payment date in period)
         $collSql = "
             SELECT SUM(p.amount) AS total_amount
@@ -528,7 +630,7 @@ class FeeReportService {
         $stmt->bind_param($collTypes, ...$collParams);
         if (!$stmt->execute()) throw new RuntimeException('Unable to load collected-payment totals.');
         $row = $stmt->get_result()->fetch_assoc();
-        $grossCollected = (float)($row['total_amount'] ?? 0);
+        $grossCollected = (float)($row['total_amount'] ?? 0) + $admissionFormCollected;
         $stmt->close();
 
         $refundSql = "SELECT COALESCE(SUM(r.amount),0) AS total_refunded
@@ -670,18 +772,36 @@ class FeeReportService {
         $stmt->bind_param($pmTypes, ...$pmParams);
         if (!$stmt->execute()) throw new RuntimeException('Unable to load payment-method totals.');
         $res = $stmt->get_result();
+        $methodTotals = [];
         while ($row = $res->fetch_assoc()) {
             $mTotal = (float)($row['total_amount'] ?? 0);
-            $pct = $result['total_collected'] > 0 ? round(($mTotal / $result['total_collected']) * 100, 1) : 0.0;
-            $row['percentage'] = $pct;
-            $row['total'] = $mTotal;
-            $row['total_amount'] = $mTotal;
-            $row['count'] = (int)($row['transaction_count'] ?? 0);
-            $row['transaction_count'] = (int)($row['transaction_count'] ?? 0);
-            $row['label'] = ucwords(str_replace('_', ' ', $row['method']));
-            $result['payment_methods'][] = $row;
+            $methodTotals[(string)$row['method']] = [
+                'amount' => $mTotal,
+                'count' => (int)($row['transaction_count'] ?? 0),
+            ];
         }
         $stmt->close();
+        foreach ($admissionFormCollections as $formCollection) {
+            $method = trim((string)$formCollection['payment_method']) ?: 'Unspecified';
+            $methodTotals[$method] ??= ['amount' => 0.0, 'count' => 0];
+            $methodTotals[$method]['amount'] += (float)$formCollection['amount'];
+            $methodTotals[$method]['count']++;
+        }
+        uasort($methodTotals, static fn(array $a, array $b): int => $b['amount'] <=> $a['amount']);
+        foreach ($methodTotals as $method => $methodTotal) {
+            $mTotal = round((float)$methodTotal['amount'], 2);
+            $count = (int)$methodTotal['count'];
+            $result['payment_methods'][] = [
+                'method' => $method,
+                'label' => ucwords(str_replace('_', ' ', $method)),
+                'transaction_count' => $count,
+                'count' => $count,
+                'total_amount' => $mTotal,
+                'total' => $mTotal,
+                'percentage' => $result['total_collected'] > 0
+                    ? round(($mTotal / $result['total_collected']) * 100, 1) : 0.0,
+            ];
+        }
         if ($refunded > 0) {
             $result['payment_methods'][] = [
                 'method' => 'refunds', 'label' => 'Refunds', 'transaction_count' => 0, 'count' => 0,
@@ -976,7 +1096,11 @@ class FeeReportService {
                 s.name          AS student_name,
                 s.roll_no,
                 s.class_name,
-                sess.name       AS session_name
+                sess.name       AS session_name,
+                CONCAT('#', p.id) AS receipt_code,
+                'student_fee' AS receipt_type,
+                'Student Fee' AS payment_source,
+                '' AS token
             FROM fee_payments p
             JOIN  fee_invoices     i    ON p.invoice_id  = i.id AND i.institution_id = p.institution_id
             JOIN  students         s    ON i.student_id  = s.id AND s.institution_id = p.institution_id
@@ -1003,6 +1127,10 @@ class FeeReportService {
             $result['payments'][] = $row;
         }
         $stmt->close();
+        array_push($result['payments'], ...$admissionFormCollections);
+        usort($result['payments'], static fn(array $a, array $b): int =>
+            strcmp((string)($b['recorded_at'] ?? $b['payment_date']), (string)($a['recorded_at'] ?? $a['payment_date']))
+        );
 
         // 9. Defaulters & Outstanding Register (active unpaid/partial/overdue invoices across session)
         $defSql = "
@@ -3869,9 +3997,19 @@ class FeeReportService {
         $totals['collection_rate'] = $totals['net_billed'] > 0
             ? round(($totals['paid_amount'] / $totals['net_billed']) * 100, 2) : 0.0;
 
+        $admissionFormCollections = $dateBasis === 'received'
+            ? self::getAdmissionFormCollections($conn, $institutionId, $sessionId, $startDate, $endDate, [
+                'technology_id' => $technologyId,
+                'shift' => $shift,
+                'academic_year' => $academicYear,
+                'search' => $search,
+            ])
+            : [];
+
         return [
             'rows' => $rows,
             'totals' => $totals,
+            'admission_form_collections' => $admissionFormCollections,
             'filters' => [
                 'date_basis' => $dateBasis, 'start_date' => $startDate, 'end_date' => $endDate,
                 'status' => $status, 'technology_id' => $technologyId, 'shift' => $shift,

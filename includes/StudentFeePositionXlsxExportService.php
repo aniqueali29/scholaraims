@@ -645,19 +645,19 @@ final class StudentFeePositionXlsxExportService
 
         $paymentRows = [];
         $installmentRows = [];
-        $paymentTotal = array_fill(0, 12, '');
+        $paymentTotal = array_fill(0, 13, '');
         $paymentTotal[2] = 'FILTERED TOTALS';
         foreach (($report['rows'] ?? []) as $studentIndex => $row) {
             $collections = $row['collections'] ?? FeeReportService::consolidatePaymentCollections($row['receipts'] ?? []);
             foreach ($collections as $collection) {
                 $paymentRows[] = [
                     count($paymentRows) + 1, (string)$collection['receipt_code'], $row['student_name'], $row['father_name'], $row['roll_no'],
-                    $row['technology_name'], implode(' | ', array_map(static fn(int $id): string => '#' . $id, $collection['invoice_ids'])), $collection['payment_date'],
+                    $row['technology_name'], 'Student Fee', implode(' | ', array_map(static fn(int $id): string => '#' . $id, $collection['invoice_ids'])), self::displayDate($collection['payment_date']),
                     ucwords(str_replace('_', ' ', (string)$collection['payment_method'])),
                     $collection['transaction_ref'] ?: '', (float)$collection['amount'],
                     (string)($row['account_context'] ?? ''),
                 ];
-                $paymentTotal[10] = (float)$paymentTotal[10] + (float)$collection['amount'];
+                $paymentTotal[11] = (float)$paymentTotal[11] + (float)$collection['amount'];
             }
             $firstScheduleLine = true;
             foreach (($row['schedule'] ?? []) as $item) {
@@ -674,13 +674,31 @@ final class StudentFeePositionXlsxExportService
                 $firstScheduleLine = false;
             }
         }
+        foreach (($report['admission_form_collections'] ?? []) as $collection) {
+            $paymentRows[] = [
+                count($paymentRows) + 1,
+                (string)$collection['receipt_code'],
+                (string)$collection['student_name'],
+                (string)$collection['father_name'],
+                (string)$collection['roll_no'],
+                (string)$collection['technology_name'],
+                'Admission Form Fee',
+                (string)$collection['voucher_no'],
+                self::displayDate($collection['payment_date']),
+                ucwords(str_replace('_', ' ', (string)$collection['payment_method'])),
+                (string)$collection['voucher_no'],
+                (float)$collection['amount'],
+                (int)$collection['student_id'] > 0 ? 'Linked admission form' : 'Pre-admission candidate',
+            ];
+            $paymentTotal[11] = (float)$paymentTotal[11] + (float)$collection['amount'];
+        }
 
         return [
             self::sheet('Fee Position', $institutionName, $scope, $positionHeaders, $positionRows, $positionTotal,
                 $positionWidths, $positionMoneyColumns, 'Consolidated Student Fee Position', 3),
             self::sheet('Payments', $institutionName, $scope,
-                ['S No', 'Receipt No', 'Student', 'Father / Guardian', 'Roll No', 'Program', 'Invoice No', 'Received Date', 'Method', 'Reference', 'Amount', 'Account Context'],
-                $paymentRows, $paymentTotal, [9, 14, 25, 25, 18, 22, 14, 15, 18, 28, 15, 55], [10], 'Consolidated Student Fee Position', 3),
+                ['S No', 'Receipt No', 'Student', 'Father / Guardian', 'Roll No', 'Program', 'Payment Type', 'Invoice / Voucher No', 'Received Date', 'Method', 'Reference', 'Amount', 'Account Context'],
+                $paymentRows, $paymentTotal, [9, 14, 25, 25, 18, 22, 20, 18, 15, 18, 28, 15, 55], [11], 'Consolidated Student Fee Position', 3),
             self::sheet('Installments', $institutionName, $scope,
                 ['S No', 'Student', 'Roll No', 'Program', 'Fee / Installment', 'Issue Date', 'Due Date', 'Received Date', 'Amount', 'Paid', 'Balance', 'Status', 'Account Context'],
                 $installmentRows, null, [9, 25, 18, 22, 24, 15, 15, 15, 15, 15, 15, 13, 55], [8, 9, 10], 'Consolidated Student Fee Position', 3),
@@ -690,6 +708,16 @@ final class StudentFeePositionXlsxExportService
     private static function sheet(string $name, string $institutionName, string $scope, array $headers, array $data, ?array $total, array $widths, array $moneyColumns, string $reportTitle = 'Consolidated Student Fee Position', int $freezeColumns = 0): array
     {
         return compact('name', 'institutionName', 'scope', 'headers', 'data', 'total', 'widths', 'moneyColumns', 'reportTitle', 'freezeColumns');
+    }
+
+    private static function displayDate(mixed $value): string
+    {
+        $date = substr(trim((string)$value), 0, 10);
+        $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+
+        return $parsed instanceof DateTimeImmutable && $parsed->format('Y-m-d') === $date
+            ? $parsed->format('m/d/Y')
+            : trim((string)$value);
     }
 
     private static function writeWorksheet(string $path, array $sheet, array $sharedStringIndexes): void

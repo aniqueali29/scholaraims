@@ -13,8 +13,8 @@ $positionShifts = $student_position_filter_options['shifts'] ?? [];
 <div class="col-12 col-sm-6 col-lg-2">
     <label class="report-filter-label" for="positionDateBasis">Date basis</label>
     <select class="form-select report-form-control" id="positionDateBasis" name="position_date_basis">
-        <?php foreach (['issue' => 'Issue date', 'due' => 'Due date', 'received' => 'Received date'] as $value => $label): ?>
-            <option value="<?= $value ?>" <?= ($positionFilters['date_basis'] ?? 'issue') === $value ? 'selected' : '' ?>><?= $label ?></option>
+        <?php foreach (['received' => 'Payment received date', 'issue' => 'Invoice issue date', 'due' => 'Invoice due date'] as $value => $label): ?>
+            <option value="<?= $value ?>" <?= ($positionFilters['date_basis'] ?? 'received') === $value ? 'selected' : '' ?>><?= $label ?></option>
         <?php endforeach; ?>
     </select>
 </div>
