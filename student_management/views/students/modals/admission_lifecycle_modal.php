@@ -239,6 +239,7 @@
     let currentLifecycleData = null;
 
     window.__admissionLifecycleState = window.__admissionLifecycleState || { data: null };
+    window.setupAdmissionLifecycleActionForm = setupActionForm;
 
     function setLifecycleData(data) {
         currentLifecycleData = data;
@@ -415,7 +416,7 @@
             document.querySelectorAll('.js-lifecycle-act-btn').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
             const actId = btn.dataset.action;
-            setupActionForm(actId);
+            window.setupAdmissionLifecycleActionForm(actId);
         });
 
         // Handle Cancel Action Button
