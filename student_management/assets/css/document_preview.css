@@ -905,6 +905,9 @@ body.doc-preview-body {
     position: sticky;
     z-index: 4;
 }
+.workbook-table .workbook-sticky-order-0 { left: var(--workbook-sticky-left-0, 0); }
+.workbook-table .workbook-sticky-order-1 { left: var(--workbook-sticky-left-1, 0); }
+.workbook-table .workbook-sticky-order-2 { left: var(--workbook-sticky-left-2, 0); }
 
 .workbook-table thead .workbook-sticky-identity {
     background: #f1f5f9;
@@ -912,6 +915,20 @@ body.doc-preview-body {
 }
 
 .workbook-table .workbook-total-row .workbook-sticky-identity { background: #eaf2ff; }
+
+.workbook-load-more {
+    background: #f8fafc;
+    border: 0;
+    border-top: 1px solid #e2e8f0;
+    color: var(--preview-blue);
+    display: block;
+    font-size: .78rem;
+    font-weight: 700;
+    padding: 9px 16px;
+    width: 100%;
+}
+.workbook-load-more:hover { background: #eff6ff; }
+.workbook-load-more span { color: #64748b; font-weight: 600; margin-left: 5px; }
 
 .workbook-group-toggle {
     align-items: center;

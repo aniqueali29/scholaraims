@@ -218,29 +218,108 @@
     const workbookQuickFilters = document.getElementById('workbookQuickFilters');
     const workbookFilterButtons = document.querySelectorAll('[data-workbook-filter]');
     const expandedInstallmentGroups = new Set();
+    const deferredWorkbookData = new WeakMap();
     let activeFinanceFilter = 'all';
+    let workbookSearchTimer = null;
 
     function activeWorkbookSheet() {
         return document.querySelector('[data-workbook-sheet].active');
+    }
+
+    function appendDeferredWorkbookRows(sheet, loadAll = false) {
+        const payloadElement = sheet?.querySelector('[data-workbook-deferred]');
+        if (!payloadElement) return 0;
+        let payload = deferredWorkbookData.get(sheet);
+        if (!payload) {
+            try {
+                payload = { ...JSON.parse(payloadElement.textContent || '{}'), offset: 0 };
+                deferredWorkbookData.set(sheet, payload);
+            } catch (error) {
+                return 0;
+            }
+        }
+        const rows = payload.rows || [];
+        if (payload.offset >= rows.length) return 0;
+        const end = loadAll ? rows.length : Math.min(rows.length, payload.offset + 100);
+        const moneyColumns = new Set(payload.moneyColumns || []);
+        const headers = Array.from(sheet.querySelectorAll('thead th'));
+        const fragment = document.createDocumentFragment();
+        for (let rowIndex = payload.offset; rowIndex < end; rowIndex++) {
+            const row = rows[rowIndex] || [];
+            const group = (payload.groups || [])[rowIndex];
+            const tr = document.createElement('tr');
+            tr.dataset.workbookState = (payload.states || [])[rowIndex] || '';
+            if (group) tr.dataset.installmentGroup = group.id;
+            row.forEach((value, index) => {
+                const td = document.createElement('td');
+                const header = headers[index];
+                header?.classList.forEach(className => {
+                    if (className === 'workbook-sticky-identity' || className.startsWith('workbook-sticky-order-')) td.classList.add(className);
+                });
+                if (moneyColumns.has(index)) td.classList.add('text-end', 'font-monospace');
+                if (group && index === 0) {
+                    const toggle = document.createElement('button');
+                    toggle.type = 'button';
+                    toggle.className = 'workbook-group-toggle';
+                    toggle.dataset.installmentToggle = group.id;
+                    toggle.setAttribute('aria-expanded', 'false');
+                    toggle.title = 'Show all installment lines';
+                    const icon = document.createElement('i');
+                    icon.className = 'fas fa-chevron-right';
+                    const label = document.createElement('span');
+                    label.textContent = value == null ? '' : String(value);
+                    toggle.append(icon, label);
+                    const count = document.createElement('small');
+                    count.className = 'workbook-group-count';
+                    count.textContent = `${group.size} lines`;
+                    td.append(toggle, count);
+                } else if (moneyColumns.has(index) && value !== '' && !Number.isNaN(Number(value))) {
+                    td.textContent = Number(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                } else {
+                    td.textContent = value == null ? '' : String(value);
+                }
+                tr.appendChild(td);
+            });
+            fragment.appendChild(tr);
+        }
+        const tbody = sheet.querySelector('tbody');
+        tbody?.insertBefore(fragment, tbody.querySelector('.workbook-total-row'));
+        const appended = end - payload.offset;
+        payload.offset = end;
+        const button = sheet.querySelector('[data-workbook-load-more]');
+        if (button) {
+            const loaded = sheet.querySelectorAll('tbody tr:not(.workbook-total-row):not(.workbook-empty-row)').length;
+            if (end >= rows.length) button.remove();
+            else button.querySelector('span').textContent = `${loaded} / ${sheet.dataset.rowCount}`;
+        }
+        return appended;
     }
 
     function filterWorkbookRows() {
         const sheet = activeWorkbookSheet();
         if (!sheet) return;
         const query = (workbookSearch?.value || '').toLowerCase().trim();
+        if (query || activeFinanceFilter !== 'all') appendDeferredWorkbookRows(sheet, true);
         let visible = 0;
         sheet.querySelectorAll('tbody tr:not(.workbook-total-row):not(.workbook-empty-row)').forEach(row => {
             const groupId = row.dataset.installmentGroup;
             const isFirst = !groupId || row.querySelector('[data-installment-toggle]');
             const groupOpen = groupId && expandedInstallmentGroups.has(`${sheet.dataset.workbookSheet}:${groupId}`);
             const stateMatch = activeFinanceFilter === 'all' || (row.dataset.workbookState || '').split(' ').includes(activeFinanceFilter);
-            const textMatch = !query || row.innerText.toLowerCase().includes(query);
+            if (query && !row.dataset.workbookSearch) row.dataset.workbookSearch = row.textContent.toLowerCase();
+            const textMatch = !query || row.dataset.workbookSearch.includes(query);
             const compactMatch = query || isFirst || groupOpen;
             const show = stateMatch && textMatch && compactMatch;
-            row.hidden = !show;
+            if (row.hidden === show) row.hidden = !show;
             if (show) visible++;
         });
-        if (workbookCount) workbookCount.textContent = `${visible} rows visible`;
+        if (workbookCount) {
+            const total = Number(sheet.dataset.rowCount || visible);
+            const hasMore = Boolean(sheet.querySelector('[data-workbook-load-more]'));
+            workbookCount.textContent = hasMore && !query && activeFinanceFilter === 'all'
+                ? `${visible} shown · ${total} total`
+                : `${visible} rows visible`;
+        }
     }
 
     function refreshWorkbookControls() {
@@ -253,10 +332,12 @@
         const table = sheet?.querySelector('.workbook-table');
         if (!table) return;
         let left = 0;
-        table.querySelectorAll('thead th').forEach((header, index) => {
+        let stickyOrder = 0;
+        table.querySelectorAll('thead th').forEach(header => {
             if (!header.classList.contains('workbook-sticky-identity')) return;
-            table.querySelectorAll(`tr > :nth-child(${index + 1})`).forEach(cell => { cell.style.left = `${left}px`; });
+            table.style.setProperty(`--workbook-sticky-left-${stickyOrder}`, `${left}px`);
             left += Math.ceil(header.getBoundingClientRect().width);
+            stickyOrder++;
         });
     }
 
@@ -278,7 +359,10 @@
         refreshWorkbookControls();
         requestAnimationFrame(() => refreshStickyColumns());
     }));
-    if (workbookSearch) workbookSearch.addEventListener('input', filterWorkbookRows);
+    if (workbookSearch) workbookSearch.addEventListener('input', () => {
+        clearTimeout(workbookSearchTimer);
+        workbookSearchTimer = setTimeout(filterWorkbookRows, 150);
+    });
     workbookFilterButtons.forEach(button => button.addEventListener('click', function () {
         activeFinanceFilter = this.dataset.workbookFilter || 'all';
         workbookFilterButtons.forEach(item => item.classList.toggle('active', item === this));
@@ -289,6 +373,22 @@
         refreshWorkbookControls();
         requestAnimationFrame(() => refreshStickyColumns());
     }
+
+    document.addEventListener('click', function (event) {
+        const button = event.target.closest('[data-workbook-load-more]');
+        if (!button) return;
+        const sheet = button.closest('[data-workbook-sheet]');
+        appendDeferredWorkbookRows(sheet);
+        filterWorkbookRows();
+    });
+
+    document.querySelectorAll('.workbook-table-wrapper').forEach(wrapper => wrapper.addEventListener('scroll', function () {
+        if (this.scrollTop + this.clientHeight < this.scrollHeight - 120) return;
+        const sheet = this.closest('[data-workbook-sheet]');
+        if (!sheet?.querySelector('[data-workbook-load-more]')) return;
+        appendDeferredWorkbookRows(sheet);
+        filterWorkbookRows();
+    }, { passive: true }));
 
     document.addEventListener('click', function (event) {
         const toggle = event.target.closest('[data-installment-toggle]');
@@ -314,7 +414,9 @@
                         row.forEach((value, index) => {
                             const td = document.createElement('td');
                             const header = sheet.querySelector(`thead th:nth-child(${index + 1})`);
-                            if (header?.classList.contains('workbook-sticky-identity')) td.classList.add('workbook-sticky-identity');
+                            header?.classList.forEach(className => {
+                                if (className === 'workbook-sticky-identity' || className.startsWith('workbook-sticky-order-')) td.classList.add(className);
+                            });
                             if (moneyColumns.has(index) && value !== '' && !Number.isNaN(Number(value))) {
                                 td.className = 'text-end font-monospace';
                                 td.textContent = Number(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -343,7 +445,10 @@
     });
 
     if (workbookCopy) workbookCopy.addEventListener('click', function () {
-        const table = activeWorkbookSheet()?.querySelector('table');
+        const sheet = activeWorkbookSheet();
+        appendDeferredWorkbookRows(sheet, true);
+        filterWorkbookRows();
+        const table = sheet?.querySelector('table');
         if (!table) return;
         const text = Array.from(table.querySelectorAll('tr')).map(row =>
             Array.from(row.querySelectorAll('th, td')).map(cell => cell.innerText.trim()).join('\t')
