@@ -938,6 +938,16 @@ try {
     invoice_test_assert((int)($allSessionGroup['ledger_sections']['historical']['count'] ?? 0) === 1
         && abs((float)($allSessionGroup['ledger_sections']['historical']['paid_amount'] ?? 0) - 500.00) < 0.01,
         'All-session invoice view separates previous-session package history');
+    $reconciledFormNo = "{$prefix}FORM-DUP";
+    $reconciledFormToken = bin2hex(random_bytes(32));
+    $stmt = $conn->prepare("INSERT INTO admission_form_vouchers (institution_id,session_id,student_id,voucher_no,token,candidate_name,amount,paid_amount,status,workflow_status,issue_date,due_date,is_historical,fee_verified,superseded_fee_invoice_id) VALUES (?,?,?,?,?, ?,500.00,500.00,'paid','converted',?,?,1,1,?)");
+    $stmt->bind_param('iiisssssi', $tenantA, $sessionB, $contractStudentId, $reconciledFormNo, $reconciledFormToken, $contractName, $dueDate, $dueDate, $previousSessionInvoiceId);
+    $stmt->execute();
+    $stmt->close();
+    $reconciledOverview = $invoiceServiceA->getInvoicesOverview(['q_inv' => $contractRoll, 'f_status' => 'all', 'f_sess' => 'all'], 1, 10);
+    $reconciledGroup = $reconciledOverview['invoices'][0] ?? [];
+    invoice_test_assert((int)($reconciledGroup['ledger_sections']['historical']['count'] ?? 0) === 0,
+        'An explicitly reconciled legacy invoice is hidden while its authoritative admission-form voucher remains available');
     $partialContractOverview = $invoiceServiceA->getInvoicesOverview(['q_inv' => $contractRoll, 'f_status' => 'partial', 'f_sess' => $sessionA], 1, 10);
     invoice_test_assert((int)($partialContractOverview['total_records'] ?? 0) === 1,
         'Status filtering uses the same reconciled historical package payments as the visible account summary');

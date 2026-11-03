@@ -1119,7 +1119,11 @@ class FeeInvoiceService {
             $f_type = 'all';
         }
 
-        $where_clauses = ["i.institution_id = ?"];
+        $where_clauses = ["i.institution_id = ?", "NOT EXISTS (
+            SELECT 1 FROM admission_form_vouchers reconciled_form
+            WHERE reconciled_form.institution_id = i.institution_id
+              AND reconciled_form.superseded_fee_invoice_id = i.id
+        )"];
         $params = [$inst_id];
         $types = "i";
 

@@ -2547,6 +2547,7 @@ CREATE TABLE IF NOT EXISTS `admission_form_vouchers` (
   `source_cohort` varchar(20) DEFAULT NULL,
   `is_historical` tinyint(1) NOT NULL DEFAULT 0,
   `fee_verified` tinyint(1) NOT NULL DEFAULT 0,
+  `superseded_fee_invoice_id` int(11) DEFAULT NULL,
   `created_by` varchar(255) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
@@ -2559,7 +2560,8 @@ CREATE TABLE IF NOT EXISTS `admission_form_vouchers` (
   KEY `idx_admission_form_voucher_student` (`institution_id`,`student_id`),
   KEY `idx_afv_workflow_queue` (`institution_id`,`session_id`,`technology_id`,`workflow_status`,`waitlisted_at`),
   KEY `idx_afv_legacy_form_no` (`institution_id`,`legacy_form_no`),
-  KEY `idx_afv_is_historical` (`institution_id`,`is_historical`)
+  KEY `idx_afv_is_historical` (`institution_id`,`is_historical`),
+  UNIQUE KEY `uq_afv_superseded_invoice` (`institution_id`,`superseded_fee_invoice_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 CREATE TABLE `admission_form_voucher_reissues` (
@@ -5709,7 +5711,8 @@ ALTER TABLE `admission_form_vouchers`
   ADD CONSTRAINT `fk_afv_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
   ADD CONSTRAINT `fk_afv_session` FOREIGN KEY (`session_id`) REFERENCES `academic_sessions` (`id`) ON DELETE SET NULL,
   ADD CONSTRAINT `fk_afv_technology` FOREIGN KEY (`technology_id`) REFERENCES `technologies` (`id`) ON DELETE SET NULL,
-  ADD CONSTRAINT `fk_afv_student` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE SET NULL;
+  ADD CONSTRAINT `fk_afv_student` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE SET NULL,
+  ADD CONSTRAINT `fk_afv_superseded_invoice` FOREIGN KEY (`superseded_fee_invoice_id`) REFERENCES `fee_invoices` (`id`) ON DELETE RESTRICT;
 
 ALTER TABLE `admission_form_voucher_reissues`
   ADD CONSTRAINT `fk_afv_reissue_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
