@@ -350,6 +350,43 @@
             });
     }
 
+    function previewHistoricalReadmissionRoll(formEl) {
+        if (!formEl || formEl.elements['action']?.value !== 'correct_history_and_readmit') return;
+        const rollInput = formEl.elements['roll_preview'];
+        const csrfInput = formEl.elements['csrf_token'];
+        const requiredNames = ['academic_session_id', 'department_id', 'class_name', 'section', 'shift'];
+        if (!rollInput || !csrfInput || requiredNames.some(name => !formEl.elements[name]?.value)) return;
+
+        const requestIdentity = requiredNames.concat(['technology_id'])
+            .map(name => String(formEl.elements[name]?.value || ''))
+            .join('|');
+        rollInput.dataset.previewRequest = requestIdentity;
+        rollInput.value = '';
+        rollInput.placeholder = 'Generating expected roll...';
+
+        const formData = new FormData();
+        formData.append('action', 'preview_historical_readmission_roll');
+        formData.append('csrf_token', csrfInput.value);
+        requiredNames.concat(['technology_id']).forEach(name => formData.append(name, formEl.elements[name]?.value || ''));
+        fetch(getLifecycleEndpoint(), { method: 'POST', body: formData })
+            .then(res => res.json())
+            .then(data => {
+                if (rollInput.dataset.previewRequest !== requestIdentity) return;
+                if (data.success && data.roll_no) {
+                    rollInput.value = data.roll_no;
+                    rollInput.placeholder = '';
+                    return;
+                }
+                rollInput.placeholder = 'Preview unavailable';
+                if (typeof showToast === 'function') showToast(data.message || 'Unable to preview the readmission roll number.', 'warning');
+            })
+            .catch(() => {
+                if (rollInput.dataset.previewRequest !== requestIdentity) return;
+                rollInput.placeholder = 'Preview unavailable';
+                if (typeof showToast === 'function') showToast('Unable to preview the readmission roll number.', 'warning');
+            });
+    }
+
     window.openLifecycleModal = function(studentId, studentName) {
         const modalEl = document.getElementById('admissionLifecycleModal');
         if (!modalEl) return;
@@ -1295,8 +1332,9 @@
             const sessOptions = activeSessions.map((s, index) => `<option value="${Number(s.id)}" ${index === 0 ? 'selected' : ''}>${escapeLifecycleHtml(s.session_name || s.name || 'Session')}</option>`).join('');
             const deptOptions = (lifecycleData?.departments || []).map(d => `<option value="${Number(d.id)}" ${Number(d.id) === Number(current.department_id || 0) ? 'selected' : ''}>${escapeLifecycleHtml(d.name)}</option>`).join('');
             const techOptions = (lifecycleData?.technologies || []).map(t => `<option value="${Number(t.id)}" ${Number(t.id) === Number(current.technology_id || 0) ? 'selected' : ''}>${escapeLifecycleHtml(t.name)}</option>`).join('');
-            const currentClass = escapeLifecycleHtml(current.class_name || 'First Year');
-            const currentSection = escapeLifecycleHtml(current.section || '');
+            const classes = lifecycleData?.classes || [];
+            const selectedClassIndex = Math.max(0, classes.findIndex(item => String(item.class_name || '').toLowerCase() === String(current.class_name || '').toLowerCase()));
+            const classOptions = classes.map((item, index) => `<option value="${escapeLifecycleHtml(item.class_name || '')}" ${index === selectedClassIndex ? 'selected' : ''}>${escapeLifecycleHtml(item.class_name || '')}</option>`).join('');
             const currentShift = String(current.shift || 'Morning');
             fields.innerHTML = `
                 <div class="col-12"><div class="alert alert-warning mb-0"><strong>Reviewed correction only.</strong> Select the genuine admission. The system will safely supersede every later erroneous admission while preserving the full audit history.</div></div>
@@ -1307,10 +1345,10 @@
                 <div class="col-md-6"><label class="form-label fw-semibold">Readmission Date *</label><input type="date" name="effective_date" class="form-control" value="${today}" required></div>
                 <div class="col-md-6"><label class="form-label fw-semibold">Department *</label><select name="department_id" class="form-select" required>${deptOptions}</select></div>
                 <div class="col-md-6"><label class="form-label fw-semibold">Program</label><select name="technology_id" class="form-select"><option value="">-- General --</option>${techOptions}</select></div>
-                <div class="col-md-4"><label class="form-label fw-semibold">Class *</label><input type="text" name="class_name" class="form-control" value="${currentClass}" required></div>
-                <div class="col-md-4"><label class="form-label fw-semibold">Section *</label><input type="text" name="section" class="form-control" value="${currentSection}" required></div>
+                <div class="col-md-4"><label class="form-label fw-semibold">Class *</label><select name="class_name" class="form-select" id="historyCorrectionClass" required>${classOptions}</select></div>
+                <div class="col-md-4"><label class="form-label fw-semibold">Section *</label><select name="section" class="form-select" id="historyCorrectionSection" required></select></div>
                 <div class="col-md-4"><label class="form-label fw-semibold">Shift *</label><select name="shift" class="form-select" required><option ${currentShift === 'Morning' ? 'selected' : ''}>Morning</option><option ${currentShift === 'Evening' ? 'selected' : ''}>Evening</option><option ${currentShift === 'Weekend' ? 'selected' : ''}>Weekend</option></select></div>
-                <div class="col-md-6"><label class="form-label fw-semibold">New Roll Number</label><input type="text" name="roll_number" class="form-control" placeholder="Leave empty to auto-generate"></div>
+                <div class="col-md-6"><label class="form-label fw-semibold">Expected New Roll Number</label><input type="text" name="roll_preview" class="form-control fw-semibold text-primary" readonly placeholder="Generating expected roll..."><div class="form-text">The authoritative number is allocated automatically when you confirm.</div></div>
                 <div class="col-md-6"><label class="form-label fw-semibold">Correction Reason *</label><input type="text" name="reason" class="form-control" minlength="10" value="Correct historical dropout and create linked readmission" required></div>
                 <div class="col-12"><label class="form-label fw-semibold">Remarks</label><textarea name="remarks" class="form-control" rows="2"></textarea></div>
             `;
@@ -1327,6 +1365,27 @@
             };
             sourceSelect?.addEventListener('change', refreshSuccessors);
             refreshSuccessors();
+            const correctionForm = document.getElementById('lifecycleActionForm');
+            const classSelect = document.getElementById('historyCorrectionClass');
+            const sectionSelect = document.getElementById('historyCorrectionSection');
+            const refreshSections = (preferCurrent = false) => {
+                const selectedClass = classes.find(item => String(item.class_name) === String(classSelect?.value));
+                const sections = Array.isArray(selectedClass?.sections) ? selectedClass.sections : [];
+                const currentSection = String(current.section || '');
+                const selectedSection = preferCurrent && sections.some(section => String(section).toLowerCase() === currentSection.toLowerCase())
+                    ? currentSection
+                    : (sections[0] || '');
+                sectionSelect.innerHTML = sections.map(section => `<option value="${escapeLifecycleHtml(section)}" ${String(section).toLowerCase() === selectedSection.toLowerCase() ? 'selected' : ''}>${escapeLifecycleHtml(section)}</option>`).join('');
+            };
+            refreshSections(true);
+            classSelect?.addEventListener('change', () => {
+                refreshSections(false);
+                previewHistoricalReadmissionRoll(correctionForm);
+            });
+            ['academic_session_id', 'department_id', 'technology_id', 'section', 'shift'].forEach(name => {
+                correctionForm?.elements[name]?.addEventListener('change', () => previewHistoricalReadmissionRoll(correctionForm));
+            });
+            setTimeout(() => previewHistoricalReadmissionRoll(correctionForm), 0);
         } else if (actId === 'transfer_admission_credit') {
             formTitle.textContent = 'Apply Previous Admission Credit';
             actionInput.value = 'transfer_previous_admission_credit';
