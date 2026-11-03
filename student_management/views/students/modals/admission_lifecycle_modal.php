@@ -1287,40 +1287,43 @@
             actionInput.value = 'correct_history_and_readmit';
             const lifecycleData = getLifecycleData();
             const admissions = lifecycleData?.admissions || [];
-            const sourceOptions = admissions.slice(0, -1).map((adm, index) => `<option value="${Number(adm.id)}" ${index === 0 ? 'selected' : ''}>${escapeLifecycleHtml(adm.session_name || 'Session')} · ${escapeLifecycleHtml(adm.roll_number || '-')} · ${escapeLifecycleHtml(adm.status || '-')}</option>`).join('');
-            const successorOptions = admissions.map((adm, index) => `
-                <label class="list-group-item d-flex gap-2 align-items-start js-history-successor" data-history-index="${index}">
-                    <input class="form-check-input mt-1" type="checkbox" name="successor_admission_ids[]" value="${Number(adm.id)}" ${index > 0 ? 'checked' : 'disabled'}>
-                    <span><strong>${escapeLifecycleHtml(adm.session_name || 'Session')}</strong> · ${escapeLifecycleHtml(adm.roll_number || '-')}<small class="d-block text-muted">${escapeLifecycleHtml(adm.admission_date || '-')} · ${escapeLifecycleHtml(adm.status || '-')}</small></span>
-                </label>`).join('');
-            const sessOptions = (lifecycleData?.sessions || []).map(s => `<option value="${Number(s.id)}">${escapeLifecycleHtml(s.session_name || s.name || 'Session')} ${Number(s.is_active) === 1 ? '(Active)' : ''}</option>`).join('');
-            const deptOptions = (lifecycleData?.departments || []).map(d => `<option value="${Number(d.id)}">${escapeLifecycleHtml(d.name)}</option>`).join('');
-            const techOptions = (lifecycleData?.technologies || []).map(t => `<option value="${Number(t.id)}">${escapeLifecycleHtml(t.name)}</option>`).join('');
+            const current = lifecycleData?.current_admission || {};
+            const candidateSources = admissions.slice(0, -1);
+            const recommendedSourceIndex = Math.max(0, candidateSources.findIndex(adm => ['completed', 'dropped_out', 'cancelled', 're_admitted'].includes(String(adm.status || '').toLowerCase())));
+            const sourceOptions = candidateSources.map((adm, index) => `<option value="${Number(adm.id)}" ${index === recommendedSourceIndex ? 'selected' : ''}>${escapeLifecycleHtml(adm.session_name || 'Session')} · ${escapeLifecycleHtml(adm.roll_number || '-')} · ${escapeLifecycleHtml(adm.status || '-')}${index === recommendedSourceIndex ? ' · Recommended' : ''}</option>`).join('');
+            const activeSessions = (lifecycleData?.sessions || []).filter(s => Number(s.is_active) === 1);
+            const sessOptions = activeSessions.map((s, index) => `<option value="${Number(s.id)}" ${index === 0 ? 'selected' : ''}>${escapeLifecycleHtml(s.session_name || s.name || 'Session')}</option>`).join('');
+            const deptOptions = (lifecycleData?.departments || []).map(d => `<option value="${Number(d.id)}" ${Number(d.id) === Number(current.department_id || 0) ? 'selected' : ''}>${escapeLifecycleHtml(d.name)}</option>`).join('');
+            const techOptions = (lifecycleData?.technologies || []).map(t => `<option value="${Number(t.id)}" ${Number(t.id) === Number(current.technology_id || 0) ? 'selected' : ''}>${escapeLifecycleHtml(t.name)}</option>`).join('');
+            const currentClass = escapeLifecycleHtml(current.class_name || 'First Year');
+            const currentSection = escapeLifecycleHtml(current.section || '');
+            const currentShift = String(current.shift || 'Morning');
             fields.innerHTML = `
-                <div class="col-12"><div class="alert alert-warning mb-0"><strong>Reviewed correction only.</strong> Every admission after the genuine source will be cancelled with immutable audit history. The operation stops if a selected successor has captured payments.</div></div>
+                <div class="col-12"><div class="alert alert-warning mb-0"><strong>Reviewed correction only.</strong> Select the genuine admission. The system will safely supersede every later erroneous admission while preserving the full audit history.</div></div>
                 <div class="col-md-6"><label class="form-label fw-semibold">Genuine Source Admission *</label><select name="source_admission_id" class="form-select" id="historyCorrectionSource" required>${sourceOptions}</select></div>
-                <div class="col-md-6"><label class="form-label fw-semibold">Target Active Session *</label><select name="academic_session_id" class="form-select" required><option value="">-- Select Session --</option>${sessOptions}</select></div>
-                <div class="col-12"><label class="form-label fw-semibold">Erroneous Successor Admissions *</label><div class="list-group" id="historyCorrectionSuccessors">${successorOptions}</div><div class="form-text">All admissions after the source must remain selected.</div></div>
+                <div class="col-md-6"><label class="form-label fw-semibold">Target Active Session *</label><select name="academic_session_id" class="form-select" required>${sessOptions}</select></div>
+                <div class="col-12"><label class="form-label fw-semibold">Records That Will Be Superseded</label><div class="list-group" id="historyCorrectionSuccessors"></div><div class="form-text">These records are selected automatically and cannot be partially corrected.</div></div>
                 <div class="col-md-6"><label class="form-label fw-semibold">Actual Dropout Date *</label><input type="date" name="dropout_date" class="form-control" required></div>
                 <div class="col-md-6"><label class="form-label fw-semibold">Readmission Date *</label><input type="date" name="effective_date" class="form-control" value="${today}" required></div>
-                <div class="col-md-6"><label class="form-label fw-semibold">Department *</label><select name="department_id" class="form-select" required><option value="">-- Select Department --</option>${deptOptions}</select></div>
+                <div class="col-md-6"><label class="form-label fw-semibold">Department *</label><select name="department_id" class="form-select" required>${deptOptions}</select></div>
                 <div class="col-md-6"><label class="form-label fw-semibold">Program</label><select name="technology_id" class="form-select"><option value="">-- General --</option>${techOptions}</select></div>
-                <div class="col-md-4"><label class="form-label fw-semibold">Class *</label><input type="text" name="class_name" class="form-control" value="First Year" required></div>
-                <div class="col-md-4"><label class="form-label fw-semibold">Section *</label><input type="text" name="section" class="form-control" required></div>
-                <div class="col-md-4"><label class="form-label fw-semibold">Shift *</label><select name="shift" class="form-select" required><option>Morning</option><option>Evening</option><option>Weekend</option></select></div>
+                <div class="col-md-4"><label class="form-label fw-semibold">Class *</label><input type="text" name="class_name" class="form-control" value="${currentClass}" required></div>
+                <div class="col-md-4"><label class="form-label fw-semibold">Section *</label><input type="text" name="section" class="form-control" value="${currentSection}" required></div>
+                <div class="col-md-4"><label class="form-label fw-semibold">Shift *</label><select name="shift" class="form-select" required><option ${currentShift === 'Morning' ? 'selected' : ''}>Morning</option><option ${currentShift === 'Evening' ? 'selected' : ''}>Evening</option><option ${currentShift === 'Weekend' ? 'selected' : ''}>Weekend</option></select></div>
                 <div class="col-md-6"><label class="form-label fw-semibold">New Roll Number</label><input type="text" name="roll_number" class="form-control" placeholder="Leave empty to auto-generate"></div>
-                <div class="col-md-6"><label class="form-label fw-semibold">Correction Reason *</label><input type="text" name="reason" class="form-control" minlength="10" required></div>
+                <div class="col-md-6"><label class="form-label fw-semibold">Correction Reason *</label><input type="text" name="reason" class="form-control" minlength="10" value="Correct historical dropout and create linked readmission" required></div>
                 <div class="col-12"><label class="form-label fw-semibold">Remarks</label><textarea name="remarks" class="form-control" rows="2"></textarea></div>
             `;
             const sourceSelect = document.getElementById('historyCorrectionSource');
             const refreshSuccessors = () => {
                 const sourceIndex = admissions.findIndex(adm => String(adm.id) === String(sourceSelect?.value || ''));
-                document.querySelectorAll('#historyCorrectionSuccessors .js-history-successor').forEach((row, index) => {
-                    const input = row.querySelector('input');
-                    const isSuccessor = index > sourceIndex;
-                    input.disabled = !isSuccessor;
-                    input.checked = isSuccessor;
-                });
+                const successors = admissions.filter((adm, index) => index > sourceIndex);
+                document.getElementById('historyCorrectionSuccessors').innerHTML = successors.map(adm => `
+                    <div class="list-group-item d-flex gap-2 align-items-start">
+                        <input type="hidden" name="successor_admission_ids[]" value="${Number(adm.id)}">
+                        <i class="fas fa-check-circle text-primary mt-1"></i>
+                        <span><strong>${escapeLifecycleHtml(adm.session_name || 'Session')}</strong> · ${escapeLifecycleHtml(adm.roll_number || '-')}<small class="d-block text-muted">${escapeLifecycleHtml(adm.admission_date || '-')} · ${escapeLifecycleHtml(adm.status || '-')}</small></span>
+                    </div>`).join('');
             };
             sourceSelect?.addEventListener('change', refreshSuccessors);
             refreshSuccessors();
