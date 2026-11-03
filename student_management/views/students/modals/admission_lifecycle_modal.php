@@ -808,6 +808,13 @@
             actions.push({ id: 'refund', label: 'Issue Refund', icon: 'fa-hand-holding-usd' });
         }
 
+        if (lifecycleData?.can_correct_history && (lifecycleData.admissions || []).length > 1) {
+            actions.push({ id: 'correct_history_readmit', label: 'Correct History & Re-Admit', icon: 'fa-code-branch' });
+        }
+        if ((lifecycleData?.admission_credit?.source_invoices || []).length > 0 && (lifecycleData?.admission_credit?.target_invoices || []).length > 0) {
+            actions.push({ id: 'transfer_admission_credit', label: 'Apply Previous Admission Credit', icon: 'fa-coins' });
+        }
+
         actions.forEach(act => {
             const col = document.createElement('div');
             col.className = 'col-sm-6 col-md-4 col-lg-3';
@@ -1273,6 +1280,65 @@
                     <label class="form-label fw-semibold">Effective Date *</label>
                     <input type="date" name="effective_date" class="form-control" value="${today}" required>
                 </div>
+            `;
+        } else if (actId === 'correct_history_readmit') {
+            formTitle.textContent = 'Correct Historical Chain & Create Readmission';
+            actionInput.value = 'correct_history_and_readmit';
+            const lifecycleData = getLifecycleData();
+            const admissions = lifecycleData?.admissions || [];
+            const sourceOptions = admissions.slice(0, -1).map((adm, index) => `<option value="${Number(adm.id)}" ${index === 0 ? 'selected' : ''}>${escapeLifecycleHtml(adm.session_name || 'Session')} · ${escapeLifecycleHtml(adm.roll_number || '-')} · ${escapeLifecycleHtml(adm.status || '-')}</option>`).join('');
+            const successorOptions = admissions.map((adm, index) => `
+                <label class="list-group-item d-flex gap-2 align-items-start js-history-successor" data-history-index="${index}">
+                    <input class="form-check-input mt-1" type="checkbox" name="successor_admission_ids[]" value="${Number(adm.id)}" ${index > 0 ? 'checked' : 'disabled'}>
+                    <span><strong>${escapeLifecycleHtml(adm.session_name || 'Session')}</strong> · ${escapeLifecycleHtml(adm.roll_number || '-')}<small class="d-block text-muted">${escapeLifecycleHtml(adm.admission_date || '-')} · ${escapeLifecycleHtml(adm.status || '-')}</small></span>
+                </label>`).join('');
+            const sessOptions = (lifecycleData?.sessions || []).map(s => `<option value="${Number(s.id)}">${escapeLifecycleHtml(s.session_name || s.name || 'Session')} ${Number(s.is_active) === 1 ? '(Active)' : ''}</option>`).join('');
+            const deptOptions = (lifecycleData?.departments || []).map(d => `<option value="${Number(d.id)}">${escapeLifecycleHtml(d.name)}</option>`).join('');
+            const techOptions = (lifecycleData?.technologies || []).map(t => `<option value="${Number(t.id)}">${escapeLifecycleHtml(t.name)}</option>`).join('');
+            fields.innerHTML = `
+                <div class="col-12"><div class="alert alert-warning mb-0"><strong>Reviewed correction only.</strong> Every admission after the genuine source will be cancelled with immutable audit history. The operation stops if a selected successor has captured payments.</div></div>
+                <div class="col-md-6"><label class="form-label fw-semibold">Genuine Source Admission *</label><select name="source_admission_id" class="form-select" id="historyCorrectionSource" required>${sourceOptions}</select></div>
+                <div class="col-md-6"><label class="form-label fw-semibold">Target Active Session *</label><select name="academic_session_id" class="form-select" required><option value="">-- Select Session --</option>${sessOptions}</select></div>
+                <div class="col-12"><label class="form-label fw-semibold">Erroneous Successor Admissions *</label><div class="list-group" id="historyCorrectionSuccessors">${successorOptions}</div><div class="form-text">All admissions after the source must remain selected.</div></div>
+                <div class="col-md-6"><label class="form-label fw-semibold">Actual Dropout Date *</label><input type="date" name="dropout_date" class="form-control" required></div>
+                <div class="col-md-6"><label class="form-label fw-semibold">Readmission Date *</label><input type="date" name="effective_date" class="form-control" value="${today}" required></div>
+                <div class="col-md-6"><label class="form-label fw-semibold">Department *</label><select name="department_id" class="form-select" required><option value="">-- Select Department --</option>${deptOptions}</select></div>
+                <div class="col-md-6"><label class="form-label fw-semibold">Program</label><select name="technology_id" class="form-select"><option value="">-- General --</option>${techOptions}</select></div>
+                <div class="col-md-4"><label class="form-label fw-semibold">Class *</label><input type="text" name="class_name" class="form-control" value="First Year" required></div>
+                <div class="col-md-4"><label class="form-label fw-semibold">Section *</label><input type="text" name="section" class="form-control" required></div>
+                <div class="col-md-4"><label class="form-label fw-semibold">Shift *</label><select name="shift" class="form-select" required><option>Morning</option><option>Evening</option><option>Weekend</option></select></div>
+                <div class="col-md-6"><label class="form-label fw-semibold">New Roll Number</label><input type="text" name="roll_number" class="form-control" placeholder="Leave empty to auto-generate"></div>
+                <div class="col-md-6"><label class="form-label fw-semibold">Correction Reason *</label><input type="text" name="reason" class="form-control" minlength="10" required></div>
+                <div class="col-12"><label class="form-label fw-semibold">Remarks</label><textarea name="remarks" class="form-control" rows="2"></textarea></div>
+            `;
+            const sourceSelect = document.getElementById('historyCorrectionSource');
+            const refreshSuccessors = () => {
+                const sourceIndex = admissions.findIndex(adm => String(adm.id) === String(sourceSelect?.value || ''));
+                document.querySelectorAll('#historyCorrectionSuccessors .js-history-successor').forEach((row, index) => {
+                    const input = row.querySelector('input');
+                    const isSuccessor = index > sourceIndex;
+                    input.disabled = !isSuccessor;
+                    input.checked = isSuccessor;
+                });
+            };
+            sourceSelect?.addEventListener('change', refreshSuccessors);
+            refreshSuccessors();
+        } else if (actId === 'transfer_admission_credit') {
+            formTitle.textContent = 'Apply Previous Admission Credit';
+            actionInput.value = 'transfer_previous_admission_credit';
+            const credit = getLifecycleData()?.admission_credit || {};
+            const requestKey = (window.crypto && typeof window.crypto.randomUUID === 'function')
+                ? window.crypto.randomUUID()
+                : `${Date.now()}-${Math.random().toString(16).slice(2)}-${Math.random().toString(16).slice(2)}`;
+            const sourceOptions = (credit.source_invoices || []).map(invoice => `<option value="${Number(invoice.id)}">#${Number(invoice.id)} · ${escapeLifecycleHtml(invoice.title)} · Paid credit ${escapeLifecycleHtml(window.INST_CURRENCY_SYMBOL || 'Rs.')} ${Number(invoice.paid_amount || 0).toFixed(2)}</option>`).join('');
+            const targetOptions = (credit.target_invoices || []).map(invoice => `<option value="${Number(invoice.id)}">#${Number(invoice.id)} · ${escapeLifecycleHtml(invoice.title)} · Balance ${escapeLifecycleHtml(window.INST_CURRENCY_SYMBOL || 'Rs.')} ${Math.max(0, Number(invoice.total_amount || 0) - Number(invoice.paid_amount || 0)).toFixed(2)}</option>`).join('');
+            fields.innerHTML = `
+                <input type="hidden" name="request_key" value="${escapeLifecycleHtml(requestKey)}">
+                <div class="col-12"><div class="alert alert-info mb-0"><strong>No new cash is recorded.</strong> The historical admission invoice is retired and its complete paid amount is applied to the linked readmission invoice with immutable audit evidence.</div></div>
+                <div class="col-12"><label class="form-label fw-semibold">Historical Paid Admission Invoice *</label><select name="source_invoice_id" class="form-select" required><option value="">-- Select historical invoice --</option>${sourceOptions}</select></div>
+                <div class="col-12"><label class="form-label fw-semibold">Current Readmission Invoice *</label><select name="target_invoice_id" class="form-select" required><option value="">-- Select target invoice --</option>${targetOptions}</select></div>
+                <div class="col-md-6"><label class="form-label fw-semibold">Transfer Date *</label><input type="date" name="transfer_date" class="form-control" value="${today}" required></div>
+                <div class="col-md-6"><label class="form-label fw-semibold">Reason *</label><input type="text" name="reason" class="form-control" minlength="10" value="Previous admission fee carried into linked readmission" required></div>
             `;
         } else if (actId === 'complete') {
             formTitle.textContent = 'Complete Admission (Graduated)';

@@ -533,6 +533,15 @@ final class AuditActionRegistry {
             'actor_categories' => ['admin', 'staff'],
             'filter_visible' => true,
         ],
+        'ADMISSION_CREDIT_TRANSFERRED' => [
+            'module' => 'admission',
+            'label' => 'Admission Credit Transferred',
+            'severity' => 'warning',
+            'retention_class' => 'critical',
+            'target_type' => 'admission_credit_transfer',
+            'actor_categories' => ['admin', 'staff'],
+            'filter_visible' => true,
+        ],
         'ADMISSION_COMPLETED' => [
             'module' => 'admission',
             'label' => 'Admission Completed',

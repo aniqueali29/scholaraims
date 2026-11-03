@@ -101,6 +101,9 @@ $renderInvoiceRow = function(array $inv, bool $isChild = false, $parentGroupId =
                         <div class="invoice-child-kicker"><i class="fas fa-level-up-alt"></i><?php echo htmlspecialchars($installmentLabel, ENT_QUOTES, 'UTF-8'); ?></div>
                     <?php endif; ?>
                     <div class="invoice-title-text"><i class="fas fa-file-invoice invoice-title-icon me-1 text-primary"></i><span><?php echo htmlspecialchars(formatDisplayPeriodText($inv['title'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></span></div>
+                    <?php if (!empty($inv['admission_lifecycle_label'])): ?>
+                        <div class="small mt-1"><span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25"><i class="fas fa-user-plus me-1"></i><?php echo htmlspecialchars((string)$inv['admission_lifecycle_label'], ENT_QUOTES, 'UTF-8'); ?></span></div>
+                    <?php endif; ?>
                     <?php if ($discountAmount > 0): ?>
                         <div class="small mt-1 text-warning-emphasis invoice-discount-summary">
                             <span class="badge bg-warning text-dark invoice-discount-badge" title="<?php echo htmlspecialchars($discountReason, ENT_QUOTES, 'UTF-8'); ?>" aria-label="<?php echo htmlspecialchars($discountReason, ENT_QUOTES, 'UTF-8'); ?>"><i class="fas fa-percent me-1"></i><?php echo htmlspecialchars($discountLabel, ENT_QUOTES, 'UTF-8'); ?></span>

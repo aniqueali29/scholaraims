@@ -14,6 +14,7 @@ require_once __DIR__ . '/../includes/AdmissionLifecycleService.php';
 require_once __DIR__ . '/../includes/AdmissionTransferService.php';
 require_once __DIR__ . '/../includes/AdmissionTransferFeeOverrideService.php';
 require_once __DIR__ . '/../includes/AdmissionRefundService.php';
+require_once __DIR__ . '/../includes/AdmissionCreditTransferService.php';
 require_once __DIR__ . '/../includes/FeeSettingsService.php';
 require_once __DIR__ . '/../includes/RollNumberService.php';
 
@@ -44,6 +45,7 @@ $lifecycleService = new AdmissionLifecycleService($conn, $institutionId, $active
 $transferService = new AdmissionTransferService($conn, $institutionId, $activeSessionId);
 $feeOverrideService = new AdmissionTransferFeeOverrideService($conn, $institutionId);
 $refundService = new AdmissionRefundService($conn, $institutionId);
+$creditTransferService = new AdmissionCreditTransferService($conn, $institutionId, $institutionTimezone);
 $feeSettingsService = new FeeSettingsService($conn, $institutionId);
 
 $action = trim($_REQUEST['action'] ?? '');
@@ -114,6 +116,7 @@ try {
             $refunds = [];
             $pendingShiftTransfer = null;
             $pendingTechnologyTransfer = null;
+            $admissionCredit = ['available' => false, 'source_invoices' => [], 'target_invoices' => []];
 
             if ($currentAdm) {
                 $statusHistory = $admService->getAdmissionStatusHistory((int)$currentAdm['id']);
@@ -121,6 +124,9 @@ try {
                 $refunds = $refundService->getAdmissionRefunds((int)$currentAdm['id']);
                 $pendingShiftTransfer = $transferService->getPendingShiftTransferForAdmission((int)$currentAdm['id']);
                 $pendingTechnologyTransfer = $transferService->getPendingTechnologyTransferForAdmission((int)$currentAdm['id']);
+                if ($hasLifecyclePerm && checkPermission('readmit_student') && (checkPermission('admission_collect_fees') || checkPermission('finance'))) {
+                    $admissionCredit = $creditTransferService->getOptions($studentId, (int)$currentAdm['id']);
+                }
             }
 
             // Lookups for transfers/re-admissions via Service
@@ -141,7 +147,9 @@ try {
                 'fee_override' => $feeOverrideService->availability(),
                 'due_date_defaults' => $feeSettingsService->getDueDateDefaults(),
                 'pending_shift_transfer' => $pendingShiftTransfer,
-                'pending_technology_transfer' => $pendingTechnologyTransfer
+                'pending_technology_transfer' => $pendingTechnologyTransfer,
+                'admission_credit' => $admissionCredit,
+                'can_correct_history' => $hasLifecyclePerm && checkPermission('readmit_student')
             ]);
             exit;
         }
@@ -337,6 +345,52 @@ try {
                 'reason' => $_POST['reason'] ?? 'Re-admission into session',
                 'remarks' => $_POST['remarks'] ?? ''
             ], $userId);
+            echo json_encode($res);
+            exit;
+        }
+
+        case 'correct_history_and_readmit': {
+            if (!checkPermission('readmit_student')) {
+                http_response_code(403);
+                echo json_encode(['success' => false, 'error' => 'FORBIDDEN', 'message' => 'Historical correction requires the dedicated readmission permission.']);
+                exit;
+            }
+
+            $studentId = (int)($_POST['student_id'] ?? 0);
+            $res = $lifecycleService->correctHistoryAndReadmit($studentId, [
+                'source_admission_id' => (int)($_POST['source_admission_id'] ?? 0),
+                'successor_admission_ids' => $_POST['successor_admission_ids'] ?? [],
+                'academic_session_id' => (int)($_POST['academic_session_id'] ?? 0),
+                'department_id' => (int)($_POST['department_id'] ?? 0),
+                'technology_id' => !empty($_POST['technology_id']) ? (int)$_POST['technology_id'] : null,
+                'class_name' => $_POST['class_name'] ?? '',
+                'section' => $_POST['section'] ?? '',
+                'shift' => $_POST['shift'] ?? 'Morning',
+                'roll_number' => $_POST['roll_number'] ?? '',
+                'dropout_date' => $_POST['dropout_date'] ?? '',
+                'effective_date' => $_POST['effective_date'] ?? '',
+                'reason' => $_POST['reason'] ?? '',
+                'remarks' => $_POST['remarks'] ?? '',
+            ], $userId);
+            echo json_encode($res);
+            exit;
+        }
+
+        case 'transfer_previous_admission_credit': {
+            if (!checkPermission('readmit_student') || (!checkPermission('admission_collect_fees') && !checkPermission('finance'))) {
+                http_response_code(403);
+                echo json_encode(['success' => false, 'error' => 'FORBIDDEN', 'message' => 'Readmission and admission fee collection permissions are required.']);
+                exit;
+            }
+            $res = $creditTransferService->transfer(
+                (int)($_POST['student_id'] ?? 0),
+                (int)($_POST['source_invoice_id'] ?? 0),
+                (int)($_POST['target_invoice_id'] ?? 0),
+                (string)($_POST['transfer_date'] ?? ''),
+                (string)($_POST['reason'] ?? ''),
+                (string)($_POST['request_key'] ?? ''),
+                $userId
+            );
             echo json_encode($res);
             exit;
         }

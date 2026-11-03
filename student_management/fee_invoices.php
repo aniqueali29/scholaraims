@@ -92,7 +92,7 @@ $requestedPage = isset($_GET['page']) ? max(1, intval($_GET['page'])) : 1;
 $page = $requestedPage;
 $limit = isset($_GET['limit']) ? max(5, min(200, intval($_GET['limit']))) : 25;
 
-$invoices = $admission_form_vouchers = $structures = $fee_heads = $fee_plans = $class_list = $sessions = $departments = [];
+$invoices = $admission_form_vouchers = $structures = $fee_heads = $fee_plans = $class_list = $sessions = $departments = $readmission_filters = [];
 $total_records = 0;
 $total_pages = 1;
 $offset = 0;
@@ -137,6 +137,7 @@ if (!$invoiceDeferred) {
     $f_sess            = $overview['f_sess'];
     $f_status          = $overview['f_status'];
     $f_type            = $overview['f_type'] ?? 'all';
+    $readmission_filters = $overview['readmission_filters'] ?? [];
     $filter_dt         = $overview['filter_dt'];
     $admissionVoucherStatus = in_array($f_status, ['paid', 'unpaid', 'cancelled'], true) ? $f_status : 'all';
     $admissionVoucherSession = $f_sess === 'all'
