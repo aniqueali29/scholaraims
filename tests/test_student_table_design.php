@@ -72,6 +72,10 @@ $checks = [
     str_contains($script, 'const selectedQueue = admissionQueueBtn.classList.contains'),
     str_contains($script, "button.setAttribute('aria-pressed', isActive ? 'true' : 'false')"),
     str_contains($script, "e.target.id === 'selectAllTable'"),
+    str_contains($script, "const editStudentDraftPrefix = 'scholaraims:admission-details-draft:v1:'"),
+    str_contains($script, "sessionStorage.setItem(key"),
+    str_contains($script, "restoreEditStudentDraft(editForm)"),
+    str_contains($script, "clearEditStudentDraft(editForm)"),
     substr_count($service, 'AS admission_session_id') >= 2,
 ];
 

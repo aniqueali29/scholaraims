@@ -11,6 +11,112 @@
     let editEmailCheckController = null;
     let studentsResultsController = null;
     const mobileStudentLayout = window.matchMedia('(max-width: 767px)');
+    const editStudentDraftPrefix = 'scholaraims:admission-details-draft:v1:';
+    let editStudentDraftTimer = 0;
+    let editStudentDraftDirty = false;
+
+    function editStudentDraftKey(form) {
+        const studentId = form?.elements.student_id?.value || '';
+        const admissionId = form?.elements.admission_id?.value || '';
+        return studentId && admissionId ? `${editStudentDraftPrefix}${studentId}:${admissionId}` : '';
+    }
+
+    function isAdmissionDraftControl(control) {
+        return control?.name
+            && !['action', 'csrf_token', 'student_id', 'admission_id'].includes(control.name)
+            && control.type !== 'file'
+            && !control.closest('.fee-plans-builder-card');
+    }
+
+    function saveEditStudentDraft(form) {
+        clearTimeout(editStudentDraftTimer);
+        if (!form || form.dataset.provisional !== '1' || form.dataset.draftReady !== '1' || !editStudentDraftDirty) return;
+        const key = editStudentDraftKey(form);
+        if (!key) return;
+
+        const fields = {};
+        form.querySelectorAll('[name]').forEach(control => {
+            if (!isAdmissionDraftControl(control)) return;
+            if (control.type === 'radio') {
+                if (control.checked) fields[control.name] = control.value;
+            } else if (control.type === 'checkbox') {
+                fields[control.name] = control.checked;
+            } else {
+                fields[control.name] = control.value;
+            }
+        });
+
+        try {
+            sessionStorage.setItem(key, JSON.stringify({
+                updatedAt: form.dataset.recordUpdatedAt || '',
+                fields
+            }));
+        } catch (_) {}
+    }
+
+    function scheduleEditStudentDraft(form) {
+        if (!form || form.dataset.provisional !== '1' || form.dataset.draftReady !== '1') return;
+        editStudentDraftDirty = true;
+        clearTimeout(editStudentDraftTimer);
+        editStudentDraftTimer = window.setTimeout(() => saveEditStudentDraft(form), 250);
+    }
+
+    function clearEditStudentDraft(form) {
+        clearTimeout(editStudentDraftTimer);
+        const key = editStudentDraftKey(form);
+        try {
+            if (key) sessionStorage.removeItem(key);
+        } catch (_) {}
+        editStudentDraftDirty = false;
+        if (form) form.dataset.draftReady = '0';
+    }
+
+    function restoreEditStudentDraft(form) {
+        const key = editStudentDraftKey(form);
+        if (!key) return false;
+
+        let draft;
+        try {
+            draft = JSON.parse(sessionStorage.getItem(key) || 'null');
+        } catch (_) {
+            return false;
+        }
+        if (!draft?.fields) return false;
+        if (draft.updatedAt && form.dataset.recordUpdatedAt && draft.updatedAt !== form.dataset.recordUpdatedAt) {
+            try { sessionStorage.removeItem(key); } catch (_) {}
+            return false;
+        }
+
+        const fields = draft.fields;
+        const setField = (name, value) => {
+            Array.from(form.elements).filter(control => control.name === name).forEach(control => {
+                if (!isAdmissionDraftControl(control)) return;
+                if (control.type === 'checkbox' || control.type === 'radio') {
+                    control.checked = control.type === 'checkbox' ? value === true : control.value === value;
+                } else {
+                    control.value = value ?? '';
+                }
+            });
+        };
+
+        setField('department_id', fields.department_id);
+        if (typeof window.filterTechByDept === 'function') window.filterTechByDept(fields.department_id || '', 'editStudentForm');
+        setField('class_name', fields.class_name);
+        populateEditSectionOptions(fields.class_name || '', fields.section || '');
+        Object.entries(fields).forEach(([name, value]) => setField(name, value));
+
+        syncEditSscExamPassedControl(fields.ssc_exam_passed || '');
+        syncEditAcademicRecordState(fields.skip_previous_academic === true);
+        updateLocationDisplay('domicile');
+        if (typeof window.setEditPhone === 'function') {
+            window.setEditPhone(fields.phone || '', fields.parent_phone || '');
+        }
+        checkEditStudentEmailAvailability();
+        scheduleEditRollPreview();
+        editStudentDraftDirty = true;
+        if (typeof showToast === 'function') showToast('Unsaved admission details draft restored.', 'info');
+        return true;
+    }
 
     function setEditEmailAvailability(state, message) {
         const input = document.getElementById('edit_email');
@@ -712,6 +818,10 @@
 
     window.editStudent = async function(btn) {
         window.currentEditStudentButton = btn;
+        const openingForm = document.getElementById('editStudentForm');
+        if (openingForm) openingForm.dataset.draftReady = '0';
+        clearTimeout(editStudentDraftTimer);
+        editStudentDraftDirty = false;
         const originalHtml = btn.innerHTML;
         btn.disabled = true;
         btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Loading...';
@@ -776,6 +886,7 @@
             editForm.dataset.provisional = isProvisional ? '1' : '0';
             editForm.dataset.admissionType = data.admissionType || 'regular';
             editForm.dataset.originalRoll = data.roll || '';
+            editForm.dataset.recordUpdatedAt = data.updated_at || '';
         }
         const modalTitle = document.getElementById('editStudentModalTitle');
         if (modalTitle) {
@@ -935,6 +1046,11 @@
         // Live FoxPro Concession Preview
         if (typeof window.updateEditConcessionPreview === 'function') {
             window.updateEditConcessionPreview();
+        }
+
+        if (editForm) {
+            if (isProvisional && !window.studentProfileReadOnly) restoreEditStudentDraft(editForm);
+            editForm.dataset.draftReady = '1';
         }
 
         // Multiple Fee Plans for Edit Modal
@@ -1537,6 +1653,17 @@
             ['edit_admission_form_no', 'edit_session_id', 'edit_department_id', 'edit_technology_id', 'edit_section', 'edit_shift'].forEach(id => {
                 document.getElementById(id)?.addEventListener('change', scheduleEditRollPreview);
             });
+            editForm.addEventListener('input', event => {
+                if (isAdmissionDraftControl(event.target)) scheduleEditStudentDraft(editForm);
+            });
+            editForm.addEventListener('change', event => {
+                if (isAdmissionDraftControl(event.target)) scheduleEditStudentDraft(editForm);
+            });
+            const editModal = document.getElementById('editStudentModal');
+            if (editModal && editModal.dataset.draftBound !== '1') {
+                editModal.dataset.draftBound = '1';
+                editModal.addEventListener('hidden.bs.modal', () => saveEditStudentDraft(editForm));
+            }
             editForm.addEventListener('submit', function(e) {
                 e.preventDefault();
                 e.stopPropagation();
@@ -1661,6 +1788,7 @@
                         showToast((data && data.message) || (ok ? 'Student updated.' : 'Unable to update student.'), ok ? 'success' : 'error');
                     }
                     if (ok) {
+                        clearEditStudentDraft(editForm);
                         const modalEl = document.getElementById('editStudentModal');
                         if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).hide();
                         if (typeof window.loadModule === 'function') {
@@ -1681,6 +1809,11 @@
         }
     }
     bindEditStudentControls();
+
+    if (!window.studentsEditDraftPagehideBound) {
+        window.studentsEditDraftPagehideBound = true;
+        window.addEventListener('pagehide', () => saveEditStudentDraft(document.getElementById('editStudentForm')));
+    }
 
     window.previewImage = function(input, previewId) {
         const preview = document.getElementById(previewId);
