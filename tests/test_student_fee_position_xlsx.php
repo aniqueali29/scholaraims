@@ -100,9 +100,28 @@ $groupedPayments = StudentFeePositionXlsxExportService::previewSheets(
 )[1]['data'] ?? [];
 xlsx_assert(count($groupedPayments) === 1
     && ($groupedPayments[0][1] ?? '') === 'COLL-000301'
-    && ($groupedPayments[0][6] ?? '') === '#401 | #402 | #403'
-    && (float)($groupedPayments[0][10] ?? 0) === 30000.0,
-    'Payments preview shows one collection line with all vouchers and the combined amount');
+    && ($groupedPayments[0][6] ?? '') === 'Student Fee'
+    && ($groupedPayments[0][7] ?? '') === '#401 | #402 | #403'
+    && ($groupedPayments[0][8] ?? '') === '10/29/2026'
+    && (float)($groupedPayments[0][11] ?? 0) === 30000.0,
+    'Payments preview consolidates one collection and displays its received date as MM/DD/YYYY');
+$groupedReport['admission_form_collections'] = [[
+    'id' => 501, 'student_id' => 0, 'voucher_no' => 'DEV-FORM-501', 'receipt_code' => 'DEV-FORM-501',
+    'student_name' => 'DEV_TEST_CANDIDATE', 'father_name' => 'DEV_TEST_FATHER', 'roll_no' => '',
+    'technology_name' => 'Software', 'payment_date' => '2026-10-29', 'payment_method' => 'cash',
+    'amount' => 1000,
+]];
+$paymentsWithForm = StudentFeePositionXlsxExportService::previewSheets(
+    'student_fee_position',
+    $groupedReport,
+    'DEV_TEST_INSTITUTE',
+    '2026-2027'
+)[1];
+xlsx_assert(count($paymentsWithForm['data'] ?? []) === 2
+    && ($paymentsWithForm['data'][1][6] ?? '') === 'Admission Form Fee'
+    && ($paymentsWithForm['data'][1][7] ?? '') === 'DEV-FORM-501'
+    && (float)($paymentsWithForm['total'][11] ?? 0) === 31000.0,
+    'Payments preview includes paid admission forms once and reconciles its filtered total');
 
 $previewSheets = StudentFeePositionXlsxExportService::previewSheets(
     'student_receivables_master',

@@ -156,7 +156,7 @@ if ((int)$positionPagination['pages'] > 1):
     $positionPageParams = [
         'report' => 'student-fee-position',
         'session_id' => $selected_session_val,
-        'position_date_basis' => $positionFilters['date_basis'] ?? 'issue',
+        'position_date_basis' => $positionFilters['date_basis'] ?? 'received',
         'position_start_date' => $positionFilters['start_date'] ?? '',
         'position_end_date' => $positionFilters['end_date'] ?? '',
         'position_status' => $positionFilters['status'] ?? 'all',
@@ -203,7 +203,7 @@ $feeReportPreviewCsrf = (string)($_SESSION['csrf_token'] ?? generateCSRFToken())
                     <input type="hidden" name="workbook_type" value="student_fee_position">
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($feeReportPreviewCsrf, ENT_QUOTES, 'UTF-8') ?>">
                     <input type="hidden" name="session_id" value="<?= htmlspecialchars((string)$selected_session_val, ENT_QUOTES, 'UTF-8') ?>">
-                    <input type="hidden" name="position_date_basis" value="<?= htmlspecialchars((string)($positionFilters['date_basis'] ?? 'issue'), ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="position_date_basis" value="<?= htmlspecialchars((string)($positionFilters['date_basis'] ?? 'received'), ENT_QUOTES, 'UTF-8') ?>">
                     <input type="hidden" name="position_start_date" value="<?= htmlspecialchars((string)($positionFilters['start_date'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
                     <input type="hidden" name="position_end_date" value="<?= htmlspecialchars((string)($positionFilters['end_date'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
                     <input type="hidden" name="position_status" value="<?= htmlspecialchars((string)($positionFilters['status'] ?? 'all'), ENT_QUOTES, 'UTF-8') ?>">
@@ -283,7 +283,7 @@ $feeReportPreviewCsrf = (string)($_SESSION['csrf_token'] ?? generateCSRFToken())
                     <input type="hidden" name="workbook_type" value="student_receivables_master">
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($feeReportPreviewCsrf, ENT_QUOTES, 'UTF-8') ?>">
                     <input type="hidden" name="session_id" value="<?= htmlspecialchars((string)$selected_session_val, ENT_QUOTES, 'UTF-8') ?>">
-                    <input type="hidden" name="position_date_basis" value="<?= htmlspecialchars((string)($positionFilters['date_basis'] ?? 'issue'), ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="position_date_basis" value="<?= htmlspecialchars((string)($positionFilters['date_basis'] ?? 'received'), ENT_QUOTES, 'UTF-8') ?>">
                     <input type="hidden" name="position_start_date" value="<?= htmlspecialchars((string)($positionFilters['start_date'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
                     <input type="hidden" name="position_end_date" value="<?= htmlspecialchars((string)($positionFilters['end_date'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
                     <input type="hidden" name="position_status" value="<?= htmlspecialchars((string)($positionFilters['status'] ?? 'all'), ENT_QUOTES, 'UTF-8') ?>">
@@ -352,7 +352,7 @@ $studentFeeReportCommonFields = [
     'doc_type' => 'workbook',
     'csrf_token' => $feeReportPreviewCsrf,
     'session_id' => (string)$selected_session_val,
-    'position_date_basis' => (string)($positionFilters['date_basis'] ?? 'issue'),
+    'position_date_basis' => (string)($positionFilters['date_basis'] ?? 'received'),
     'position_start_date' => (string)($positionFilters['start_date'] ?? ''),
     'position_end_date' => (string)($positionFilters['end_date'] ?? ''),
     'position_status' => (string)($positionFilters['status'] ?? 'all'),

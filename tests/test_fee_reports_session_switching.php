@@ -31,6 +31,7 @@ echo "=== Running Targeted Test: Fee Reports Session Switching ===\n";
 try {
     // 0. Teardown any leftover test data
     $cleanup = function() use ($conn, $instId) {
+        $conn->query("DELETE FROM admission_form_vouchers WHERE institution_id = $instId");
         $conn->query("DELETE FROM fee_payments WHERE institution_id = $instId");
         $conn->query("DELETE FROM fee_invoice_items WHERE institution_id = $instId");
         $conn->query("DELETE FROM fee_invoices WHERE institution_id = $instId");
@@ -75,6 +76,9 @@ try {
     $conn->query("INSERT INTO fee_payments (id, institution_id, session_id, invoice_id, student_id, amount, payment_method, payment_date, status) VALUES
         (9721, $instId, $sess1, 9711, 9701, 3000.00, 'cash', '$today', 'captured'),
         (9722, $instId, NULL,   9711, 9701, 2000.00, 'bank_transfer', '$today', 'captured')");
+    $conn->query("INSERT INTO admission_form_vouchers
+        (id, institution_id, session_id, student_id, voucher_no, token, candidate_name, amount, paid_amount, payment_method, status, workflow_status, issue_date, due_date, paid_at)
+        VALUES (9731, $instId, $sess1, 9701, 'DEV_TEST_FORM_9731', 'devtest9731devtest9731devtest9731aa', 'Student S1', 1000.00, 1000.00, 'cash', 'paid', 'converted', '$today', '$today', NOW())");
 
     echo "[PASS] Test fixtures successfully seeded (including NULL p.session_id fallback fixture).\n";
 
@@ -118,8 +122,10 @@ try {
     // TEST 3: Payment Register session scoping & NULL fallback
     // -------------------------------------------------------------
     $paySess1 = FeeReportService::getPaymentReport($conn, $instId, $sess1, 'all');
-    test_assert(count($paySess1['payments']) === 2, "Payment Register Session 1 should have 2 payments (including NULL p.session_id fallback)");
-    test_assert($paySess1['total_collected'] == 5000.00, "Payment Register Session 1 total_collected should be 5000");
+    test_assert(count($paySess1['payments']) === 3, "Payment Register Session 1 should include two student payments and one admission form payment");
+    test_assert($paySess1['total_collected'] == 6000.00, "Payment Register Session 1 total_collected should include the 1000 admission form fee");
+    $formRows = array_values(array_filter($paySess1['payments'], static fn(array $row): bool => ($row['receipt_type'] ?? '') === 'admission_form'));
+    test_assert(count($formRows) === 1 && $formRows[0]['receipt_code'] === 'DEV_TEST_FORM_9731', "Payment Register should identify the admission form receipt without duplicating it");
 
     $paySess2 = FeeReportService::getPaymentReport($conn, $instId, $sess2, 'all');
     test_assert(count($paySess2['payments']) === 0, "Payment Register Session 2 should have 0 payments");
@@ -176,7 +182,7 @@ try {
     test_assert($active_session_id === null, "active_session_id for all-time should resolve to null");
 
     $allTimePay = FeeReportService::getPaymentReport($conn, $instId, $active_session_id, 'all');
-    test_assert(count($allTimePay['payments']) === 2, "All-time payment report should include all payments across sessions");
+    test_assert(count($allTimePay['payments']) === 3, "All-time payment report should include student and admission form payments across sessions");
     test_assert(count($allTimePay['defaulters']) === 1, "All-time payment report should include defaulter across all sessions");
     echo "[PASS] All-Time sentinel (-1) cleanly returns aggregate data across sessions.\n";
 

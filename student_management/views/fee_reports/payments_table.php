@@ -172,7 +172,13 @@ ob_start();
             </td>
         </tr>
         <?php else: ?>
-        <?php foreach ($payments as $p): ?>
+        <?php foreach ($payments as $p):
+            $isAdmissionForm = ($p['receipt_type'] ?? '') === 'admission_form';
+            $receiptCode = (string)($p['receipt_code'] ?? ('#' . (int)$p['receipt_id']));
+            $receiptUrl = $isAdmissionForm
+                ? getAppBaseUrl() . 'print-admission-form-voucher?token=' . rawurlencode((string)($p['token'] ?? '')) . '&document=receipt'
+                : getAppBaseUrl() . 'print-fee-payment-receipt?payment_id=' . (int)$p['receipt_id'];
+        ?>
         <tr class="report-row">
             <td class="ps-3 ps-md-4 report-cell-date" data-label="Date">
                 <span class="report-field-label">Date &amp; Time</span>
@@ -187,7 +193,7 @@ ob_start();
             </td>
             <td class="text-muted report-cell-receipt" data-label="Receipt #">
                 <span class="report-field-label">Receipt</span>
-                <a class="report-field-value report-receipt-badge text-decoration-none" href="<?= htmlspecialchars(getAppBaseUrl() . 'print-fee-payment-receipt?payment_id=' . (int)$p['receipt_id'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" title="Print payment receipt">#<?= htmlspecialchars($p['receipt_id']) ?> <i class="fas fa-print ms-1"></i></a>
+                <a class="report-field-value report-receipt-badge text-decoration-none" href="<?= htmlspecialchars($receiptUrl, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" title="Print payment receipt"><?= htmlspecialchars($receiptCode, ENT_QUOTES, 'UTF-8') ?> <i class="fas fa-print ms-1"></i></a>
             </td>
             <td class="report-cell-student" data-label="Student">
                 <div class="text-dark fw-bold text-truncate report-student-name" title="<?= htmlspecialchars($p['student_name']) ?>"><?= htmlspecialchars($p['student_name']) ?></div>

@@ -207,7 +207,7 @@ $concession_filters = [
 ];
 $studentPositionRequest = static fn(string $key, mixed $default = ''): mixed => $_POST[$key] ?? $_GET[$key] ?? $default;
 $student_position_filters = [
-    'date_basis'    => $studentPositionRequest('position_date_basis', 'issue'),
+    'date_basis'    => $studentPositionRequest('position_date_basis', 'received'),
     'start_date'    => $studentPositionRequest('position_start_date'),
     'end_date'      => $studentPositionRequest('position_end_date'),
     'status'        => $studentPositionRequest('position_status', 'all'),
