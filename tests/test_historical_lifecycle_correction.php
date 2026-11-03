@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/../connection/db_config.php';
 require_once __DIR__ . '/../includes/AdmissionLifecycleService.php';
+require_once __DIR__ . '/../includes/StudentAdmissionService.php';
 
 function correction_assert(bool $condition, string $message): void {
     if (!$condition) throw new RuntimeException($message);
@@ -63,6 +64,18 @@ try {
     $latestId = $insertAdmission('PROMOTED', $targetSessionId, 'active', '2026-10-16');
 
     $service = new AdmissionLifecycleService($conn, $institutionId, $targetSessionId, new DateTimeZone('Asia/Karachi'));
+    $lookups = (new StudentAdmissionService($conn, $institutionId, $targetSessionId))->getLookupOptions();
+    $lookupClass = array_values(array_filter($lookups['classes'] ?? [], static fn(array $row): bool => (string)$row['class_name'] === $className))[0] ?? null;
+    correction_assert($lookupClass !== null && in_array($section, $lookupClass['sections'] ?? [], true), 'Correction lookups expose configured classes and class-scoped sections');
+    $rollPreview = $service->previewHistoricalReadmissionRoll([
+        'academic_session_id' => $targetSessionId,
+        'department_id' => $departmentId,
+        'technology_id' => null,
+        'class_name' => $className,
+        'section' => $section,
+        'shift' => 'Morning',
+    ]);
+    correction_assert(!empty($rollPreview['success']) && !empty($rollPreview['roll_no']), 'Correction roll number preview is read-only and available');
     $result = $service->correctHistoryAndReadmit($studentId, [
         'source_admission_id' => $sourceId,
         'successor_admission_ids' => [$duplicateId, $latestId],
@@ -72,13 +85,14 @@ try {
         'class_name' => $className,
         'section' => $section,
         'shift' => 'Morning',
-        'roll_number' => $prefix . '_NEW',
+        'roll_number' => '',
         'dropout_date' => '2024-09-01',
         'effective_date' => '2026-11-03',
         'reason' => 'Reviewed historical chain correction',
         'remarks' => 'DEV_TEST corrected readmission',
     ], $userId);
     correction_assert(!empty($result['success']), 'Historical correction transaction succeeds: ' . ($result['message'] ?? ''));
+    correction_assert(!empty($result['new_roll_number']), 'Historical correction allocates the authoritative roll number automatically');
     $newAdmissionId = (int)($result['new_admission_id'] ?? 0);
     $admissionIds[] = $newAdmissionId;
 

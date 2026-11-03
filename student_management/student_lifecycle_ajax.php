@@ -143,6 +143,7 @@ try {
                 'technologies' => $lookups['technologies'],
                 'sessions' => $lookups['sessions'],
                 'departments' => $lookups['departments'],
+                'classes' => $lookups['classes'],
                 'transfer_fees' => $feeSettingsService->getLifecycleTransferFees(),
                 'fee_override' => $feeOverrideService->availability(),
                 'due_date_defaults' => $feeSettingsService->getDueDateDefaults(),
@@ -188,6 +189,23 @@ try {
                 (string)($_POST['new_shift'] ?? '')
             );
             echo json_encode($preview);
+            exit;
+        }
+
+        case 'preview_historical_readmission_roll': {
+            if (!checkPermission('readmit_student')) {
+                http_response_code(403);
+                echo json_encode(['success' => false, 'error' => 'FORBIDDEN', 'message' => 'Readmission permission is required to preview the roll number.']);
+                exit;
+            }
+            echo json_encode($lifecycleService->previewHistoricalReadmissionRoll([
+                'academic_session_id' => (int)($_POST['academic_session_id'] ?? 0),
+                'department_id' => (int)($_POST['department_id'] ?? 0),
+                'technology_id' => (int)($_POST['technology_id'] ?? 0),
+                'class_name' => (string)($_POST['class_name'] ?? ''),
+                'section' => (string)($_POST['section'] ?? ''),
+                'shift' => (string)($_POST['shift'] ?? ''),
+            ]));
             exit;
         }
 
@@ -366,7 +384,7 @@ try {
                 'class_name' => $_POST['class_name'] ?? '',
                 'section' => $_POST['section'] ?? '',
                 'shift' => $_POST['shift'] ?? 'Morning',
-                'roll_number' => $_POST['roll_number'] ?? '',
+                'roll_number' => '',
                 'dropout_date' => $_POST['dropout_date'] ?? '',
                 'effective_date' => $_POST['effective_date'] ?? '',
                 'reason' => $_POST['reason'] ?? '',

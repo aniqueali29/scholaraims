@@ -6,6 +6,7 @@
 
 require_once __DIR__ . '/student_security_helpers.php';
 require_once __DIR__ . '/audit_helpers.php';
+require_once __DIR__ . '/AcademicClassService.php';
 
 class StudentAdmissionService {
     private mysqli $conn;
@@ -270,10 +271,18 @@ class StudentAdmissionService {
         $departments = $stmtDept->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmtDept->close();
 
+        $classService = new AcademicClassService($this->conn, $this->institutionId);
+        $classes = $classService->getActiveClasses();
+        foreach ($classes as &$class) {
+            $class['sections'] = $classService->getActiveSections((string)$class['class_name']);
+        }
+        unset($class);
+
         return [
             'technologies' => $techs ?: [],
             'sessions' => $sessions ?: [],
-            'departments' => $departments ?: []
+            'departments' => $departments ?: [],
+            'classes' => $classes ?: []
         ];
     }
 }

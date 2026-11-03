@@ -258,6 +258,60 @@ class AdmissionLifecycleService {
         return ['success' => true] + $result;
     }
 
+    public function previewHistoricalReadmissionRoll(array $data): array {
+        $sessionId = (int)($data['academic_session_id'] ?? 0);
+        $departmentId = (int)($data['department_id'] ?? 0);
+        $technologyId = (int)($data['technology_id'] ?? 0);
+        $className = trim((string)($data['class_name'] ?? ''));
+        $section = trim((string)($data['section'] ?? ''));
+        $shift = ucfirst(strtolower(trim((string)($data['shift'] ?? ''))));
+        if ($sessionId <= 0 || $departmentId <= 0 || !in_array($shift, ['Morning', 'Evening', 'Weekend'], true)) {
+            return ['success' => false, 'error' => 'INVALID_REQUEST', 'message' => 'Select an active session, department, and shift.'];
+        }
+
+        $session = $this->conn->prepare('SELECT 1 FROM academic_sessions WHERE id=? AND institution_id=? AND is_active=1 LIMIT 1');
+        $session->bind_param('ii', $sessionId, $this->institutionId);
+        $session->execute();
+        $sessionValid = (bool)$session->get_result()->fetch_row();
+        $session->close();
+        if (!$sessionValid) return ['success' => false, 'error' => 'SESSION_NOT_FOUND', 'message' => 'Select an active session.'];
+
+        $department = $this->conn->prepare('SELECT 1 FROM departments WHERE id=? AND institution_id=? LIMIT 1');
+        $department->bind_param('ii', $departmentId, $this->institutionId);
+        $department->execute();
+        $departmentValid = (bool)$department->get_result()->fetch_row();
+        $department->close();
+        if (!$departmentValid) return ['success' => false, 'error' => 'DEPARTMENT_NOT_FOUND', 'message' => 'Select a valid department.'];
+
+        if ($technologyId > 0) {
+            $technology = $this->conn->prepare('SELECT 1 FROM technologies t JOIN departments d ON d.id=t.dept_id WHERE t.id=? AND t.dept_id=? AND d.institution_id=? LIMIT 1');
+            $technology->bind_param('iii', $technologyId, $departmentId, $this->institutionId);
+            $technology->execute();
+            $technologyValid = (bool)$technology->get_result()->fetch_row();
+            $technology->close();
+            if (!$technologyValid) return ['success' => false, 'error' => 'TECH_NOT_FOUND', 'message' => 'Select a program from the chosen department.'];
+        }
+
+        $classService = new AcademicClassService($this->conn, $this->institutionId);
+        $class = $classService->resolveForWrite($className);
+        if (empty($class['valid'])) return ['success' => false, 'error' => 'INVALID_CLASS', 'message' => $class['message'] ?? 'Select a valid class.'];
+        $resolvedSection = $classService->resolveSectionForWrite((string)$class['class_name'], $section);
+        if (empty($resolvedSection['valid'])) return ['success' => false, 'error' => 'INVALID_SECTION', 'message' => $resolvedSection['message'] ?? 'Select a valid section.'];
+
+        $result = (new RollNumberService($this->conn, $this->institutionId))->generateRollNumber([
+            'session_id' => $sessionId,
+            'technology_id' => $technologyId ?: null,
+            'shift' => $shift,
+            'admission_type' => 'readmission',
+            'class_name' => (string)$class['class_name'],
+            'section' => (string)$resolvedSection['section'],
+        ], null, false);
+        if (empty($result['success']) || empty($result['roll_no'])) {
+            return ['success' => false, 'error' => 'ROLL_GENERATION_FAILED', 'message' => $result['message'] ?? 'Unable to preview the readmission roll number.'];
+        }
+        return ['success' => true] + $result;
+    }
+
     /**
      * Helper to fetch admission record for transition validation
      */
@@ -1352,7 +1406,7 @@ class AdmissionLifecycleService {
 
             $this->recordLifecycleAudit($userId, 'ADMISSION_READMITTED', $newAdmissionId, $studentId, 'new', 'active', $reason, $readmissionDate, $newHistoryId, 'warning');
             $this->conn->commit();
-            return ['success' => true, 'source_admission_id' => $sourceAdmissionId, 'new_admission_id' => $newAdmissionId, 'new_roll_number' => $newRoll, 'message' => 'Historical lifecycle corrected and linked readmission created successfully.'];
+            return ['success' => true, 'source_admission_id' => $sourceAdmissionId, 'new_admission_id' => $newAdmissionId, 'new_roll_number' => $newRoll, 'message' => "Historical lifecycle corrected. New readmission roll number: {$newRoll}."];
         } catch (Throwable $e) {
             $this->conn->rollback();
             return ['success' => false, 'error' => 'CORRECTION_FAILED', 'message' => $e instanceof DomainException ? $e->getMessage() : 'Unable to complete the historical correction. No changes were saved.'];
