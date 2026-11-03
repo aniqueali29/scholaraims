@@ -24,7 +24,7 @@ if (strpos($studentsJs, "e.target.closest('.js-btn-lifecycle')") === false
     || strpos($studentsJs, 'window.openLifecycleModal(lifecycleBtn.dataset.studentId, lifecycleBtn.dataset.studentName)') === false
     || strpos($studentsJs, "params.append('context', contextVal)") === false
     || strpos($studentTable, '!empty($can_manage_lifecycle)') === false
-    || strpos($controller, "\$students_context === 'admission'") === false
+    || strpos($controller, '$can_manage_lifecycle = !$is_examination_context && $can_manage_admissions;') === false
     || strpos($modals, '!empty($can_manage_lifecycle)') === false
     || strpos($modals, '!empty($can_access_admission_form)') === false
     || strpos($sidebar, 'students.php?context=academic') === false

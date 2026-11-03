@@ -106,8 +106,7 @@ $can_view_student_dossier = checkPermission('students')
     || ($is_examination_context && $can_view_examination_students)
     || $is_student_admin;
 $can_export_student_id_card = isModuleEnabled('id_cards', $institution) && checkPermission('id_card_builder');
-$can_manage_lifecycle = $students_context === 'admission'
-    && $can_manage_admissions;
+$can_manage_lifecycle = !$is_examination_context && $can_manage_admissions;
 $can_access_admission_form = $students_context === 'admission' && $can_manage_admissions;
 $can_view_student_finance = checkPermission('finance')
     || checkPermission('fee_invoices')
