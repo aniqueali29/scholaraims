@@ -221,7 +221,7 @@
         });
 
         document.addEventListener('submit', function(event) {
-            const remoteReportForm = event.target.closest('#dailyCashFilterForm, #challanRegisterFilterForm, #installmentBalanceFilterForm, #admitCardClearanceFilterForm, #otherFeeFilterForm, #concessionFilterForm');
+            const remoteReportForm = event.target.closest('.fee-report-filter-form[data-ajax-self="1"]');
             if (remoteReportForm) {
                 event.preventDefault();
                 event.stopPropagation();
