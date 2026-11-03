@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/FeeReportService.php';
+
 final class StudentFeePositionXlsxExportService
 {
     private const POSITION_COLUMNS = [
@@ -443,6 +445,24 @@ final class StudentFeePositionXlsxExportService
         foreach (($report['rows'] ?? []) as $student) {
             $invoices = [];
             foreach (($student['invoices'] ?? []) as $invoice) $invoices[(int)$invoice['id']] = $invoice;
+            $collections = $student['collections'] ?? FeeReportService::consolidatePaymentCollections($student['receipts'] ?? []);
+            foreach ($collections as $collection) {
+                $method = ucwords(str_replace('_', ' ', (string)($collection['payment_method'] ?? 'Unspecified')));
+                $reference = trim((string)($collection['transaction_ref'] ?? ''));
+                $amount = (float)$collection['amount'];
+                $referenceCheck = strtolower($method) === 'cash'
+                    ? 'Cash - Deposit Check Required'
+                    : ($reference !== '' ? 'Reference Available' : 'Missing Transaction Reference');
+                $matchingRows[] = [
+                    (string)$collection['payment_date'], (string)$collection['receipt_code'], $student['student_name'],
+                    $method, $reference, $amount, '', '', '', '', (string)($student['account_context'] ?? ''),
+                ];
+                $total += $amount;
+                if (!isset($methodSummary[$method])) $methodSummary[$method] = ['count' => 0, 'amount' => 0.0, 'missing' => 0];
+                $methodSummary[$method]['count']++;
+                $methodSummary[$method]['amount'] += $amount;
+                if (strtolower($method) !== 'cash' && $reference === '') $methodSummary[$method]['missing']++;
+            }
             foreach (($student['receipts'] ?? []) as $receipt) {
                 $invoice = $invoices[(int)$receipt['invoice_id']] ?? [];
                 $method = ucwords(str_replace('_', ' ', (string)($receipt['payment_method'] ?? 'Unspecified')));
@@ -451,10 +471,6 @@ final class StudentFeePositionXlsxExportService
                 $referenceCheck = strtolower($method) === 'cash'
                     ? 'Cash - Deposit Check Required'
                     : ($reference !== '' ? 'Reference Available' : 'Missing Transaction Reference');
-                $matchingRows[] = [
-                    (string)$receipt['payment_date'], '#' . (int)$receipt['id'], $student['student_name'],
-                    $method, $reference, $amount, '', '', '', '', (string)($student['account_context'] ?? ''),
-                ];
                 $detailRows[] = [
                     '#' . (int)$receipt['id'], (string)$receipt['payment_date'], $student['student_name'],
                     $student['father_name'], $student['roll_no'], $student['technology_name'],
@@ -463,11 +479,6 @@ final class StudentFeePositionXlsxExportService
                     $method, $reference, $amount, $referenceCheck, (string)($receipt['notes'] ?? ''),
                     (string)($student['account_context'] ?? ''),
                 ];
-                $total += $amount;
-                if (!isset($methodSummary[$method])) $methodSummary[$method] = ['count' => 0, 'amount' => 0.0, 'missing' => 0];
-                $methodSummary[$method]['count']++;
-                $methodSummary[$method]['amount'] += $amount;
-                if (strtolower($method) !== 'cash' && $reference === '') $methodSummary[$method]['missing']++;
             }
         }
 
@@ -637,15 +648,16 @@ final class StudentFeePositionXlsxExportService
         $paymentTotal = array_fill(0, 12, '');
         $paymentTotal[2] = 'FILTERED TOTALS';
         foreach (($report['rows'] ?? []) as $studentIndex => $row) {
-            foreach (($row['receipts'] ?? []) as $receipt) {
+            $collections = $row['collections'] ?? FeeReportService::consolidatePaymentCollections($row['receipts'] ?? []);
+            foreach ($collections as $collection) {
                 $paymentRows[] = [
-                    count($paymentRows) + 1, '#' . (int)$receipt['id'], $row['student_name'], $row['father_name'], $row['roll_no'],
-                    $row['technology_name'], '#' . (int)$receipt['invoice_id'], $receipt['payment_date'],
-                    ucwords(str_replace('_', ' ', (string)$receipt['payment_method'])),
-                    $receipt['transaction_ref'] ?: '', (float)$receipt['amount'],
+                    count($paymentRows) + 1, (string)$collection['receipt_code'], $row['student_name'], $row['father_name'], $row['roll_no'],
+                    $row['technology_name'], implode(' | ', array_map(static fn(int $id): string => '#' . $id, $collection['invoice_ids'])), $collection['payment_date'],
+                    ucwords(str_replace('_', ' ', (string)$collection['payment_method'])),
+                    $collection['transaction_ref'] ?: '', (float)$collection['amount'],
                     (string)($row['account_context'] ?? ''),
                 ];
-                $paymentTotal[10] = (float)$paymentTotal[10] + (float)$receipt['amount'];
+                $paymentTotal[10] = (float)$paymentTotal[10] + (float)$collection['amount'];
             }
             $firstScheduleLine = true;
             foreach (($row['schedule'] ?? []) as $item) {

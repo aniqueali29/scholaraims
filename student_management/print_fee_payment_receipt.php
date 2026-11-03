@@ -7,6 +7,7 @@ require_once __DIR__ . '/../connection/db_config.php';
 require_once __DIR__ . '/../includes/app_context.php';
 require_once __DIR__ . '/../includes/student_security_helpers.php';
 require_once __DIR__ . '/../includes/FeeService.php';
+require_once __DIR__ . '/../includes/FeeReportService.php';
 
 requireLogin($_SERVER['REQUEST_URI'] ?? null, false, null, 'Access Denied');
 $institution = requireInstitutionApproval($conn);
@@ -36,16 +37,16 @@ foreach ($paymentIds as $paymentId) {
 $receipt = $receipts[0];
 $isCombined = count($receipts) > 1;
 if ($isCombined) {
-    $scope = [(int)$receipt['student_id'], (string)$receipt['payment_date'], (string)$receipt['payment_method']];
-    $collectionRef = preg_replace('/-A\d+$/', '', (string)$receipt['transaction_ref']);
-    if (!preg_match('/^F-\d{5,}$/', $collectionRef)) { http_response_code(400); die('Combined receipts are available only for one emergency-voucher collection.'); }
-    foreach ($receipts as $row) {
-        $rowRef = preg_replace('/-A\d+$/', '', (string)$row['transaction_ref']);
-        if ([(int)$row['student_id'], (string)$row['payment_date'], (string)$row['payment_method']] !== $scope || $rowRef !== $collectionRef) {
-            http_response_code(400); die('These payments do not belong to one collection.');
-        }
+    $collections = FeeReportService::consolidatePaymentCollections($receipts);
+    $requestedIds = $paymentIds;
+    sort($requestedIds);
+    $collectionIds = $collections[0]['payment_ids'] ?? [];
+    sort($collectionIds);
+    if (count($collections) !== 1 || $collectionIds !== $requestedIds) {
+        http_response_code(400); die('These payments do not belong to one collection.');
     }
-    $receipt['amount'] = array_sum(array_map(static fn($row)=>(float)$row['amount'],$receipts));
+    $receipt['amount'] = (float)$collections[0]['amount'];
+    $receipt['transaction_ref'] = (string)$collections[0]['transaction_ref'];
 }
 
 $h = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
