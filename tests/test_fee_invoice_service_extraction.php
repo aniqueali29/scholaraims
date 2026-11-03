@@ -914,14 +914,30 @@ try {
     $sessionGroup = $sessionOverview['invoices'][0] ?? [];
     invoice_test_assert(abs((float)($sessionGroup['ledger_sections']['package']['total_amount'] ?? 0) - 1000.00) < 0.01
         && abs((float)($sessionGroup['ledger_sections']['package']['gross_amount'] ?? 0) - 1000.00) < 0.01
+        && abs((float)($sessionGroup['ledger_sections']['package']['issued_total_amount'] ?? 0) - 650.00) < 0.01
+        && abs((float)($sessionGroup['ledger_sections']['package']['unbilled_amount'] ?? 0) - 350.00) < 0.01
         && abs((float)($sessionGroup['ledger_sections']['package']['paid_amount'] ?? 0) - 650.00) < 0.01
         && abs((float)($sessionGroup['ledger_sections']['package']['balance'] ?? 0) - 350.00) < 0.01,
-        'Expandable package header reconciles payments from replaced and active package assignments');
+        'Expandable package header separates the contract, issued vouchers, unbilled balance, and reconciled payments');
     invoice_test_assert(abs((float)($sessionGroup['total_amount'] ?? 0) - 1100.00) < 0.01, 'Parent total includes the active package contract and returned standalone charges');
     invoice_test_assert(abs((float)($sessionGroup['paid_amount'] ?? 0) - 650.00) < 0.01
         && abs((float)($sessionGroup['balance_amount'] ?? 0) - 450.00) < 0.01
         && ($sessionGroup['status'] ?? '') === 'partial',
         'Historical package receipts reduce the contract balance without inflating the account total');
+    $previousSessionToken = bin2hex(random_bytes(16));
+    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, due_date, total_amount, paid_amount, status, token) VALUES (?, ?, ?, '1st Year - Admission & Tuition', ?, 500.00, 500.00, 'paid', ?)");
+    $stmt->bind_param('iiiss', $tenantA, $sessionB, $contractStudentId, $dueDate, $previousSessionToken);
+    $stmt->execute();
+    $previousSessionInvoiceId = (int)$stmt->insert_id;
+    $invoiceIds[] = $previousSessionInvoiceId;
+    $stmt->close();
+    $allSessionOverview = $invoiceServiceA->getInvoicesOverview(['q_inv' => $contractRoll, 'f_status' => 'all', 'f_sess' => 'all'], 1, 10);
+    $allSessionGroup = $allSessionOverview['invoices'][0] ?? [];
+    invoice_test_assert(abs((float)($allSessionGroup['ledger_sections']['package']['paid_amount'] ?? 0) - 650.00) < 0.01,
+        'A previous-session receipt does not silently pay the active contract');
+    invoice_test_assert((int)($allSessionGroup['ledger_sections']['historical']['count'] ?? 0) === 1
+        && abs((float)($allSessionGroup['ledger_sections']['historical']['paid_amount'] ?? 0) - 500.00) < 0.01,
+        'All-session invoice view separates previous-session package history');
     $partialContractOverview = $invoiceServiceA->getInvoicesOverview(['q_inv' => $contractRoll, 'f_status' => 'partial', 'f_sess' => $sessionA], 1, 10);
     invoice_test_assert((int)($partialContractOverview['total_records'] ?? 0) === 1,
         'Status filtering uses the same reconciled historical package payments as the visible account summary');

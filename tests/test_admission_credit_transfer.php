@@ -102,6 +102,9 @@ try {
     $item->bind_param('iiid', $institutionId, $sourceInvoiceId, $sourceAssignmentId, $sourcePaid);
     credit_assert($item->execute(), 'Historical invoice item created');
     $item->close();
+    $conn->query("UPDATE fee_invoices SET fee_plan_id=NULL, fee_assignment_id=NULL, title='1st Year - Admission & Tuition' WHERE id={$sourceInvoiceId}");
+    $conn->query("UPDATE fee_invoice_items SET fee_assignment_id=NULL WHERE invoice_id={$sourceInvoiceId} AND institution_id={$institutionId}");
+    credit_assert($conn->affected_rows === 1, 'Legacy historical admission invoice detached from modern fee assignments');
     $admissionItem = $conn->prepare("INSERT INTO fee_invoice_items (institution_id,invoice_id,fee_assignment_id,fee_head_title,amount,paid_amount) VALUES (?,?,?,'Readmission Fee',20000,20000)");
     $admissionItem->bind_param('iii', $institutionId, $paidAdmissionInvoiceId, $targetAdmissionAssignmentId);
     credit_assert($admissionItem->execute(), 'Current Rs. 20,000 admission fee item created');
@@ -128,7 +131,7 @@ try {
 
     $service = new AdmissionCreditTransferService($conn, $institutionId, new DateTimeZone('Asia/Karachi'));
     $options = $service->getOptions($studentId, $targetAdmissionId);
-    credit_assert(count($options['source_invoices'] ?? []) === 1 && count($options['target_invoices'] ?? []) === 2, 'Linked historical credit and configured readmission installments are selectable');
+    credit_assert(count($options['source_invoices'] ?? []) === 1 && count($options['target_invoices'] ?? []) === 2, 'Legacy historical credit and configured readmission installments are selectable');
 
     $requestKey = strtolower($prefix . '_transfer_' . bin2hex(random_bytes(4)));
     $allocations = [

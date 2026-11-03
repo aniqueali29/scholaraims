@@ -1289,6 +1289,13 @@ class FeeInvoiceService {
                            SUM(package_invoice.paid_amount) AS paid_amount
                     FROM fee_invoices package_invoice
                     WHERE package_invoice.status NOT IN ('cancelled','exempted')" . $packagePaymentScope . "
+                      AND EXISTS (
+                          SELECT 1 FROM student_fee_plan_assignments active_payment_assignment
+                          WHERE active_payment_assignment.institution_id = package_invoice.institution_id
+                            AND active_payment_assignment.student_id = package_invoice.student_id
+                            AND active_payment_assignment.status = 'active'
+                            AND active_payment_assignment.session_id <=> package_invoice.session_id
+                      )
                       AND (
                           package_invoice.fee_assignment_id IS NOT NULL
                           OR COALESCE(package_invoice.installment_group_id, 0) > 0
@@ -1447,6 +1454,13 @@ class FeeInvoiceService {
                                AND (sfpa.session_id IS NULL OR sfpa.session_id = i.session_id)
                          ) AS has_active_plan_assignment,
                          EXISTS (
+                             SELECT 1 FROM student_fee_plan_assignments active_contract
+                             WHERE active_contract.institution_id = i.institution_id
+                               AND active_contract.student_id = i.student_id
+                               AND active_contract.status = 'active'
+                               AND active_contract.session_id <=> i.session_id
+                         ) AS has_active_contract_session,
+                         EXISTS (
                              SELECT 1 FROM fee_invoice_items linked_item
                              WHERE linked_item.institution_id = i.institution_id
                                AND linked_item.invoice_id = i.id
@@ -1496,7 +1510,23 @@ class FeeInvoiceService {
                                     )
                                 )
                               LIMIT 1
-                          ) AS admission_lifecycle_label
+                          ) AS admission_lifecycle_label,
+                          (
+                              SELECT CONCAT('Previous credit ', FORMAT(allocation.amount, 2), ' from ', COALESCE(NULLIF(source_session.name, ''), source_session.session_name))
+                              FROM student_admission_credit_transfer_allocations allocation
+                              JOIN student_admission_credit_transfers transfer
+                                ON transfer.id = allocation.transfer_id
+                               AND transfer.institution_id = allocation.institution_id
+                              JOIN student_admissions source_admission
+                                ON source_admission.id = transfer.source_admission_id
+                               AND source_admission.institution_id = transfer.institution_id
+                              JOIN academic_sessions source_session
+                                ON source_session.id = source_admission.academic_session_id
+                               AND source_session.institution_id = source_admission.institution_id
+                              WHERE allocation.institution_id = i.institution_id
+                                AND allocation.target_invoice_id = i.id
+                              LIMIT 1
+                          ) AS admission_credit_label
                   FROM fee_invoices i
                   JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id
                   LEFT JOIN academic_sessions st_sess ON st_sess.id = i.session_id AND st_sess.institution_id = i.institution_id
@@ -1554,6 +1584,13 @@ class FeeInvoiceService {
                                SUM(package_invoice.paid_amount) AS paid_amount
                         FROM fee_invoices package_invoice
                         WHERE package_invoice.status NOT IN ('cancelled','exempted')" . $summaryPackagePaymentScope . "
+                          AND EXISTS (
+                              SELECT 1 FROM student_fee_plan_assignments active_payment_assignment
+                              WHERE active_payment_assignment.institution_id = package_invoice.institution_id
+                                AND active_payment_assignment.student_id = package_invoice.student_id
+                                AND active_payment_assignment.status = 'active'
+                                AND active_payment_assignment.session_id <=> package_invoice.session_id
+                          )
                           AND (
                               package_invoice.fee_assignment_id IS NOT NULL
                               OR COALESCE(package_invoice.installment_group_id, 0) > 0
@@ -1650,7 +1687,8 @@ class FeeInvoiceService {
         foreach ($studentRows as $studentId => $rows) {
             $representative = $rows[0];
             $ledgerSections = [
-                'package' => ['label' => 'Fee Package', 'count' => 0, 'total_amount' => 0.0, 'paid_amount' => 0.0, 'balance' => 0.0],
+                'package' => ['label' => 'Current Fee Plan', 'count' => 0, 'total_amount' => 0.0, 'paid_amount' => 0.0, 'balance' => 0.0],
+                'historical' => ['label' => 'Previous Session History', 'count' => 0, 'total_amount' => 0.0, 'paid_amount' => 0.0, 'balance' => 0.0],
                 'standalone' => ['label' => 'Other Charges', 'count' => 0, 'total_amount' => 0.0, 'paid_amount' => 0.0, 'balance' => 0.0],
             ];
             $reschedulablePackageInvoices = [];
@@ -1663,10 +1701,11 @@ class FeeInvoiceService {
                     '/^\d+(?:st|nd|rd|th)\s+Year\s*-\s*(?:Admission\s*&\s*Tuition(?:\s+Fee)?|Fee\s+Package|(?:\d+(?:st|nd|rd|th)\s+)?Installment|Outstanding\s+Package\s+Balance)$/i',
                     $title
                 );
-                $section = (!empty($row['fee_assignment_id']) || !empty($row['installment_group_id'])
-                    || !empty($row['has_assignment_item']) || $isLegacyPackage)
-                    ? 'package'
-                    : 'standalone';
+                $isPackage = !empty($row['fee_assignment_id']) || !empty($row['installment_group_id'])
+                    || !empty($row['has_assignment_item']) || $isLegacyPackage;
+                $section = !$isPackage
+                    ? 'standalone'
+                    : (!empty($row['has_active_contract_session']) ? 'package' : 'historical');
                 $row['ledger_section'] = $section;
                 $row['can_reschedule'] = $section === 'package'
                     && !empty($row['fee_plan_id'])
@@ -1721,7 +1760,7 @@ class FeeInvoiceService {
                 });
             } else {
                 usort($rows, static function(array $a, array $b): int {
-                    $sectionOrder = ['package' => 0, 'standalone' => 1];
+                    $sectionOrder = ['package' => 0, 'historical' => 1, 'standalone' => 2];
                     return (($sectionOrder[$a['ledger_section'] ?? 'standalone'] ?? 1) <=> ($sectionOrder[$b['ledger_section'] ?? 'standalone'] ?? 1))
                         ?: ((int)$b['id'] <=> (int)$a['id']);
                 });
@@ -1778,10 +1817,13 @@ class FeeInvoiceService {
             if ($useAccountContract) {
                 $contractTotal = round((float)$contractSummary['package_total'], 2);
                 $contractPaid = round((float)$contractSummary['package_paid'], 2);
+                $issuedPackageTotal = round((float)$ledgerSections['package']['total_amount'], 2);
                 $totalAmount = round($contractTotal + (float)$ledgerSections['standalone']['total_amount'], 2);
                 $paidAmount = round($contractPaid + (float)$ledgerSections['standalone']['paid_amount'], 2);
                 $ledgerSections['package']['gross_amount'] = round((float)$contractSummary['package_gross'], 2);
                 $ledgerSections['package']['discount_amount'] = round((float)$contractSummary['package_discount'], 2);
+                $ledgerSections['package']['issued_total_amount'] = $issuedPackageTotal;
+                $ledgerSections['package']['unbilled_amount'] = round(max(0, $contractTotal - $issuedPackageTotal), 2);
                 $ledgerSections['package']['discount_label'] = $contractDiscount
                     ? implode(' + ', array_keys($contractDiscount['labels']))
                     : '';
@@ -1815,8 +1857,11 @@ class FeeInvoiceService {
                 'invoice_count'        => count($rows),
                 'ledger_sections'      => $ledgerSections,
                 'package_invoice_count' => $ledgerSections['package']['count'],
+                'historical_invoice_count' => $ledgerSections['historical']['count'],
                 'standalone_invoice_count' => $ledgerSections['standalone']['count'],
                 'package_balance'      => $ledgerSections['package']['balance'],
+                'package_issued_amount' => (float)($ledgerSections['package']['issued_total_amount'] ?? $ledgerSections['package']['total_amount']),
+                'package_unbilled_amount' => (float)($ledgerSections['package']['unbilled_amount'] ?? 0),
                 'standalone_balance'   => $ledgerSections['standalone']['balance'],
                 'contract_gross_amount' => round((float)($contractSummary['package_gross'] ?? $ledgerSections['package']['total_amount']), 2),
                 'contract_discount_amount' => round((float)($contractSummary['package_discount'] ?? 0), 2),
