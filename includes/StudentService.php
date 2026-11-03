@@ -1354,11 +1354,31 @@ class StudentService {
         $rawAssignments = $postData['fee_plan_assignments'] ?? null;
         $legacyPlanId = !empty($postData['fee_plan_id']) ? intval($postData['fee_plan_id']) : null;
         $assignments = $feePlanService->normalizeAssignments($rawAssignments, $legacyPlanId);
+        $existingFeeAssignments = $feePlanService->getStudentAssignments($student_id, $studentSessionId);
+        $initializeFeeContract = empty($existingFeeAssignments) && !empty($assignments);
 
         // updateStudentAssignments() performs the authoritative edit validation.
         // Do not normalize an existing custom schedule a second time here: doing so
         // makes an unchanged invoice-backed contract look like a financial edit.
         $sanitizedAssignments = $assignments;
+        if ($initializeFeeContract) {
+            $initialValidation = $feePlanService->validateAssignments(
+                $assignments,
+                $studentSessionId,
+                $department_id,
+                $technology_id,
+                $class_name
+            );
+            if (empty($initialValidation['valid'])) {
+                return ['status' => 'error', 'message' => $initialValidation['message'] ?? 'Invalid fee-package assignment.'];
+            }
+            $sanitizedAssignments = $initialValidation['assignments'];
+            foreach ($sanitizedAssignments as $assignment) {
+                if (strtolower((string)($assignment['plan_type'] ?? '')) === 'scholarship') {
+                    return ['status' => 'error', 'message' => 'Assign the regular tuition package and use the approved concession policy instead of a scholarship package.'];
+                }
+            }
+        }
         $fee_plan_id = ($canEditAdmissionForm && $canEditFinancialContract && !$isProvisional) ? $feePlanService->pickPrimaryPlanId($sanitizedAssignments) : $fee_plan_id;
 
         // Check duplicate roll after context-sensitive preservation.
@@ -1520,14 +1540,24 @@ class StudentService {
             }
 
             if (!$isProvisional && (isset($postData['fee_plan_assignments']) || isset($postData['fee_plan_id']))) {
-                $syncRes = $feePlanService->updateStudentAssignments(
-                    $student_id,
-                    $sanitizedAssignments,
-                    $userEmail,
-                    $studentSessionId,
-                    true, // hasActiveTransaction = true
-                    $targetAdmissionId
-                );
+                $syncRes = $initializeFeeContract
+                    ? $feePlanService->saveAssignmentsAndGenerateInvoices(
+                        $student_id,
+                        $sanitizedAssignments,
+                        $userEmail,
+                        $this->getInstitutionData(),
+                        $studentSessionId,
+                        $enrollment_date,
+                        true
+                    )
+                    : $feePlanService->updateStudentAssignments(
+                        $student_id,
+                        $sanitizedAssignments,
+                        $userEmail,
+                        $studentSessionId,
+                        true, // hasActiveTransaction = true
+                        $targetAdmissionId
+                    );
                 if (($syncRes['status'] ?? '') !== 'success') {
                     throw new DomainException($syncRes['message'] ?? 'Failed to update student fee package assignments.');
                 }
@@ -2055,6 +2085,10 @@ class StudentService {
             static fn(array $row): int => (int)($row['fee_plan_id'] ?? 0),
             $assignments
         ))));
+        $catalogueById = array_filter($catalogueById, static fn(array $plan): bool =>
+            strtolower((string)($plan['plan_type'] ?? '')) !== 'scholarship'
+            || in_array((int)$plan['id'], $assignedPlanIds, true)
+        );
         $missingPlanIds = array_values(array_filter($assignedPlanIds, static fn(int $id): bool => !isset($catalogueById[$id])));
         if ($missingPlanIds) {
             $placeholders = implode(',', array_fill(0, count($missingPlanIds), '?'));

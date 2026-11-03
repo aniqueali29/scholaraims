@@ -1378,6 +1378,15 @@
                     modeSelect.value = 'one_time';
                 } else if (pText.includes('tuition') || pText.includes('scholarship') || pType.includes('regular') || pType.includes('scholarship')) {
                     modeSelect.value = 'installments';
+                    if (!planId) {
+                        const installmentCount = 8;
+                        const packageAmount = Number(selectedOpt?.dataset?.amount || 0);
+                        const installmentAmount = packageAmount > 0 ? packageAmount / installmentCount : 0;
+                        row.querySelector('.installment-count-input').value = String(installmentCount);
+                        row.querySelector('.first-installment-amount-input').value = installmentAmount > 0 ? installmentAmount.toFixed(2) : '';
+                        row.querySelector('.recurring-amount-input').value = installmentAmount > 0 ? installmentAmount.toFixed(2) : '';
+                        row.querySelector('.interval-months-input').value = '1';
+                    }
                 }
                 updateArrangementVisibility();
                 updateRowMeta();
