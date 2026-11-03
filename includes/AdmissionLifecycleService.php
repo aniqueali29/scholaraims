@@ -1143,6 +1143,223 @@ class AdmissionLifecycleService {
     }
 
     /**
+     * Repair an explicitly reviewed historical chain and create one linked readmission.
+     * No rows are deleted, and financially active successor admissions fail closed.
+     */
+    public function correctHistoryAndReadmit(int $studentId, array $data, int $userId): array {
+        $sourceAdmissionId = (int)($data['source_admission_id'] ?? 0);
+        $targetSessionId = (int)($data['academic_session_id'] ?? 0);
+        $successorIds = array_values(array_unique(array_filter(
+            array_map('intval', (array)($data['successor_admission_ids'] ?? [])),
+            static fn(int $id): bool => $id > 0
+        )));
+        $dropoutDate = trim((string)($data['dropout_date'] ?? ''));
+        $readmissionDate = trim((string)($data['effective_date'] ?? ''));
+        $reason = trim((string)($data['reason'] ?? ''));
+        $remarks = trim((string)($data['remarks'] ?? ''));
+
+        if ($studentId <= 0 || $sourceAdmissionId <= 0 || $targetSessionId <= 0 || !$successorIds) {
+            return ['success' => false, 'error' => 'CORRECTION_SCOPE_REQUIRED', 'message' => 'Select the genuine source admission, every erroneous successor, and the target session.'];
+        }
+        foreach (['dropout_date' => $dropoutDate, 'effective_date' => $readmissionDate] as $field => $value) {
+            $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $value, $this->instTz);
+            if (!$parsed || $parsed->format('Y-m-d') !== $value) {
+                return ['success' => false, 'error' => 'INVALID_DATE', 'message' => str_replace('_', ' ', ucfirst($field)) . ' is invalid.'];
+            }
+        }
+        if ($dropoutDate > $readmissionDate) {
+            return ['success' => false, 'error' => 'INVALID_DATE_ORDER', 'message' => 'The dropout date cannot be later than the readmission date.'];
+        }
+        if (mb_strlen($reason) < 10) {
+            return ['success' => false, 'error' => 'REASON_REQUIRED', 'message' => 'Enter a clear correction reason of at least 10 characters.'];
+        }
+
+        $deptId = (int)($data['department_id'] ?? 0);
+        $techId = !empty($data['technology_id']) ? (int)$data['technology_id'] : 0;
+        $className = trim((string)($data['class_name'] ?? ''));
+        $section = trim((string)($data['section'] ?? ''));
+        $shift = trim((string)($data['shift'] ?? 'Morning')) ?: 'Morning';
+        $newRoll = trim((string)($data['roll_number'] ?? ''));
+
+        $classService = new AcademicClassService($this->conn, $this->institutionId);
+        $classResolution = $classService->resolveForWrite($className);
+        if (!$classResolution['valid']) {
+            return ['success' => false, 'error' => 'INVALID_CLASS', 'message' => $classResolution['message']];
+        }
+        $className = $classResolution['class_name'];
+        $sectionResolution = $classService->resolveSectionForWrite($className, $section);
+        if (!$sectionResolution['valid']) {
+            return ['success' => false, 'error' => 'INVALID_SECTION', 'message' => $sectionResolution['message'], 'available_sections' => $sectionResolution['available_sections']];
+        }
+        $section = $sectionResolution['section'];
+
+        $this->conn->begin_transaction();
+        try {
+            $studentStmt = $this->conn->prepare('SELECT * FROM students WHERE id = ? AND institution_id = ? FOR UPDATE');
+            $studentStmt->bind_param('ii', $studentId, $this->institutionId);
+            $studentStmt->execute();
+            $student = $studentStmt->get_result()->fetch_assoc() ?: null;
+            $studentStmt->close();
+            if (!$student) throw new DomainException('Student not found in this institution.');
+
+            $admissionStmt = $this->conn->prepare('SELECT * FROM student_admissions WHERE student_id = ? AND institution_id = ? ORDER BY admission_date, id FOR UPDATE');
+            $admissionStmt->bind_param('ii', $studentId, $this->institutionId);
+            $admissionStmt->execute();
+            $admissions = $admissionStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $admissionStmt->close();
+            $byId = [];
+            foreach ($admissions as $admission) $byId[(int)$admission['id']] = $admission;
+            $source = $byId[$sourceAdmissionId] ?? null;
+            if (!$source) throw new DomainException('The selected source admission does not belong to this student.');
+            if ($dropoutDate < (string)$source['admission_date']) throw new DomainException('Dropout date cannot be earlier than the genuine source admission date.');
+            if ((int)$source['academic_session_id'] === $targetSessionId) throw new DomainException('Readmission must use a different academic session from the source admission.');
+
+            $expectedSuccessors = [];
+            foreach ($admissions as $admission) {
+                $isLater = (string)$admission['admission_date'] > (string)$source['admission_date']
+                    || ((string)$admission['admission_date'] === (string)$source['admission_date'] && (int)$admission['id'] > $sourceAdmissionId);
+                if ($isLater) $expectedSuccessors[] = (int)$admission['id'];
+            }
+            sort($expectedSuccessors);
+            sort($successorIds);
+            if ($successorIds !== $expectedSuccessors) {
+                throw new DomainException('Select every admission after the genuine source. The correction cannot leave an ambiguous successor chain.');
+            }
+
+            $paymentCheck = $this->conn->prepare("SELECT COUNT(DISTINCT payment.id)
+                FROM fee_payments payment
+                JOIN fee_invoices invoice ON invoice.id = payment.invoice_id AND invoice.institution_id = payment.institution_id
+                WHERE payment.institution_id = ? AND payment.student_id = ? AND payment.status = 'captured'
+                  AND EXISTS (
+                      SELECT 1 FROM student_fee_plan_assignments assignment
+                      WHERE assignment.institution_id = payment.institution_id
+                        AND assignment.admission_id = ?
+                        AND (
+                            assignment.id = invoice.fee_assignment_id
+                            OR EXISTS (
+                                SELECT 1 FROM fee_invoice_items item
+                                WHERE item.institution_id = invoice.institution_id
+                                  AND item.invoice_id = invoice.id
+                                  AND item.fee_assignment_id = assignment.id
+                            )
+                        )
+                  )");
+            foreach ($successorIds as $successorId) {
+                $paymentCheck->bind_param('iii', $this->institutionId, $studentId, $successorId);
+                $paymentCheck->execute();
+                if ((int)$paymentCheck->get_result()->fetch_column() > 0) {
+                    throw new DomainException('A selected successor has captured payments. Reverse or reallocate those payments before correcting the lifecycle.');
+                }
+            }
+            $paymentCheck->close();
+
+            $this->assertActiveSessionForUpdate($targetSessionId);
+            if ($deptId <= 0) throw new DomainException('Target department is required.');
+            $deptStmt = $this->conn->prepare('SELECT id FROM departments WHERE id = ? AND institution_id = ?');
+            $deptStmt->bind_param('ii', $deptId, $this->institutionId);
+            $deptStmt->execute();
+            $deptValid = (bool)$deptStmt->get_result()->fetch_assoc();
+            $deptStmt->close();
+            if (!$deptValid) throw new DomainException('Target department is invalid for this institution.');
+            if ($techId > 0) {
+                $techStmt = $this->conn->prepare('SELECT t.id FROM technologies t JOIN departments d ON d.id=t.dept_id WHERE t.id=? AND t.dept_id=? AND d.institution_id=?');
+                $techStmt->bind_param('iii', $techId, $deptId, $this->institutionId);
+                $techStmt->execute();
+                $techValid = (bool)$techStmt->get_result()->fetch_assoc();
+                $techStmt->close();
+                if (!$techValid) throw new DomainException('Target program is invalid for the selected department.');
+            }
+
+            $successorUpdate = $this->conn->prepare("UPDATE student_admissions SET status='cancelled', cancellation_date=?, cancellation_reason=?, remarks=CONCAT(COALESCE(remarks,''), '\n[HISTORICAL CORRECTION]: ', ?), updated_by_user_id=? WHERE id=? AND institution_id=?");
+            $historyInsert = $this->conn->prepare("INSERT INTO student_admission_status_history (institution_id,student_id,admission_id,action_type,status_before,status_after,effective_date,reason,remarks,changed_by_user_id) VALUES (?,?,?,'historical_correction',?,?,?,?,?,?)");
+            foreach ($successorIds as $successorId) {
+                $successor = $byId[$successorId];
+                $successorUpdate->bind_param('sssiii', $readmissionDate, $reason, $reason, $userId, $successorId, $this->institutionId);
+                if (!$successorUpdate->execute()) throw new RuntimeException('Unable to supersede an erroneous successor admission.');
+                $before = (string)$successor['status'];
+                $after = 'cancelled';
+                $historyRemarks = 'Superseded during reviewed historical lifecycle correction.';
+                $historyInsert->bind_param('iiisssssi', $this->institutionId, $studentId, $successorId, $before, $after, $readmissionDate, $reason, $historyRemarks, $userId);
+                if (!$historyInsert->execute()) throw new RuntimeException('Unable to record successor correction history.');
+                $this->recordLifecycleAudit($userId, 'ADMISSION_CANCELLED', $successorId, $studentId, $before, $after, $reason, $readmissionDate, (int)$historyInsert->insert_id, 'warning');
+            }
+            $successorUpdate->close();
+
+            $sourceBefore = (string)$source['status'];
+            $sourceUpdate = $this->conn->prepare("UPDATE student_admissions SET status='re_admitted', cancellation_date=?, cancellation_reason=?, remarks=CONCAT(COALESCE(remarks,''), '\n[HISTORICAL DROPOUT ', ?, ']: ', ?), updated_by_user_id=? WHERE id=? AND institution_id=?");
+            $sourceUpdate->bind_param('ssssiii', $dropoutDate, $reason, $dropoutDate, $reason, $userId, $sourceAdmissionId, $this->institutionId);
+            if (!$sourceUpdate->execute()) throw new RuntimeException('Unable to close the genuine source admission.');
+            $sourceUpdate->close();
+
+            $dropped = 'dropped_out';
+            $dropRemarks = 'Historical dropout established during reviewed correction.';
+            $historyInsert->bind_param('iiisssssi', $this->institutionId, $studentId, $sourceAdmissionId, $sourceBefore, $dropped, $dropoutDate, $reason, $dropRemarks, $userId);
+            if (!$historyInsert->execute()) throw new RuntimeException('Unable to record the corrected dropout history.');
+            $this->recordLifecycleAudit($userId, 'ADMISSION_DROPPED_OUT', $sourceAdmissionId, $studentId, $sourceBefore, $dropped, $reason, $dropoutDate, (int)$historyInsert->insert_id, 'warning');
+            $readmitted = 're_admitted';
+            $readmitRemarks = 'Closed in favor of the corrected linked readmission.';
+            $historyInsert->bind_param('iiisssssi', $this->institutionId, $studentId, $sourceAdmissionId, $dropped, $readmitted, $readmissionDate, $reason, $readmitRemarks, $userId);
+            if (!$historyInsert->execute()) throw new RuntimeException('Unable to record source readmission history.');
+            $historyInsert->close();
+
+            $replaceAssignment = $this->conn->prepare("UPDATE student_fee_plan_assignments SET status='replaced' WHERE institution_id=? AND admission_id=? AND status='active'");
+            foreach (array_merge([$sourceAdmissionId], $successorIds) as $closedAdmissionId) {
+                $replaceAssignment->bind_param('ii', $this->institutionId, $closedAdmissionId);
+                if (!$replaceAssignment->execute()) throw new RuntimeException('Unable to close a superseded fee contract.');
+            }
+            $replaceAssignment->close();
+
+            $this->assertCapacityForActivation($techId, $targetSessionId, $studentId);
+            if ($newRoll === '') {
+                $rollResult = (new RollNumberService($this->conn, $this->institutionId))->generateRollNumber([
+                    'session_id' => $targetSessionId,
+                    'technology_id' => $techId ?: null,
+                    'shift' => $shift,
+                    'admission_type' => 'readmission',
+                    'class_name' => $className,
+                    'section' => $section,
+                ]);
+                if (empty($rollResult['success']) || empty($rollResult['roll_no'])) throw new DomainException($rollResult['message'] ?? 'Unable to allocate the readmission roll number.');
+                $newRoll = (string)$rollResult['roll_no'];
+            }
+
+            $legacyKey = "sa_inst_{$this->institutionId}_std_{$studentId}_corrected_readmit_" . time() . '_' . bin2hex(random_bytes(4));
+            $newAdmission = $this->conn->prepare("INSERT INTO student_admissions (institution_id,student_id,roll_number,academic_session_id,department_id,technology_id,academic_class_id,class_name,section,admission_type,shift,status,admission_date,previous_admission_id,legacy_import_key,remarks,created_by_user_id) VALUES (?,?,?,?,?,?,?,?,?,'readmission',?,'active',?,?,?,?,?)");
+            $academicClassId = $classResolution['academic_class_id'];
+            $newRemarks = $remarks !== '' ? $remarks : 'Corrected historical readmission';
+            $technologyId = $techId > 0 ? $techId : null;
+            $newAdmission->bind_param('iisiiiissssissi', $this->institutionId, $studentId, $newRoll, $targetSessionId, $deptId, $technologyId, $academicClassId, $className, $section, $shift, $readmissionDate, $sourceAdmissionId, $legacyKey, $newRemarks, $userId);
+            if (!$newAdmission->execute()) throw new RuntimeException('Unable to create the corrected readmission: ' . $newAdmission->error);
+            $newAdmissionId = (int)$newAdmission->insert_id;
+            $newAdmission->close();
+
+            $studentUpdate = $this->conn->prepare("UPDATE students SET roll_no=?,session_id=?,department_id=?,technology_id=?,class_name=?,section=?,shift=?,status='active' WHERE id=? AND institution_id=?");
+            $studentUpdate->bind_param('siiisssii', $newRoll, $targetSessionId, $deptId, $technologyId, $className, $section, $shift, $studentId, $this->institutionId);
+            if (!$studentUpdate->execute()) throw new RuntimeException('Unable to synchronize the corrected student profile.');
+            $studentUpdate->close();
+
+            $newStatusHistory = $this->conn->prepare("INSERT INTO student_admission_status_history (institution_id,student_id,admission_id,action_type,status_before,status_after,effective_date,reason,remarks,new_roll_number,new_session_id,new_department_id,new_technology_id,changed_by_user_id) VALUES (?,?,?,'historical_correction_readmit','new','active',?,?,?,?,?,?,?,?)");
+            $newStatusHistory->bind_param('iiissssiiii', $this->institutionId, $studentId, $newAdmissionId, $readmissionDate, $reason, $newRemarks, $newRoll, $targetSessionId, $deptId, $technologyId, $userId);
+            if (!$newStatusHistory->execute()) throw new RuntimeException('Unable to record the corrected readmission history.');
+            $newHistoryId = (int)$newStatusHistory->insert_id;
+            $newStatusHistory->close();
+
+            $rollHistory = $this->conn->prepare("INSERT INTO student_admission_roll_history (institution_id,student_id,admission_id,old_roll_number,new_roll_number,change_type,effective_date,reason,remarks,changed_by_user_id) VALUES (?,?,?,?,?,'historical correction readmission',?,?,?,?)");
+            $oldRoll = (string)$source['roll_number'];
+            $rollHistory->bind_param('iiisssssi', $this->institutionId, $studentId, $newAdmissionId, $oldRoll, $newRoll, $readmissionDate, $reason, $newRemarks, $userId);
+            if (!$rollHistory->execute()) throw new RuntimeException('Unable to record the corrected roll history.');
+            $rollHistory->close();
+
+            $this->recordLifecycleAudit($userId, 'ADMISSION_READMITTED', $newAdmissionId, $studentId, 'new', 'active', $reason, $readmissionDate, $newHistoryId, 'warning');
+            $this->conn->commit();
+            return ['success' => true, 'source_admission_id' => $sourceAdmissionId, 'new_admission_id' => $newAdmissionId, 'new_roll_number' => $newRoll, 'message' => 'Historical lifecycle corrected and linked readmission created successfully.'];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            return ['success' => false, 'error' => 'CORRECTION_FAILED', 'message' => $e instanceof DomainException ? $e->getMessage() : 'Unable to complete the historical correction. No changes were saved.'];
+        }
+    }
+
+    /**
      * Phase 6/7: Complete Admission (Graduated / Passed Out)
      */
     public function completeAdmission(int $admissionId, array $data, int $userId): array {

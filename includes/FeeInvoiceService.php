@@ -1094,6 +1094,8 @@ class FeeInvoiceService {
         }
         $prog_stmt->close();
 
+        $readmission_filters = $this->getReadmissionInvoiceFilters();
+
         // 6. Invoices Query with Multi-Criteria Filters & Pagination
         $q_inv = substr(trim($filters['q_inv'] ?? ''), 0, 100);
         $filter_dt = $filters['filter_dt'] ?? '';
@@ -1108,9 +1110,14 @@ class FeeInvoiceService {
         $f_sess = $filters['f_sess'] ?? '';
         $contractSessionId = null;
         $f_view_id = intval($filters['view_id'] ?? 0);
-        $f_type = in_array(($filters['f_type'] ?? 'all'), ['all', 'student_invoices', 'admission_forms', 'shift_transfer', 'technology_transfer', 'transfer'], true)
-            ? ($filters['f_type'] ?? 'all')
-            : 'all';
+        $f_type = (string)($filters['f_type'] ?? 'all');
+        $readmissionSourceSessionId = preg_match('/^readmission:(\d+)$/', $f_type, $readmissionMatch)
+            ? (int)$readmissionMatch[1]
+            : 0;
+        if (!in_array($f_type, ['all', 'student_invoices', 'admission_forms', 'shift_transfer', 'technology_transfer', 'transfer'], true)
+            && $readmissionSourceSessionId <= 0) {
+            $f_type = 'all';
+        }
 
         $where_clauses = ["i.institution_id = ?"];
         $params = [$inst_id];
@@ -1170,6 +1177,32 @@ class FeeInvoiceService {
             $where_clauses[] = "i.title IN ('Shift Transfer Fee', 'Technology Transfer Fee')";
         } elseif ($f_type === 'student_invoices') {
             $where_clauses[] = "i.title NOT IN ('Shift Transfer Fee', 'Technology Transfer Fee')";
+        } elseif ($readmissionSourceSessionId > 0) {
+            $where_clauses[] = "EXISTS (
+                SELECT 1
+                FROM student_fee_plan_assignments readmit_assignment
+                JOIN student_admissions readmit_admission
+                  ON readmit_admission.id = readmit_assignment.admission_id
+                 AND readmit_admission.institution_id = readmit_assignment.institution_id
+                 AND readmit_admission.admission_type = 'readmission'
+                JOIN student_admissions source_admission
+                  ON source_admission.id = readmit_admission.previous_admission_id
+                 AND source_admission.institution_id = readmit_admission.institution_id
+                WHERE readmit_assignment.institution_id = i.institution_id
+                  AND readmit_assignment.student_id = i.student_id
+                  AND source_admission.academic_session_id = ?
+                  AND (
+                      readmit_assignment.id = i.fee_assignment_id
+                      OR EXISTS (
+                          SELECT 1 FROM fee_invoice_items readmit_item
+                          WHERE readmit_item.institution_id = i.institution_id
+                            AND readmit_item.invoice_id = i.id
+                            AND readmit_item.fee_assignment_id = readmit_assignment.id
+                      )
+                  )
+            )";
+            $params[] = $readmissionSourceSessionId;
+            $types .= 'i';
         }
         $feeHeadFilter = !empty($filters['_export']) ? trim((string)($filters['fee_head_id'] ?? '')) : '';
         $f_fee_head_id = max(0, (int)$feeHeadFilter);
@@ -1437,7 +1470,33 @@ class FeeInvoiceService {
                                AND fp_legacy.invoice_id = i.id
                                AND fp_legacy.status = 'captured'
                                AND fp_legacy.transaction_ref REGEXP '^ADM-P-[0-9]+-INS[0-9]+'
-                         ) AS historical_installment_payments
+                          ) AS historical_installment_payments,
+                          (
+                              SELECT CONCAT('Re-admission from ', COALESCE(NULLIF(source_session.name, ''), source_session.session_name))
+                              FROM student_fee_plan_assignments lifecycle_assignment
+                              JOIN student_admissions lifecycle_admission
+                                ON lifecycle_admission.id = lifecycle_assignment.admission_id
+                               AND lifecycle_admission.institution_id = lifecycle_assignment.institution_id
+                               AND lifecycle_admission.admission_type = 'readmission'
+                              JOIN student_admissions source_admission
+                                ON source_admission.id = lifecycle_admission.previous_admission_id
+                               AND source_admission.institution_id = lifecycle_admission.institution_id
+                              JOIN academic_sessions source_session
+                                ON source_session.id = source_admission.academic_session_id
+                               AND source_session.institution_id = lifecycle_admission.institution_id
+                              WHERE lifecycle_assignment.institution_id = i.institution_id
+                                AND lifecycle_assignment.student_id = i.student_id
+                                AND (
+                                    lifecycle_assignment.id = i.fee_assignment_id
+                                    OR EXISTS (
+                                        SELECT 1 FROM fee_invoice_items lifecycle_item
+                                        WHERE lifecycle_item.institution_id = i.institution_id
+                                          AND lifecycle_item.invoice_id = i.id
+                                          AND lifecycle_item.fee_assignment_id = lifecycle_assignment.id
+                                    )
+                                )
+                              LIMIT 1
+                          ) AS admission_lifecycle_label
                   FROM fee_invoices i
                   JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id
                   LEFT JOIN academic_sessions st_sess ON st_sess.id = i.session_id AND st_sess.institution_id = i.institution_id
@@ -1831,8 +1890,50 @@ class FeeInvoiceService {
             'f_status'          => $f_status,
             'f_type'            => $f_type,
             'fee_head_id'       => $feeHeadFilter === 'admission_tuition' ? $feeHeadFilter : $f_fee_head_id,
+            'readmission_filters' => $readmission_filters,
             'filter_dt'         => $filter_dt
         ];
+    }
+
+    private function getReadmissionInvoiceFilters(): array {
+        $stmt = $this->conn->prepare("SELECT DISTINCT source_session.id AS source_session_id,
+                COALESCE(NULLIF(source_session.name, ''), source_session.session_name) AS source_session_name
+            FROM student_admissions readmit_admission
+            JOIN student_admissions source_admission
+              ON source_admission.id = readmit_admission.previous_admission_id
+             AND source_admission.institution_id = readmit_admission.institution_id
+            JOIN academic_sessions source_session
+              ON source_session.id = source_admission.academic_session_id
+             AND source_session.institution_id = readmit_admission.institution_id
+            JOIN student_fee_plan_assignments assignment
+              ON assignment.admission_id = readmit_admission.id
+             AND assignment.institution_id = readmit_admission.institution_id
+            WHERE readmit_admission.institution_id = ?
+              AND readmit_admission.admission_type = 'readmission'
+              AND (
+                  EXISTS (
+                      SELECT 1 FROM fee_invoices invoice
+                      WHERE invoice.institution_id = assignment.institution_id
+                        AND invoice.fee_assignment_id = assignment.id
+                  )
+                  OR EXISTS (
+                      SELECT 1
+                      FROM fee_invoice_items item
+                      JOIN fee_invoices invoice ON invoice.id = item.invoice_id AND invoice.institution_id = item.institution_id
+                      WHERE item.institution_id = assignment.institution_id
+                        AND item.fee_assignment_id = assignment.id
+                  )
+              )
+            ORDER BY source_session.id DESC");
+        if (!$stmt) return [];
+        $stmt->bind_param('i', $this->institutionId);
+        $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return array_map(static fn(array $row): array => [
+            'value' => 'readmission:' . (int)$row['source_session_id'],
+            'label' => 'Re-admission from ' . (string)$row['source_session_name'],
+        ], $rows);
     }
 
     public function getBulkStudentCount(string $targetClass, ?int $deptId, ?int $techId, ?int $structureId = null, ?string $dueDate = null): int {
@@ -5364,9 +5465,11 @@ class FeeInvoiceService {
         if (!in_array($f_status, ['all', '', 'paid', 'unpaid', 'partial', 'overdue', 'cancelled', 'exempted', 'installments'], true)) {
             return [];
         }
-        $f_type = in_array(($filters['f_type'] ?? 'all'), ['all', 'student_invoices', 'admission_forms', 'shift_transfer', 'technology_transfer', 'transfer'], true)
-            ? ($filters['f_type'] ?? 'all')
-            : 'all';
+        $f_type = (string)($filters['f_type'] ?? 'all');
+        if (!in_array($f_type, ['all', 'student_invoices', 'admission_forms', 'shift_transfer', 'technology_transfer', 'transfer'], true)
+            && !preg_match('/^readmission:\d+$/', $f_type)) {
+            $f_type = 'all';
+        }
 
         $limit = max(1, min(50001, $limit));
         $invoices = [];
@@ -5404,7 +5507,10 @@ class FeeInvoiceService {
         }
 
         $includeFormVouchersForHead = (!$admissionTuitionFilter && $feeHeadId === 0) || $feeHeadCode === 'PROSPECTUS_FORM';
-        if ($includeFormVouchersForHead && !in_array($f_type, ['shift_transfer', 'technology_transfer', 'transfer', 'student_invoices'], true) && in_array($f_status, ['all', '', 'paid', 'unpaid', 'cancelled'], true)) {
+        if ($includeFormVouchersForHead
+            && !in_array($f_type, ['shift_transfer', 'technology_transfer', 'transfer', 'student_invoices'], true)
+            && !str_starts_with($f_type, 'readmission:')
+            && in_array($f_status, ['all', '', 'paid', 'unpaid', 'cancelled'], true)) {
             $voucherWhere = ["v.institution_id = ?"];
             $voucherParams = [$this->institutionId];
             $voucherTypes = "i";

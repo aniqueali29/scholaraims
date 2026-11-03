@@ -96,6 +96,9 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
                             <option value="all" <?php echo ($f_type ?? 'all') === 'all' ? 'selected' : ''; ?>>Invoice rows and admission forms</option>
                             <option value="student_invoices" <?php echo ($f_type ?? 'all') === 'student_invoices' ? 'selected' : ''; ?>>Student invoice rows only</option>
                             <option value="admission_forms" <?php echo ($f_type ?? 'all') === 'admission_forms' ? 'selected' : ''; ?>>Admission form records only</option>
+                            <?php foreach (($readmission_filters ?? []) as $readmissionFilter): ?>
+                                <option value="<?php echo htmlspecialchars((string)$readmissionFilter['value'], ENT_QUOTES, 'UTF-8'); ?>" <?php echo ($f_type ?? 'all') === $readmissionFilter['value'] ? 'selected' : ''; ?>><?php echo htmlspecialchars((string)$readmissionFilter['label'], ENT_QUOTES, 'UTF-8'); ?></option>
+                            <?php endforeach; ?>
                             <option value="transfer" <?php echo ($f_type ?? 'all') === 'transfer' ? 'selected' : ''; ?>>All issued transfer-fee invoices</option>
                             <option value="shift_transfer" <?php echo ($f_type ?? 'all') === 'shift_transfer' ? 'selected' : ''; ?>>Issued shift-transfer invoices only</option>
                             <option value="technology_transfer" <?php echo ($f_type ?? 'all') === 'technology_transfer' ? 'selected' : ''; ?>>Issued technology-transfer invoices only</option>
