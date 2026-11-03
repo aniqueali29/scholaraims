@@ -35,6 +35,41 @@ final class AdmissionCreditTransferService {
     }
 
     private function invoiceOptions(int $studentId, int $admissionId, bool $source): array {
+        if ($source) {
+            $stmt = $this->conn->prepare("SELECT DISTINCT invoice.id,invoice.consumer_number,invoice.title,invoice.due_date,invoice.total_amount,invoice.paid_amount,invoice.status,invoice.session_id,COALESCE(assignment.financial_purpose,'admission') AS financial_purpose
+                FROM fee_invoices invoice
+                JOIN student_admissions admission
+                  ON admission.id=? AND admission.institution_id=invoice.institution_id AND admission.student_id=invoice.student_id
+                LEFT JOIN student_fee_plan_assignments assignment
+                  ON assignment.institution_id=invoice.institution_id
+                 AND assignment.student_id=invoice.student_id
+                 AND assignment.admission_id=admission.id
+                 AND (assignment.id=invoice.fee_assignment_id OR EXISTS (
+                     SELECT 1 FROM fee_invoice_items item
+                     WHERE item.institution_id=invoice.institution_id AND item.invoice_id=invoice.id AND item.fee_assignment_id=assignment.id
+                 ))
+                WHERE invoice.institution_id=? AND invoice.student_id=?
+                  AND invoice.paid_amount > 0.009 AND invoice.status <> 'cancelled'
+                  AND (
+                      assignment.financial_purpose='admission'
+                      OR (
+                          invoice.session_id=admission.academic_session_id
+                          AND invoice.title REGEXP '(^|[[:space:]-])(Admission([[:space:]]*&[[:space:]]*Tuition|[[:space:]]+Fee)|Readmission[[:space:]]+Fee)'
+                      )
+                  )
+                  AND NOT EXISTS (
+                      SELECT 1 FROM student_admission_credit_transfers transfer
+                      WHERE transfer.institution_id=invoice.institution_id AND transfer.source_invoice_id=invoice.id
+                  )
+                ORDER BY invoice.id DESC");
+            if (!$stmt) return [];
+            $stmt->bind_param('iii', $admissionId, $this->institutionId, $studentId);
+            $stmt->execute();
+            $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $stmt->close();
+            return $rows ?: [];
+        }
+
         $balanceCondition = $source
             ? "invoice.paid_amount > 0.009 AND invoice.status <> 'cancelled'"
             : "invoice.total_amount - invoice.paid_amount > 0.009 AND invoice.status NOT IN ('cancelled','exempted')";
@@ -190,6 +225,21 @@ final class AdmissionCreditTransferService {
         $stmt->execute();
         $matches = (bool)$stmt->get_result()->fetch_row();
         $stmt->close();
+        if (!$matches && $admissionOnly) {
+            $legacy = $this->conn->prepare("SELECT 1
+                FROM fee_invoices invoice
+                JOIN student_admissions admission
+                  ON admission.id=? AND admission.institution_id=invoice.institution_id AND admission.student_id=invoice.student_id
+                WHERE invoice.id=? AND invoice.institution_id=?
+                  AND invoice.session_id=admission.academic_session_id
+                  AND invoice.paid_amount > 0.009 AND invoice.status <> 'cancelled'
+                  AND invoice.title REGEXP '(^|[[:space:]-])(Admission([[:space:]]*&[[:space:]]*Tuition|[[:space:]]+Fee)|Readmission[[:space:]]+Fee)'
+                LIMIT 1");
+            $legacy->bind_param('iii', $admissionId, $invoiceId, $this->institutionId);
+            $legacy->execute();
+            $matches = (bool)$legacy->get_result()->fetch_row();
+            $legacy->close();
+        }
         return $matches;
     }
 

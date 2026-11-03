@@ -104,6 +104,9 @@ $renderInvoiceRow = function(array $inv, bool $isChild = false, $parentGroupId =
                     <?php if (!empty($inv['admission_lifecycle_label'])): ?>
                         <div class="small mt-1"><span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25"><i class="fas fa-user-plus me-1"></i><?php echo htmlspecialchars((string)$inv['admission_lifecycle_label'], ENT_QUOTES, 'UTF-8'); ?></span></div>
                     <?php endif; ?>
+                    <?php if (!empty($inv['admission_credit_label'])): ?>
+                        <div class="small mt-1"><span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25"><i class="fas fa-coins me-1"></i><?php echo htmlspecialchars((string)$inv['admission_credit_label'], ENT_QUOTES, 'UTF-8'); ?></span></div>
+                    <?php endif; ?>
                     <?php if ($discountAmount > 0): ?>
                         <div class="small mt-1 text-warning-emphasis invoice-discount-summary">
                             <span class="badge bg-warning text-dark invoice-discount-badge" title="<?php echo htmlspecialchars($discountReason, ENT_QUOTES, 'UTF-8'); ?>" aria-label="<?php echo htmlspecialchars($discountReason, ENT_QUOTES, 'UTF-8'); ?>"><i class="fas fa-percent me-1"></i><?php echo htmlspecialchars($discountLabel, ENT_QUOTES, 'UTF-8'); ?></span>
@@ -311,12 +314,12 @@ $renderGroupTotalsRow = function(array $inv, $groupId) {
 $renderLedgerSectionRow = function(array $section, string $sectionKey, $groupId) {
     if (empty($section['count'])) return;
     $isPackage = $sectionKey === 'package';
-    $icon = $isPackage ? 'fa-layer-group' : 'fa-receipt';
+    $icon = $isPackage ? 'fa-layer-group' : ($sectionKey === 'historical' ? 'fa-clock-rotate-left' : 'fa-receipt');
     $balance = (float)($section['balance'] ?? 0);
     $discount = (float)($section['discount_amount'] ?? 0);
-    $displayTotal = $isPackage && array_key_exists('gross_amount', $section)
-        ? (float)$section['gross_amount']
-        : (float)$section['total_amount'];
+    $displayTotal = (float)$section['total_amount'];
+    $issuedTotal = (float)($section['issued_total_amount'] ?? $displayTotal);
+    $unbilledAmount = (float)($section['unbilled_amount'] ?? 0);
     $discountLabel = trim((string)($section['discount_label'] ?? ''));
     ?>
             <tr class="invoice-installment-child invoice-ledger-section-row invoice-ledger-section-<?php echo htmlspecialchars($sectionKey, ENT_QUOTES, 'UTF-8'); ?> d-none" data-parent-group="<?php echo htmlspecialchars((string)$groupId, ENT_QUOTES, 'UTF-8'); ?>">
@@ -328,7 +331,11 @@ $renderLedgerSectionRow = function(array $section, string $sectionKey, $groupId)
                             <span class="badge bg-white text-secondary border rounded-pill"><?php echo (int)$section['count']; ?></span>
                         </div>
                         <div class="invoice-ledger-section-figures">
-                            <span>Total <b><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL . ' ' . number_format($displayTotal, 2), ENT_QUOTES, 'UTF-8'); ?></b></span>
+                            <span><?php echo $isPackage ? 'Contract' : 'Total'; ?> <b><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL . ' ' . number_format($displayTotal, 2), ENT_QUOTES, 'UTF-8'); ?></b></span>
+                            <?php if ($isPackage): ?>
+                                <span>Issued <b><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL . ' ' . number_format($issuedTotal, 2), ENT_QUOTES, 'UTF-8'); ?></b></span>
+                                <span>Not yet billed <b class="text-muted"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL . ' ' . number_format($unbilledAmount, 2), ENT_QUOTES, 'UTF-8'); ?></b></span>
+                            <?php endif; ?>
                             <?php if ($isPackage && $discount > 0): ?>
                                 <span>Discount <b class="text-warning"><?php echo $discountLabel !== '' ? htmlspecialchars($discountLabel . ' · ', ENT_QUOTES, 'UTF-8') : ''; ?>− <?php echo htmlspecialchars(INST_CURRENCY_SYMBOL . ' ' . number_format($discount, 2), ENT_QUOTES, 'UTF-8'); ?></b></span>
                             <?php endif; ?>
@@ -415,10 +422,19 @@ $renderLedgerSectionRow = function(array $section, string $sectionKey, $groupId)
                             <?php echo (int)($inv['paid_invoice_count'] ?? 0); ?> paid / <?php echo (int)$inv['unpaid_invoice_count']; ?> due
                         <?php else: ?>
                             <?php echo (int)($inv['package_invoice_count'] ?? 0); ?> package
+                            <?php if ((int)($inv['historical_invoice_count'] ?? 0) > 0): ?>
+                                <span>&bull;</span>
+                                <?php echo (int)$inv['historical_invoice_count']; ?> previous
+                            <?php endif; ?>
                             <span>&bull;</span>
                             <?php echo (int)($inv['standalone_invoice_count'] ?? 0); ?> other
                             <span>&bull;</span>
                             <?php echo !empty($inv['is_filtered_scope']) ? 'filtered package due' : 'package due'; ?> <?php echo htmlspecialchars(INST_CURRENCY_SYMBOL . ' ' . number_format((float)($inv['package_balance'] ?? 0), 2), ENT_QUOTES, 'UTF-8'); ?>
+                            <span>&bull;</span>
+                            issued <?php echo htmlspecialchars(INST_CURRENCY_SYMBOL . ' ' . number_format((float)($inv['package_issued_amount'] ?? 0), 2), ENT_QUOTES, 'UTF-8'); ?>
+                            <?php if ((float)($inv['package_unbilled_amount'] ?? 0) > 0): ?>
+                                <span>&bull;</span> not yet billed <?php echo htmlspecialchars(INST_CURRENCY_SYMBOL . ' ' . number_format((float)$inv['package_unbilled_amount'], 2), ENT_QUOTES, 'UTF-8'); ?>
+                            <?php endif; ?>
                             <?php if ((float)($inv['standalone_balance'] ?? 0) > 0): ?>
                                 <span>&bull;</span> other due <?php echo htmlspecialchars(INST_CURRENCY_SYMBOL . ' ' . number_format((float)$inv['standalone_balance'], 2), ENT_QUOTES, 'UTF-8'); ?>
                             <?php endif; ?>
