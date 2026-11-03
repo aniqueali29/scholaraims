@@ -41,6 +41,7 @@ contractAuthAssert(substr_count($client, "fetch('students.php?context=admission'
 contractAuthAssert(str_contains($client, 'if (feePlanInput) feePlanInput.value = data.plan;'), 'Edit Student crashes when financial controls are hidden from non-finance staff.');
 contractAuthAssert(!str_contains($client, 'const plans = window.allFeePlansData || [];'), 'Edit Student still renders the institution-wide fee-plan catalogue.');
 contractAuthAssert(!str_contains($client, 'window.addEditFeePlanRow({ fee_plan_id: defaultPlanId })'), 'Failed assignment fetch still reconstructs a financial contract from the legacy primary plan.');
+contractAuthAssert(!str_contains($client, 'The authoritative fee-package assignment is missing.'), 'A stale legacy primary plan still blocks an authorized user from initializing the authoritative contract.');
 contractAuthAssert(str_contains($client, "editForm.dataset.feePlansState = 'loading'"), 'Edit Student does not hold submission while the authoritative financial contract loads.');
 contractAuthAssert(str_contains($client, "setFeePlanLoadState('failed'"), 'Edit Student has no fail-closed profile-only state for a failed financial-contract fetch.');
 contractAuthAssert(str_contains($client, "if (hiddenPrimary) hiddenPrimary.disabled = true"), 'Failed financial loading can still submit the legacy primary plan field.');

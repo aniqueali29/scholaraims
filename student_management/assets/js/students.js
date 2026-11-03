@@ -1439,7 +1439,6 @@
             if (assignments.length > 0) {
                 assignments.forEach(a => window.addEditFeePlanRow(a));
             } else {
-                if (defaultPlanId) throw new Error('The authoritative fee-package assignment is missing.');
                 updateEmptyState();
                 updatePayableSummary();
             }
