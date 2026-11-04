@@ -2718,6 +2718,7 @@ window.FinanceModule = window.FinanceModule || {};
                         const safeSource = escapeHtml(pay.payment_source || 'Other invoice');
                         const safeNotes = escapeHtml(pay.notes || 'No remarks');
                         const isSnapshot = Boolean(pay.is_snapshot);
+                        const isCollectionCorrection = Boolean(pay.is_collection_correction);
                         const tr = document.createElement('tr');
                         const voidButton = window.CAN_REVERSE_FEE_PAYMENTS && !isSnapshot
                             ? `<button type="button" class="btn btn-link text-danger p-0 text-decoration-none small" data-fee-action="void-payment" data-id="${pay.id}" data-amount="${parseFloat(pay.amount)}" title="Void Payment"><i class="fas fa-undo-alt"></i></button>`
@@ -2728,10 +2729,13 @@ window.FinanceModule = window.FinanceModule || {};
                         const correctIssueDateButton = window.CAN_ADJUST_FEE_INVOICE_DATES && !isSnapshot
                             ? `<button type="button" class="btn btn-link text-primary p-0 text-decoration-none small" data-fee-action="open-invoice-issue-date-correction" data-id="${pay.invoice_id}" data-date="${escapeHtml(pay.invoice_issue_date || '')}" title="Correct Issue Date"><i class="fas fa-calendar-alt"></i></button>`
                             : '';
-                        const receiptLink = isSnapshot
+                        const receiptLink = isCollectionCorrection
+                            ? `<div class="small fw-normal text-success"><i class="fas fa-file-shield me-1"></i>Voucher ${escapeHtml(pay.transaction_ref || '')}</div>`
+                            : isSnapshot
                             ? '<div class="small fw-normal text-muted">No individual receipt record</div>'
                             : `<div><a href="${window.FEE_PAYMENT_RECEIPT_URL || 'print-fee-payment-receipt'}?payment_id=${encodeURIComponent(pay.id)}" target="_blank" rel="noopener" class="small fw-normal"><i class="fas fa-print me-1"></i>Receipt #${pay.id}</a></div>`;
-                        tr.innerHTML = `<td class="py-3 ps-3 text-muted ledger-date-cell"><div>${issueDate}</div>${correctIssueDateButton}</td><td class="py-3 text-muted ledger-date-cell">${dueDate}</td><td class="py-3 text-muted ledger-date-cell"><div>${payDate}</div>${correctDateButton}</td><td class="py-3 fw-bold text-dark">${safePayTitle} <span class="text-muted">#${pay.invoice_id}</span>${receiptLink}</td><td><span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle">${safeSource}</span><div class="small text-muted mt-1">${safeNotes}</div></td><td><span class="badge bg-light text-dark border">${safeMethod.toUpperCase()}</span></td><td class="py-3 text-end fw-bold text-success pe-3"><div class="d-flex align-items-center justify-content-end gap-3"><span>${window.INST_CURRENCY_SYMBOL} ${parseFloat(pay.amount).toLocaleString()}</span>${voidButton}</div></td>`;
+                        const invoiceSuffix = pay.invoice_id ? ` <span class="text-muted">#${pay.invoice_id}</span>` : '';
+                        tr.innerHTML = `<td class="py-3 ps-3 text-muted ledger-date-cell"><div>${issueDate}</div>${correctIssueDateButton}</td><td class="py-3 text-muted ledger-date-cell">${dueDate}</td><td class="py-3 text-muted ledger-date-cell"><div>${payDate}</div>${correctDateButton}</td><td class="py-3 fw-bold text-dark">${safePayTitle}${invoiceSuffix}${receiptLink}</td><td><span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle">${safeSource}</span><div class="small text-muted mt-1">${safeNotes}</div></td><td><span class="badge bg-light text-dark border">${safeMethod.toUpperCase()}</span></td><td class="py-3 text-end fw-bold text-success pe-3"><div class="d-flex align-items-center justify-content-end gap-3"><span>${window.INST_CURRENCY_SYMBOL} ${parseFloat(pay.amount).toLocaleString()}</span>${voidButton}</div></td>`;
                         payBody.appendChild(tr);
                     });
                 } else { payBody.innerHTML = '<tr><td colspan="7" class="text-center py-5 text-muted small">No payment records found.</td></tr>'; }

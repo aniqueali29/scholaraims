@@ -48,6 +48,30 @@
     try { const result = await submit(refundForm); notify(result.message, result.status === 'success' ? 'success' : 'error'); if (result.status === 'success') window.location.reload(); }
     catch (_) { notify('Unable to record the credit refund.', 'error'); } finally { button.disabled = false; }
   });
+  const sourceCorrectionForm = document.getElementById('correctCollectionSourcesForm');
+  document.querySelectorAll('.correctCollectionSources').forEach(button => button.addEventListener('click', () => {
+    if (!sourceCorrectionForm || !window.bootstrap) return;
+    sourceCorrectionForm.reset();
+    sourceCorrectionForm.querySelector('[name="student_credit_id"]').value = button.dataset.creditId || '';
+    sourceCorrectionForm.querySelector('[name="source_1_reference"]').value = button.dataset.receipt || '';
+    sourceCorrectionForm.querySelector('[name="source_1_date"]').value = button.dataset.date || '';
+    document.getElementById('correctCollectionSummary').textContent = `${button.dataset.receipt}: the two sources must total Rs. ${Number(button.dataset.amount || 0).toFixed(2)}.`;
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('correctCollectionSourcesModal')).show();
+  }));
+  if (sourceCorrectionForm) sourceCorrectionForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = sourceCorrectionForm.querySelector('button[type="submit"]');
+    button.disabled = true;
+    try {
+      const result = await submit(sourceCorrectionForm);
+      notify(result.message, result.status === 'success' ? 'success' : 'error');
+      if (result.status === 'success') window.location.reload();
+    } catch (_) {
+      notify('Unable to save the collection-source correction.', 'error');
+    } finally {
+      button.disabled = false;
+    }
+  });
   const resolveModal = document.getElementById('resolveEmergencyCreditModal');
   const resolveCreditId = document.getElementById('resolveCreditId');
   const resolveInvoice = document.getElementById('resolveCreditInvoice');
