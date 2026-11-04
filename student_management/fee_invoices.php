@@ -90,7 +90,8 @@ $active_tab = 'invoices';
 // Pagination Settings
 $requestedPage = isset($_GET['page']) ? max(1, intval($_GET['page'])) : 1;
 $page = $requestedPage;
-$limit = isset($_GET['limit']) ? max(5, min(200, intval($_GET['limit']))) : 25;
+$limit = isset($_GET['limit']) ? intval($_GET['limit']) : 25;
+if (!in_array($limit, [10, 25, 50, 100], true)) $limit = 25;
 
 $invoices = $admission_form_vouchers = $structures = $fee_heads = $fee_plans = $class_list = $sessions = $departments = $readmission_filters = [];
 $total_records = 0;

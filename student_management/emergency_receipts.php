@@ -82,5 +82,7 @@ $canIssue=checkPermission('emergency_receipt_issue');
 $canReconcile=checkPermission('emergency_receipt_reconcile');
 $canResolveCredit=$canReconcile;
 $canRefund=checkPermission('issue_refund') || checkPermission('finance') || in_array($_SESSION['role'] ?? '', ['accountant','super_admin'], true);
-$data=$service->dashboard();
+$pageLimit=(int)($_GET['limit'] ?? 25);
+if (!in_array($pageLimit,[10,25,50,100],true)) $pageLimit=25;
+$data=$service->dashboard((int)($_GET['recent_page'] ?? 1),(int)($_GET['batch_page'] ?? 1),$pageLimit);
 require __DIR__.'/views/fees/emergency_receipts_layout.php';

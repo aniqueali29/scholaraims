@@ -3358,6 +3358,10 @@ window.FinanceModule = window.FinanceModule || {};
 
     window.FinanceInvoiceChangeHandler = function(e) {
         const el = e.target;
+        if (el.id === 'invoiceLimitFilter') {
+            window.currentLimit = Number(el.value || 25);
+            return window.searchInvoices(null, 1);
+        }
         if (['filterSession', 'filterDeptTech', 'filterStatus', 'filterRecordType'].includes(el.id)) return window.searchInvoices(e);
         if (el.id === 'selectAllInvoices') return window.toggleAllInvoices(el);
         if (el.id === 'selectAllPromiseCandidates') {
