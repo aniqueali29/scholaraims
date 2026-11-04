@@ -631,9 +631,7 @@ $recordsLabel = in_array(($f_type ?? 'all'), ['all', 'admission_forms'], true)
     : (!empty($invoices) && !empty($invoices[0]['is_student_group']) ? 'student group' : 'invoice');
 ?>
 <div class="px-4 py-3 border-top bg-light d-flex flex-column flex-md-row justify-content-between align-items-center gap-2 rounded-bottom-4 invoice-pagination-bar" data-tour="inv-pagination">
-    <div class="text-muted small text-center text-md-start invoice-pagination-info">
-        Showing <b><?php echo $total_records > 0 ? $offset + 1 : 0; ?></b> to <b><?php echo min($offset + $limit, $total_records); ?></b> of <b><?php echo $total_records; ?></b> <?php echo $recordsLabel . ($total_records === 1 ? '' : 's'); ?>
-    </div>
+    <div class="d-flex flex-column flex-sm-row align-items-center gap-3"><div class="text-muted small text-center text-md-start invoice-pagination-info">Showing <b><?php echo $total_records > 0 ? $offset + 1 : 0; ?></b> to <b><?php echo min($offset + $limit, $total_records); ?></b> of <b><?php echo $total_records; ?></b> <?php echo $recordsLabel . ($total_records === 1 ? '' : 's'); ?></div><label class="small text-muted d-flex align-items-center gap-2 mb-0">Show <select id="invoiceLimitFilter" class="form-select form-select-sm w-auto" aria-label="Invoice records per page"><option value="10" <?php echo $limit===10?'selected':''; ?>>10</option><option value="25" <?php echo $limit===25?'selected':''; ?>>25</option><option value="50" <?php echo $limit===50?'selected':''; ?>>50</option><option value="100" <?php echo $limit===100?'selected':''; ?>>100</option></select></label></div>
     <?php if ($total_pages > 1): ?>
     <nav class="invoice-pagination-nav">
         <ul class="pagination pagination-sm mb-0 gap-1 flex-wrap justify-content-center">

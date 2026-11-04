@@ -3,6 +3,24 @@
   if (!page || page.dataset.initialized === '1') return;
   page.dataset.initialized = '1';
   const notify = (message, type) => typeof window.showToast === 'function' ? window.showToast(message, type || 'info') : console[type === 'error' ? 'error' : 'log'](message);
+  const navigateActivity = (tab, targetPage, limit) => {
+    const params = new URLSearchParams({
+      tab,
+      recent_page: tab === 'recent' ? String(targetPage) : String(page.dataset.recentPage || 1),
+      batch_page: tab === 'batches' ? String(targetPage) : String(page.dataset.batchPage || 1),
+      limit: String(limit || page.dataset.limit || 25)
+    });
+    const moduleUrl = `emergency_receipts.php?${params.toString()}`;
+    if (typeof window.loadModule === 'function') window.loadModule(moduleUrl);
+    else window.location.href = `${window.location.pathname}?${params.toString()}`;
+  };
+  page.querySelectorAll('.emergency-page-link').forEach(button => button.addEventListener('click', () => {
+    if (!button.closest('.page-item')?.classList.contains('disabled')) navigateActivity(button.dataset.tab || 'recent', Number(button.dataset.page || 1));
+  }));
+  page.querySelectorAll('.emergency-page-size').forEach(select => select.addEventListener('change', () => {
+    const tab = select.closest('#batch-history-pane') ? 'batches' : 'recent';
+    navigateActivity(tab, 1, Number(select.value || 25));
+  }));
   const submit = async form => {
     const response = await fetch('emergency_receipts.php?ajax=1', { method: 'POST', body: new FormData(form), credentials: 'same-origin' });
     return response.json();

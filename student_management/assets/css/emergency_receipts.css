@@ -190,6 +190,9 @@ body .floating-add-btn.emergency-fab {
 .emergency-issue-modal .modal-footer { padding: 1rem 1.25rem; border-color: #edf1f6; }
 .emergency-issue-modal .modal-body { padding: 1.25rem; }
 .emergency-issue-modal .modal-title { color: var(--er-heading); font-weight: 750; }
+.emergency-pagination { padding: 0.85rem 1rem; border-top: 1px solid var(--er-border); background: #f8fafc; }
+.emergency-pagination .emergency-page-size { width: 76px; }
+.emergency-pagination .page-link { min-width: 34px; text-align: center; }
 
 @media (max-width: 1199.98px) {
   .emergency-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }

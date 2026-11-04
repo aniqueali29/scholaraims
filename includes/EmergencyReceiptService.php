@@ -22,7 +22,18 @@ final class EmergencyReceiptService {
         private DateTimeZone $timezone
     ) {}
 
-    public function dashboard(): array {
+    public function dashboard(int $recentPage = 1, int $batchPage = 1, int $limit = 25): array {
+        $limit = in_array($limit, [10, 25, 50, 100], true) ? $limit : 25;
+        $stmt = $this->conn->prepare("SELECT COUNT(*) FROM emergency_receipt_batches WHERE institution_id=?");
+        $stmt->bind_param('i', $this->institutionId); $stmt->execute(); $batchTotal = (int)$stmt->get_result()->fetch_column(); $stmt->close();
+        $stmt = $this->conn->prepare("SELECT COUNT(*) FROM emergency_receipts WHERE institution_id=? AND status='reconciled'");
+        $stmt->bind_param('i', $this->institutionId); $stmt->execute(); $recentTotal = (int)$stmt->get_result()->fetch_column(); $stmt->close();
+        $recentPages = max(1, (int)ceil($recentTotal / $limit));
+        $batchPages = max(1, (int)ceil($batchTotal / $limit));
+        $recentPage = min(max(1, $recentPage), $recentPages);
+        $batchPage = min(max(1, $batchPage), $batchPages);
+        $recentOffset = ($recentPage - 1) * $limit;
+        $batchOffset = ($batchPage - 1) * $limit;
         $batches = [];
         $stmt = $this->conn->prepare("SELECT b.*,
             SUM(r.status='available') available_count,
@@ -30,8 +41,8 @@ final class EmergencyReceiptService {
             SUM(r.status IN ('void','lost')) exception_count
             FROM emergency_receipt_batches b
             JOIN emergency_receipts r ON r.batch_id=b.id AND r.institution_id=b.institution_id
-            WHERE b.institution_id=? GROUP BY b.id ORDER BY b.id DESC LIMIT 30");
-        $stmt->bind_param('i', $this->institutionId);
+            WHERE b.institution_id=? GROUP BY b.id ORDER BY b.id DESC LIMIT ? OFFSET ?");
+        $stmt->bind_param('iii', $this->institutionId, $limit, $batchOffset);
         $stmt->execute();
         $batches = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
@@ -43,14 +54,26 @@ final class EmergencyReceiptService {
             FROM emergency_receipts r
             LEFT JOIN students s ON s.id=r.student_id AND s.institution_id=r.institution_id
             LEFT JOIN student_fee_credits c ON c.emergency_receipt_id=r.id AND c.institution_id=r.institution_id
-            WHERE r.institution_id=? AND r.status='reconciled' ORDER BY r.reconciled_at DESC LIMIT 30");
-        $stmt->bind_param('i', $this->institutionId);
+            WHERE r.institution_id=? AND r.status='reconciled' ORDER BY r.reconciled_at DESC LIMIT ? OFFSET ?");
+        $stmt->bind_param('iii', $this->institutionId, $limit, $recentOffset);
         $stmt->execute();
         $recent = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
         $stmt=$this->conn->prepare("SELECT id,name,designation FROM users WHERE institution_id=? AND blocked=0 AND role NOT IN ('student','parent') AND COALESCE(staff_status,'active')<>'left' ORDER BY name");
         $stmt->bind_param('i',$this->institutionId); $stmt->execute(); $custodians=$stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
-        return ['batches' => $batches, 'recent' => $recent, 'custodians'=>$custodians];
+        $stmt = $this->conn->prepare("SELECT COUNT(DISTINCT b.id) batch_count,
+                COALESCE(SUM(r.status='available'),0) available_count,
+                COALESCE(SUM(r.status='reconciled'),0) reconciled_count,
+                COALESCE(SUM(r.status IN ('void','lost')),0) exception_count
+            FROM emergency_receipt_batches b
+            JOIN emergency_receipts r ON r.batch_id=b.id AND r.institution_id=b.institution_id
+            WHERE b.institution_id=?");
+        $stmt->bind_param('i', $this->institutionId); $stmt->execute(); $metrics=$stmt->get_result()->fetch_assoc() ?: []; $stmt->close();
+        return [
+            'batches'=>$batches, 'recent'=>$recent, 'custodians'=>$custodians, 'metrics'=>$metrics,
+            'recent_pagination'=>['page'=>$recentPage,'total_pages'=>$recentPages,'total'=>$recentTotal,'offset'=>$recentOffset,'limit'=>$limit],
+            'batch_pagination'=>['page'=>$batchPage,'total_pages'=>$batchPages,'total'=>$batchTotal,'offset'=>$batchOffset,'limit'=>$limit],
+        ];
     }
 
     public function createBatch(int $quantity, int $assignedToUserId, string $notes): array {
