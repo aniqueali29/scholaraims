@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/email_service.php';
 require_once __DIR__ . '/database_rate_limiter.php';
 require_once __DIR__ . '/audit_helpers.php';
+require_once __DIR__ . '/PaymentMethodService.php';
 
 final class FeePaymentOverrideService
 {
@@ -84,7 +85,15 @@ final class FeePaymentOverrideService
         ];
     }
 
-    public function authorize(int $invoiceId, int $actorUserId, float $amount, string $otp): array
+    public function authorize(
+        int $invoiceId,
+        int $actorUserId,
+        float $amount,
+        string $otp,
+        string $method = '',
+        ?string $transactionReference = null,
+        bool $documentedMultiInvoice = false
+    ): array
     {
         $invoice = $this->invoice($invoiceId);
         if (!$invoice) {
@@ -94,6 +103,19 @@ final class FeePaymentOverrideService
         $outstanding = round((float)$invoice['total_amount'] - (float)$invoice['paid_amount'], 2);
         if ($amount <= $outstanding) {
             return ['success' => true, 'authorized' => false];
+        }
+
+        if ($documentedMultiInvoice && PaymentMethodService::isBankMethod($method)) {
+            $transactionReference = trim((string)$transactionReference);
+            if ($transactionReference === '') {
+                return ['success' => false, 'message' => 'Enter the paper voucher, deposit slip, or bank reference before allocating this collection across portal invoices.'];
+            }
+
+            return [
+                'success' => true,
+                'authorized' => true,
+                'authorization_source' => 'documented_collection',
+            ];
         }
 
         $state = $_SESSION[self::OTP_SESSION_KEY] ?? null;
@@ -112,7 +134,7 @@ final class FeePaymentOverrideService
             return ['success' => false, 'message' => 'Invalid verification code.'];
         }
 
-        return ['success' => true, 'authorized' => true];
+        return ['success' => true, 'authorized' => true, 'authorization_source' => 'otp'];
     }
 
     public function consume(): void

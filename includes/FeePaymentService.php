@@ -635,7 +635,10 @@ class FeePaymentService {
             $accountingResult = $accountingResults[0];
             $emailDelivery = $emailDeliveries[0];
             if (count($allocationSummary) > 1) {
-                logAdminAction($this->conn, $this->institutionId, $userEmail, 'FEE_PAYMENT_OVERRIDE_ALLOCATED', 'OTP-authorized payment of ' . number_format($requestedAmount, 2, '.', '') . ' from invoice #' . $invoiceId . ' allocated as ' . json_encode($allocationSummary, JSON_UNESCAPED_SLASHES));
+                $allocationSource = ($execution['allocation_authorization_source'] ?? '') === 'documented_collection'
+                    ? 'Documented local/paper voucher payment'
+                    : 'OTP-authorized payment';
+                logAdminAction($this->conn, $this->institutionId, $userEmail, 'FEE_PAYMENT_OVERRIDE_ALLOCATED', $allocationSource . ' of ' . number_format($requestedAmount, 2, '.', '') . ' from invoice #' . $invoiceId . ' allocated as ' . json_encode($allocationSummary, JSON_UNESCAPED_SLASHES));
             }
 
             if ($manageTransaction) {

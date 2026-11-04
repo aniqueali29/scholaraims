@@ -242,12 +242,19 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
                                 </div>
                                 <div class="alert alert-warning border-0 rounded-3 mt-3 mb-0 d-none" id="paymentOverridePanel">
                                     <div class="small fw-semibold text-dark mb-2">This amount exceeds the selected voucher balance.</div>
-                                    <div class="small text-muted mb-2">The system will issue the next scheduled installment(s) when needed, then allocate the payment in order. Verification through your staff email is required.</div>
-                                    <div class="input-group">
-                                        <input type="text" class="form-control rounded-end-0" id="paymentOverrideOtp" name="payment_override_otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="6-digit code">
-                                        <button type="button" class="btn btn-outline-primary rounded-start-0 border-start-0" id="paymentOverrideSendOtp" data-fee-action="request-payment-override-otp" <?php echo empty($feePaymentOverrideAvailability['available']) ? 'disabled' : ''; ?>>Send code</button>
+                                    <div class="small text-muted mb-2">The extra amount can be applied to the student's next outstanding installment(s) without changing the fixed fee plan.</div>
+                                    <div class="form-check rounded-3 bg-white border p-3 ps-5 mb-2">
+                                        <input class="form-check-input" type="checkbox" value="1" id="documentedMultiInvoice" name="documented_multi_invoice">
+                                        <label class="form-check-label small fw-semibold" for="documentedMultiInvoice">This is one real paper/local voucher covering multiple portal invoices</label>
                                     </div>
-                                    <div class="form-text" id="paymentOverrideHint"><?php echo !empty($feePaymentOverrideAvailability['available']) ? 'Code will be sent to ' . htmlspecialchars((string)$feePaymentOverrideAvailability['otp_email'], ENT_QUOTES, 'UTF-8') . '.' : 'Your staff account email is unavailable.'; ?></div>
+                                    <div class="small text-muted mb-2" id="documentedCollectionHint">Select this only when the full amount, received date, and unique reference match the physical voucher.</div>
+                                    <div id="paymentOverrideOtpWrap">
+                                        <div class="input-group">
+                                            <input type="text" class="form-control rounded-end-0" id="paymentOverrideOtp" name="payment_override_otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="6-digit code">
+                                            <button type="button" class="btn btn-outline-primary rounded-start-0 border-start-0" id="paymentOverrideSendOtp" data-fee-action="request-payment-override-otp" <?php echo empty($feePaymentOverrideAvailability['available']) ? 'disabled' : ''; ?>>Send code</button>
+                                        </div>
+                                        <div class="form-text" id="paymentOverrideHint"><?php echo !empty($feePaymentOverrideAvailability['available']) ? 'Otherwise, verify the excess amount with a code sent to ' . htmlspecialchars((string)$feePaymentOverrideAvailability['otp_email'], ENT_QUOTES, 'UTF-8') . '.' : 'Your staff account email is unavailable.'; ?></div>
+                                    </div>
                                 </div>
                         </div>
                         <div class="payment-form-block" id="paymentReferenceBlock">
