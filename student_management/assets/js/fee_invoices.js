@@ -196,6 +196,12 @@ window.FinanceModule = window.FinanceModule || {};
         amountInput.oninput = window.updatePaymentOverridePanel;
         const overrideOtp = document.getElementById('paymentOverrideOtp');
         if (overrideOtp) overrideOtp.value = '';
+        const documentedMultiInvoice = document.getElementById('documentedMultiInvoice');
+        if (documentedMultiInvoice) {
+            documentedMultiInvoice.checked = false;
+            documentedMultiInvoice.onchange = window.updatePaymentOverridePanel;
+        }
+        if (transactionReference) transactionReference.oninput = window.updatePaymentOverridePanel;
         window.updatePaymentOverridePanel();
         const paid = document.getElementById('payAlreadyPaid');
         if (paid) paid.innerText = window.INST_CURRENCY_SYMBOL + ' ' + parseFloat(inv.paid_amount).toFixed(2);
@@ -213,10 +219,26 @@ window.FinanceModule = window.FinanceModule || {};
         const isExcess = amount > Number(fm.paymentVoucherBalance || 0) + 0.004;
         const panel = document.getElementById('paymentOverridePanel');
         const otp = document.getElementById('paymentOverrideOtp');
+        const documented = document.getElementById('documentedMultiInvoice');
+        const otpWrap = document.getElementById('paymentOverrideOtpWrap');
+        const collectionHint = document.getElementById('documentedCollectionHint');
+        const method = document.getElementById('selectedMethod')?.value || 'cash';
+        const reference = document.getElementById('paymentTransactionRef')?.value.trim() || '';
+        const documentedReady = isExcess && Boolean(documented?.checked) && method !== 'cash' && reference !== '';
         panel?.classList.toggle('d-none', !isExcess);
+        otpWrap?.classList.toggle('d-none', documentedReady);
         if (otp) {
-            otp.required = isExcess;
+            otp.required = isExcess && !documentedReady;
             if (!isExcess) otp.value = '';
+        }
+        if (collectionHint && isExcess && documented?.checked) {
+            collectionHint.textContent = method === 'cash'
+                ? 'Cash above the selected balance still requires staff-email verification.'
+                : (reference === ''
+                    ? 'Enter the physical voucher or deposit reference below to use documented allocation.'
+                    : 'Ready: this single collection will be allocated in order and remain one collection in reports.');
+        } else if (collectionHint) {
+            collectionHint.textContent = 'Select this only when the full amount, received date, and unique reference match the physical voucher.';
         }
     };
 
@@ -1980,7 +2002,12 @@ window.FinanceModule = window.FinanceModule || {};
         const reference = document.getElementById('paymentTransactionRef');
         const required = val !== 'cash';
         if (reference) reference.required = required;
+        if (!required) {
+            const documented = document.getElementById('documentedMultiInvoice');
+            if (documented) documented.checked = false;
+        }
         document.getElementById('paymentReferenceRequired')?.classList.toggle('d-none', !required);
+        window.updatePaymentOverridePanel();
     };
 
     // --- Sort Table ---

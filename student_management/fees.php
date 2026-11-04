@@ -422,11 +422,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         case 'record_payment':
             $invoiceId = intval($_POST['invoice_id'] ?? 0);
             $amount = round(floatval($_POST['amount'] ?? 0), 2);
+            $paymentMethod = (string)($_POST['method'] ?? 'cash');
+            $transactionReference = trim((string)($_POST['transaction_ref'] ?? ''));
             $override = $feePaymentOverrideService->authorize(
                 $invoiceId,
                 $userId,
                 $amount,
-                (string)($_POST['payment_override_otp'] ?? '')
+                (string)($_POST['payment_override_otp'] ?? ''),
+                $paymentMethod,
+                $transactionReference,
+                !empty($_POST['documented_multi_invoice'])
             );
             if (empty($override['success'])) {
                 $response = ['status' => 'error', 'message' => (string)($override['message'] ?? 'Payment authorization failed.')];
@@ -435,19 +440,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $response = $feeService->recordPayment(
                 $invoiceId,
                 $amount,
-                $_POST['method'] ?? 'cash',
+                $paymentMethod,
                 $userId,
                 $userEmail,
                 $institution,
                 $_POST['payment_date'] ?? null,
                 $_POST['payment_notes'] ?? null,
                 !empty($override['authorized']),
-                $_POST['transaction_ref'] ?? null,
+                $transactionReference !== '' ? $transactionReference : null,
                 null,
                 ['name'=>$_POST['payer_name'] ?? '','relationship'=>$_POST['payer_relationship'] ?? '','cnic'=>$_POST['payer_cnic'] ?? '','phone'=>$_POST['payer_phone'] ?? '','signature_ref'=>$_POST['payer_signature_ref'] ?? ''],
-                ['allow_payment_before_issue_date' => checkPermission('fee_payment_date_adjust')]
+                [
+                    'allow_payment_before_issue_date' => checkPermission('fee_payment_date_adjust'),
+                    'allocation_authorization_source' => $override['authorization_source'] ?? null,
+                ]
             );
-            if (($response['status'] ?? '') === 'success' && !empty($override['authorized'])) {
+            if (($response['status'] ?? '') === 'success' && ($override['authorization_source'] ?? '') === 'otp') {
                 $feePaymentOverrideService->consume();
             }
             break;
