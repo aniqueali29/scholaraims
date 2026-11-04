@@ -41,6 +41,9 @@ try {
     $serviceSource = file_get_contents(__DIR__ . '/../includes/FeeCollectionReconciliationService.php');
     $check(str_contains($serviceSource, "abs(\$sourceTotal - \$originalAmount)") && str_contains($serviceSource, "status'] !== 'allocated'"), 'service requires an exact total and a fully allocated credit');
     $check(str_contains($serviceSource, 'applyToLedgerPayments') && str_contains($serviceSource, 'is_collection_correction'), 'ledger replaces misleading allocation splits with audited source vouchers');
+    $invoiceService = file_get_contents(__DIR__ . '/../includes/FeeInvoiceService.php');
+    $invoiceTable = file_get_contents(__DIR__ . '/../student_management/views/fees/invoices_table.php');
+    $check(str_contains($serviceSource, 'getSourcesForStudents') && str_contains($invoiceService, "'collection_sources'") && str_contains($invoiceTable, 'Actual Collection Sources'), 'invoice overview exposes audited voucher sources separately from billing allocations');
     $controller = file_get_contents(__DIR__ . '/../student_management/emergency_receipts.php');
     $check(str_contains($controller, "checkPermission('emergency_receipt_reconcile')") && str_contains($controller, 'correct_collection_sources'), 'correction endpoint is permission and CSRF protected');
 } finally {

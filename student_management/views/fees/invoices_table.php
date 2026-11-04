@@ -514,7 +514,21 @@ $renderLedgerSectionRow = function(array $section, string $sectionKey, $groupId)
                         }
                         $renderInvoiceRow($child, true, $groupId, false);
                     }
+                    $collectionSources = $inv['collection_sources'] ?? [];
                     ?>
+                    <?php if ($collectionSources):
+                        $sourceTotal = array_sum(array_map(static fn(array $source): float => (float)($source['amount'] ?? 0), $collectionSources));
+                    ?>
+                    <tr class="invoice-installment-child invoice-ledger-section-row d-none" data-parent-group="<?php echo htmlspecialchars((string)$groupId, ENT_QUOTES, 'UTF-8'); ?>">
+                        <td colspan="11"><div class="invoice-ledger-section-content"><div class="invoice-ledger-section-title"><i class="fas fa-scale-balanced text-success"></i><span>Actual Collection Sources</span><span class="badge bg-white text-secondary border rounded-pill"><?php echo count($collectionSources); ?></span></div><div class="invoice-ledger-section-figures"><span>Audited evidence <b class="text-success"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL . ' ' . number_format($sourceTotal, 2), ENT_QUOTES, 'UTF-8'); ?></b></span><span class="text-muted">Invoice allocation unchanged</span></div></div></td>
+                    </tr>
+                    <?php foreach ($collectionSources as $source):
+                        $sourceKind = ($source['source_kind'] ?? '') === 'emergency_voucher' ? 'Emergency voucher' : 'Old local voucher';
+                    ?>
+                    <tr class="invoice-installment-child d-none" data-parent-group="<?php echo htmlspecialchars((string)$groupId, ENT_QUOTES, 'UTF-8'); ?>">
+                        <td></td><td class="text-center text-muted">—</td><td class="text-center"><span class="badge bg-light text-dark border font-monospace"><?php echo htmlspecialchars((string)$source['reference_no'], ENT_QUOTES, 'UTF-8'); ?></span></td><td><div class="fw-bold small"><?php echo htmlspecialchars((string)$inv['student_name'], ENT_QUOTES, 'UTF-8'); ?></div></td><td><div class="fw-bold small"><?php echo htmlspecialchars($sourceKind, ENT_QUOTES, 'UTF-8'); ?></div><div class="small text-muted">Audited collection evidence</div></td><td><div class="small"><span class="text-muted">Received</span><br><b class="text-success"><?php echo htmlspecialchars(formatDisplayDate((string)$source['received_date']), ENT_QUOTES, 'UTF-8'); ?></b></div></td><td class="fw-bold"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL . ' ' . number_format((float)$source['amount'], 2), ENT_QUOTES, 'UTF-8'); ?></td><td class="text-success fw-bold"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL . ' ' . number_format((float)$source['amount'], 2), ENT_QUOTES, 'UTF-8'); ?></td><td class="text-success fw-bold"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL . ' 0.00', ENT_QUOTES, 'UTF-8'); ?></td><td class="text-center"><span class="inv-status st-paid">DOCUMENTED</span></td><td></td>
+                    </tr>
+                    <?php endforeach; endif; ?>
                     <?php $renderGroupTotalsRow($inv, $groupId); ?>
                 <?php elseif (!empty($inv['is_installment_group'])):
                     $children = $inv['installment_children'] ?? [];
