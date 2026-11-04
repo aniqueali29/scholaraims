@@ -617,6 +617,11 @@ class FeeReportService {
             WHERE p.institution_id = ?
               AND p.status = 'captured'
               AND p.payment_date BETWEEN ? AND ?
+              AND NOT EXISTS (
+                  SELECT 1 FROM student_fee_credit_applications sca
+                  JOIN fee_collection_reconciliations fcr ON fcr.institution_id=sca.institution_id AND fcr.student_credit_id=sca.credit_id
+                  WHERE sca.institution_id=p.institution_id AND sca.fee_payment_id=p.id AND sca.reversed_at IS NULL
+              )
         ";
         $collParams = [$institutionId, $startDate, $endDate];
         $collTypes = "iss";
@@ -632,6 +637,23 @@ class FeeReportService {
         $row = $stmt->get_result()->fetch_assoc();
         $grossCollected = (float)($row['total_amount'] ?? 0) + $admissionFormCollected;
         $stmt->close();
+        $correctedSql = "SELECT COALESCE(SUM(l.amount),0) total_amount
+            FROM fee_collection_reconciliation_lines l
+            JOIN fee_collection_reconciliations r ON r.id=l.reconciliation_id AND r.institution_id=l.institution_id
+            WHERE l.institution_id=? AND l.received_date BETWEEN ? AND ?";
+        $correctedParams = [$institutionId,$startDate,$endDate];
+        $correctedTypes = 'iss';
+        if ($active_session_id !== null && (int)$active_session_id > 0) {
+            $correctedSql .= ' AND r.session_id=?';
+            $correctedParams[] = (int)$active_session_id;
+            $correctedTypes .= 'i';
+        }
+        $correctedStmt = $conn->prepare($correctedSql);
+        if (!$correctedStmt) throw new RuntimeException('Unable to prepare corrected collection totals.');
+        $correctedStmt->bind_param($correctedTypes, ...$correctedParams);
+        if (!$correctedStmt->execute()) throw new RuntimeException('Unable to load corrected collection totals.');
+        $grossCollected += (float)($correctedStmt->get_result()->fetch_assoc()['total_amount'] ?? 0);
+        $correctedStmt->close();
 
         $refundSql = "SELECT COALESCE(SUM(r.amount),0) AS total_refunded
             FROM student_admission_refunds r
@@ -758,6 +780,11 @@ class FeeReportService {
             WHERE p.institution_id = ?
               AND p.status = 'captured'
               AND p.payment_date BETWEEN ? AND ?
+              AND NOT EXISTS (
+                  SELECT 1 FROM student_fee_credit_applications sca
+                  JOIN fee_collection_reconciliations fcr ON fcr.institution_id=sca.institution_id AND fcr.student_credit_id=sca.credit_id
+                  WHERE sca.institution_id=p.institution_id AND sca.fee_payment_id=p.id AND sca.reversed_at IS NULL
+              )
         ";
         $pmParams = [$institutionId, $startDate, $endDate];
         $pmTypes = "iss";
@@ -781,6 +808,28 @@ class FeeReportService {
             ];
         }
         $stmt->close();
+        $correctedMethodSql = "SELECT COUNT(*) transaction_count,COALESCE(SUM(l.amount),0) total_amount
+            FROM fee_collection_reconciliation_lines l
+            JOIN fee_collection_reconciliations r ON r.id=l.reconciliation_id AND r.institution_id=l.institution_id
+            WHERE l.institution_id=? AND l.received_date BETWEEN ? AND ?";
+        $correctedMethodParams = [$institutionId,$startDate,$endDate];
+        $correctedMethodTypes = 'iss';
+        if ($active_session_id !== null && (int)$active_session_id > 0) {
+            $correctedMethodSql .= ' AND r.session_id=?';
+            $correctedMethodParams[] = (int)$active_session_id;
+            $correctedMethodTypes .= 'i';
+        }
+        $correctedMethodStmt = $conn->prepare($correctedMethodSql);
+        if (!$correctedMethodStmt) throw new RuntimeException('Unable to prepare corrected collection methods.');
+        $correctedMethodStmt->bind_param($correctedMethodTypes, ...$correctedMethodParams);
+        if (!$correctedMethodStmt->execute()) throw new RuntimeException('Unable to load corrected collection methods.');
+        $correctedMethod = $correctedMethodStmt->get_result()->fetch_assoc() ?: [];
+        $correctedMethodStmt->close();
+        if ((int)($correctedMethod['transaction_count'] ?? 0) > 0) {
+            $methodTotals['voucher'] ??= ['amount'=>0.0,'count'=>0];
+            $methodTotals['voucher']['amount'] += (float)$correctedMethod['total_amount'];
+            $methodTotals['voucher']['count'] += (int)$correctedMethod['transaction_count'];
+        }
         foreach ($admissionFormCollections as $formCollection) {
             $method = trim((string)$formCollection['payment_method']) ?: 'Unspecified';
             $methodTotals[$method] ??= ['amount' => 0.0, 'count' => 0];
@@ -1108,6 +1157,11 @@ class FeeReportService {
             WHERE p.institution_id = ?
               AND p.status = 'captured'
               AND p.payment_date BETWEEN ? AND ?
+              AND NOT EXISTS (
+                  SELECT 1 FROM student_fee_credit_applications sca
+                  JOIN fee_collection_reconciliations fcr ON fcr.institution_id=sca.institution_id AND fcr.student_credit_id=sca.credit_id
+                  WHERE sca.institution_id=p.institution_id AND sca.fee_payment_id=p.id AND sca.reversed_at IS NULL
+              )
         ";
         $plParams = [$institutionId, $startDate, $endDate];
         $plTypes = "iss";
@@ -1127,6 +1181,34 @@ class FeeReportService {
             $result['payments'][] = $row;
         }
         $stmt->close();
+        $correctedListSql = "SELECT l.id receipt_id,l.amount,l.received_date payment_date,l.created_at recorded_at,
+                'voucher' payment_method,l.reference_no transaction_ref,r.reason payment_notes,
+                'Documented collection source' invoice_title,l.reference_no consumer_number,
+                s.name student_name,s.roll_no,s.class_name,sess.name session_name,
+                l.reference_no receipt_code,'collection_reconciliation' receipt_type,
+                CASE WHEN l.source_kind='emergency_voucher' THEN 'Emergency Voucher' ELSE 'Old Local Voucher' END payment_source,
+                '' token
+            FROM fee_collection_reconciliation_lines l
+            JOIN fee_collection_reconciliations r ON r.id=l.reconciliation_id AND r.institution_id=l.institution_id
+            JOIN students s ON s.id=r.student_id AND s.institution_id=r.institution_id
+            LEFT JOIN academic_sessions sess ON sess.id=r.session_id AND sess.institution_id=r.institution_id
+            WHERE l.institution_id=? AND l.received_date BETWEEN ? AND ?";
+        $correctedListParams = [$institutionId,$startDate,$endDate];
+        $correctedListTypes = 'iss';
+        if ($active_session_id !== null && (int)$active_session_id > 0) {
+            $correctedListSql .= ' AND r.session_id=?';
+            $correctedListParams[] = (int)$active_session_id;
+            $correctedListTypes .= 'i';
+        }
+        $correctedListStmt = $conn->prepare($correctedListSql);
+        if (!$correctedListStmt) throw new RuntimeException('Unable to prepare corrected collection detail.');
+        $correctedListStmt->bind_param($correctedListTypes, ...$correctedListParams);
+        if (!$correctedListStmt->execute()) throw new RuntimeException('Unable to load corrected collection detail.');
+        foreach ($correctedListStmt->get_result()->fetch_all(MYSQLI_ASSOC) as $row) {
+            $row['amount'] = (float)$row['amount'];
+            $result['payments'][] = $row;
+        }
+        $correctedListStmt->close();
         array_push($result['payments'], ...$admissionFormCollections);
         usort($result['payments'], static fn(array $a, array $b): int =>
             strcmp((string)($b['recorded_at'] ?? $b['payment_date']), (string)($a['recorded_at'] ?? $a['payment_date']))
@@ -3678,9 +3760,15 @@ class FeeReportService {
             }
             if ($dateBasis === 'received' && ($startDate !== '' || $endDate !== '')) {
                 $invoiceSql .= " AND EXISTS (SELECT 1 FROM fee_payments period_payment
-                                               WHERE period_payment.institution_id = fi.institution_id
-                                                 AND period_payment.invoice_id = fi.id
-                                                 AND period_payment.status = 'captured'";
+                    LEFT JOIN student_fee_credit_applications period_app
+                      ON period_app.institution_id=period_payment.institution_id
+                     AND period_app.fee_payment_id=period_payment.id AND period_app.reversed_at IS NULL
+                    LEFT JOIN fee_collection_reconciliations period_reconciliation
+                      ON period_reconciliation.institution_id=period_app.institution_id
+                     AND period_reconciliation.student_credit_id=period_app.credit_id
+                    WHERE period_payment.institution_id = fi.institution_id
+                      AND period_payment.invoice_id = fi.id
+                      AND period_payment.status = 'captured' AND ((period_reconciliation.id IS NULL";
                 if ($startDate !== '') {
                     $invoiceSql .= ' AND period_payment.payment_date >= ?';
                     $invoiceParams[] = $startDate;
@@ -3691,7 +3779,21 @@ class FeeReportService {
                     $invoiceParams[] = $endDate;
                     $invoiceTypes .= 's';
                 }
-                $invoiceSql .= ')';
+                $invoiceSql .= ") OR (period_reconciliation.id IS NOT NULL AND EXISTS (
+                    SELECT 1 FROM fee_collection_reconciliation_lines period_line
+                    WHERE period_line.institution_id=period_reconciliation.institution_id
+                      AND period_line.reconciliation_id=period_reconciliation.id";
+                if ($startDate !== '') {
+                    $invoiceSql .= ' AND period_line.received_date >= ?';
+                    $invoiceParams[] = $startDate;
+                    $invoiceTypes .= 's';
+                }
+                if ($endDate !== '') {
+                    $invoiceSql .= ' AND period_line.received_date <= ?';
+                    $invoiceParams[] = $endDate;
+                    $invoiceTypes .= 's';
+                }
+                $invoiceSql .= '))))';
             }
             $invoiceSql .= ' ORDER BY fi.student_id, issue_date, fi.id';
             $invoiceStmt = $conn->prepare($invoiceSql);
@@ -3725,7 +3827,12 @@ class FeeReportService {
                                  FROM fee_payments fp
                                  JOIN fee_invoices fi ON fi.id = fp.invoice_id AND fi.institution_id = fp.institution_id
                                 WHERE fp.institution_id = ? AND fp.invoice_id IN ({$invoicePlaceholders})
-                                  AND fp.status = 'captured'";
+                                  AND fp.status = 'captured'
+                                  AND NOT EXISTS (
+                                      SELECT 1 FROM student_fee_credit_applications sca
+                                      JOIN fee_collection_reconciliations fcr ON fcr.institution_id=sca.institution_id AND fcr.student_credit_id=sca.credit_id
+                                      WHERE sca.institution_id=fp.institution_id AND sca.fee_payment_id=fp.id AND sca.reversed_at IS NULL
+                                  )";
                 $receiptParams = array_merge([$institutionId], $invoiceIds);
                 $receiptTypes = 'i' . str_repeat('i', count($invoiceIds));
                 if ($dateBasis === 'received' && $startDate !== '') {
@@ -3755,6 +3862,41 @@ class FeeReportService {
                 }
                 $receiptStmt->close();
             }
+
+            $correctionPlaceholders = implode(',', array_fill(0, count($studentIds), '?'));
+            $correctionSql = "SELECT l.id,r.student_id,0 invoice_id,l.amount,'voucher' payment_method,
+                    l.reference_no transaction_ref,l.received_date payment_date,r.reason notes
+                FROM fee_collection_reconciliation_lines l
+                JOIN fee_collection_reconciliations r ON r.id=l.reconciliation_id AND r.institution_id=l.institution_id
+                WHERE l.institution_id=? AND r.student_id IN ({$correctionPlaceholders})";
+            $correctionParams = array_merge([$institutionId],$studentIds);
+            $correctionTypes = 'i' . $idTypes;
+            if ($sessionId !== null && $sessionId > 0) {
+                $correctionSql .= ' AND r.session_id=?';
+                $correctionParams[] = $sessionId;
+                $correctionTypes .= 'i';
+            }
+            if ($dateBasis === 'received' && $startDate !== '') {
+                $correctionSql .= ' AND l.received_date>=?';
+                $correctionParams[] = $startDate;
+                $correctionTypes .= 's';
+            }
+            if ($dateBasis === 'received' && $endDate !== '') {
+                $correctionSql .= ' AND l.received_date<=?';
+                $correctionParams[] = $endDate;
+                $correctionTypes .= 's';
+            }
+            $correctionStmt = $conn->prepare($correctionSql);
+            if (!$correctionStmt) throw new RuntimeException('Unable to prepare corrected annual fee collections.');
+            $correctionStmt->bind_param($correctionTypes, ...$correctionParams);
+            if (!$correctionStmt->execute()) throw new RuntimeException('Unable to load corrected annual fee collections.');
+            foreach ($correctionStmt->get_result()->fetch_all(MYSQLI_ASSOC) as $receipt) {
+                $receipt['id'] = (int)$receipt['id'];
+                $receipt['invoice_id'] = 0;
+                $receipt['amount'] = (float)$receipt['amount'];
+                $receiptMap[(int)$receipt['student_id']][] = $receipt;
+            }
+            $correctionStmt->close();
         }
 
         $totals = [

@@ -810,6 +810,11 @@ final class AuditActionRegistry {
             'retention_class' => 'critical', 'target_type' => 'emergency_receipt',
             'actor_categories' => ['admin', 'staff'], 'filter_visible' => true,
         ],
+        'FEE_COLLECTION_SOURCES_RECONCILED' => [
+            'module' => 'finance', 'label' => 'Fee Collection Sources Reconciled', 'severity' => 'warning',
+            'retention_class' => 'critical', 'target_type' => 'fee_collection_reconciliation',
+            'actor_categories' => ['admin', 'staff'], 'filter_visible' => true,
+        ],
         'STUDENT_FEE_CREDIT_APPLIED' => [
             'module' => 'finance', 'label' => 'Student Fee Credit Applied', 'severity' => 'notice',
             'retention_class' => 'critical', 'target_type' => 'student_fee_credit',

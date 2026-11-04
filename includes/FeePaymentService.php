@@ -1,4 +1,6 @@
 <?php
+
+require_once __DIR__ . '/FeeCollectionReconciliationService.php';
 /**
  * FeePaymentService - Student Fee Payment & Ledger Management Service
  * ScholarAIMS ERP Finance Module
@@ -1260,6 +1262,8 @@ class FeePaymentService {
         usort($payments, static fn(array $a, array $b): int =>
             strcmp((string)($b['payment_date'] ?? ''), (string)($a['payment_date'] ?? ''))
         );
+        $payments = (new FeeCollectionReconciliationService($this->conn, $this->institutionId))
+            ->applyToLedgerPayments($studentId, $ledgerSessionId, $payments);
 
         return [
             'status' => 'success',

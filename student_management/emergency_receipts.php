@@ -8,6 +8,7 @@ requireLogin($_SERVER['REQUEST_URI'] ?? null);
 require_once('../includes/app_context.php');
 require_once('../includes/url_helpers.php');
 require_once('../includes/EmergencyReceiptService.php');
+require_once('../includes/FeeCollectionReconciliationService.php');
 require_once('../includes/AdmissionRefundService.php');
 enforceCleanAppRoute('emergency_receipts.php');
 
@@ -23,6 +24,7 @@ if (!$canView) {
 if (empty($_SESSION['csrf_token'])) $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 try { $instTz = new DateTimeZone($institution['timezone'] ?? 'Asia/Karachi'); } catch (Throwable) { $instTz = new DateTimeZone('Asia/Karachi'); }
 $service = new EmergencyReceiptService($conn,$institution_id,$active_session_id,(int)($_SESSION['user_id'] ?? 0),$instTz);
+$collectionReconciliationService = new FeeCollectionReconciliationService($conn,$institution_id,(int)($_SESSION['user_id'] ?? 0),$instTz);
 $refundService = new AdmissionRefundService($conn, $institution_id);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -50,6 +52,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'reassign_credit') {
         if (!checkPermission('emergency_receipt_reconcile')) $response=['status'=>'error','message'=>'You cannot manage emergency credits.'];
         else $response=$service->reassignCredit((int)($_POST['student_credit_id'] ?? 0),(string)($_POST['roll_no'] ?? ''),$userEmail);
+    } elseif ($action === 'correct_collection_sources') {
+        if (!checkPermission('emergency_receipt_reconcile')) $response=['status'=>'error','message'=>'You cannot correct emergency collection sources.'];
+        else {
+            $response=$collectionReconciliationService->recordForCredit((int)($_POST['student_credit_id'] ?? 0),[
+                ['source_kind'=>'emergency_voucher','reference_no'=>(string)($_POST['source_1_reference'] ?? ''),'amount'=>(float)($_POST['source_1_amount'] ?? 0),'received_date'=>(string)($_POST['source_1_date'] ?? '')],
+                ['source_kind'=>'local_voucher','reference_no'=>(string)($_POST['source_2_reference'] ?? ''),'amount'=>(float)($_POST['source_2_amount'] ?? 0),'received_date'=>(string)($_POST['source_2_date'] ?? '')],
+            ],(string)($_POST['reason'] ?? ''));
+        }
     } elseif ($action === 'refund_credit') {
         if (!checkPermission('issue_refund') && !checkPermission('finance') && !in_array($_SESSION['role'] ?? '', ['accountant','super_admin'], true)) {
             $response=['status'=>'error','message'=>'Refund permission is required.'];

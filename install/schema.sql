@@ -1150,6 +1150,41 @@ CREATE TABLE `student_fee_credit_applications` (
   KEY `idx_credit_applications_credit` (`institution_id`,`credit_id`,`reversed_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE `fee_collection_reconciliations` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL,
+  `student_credit_id` bigint(20) unsigned NOT NULL,
+  `emergency_receipt_id` bigint(20) unsigned NOT NULL,
+  `student_id` int(11) NOT NULL,
+  `session_id` int(11) DEFAULT NULL,
+  `original_amount` decimal(12,2) NOT NULL,
+  `reason` varchar(500) NOT NULL,
+  `created_by` int(11) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_collection_reconciliation_credit` (`institution_id`,`student_credit_id`),
+  UNIQUE KEY `uq_collection_reconciliation_receipt` (`institution_id`,`emergency_receipt_id`),
+  KEY `idx_collection_reconciliation_student` (`institution_id`,`student_id`,`session_id`),
+  CONSTRAINT `fk_collection_reconciliation_credit` FOREIGN KEY (`student_credit_id`) REFERENCES `student_fee_credits` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_collection_reconciliation_receipt` FOREIGN KEY (`emergency_receipt_id`) REFERENCES `emergency_receipts` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `fee_collection_reconciliation_lines` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL,
+  `reconciliation_id` bigint(20) unsigned NOT NULL,
+  `source_kind` enum('emergency_voucher','local_voucher') NOT NULL,
+  `reference_no` varchar(100) NOT NULL,
+  `amount` decimal(12,2) NOT NULL,
+  `received_date` date NOT NULL,
+  `sort_order` tinyint(3) unsigned NOT NULL DEFAULT 1,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_collection_reconciliation_reference` (`institution_id`,`reconciliation_id`,`reference_no`),
+  KEY `idx_collection_reconciliation_line_date` (`institution_id`,`received_date`),
+  CONSTRAINT `fk_collection_reconciliation_line_parent` FOREIGN KEY (`reconciliation_id`) REFERENCES `fee_collection_reconciliations` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 --
 -- Table structure for table `fee_challan_sequences`
 --
