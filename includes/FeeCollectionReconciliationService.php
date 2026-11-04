@@ -178,6 +178,32 @@ final class FeeCollectionReconciliationService
         return $result;
     }
 
+    public function getSourcesForStudents(array $studentIds, ?int $sessionId = null): array
+    {
+        $studentIds = array_values(array_unique(array_filter(array_map('intval', $studentIds), static fn(int $id): bool => $id > 0)));
+        if (!$studentIds) return [];
+
+        $placeholders = implode(',', array_fill(0, count($studentIds), '?'));
+        $sql = "SELECT r.student_id,r.original_amount,r.reason,e.receipt_code,
+                       l.source_kind,l.reference_no,l.amount,l.received_date,l.sort_order
+                FROM fee_collection_reconciliations r
+                JOIN emergency_receipts e ON e.id=r.emergency_receipt_id AND e.institution_id=r.institution_id
+                JOIN fee_collection_reconciliation_lines l ON l.reconciliation_id=r.id AND l.institution_id=r.institution_id
+                WHERE r.institution_id=? AND r.student_id IN ({$placeholders})" . ($sessionId !== null ? ' AND r.session_id=?' : '') . "
+                ORDER BY r.student_id,l.received_date,l.sort_order";
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) return [];
+        $params = array_merge([$this->institutionId], $studentIds, $sessionId !== null ? [$sessionId] : []);
+        $stmt->bind_param('i' . str_repeat('i', count($params) - 1), ...$params);
+        if (!$stmt->execute()) { $stmt->close(); return []; }
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+
+        $sources = [];
+        foreach ($rows as $row) $sources[(int)$row['student_id']][] = $row;
+        return $sources;
+    }
+
     private function error(string $message): array
     {
         return ['status'=>'error','message'=>$message];

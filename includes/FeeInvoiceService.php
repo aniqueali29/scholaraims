@@ -25,6 +25,7 @@ require_once __DIR__ . '/FeeConcessionService.php';
 require_once __DIR__ . '/AdmissionPaymentGateService.php';
 require_once __DIR__ . '/PaymentMethodService.php';
 require_once __DIR__ . '/FeePaymentService.php';
+require_once __DIR__ . '/FeeCollectionReconciliationService.php';
 require_once __DIR__ . '/FeeSettingsService.php';
 
 class FeeInvoiceService {
@@ -1567,6 +1568,9 @@ class FeeInvoiceService {
             $studentRows[(int)$inv['student_id']][] = $inv;
         }
 
+        $collectionSources = $studentIds
+            ? (new FeeCollectionReconciliationService($this->conn, $inst_id))->getSourcesForStudents($studentIds, $contractSessionId)
+            : [];
         $contractSummaries = [];
         if ($studentIds) {
             $contractPlaceholders = implode(',', array_fill(0, count($studentIds), '?'));
@@ -1858,6 +1862,7 @@ class FeeInvoiceService {
                 'is_student_group'     => true,
                 'student_group_id'     => 'student_' . $studentId,
                 'invoice_children'     => $rows,
+                'collection_sources'   => $collectionSources[$studentId] ?? [],
                 'invoice_count'        => count($rows),
                 'ledger_sections'      => $ledgerSections,
                 'package_invoice_count' => $ledgerSections['package']['count'],
