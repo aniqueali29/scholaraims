@@ -989,6 +989,14 @@
     background: #fafcff;
 }
 
+.admission-intake-card tbody tr.admission-intake-record-expired > td {
+    background: #fff7f7;
+}
+
+.admission-intake-card tbody tr.admission-intake-record-expired:hover > td {
+    background: #fff0f0;
+}
+
 .admission-intake-action-column:has(.admission-intake-actions-menu.show) {
     z-index: 4;
 }
