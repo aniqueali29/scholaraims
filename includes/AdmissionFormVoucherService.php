@@ -225,6 +225,7 @@ class AdmissionFormVoucherService {
                         fe.status AS exemption_status,
                         fe.authority_reference AS exemption_request_number,
                         fe.requested_concession_type AS concession_request_type,
+                        fe.requested_fee_scope AS concession_request_scope,
                         EXISTS (
                             SELECT 1
                             FROM admission_form_voucher_reissues avr

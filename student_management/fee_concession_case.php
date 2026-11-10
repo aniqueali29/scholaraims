@@ -28,6 +28,12 @@ if (!$case) {
     exit('Concession case file not found.');
 }
 $request = $case['request'];
+$feeScopeLabel = match ((string)($request['requested_fee_scope'] ?? '')) {
+    'admission' => 'Admission fee only',
+    'tuition' => 'Tuition fee package only',
+    'both' => 'Admission and tuition fee packages',
+    default => (string)$request['requested_concession_type'] === 'Exempted' ? 'Admission and tuition fee packages (legacy request)' : 'Tuition fee package',
+};
 $assignees = $case['assignees'] ?? [];
 $isPending = ($request['status'] === 'pending');
 $eligibleApprovers = ($canManageAssignments && $isPending) ? $service->getEligibleApprovers((int)$request['requested_by_user_id']) : [];
@@ -204,6 +210,7 @@ if (isset($_GET['print'])) {
                 <div class="col-md-6"><div class="info-card">
                     <h2 class="h6 fw-bold mb-3"><i class="fas fa-file-signature text-primary me-2"></i>Request Evidence</h2>
                     <div class="mb-3"><div class="label">Requested Concession</div><div class="value fs-5 text-primary"><?= $h($request['requested_concession_type']) ?></div></div>
+                    <div class="mb-3"><div class="label">Applies To</div><div class="value fw-bold"><?= $h($feeScopeLabel) ?></div></div>
                     <div class="mb-3"><div class="label">Reason</div><div class="value"><?= nl2br($h($request['reason'])) ?></div></div>
                     <div class="mb-3"><div class="label">Office Order / External Reference</div><div class="value"><?= $h($request['external_reference'] ?: 'Not provided') ?></div></div>
                     <div><div class="label">Assigned Approvers</div><div class="value"><?= $h(!empty($case['assigned_names']) ? implode(', ', $case['assigned_names']) : 'None (Assignment required)') ?></div></div>

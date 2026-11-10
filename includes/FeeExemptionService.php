@@ -98,7 +98,29 @@ final class FeeExemptionService {
     private ?array $cachedEligibleApproverIds = null;
     private ?array $cachedEligiblePendingAssigneeIds = null;
 
-    private function concessionInvoiceEligibility(array $invoice, string $concessionType): array {
+    private function normalizeFeeScope(string $concessionType, ?string $feeScope): string {
+        if ($concessionType !== 'Exempted') return 'tuition';
+        return in_array($feeScope, ['admission', 'tuition', 'both'], true) ? (string)$feeScope : 'both';
+    }
+
+    private function feeScopeSql(string $feeScope): string {
+        return match ($feeScope) {
+            'admission' => "financial_purpose = 'admission'",
+            'tuition' => "financial_purpose = 'tuition'",
+            default => "financial_purpose IN ('admission','tuition')",
+        };
+    }
+
+    private function concessionLabel(string $concessionType, ?string $feeScope): string {
+        if ($concessionType !== 'Exempted') return $concessionType . ' tuition concession';
+        return 'Exempted — ' . match ($this->normalizeFeeScope($concessionType, $feeScope)) {
+            'admission' => 'admission fee only',
+            'tuition' => 'tuition fee package only',
+            default => 'admission and tuition fee packages',
+        };
+    }
+
+    private function concessionInvoiceEligibility(array $invoice, string $concessionType, ?string $feeScope = null): array {
         $gross = round((float)($invoice['total_amount'] ?? 0) + (float)($invoice['discount_amount'] ?? 0), 2);
         $assignmentPurpose = strtolower(trim((string)($invoice['assignment_purpose'] ?? '')));
         $hasAuthoritativeAssignment = in_array($assignmentPurpose, ['admission', 'tuition', 'other'], true);
@@ -112,7 +134,12 @@ final class FeeExemptionService {
                 strtolower((string)($invoice['plan_type'] ?? '')) === 'admission'
                 || (int)($invoice['has_admission_items'] ?? 0) === 1
             ));
-        $targeted = $concessionType === 'Exempted' ? ($isAdmission || $isTuition) : $isTuition;
+        $resolvedScope = $this->normalizeFeeScope($concessionType, $feeScope);
+        $targeted = match ($resolvedScope) {
+            'admission' => $isAdmission,
+            'tuition' => $isTuition,
+            default => $isAdmission || $isTuition,
+        };
         $hasPayment = (float)($invoice['paid_amount'] ?? 0) > 0
             || (int)($invoice['payment_count'] ?? 0) > 0
             || in_array((string)($invoice['status'] ?? ''), ['paid', 'partial'], true);
@@ -290,13 +317,18 @@ final class FeeExemptionService {
         int $actorUserId,
         string $actorEmail,
         bool $manageTransaction = true,
-        array $approverUserIds = []
+        array $approverUserIds = [],
+        string $feeScope = ''
     ): array {
         $reason = trim($reason);
         $externalReference = trim($externalReference);
         if (!in_array($concessionType, ['Quarter', 'Half', 'Full', 'Exempted'], true)) {
             return ['status' => 'error', 'message' => 'Select a valid concession requiring approval.'];
         }
+        if ($concessionType === 'Exempted' && !in_array($feeScope, ['admission', 'tuition', 'both'], true)) {
+            return ['status' => 'error', 'message' => 'Select whether the admission fee, tuition fee, or both fee packages are being exempted.'];
+        }
+        $feeScope = $this->normalizeFeeScope($concessionType, $feeScope);
         if ($studentId <= 0 || $admissionId <= 0 || $sessionId <= 0) {
             return ['status' => 'error', 'message' => 'A valid student admission and session are required.'];
         }
@@ -330,9 +362,7 @@ final class FeeExemptionService {
                 FROM student_fee_plan_assignments
                 WHERE institution_id = ? AND session_id = ? AND admission_id = ? AND student_id = ?
                   AND status = 'active' AND (discount_policy_id IS NOT NULL OR contract_discount_amount > 0.009)
-                  AND " . ($concessionType === 'Exempted'
-                    ? "financial_purpose IN ('admission','tuition')"
-                    : "financial_purpose = 'tuition'") . "
+                  AND " . $this->feeScopeSql($feeScope) . "
                 ORDER BY id
                 LIMIT 1 FOR UPDATE");
             if (!$discountPolicy) throw new RuntimeException('Unable to verify payment discount eligibility.');
@@ -363,7 +393,7 @@ final class FeeExemptionService {
             $paymentActivity->close();
             $hasTargetPaymentActivity = false;
             foreach ($scopeInvoices as $scopeInvoice) {
-                $eligibility = $this->concessionInvoiceEligibility($scopeInvoice, $concessionType);
+                $eligibility = $this->concessionInvoiceEligibility($scopeInvoice, $concessionType, $feeScope);
                 if ($eligibility['targeted'] && $eligibility['has_payment']) {
                     $hasTargetPaymentActivity = true;
                     break;
@@ -374,11 +404,11 @@ final class FeeExemptionService {
             }
 
             $insert = $this->conn->prepare("INSERT INTO fee_exemptions
-                (institution_id, session_id, student_id, admission_id, requested_concession_type, reason, authority_reference, external_reference, requested_by_user_id)
-                VALUES (?, ?, ?, ?, ?, ?, '', ?, ?)");
+                (institution_id, session_id, student_id, admission_id, requested_concession_type, requested_fee_scope, reason, authority_reference, external_reference, requested_by_user_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, ?)");
             if (!$insert) throw new RuntimeException('Unable to prepare concession request.');
             $requesterId = $actorUserId > 0 ? $actorUserId : null;
-            $insert->bind_param('iiiisssi', $this->institutionId, $sessionId, $studentId, $admissionId, $concessionType, $reason, $externalReference, $requesterId);
+            $insert->bind_param('iiiissssi', $this->institutionId, $sessionId, $studentId, $admissionId, $concessionType, $feeScope, $reason, $externalReference, $requesterId);
             if (!$insert->execute()) {
                 $duplicate = $insert->errno === 1062;
                 $message = $insert->error;
@@ -422,6 +452,7 @@ final class FeeExemptionService {
                     'session_id' => $sessionId,
                     'admission_id' => $admissionId,
                     'requested_concession_type' => $concessionType,
+                    'requested_fee_scope' => $feeScope,
                     'request_number' => $requestNumber,
                     'external_reference' => $externalReference,
                 ]);
@@ -432,11 +463,12 @@ final class FeeExemptionService {
                     'admission_id' => $admissionId,
                     'request_number' => $requestNumber,
                     'requested_concession_type' => $concessionType,
+                    'requested_fee_scope' => $feeScope,
                     'assigned_approver_ids' => $approverIds,
                     'assigned_approver_names' => $approverNames,
                 ]);
 
-            $emailDeliveries = $this->stageApprovalEmails($requestId, $requestNumber, $concessionType, (string)$admission['student_name'], (string)$admission['roll_no'], $validatedApprovers);
+            $emailDeliveries = $this->stageApprovalEmails($requestId, $requestNumber, $this->concessionLabel($concessionType, $feeScope), (string)$admission['student_name'], (string)$admission['roll_no'], $validatedApprovers);
 
             if ($manageTransaction) $this->conn->commit();
             if ($manageTransaction) {
@@ -448,7 +480,7 @@ final class FeeExemptionService {
 
             return [
                 'status' => 'success',
-                'message' => $concessionType . ' concession request ' . $requestNumber . ' submitted. Pending approval from: ' . implode(', ', $approverNames),
+                'message' => $this->concessionLabel($concessionType, $feeScope) . ' request ' . $requestNumber . ' submitted. Pending approval from: ' . implode(', ', $approverNames),
                 'exemption_id' => $requestId,
                 'request_number' => $requestNumber,
                 'assigned_approvers' => $validatedApprovers,
@@ -517,7 +549,7 @@ final class FeeExemptionService {
                 'student_name' => (string)($request['student_name'] ?? ''),
                 'student_reference' => (string)($request['student_reference'] ?? ''),
                 'request_number' => (string)($request['authority_reference'] ?? ''),
-                'concession_type' => (string)($request['requested_concession_type'] ?? ''),
+                'concession_type' => $this->concessionLabel((string)($request['requested_concession_type'] ?? ''), $request['requested_fee_scope'] ?? null),
                 'decision' => ucfirst($decision),
                 'rejection_reason' => $rejectionReason,
             ],
@@ -889,7 +921,7 @@ final class FeeExemptionService {
         };
         $summary = ['gross_amount' => 0.0, 'requested_discount' => 0.0, 'projected_payable' => 0.0, 'paid_amount' => 0.0];
         foreach ($invoices as &$invoice) {
-            $eligibility = $this->concessionInvoiceEligibility($invoice, (string)$request['requested_concession_type']);
+            $eligibility = $this->concessionInvoiceEligibility($invoice, (string)$request['requested_concession_type'], $request['requested_fee_scope'] ?? null);
             $gross = $eligibility['gross'];
             $eligible = $eligibility['eligible'];
             $requestedDiscount = $eligible ? round($gross * $rate, 2) : 0.0;
@@ -1194,6 +1226,7 @@ final class FeeExemptionService {
                 $this->recordAudit('FEE_EXEMPTION_REJECTED', $exemptionId, $studentId, $actorUserId, $actorEmail,
                     'Fee concession request rejected by an authorized user.', [
                         'requested_concession_type' => (string)$request['requested_concession_type'],
+                        'requested_fee_scope' => $this->normalizeFeeScope((string)$request['requested_concession_type'], $request['requested_fee_scope'] ?? null),
                         'rejection_reason' => $rejectionReason,
                     ]);
                 $emailDeliveries = $this->stageDecisionEmails($request, 'rejected', $rejectionReason);
@@ -1203,13 +1236,12 @@ final class FeeExemptionService {
             }
 
             $concessionType = (string)$request['requested_concession_type'];
+            $feeScope = $this->normalizeFeeScope($concessionType, $request['requested_fee_scope'] ?? null);
             $discountPolicy = $this->conn->prepare("SELECT id
                 FROM student_fee_plan_assignments
                 WHERE institution_id = ? AND session_id = ? AND admission_id = ? AND student_id = ?
                   AND status = 'active' AND (discount_policy_id IS NOT NULL OR contract_discount_amount > 0.009)
-                  AND " . ($concessionType === 'Exempted'
-                    ? "financial_purpose IN ('admission','tuition')"
-                    : "financial_purpose = 'tuition'") . "
+                  AND " . $this->feeScopeSql($feeScope) . "
                 ORDER BY id
                 LIMIT 1 FOR UPDATE");
             if (!$discountPolicy) throw new RuntimeException('Unable to verify payment discount eligibility.');
@@ -1250,7 +1282,7 @@ final class FeeExemptionService {
             };
             $concessionService = new FeeConcessionService($this->conn, $this->institutionId);
             foreach ($invoices as $invoice) {
-                $eligibility = $this->concessionInvoiceEligibility($invoice, $concessionType);
+                $eligibility = $this->concessionInvoiceEligibility($invoice, $concessionType, $feeScope);
                 if (!$eligibility['targeted']) continue;
                 if ($eligibility['has_payment']) {
                     throw new DomainException('Concession cannot be approved because at least one invoice has payment activity. Use the refund or credit workflow.');
@@ -1280,14 +1312,13 @@ final class FeeExemptionService {
             }
             if (!$invoiceIds) throw new DomainException('No eligible unpaid invoice amount remains for this concession.');
 
-            $assignmentPurposeSql = $concessionType === 'Exempted'
-                ? "financial_purpose IN ('admission','tuition')"
-                : "financial_purpose = 'tuition'";
+            $assignmentPurposeSql = $this->feeScopeSql($feeScope);
             $concessionSnapshot = json_encode([
                 'source' => 'fee_exemption',
                 'exemption_id' => $exemptionId,
                 'authority_reference' => (string)$request['authority_reference'],
                 'concession_type' => $concessionType,
+                'fee_scope' => $feeScope,
                 'rate' => $discountRate,
                 'approved_by_user_id' => $actorId,
                 'approved_at' => (new DateTimeImmutable())->format(DateTimeInterface::ATOM),
@@ -1338,6 +1369,7 @@ final class FeeExemptionService {
                     'session_id' => (int)$request['session_id'],
                     'admission_id' => (int)$request['admission_id'],
                     'requested_concession_type' => $concessionType,
+                    'requested_fee_scope' => $feeScope,
                     'invoice_ids' => $invoiceIds,
                     'discount_applied' => round($discountTotal, 2),
                     'request_number' => (string)$request['authority_reference'],
@@ -1348,7 +1380,7 @@ final class FeeExemptionService {
             foreach ($emailDeliveries as $index => $delivery) $emailDeliveries[$index] = EmailService::dispatchStagedResult($this->institutionId, $delivery);
             return [
                 'status' => 'success',
-                'message' => $concessionType . ' concession approved and applied.',
+                'message' => $this->concessionLabel($concessionType, $feeScope) . ' approved and applied.',
                 'invoice_ids' => $invoiceIds,
                 'email_delivery' => $emailDeliveries[0],
                 'email_deliveries' => $emailDeliveries,

@@ -2283,6 +2283,20 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 }
 
 .provisional-approval-fields.d-none { display: none !important; }
+.provisional-exemption-scope {
+    display: grid;
+    align-items: end;
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(260px, 5fr) minmax(280px, 7fr);
+    gap: 0.75rem 1rem;
+    padding: 0.9rem 1rem;
+    border: 1px solid #bfdbfe;
+    border-radius: 0.85rem;
+    background: #eff6ff;
+}
+.provisional-exemption-scope.d-none { display: none !important; }
+.provisional-exemption-scope-note { display: flex; align-items: center; gap: 0.55rem; min-height: 42px; color: #475569; font-size: 0.76rem; }
+.provisional-exemption-scope-note i { color: #2563eb; }
 .provisional-approval-approvers { grid-column: 1 / -1; }
 .provisional-field-label { min-height: 18px; }
 .provisional-optional-label { color: #64748b; font-weight: 500; }
@@ -2372,6 +2386,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     }
 
     .provisional-approval-fields { grid-template-columns: minmax(0, 1fr); }
+    .provisional-exemption-scope { grid-template-columns: minmax(0, 1fr); }
     .provisional-approval-approvers { grid-column: 1; }
     .provisional-approver-summary { align-items: flex-start; flex-direction: column; gap: 0.2rem; }
 }
