@@ -1027,6 +1027,14 @@
     font-size: 0.84rem;
 }
 
+.admission-intake-actions-menu .dropdown-item:hover,
+.admission-intake-actions-menu .dropdown-item:focus,
+.admission-intake-actions-menu .dropdown-item:active,
+.admission-intake-actions-menu .dropdown-item.active {
+    color: #1d4e89;
+    background-color: #eaf2ff;
+}
+
 .admission-intake-correction-menu {
     min-width: 260px;
 }
