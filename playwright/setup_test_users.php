@@ -82,6 +82,9 @@ foreach ($testUsers as $user) {
     // Generate a fixed or strong local test password
     $rawPassword = 'E2E_Pass_' . substr(hash('sha256', $user['email'] . 'scholaraims_local_salt'), 0, 12) . '!';
     $hashedPassword = password_hash($rawPassword, PASSWORD_BCRYPT);
+    $isAdminFixture = $user['env_prefix'] === 'E2E_ADMIN';
+    $twoFactorEnabled = $isAdminFixture ? 1 : 0;
+    $twoFactorSecret = $isAdminFixture ? 'JBSWY3DPEHPK3PXP' : null;
 
     // Check if user exists
     $stmt = $conn->prepare("SELECT id FROM users WHERE email = ?");
@@ -92,20 +95,26 @@ foreach ($testUsers as $user) {
     $stmt->close();
 
     if ($existing) {
-        $updateStmt = $conn->prepare("UPDATE users SET name = ?, username = ?, password = ?, role = ?, permissions = ?, is_verified = 1, blocked = 0, two_factor_enabled = 0 WHERE id = ?");
-        $updateStmt->bind_param("sssssi", $user['name'], $user['username'], $hashedPassword, $user['role'], $user['permissions'], $existing['id']);
+        $userId = (int)$existing['id'];
+        $updateStmt = $conn->prepare("UPDATE users SET name = ?, username = ?, password = ?, role = ?, permissions = ?, is_verified = 1, blocked = 0, two_factor_enabled = ?, two_factor_secret = ? WHERE id = ?");
+        $updateStmt->bind_param("sssssisi", $user['name'], $user['username'], $hashedPassword, $user['role'], $user['permissions'], $twoFactorEnabled, $twoFactorSecret, $userId);
         $updateStmt->execute();
         $updateStmt->close();
         echo "  [UPDATED] {$user['name']} ({$user['email']}) -> Role: {$user['role']}\n";
     } else {
-        $insertStmt = $conn->prepare("INSERT INTO users (name, slug, email, username, password, role, permissions, institution_id, is_verified, blocked, two_factor_enabled) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 0, 0)");
+        $insertStmt = $conn->prepare("INSERT INTO users (name, slug, email, username, password, role, permissions, institution_id, is_verified, blocked, two_factor_enabled, two_factor_secret) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)");
         $slug = $user['username'];
-        $insertStmt->bind_param("sssssssi", $user['name'], $slug, $user['email'], $user['username'], $hashedPassword, $user['role'], $user['permissions'], $user['institution_id']);
+        $insertStmt->bind_param("sssssssiis", $user['name'], $slug, $user['email'], $user['username'], $hashedPassword, $user['role'], $user['permissions'], $user['institution_id'], $twoFactorEnabled, $twoFactorSecret);
         $insertStmt->execute();
         $userId = $insertStmt->insert_id;
         $insertStmt->close();
 
     }
+
+    $sessionCleanup = $conn->prepare("UPDATE active_login_sessions SET ended_at = COALESCE(ended_at, UTC_TIMESTAMP()), revoked_at = COALESCE(revoked_at, UTC_TIMESTAMP()), end_reason = COALESCE(end_reason, 'e2e_fixture_reset') WHERE institution_id = ? AND owner_user_id = ? AND ended_at IS NULL AND revoked_at IS NULL");
+    $sessionCleanup->bind_param('ii', $user['institution_id'], $userId);
+    $sessionCleanup->execute();
+    $sessionCleanup->close();
 
     // If student role, ensure students table record exists
     if ($user['role'] === 'student') {
@@ -126,6 +135,9 @@ foreach ($testUsers as $user) {
 
     $envLines[] = "{$user['env_prefix']}_EMAIL={$user['email']}";
     $envLines[] = "{$user['env_prefix']}_PASSWORD={$rawPassword}";
+    if ($isAdminFixture) {
+        $envLines[] = "E2E_ADMIN_TOTP_SECRET={$twoFactorSecret}";
+    }
 }
 
 // Keep the dedicated teacher useful for program-scoped Subject/Timetable browser tests.

@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/audit_helpers.php';
+require_once __DIR__ . '/app_context.php';
 
 class SectionManagementService {
     private mysqli $conn;
@@ -14,7 +15,7 @@ class SectionManagementService {
     }
 
     private function isUnrestricted(string $role): bool {
-        return in_array(strtolower(trim($role)), ['super_admin', 'admin'], true);
+        return hasInstitutionWideAcademicScopeForRole($role);
     }
 
     private function getPermittedTechnologies(int $userId, string $role): array {

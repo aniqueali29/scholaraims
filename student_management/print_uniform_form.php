@@ -15,7 +15,7 @@ $institution = requireInstitutionApproval($conn, 'institution_register.php');
 $institutionId = (int)$institution['id'];
 
 $role = strtolower((string)($_SESSION['role'] ?? ''));
-$canPrintAdmissionForm = checkPermission('admission_lifecycle') || in_array($role, ['admin', 'super_admin'], true);
+$canPrintAdmissionForm = checkPermission('admission_lifecycle');
 if (!$canPrintAdmissionForm) {
     http_response_code(403);
     die('Access Denied: Admission permission required.');

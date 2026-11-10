@@ -16,7 +16,7 @@ $inst_id = (int)$institution['id'];
 
 requireLogin($_SERVER['REQUEST_URI'] ?? null, false, null, 'Access Denied.');
 
-if (!isset($_SESSION['role']) || ($_SESSION['role'] !== 'admin' && !checkPermission('library_analytics') && !checkPermission('library'))) {
+if (!checkPermission('library_analytics') && !checkPermission('library')) {
     http_response_code(403);
     exit("Access Denied.");
 }

@@ -46,6 +46,15 @@ if (!$institution) {
 $institutionId = (int)$institution['id'];
 $adminEmail = 'admin@scholaraims.local';
 $staffService = new StaffService($conn);
+$staffDepartmentStmt = $conn->prepare("SELECT id FROM staff_departments WHERE institution_id = ? AND source_role_id IS NOT NULL AND is_active = 1 ORDER BY id ASC LIMIT 1");
+$staffDepartmentStmt->bind_param('i', $institutionId);
+$staffDepartmentStmt->execute();
+$staffDepartmentId = (int)($staffDepartmentStmt->get_result()->fetch_assoc()['id'] ?? 0);
+$staffDepartmentStmt->close();
+if ($staffDepartmentId <= 0) {
+    echo "No active organizational staff department found for testing.\n";
+    exit(1);
+}
 
 try {
     // -------------------------------------------------------------------------
@@ -84,6 +93,7 @@ try {
         'name'            => 'DEV_TEST_Scoping_Staff',
         'email'           => $staffEmail1,
         'role'            => 'staff',
+        'staff_department_id' => $staffDepartmentId,
         'department_tech' => $firstDeptId . '|0',
         'technology_ids'  => [$techAlphaId, $techBetaId], // Tech Beta belongs to Dept Beta!
         'employment_type' => 'Full-time'
@@ -109,6 +119,7 @@ try {
         'name'            => 'DEV_TEST_Scoping_Staff_Updated',
         'email'           => $staffEmail1,
         'role'            => 'staff',
+        'staff_department_id' => $staffDepartmentId,
         'department_tech' => $firstDeptId . '|0',
         'technology_ids'  => [$techBetaId], // Only foreign tech submitted
         'employment_type' => 'Full-time'
@@ -144,6 +155,7 @@ try {
         'name'            => 'DEV_TEST_Foreign_Dept_Staff',
         'email'           => 'dev_test_foreign_dept_' . time() . '_' . mt_rand(100, 999) . '@scholaraims.local',
         'role'            => 'staff',
+        'staff_department_id' => $staffDepartmentId,
         'department_tech' => $foreignDeptId . '|0',
         'employment_type' => 'Full-time'
     ], null, $adminEmail, $institution);
@@ -154,6 +166,7 @@ try {
         'name'            => 'DEV_TEST_Scoping_Staff_Updated',
         'email'           => $staffEmail1,
         'role'            => 'staff',
+        'staff_department_id' => $staffDepartmentId,
         'department_tech' => $foreignDeptId . '|0',
         'employment_type' => 'Full-time'
     ], null, $adminEmail);
@@ -205,6 +218,7 @@ try {
         'name'            => 'DEV_TEST_Payroll_Staff',
         'email'           => $staffEmailA,
         'role'            => 'teacher',
+        'staff_department_id' => $staffDepartmentId,
         'employment_type' => 'Full-time'
     ], null, $adminEmail, $institution);
     $staffIdA = (int)$createA['user_id'];
@@ -246,7 +260,7 @@ try {
     $chkStaffAfter->close();
     // Staff B: Has a loan account record
     $staffEmailB = 'dev_test_loan_staff_' . time() . '_' . mt_rand(100, 999) . '@scholaraims.local';
-    $createB = $staffService->createStaff($institutionId, ['name' => 'DEV_TEST_Loan_Staff', 'email' => $staffEmailB, 'role' => 'staff'], null, $adminEmail, $institution);
+    $createB = $staffService->createStaff($institutionId, ['name' => 'DEV_TEST_Loan_Staff', 'email' => $staffEmailB, 'role' => 'staff', 'staff_department_id' => $staffDepartmentId], null, $adminEmail, $institution);
     $staffIdB = (int)$createB['user_id'];
     $createdUserIds[] = $staffIdB;
 
@@ -268,13 +282,23 @@ try {
 
     // Staff C: Has an assigned teaching subject
     $staffEmailC = 'dev_test_subject_staff_' . time() . '_' . mt_rand(100, 999) . '@scholaraims.local';
-    $createC = $staffService->createStaff($institutionId, ['name' => 'DEV_TEST_Subject_Staff', 'email' => $staffEmailC, 'role' => 'teacher'], null, $adminEmail, $institution);
+    $createC = $staffService->createStaff($institutionId, ['name' => 'DEV_TEST_Subject_Staff', 'email' => $staffEmailC, 'role' => 'teacher', 'staff_department_id' => $staffDepartmentId], null, $adminEmail, $institution);
+    sfr_assert(($createC['success'] ?? false) === true, "Created subject-assigned staff fixture");
     $staffIdC = (int)$createC['user_id'];
     $createdUserIds[] = $staffIdC;
 
-    $subjStmt = $conn->prepare("INSERT INTO subjects (institution_id, subject_name, class_name, teacher_id) VALUES (?, 'DEV_TEST_Subject', 'Class 10', ?)");
-    $subjStmt->bind_param("ii", $institutionId, $staffIdC);
-    $subjStmt->execute();
+    $classStmt = $conn->prepare("SELECT id, class_name FROM academic_classes WHERE institution_id = ? AND is_active = 1 ORDER BY id ASC LIMIT 1");
+    $classStmt->bind_param('i', $institutionId);
+    $classStmt->execute();
+    $academicClass = $classStmt->get_result()->fetch_assoc();
+    $classStmt->close();
+    sfr_assert(is_array($academicClass), "Resolved an active academic class for dependency fixtures");
+    $academicClassId = (int)$academicClass['id'];
+    $academicClassName = (string)$academicClass['class_name'];
+
+    $subjStmt = $conn->prepare("INSERT INTO subjects (institution_id, subject_name, class_name, academic_class_id, teacher_id) VALUES (?, 'DEV_TEST_Subject', ?, ?, ?)");
+    $subjStmt->bind_param("isii", $institutionId, $academicClassName, $academicClassId, $staffIdC);
+    sfr_assert($subjStmt->execute(), "Created teaching subject dependency fixture: " . $subjStmt->error);
     $subjId = $conn->insert_id;
     $subjStmt->close();
 
@@ -289,13 +313,32 @@ try {
 
     // Staff D: Has an active timetable slot
     $staffEmailD = 'dev_test_tt_staff_' . time() . '_' . mt_rand(100, 999) . '@scholaraims.local';
-    $createD = $staffService->createStaff($institutionId, ['name' => 'DEV_TEST_Timetable_Staff', 'email' => $staffEmailD, 'role' => 'teacher'], null, $adminEmail, $institution);
+    $createD = $staffService->createStaff($institutionId, [
+        'name' => 'DEV_TEST_Timetable_Staff',
+        'email' => $staffEmailD,
+        'role' => 'teacher',
+        'staff_department_id' => $staffDepartmentId,
+        'department_tech' => $firstDeptId . '|' . $techAlphaId,
+        'technology_ids' => [$techAlphaId],
+    ], null, $adminEmail, $institution);
+    sfr_assert(($createD['success'] ?? false) === true, "Created timetable-assigned staff fixture");
     $staffIdD = (int)$createD['user_id'];
     $createdUserIds[] = $staffIdD;
 
-    $ttStmt = $conn->prepare("INSERT INTO timetables (institution_id, class_name, staff_id, day_of_week, start_time, end_time) VALUES (?, 'Class 9', ?, 'Monday', '09:00:00', '09:45:00')");
-    $ttStmt->bind_param("ii", $institutionId, $staffIdD);
-    $ttStmt->execute();
+    $sessionStmt = $conn->prepare("SELECT id FROM academic_sessions WHERE institution_id = ? ORDER BY is_active DESC, id DESC LIMIT 1");
+    $sessionStmt->bind_param('i', $institutionId);
+    $sessionStmt->execute();
+    $academicSessionId = (int)($sessionStmt->get_result()->fetch_assoc()['id'] ?? 0);
+    $sessionStmt->close();
+    sfr_assert($academicSessionId > 0, "Resolved an academic session for timetable dependency fixture");
+    $ttSubjectStmt = $conn->prepare("INSERT INTO subjects (institution_id, subject_name, class_name, academic_class_id, technology_id, teacher_id) VALUES (?, 'DEV_TEST_Timetable_Subject', ?, ?, ?, ?)");
+    $ttSubjectStmt->bind_param('isiii', $institutionId, $academicClassName, $academicClassId, $techAlphaId, $staffIdD);
+    sfr_assert($ttSubjectStmt->execute(), "Created timetable subject fixture: " . $ttSubjectStmt->error);
+    $ttSubjectId = (int)$conn->insert_id;
+    $ttSubjectStmt->close();
+    $ttStmt = $conn->prepare("INSERT INTO timetables (institution_id, session_id, class_name, academic_class_id, section, subject_id, technology_id, staff_id, day_of_week, start_time, end_time) VALUES (?, ?, ?, ?, 'A', ?, ?, ?, 'Monday', '09:00:00', '09:45:00')");
+    $ttStmt->bind_param("iisiiii", $institutionId, $academicSessionId, $academicClassName, $academicClassId, $ttSubjectId, $techAlphaId, $staffIdD);
+    sfr_assert($ttStmt->execute(), "Created timetable dependency fixture: " . $ttStmt->error);
     $ttId = $conn->insert_id;
     $ttStmt->close();
 
@@ -305,6 +348,7 @@ try {
 
     // Clean up timetable slot and clean delete
     $conn->query("DELETE FROM timetables WHERE id = $ttId");
+    $conn->query("DELETE FROM subjects WHERE id = $ttSubjectId");
     $delTtClean = $staffService->deleteStaff($institutionId, $staffIdD, $adminEmail);
     sfr_assert($delTtClean['success'] === true, "Deletion succeeded once timetable slot was removed");
 
@@ -317,8 +361,8 @@ try {
     $emailS1 = 'dev_test_s1_' . time() . '_' . mt_rand(100, 999) . '@scholaraims.local';
     $emailS2 = 'dev_test_s2_' . time() . '_' . mt_rand(100, 999) . '@scholaraims.local';
 
-    $s1 = $staffService->createStaff($institutionId, ['name' => 'DEV_TEST_Staff_1', 'email' => $emailS1, 'role' => 'staff'], null, $adminEmail, $institution);
-    $s2 = $staffService->createStaff($institutionId, ['name' => 'DEV_TEST_Staff_2', 'email' => $emailS2, 'role' => 'staff'], null, $adminEmail, $institution);
+    $s1 = $staffService->createStaff($institutionId, ['name' => 'DEV_TEST_Staff_1', 'email' => $emailS1, 'role' => 'staff', 'staff_department_id' => $staffDepartmentId], null, $adminEmail, $institution);
+    $s2 = $staffService->createStaff($institutionId, ['name' => 'DEV_TEST_Staff_2', 'email' => $emailS2, 'role' => 'staff', 'staff_department_id' => $staffDepartmentId], null, $adminEmail, $institution);
     $uid1 = (int)$s1['user_id'];
     $uid2 = (int)$s2['user_id'];
     $createdUserIds[] = $uid1;

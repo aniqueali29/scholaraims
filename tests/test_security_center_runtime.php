@@ -22,6 +22,31 @@ $superAdminEmails = [];
 $sessionIds = [];
 $testIp = '198.51.100.77';
 $email = "dev_test_security_{$suffix}@example.invalid";
+$securitySettingKeys = [
+    'SECURITY_ALERT_EMAILS_ENABLED',
+    'SECURITY_ALERT_NEW_DEVICE',
+    'SECURITY_ALERT_NEW_NETWORK',
+    'SECURITY_ALERT_REPEATED_LOGIN_FAILURE',
+    'SECURITY_ALERT_MASS_EXPORT',
+    'SECURITY_ALERT_PERMISSION_CHANGE',
+];
+$securitySettingSnapshot = [];
+$settingPlaceholders = implode(',', array_fill(0, count($securitySettingKeys), '?'));
+$settingTypes = str_repeat('s', count($securitySettingKeys));
+$settingsQuery = $conn->prepare("SELECT setting_key, setting_value FROM app_settings WHERE setting_key IN ({$settingPlaceholders})");
+$settingsQuery->bind_param($settingTypes, ...$securitySettingKeys);
+$settingsQuery->execute();
+foreach ($settingsQuery->get_result()->fetch_all(MYSQLI_ASSOC) as $settingRow) {
+    $securitySettingSnapshot[(string)$settingRow['setting_key']] = (string)$settingRow['setting_value'];
+}
+$settingsQuery->close();
+$enableSetting = $conn->prepare("INSERT INTO app_settings (setting_key, setting_value) VALUES (?, 'true') ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)");
+foreach ($securitySettingKeys as $settingKey) {
+    $enableSetting->bind_param('s', $settingKey);
+    $enableSetting->execute();
+}
+$enableSetting->close();
+MailConfig::bootstrap($conn);
 
 try {
     $primaryCode = strtoupper('PS' . substr($suffix, 0, 8));
@@ -289,6 +314,22 @@ try {
     security_runtime_assert($alertService->transition($institutionId, (int)$alerts[0]['id'], $userId, 'acknowledged'), 'Alert acknowledgement is tenant scoped and persisted.');
     security_runtime_assert(!$alertService->transition($otherInstitutionId, (int)$alerts[0]['id'], $userId, 'resolved'), 'Cross-tenant alert management fails closed.');
 } finally {
+    $restoreSetting = $conn->prepare('INSERT INTO app_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)');
+    $deleteSetting = $conn->prepare('DELETE FROM app_settings WHERE setting_key = ?');
+    foreach ($securitySettingKeys as $settingKey) {
+        if (array_key_exists($settingKey, $securitySettingSnapshot)) {
+            $settingValue = $securitySettingSnapshot[$settingKey];
+            $restoreSetting->bind_param('ss', $settingKey, $settingValue);
+            $restoreSetting->execute();
+        } else {
+            $deleteSetting->bind_param('s', $settingKey);
+            $deleteSetting->execute();
+        }
+    }
+    $restoreSetting->close();
+    $deleteSetting->close();
+    MailConfig::bootstrap($conn);
+
     if ($userId > 0) {
         foreach (['security_alerts', 'authentication_events', 'audit_events', 'active_login_sessions'] as $table) {
             $column = $table === 'audit_events' ? 'actor_user_id' : ($table === 'active_login_sessions' ? 'owner_user_id' : 'subject_user_id');

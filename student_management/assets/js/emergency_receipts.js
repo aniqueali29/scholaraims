@@ -21,6 +21,9 @@
     const tab = select.closest('#batch-history-pane') ? 'batches' : 'recent';
     navigateActivity(tab, 1, Number(select.value || 25));
   }));
+  const requestKey = () => (window.crypto && typeof window.crypto.randomUUID === 'function')
+    ? window.crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(16).slice(2)}-${Math.random().toString(16).slice(2)}`;
   const submit = async form => {
     const response = await fetch('emergency_receipts.php?ajax=1', { method: 'POST', body: new FormData(form), credentials: 'same-origin' });
     return response.json();
@@ -56,6 +59,7 @@
     if (!refundForm || !window.bootstrap) return;
     refundForm.querySelector('[name="student_credit_id"]').value = button.dataset.creditId || '';
     refundForm.querySelector('[name="admission_id"]').value = button.dataset.admissionId || '';
+    refundForm.querySelector('[name="refund_request_key"]').value = requestKey();
     refundForm.querySelector('[name="amount"]').value = button.dataset.amount || '';
     refundForm.querySelector('[name="amount"]').max = button.dataset.amount || '';
     document.getElementById('refundEmergencyCreditLabel').textContent = `${button.dataset.receipt}: available Rs. ${button.dataset.amount}`;

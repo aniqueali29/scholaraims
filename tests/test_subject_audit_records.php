@@ -14,6 +14,7 @@ $testExitCode = 0;
 $csvPath = null;
 $auditEmail = null;
 $institutionId = 0;
+$academicClassIds = [];
 $fixturePrefix = 'DEV_TEST_SUBJECT_AUDIT_';
 
 try {
@@ -44,6 +45,14 @@ try {
     $importName = $fixturePrefix . 'IMPORTED_' . $suffix;
     $code = 'AUD-' . $suffix;
     $service = new TimetableService($conn, $institutionId, (int)($institution['active_session_id'] ?? 0));
+
+    $classFixture = $conn->prepare('INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES (?, ?, 1, ?, 1)');
+    foreach ([[$sourceClass, 991], [$importClass, 992]] as [$className, $sequence]) {
+        $classFixture->bind_param('isi', $institutionId, $className, $sequence);
+        audit_assert($classFixture->execute(), 'Unable to create active class fixture.');
+        $academicClassIds[] = (int)$classFixture->insert_id;
+    }
+    $classFixture->close();
 
     $created = $service->addSubject($teacherId, $auditEmail, [
         'subject_name' => $initialName,
@@ -133,6 +142,12 @@ try {
         $deleteSubjects->bind_param('iss', $institutionId, $pattern, $pattern);
         $deleteSubjects->execute();
         $deleteSubjects->close();
+        foreach ($academicClassIds as $academicClassId) {
+            $deleteClass = $conn->prepare('DELETE FROM academic_classes WHERE id = ? AND institution_id = ?');
+            $deleteClass->bind_param('ii', $academicClassId, $institutionId);
+            $deleteClass->execute();
+            $deleteClass->close();
+        }
         if ($auditEmail) {
             $deleteLogs = $conn->prepare('DELETE FROM admin_logs WHERE institution_id = ? AND admin_email = ?');
             $deleteLogs->bind_param('is', $institutionId, $auditEmail);

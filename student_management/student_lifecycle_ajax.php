@@ -20,12 +20,11 @@ require_once __DIR__ . '/../includes/RollNumberService.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
-// Require Login
-if (!isset($_SESSION['user_id']) || !isset($_SESSION['role'])) {
-    http_response_code(401);
-    echo json_encode(['success' => false, 'error' => 'UNAUTHENTICATED', 'message' => 'Please log in to continue.']);
-    exit;
-}
+requireLogin(null, true, [
+    'success' => false,
+    'error' => 'UNAUTHENTICATED',
+    'message' => 'Please log in to continue.',
+]);
 
 if ($_SESSION['role'] === 'student') {
     http_response_code(403);
@@ -50,17 +49,13 @@ $feeSettingsService = new FeeSettingsService($conn, $institutionId);
 
 $action = trim($_REQUEST['action'] ?? '');
 
-// Action-aware RBAC Gating
-$isSuperAdmin = ($userRole === 'super_admin');
-$isAdmin = in_array($userRole, ['admin', 'super_admin'], true);
+// Action-aware RBAC gating. Role names never override explicit user permissions.
 $hasLifecyclePerm = checkPermission('admission_lifecycle');
 $hasViewHistory = checkPermission('view_lifecycle_history');
-$hasRefundPerm = checkPermission('issue_refund') || checkPermission('finance') || ($userRole === 'accountant');
+$hasRefundPerm = checkPermission('issue_refund') || checkPermission('finance');
 
 $isAuthorized = false;
-if ($isSuperAdmin || $isAdmin) {
-    $isAuthorized = true;
-} elseif (in_array($action, ['issue_refund', 'calculate_refund_breakdown'], true)) {
+if (in_array($action, ['issue_refund', 'calculate_refund_breakdown'], true)) {
     $isAuthorized = $hasRefundPerm;
 } elseif (in_array($action, ['get_refund_history'], true)) {
     $isAuthorized = $hasRefundPerm || $hasViewHistory;
@@ -90,7 +85,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 try {
     switch ($action) {
         case 'get_admission_details': {
-            if (!$hasLifecyclePerm && !$hasViewHistory && !$hasRefundPerm && !$isAdmin) {
+            if (!$hasLifecyclePerm && !$hasViewHistory && !$hasRefundPerm) {
                 http_response_code(403);
                 echo json_encode(['success' => false, 'error' => 'FORBIDDEN', 'message' => 'Permission required to view admission lifecycle history.']);
                 exit;
@@ -156,7 +151,7 @@ try {
         }
 
         case 'preview_transfer_technology_roll': {
-            if (!checkPermission('transfer_student') && !in_array($userRole, ['admin', 'super_admin'], true)) {
+            if (!checkPermission('transfer_student')) {
                 http_response_code(403);
                 echo json_encode(['success' => false, 'error' => 'FORBIDDEN', 'message' => 'Permission required to preview transfer roll numbers.']);
                 exit;
@@ -178,7 +173,7 @@ try {
         }
 
         case 'preview_transfer_shift_roll': {
-            if (!checkPermission('transfer_student') && !in_array($userRole, ['admin', 'super_admin'], true)) {
+            if (!checkPermission('transfer_student')) {
                 http_response_code(403);
                 echo json_encode(['success' => false, 'error' => 'FORBIDDEN', 'message' => 'Permission required to preview transfer roll numbers.']);
                 exit;
@@ -210,7 +205,7 @@ try {
         }
 
         case 'request_transfer_fee_override_otp': {
-            if (!checkPermission('transfer_student') && !in_array($userRole, ['admin', 'super_admin'], true)) {
+            if (!checkPermission('transfer_student')) {
                 http_response_code(403);
                 echo json_encode(['success' => false, 'error' => 'FORBIDDEN', 'message' => 'Permission required to transfer students.']);
                 exit;
@@ -227,7 +222,7 @@ try {
         }
 
         case 'freeze_admission': {
-            if (!checkPermission('freeze_admission') && !in_array($userRole, ['admin', 'super_admin'], true)) {
+            if (!checkPermission('freeze_admission')) {
                 http_response_code(403);
                 echo json_encode(['success' => false, 'error' => 'FORBIDDEN', 'message' => 'Permission required to freeze admissions.']);
                 exit;
@@ -246,7 +241,7 @@ try {
         }
 
         case 'resume_admission': {
-            if (!checkPermission('resume_admission') && !in_array($userRole, ['admin', 'super_admin'], true)) {
+            if (!checkPermission('resume_admission')) {
                 http_response_code(403);
                 echo json_encode(['success' => false, 'error' => 'FORBIDDEN', 'message' => 'Permission required to resume admissions.']);
                 exit;
@@ -265,7 +260,7 @@ try {
         }
 
         case 'cancel_admission': {
-            if (!checkPermission('cancel_admission') && !in_array($userRole, ['admin', 'super_admin'], true)) {
+            if (!checkPermission('cancel_admission')) {
                 http_response_code(403);
                 echo json_encode(['success' => false, 'error' => 'FORBIDDEN', 'message' => 'Permission required to cancel admissions.']);
                 exit;
@@ -274,7 +269,7 @@ try {
             $admissionId = (int)($_POST['admission_id'] ?? 0);
             $refundAmount = (float)($_POST['refund_amount'] ?? 0);
 
-            if ($refundAmount > 0 && !checkPermission('issue_refund') && !checkPermission('finance') && !in_array($userRole, ['super_admin', 'accountant'], true)) {
+            if ($refundAmount > 0 && !checkPermission('issue_refund') && !checkPermission('finance')) {
                 http_response_code(403);
                 echo json_encode(['success' => false, 'error' => 'FORBIDDEN', 'message' => 'Financial permissions required to authorize admission refunds.']);
                 exit;
@@ -309,7 +304,7 @@ try {
         }
 
         case 'dropout_admission': {
-            if (!checkPermission('dropout_student') && !in_array($userRole, ['admin', 'super_admin'], true)) {
+            if (!checkPermission('dropout_student')) {
                 http_response_code(403);
                 echo json_encode(['success' => false, 'error' => 'FORBIDDEN', 'message' => 'Permission required to record student dropouts.']);
                 exit;
@@ -326,7 +321,7 @@ try {
         }
 
         case 'rejoin_admission': {
-            if (!checkPermission('resume_admission') && !in_array($userRole, ['admin', 'super_admin'], true)) {
+            if (!checkPermission('resume_admission')) {
                 http_response_code(403);
                 echo json_encode(['success' => false, 'error' => 'FORBIDDEN', 'message' => 'Permission required to rejoin students.']);
                 exit;
@@ -343,7 +338,7 @@ try {
         }
 
         case 'readmit_student': {
-            if (!checkPermission('readmit_student') && !in_array($userRole, ['admin', 'super_admin'], true)) {
+            if (!checkPermission('readmit_student')) {
                 http_response_code(403);
                 echo json_encode(['success' => false, 'error' => 'FORBIDDEN', 'message' => 'Permission required to readmit students into a new session.']);
                 exit;
@@ -423,7 +418,7 @@ try {
         }
 
         case 'complete_admission': {
-            if (!checkPermission('admission_lifecycle') && !in_array($userRole, ['admin', 'super_admin'], true)) {
+            if (!checkPermission('admission_lifecycle')) {
                 http_response_code(403);
                 echo json_encode(['success' => false, 'error' => 'FORBIDDEN', 'message' => 'Permission required to complete admissions.']);
                 exit;
@@ -439,7 +434,7 @@ try {
         }
 
         case 'transfer_technology': {
-            if (!checkPermission('transfer_student') && !in_array($userRole, ['admin', 'super_admin'], true)) {
+            if (!checkPermission('transfer_student')) {
                 http_response_code(403);
                 echo json_encode(['success' => false, 'error' => 'FORBIDDEN', 'message' => 'Permission required to transfer students.']);
                 exit;
@@ -461,7 +456,7 @@ try {
         }
 
         case 'transfer_shift': {
-            if (!checkPermission('transfer_student') && !in_array($userRole, ['admin', 'super_admin'], true)) {
+            if (!checkPermission('transfer_student')) {
                 http_response_code(403);
                 echo json_encode(['success' => false, 'error' => 'FORBIDDEN', 'message' => 'Permission required to transfer students.']);
                 exit;
@@ -483,7 +478,7 @@ try {
         }
 
         case 'cancel_pending_transfer': {
-            if (!checkPermission('transfer_student') && !in_array($userRole, ['admin', 'super_admin'], true)) {
+            if (!checkPermission('transfer_student')) {
                 http_response_code(403);
                 echo json_encode(['success' => false, 'error' => 'FORBIDDEN', 'message' => 'Permission required to cancel transfer requests.']);
                 exit;
@@ -500,7 +495,7 @@ try {
         }
 
         case 'direct_to_regular': {
-            if (!checkPermission('transfer_student') && !in_array($userRole, ['admin', 'super_admin'], true)) {
+            if (!checkPermission('transfer_student')) {
                 http_response_code(403);
                 echo json_encode(['success' => false, 'error' => 'FORBIDDEN', 'message' => 'Permission required to convert student admission type.']);
                 exit;
@@ -519,7 +514,7 @@ try {
         }
 
         case 'change_roll_number': {
-            if (!checkPermission('transfer_student') && !checkPermission('admit_card_builder') && !in_array($userRole, ['admin', 'super_admin'], true)) {
+            if (!checkPermission('transfer_student') && !checkPermission('admit_card_builder')) {
                 http_response_code(403);
                 echo json_encode(['success' => false, 'error' => 'FORBIDDEN', 'message' => 'Permission required to change roll numbers.']);
                 exit;
@@ -535,7 +530,7 @@ try {
         }
 
         case 'issue_refund': {
-            if (!checkPermission('issue_refund') && !checkPermission('finance') && !in_array($userRole, ['super_admin', 'accountant'], true)) {
+            if (!checkPermission('issue_refund') && !checkPermission('finance')) {
                 http_response_code(403);
                 echo json_encode(['success' => false, 'error' => 'FORBIDDEN', 'message' => 'Financial permissions required to authorize admission refunds.']);
                 exit;
@@ -550,14 +545,15 @@ try {
                 'reason' => $_POST['reason'] ?? 'Admission Refund',
                 'payment_id' => !empty($_POST['payment_id']) ? (int)$_POST['payment_id'] : null,
                 'invoice_id' => !empty($_POST['invoice_id']) ? (int)$_POST['invoice_id'] : null,
-                'student_credit_id' => !empty($_POST['student_credit_id']) ? (int)$_POST['student_credit_id'] : null
+                'student_credit_id' => !empty($_POST['student_credit_id']) ? (int)$_POST['student_credit_id'] : null,
+                'request_key' => $_POST['refund_request_key'] ?? ''
             ], $userId);
             echo json_encode($res);
             exit;
         }
 
         case 'search_roll_history': {
-            if (!checkPermission('view_lifecycle_history') && !checkPermission('admission_lifecycle') && !in_array($userRole, ['admin', 'super_admin'], true)) {
+            if (!checkPermission('view_lifecycle_history') && !checkPermission('admission_lifecycle')) {
                 http_response_code(403);
                 echo json_encode(['success' => false, 'error' => 'FORBIDDEN', 'message' => 'Permission required to search roll history.']);
                 exit;

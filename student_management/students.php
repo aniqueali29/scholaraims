@@ -29,12 +29,9 @@ $requested_students_context = strtolower(trim((string)($_GET['context'] ?? $_GET
 $requested_students_context = in_array($requested_students_context, ['academic', 'admission', 'examination'], true)
     ? $requested_students_context
     : 'academic';
-$early_role = strtolower((string)($_SESSION['role'] ?? ''));
-$early_student_admin = in_array($early_role, ['admin', 'super_admin'], true);
 $can_view_academic_students = checkPermission('students');
 $can_view_admission_students = checkPermission('admission_students')
-    || ($can_view_academic_students && checkPermission('admission_lifecycle'))
-    || $early_student_admin;
+    || ($can_view_academic_students && checkPermission('admission_lifecycle'));
 $can_view_examination_students = checkPermission('exam_students');
 $can_manage_examination_students = $can_view_examination_students && checkPermission('exam_students_manage');
 $can_view_requested_students = $requested_students_context === 'admission'
@@ -96,23 +93,21 @@ $is_examination_context = $students_context === 'examination';
 $can_edit_student_profile = !$is_examination_context || $can_manage_examination_students;
 $can_open_student_profile = !$is_examination_context || $can_view_examination_students;
 $student_profile_read_only = $is_examination_context && !$can_manage_examination_students;
-$can_manage_admissions = checkPermission('admission_lifecycle') || $is_student_admin;
-$can_manage_student_credentials = !$is_examination_context && (checkPermission('student_credentials') || $is_student_admin);
-$can_change_student_status = !$is_examination_context && (checkPermission('admission_lifecycle') || $is_student_admin);
+$can_manage_admissions = checkPermission('admission_lifecycle');
+$can_manage_student_credentials = !$is_examination_context && checkPermission('student_credentials');
+$can_change_student_status = !$is_examination_context && checkPermission('admission_lifecycle');
 $can_delete_students = false; // Legacy direct/bulk deletion is retired; use the OTP-protected action.
 $can_permanently_delete_students = !$is_examination_context && checkPermission('student_permanent_delete');
 $can_view_student_dossier = checkPermission('students')
     || checkPermission('performance')
-    || ($is_examination_context && $can_view_examination_students)
-    || $is_student_admin;
+    || ($is_examination_context && $can_view_examination_students);
 $can_export_student_id_card = isModuleEnabled('id_cards', $institution) && checkPermission('id_card_builder');
 $can_manage_lifecycle = !$is_examination_context && $can_manage_admissions;
 $can_access_admission_form = $students_context === 'admission' && $can_manage_admissions;
 $can_view_student_finance = checkPermission('finance')
-    || checkPermission('fee_invoices')
-    || in_array($user_role, ['admin', 'super_admin', 'accountant'], true);
+    || checkPermission('fee_invoices');
 $can_edit_student_financial_contract = $students_context === 'admission'
-    && (checkPermission('fee_plan_configure') || $is_student_admin);
+    && checkPermission('fee_plan_configure');
 $can_collect_student_fees = $students_context === 'admission'
     && $can_view_student_finance;
 

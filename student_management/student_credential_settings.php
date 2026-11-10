@@ -25,9 +25,8 @@ $institution_id = (int)$institution['id'];
 $user_role = $_SESSION['role'] ?? '';
 $admin_email = $_SESSION['email'] ?? 'system@scholaraims';
 
-// Permission check (Dedicated sensitive permission or super administrator)
-$can_manage = in_array($user_role, ['admin', 'super_admin'], true) 
-    || checkPermission('student_credentials');
+// Permission check (dedicated sensitive permission).
+$can_manage = checkPermission('student_credentials');
 
 if (!$can_manage) {
     if ($isAjax) {

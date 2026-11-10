@@ -7,8 +7,8 @@ test.describe('Phase 10 — Two-Factor Authentication (2FA) UI & Local QR Render
   const credentials = getTestCredentials();
 
   test('08.01: 2FA setup page renders local QR canvas with 0 external API requests and strict CSP', async ({ page }) => {
-    if (!credentials.admin.email || !credentials.admin.password) {
-      test.skip(true, 'SKIPPED: Admin test credentials not configured');
+    if (!credentials.staff.email || !credentials.staff.password) {
+      test.skip(true, 'SKIPPED: Staff test credentials not configured');
       return;
     }
 
@@ -23,7 +23,7 @@ test.describe('Phase 10 — Two-Factor Authentication (2FA) UI & Local QR Render
 
     const auth = new AuthHelper(page);
     const errorMonitor = new ErrorMonitor(page);
-    await auth.login(credentials.admin.email, credentials.admin.password);
+    await auth.login(credentials.staff.email, credentials.staff.password);
 
     // Navigate to 2FA Setup page
     const response = await page.goto('auth/setup_2fa.php', { waitUntil: 'domcontentloaded' });

@@ -22,11 +22,11 @@ $totalAdvGiven = 0.0;
 $totalAdvSettled = 0.0;
 $totalAdvPending = 0.0;
 foreach ($expense_advances as $ea) {
-    $amt = (float)$ea['amount'];
-    $set = (float)$ea['settled_amount'];
+    $amt = (float)($ea['advance_amount'] ?? 0.0);
+    $set = (float)($ea['expense_amount'] ?? 0.0) + (float)($ea['refund_amount'] ?? 0.0);
     $totalAdvGiven += $amt;
     $totalAdvSettled += $set;
-    if ($ea['status'] !== 'settled' && $ea['status'] !== 'cancelled') {
+    if (($ea['status'] ?? '') !== 'settled' && ($ea['status'] ?? '') !== 'cancelled') {
         $totalAdvPending += max(0.0, $amt - $set);
     }
 }
@@ -138,12 +138,12 @@ foreach ($expense_advances as $ea) {
                         <?php else: ?>
                             <?php foreach ($accounts as $acc): ?>
                                 <tr>
-                                    <td class="px-3 fw-bold text-dark"><?= htmlspecialchars($acc['reference_no']) ?></td>
+                                    <td class="px-3 fw-bold text-dark"><?= htmlspecialchars((string)($acc['reference_no'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
                                     <td class="px-3">
-                                        <div class="fw-bold"><?= htmlspecialchars($acc['staff_name']) ?></div>
-                                        <div class="small text-muted">Code: <?= htmlspecialchars($acc['employee_code']) ?></div>
+                                        <div class="fw-bold"><?= htmlspecialchars((string)($acc['staff_name'] ?? 'Staff Member'), ENT_QUOTES, 'UTF-8') ?></div>
+                                        <div class="small text-muted">Code: <?= htmlspecialchars((string)($acc['employee_code'] ?? ''), ENT_QUOTES, 'UTF-8') ?></div>
                                     </td>
-                                    <td class="px-3 text-muted"><?= htmlspecialchars($acc['department_name']) ?></td>
+                                    <td class="px-3 text-muted"><?= htmlspecialchars((string)($acc['department_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
                                     <td class="px-3"><?= htmlspecialchars(formatDisplayDate($acc['issued_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></td>
                                     <td class="px-3 text-end fw-bold"><?= $currency ?> <?= number_format($acc['principal_amount'], 2) ?></td>
                                     <td class="px-3 text-end text-primary fw-bold"><?= $currency ?> <?= number_format($acc['monthly_installment'], 2) ?></td>
@@ -188,33 +188,38 @@ foreach ($expense_advances as $ea) {
                             </tr>
                         <?php else: ?>
                             <?php foreach ($expense_advances as $ea):
-                                $bal = max(0.0, (float)$ea['amount'] - (float)$ea['settled_amount']);
+                                $amount = (float)($ea['advance_amount'] ?? 0.0);
+                                $settled = (float)($ea['expense_amount'] ?? 0.0) + (float)($ea['refund_amount'] ?? 0.0);
+                                $bal = max(0.0, (float)($ea['balance_amount'] ?? ($amount - $settled)));
+                                $status = (string)($ea['status'] ?? 'open');
+                                $staffName = (string)($ea['staff_name'] ?? $ea['recipient_name'] ?? 'Staff Member');
+                                $departmentName = (string)($ea['department_name'] ?? $ea['department'] ?? '');
                             ?>
                                 <tr>
                                     <td class="px-3"><?= htmlspecialchars(formatDisplayDate($ea['advance_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></td>
                                     <td class="px-3">
-                                        <div class="fw-bold"><?= htmlspecialchars($ea['staff_name']) ?></div>
-                                        <div class="small text-muted"><?= htmlspecialchars($ea['department_name']) ?></div>
+                                        <div class="fw-bold"><?= htmlspecialchars($staffName, ENT_QUOTES, 'UTF-8') ?></div>
+                                        <div class="small text-muted"><?= htmlspecialchars($departmentName, ENT_QUOTES, 'UTF-8') ?></div>
                                     </td>
                                     <td class="px-3">
-                                        <div><?= htmlspecialchars($ea['purpose']) ?></div>
+                                        <div><?= htmlspecialchars((string)($ea['purpose'] ?? ''), ENT_QUOTES, 'UTF-8') ?></div>
                                         <?php if (!empty($ea['notes'])): ?>
-                                            <div class="small text-muted"><?= htmlspecialchars($ea['notes']) ?></div>
+                                            <div class="small text-muted"><?= htmlspecialchars((string)$ea['notes'], ENT_QUOTES, 'UTF-8') ?></div>
                                         <?php endif; ?>
                                     </td>
-                                    <td class="px-3 text-end fw-bold"><?= $currency ?> <?= number_format((float)$ea['amount'], 2) ?></td>
-                                    <td class="px-3 text-end text-success fw-bold"><?= $currency ?> <?= number_format((float)$ea['settled_amount'], 2) ?></td>
+                                    <td class="px-3 text-end fw-bold"><?= $currency ?> <?= number_format($amount, 2) ?></td>
+                                    <td class="px-3 text-end text-success fw-bold"><?= $currency ?> <?= number_format($settled, 2) ?></td>
                                     <td class="px-3 text-end text-danger fw-bold"><?= $currency ?> <?= number_format($bal, 2) ?></td>
                                     <td class="px-3 text-center">
-                                        <span class="badge rounded-pill <?= $ea['status'] === 'settled' ? 'bg-success' : ($ea['status'] === 'partially_settled' ? 'bg-info' : 'bg-warning') ?> px-2 py-1">
-                                            <?= ucfirst(str_replace('_', ' ', $ea['status'])) ?>
+                                        <span class="badge rounded-pill <?= $status === 'settled' ? 'bg-success' : ($status === 'adjusted' ? 'bg-info' : 'bg-warning') ?> px-2 py-1">
+                                            <?= htmlspecialchars(ucfirst(str_replace('_', ' ', $status)), ENT_QUOTES, 'UTF-8') ?>
                                         </span>
                                     </td>
                                     <td class="px-3 text-end">
-                                        <?php if ($ea['status'] !== 'settled' && $ea['status'] !== 'cancelled'): ?>
+                                        <?php if ($status !== 'settled' && $status !== 'cancelled'): ?>
                                             <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3 btn-settle-advance"
                                                     data-id="<?= (int)$ea['id'] ?>"
-                                                    data-staff="<?= htmlspecialchars($ea['staff_name']) ?>"
+                                                    data-staff="<?= htmlspecialchars($staffName, ENT_QUOTES, 'UTF-8') ?>"
                                                     data-balance="<?= $bal ?>"
                                                     data-bs-toggle="modal"
                                                     data-bs-target="#settleAdvanceModal">

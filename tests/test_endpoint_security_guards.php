@@ -84,6 +84,11 @@ try {
     $securityHeadersContent = file_get_contents(__DIR__ . '/../includes/security_headers.php');
     endpoint_guard_assert($securityHeadersContent !== false && str_contains($securityHeadersContent, "!defined('SCHOLARAIMS_STATELESS_PUBLIC_REQUEST')"), 'Security headers ignore the stateless public-route guard.');
 
+    $avatarController = file_get_contents(__DIR__ . '/../api/view_avatar.php');
+    $staffServiceContent = file_get_contents(__DIR__ . '/../includes/StaffService.php');
+    endpoint_guard_assert($avatarController !== false && str_contains($avatarController, "checkPermission('staff_management') || checkPermission('communication_logs')"), 'Cross-account avatar access is not permission-gated.');
+    endpoint_guard_assert($staffServiceContent !== false && str_contains($staffServiceContent, '$targetUserId !== $sessionUserId && !$canViewOthers'), 'Avatar service does not fail closed for cross-account reads.');
+
     $feeServiceContent = file_get_contents(__DIR__ . '/../includes/FeeService.php');
     $feePrintContent = file_get_contents(__DIR__ . '/../includes/FeePrintService.php');
     $feeInvoiceContent = file_get_contents(__DIR__ . '/../includes/FeeInvoiceService.php');
@@ -257,9 +262,14 @@ try {
         'student_management/staff_profile.php',
         'student_management/staff_library.php',
         'student_management/settings/staff_management.php',
+        'student_management/settings/role_management.php',
         'student_management/settings/module_management.php',
         'student_management/settings/save_modules.php',
         'student_management/settings/save_role_ajax.php',
+        'student_management/settings/save_staff.php',
+        'student_management/settings/activate_addon.php',
+        'student_management/settings/install_addon.php',
+        'student_management/settings/remove_addon.php',
         'api/global_search.php',
         'api/dashboard_live_updates.php',
         'api/view_attachment.php',
@@ -284,6 +294,9 @@ try {
         'student_management/student_scan.php',
         'student_management/student_quiz_review.php',
         'student_management/take_quiz.php',
+        'student_management/student_homework.php',
+        'student_management/student_library.php',
+        'student_management/student_notifications.php',
         'student_management/settings/staff_profile.php',
     ] as $guardedFile) {
         $guardedContent = file_get_contents(__DIR__ . '/../' . $guardedFile);
@@ -306,7 +319,8 @@ try {
     endpoint_guard_assert(str_contains($appContextContent, 'Tenant isolation guard blocked anonymous first-institution bootstrap'), 'App context does not log anonymous shared-database tenant isolation blocks.');
 
     $globalSearchContent = file_get_contents(__DIR__ . '/../includes/GlobalSearchService.php');
-    endpoint_guard_assert($globalSearchContent !== false && str_contains($globalSearchContent, '$can_view_student_contacts = $is_admin_role || self::canAny([\'students\', \'announcements\']);'), 'Global search does not separate student lookup from contact-data access.');
+    endpoint_guard_assert($globalSearchContent !== false && str_contains($globalSearchContent, '$can_view_student_contacts = self::canAny([\'students\', \'announcements\']);'), 'Global search does not separate student lookup from contact-data access.');
+    endpoint_guard_assert(!str_contains($globalSearchContent, '$is_admin_role || self::canAny('), 'Global search still bypasses explicit permission overrides based on a role name.');
     endpoint_guard_assert(str_contains($globalSearchContent, "'' AS phone, '' AS parent_phone, '' AS email"), 'Global search does not redact student contacts for non-contact roles.');
     endpoint_guard_assert(str_contains($globalSearchContent, '$canViewContacts && ($intent === \'communication\''), 'Global search allows communication routing without contact-data authority.');
     endpoint_guard_assert(str_contains($appContextContent, "getAppBaseUrl() . 'install/index.php'"), 'Institution approval legacy redirect does not target the installer route.');

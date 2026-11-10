@@ -47,6 +47,9 @@ if (empty($_SESSION['announcement_login_token'])) {
     $_SESSION['announcement_login_token'] = bin2hex(random_bytes(32));
 }
 $loginSessionHash = hash('sha256', (string)$_SESSION['announcement_login_token']);
+if (session_status() === PHP_SESSION_ACTIVE) {
+    session_write_close();
+}
 
 try {
     if ($action === 'acknowledge') {

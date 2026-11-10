@@ -2708,7 +2708,47 @@ window.FinanceModule = window.FinanceModule || {};
                 }
                 const payBody = document.getElementById('ledgerPaymentBody');
                 payBody.innerHTML = '';
+                const sourceToolbar = document.getElementById('ledgerCollectionSourceToolbar');
+                const sourceCount = document.getElementById('ledgerCollectionSourceCount');
+                window.ledgerCollectionTargets = [];
+                if (sourceToolbar) {
+                    sourceToolbar.classList.add('d-none');
+                    sourceToolbar.classList.remove('d-flex');
+                }
                 if (d.payments && d.payments.length > 0) {
+                    if (sourceToolbar) {
+                        const targets = new Map();
+                        d.payments.forEach(pay => {
+                            if (pay.is_snapshot || pay.is_collection_correction || !pay.id) return;
+                            const isEmergency = pay.payment_method === 'student_credit' && pay.student_credit_id;
+                            if (pay.payment_method === 'student_credit' && !isEmergency) return;
+                            const requestKey = String(pay.request_key || '').replace(/#\d+$/, '');
+                            const key = isEmergency ? `credit:${pay.student_credit_id}` : `payment:${requestKey || pay.id}`;
+                            if (!targets.has(key)) {
+                                targets.set(key, {
+                                    kind: isEmergency ? 'emergency' : 'local',
+                                    paymentId: pay.id,
+                                    creditId: pay.student_credit_id || '',
+                                    receipt: pay.emergency_receipt_code || '',
+                                    date: pay.emergency_received_date || pay.payment_date || '',
+                                    amount: isEmergency ? Number(pay.emergency_original_amount || 0) : 0,
+                                    allocated: 0,
+                                    payments: 0,
+                                    titles: []
+                                });
+                            }
+                            const target = targets.get(key);
+                            if (!isEmergency) target.amount += Number(pay.amount || 0);
+                            else target.allocated += Number(pay.amount || 0);
+                            target.payments += 1;
+                            const title = formatDisplayPeriodText(pay.invoice_title || 'Invoice');
+                            if (!target.titles.includes(title)) target.titles.push(title);
+                        });
+                        window.ledgerCollectionTargets = Array.from(targets.values()).filter(target => target.kind !== 'emergency' || Math.abs(target.allocated - target.amount) <= 0.009);
+                        if (sourceCount) sourceCount.textContent = `${window.ledgerCollectionTargets.length} collection${window.ledgerCollectionTargets.length === 1 ? '' : 's'} awaiting correction`;
+                        sourceToolbar.classList.toggle('d-none', window.ledgerCollectionTargets.length === 0);
+                        sourceToolbar.classList.toggle('d-flex', window.ledgerCollectionTargets.length > 0);
+                    }
                     d.payments.forEach(pay => {
                         const issueDate = formatDisplayDate(pay.invoice_issue_date, 'N/A');
                         const dueDate = formatDisplayDate(pay.invoice_due_date, 'N/A');
@@ -2730,12 +2770,12 @@ window.FinanceModule = window.FinanceModule || {};
                             ? `<button type="button" class="btn btn-link text-primary p-0 text-decoration-none small" data-fee-action="open-invoice-issue-date-correction" data-id="${pay.invoice_id}" data-date="${escapeHtml(pay.invoice_issue_date || '')}" title="Correct Issue Date"><i class="fas fa-calendar-alt"></i></button>`
                             : '';
                         const receiptLink = isCollectionCorrection
-                            ? `<div class="small fw-normal text-success"><i class="fas fa-file-shield me-1"></i>Voucher ${escapeHtml(pay.transaction_ref || '')}</div>`
+                            ? `<div class="small fw-normal text-success"><i class="fas fa-file-shield me-1"></i>Voucher ${escapeHtml(pay.transaction_ref || '')}</div>${window.CAN_CORRECT_COLLECTION_SOURCES && pay.reconciliation_id ? `<button type="button" class="btn btn-link text-warning p-0 small text-decoration-none" data-fee-action="open-collection-source-amendment" data-id="${Number(pay.reconciliation_id)}"><i class="fas fa-file-pen me-1"></i>Amend audited sources</button>` : ''}`
                             : isSnapshot
                             ? '<div class="small fw-normal text-muted">No individual receipt record</div>'
                             : `<div><a href="${window.FEE_PAYMENT_RECEIPT_URL || 'print-fee-payment-receipt'}?payment_id=${encodeURIComponent(pay.id)}" target="_blank" rel="noopener" class="small fw-normal"><i class="fas fa-print me-1"></i>Receipt #${pay.id}</a></div>`;
                         const invoiceSuffix = pay.invoice_id ? ` <span class="text-muted">#${pay.invoice_id}</span>` : '';
-                        tr.innerHTML = `<td class="py-3 ps-3 text-muted ledger-date-cell"><div>${issueDate}</div>${correctIssueDateButton}</td><td class="py-3 text-muted ledger-date-cell">${dueDate}</td><td class="py-3 text-muted ledger-date-cell"><div>${payDate}</div>${correctDateButton}</td><td class="py-3 fw-bold text-dark">${safePayTitle}${invoiceSuffix}${receiptLink}</td><td><span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle">${safeSource}</span><div class="small text-muted mt-1">${safeNotes}</div></td><td><span class="badge bg-light text-dark border">${safeMethod.toUpperCase()}</span></td><td class="py-3 text-end fw-bold text-success pe-3"><div class="d-flex align-items-center justify-content-end gap-3"><span>${window.INST_CURRENCY_SYMBOL} ${parseFloat(pay.amount).toLocaleString()}</span>${voidButton}</div></td>`;
+                        tr.innerHTML = `<td data-label="Issue date" class="py-3 ps-3 text-muted ledger-date-cell"><div>${issueDate}</div>${correctIssueDateButton}</td><td data-label="Due date" class="py-3 text-muted ledger-date-cell">${dueDate}</td><td data-label="Received date" class="py-3 text-muted ledger-date-cell"><div>${payDate}</div>${correctDateButton}</td><td data-label="Invoice reference" class="py-3 fw-bold text-dark">${safePayTitle}${invoiceSuffix}${receiptLink}</td><td data-label="Source / remarks"><span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle">${safeSource}</span><div class="small text-muted mt-1">${safeNotes}</div></td><td data-label="Method"><span class="badge bg-light text-dark border">${safeMethod.toUpperCase()}</span></td><td data-label="Amount" class="py-3 text-end fw-bold text-success pe-3"><div class="d-flex align-items-center justify-content-end gap-3"><span>${window.INST_CURRENCY_SYMBOL} ${parseFloat(pay.amount).toLocaleString()}</span>${voidButton}</div></td>`;
                         payBody.appendChild(tr);
                     });
                 } else { payBody.innerHTML = '<tr><td colspan="7" class="text-center py-5 text-muted small">No payment records found.</td></tr>'; }
@@ -2774,6 +2814,243 @@ window.FinanceModule = window.FinanceModule || {};
                 if (typeof showToast === 'function') showToast('Network error while voiding payment.', 'danger');
             });
         });
+    };
+
+    window.openCollectionSourceWorkspace = function() {
+        const targets = Array.isArray(window.ledgerCollectionTargets) ? window.ledgerCollectionTargets : [];
+        const correctionModalEl = document.getElementById('batchCollectionSourceModal');
+        const ledgerModalEl = document.getElementById('ledgerModal');
+        const form = correctionModalEl?.querySelector('form');
+        const rows = document.getElementById('batchCollectionSourceRows');
+        if (!form || !rows || targets.length === 0) return;
+        form.reset();
+        rows.innerHTML = targets.map((target, index) => {
+            const title = escapeHtml(target.titles.join(' / ') || 'Invoice payment');
+            const meta = `${window.INST_CURRENCY_SYMBOL} ${Number(target.amount).toLocaleString()} · ${formatDisplayDate(target.date, 'N/A')} · ${target.payments} invoice payment${target.payments === 1 ? '' : 's'}`;
+            if (target.kind === 'emergency') {
+                return `<article class="collection-source-card is-emergency" data-kind="emergency" data-credit-id="${Number(target.creditId)}"><div class="collection-source-card-head"><div class="collection-source-card-title"><span class="collection-source-number">${index + 1}</span><div><strong>${title}</strong><span>${escapeHtml(meta)}</span></div></div><div class="collection-source-card-actions"><span class="collection-source-kind"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i>Emergency ${escapeHtml(target.receipt)}</span><label class="collection-source-toggle"><input type="checkbox" class="collection-source-checkbox"><span>Adjust</span></label></div></div><div class="collection-source-section-label">Controlled voucher source</div><div class="row g-3"><div class="col-md-4"><label class="form-label">Emergency voucher</label><input class="form-control" data-field="source_1_reference" value="${escapeHtml(target.receipt)}" readonly required></div><div class="col-md-4"><label class="form-label">Emergency amount</label><input class="form-control" type="number" data-field="source_1_amount" min="0.01" step="0.01" placeholder="0.00" required></div><div class="col-md-4"><label class="form-label">Received date</label><input class="form-control" type="date" data-field="source_1_date" value="${escapeHtml(target.date)}" required></div></div><div class="collection-source-divider"><span>Old local voucher source</span></div><div class="row g-3"><div class="col-md-4"><label class="form-label">Voucher number</label><input class="form-control" data-field="source_2_reference" maxlength="100" placeholder="Enter paper voucher number" required></div><div class="col-md-4"><label class="form-label">Amount</label><input class="form-control" type="number" data-field="source_2_amount" min="0.01" step="0.01" placeholder="0.00" required></div><div class="col-md-4"><label class="form-label">Received date</label><input class="form-control" type="date" data-field="source_2_date" required></div></div></article>`;
+            }
+            return `<article class="collection-source-card is-local" data-kind="local" data-payment-id="${Number(target.paymentId)}"><div class="collection-source-card-head"><div class="collection-source-card-title"><span class="collection-source-number">${index + 1}</span><div><strong>${title}</strong><span>${escapeHtml(meta)}</span></div></div><div class="collection-source-card-actions"><span class="collection-source-kind"><i class="fas fa-receipt" aria-hidden="true"></i>Old/local voucher</span><label class="collection-source-toggle"><input type="checkbox" class="collection-source-checkbox"><span>Adjust</span></label></div></div><div class="row g-3"><div class="col-md-5"><label class="form-label">Original voucher number</label><input class="form-control" data-field="voucher_no" maxlength="100" placeholder="Enter paper voucher number" required></div><div class="col-md-3"><label class="form-label">Collected amount</label><input class="form-control" data-field="amount" type="number" value="${Number(target.amount).toFixed(2)}" readonly required></div><div class="col-md-4"><label class="form-label">Received date</label><input class="form-control" data-field="received_date" type="date" value="${escapeHtml(target.date)}" required></div></div></article>`;
+        }).join('');
+        const summary = document.getElementById('batchCollectionSourceSummary');
+        const submitButton = form.querySelector('button[type="submit"]');
+        const updateSelection = () => {
+            const cards = Array.from(rows.querySelectorAll('.collection-source-card'));
+            cards.forEach(card => {
+                const selected = card.querySelector('.collection-source-checkbox')?.checked === true;
+                card.classList.toggle('is-selected', selected);
+                card.querySelectorAll('.form-control').forEach(input => { input.disabled = !selected; input.required = selected; });
+            });
+            const selectedCount = cards.filter(card => card.classList.contains('is-selected')).length;
+            if (summary) summary.textContent = selectedCount > 0
+                ? `${selectedCount} of ${targets.length} collection${targets.length === 1 ? '' : 's'} selected for audited correction.`
+                : `Select one or more of the ${targets.length} eligible collections to correct.`;
+            if (submitButton) submitButton.disabled = selectedCount === 0;
+        };
+        rows.querySelectorAll('.collection-source-checkbox').forEach(checkbox => checkbox.addEventListener('change', updateSelection));
+        updateSelection();
+        const correctionModal = bootstrap.Modal.getOrCreateInstance(correctionModalEl);
+        const ledgerModal = ledgerModalEl ? bootstrap.Modal.getInstance(ledgerModalEl) : null;
+        form.dataset.returnToLedger = ledgerModalEl?.classList.contains('show') ? '1' : '0';
+        form.dataset.skipLedgerReturn = '0';
+        correctionModalEl.addEventListener('hidden.bs.modal', () => {
+            if (form.dataset.returnToLedger === '1' && form.dataset.skipLedgerReturn !== '1') bootstrap.Modal.getOrCreateInstance(ledgerModalEl).show();
+        }, { once: true });
+        if (form.dataset.returnToLedger === '1' && ledgerModal) {
+            ledgerModalEl.addEventListener('hidden.bs.modal', () => correctionModal.show(), { once: true });
+            ledgerModal.hide();
+        } else correctionModal.show();
+    };
+
+    window.submitCollectionSourceBatch = async function(event) {
+        event.preventDefault();
+        const form = event.target.closest('form');
+        const button = form.querySelector('button[type="submit"]');
+        const selectedCards = Array.from(form.querySelectorAll('.collection-source-card.is-selected'));
+        if (selectedCards.length === 0) {
+            if (typeof showToast === 'function') showToast('Select at least one collection to correct.', 'warning');
+            return;
+        }
+        const corrections = selectedCards.map(card => {
+            const value = field => card.querySelector(`[data-field="${field}"]`)?.value || '';
+            return card.dataset.kind === 'emergency'
+                ? { kind:'emergency', student_credit_id:Number(card.dataset.creditId), source_1_reference:value('source_1_reference'), source_1_amount:value('source_1_amount'), source_1_date:value('source_1_date'), source_2_reference:value('source_2_reference'), source_2_amount:value('source_2_amount'), source_2_date:value('source_2_date') }
+                : { kind:'local', payment_id:Number(card.dataset.paymentId), voucher_no:value('voucher_no'), amount:value('amount'), received_date:value('received_date') };
+        });
+        const data = new FormData(form);
+        data.set('corrections', JSON.stringify(corrections));
+        if (button) button.disabled = true;
+        try {
+            const result = await parseFeeResponse(await fetch(window.ACTION_HUB, { method:'POST', body:data }));
+            if (result.new_csrf) window.updateCsrfState(result.new_csrf);
+            if (!['success', 'partial'].includes(result.status)) throw new Error(result.message || 'Unable to save collection sources.');
+            form.dataset.skipLedgerReturn = '1';
+            bootstrap.Modal.getInstance(form.closest('.modal'))?.hide();
+            bootstrap.Modal.getInstance(document.getElementById('ledgerModal'))?.hide();
+            if (typeof showToast === 'function') showToast(result.message, result.status === 'partial' ? 'warning' : 'success');
+            if (typeof loadModule === 'function') loadModule(window.MODULE_SELF);
+        } catch (error) {
+            if (typeof showToast === 'function') showToast(error.message || 'Unable to save collection sources.', 'danger');
+        } finally {
+            if (button) button.disabled = false;
+        }
+    };
+
+    window.openCollectionSourceAmendment = async function(reconciliationId) {
+        const modalEl = document.getElementById('collectionSourceAmendmentModal');
+        const ledgerEl = document.getElementById('ledgerModal');
+        const form = modalEl?.querySelector('form');
+        const rows = document.getElementById('collectionSourceAmendmentRows');
+        if (!form || !rows || !reconciliationId) return;
+        form.reset();
+        form.elements.reconciliation_id.value = reconciliationId;
+        form.dataset.returnToLedger = ledgerEl?.classList.contains('show') ? '1' : '0';
+        form.dataset.skipLedgerReturn = '0';
+        rows.innerHTML = '<div class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-2"></span>Loading audited sources…</div>';
+        const amendmentModal = bootstrap.Modal.getOrCreateInstance(modalEl);
+        const ledgerModal = ledgerEl ? bootstrap.Modal.getInstance(ledgerEl) : null;
+        modalEl.addEventListener('hidden.bs.modal', () => {
+            if (form.dataset.returnToLedger === '1' && form.dataset.skipLedgerReturn !== '1') bootstrap.Modal.getOrCreateInstance(ledgerEl).show();
+        }, { once:true });
+        if (ledgerEl?.classList.contains('show') && ledgerModal) {
+            ledgerEl.addEventListener('hidden.bs.modal', () => amendmentModal.show(), { once:true });
+            ledgerModal.hide();
+        } else amendmentModal.show();
+        try {
+            const data = new FormData();
+            data.set('action', 'get_collection_amendment_options');
+            data.set('reconciliation_id', reconciliationId);
+            data.set('csrf_token', window.currentCsrfToken);
+            const result = await parseFeeResponse(await fetch(window.ACTION_HUB, { method:'POST', body:data }));
+            if (result.new_csrf) window.updateCsrfState(result.new_csrf);
+            if (result.status !== 'success') throw new Error(result.message || 'Unable to load the audited correction.');
+            document.getElementById('collectionSourceAmendmentSummary').textContent = `${result.student_name}: ${window.INST_CURRENCY_SYMBOL} ${Number(result.amount || 0).toLocaleString()} across ${result.sources.length} physical voucher source${result.sources.length === 1 ? '' : 's'}.`;
+            rows.innerHTML = result.sources.map((source, index) => {
+                const emergency = source.source_kind === 'emergency_voucher';
+                return `<article class="collection-source-card is-selected" data-source-kind="${escapeHtml(source.source_kind)}"><div class="collection-source-card-head"><div class="collection-source-card-title"><span class="collection-source-number">${index + 1}</span><div><strong>${emergency ? 'Controlled emergency voucher' : 'Old/local voucher'}</strong><span>Currently ${escapeHtml(source.reference_no)} · ${window.INST_CURRENCY_SYMBOL} ${Number(source.amount).toLocaleString()}</span></div></div><span class="collection-source-kind"><i class="fas ${emergency ? 'fa-triangle-exclamation' : 'fa-receipt'}" aria-hidden="true"></i>${emergency ? 'Emergency voucher' : 'Old/local voucher'}</span></div><div class="row g-3"><div class="col-md-5"><label class="form-label">Voucher number</label><input class="form-control" data-field="reference_no" maxlength="100" value="${escapeHtml(source.reference_no)}" ${emergency ? 'readonly' : ''} required></div><div class="col-md-3"><label class="form-label">Amount</label><input class="form-control" data-field="amount" type="number" min="0.01" step="0.01" value="${Number(source.amount).toFixed(2)}" required></div><div class="col-md-4"><label class="form-label">Received date</label><input class="form-control" data-field="received_date" type="date" value="${escapeHtml(source.received_date)}" required></div></div></article>`;
+            }).join('');
+        } catch (error) {
+            rows.innerHTML = `<div class="alert alert-danger mb-0">${escapeHtml(error.message || 'Unable to load the audited correction.')}</div>`;
+        }
+    };
+
+    window.submitCollectionSourceAmendment = async function(event) {
+        event.preventDefault();
+        const form = event.target.closest('form');
+        const button = form.querySelector('button[type="submit"]');
+        const sources = Array.from(form.querySelectorAll('.collection-source-card')).map(card => ({
+            source_kind: card.dataset.sourceKind,
+            reference_no: card.querySelector('[data-field="reference_no"]')?.value || '',
+            amount: card.querySelector('[data-field="amount"]')?.value || '',
+            received_date: card.querySelector('[data-field="received_date"]')?.value || ''
+        }));
+        const data = new FormData(form);
+        data.set('sources', JSON.stringify(sources));
+        if (button) button.disabled = true;
+        try {
+            const result = await parseFeeResponse(await fetch(window.ACTION_HUB, { method:'POST', body:data }));
+            if (result.new_csrf) window.updateCsrfState(result.new_csrf);
+            if (result.status !== 'success') throw new Error(result.message || 'Unable to amend collection sources.');
+            form.dataset.skipLedgerReturn = '1';
+            bootstrap.Modal.getInstance(form.closest('.modal'))?.hide();
+            if (typeof showToast === 'function') showToast(result.message, 'success');
+            if (typeof loadModule === 'function') loadModule(window.MODULE_SELF);
+        } catch (error) {
+            if (typeof showToast === 'function') showToast(error.message || 'Unable to amend collection sources.', 'danger');
+        } finally {
+            if (button) button.disabled = false;
+        }
+    };
+
+    window.openEmergencyCollectionSource = function(source) {
+        const correctionModalEl = document.getElementById('emergencyCollectionSourceModal');
+        const ledgerModalEl = document.getElementById('ledgerModal');
+        const form = correctionModalEl?.querySelector('form');
+        if (!form) return;
+        form.reset();
+        form.elements.student_credit_id.value = source.creditId || '';
+        form.elements.source_1_reference.value = source.receipt || '';
+        form.elements.source_1_date.value = source.date || '';
+        document.getElementById('emergencyCollectionSourceSummary').textContent = `${source.receipt}: the two voucher sources must total ${window.INST_CURRENCY_SYMBOL} ${Number(source.amount || 0).toLocaleString()}.`;
+        const correctionModal = bootstrap.Modal.getOrCreateInstance(correctionModalEl);
+        const ledgerModal = ledgerModalEl ? bootstrap.Modal.getInstance(ledgerModalEl) : null;
+        const returnToLedger = Boolean(ledgerModalEl?.classList.contains('show'));
+        form.dataset.returnToLedger = returnToLedger ? '1' : '0';
+        form.dataset.skipLedgerReturn = '0';
+        correctionModalEl.addEventListener('hidden.bs.modal', () => {
+            if (form.dataset.returnToLedger === '1' && form.dataset.skipLedgerReturn !== '1') {
+                bootstrap.Modal.getOrCreateInstance(ledgerModalEl).show();
+            }
+        }, { once: true });
+        if (returnToLedger && ledgerModal) {
+            ledgerModalEl.addEventListener('hidden.bs.modal', () => correctionModal.show(), { once: true });
+            ledgerModal.hide();
+        } else {
+            correctionModal.show();
+        }
+    };
+
+    window.openLegacyCollectionSource = async function(paymentId) {
+        const correctionModalEl = document.getElementById('legacyCollectionSourceModal');
+        const ledgerModalEl = document.getElementById('ledgerModal');
+        const form = correctionModalEl?.querySelector('form');
+        if (!form) return;
+        form.reset();
+        form.elements.payment_id.value = paymentId;
+        document.getElementById('legacyCollectionSourceSummary').textContent = 'Loading original collection…';
+        const correctionModal = bootstrap.Modal.getOrCreateInstance(correctionModalEl);
+        const ledgerModal = ledgerModalEl ? bootstrap.Modal.getInstance(ledgerModalEl) : null;
+        const returnToLedger = Boolean(ledgerModalEl?.classList.contains('show'));
+        form.dataset.returnToLedger = returnToLedger ? '1' : '0';
+        form.dataset.skipLedgerReturn = '0';
+        correctionModalEl.addEventListener('hidden.bs.modal', () => {
+            if (form.dataset.returnToLedger === '1' && form.dataset.skipLedgerReturn !== '1') {
+                bootstrap.Modal.getOrCreateInstance(ledgerModalEl).show();
+            }
+        }, { once: true });
+        if (returnToLedger && ledgerModal) {
+            ledgerModalEl.addEventListener('hidden.bs.modal', () => correctionModal.show(), { once: true });
+            ledgerModal.hide();
+        } else {
+            correctionModal.show();
+        }
+        const fd = new FormData();
+        fd.append('action', 'get_collection_correction_options');
+        fd.append('payment_id', paymentId);
+        fd.append('csrf_token', window.currentCsrfToken);
+        try {
+            const data = await parseFeeResponse(await fetch(window.ACTION_HUB, { method: 'POST', body: fd }));
+            if (data.new_csrf) window.updateCsrfState(data.new_csrf);
+            if (data.status !== 'success') throw new Error(data.message || 'Unable to load this collection.');
+            form.elements.amount.value = Number(data.amount).toFixed(2);
+            form.elements.received_date.value = data.received_date || '';
+            document.getElementById('legacyCollectionSourceSummary').textContent = `${data.student_name}: ${window.INST_CURRENCY_SYMBOL} ${Number(data.amount).toLocaleString()} allocated across ${data.invoice_count} invoice payment${Number(data.invoice_count) === 1 ? '' : 's'}.`;
+        } catch (error) {
+            if (correctionModalEl.classList.contains('show')) correctionModal.hide();
+            else if (returnToLedger && ledgerModalEl) bootstrap.Modal.getOrCreateInstance(ledgerModalEl).show();
+            if (typeof showToast === 'function') showToast(error.message || 'Unable to load this collection.', 'danger');
+        }
+    };
+
+    window.submitCollectionSource = async function(event) {
+        event.preventDefault();
+        const form = event.target.closest('form');
+        const button = form.querySelector('button[type="submit"]');
+        if (button) button.disabled = true;
+        try {
+            const data = await parseFeeResponse(await fetch(window.ACTION_HUB, { method: 'POST', body: new FormData(form) }));
+            if (data.new_csrf) window.updateCsrfState(data.new_csrf);
+            if (data.status !== 'success') throw new Error(data.message || 'Unable to save the collection source.');
+            form.dataset.skipLedgerReturn = '1';
+            bootstrap.Modal.getInstance(form.closest('.modal'))?.hide();
+            bootstrap.Modal.getInstance(document.getElementById('ledgerModal'))?.hide();
+            if (typeof showToast === 'function') showToast(data.message, 'success');
+            if (typeof loadModule === 'function') loadModule(window.MODULE_SELF);
+        } catch (error) {
+            if (typeof showToast === 'function') showToast(error.message || 'Unable to save the collection source.', 'danger');
+        } finally {
+            if (button) button.disabled = false;
+        }
     };
 
     window.openPaymentDateCorrection = function(paymentId, currentDate) {
@@ -3328,6 +3605,9 @@ window.FinanceModule = window.FinanceModule || {};
             case 'print-ledger': return window.printLedger();
             case 'void-payment': return window.voidPayment(Number(trigger.dataset.id), Number(trigger.dataset.amount));
             case 'open-payment-date-correction': return window.openPaymentDateCorrection(Number(trigger.dataset.id), trigger.dataset.date || '');
+            case 'open-legacy-collection-source': return window.openLegacyCollectionSource(Number(trigger.dataset.id));
+            case 'open-collection-source-workspace': return window.openCollectionSourceWorkspace();
+            case 'open-collection-source-amendment': return window.openCollectionSourceAmendment(Number(trigger.dataset.id));
             case 'open-invoice-issue-date-correction': return window.openInvoiceIssueDateCorrection(Number(trigger.dataset.id), trigger.dataset.date || '');
             case 'open-admission-form-payment-date-correction': return window.openAdmissionFormPaymentDateCorrection(Number(trigger.dataset.id), trigger.dataset.date || '', trigger.dataset.voucher || '');
         }
@@ -3341,6 +3621,10 @@ window.FinanceModule = window.FinanceModule || {};
             case 'submit-invoice-export': return window.submitInvoiceExport(e);
             case 'submit-payment': return window.submitPayment(e);
             case 'submit-payment-date-correction': return window.submitPaymentDateCorrection(e);
+            case 'submit-legacy-collection-source': return window.submitCollectionSource(e);
+            case 'submit-emergency-collection-source': return window.submitCollectionSource(e);
+            case 'submit-collection-sources-batch': return window.submitCollectionSourceBatch(e);
+            case 'submit-collection-source-amendment': return window.submitCollectionSourceAmendment(e);
             case 'submit-invoice-issue-date-correction': return window.submitInvoiceIssueDateCorrection(e);
             case 'submit-admission-form-payment-date-correction': return window.submitAdmissionFormPaymentDateCorrection(e);
             case 'find-invoice-by-ref': return window.findInvoiceByRef(e);

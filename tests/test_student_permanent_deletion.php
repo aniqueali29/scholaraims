@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../connection/db_config.php';
 require_once __DIR__ . '/../includes/StudentPermanentDeletionService.php';
+require_once __DIR__ . '/../includes/StudentService.php';
 
 function permanent_delete_assert(bool $condition, string $message): void
 {
@@ -13,6 +14,7 @@ function permanent_delete_assert(bool $condition, string $message): void
 $suffix = strtoupper(bin2hex(random_bytes(4)));
 $institutionId = $studentId = $actorUserId = $studentUserId = $sessionId = $departmentId = 0;
 $createdArchives = [];
+$guardTable = '';
 
 try {
     $institutionName = "E2E_TEST Permanent Delete {$suffix}";
@@ -66,6 +68,7 @@ try {
     $stmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, department_id, class_name, admission_date) VALUES (?, ?, ?, ?, ?, '1st Year', CURDATE())");
     $stmt->bind_param('iisii', $institutionId, $studentId, $studentRoll, $sessionId, $departmentId);
     $stmt->execute();
+    $admissionId = (int)$conn->insert_id;
     $stmt->close();
 
     $stmt = $conn->prepare("INSERT INTO attendance (institution_id, session_id, student_id, date, subject_id, status) VALUES (?, ?, ?, CURDATE(), 0, 'present')");
@@ -90,6 +93,54 @@ try {
     $stmt = $conn->prepare("INSERT INTO fee_payments (institution_id, session_id, invoice_id, student_id, amount, payment_date, transaction_ref) VALUES (?, ?, ?, ?, 1000, CURDATE(), ?)");
     $stmt->bind_param('iiiis', $institutionId, $sessionId, $invoiceId, $studentId, $transactionRef);
     $stmt->execute();
+    $paymentId = (int)$conn->insert_id;
+    $stmt->close();
+
+    $refundImportKey = 'E2E_TEST_REFUND_' . $suffix;
+    $stmt = $conn->prepare("INSERT INTO student_admission_refunds (institution_id, student_id, admission_id, payment_id, invoice_id, amount, refund_date, refund_method, reason, legacy_import_key, created_by_user_id) VALUES (?, ?, ?, ?, ?, 100, CURDATE(), 'cash', 'E2E_TEST allocated refund', ?, ?)");
+    $stmt->bind_param('iiiiisi', $institutionId, $studentId, $admissionId, $paymentId, $invoiceId, $refundImportKey, $actorUserId);
+    $stmt->execute();
+    $refundId = (int)$conn->insert_id;
+    $stmt->close();
+
+    $stmt = $conn->prepare('INSERT INTO student_admission_refund_allocations (institution_id, refund_id, payment_id, invoice_id, amount) VALUES (?, ?, ?, ?, 100)');
+    $stmt->bind_param('iiii', $institutionId, $refundId, $paymentId, $invoiceId);
+    $stmt->execute();
+    $refundAllocationId = (int)$conn->insert_id;
+    $stmt->close();
+
+    $accountCodeCash = 'E2E-CASH-' . $suffix;
+    $accountCodeIncome = 'E2E-INCOME-' . $suffix;
+    $stmt = $conn->prepare("INSERT INTO accounting_accounts (institution_id, account_code, account_name, account_type, normal_balance, is_cash_account) VALUES (?, ?, 'E2E_TEST Cash', 'asset', 'debit', 1), (?, ?, 'E2E_TEST Fee Income', 'income', 'credit', 0)");
+    $stmt->bind_param('isis', $institutionId, $accountCodeCash, $institutionId, $accountCodeIncome);
+    $stmt->execute();
+    $stmt->close();
+    $stmt = $conn->prepare('SELECT id, account_code FROM accounting_accounts WHERE institution_id = ? AND account_code IN (?, ?)');
+    $stmt->bind_param('iss', $institutionId, $accountCodeCash, $accountCodeIncome);
+    $stmt->execute();
+    $accountIds = array_column($stmt->get_result()->fetch_all(MYSQLI_ASSOC), 'id', 'account_code');
+    $cashAccountId = (int)$accountIds[$accountCodeCash];
+    $incomeAccountId = (int)$accountIds[$accountCodeIncome];
+    $stmt->close();
+
+    $voucherTypeCode = 'E2E' . substr($suffix, 0, 4);
+    $stmt = $conn->prepare("INSERT INTO accounting_voucher_types (institution_id, type_code, label, prefix, affects_cashbook) VALUES (?, ?, 'E2E_TEST Receipt', 'E2E', 1)");
+    $stmt->bind_param('is', $institutionId, $voucherTypeCode);
+    $stmt->execute();
+    $voucherTypeId = (int)$conn->insert_id;
+    $stmt->close();
+
+    $voucherNo = 'E2E-DEL-' . $suffix;
+    $voucherDescription = "Fee payment for {$studentRoll} - E2E_TEST Normal Student";
+    $stmt = $conn->prepare("INSERT INTO accounting_vouchers (institution_id, voucher_type_id, voucher_no, voucher_date, fiscal_year, description, source_module, source_id, status, created_by) VALUES (?, ?, ?, CURDATE(), '2026-2027', ?, 'fee_payment', ?, 'posted', ?)");
+    $stmt->bind_param('iissii', $institutionId, $voucherTypeId, $voucherNo, $voucherDescription, $paymentId, $actorUserId);
+    $stmt->execute();
+    $accountingVoucherId = (int)$conn->insert_id;
+    $stmt->close();
+
+    $stmt = $conn->prepare("INSERT INTO accounting_ledger_entries (institution_id, voucher_id, account_id, entry_date, description, debit, credit) VALUES (?, ?, ?, CURDATE(), 'E2E_TEST student receipt debit', 1000, 0), (?, ?, ?, CURDATE(), 'E2E_TEST student fee credit', 0, 1000)");
+    $stmt->bind_param('iiiiii', $institutionId, $accountingVoucherId, $cashAccountId, $institutionId, $accountingVoucherId, $incomeAccountId);
+    $stmt->execute();
     $stmt->close();
 
     $identifierHash = hash('sha256', $studentUsername);
@@ -101,6 +152,22 @@ try {
     $stmt->close();
 
     $service = new StudentPermanentDeletionService($conn, $institutionId);
+    $foreignService = new StudentPermanentDeletionService($conn, $institutionId + 1000000);
+    permanent_delete_assert(
+        ($foreignService->preview($studentId)['status'] ?? '') === 'error',
+        'Permanent-deletion preview fails closed across tenant boundaries.'
+    );
+    $legacyService = new StudentService($conn, $institutionId, $sessionId);
+    $legacySingle = $legacyService->deleteStudent($studentId, $actorEmail);
+    permanent_delete_assert(
+        ($legacySingle['status'] ?? '') === 'error' && str_contains((string)($legacySingle['message'] ?? ''), 'OTP-protected'),
+        'Legacy single-student deletion is disabled inside the service layer.'
+    );
+    $legacyBulk = $legacyService->bulkDelete([$studentId], $actorEmail);
+    permanent_delete_assert(
+        ($legacyBulk['status'] ?? '') === 'error' && str_contains((string)($legacyBulk['message'] ?? ''), 'OTP verification'),
+        'Legacy bulk deletion is disabled inside the service layer.'
+    );
     $preview = $service->preview($studentId);
     permanent_delete_assert(($preview['status'] ?? '') === 'success', 'Preview accepts a normal student without requiring a duplicate match.');
     permanent_delete_assert(($preview['dependencies']['fee_payments'] ?? 0) === 1, 'Preview reports official finance activity without blocking deletion.');
@@ -122,6 +189,27 @@ try {
     $wrongRoll = $service->execute($studentId, $actorUserId, $actorEmail, $actorPassword, $otp, 'WRONG-ROLL', 'E2E_TEST permanent student removal');
     permanent_delete_assert(($wrongRoll['status'] ?? '') === 'error', 'Exact roll-number confirmation is enforced.');
 
+    $guardTable = 'e2e_delete_guard_' . strtolower($suffix);
+    $guardConstraint = 'fk_' . $guardTable;
+    if (!$conn->query("CREATE TABLE `{$guardTable}` (`id` INT NOT NULL AUTO_INCREMENT, `student_ref` INT NOT NULL, PRIMARY KEY (`id`), CONSTRAINT `{$guardConstraint}` FOREIGN KEY (`student_ref`) REFERENCES `students` (`id`) ON DELETE RESTRICT) ENGINE=InnoDB")) {
+        throw new RuntimeException('Unable to create rollback guard: ' . $conn->error);
+    }
+    if (!$conn->query("INSERT INTO `{$guardTable}` (student_ref) VALUES ({$studentId})")) {
+        throw new RuntimeException('Unable to populate rollback guard: ' . $conn->error);
+    }
+    $blockedDelete = $service->execute($studentId, $actorUserId, $actorEmail, $actorPassword, $otp, $studentRoll, 'E2E_TEST permanent student removal');
+    permanent_delete_assert(($blockedDelete['status'] ?? '') === 'error', 'A mid-transaction dependency failure aborts permanent deletion.');
+    $rollbackStudentCount = (int)$conn->query("SELECT COUNT(*) FROM students WHERE institution_id = {$institutionId} AND id = {$studentId}")->fetch_row()[0];
+    $rollbackVoucherDescription = (string)$conn->query("SELECT description FROM accounting_vouchers WHERE institution_id = {$institutionId} AND id = {$accountingVoucherId}")->fetch_row()[0];
+    permanent_delete_assert(
+        $rollbackStudentCount === 1 && $rollbackVoucherDescription === $voucherDescription,
+        'Failed permanent deletion rolls back student and accounting mutations together.'
+    );
+    $archivesAfterRollback = glob($archivePattern) ?: [];
+    permanent_delete_assert($archivesAfterRollback === $beforeArchives, 'Failed deletion removes its uncommitted recovery archive.');
+    $conn->query("DROP TABLE `{$guardTable}`");
+    $guardTable = '';
+
     $deleted = $service->execute($studentId, $actorUserId, $actorEmail, $actorPassword, $otp, $studentRoll, 'E2E_TEST permanent student removal');
     permanent_delete_assert(($deleted['status'] ?? '') === 'success', 'OTP, password, permission route, and exact roll permit permanent removal.');
 
@@ -130,6 +218,43 @@ try {
     $stmt->execute();
     permanent_delete_assert((int)$stmt->get_result()->fetch_assoc()['count'] === 0, 'The student row is removed.');
     $stmt->close();
+
+    $stmt = $conn->prepare('SELECT source_module, source_id, status, description FROM accounting_vouchers WHERE institution_id = ? AND id = ?');
+    $stmt->bind_param('ii', $institutionId, $accountingVoucherId);
+    $stmt->execute();
+    $retainedVoucher = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    permanent_delete_assert(
+        $retainedVoucher
+            && $retainedVoucher['source_module'] === 'fee_payment'
+            && (int)$retainedVoucher['source_id'] === $paymentId
+            && $retainedVoucher['status'] === 'posted',
+        'Posted accounting voucher identity and status survive permanent student deletion.'
+    );
+    permanent_delete_assert(
+        !str_contains((string)$retainedVoucher['description'], $studentRoll)
+            && !str_contains((string)$retainedVoucher['description'], 'E2E_TEST Normal Student'),
+        'Retained voucher narration is pseudonymized.'
+    );
+
+    $stmt = $conn->prepare('SELECT COUNT(*) count, SUM(debit) debit_total, SUM(credit) credit_total, GROUP_CONCAT(description SEPARATOR " ") descriptions FROM accounting_ledger_entries WHERE institution_id = ? AND voucher_id = ?');
+    $stmt->bind_param('ii', $institutionId, $accountingVoucherId);
+    $stmt->execute();
+    $retainedEntries = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    permanent_delete_assert(
+        (int)$retainedEntries['count'] === 2
+            && abs((float)$retainedEntries['debit_total'] - 1000.00) < 0.01
+            && abs((float)$retainedEntries['credit_total'] - 1000.00) < 0.01,
+        'Balanced debit and credit accounting evidence survives permanent deletion.'
+    );
+    permanent_delete_assert(
+        !str_contains((string)$retainedEntries['descriptions'], $studentRoll),
+        'Retained ledger entry narration contains no student roll number.'
+    );
+
+    $refundAllocationCount = (int)$conn->query("SELECT COUNT(*) FROM student_admission_refund_allocations WHERE institution_id = {$institutionId} AND id = {$refundAllocationId}")->fetch_row()[0];
+    permanent_delete_assert($refundAllocationCount === 0, 'Restrictive refund-allocation rows are removed child-first.');
 
     foreach (['student_admissions', 'attendance', 'student_notifications', 'fee_invoices', 'fee_payments'] as $table) {
         $stmt = $conn->prepare("SELECT COUNT(*) count FROM `{$table}` WHERE institution_id = ? AND student_id = ?");
@@ -155,11 +280,39 @@ try {
     $afterArchives = glob($archivePattern) ?: [];
     $createdArchives = array_values(array_diff($afterArchives, $beforeArchives));
     permanent_delete_assert(count($createdArchives) === 1, 'An encrypted recovery snapshot is written before deletion.');
+    $snapshot = json_decode(SecurityHelper::decrypt((string)file_get_contents($createdArchives[0])), true, 512, JSON_THROW_ON_ERROR);
+    permanent_delete_assert(
+        count($snapshot['tables']['accounting_vouchers'] ?? []) === 1
+            && count($snapshot['tables']['accounting_ledger_entries'] ?? []) === 2
+            && count($snapshot['tables']['student_admission_refund_allocations'] ?? []) === 1
+            && ($snapshot['tables']['accounting_vouchers'][0]['description'] ?? '') === $voucherDescription,
+        'Encrypted recovery snapshot contains original accounting narration, entries, and refund allocation evidence.'
+    );
+
+    $auditStmt = $conn->prepare("SELECT details FROM admin_logs WHERE institution_id = ? AND action = 'STUDENT_PERMANENTLY_DELETED' ORDER BY id DESC LIMIT 1");
+    $auditStmt->bind_param('i', $institutionId);
+    $auditStmt->execute();
+    $auditDetails = (string)($auditStmt->get_result()->fetch_assoc()['details'] ?? '');
+    $auditStmt->close();
+    permanent_delete_assert(
+        $auditDetails !== ''
+            && !str_contains($auditDetails, $studentRoll)
+            && str_contains($auditDetails, 'accounting_evidence_retained'),
+        'Deletion audit retains the accounting decision without exposing the full roll number.'
+    );
+
+    $replay = $service->execute($studentId, $actorUserId, $actorEmail, $actorPassword, $otp, $studentRoll, 'E2E_TEST permanent student removal');
+    permanent_delete_assert(($replay['status'] ?? '') === 'error', 'Successful permanent deletion consumes the OTP and rejects replay.');
+    $retainedVoucherCount = (int)$conn->query("SELECT COUNT(*) FROM accounting_vouchers WHERE institution_id = {$institutionId} AND id = {$accountingVoucherId}")->fetch_row()[0];
+    permanent_delete_assert($retainedVoucherCount === 1, 'Replay rejection leaves retained accounting evidence unchanged.');
 
     echo "Student permanent deletion tests completed.\n";
 } finally {
+    if ($guardTable !== '') {
+        $conn->query("DROP TABLE IF EXISTS `{$guardTable}`");
+    }
     if ($institutionId > 0) {
-        foreach (['authentication_events', 'audit_events', 'admin_logs', 'fee_payments', 'fee_invoices', 'student_notifications', 'attendance', 'student_admissions', 'students', 'users', 'academic_sessions', 'departments'] as $table) {
+        foreach (['authentication_events', 'audit_events', 'admin_logs', 'accounting_ledger_entries', 'accounting_vouchers', 'accounting_voucher_types', 'accounting_accounts', 'student_admission_refund_allocations', 'student_admission_refunds', 'fee_payments', 'fee_invoices', 'student_notifications', 'attendance', 'student_admissions', 'students', 'users', 'academic_sessions', 'departments'] as $table) {
             $stmt = $conn->prepare("DELETE FROM `{$table}` WHERE institution_id = ?");
             $stmt->bind_param('i', $institutionId);
             $stmt->execute();

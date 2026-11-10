@@ -9,7 +9,7 @@
     <?php foreach ($sessions as $session):
       $searchText = strtolower(implode(' ', [(string)$session['owner_name'], (string)$session['owner_email'], (string)$session['owner_username'], (string)$session['role_snapshot'], (string)$session['ip_address']]));
     ?>
-      <tr data-search="<?= htmlspecialchars($searchText, ENT_QUOTES, 'UTF-8') ?>">
+      <tr data-session-id="<?= (int)$session['id'] ?>" data-search="<?= htmlspecialchars($searchText, ENT_QUOTES, 'UTF-8') ?>">
         <td data-label="Account"><strong><?= htmlspecialchars((string)$session['owner_name']) ?></strong><small><?= htmlspecialchars((string)($session['owner_email'] ?: $session['owner_username'])) ?> · <?= htmlspecialchars(ucwords(str_replace('_', ' ', (string)$session['role_snapshot']))) ?></small><?php if ((int)$session['effective_user_id'] !== (int)$session['owner_user_id']): ?><em>Viewing as <?= htmlspecialchars((string)($session['effective_name'] ?: 'another account')) ?></em><?php endif; ?></td>
         <td data-label="Device & IP"><strong><?= htmlspecialchars((string)$session['device_label']) ?></strong><small><?= htmlspecialchars((string)$session['ip_address']) ?> · <?= htmlspecialchars(implode(', ', array_filter([(string)($session['location_city'] ?? ''), (string)($session['location_region'] ?? ''), (string)($session['location_country'] ?? '')])) ?: 'Location unavailable') ?><?= !empty($session['location_country']) ? ' (approximate)' : '' ?></small></td>
         <td data-label="Activity"><strong><?= htmlspecialchars((string)$session['last_seen_at']) ?> UTC</strong><small>Signed in <?= htmlspecialchars((string)$session['authenticated_at']) ?> UTC</small></td>

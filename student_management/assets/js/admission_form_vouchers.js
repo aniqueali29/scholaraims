@@ -233,6 +233,18 @@
   }, true);
 
   document.addEventListener('click', function (event) {
+    var restoreButton = event.target.closest('.js-open-admission-restore');
+    if (restoreButton) {
+      event.preventDefault();
+      var restoreModal = document.getElementById('expiredAdmissionRestoreModal');
+      if (!restoreModal || !window.bootstrap) return;
+      document.getElementById('expiredAdmissionRestoreId').value = restoreButton.dataset.id || '';
+      document.getElementById('expiredAdmissionRestoreSummary').textContent =
+        (restoreButton.dataset.candidate || 'Candidate') + ' · ' + (restoreButton.dataset.voucherNo || '');
+      document.getElementById('expiredAdmissionRestoreReason').value = '';
+      window.bootstrap.Modal.getOrCreateInstance(restoreModal).show();
+      return;
+    }
     var reissueButton = event.target.closest('.js-open-voucher-reissue');
     if (reissueButton) {
       event.preventDefault();

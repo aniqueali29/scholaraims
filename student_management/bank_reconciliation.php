@@ -16,13 +16,10 @@ $institution = requireInstitutionApproval($conn);
 $institutionId = (int)$institution['id'];
 $userId = (int)($_SESSION['user_id'] ?? 0);
 $userEmail = (string)($_SESSION['email'] ?? '');
-$role = (string)($_SESSION['role'] ?? '');
-$isPrivileged = in_array($role, ['admin', 'super_admin'], true);
-
-$canView = $isPrivileged || checkPermission('bank_reconciliation_view');
-$canUpload = $isPrivileged || checkPermission('bank_reconciliation_upload');
-$canPost = $isPrivileged || checkPermission('bank_reconciliation_post');
-$canExport = $isPrivileged || checkPermission('bank_reconciliation_export');
+$canView = checkPermission('bank_reconciliation_view');
+$canUpload = checkPermission('bank_reconciliation_upload');
+$canPost = checkPermission('bank_reconciliation_post');
+$canExport = checkPermission('bank_reconciliation_export');
 
 if (!$canView) {
     if ($isAjax || $_SERVER['REQUEST_METHOD'] === 'POST') {

@@ -44,6 +44,13 @@ class AdmissionRefundService {
         $legacyRecordNo = !empty($data['legacy_record_no']) ? (int)$data['legacy_record_no'] : null;
         $legacyField = !empty($data['legacy_field']) ? trim($data['legacy_field']) : null;
         $legacyOrigAmount = isset($data['legacy_original_amount']) ? (float)$data['legacy_original_amount'] : null;
+        $requestKey = trim((string)($data['request_key'] ?? ''));
+        if ($requestKey !== '' && !preg_match('/^[A-Za-z0-9._-]{16,96}$/', $requestKey)) {
+            return ['success' => false, 'error' => 'INVALID_REQUEST_KEY', 'message' => 'The refund request key is invalid. Refresh the page and try again.'];
+        }
+        $legacyImportKey = $requestKey !== ''
+            ? 'refund-request:' . $requestKey
+            : trim((string)($data['legacy_import_key'] ?? ''));
 
         $timezone = $this->institutionTimezone();
         $parsedRefundDate = DateTimeImmutable::createFromFormat('!Y-m-d', $refundDate, $timezone);
@@ -93,6 +100,37 @@ class AdmissionRefundService {
 
         $studentId = (int)$adm['student_id'];
         $admissionSessionId = (int)$adm['academic_session_id'];
+        if ($requestKey !== '') {
+            $replayStmt = $this->conn->prepare("SELECT id, admission_id, payment_id, invoice_id, student_credit_id, amount, refund_date, refund_method, reference_no, reason, created_by_user_id FROM student_admission_refunds WHERE institution_id = ? AND legacy_import_key = ? LIMIT 1");
+            if (!$replayStmt) return $fail(['success' => false, 'error' => 'DB_ERROR', 'message' => 'Unable to verify the refund request.']);
+            $replayStmt->bind_param('is', $this->institutionId, $legacyImportKey);
+            $replayStmt->execute();
+            $existingRefund = $replayStmt->get_result()->fetch_assoc();
+            $replayStmt->close();
+            if ($existingRefund) {
+                $sameRequest = (int)$existingRefund['admission_id'] === $admissionId
+                    && abs((float)$existingRefund['amount'] - $amount) < 0.001
+                    && (string)$existingRefund['refund_date'] === $refundDate
+                    && (string)$existingRefund['refund_method'] === $refundMethod
+                    && (string)($existingRefund['reference_no'] ?? '') === (string)($referenceNo ?? '')
+                    && (string)$existingRefund['reason'] === $reason
+                    && (int)($existingRefund['payment_id'] ?? 0) === (int)($paymentId ?? 0)
+                    && (int)($existingRefund['invoice_id'] ?? 0) === (int)($invoiceId ?? 0)
+                    && (int)($existingRefund['student_credit_id'] ?? 0) === (int)($studentCreditId ?? 0)
+                    && (int)$existingRefund['created_by_user_id'] === $userId;
+                if (!$sameRequest) {
+                    return $fail(['success' => false, 'error' => 'REQUEST_KEY_REUSED', 'message' => 'This refund request was already used for different details. Refresh the page and try again.']);
+                }
+                return $fail([
+                    'success' => true,
+                    'replayed' => true,
+                    'refund_id' => (int)$existingRefund['id'],
+                    'admission_id' => $admissionId,
+                    'amount' => (float)$existingRefund['amount'],
+                    'message' => 'Refund was already recorded successfully.'
+                ]);
+            }
+        }
         $studentCredit = null;
         if ($studentCreditId !== null) {
             $creditStmt = $this->conn->prepare("SELECT c.*,r.receipt_code FROM student_fee_credits c JOIN emergency_receipts r ON r.id=c.emergency_receipt_id AND r.institution_id=c.institution_id WHERE c.id=? AND c.institution_id=? FOR UPDATE");
@@ -169,19 +207,14 @@ class AdmissionRefundService {
                 return $fail(['success' => false, 'error' => 'INVOICE_CONTEXT_MISMATCH', 'message' => 'Linked invoice does not belong to this admission session.']);
             }
 
-            // Calculate already refunded sum on this invoice
-            $iRefCheck = $this->conn->prepare("SELECT COALESCE(SUM(amount), 0) AS total_refunded FROM student_admission_refunds WHERE invoice_id = ? AND institution_id = ?");
-            $iRefCheck->bind_param("ii", $invoiceId, $this->institutionId);
-            $iRefCheck->execute();
-            $priorInvoiceRefunded = (float)$iRefCheck->get_result()->fetch_assoc()['total_refunded'];
-            $iRefCheck->close();
-
+            // paid_amount is the canonical net balance and is reduced atomically by each refund.
+            // Adding historical refunds here would subtract them twice and block valid remainders.
             $invoicePaidAmt = (float)$iRow['paid_amount'];
-            if (($amount + $priorInvoiceRefunded) > ($invoicePaidAmt + 0.0001)) {
+            if ($amount > ($invoicePaidAmt + 0.0001)) {
                 return $fail([
                     'success' => false,
                     'error' => 'EXCEEDS_INVOICE_BALANCE',
-                    'message' => "Refund amount exceeds paid invoice amount. (Paid: Rs. " . number_format($invoicePaidAmt, 2) . ", Prior Refunds: Rs. " . number_format($priorInvoiceRefunded, 2) . ", Requested: Rs. " . number_format($amount, 2) . ")"
+                    'message' => "Refund amount exceeds the remaining paid invoice balance. (Available: Rs. " . number_format($invoicePaidAmt, 2) . ", Requested: Rs. " . number_format($amount, 2) . ")"
                 ]);
             }
         }
@@ -216,7 +249,6 @@ class AdmissionRefundService {
         }
 
         try {
-            $legacyImportKey = trim($data['legacy_import_key'] ?? '');
             if ($legacyImportKey === '') {
                 $legacyImportKey = "sar_inst_{$this->institutionId}_adm_{$admissionId}_" . time() . '_' . bin2hex(random_bytes(4));
             }
@@ -372,7 +404,7 @@ class AdmissionRefundService {
                 'accounting_voucher_no' => $accounting['voucher_no'] ?? null,
                 'message' => 'Refund recorded and financial balances reversed successfully.'
             ];
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             if (!$hasActiveTransaction) {
                 $this->conn->rollback();
             }

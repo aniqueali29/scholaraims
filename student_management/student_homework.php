@@ -7,10 +7,14 @@
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
 include('../connection/db_config.php');
+require_once('../includes/security.php');
 require_once('../includes/app_context.php');
 require_once('../includes/student_security_helpers.php');
 require_once('../includes/HomeworkService.php');
 require_once('../includes/date_helpers.php');
+
+$isAjax = isset($_GET['ajax']) || strtolower((string)($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest';
+requireLogin($_SERVER['REQUEST_URI'] ?? null, $isAjax, ['success' => false, 'message' => 'Session expired. Please login again.']);
 
 $student_id = getStudentIdForSession($conn);
 if (!$student_id) {
@@ -24,7 +28,6 @@ $message = '';
 $messageType = '';
 
 $hwService = new HomeworkService($conn, $institution_id);
-$isAjax = isset($_GET['ajax']) || strtolower((string)($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest';
 
 // --- 1. HANDLE SUBMISSIONS ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

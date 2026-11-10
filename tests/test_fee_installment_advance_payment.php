@@ -134,7 +134,8 @@ try {
     $stmt->execute(); $studentCreditId = (int)$stmt->insert_id; $stmt->close();
 
     $autoApply = new ReflectionMethod(EmergencyReceiptService::class,'autoApplyCreditToInvoices');
-    $payment = $autoApply->invoke($emergencyService,$studentCreditId,date('Y-m-d'),$institution,$email,[$admissionInvoiceId,$firstInvoiceId]);
+    $institutionToday = (new DateTimeImmutable('today', new DateTimeZone('Asia/Karachi')))->format('Y-m-d');
+    $payment = $autoApply->invoke($emergencyService,$studentCreditId,$institutionToday,$institution,$email,[$admissionInvoiceId,$firstInvoiceId]);
     advance_payment_assert(($payment['status'] ?? '') === 'success', 'One Rs. 30,000 emergency voucher pays both explicitly selected official vouchers');
     foreach (($payment['payment_ids'] ?? []) as $paymentId) $paymentIds[] = (int)$paymentId;
     foreach (($payment['allocations'] ?? []) as $allocation) $invoiceIds[] = (int)($allocation['invoice_id'] ?? 0);
@@ -167,6 +168,22 @@ try {
     advance_payment_assert($relinkedCredit && (float)$relinkedCredit['available_amount'] === 0.0 && $relinkedCredit['status'] === 'allocated', 'Automatic F-voucher linking consumes the restored credit exactly once');
     $relinkedLookup=$invoiceService->findInvoiceByRef($receiptCode,true);
     advance_payment_assert(($relinkedLookup['status'] ?? '') === 'success' && !empty($relinkedLookup['emergency_allocations']), 'F voucher resolves to the official system invoice after automatic linking');
+
+    $partialInvoiceRef = 'DEV-PARTIAL-' . $suffix;
+    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id,session_id,student_id,title,due_date,total_amount,paid_amount,status,consumer_number) VALUES (?,?,?,'DEV_TEST Partial Selection',CURDATE(),100.00,0.00,'unpaid',?)");
+    $stmt->bind_param('iiis',$institutionId,$sessionId,$studentId,$partialInvoiceRef);
+    $stmt->execute(); $partialInvoiceId=(int)$stmt->insert_id; $stmt->close();
+    $invoiceIds[]=$partialInvoiceId;
+    $partialReceiptCode = 'F-' . substr(str_pad((string)random_int(1, 99999), 5, '0', STR_PAD_LEFT), -5);
+    $stmt = $conn->prepare("INSERT INTO emergency_receipts (institution_id,batch_id,receipt_code,verification_code,status,student_id,handwritten_roll_no,amount,received_date,reconciled_by,reconciled_at) VALUES (?,?,?,'PARTIALTEST','reconciled',?,?,200.00,?, ?,NOW())");
+    $stmt->bind_param('iisissi',$institutionId,$emergencyBatchId,$partialReceiptCode,$studentId,$rollNo,$institutionToday,$userId);
+    $stmt->execute(); $partialReceiptId=(int)$stmt->insert_id; $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO student_fee_credits (institution_id,session_id,student_id,emergency_receipt_id,original_amount,available_amount,created_by) VALUES (?,?,?,?,200.00,200.00,?)");
+    $stmt->bind_param('iiiii',$institutionId,$sessionId,$studentId,$partialReceiptId,$userId);
+    $stmt->execute(); $partialCreditId=(int)$stmt->insert_id; $stmt->close();
+    $partialSelection = $autoApply->invoke($emergencyService,$partialCreditId,$institutionToday,$institution,$email,[$partialInvoiceId,PHP_INT_MAX]);
+    $partialCreditBalance = (float)$conn->query("SELECT available_amount FROM student_fee_credits WHERE id={$partialCreditId} AND institution_id={$institutionId}")->fetch_column();
+    advance_payment_assert(($partialSelection['status'] ?? '') === 'retained' && count($partialSelection['payment_ids'] ?? []) === 1 && $partialCreditBalance === 100.0, 'A later selected-voucher failure reports retained credit instead of a false complete success');
 } finally {
     if ($institutionId > 0) {
         $conn->query("DELETE FROM accounting_ledger_entries WHERE institution_id = {$institutionId}");

@@ -16,7 +16,7 @@ $inst_id = $institution['id'];
 
 requireLogin($_SERVER['REQUEST_URI'] ?? null, true, ['success' => false, 'message' => 'Access Denied.']);
 
-if (!isset($_SESSION['role']) || ($_SESSION['role'] !== 'admin' && !checkPermission('library_books') && !checkPermission('library'))) {
+if (!checkPermission('library_books') && !checkPermission('library')) {
     http_response_code(403);
     echo json_encode(['success' => false, 'message' => 'Access Denied.']);
     exit;

@@ -815,6 +815,11 @@ final class AuditActionRegistry {
             'retention_class' => 'critical', 'target_type' => 'fee_collection_reconciliation',
             'actor_categories' => ['admin', 'staff'], 'filter_visible' => true,
         ],
+        'FEE_COLLECTION_SOURCE_CORRECTION_REVERSED' => [
+            'module' => 'finance', 'label' => 'Fee Collection Source Correction Reversed', 'severity' => 'warning',
+            'retention_class' => 'critical', 'target_type' => 'fee_collection_reconciliation',
+            'actor_categories' => ['admin', 'staff'], 'filter_visible' => true,
+        ],
         'STUDENT_FEE_CREDIT_APPLIED' => [
             'module' => 'finance', 'label' => 'Student Fee Credit Applied', 'severity' => 'notice',
             'retention_class' => 'critical', 'target_type' => 'student_fee_credit',
@@ -2982,6 +2987,15 @@ final class AuditActionRegistry {
             'retention_class' => 'critical',
             'target_type' => 'provisional',
             'actor_categories' => ['admin', 'staff'],
+            'filter_visible' => true,
+        ],
+        'PROVISIONAL_ADMISSION_RESTORED' => [
+            'module' => 'admissions',
+            'label' => 'Provisional Admission Restored',
+            'severity' => 'warning',
+            'retention_class' => 'critical',
+            'target_type' => 'provisional',
+            'actor_categories' => ['admin'],
             'filter_visible' => true,
         ],
         'PROVISIONAL_ADMISSION_WAITLIST' => [

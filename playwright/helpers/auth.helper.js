@@ -127,6 +127,10 @@ class AuthHelper {
 
     // Verify authenticated landing
     await this.page.waitForLoadState('domcontentloaded');
+    const finalUrl = this.page.url();
+    if (/\/(?:auth\/login\.php|login|auth\/verify_2fa\.php|auth\/setup_2fa\.php)(?:\?|$)/.test(finalUrl)) {
+      throw new Error(`Login did not reach an authenticated page: ${finalUrl}`);
+    }
     return true;
   }
 

@@ -94,7 +94,7 @@ try {
     $stmtB->close();
 
     // Create Users
-    $uStmt = $conn->prepare("INSERT INTO users (institution_id, name, email, username, password, role) VALUES (?, 'Test Operator', ?, ?, 'hash', 'staff')");
+    $uStmt = $conn->prepare("INSERT INTO users (institution_id, name, email, username, password, role, is_verified, blocked, staff_status, two_factor_enabled) VALUES (?, 'Test Operator', ?, ?, 'hash', 'staff', 1, 0, 'active', 1)");
     $emailOp = "op_{$suffix}@example.invalid";
     $userOp = "op_{$suffix}";
     $uStmt->bind_param('iss', $instA_id, $emailOp, $userOp);
@@ -102,7 +102,7 @@ try {
     $operatorUserId = (int)$uStmt->insert_id;
     $uStmt->close();
 
-    $uAdminStmt = $conn->prepare("INSERT INTO users (institution_id, name, email, username, password, role) VALUES (?, 'Admin Operator', ?, ?, 'hash', 'admin')");
+    $uAdminStmt = $conn->prepare("INSERT INTO users (institution_id, name, email, username, password, role, is_verified, blocked, staff_status, two_factor_enabled) VALUES (?, 'Admin Operator', ?, ?, 'hash', 'admin', 1, 0, 'active', 1)");
     $emailAdmin = "admin_{$suffix}@example.invalid";
     $userAdmin = "admin_{$suffix}";
     $uAdminStmt->bind_param('iss', $instA_id, $emailAdmin, $userAdmin);

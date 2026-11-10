@@ -211,6 +211,7 @@ final class AdmissionCreditTransferService {
             return ['success' => true, 'transfer_id' => $transferId, 'amount' => $amount, 'allocations' => $this->loadAllocations($transferId), 'message' => 'Previous admission credit allocated without recording new cash.'];
         } catch (Throwable $e) {
             $this->conn->rollback();
+            error_log('Admission credit transfer failed: ' . $e->getMessage());
             return ['success' => false, 'error' => 'CREDIT_TRANSFER_FAILED', 'message' => $e instanceof DomainException ? $e->getMessage() : 'Unable to transfer admission credit. No changes were saved.'];
         }
     }

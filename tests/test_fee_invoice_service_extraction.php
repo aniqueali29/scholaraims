@@ -121,6 +121,7 @@ $targetPublicMethods = [
     'normalizePhone',
     'applyDiscount',
     'splitInvoice',
+    'adjustIssueDate',
     'reissueInvoiceVoucher',
     'bulkReissueInvoiceVouchers',
     'reschedulePackageInvoices',
@@ -146,7 +147,7 @@ $declaredMethodNames = array_map(
     fn(ReflectionMethod $method): string => $method->getName(),
     array_filter($invRef->getMethods(), fn(ReflectionMethod $method): bool => $method->getDeclaringClass()->getName() === 'FeeInvoiceService')
 );
-$expectedMethodNames = array_merge(['__construct', 'nextRollVoucherNo', 'nextConsumerNumber', 'resolvePlanDiscount', 'isValidNewDueDate', 'splitMoney', 'splitMoneyByWeights', 'calculateBulkPlanAmount', 'projectAssignmentCharge', 'resolveFinalSettlementBillingMonth', 'normalizeSelectedIds', 'renderAuditCsv', 'notificationWindowKey', 'appendVoucherLink', 'recordNotificationAudit', 'stageInvoiceNotifications', 'dispatchStagedInvoiceEmails', 'formatInvoiceNotificationSummary'], $targetPublicMethods);
+$expectedMethodNames = array_merge(['__construct', 'nextRollVoucherNo', 'nextConsumerNumber', 'resolvePlanDiscount', 'isValidNewDueDate', 'splitMoney', 'splitMoneyByWeights', 'calculateBulkPlanAmount', 'projectAssignmentCharge', 'resolveFinalSettlementBillingMonth', 'normalizeSelectedIds', 'renderAuditCsv', 'getReadmissionInvoiceFilters', 'notificationWindowKey', 'appendVoucherLink', 'recordNotificationAudit', 'stageInvoiceNotifications', 'dispatchStagedInvoiceEmails', 'formatInvoiceNotificationSummary'], $targetPublicMethods);
 sort($declaredMethodNames);
 sort($expectedMethodNames);
 invoice_test_assert($declaredMethodNames === $expectedMethodNames, 'FeeInvoiceService declares exactly the constructor, approved domain methods, and private helpers');
@@ -155,7 +156,7 @@ $publicInstanceMethods = array_filter(
     $invRef->getMethods(ReflectionMethod::IS_PUBLIC),
     fn(ReflectionMethod $method): bool => $method->getName() !== '__construct' && !$method->isStatic()
 );
-invoice_test_assert(count($publicInstanceMethods) === 34, 'FeeInvoiceService has exactly 34 public instance domain methods');
+invoice_test_assert(count($publicInstanceMethods) === 35, 'FeeInvoiceService has exactly 35 public instance domain methods');
 invoice_test_assert(
     $invRef->getMethod('getStudentPortalInvoices')->isStatic()
     && $invRef->getMethod('getStudentAccountSummary')->isStatic(),
@@ -208,7 +209,7 @@ if ($feeRef->hasProperty('invoiceService')) {
 // Signature parity between FeeService and FeeInvoiceService for all delegated methods
 $facadeMethods = array_values(array_filter(
     $targetPublicMethods,
-    fn($m) => !in_array($m, ['getInvoiceTokenById', 'getStudentAccountSummary'], true)
+    fn($m) => !in_array($m, ['getInvoiceTokenById', 'getStudentAccountSummary', 'adjustIssueDate'], true)
 ));
 foreach ($facadeMethods as $methodName) {
     invoice_test_assert($feeRef->hasMethod($methodName), "FeeService has façade wrapper for $methodName");
@@ -1627,6 +1628,21 @@ try {
     $guardedBulkList = implode(',', array_map('intval', $guardedBulkIds));
     $guardedBulkCount = (int)($conn->query("SELECT COUNT(*) AS c FROM fee_invoices WHERE id IN ($guardedBulkList)")->fetch_assoc()['c'] ?? 0);
     invoice_test_assert($guardedBulkCount === 2, 'bulk deletion rolls back the entire batch when one invoice is protected');
+
+    $reissuedSingleDelete = $invoiceServiceA->deleteInvoice($bulkReissueIds[0], $adminUserId, $adminEmail);
+    invoice_test_assert(
+        ($reissuedSingleDelete['status'] ?? '') === 'error',
+        'deleteInvoice retains an unpaid invoice with immutable voucher-reissue history'
+    );
+    $reissuedBulkDelete = $invoiceServiceA->bulkDeleteInvoices([$bulkReissueIds[1]], $adminUserId, $adminEmail);
+    $reissuedBulkInvoiceCount = (int)($conn->query("SELECT COUNT(*) AS c FROM fee_invoices WHERE id = {$bulkReissueIds[1]}")->fetch_assoc()['c'] ?? 0);
+    $reissuedBulkHistoryCount = (int)($conn->query("SELECT COUNT(*) AS c FROM fee_voucher_reissues WHERE invoice_id = {$bulkReissueIds[1]} AND institution_id = {$tenantA}")->fetch_assoc()['c'] ?? 0);
+    invoice_test_assert(
+        ($reissuedBulkDelete['status'] ?? '') === 'error'
+            && $reissuedBulkInvoiceCount === 1
+            && $reissuedBulkHistoryCount === 1,
+        'bulkDeleteInvoices retains both invoice and audit row after voucher reissue'
+    );
 
     // Attempting to delete a paid invoice must fail
     $delPaidRes = $invoiceServiceA->deleteInvoice($overdueInvId, $adminUserId, $adminEmail);

@@ -117,13 +117,13 @@ try {
         }
     }
     if ($teacherRoleId) {
-        $sysUpdateRes = RoleService::updatePermissions($conn, $instAId, $teacherRoleId, ['all'], $adminAEmail, 'Faculty Member');
+        $sysUpdateRes = RoleService::updatePermissions($conn, $instAId, $teacherRoleId, ['all'], $adminAEmail, 'super_admin', ['all'], 'Faculty Member');
         assertTest(($sysUpdateRes['success'] ?? false) === true, "Starter role can be customized on Role Configuration");
         $tRole = RoleService::getRole($conn, $instAId, $teacherRoleId);
         assertTest(($tRole['default_designation'] ?? '') === 'Faculty Member', "System role default_designation updated to 'Faculty Member'");
         assertTest(($tRole['permissions'] ?? '') === 'all', "Starter role permissions are editable");
         // Revert to Teacher / Lecturer for downstream tests
-        RoleService::updatePermissions($conn, $instAId, $teacherRoleId, [], $adminAEmail, 'Teacher / Lecturer');
+        RoleService::updatePermissions($conn, $instAId, $teacherRoleId, [], $adminAEmail, 'super_admin', ['all'], 'Teacher / Lecturer');
     }
 
     // -------------------------------------------------------------------------
@@ -151,7 +151,7 @@ try {
 
     // Update custom role default designation and permissions
     $updatedDesig = "Senior Laboratory Officer";
-    $updateRes = RoleService::updatePermissions($conn, $instAId, $customRoleId, ['students', 'attendance', 'library'], $adminAEmail, $updatedDesig);
+    $updateRes = RoleService::updatePermissions($conn, $instAId, $customRoleId, ['students', 'attendance', 'library'], $adminAEmail, 'super_admin', ['all'], $updatedDesig);
     assertTest(($updateRes['success'] ?? false) === true, "Custom role permissions and default designation updated");
 
     $roleForEdit = RoleService::getRole($conn, $instAId, $customRoleId);
@@ -460,7 +460,7 @@ try {
     assertTest($foreignRole === null, "Tenant B cannot read Tenant A custom role (fails closed)");
 
     // Tenant B attempts to update Tenant A's custom role
-    $hackRes = RoleService::updatePermissions($conn, $instBId, $customRoleId, ['all'], $adminBEmail, 'Hacked Title');
+    $hackRes = RoleService::updatePermissions($conn, $instBId, $customRoleId, ['all'], $adminBEmail, 'super_admin', ['all'], 'Hacked Title');
     assertTest(($hackRes['success'] ?? true) === false, "Tenant B cannot mutate Tenant A custom role");
 
     // Tenant B attempts to read Tenant A's department roster

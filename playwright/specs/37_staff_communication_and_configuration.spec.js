@@ -90,7 +90,10 @@ test.describe('Phase 4.6 — Staff, Communication & Configuration Verification',
     // Modal should become visible and render the canonical permission catalog.
     const editModal = page.locator('#editRoleModal');
     await expect(editModal).toBeVisible({ timeout: 10000 });
-    expect(await editModal.locator('input[type="checkbox"][name="permissions[]"]').count()).toBeGreaterThan(44);
+    await expect.poll(
+      () => editModal.locator('input[type="checkbox"][name="permissions[]"]').count(),
+      { timeout: 10000 }
+    ).toBeGreaterThan(44);
 
     // Ensure save button is present
     await expect(editModal.locator('button[type="submit"]')).toBeVisible();
@@ -144,7 +147,7 @@ test.describe('Phase 4.6 — Staff, Communication & Configuration Verification',
     await expect(page.locator('#mod_communication_logs')).toHaveCount(0);
 
     // Save button must be accessible
-    await expect(page.locator('[data-module-action="save-settings"]')).toBeVisible();
+    await expect(page.locator('[data-module-action="save-all-settings"]')).toBeVisible();
 
     const pageText = await page.locator('body').innerText();
     expect(pageText).not.toMatch(/(?:Warning|Notice|Fatal error):\s+.*\.php/i);
@@ -171,7 +174,8 @@ test.describe('Phase 4.6 — Staff, Communication & Configuration Verification',
 
     // 2. Verify dedicated Payroll & EOBI console loads cleanly
     await page.goto('student_management/index.php?module=payroll.php', { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('.sa-module-page')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('#payrollTabs')).toBeVisible({ timeout: 15000 });
+    await expect.poll(() => page.evaluate(() => typeof window.finalizePayrollRun)).toBe('function');
     await expect(page.locator('text=Staff Payroll & EOBI Compliance')).toBeVisible();
     await expect(page.locator('#payrollTabs')).toBeVisible();
     await expect(page.locator('button[data-bs-target="#tab-runs"]')).toBeVisible();
@@ -423,7 +427,8 @@ test.describe('Phase 4.6 — Staff, Communication & Configuration Verification',
     });
 
     await page.goto('student_management/index.php?module=payroll.php', { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('.sa-module-page')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('#payrollTabs')).toBeVisible({ timeout: 15000 });
+    await expect.poll(() => page.evaluate(() => typeof window.finalizePayrollRun)).toBe('function');
 
     const runId = fixture && fixture.payroll_run_id ? fixture.payroll_run_id : 0;
     expect(runId).toBeGreaterThan(0);

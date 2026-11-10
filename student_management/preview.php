@@ -115,27 +115,24 @@ if (!isset($allowedSources[$source])) {
 }
 
 $userRole = $_SESSION['role'] ?? '';
-$allowedPayrollRoles = ['admin', 'super_admin', 'accountant'];
 $financeSources = ['fee_reports', 'fee_heads', 'trial_balance', 'cash_book', 'bank_book', 'voucher_summary', 'fee_reconciliation', 'receivable_aging', 'finance_rollup'];
 
 if (in_array($source, $financeSources, true)) {
-    $hasPreviewPermission = checkPermission('fee_reports') || checkPermission('accounting_daybook') || checkPermission('finance') || in_array($userRole, $allowedPayrollRoles, true);
+    $hasPreviewPermission = checkPermission('fee_reports') || checkPermission('accounting_daybook') || checkPermission('finance');
 } elseif ($source === 'staff_payroll') {
     $hasPreviewPermission = checkPermission('payroll');
 } elseif ($source === 'student_credentials') {
-    $hasPreviewPermission = checkPermission('student_credentials') || in_array($userRole, ['admin', 'super_admin'], true);
+    $hasPreviewPermission = checkPermission('student_credentials');
 } elseif ($source === 'student_record') {
     $hasPreviewPermission = checkPermission('students')
         || checkPermission('performance')
         || checkPermission('exam_students')
-        || checkPermission('admission_lifecycle')
-        || in_array($userRole, ['admin', 'super_admin'], true);
+        || checkPermission('admission_lifecycle');
 } elseif ($source === 'students_directory') {
     $studentContext = strtolower(trim((string)($_GET['context'] ?? $_POST['context'] ?? 'academic')));
     if ($studentContext === 'admission') {
         $hasPreviewPermission = checkPermission('admission_students')
-            || (checkPermission('students') && checkPermission('admission_lifecycle'))
-            || in_array($userRole, ['admin', 'super_admin'], true);
+            || (checkPermission('students') && checkPermission('admission_lifecycle'));
     } elseif ($studentContext === 'examination') {
         $hasPreviewPermission = checkPermission('exam_students');
     } else {
@@ -150,16 +147,14 @@ if (in_array($source, $financeSources, true)) {
         || checkPermission('students')
         || checkPermission('registration_records')
         || checkPermission('fee_invoices')
-        || checkPermission('finance')
-        || in_array($userRole, ['admin', 'super_admin', 'accountant'], true);
+        || checkPermission('finance');
 } elseif (in_array($source, ['sbte_registration_reports', 'sbte_registration_summary'], true)) {
-    $hasPreviewPermission = checkPermission('exam_students') || in_array($userRole, ['admin', 'super_admin'], true);
+    $hasPreviewPermission = checkPermission('exam_students');
 } elseif ($source === 'admission_form_vouchers') {
     $hasPreviewPermission = checkPermission('admission_intake')
         || checkPermission('fee_invoices')
         || checkPermission('finance')
-        || checkPermission('admission_lifecycle')
-        || in_array($userRole, ['admin', 'super_admin', 'accountant'], true);
+        || checkPermission('admission_lifecycle');
 } elseif ($source === 'library_books') {
     $hasPreviewPermission = checkPermission('library_books') || checkPermission('library');
 } elseif ($source === 'library_transactions') {
@@ -226,13 +221,12 @@ if ($source === 'homework_submissions') {
     $homeworkService = new HomeworkService($conn, $institution_id, $active_session_id ?: -1, (int)($_SESSION['user_id'] ?? 0));
     $homework = $homeworkService->getHomeworkDetails($hwId);
     $role = strtolower((string)($_SESSION['role'] ?? ''));
-    $adminRoles = ['admin', 'owner', 'super_admin'];
-    $restrictedRoles = ['teacher', 'staff', 'hod', 'coordinator'];
+    $isRestrictedRole = !hasInstitutionWideAcademicScopeForRole($role);
     $userTechId = (int)($_SESSION['technology_id'] ?? 0);
 
     if (!$homework
-        || (in_array($role, $restrictedRoles, true) && $userTechId > 0 && (int)($homework['technology_id'] ?? 0) !== $userTechId)
-        || (!in_array($role, $adminRoles, true) && (int)($homework['created_by'] ?? 0) !== (int)($_SESSION['user_id'] ?? 0))
+        || ($isRestrictedRole && ($userTechId <= 0 || (int)($homework['technology_id'] ?? 0) !== $userTechId))
+        || ($isRestrictedRole && (int)($homework['created_by'] ?? 0) !== (int)($_SESSION['user_id'] ?? 0))
         || ($active_session_id > 0 && !empty($homework['session_id']) && (int)$homework['session_id'] !== $active_session_id)
     ) {
         http_response_code(403);

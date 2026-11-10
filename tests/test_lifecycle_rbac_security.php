@@ -23,6 +23,7 @@ require_once __DIR__ . '/../includes/StudentAdmissionService.php';
 require_once __DIR__ . '/../includes/AdmissionLifecycleService.php';
 require_once __DIR__ . '/../includes/AdmissionTransferService.php';
 require_once __DIR__ . '/../includes/AdmissionRefundService.php';
+require_once __DIR__ . '/../includes/FeePaymentService.php';
 require_once __DIR__ . '/../includes/FinancePeriodService.php';
 require_once __DIR__ . '/../includes/FeeReportService.php';
 
@@ -227,11 +228,22 @@ assertSecurity(
         && ($refundVoucher['status'] ?? '') === 'posted',
     "Invoice paid: " . ($reversedInvoice['paid_amount'] ?? 'missing') . ", allocation: {$allocationAmount}, voucher: " . ($refundVoucher['status'] ?? 'missing')
 );
+$voidRefundedPayment = (new FeePaymentService($conn, $inst1, 1))->voidPayment($paymentIdA, 'lifecycle-admin@example.test', 1);
+$preservedPaymentStatus = (string)($conn->query("SELECT status FROM fee_payments WHERE id = {$paymentIdA} AND institution_id = {$inst1}")->fetch_row()[0] ?? '');
+$preservedInvoicePaid = (float)($conn->query("SELECT paid_amount FROM fee_invoices WHERE id = {$invoiceIdA} AND institution_id = {$inst1}")->fetch_row()[0] ?? -1);
+assertSecurity(
+    "17d. Payment with an official refund cannot be voided",
+    ($voidRefundedPayment['status'] ?? '') === 'error'
+        && str_contains((string)($voidRefundedPayment['message'] ?? ''), 'official refund')
+        && $preservedPaymentStatus === 'captured'
+        && abs($preservedInvoicePaid - 600.0) < 0.001,
+    "Payment: {$preservedPaymentStatus}, invoice paid: {$preservedInvoicePaid}"
+);
 $todayReport = FeeReportService::getPaymentReport($conn, $inst1, 1, 'custom', date('Y-m-d'), date('Y-m-d'), new DateTimeZone('Asia/Karachi'), null, false);
 $expectedGrossCollections = (float)($conn->query("SELECT COALESCE(SUM(amount),0) FROM fee_payments WHERE institution_id={$inst1} AND session_id=1 AND status='captured' AND payment_date=CURDATE()")->fetch_row()[0] ?? 0);
 $expectedRefunds = (float)($conn->query("SELECT COALESCE(SUM(r.amount),0) FROM student_admission_refunds r JOIN student_admissions a ON a.id=r.admission_id AND a.institution_id=r.institution_id WHERE r.institution_id={$inst1} AND a.academic_session_id=1 AND r.refund_date=CURDATE()")->fetch_row()[0] ?? 0);
 assertSecurity(
-    "17d. Collection report presents captured payments net of refunds",
+    "17e. Collection report presents captured payments net of refunds",
     abs((float)($todayReport['total_collected'] ?? -1) - ($expectedGrossCollections - $expectedRefunds)) < 0.001
         && abs((float)($todayReport['total_refunded'] ?? -1) - $expectedRefunds) < 0.001,
     "Net: " . ($todayReport['total_collected'] ?? 'missing') . ", refunds: " . ($todayReport['total_refunded'] ?? 'missing')
@@ -246,7 +258,7 @@ $studentCreditId = (int)$conn->insert_id;
 $creditRefund = $refundSvc->issueRefund($admissionIdA, ['amount'=>120.00,'student_credit_id'=>$studentCreditId,'refund_method'=>'cash','reason'=>'Return unapplied emergency advance'], 1);
 $creditAfterPartial = $conn->query("SELECT available_amount,status FROM student_fee_credits WHERE id={$studentCreditId} AND institution_id={$inst1}")->fetch_assoc();
 assertSecurity(
-    "17e. Unapplied emergency credit can be partially refunded officially",
+    "17f. Unapplied emergency credit can be partially refunded officially",
     ($creditRefund['success'] ?? false) === true
         && abs((float)($creditAfterPartial['available_amount'] ?? -1) - 180.0) < 0.001
         && ($creditAfterPartial['status'] ?? '') === 'partial',
@@ -255,7 +267,7 @@ assertSecurity(
 $finalCreditRefund = $refundSvc->issueRefund($admissionIdA, ['amount'=>180.00,'student_credit_id'=>$studentCreditId,'refund_method'=>'cash','reason'=>'Return remaining emergency advance'], 1);
 $creditAfterFinal = $conn->query("SELECT available_amount,status FROM student_fee_credits WHERE id={$studentCreditId} AND institution_id={$inst1}")->fetch_assoc();
 assertSecurity(
-    "17f. Fully returned emergency credit reaches refunded state",
+    "17g. Fully returned emergency credit reaches refunded state",
     ($finalCreditRefund['success'] ?? false) === true
         && abs((float)($creditAfterFinal['available_amount'] ?? -1)) < 0.001
         && ($creditAfterFinal['status'] ?? '') === 'refunded',
@@ -307,34 +319,49 @@ register_shutdown_function(function() {
 });
 
 ob_start();
-require __DIR__ . '/../student_management/student_lifecycle_ajax.php';
+require __LIFECYCLE_CONTROLLER__;
 PHP;
 
-    $tmpScript = __DIR__ . '/_tmp_ajax_runner.php';
-    file_put_contents($tmpScript, $runnerCode);
+    $controller = realpath(__DIR__ . '/../student_management/student_lifecycle_ajax.php');
+    $tmpScript = tempnam(sys_get_temp_dir(), 'sa_lifecycle_ajax_');
+    if ($controller === false || $tmpScript === false) {
+        return ['http_code' => 500, 'body' => 'Unable to prepare the lifecycle AJAX test runner.'];
+    }
 
-    $proc = proc_open(
-        'c:\\xampp\\php\\php.exe "' . $tmpScript . '"',
-        [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-        $pipes
-    );
+    try {
+        $runnerCode = str_replace('__LIFECYCLE_CONTROLLER__', var_export($controller, true), $runnerCode);
+        if (file_put_contents($tmpScript, $runnerCode, LOCK_EX) === false) {
+            return ['http_code' => 500, 'body' => 'Unable to write the lifecycle AJAX test runner.'];
+        }
 
-    fwrite($pipes[0], json_encode([
-        'session' => $session,
-        'post' => $post,
-        'get' => $get,
-        'method' => $method
-    ]));
-    fclose($pipes[0]);
+        $proc = proc_open(
+            escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($tmpScript),
+            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes
+        );
+        if (!is_resource($proc)) {
+            return ['http_code' => 500, 'body' => 'Unable to start the lifecycle AJAX test runner.'];
+        }
 
-    $stdout = stream_get_contents($pipes[1]);
-    fclose($pipes[1]);
-    $stderr = stream_get_contents($pipes[2]);
-    fclose($pipes[2]);
-    proc_close($proc);
+        fwrite($pipes[0], json_encode([
+            'session' => $session,
+            'post' => $post,
+            'get' => $get,
+            'method' => $method
+        ]));
+        fclose($pipes[0]);
 
-    $res = json_decode($stdout, true);
-    return is_array($res) ? $res : ['http_code' => 500, 'body' => trim($stdout . "\n" . $stderr)];
+        $stdout = stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        $stderr = stream_get_contents($pipes[2]);
+        fclose($pipes[2]);
+        proc_close($proc);
+
+        $res = json_decode($stdout, true);
+        return is_array($res) ? $res : ['http_code' => 500, 'body' => trim($stdout . "\n" . $stderr)];
+    } finally {
+        if (is_file($tmpScript)) unlink($tmpScript);
+    }
 }
 
 // Test 19: Unauthenticated access blocked with HTTP 401
@@ -343,7 +370,7 @@ assertSecurity("19. AJAX controller blocks unauthenticated access", $r19['http_c
 
 // Test 20: Student role blocked with HTTP 403
 $r20 = dispatchLifecycleAjax(
-    ['user_id' => 1, 'institution_id' => $inst1, 'role' => 'student', 'perms_refresh_time' => time()],
+    ['user_id' => 5, 'institution_id' => $inst1, 'role' => 'student', 'perms_refresh_time' => time()],
     [],
     ['action' => 'get_admission_details', 'student_id' => $studentIdA],
     'GET'
@@ -390,14 +417,14 @@ $r24 = dispatchLifecycleAjax(
 );
 assertSecurity("24. Teacher without finance permission cannot issue refund", $r24['http_code'] === 403 && ($r24['body']['error'] ?? '') === 'FORBIDDEN', "HTTP {$r24['http_code']}");
 
-// Test 25: Finance RBAC guard: Accountant role permitted to issue refund
+// Test 25: Finance RBAC guard: Accountant with explicit issue_refund permission is permitted
 $r25 = dispatchLifecycleAjax(
     ['user_id' => 3, 'institution_id' => $inst1, 'role' => 'accountant', 'permissions' => ['students'], 'perms_refresh_time' => time(), 'csrf_token' => $validToken],
     ['action' => 'issue_refund', 'csrf_token' => $validToken, 'admission_id' => $admissionIdA, 'amount' => 50, 'reason' => 'Accountant refund test'],
     [],
     'POST'
 );
-assertSecurity("25. Accountant role can issue refunds", $r25['http_code'] === 200 && ($r25['body']['success'] ?? false) === true, "HTTP {$r25['http_code']}");
+assertSecurity("25. Accountant with issue_refund permission can issue refunds", $r25['http_code'] === 200 && ($r25['body']['success'] ?? false) === true, "HTTP {$r25['http_code']}");
 
 // Test 26: Finance RBAC guard: Staff with ONLY 'issue_refund' permission (NO 'students' permission) can issue refund
 $r26 = dispatchLifecycleAjax(
@@ -454,11 +481,6 @@ $conn->query("DELETE FROM student_admissions WHERE id IN ($allAdmissions)");
 $conn->query("DELETE FROM fee_payments WHERE student_id IN ($allStudents)");
 $conn->query("DELETE FROM fee_invoices WHERE student_id IN ($allStudents)");
 $conn->query("DELETE FROM students WHERE id IN ($allStudents)");
-
-// Clean up temporary child script
-if (file_exists(__DIR__ . '/_tmp_ajax_runner.php')) {
-    unlink(__DIR__ . '/_tmp_ajax_runner.php');
-}
 
 echo "\n===============================================================================\n";
 echo "RBAC & Security Attack Test Results: $testsPassed / $testsTotal Passed\n";

@@ -82,19 +82,29 @@ class SessionService {
         }
         $chk->close();
 
-        $stmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 0)");
-        if (!$stmt) {
-            return ['success' => false, 'message' => 'Database error', 'code' => 500];
-        }
-        $stmt->bind_param("iss", $institutionId, $name, $name);
-        if ($stmt->execute()) {
+        $conn->begin_transaction();
+        try {
+            $stmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 0)");
+            if (!$stmt) {
+                throw new RuntimeException('Unable to prepare academic session creation.');
+            }
+            $stmt->bind_param("iss", $institutionId, $name, $name);
+            if (!$stmt->execute()) {
+                $error = $stmt->error;
+                $stmt->close();
+                throw new RuntimeException('Unable to create academic session: ' . $error);
+            }
             $stmt->close();
-            logAdminAction($conn, $institutionId, $userEmail, "SESSION_CREATE", "Created new academic session: $name");
+            if (!logAdminAction($conn, $institutionId, $userEmail, "SESSION_CREATE", "Created new academic session: $name")) {
+                throw new RuntimeException('Academic session audit evidence could not be recorded.');
+            }
+            $conn->commit();
             return ['success' => true, 'message' => 'Session created'];
+        } catch (Throwable $e) {
+            $conn->rollback();
+            error_log('Session Create Error: ' . $e->getMessage());
+            return ['success' => false, 'message' => 'Session could not be created.', 'code' => 500];
         }
-        $stmt->close();
-
-        return ['success' => false, 'message' => 'DB Error', 'code' => 500];
     }
 
     /**
@@ -193,16 +203,18 @@ class SessionService {
             $inst->execute();
             $inst->close();
 
+            if (!logAdminAction(
+                $conn, $institutionId, $userEmail,
+                "SESSION_ACTIVATE",
+                "Set session '{$targetSession['name']}' (ID: $sessionId) as System Active."
+            )) {
+                throw new RuntimeException('Academic session activation audit evidence could not be recorded.');
+            }
+
             $conn->commit();
 
             // Evict session cache
             unset($_SESSION['institution_cache']);
-
-            logAdminAction(
-                $conn, $institutionId, $userEmail,
-                "SESSION_ACTIVATE",
-                "Set session '{$targetSession['name']}' (ID: $sessionId) as System Active."
-            );
 
             return ['success' => true, 'message' => "'{$targetSession['name']}' is now the System Active session."];
 

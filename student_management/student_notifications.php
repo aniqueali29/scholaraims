@@ -3,12 +3,15 @@
 require_once __DIR__ . '/../includes/security_headers.php';
 require_once __DIR__ . '/../includes/session_config.php';
 require_once __DIR__ . '/../connection/db_config.php';
+require_once __DIR__ . '/../includes/security.php';
 require_once __DIR__ . '/../includes/app_context.php';
 require_once __DIR__ . '/../includes/student_security_helpers.php';
 require_once __DIR__ . '/../includes/StudentNotificationService.php';
 
 header('Content-Type: application/json');
 header('Cache-Control: no-store');
+requireLogin($_SERVER['REQUEST_URI'] ?? null, true, ['success' => false, 'message' => 'Session expired. Please login again.']);
+
 if (($_SESSION['role'] ?? '') !== 'student') {
     http_response_code(403);
     echo json_encode(['success' => false, 'message' => 'Forbidden']);

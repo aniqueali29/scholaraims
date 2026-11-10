@@ -26,9 +26,18 @@ try {
     $forgedCreate = $service->createStaff($institutionId, [
         'name' => 'E2E Test Forged Role',
         'email' => $email,
+        'username' => 'forged_super_' . $suffix,
         'role' => 'super_admin',
-    ], null, $actor, $institution);
+    ], null, $actor, $institution, 'staff');
     staff_assert(($forgedCreate['success'] ?? true) === false, 'Privileged role was accepted during staff creation.');
+
+    $forgedAdminCreate = $service->createStaff($institutionId, [
+        'name' => 'E2E Test Forged Admin',
+        'email' => 'admin-' . $email,
+        'username' => 'forged_admin_' . $suffix,
+        'role' => 'admin',
+    ], null, $actor, $institution, 'staff');
+    staff_assert(($forgedAdminCreate['success'] ?? true) === false, 'A non-Super-Admin created an administrator account.');
 
     $existsStmt = $conn->prepare('SELECT id FROM users WHERE email = ?');
     $existsStmt->bind_param('s', $email);
@@ -39,8 +48,9 @@ try {
     $name = 'E2E Test Staff ' . $suffix;
     $password = password_hash('E2E_TEST_not_used', PASSWORD_DEFAULT);
     $role = 'staff';
-    $insertStaff = $conn->prepare('INSERT INTO users (institution_id, name, email, password, role) VALUES (?, ?, ?, ?, ?)');
-    $insertStaff->bind_param('issss', $institutionId, $name, $email, $password, $role);
+    $username = 'e2e_staff_' . $suffix;
+    $insertStaff = $conn->prepare('INSERT INTO users (institution_id, name, email, username, password, role) VALUES (?, ?, ?, ?, ?, ?)');
+    $insertStaff->bind_param('isssss', $institutionId, $name, $email, $username, $password, $role);
     staff_assert($insertStaff->execute(), 'Could not create disposable staff account.');
     $staffId = (int)$insertStaff->insert_id;
     $insertStaff->close();
@@ -49,9 +59,19 @@ try {
         'id' => $staffId,
         'name' => $name,
         'email' => $email,
+        'username' => $username,
         'role' => 'super_admin',
-    ], null, $actor);
+    ], null, $actor, 'staff');
     staff_assert(($forgedUpdate['success'] ?? true) === false, 'Privileged role was accepted during staff update.');
+
+    $forgedAdminUpdate = $service->updateStaff($institutionId, [
+        'id' => $staffId,
+        'name' => $name,
+        'email' => $email,
+        'username' => $username,
+        'role' => 'admin',
+    ], null, $actor, 'staff');
+    staff_assert(($forgedAdminUpdate['success'] ?? true) === false, 'A non-Super-Admin promoted a staff account to administrator.');
 
     $roleStmt = $conn->prepare('SELECT role FROM users WHERE id = ? AND institution_id = ?');
     $roleStmt->bind_param('ii', $staffId, $institutionId);

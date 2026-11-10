@@ -18,7 +18,8 @@ test.describe('Security Center', () => {
 
     const otherContext = await browser.newContext({
       viewport: { width: 1280, height: 720 },
-      baseURL: process.env.E2E_BASE_URL,
+      baseURL: (process.env.E2E_BASE_URL || 'http://localhost/scholaraims').replace(/\/?$/, '/'),
+      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:123.0) Gecko/20100101 Firefox/123.0',
       extraHTTPHeaders: process.env.E2E_HOST_HEADER ? { Host: process.env.E2E_HOST_HEADER } : undefined,
     });
     const otherPage = await otherContext.newPage();
@@ -27,8 +28,14 @@ test.describe('Security Center', () => {
       await openSecurityCenter(page);
 
       const rows = page.locator('[data-session-table] tbody tr[data-search]');
-      await expect(rows).toHaveCount(2);
-      await expect(page.locator('[data-revoke-session]')).toHaveCount(1);
+      const otherSessionRow = rows
+        .filter({ hasText: 'Firefox on Windows (Desktop)' })
+        .filter({ has: page.locator('.security-status--active') });
+      await expect(otherSessionRow).toHaveCount(1);
+      await expect(otherSessionRow.locator('.security-status--active')).toHaveCount(1);
+      await expect(otherSessionRow.locator('[data-revoke-session]')).toHaveCount(1);
+      const otherSessionId = await otherSessionRow.getAttribute('data-session-id');
+      expect(otherSessionId).toMatch(/^\d+$/);
       await expect(page.getByRole('tab', { name: /Active Sessions/i })).toHaveAttribute('aria-selected', 'true');
 
       await page.getByRole('tab', { name: /Security Alerts/i }).click();
@@ -48,11 +55,10 @@ test.describe('Security Center', () => {
       }
 
       await page.setViewportSize({ width: 1280, height: 720 });
-      await page.locator('[data-revoke-session]').click();
+      await otherSessionRow.locator('[data-revoke-session]').click();
       await expect(page.locator('#smartConfirmModal')).toHaveClass(/is-open/);
       await page.locator('#smartConfirmBtn').click();
-      await expect(page.locator('[data-session-table] .security-status--active')).toHaveCount(1);
-      await expect(page.locator('[data-session-table] .security-status--revoked')).toHaveCount(1);
+      await expect(page.locator(`[data-session-id="${otherSessionId}"] .security-status--revoked`)).toHaveCount(1);
 
       await otherPage.reload({ waitUntil: 'domcontentloaded' });
       await expect(otherPage).toHaveURL(/\/(?:auth\/login\.php|login)(?:\?|$)/);

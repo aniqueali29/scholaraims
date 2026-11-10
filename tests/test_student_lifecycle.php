@@ -14,6 +14,7 @@ $email = 'E2E_TEST_students_' . strtolower($suffix) . '@example.invalid';
 $institutionId = 0;
 $sessionId = 0;
 $studentId = 0;
+$technologyId = 0;
 $exitCode = 0;
 
 try {
@@ -24,12 +25,35 @@ try {
     $institutionId = (int)$conn->insert_id;
     $institution->close();
 
+    $department = $conn->prepare("INSERT INTO departments (institution_id, name) VALUES (?, 'E2E_TEST Student Lifecycle')");
+    $department->bind_param('i', $institutionId);
+    $department->execute();
+    $departmentId = (int)$conn->insert_id;
+    $department->close();
+
+    $technologyCode = 'STU' . substr($suffix, 0, 5);
+    $technology = $conn->prepare("INSERT INTO technologies (dept_id, name, code, seat_capacity) VALUES (?, 'E2E_TEST Student Lifecycle', ?, 100)");
+    $technology->bind_param('is', $departmentId, $technologyCode);
+    $technology->execute();
+    $technologyId = (int)$conn->insert_id;
+    $technology->close();
+
     $sessionName = 'E2E-' . $suffix;
     $session = $conn->prepare('INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 1)');
     $session->bind_param('iss', $institutionId, $sessionName, $sessionName);
     $session->execute();
     $sessionId = (int)$conn->insert_id;
     $session->close();
+
+    $classes = $conn->prepare("INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES (?, 'E2E Test', 1, 1, 1), (?, 'E2E Pending Class', 2, 2, 1)");
+    $classes->bind_param('ii', $institutionId, $institutionId);
+    $classes->execute();
+    $classes->close();
+
+    $sections = $conn->prepare("INSERT INTO academic_class_sections (institution_id, class_name, section, is_active) VALUES (?, 'E2E Test', 'A', 1), (?, 'E2E Test', 'B', 1), (?, 'E2E Pending Class', 'C', 1)");
+    $sections->bind_param('iii', $institutionId, $institutionId, $institutionId);
+    $sections->execute();
+    $sections->close();
 
     $service = new StudentService($conn, $institutionId, $sessionId);
     $rollNo = 'E2E-STU-' . $suffix;
@@ -39,6 +63,7 @@ try {
         'gender' => 'Other',
         'class_name' => 'E2E Test',
         'section' => 'A',
+        'shift' => 'Morning',
     ], [], null, false, 'E2E_TEST_automation@example.invalid');
     student_assert(($create['status'] ?? '') === 'success', 'Student creation failed: ' . ($create['message'] ?? 'Unknown error'));
 
@@ -64,7 +89,8 @@ try {
         'name' => $updatedName,
         'gender' => 'Other',
         'class_name' => 'E2E Test',
-        'section' => 'B',
+        'section' => 'A',
+        'shift' => 'Morning',
     ], [], null, false, 'E2E_TEST_automation@example.invalid');
     student_assert(($update['status'] ?? '') === 'success', 'Student update failed: ' . ($update['message'] ?? 'Unknown error'));
 
@@ -118,6 +144,7 @@ try {
         'section' => 'C',
         'shift' => 'Evening',
         'session_id' => $sessionId,
+        'technology_id' => $technologyId,
     ], [], null, false, 'E2E_TEST_automation@example.invalid');
     student_assert(($pendingUpdate['status'] ?? '') === 'success', 'Pending lifecycle student update failed: ' . ($pendingUpdate['message'] ?? 'Unknown error'));
 
@@ -168,8 +195,8 @@ try {
     $delete = $service->deleteStudent($studentId, 'E2E_TEST_automation@example.invalid');
     student_assert(
         ($delete['status'] ?? '') === 'error'
-        && str_contains((string)($delete['message'] ?? ''), 'Physical deletion blocked'),
-        'Student lifecycle history did not protect the student from physical deletion.'
+        && str_contains((string)($delete['message'] ?? ''), 'OTP-protected'),
+        'Legacy student deletion remains retired in favor of OTP-protected removal.'
     );
 
     $deleted = $conn->prepare('SELECT COUNT(*) AS total FROM students WHERE institution_id = ? AND id = ?');

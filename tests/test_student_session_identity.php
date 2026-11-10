@@ -17,6 +17,7 @@ $institutionIds = [];
 $userId = 0;
 $foreignUserId = 0;
 $studentIds = [];
+$academicClassIds = [];
 $announcementId = 0;
 $exitCode = 0;
 
@@ -47,6 +48,15 @@ try {
     student_identity_assert($stmt->execute(), 'Could not create foreign student user.');
     $foreignUserId = (int)$stmt->insert_id;
     $stmt->close();
+
+    foreach ($institutionIds as $index => $institutionId) {
+        $className = $index === 0 ? 'E2E Identity Local' : 'E2E Identity Foreign';
+        $stmt = $conn->prepare('INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES (?, ?, 1, 1, 1)');
+        $stmt->bind_param('is', $institutionId, $className);
+        student_identity_assert($stmt->execute(), 'Could not create test academic class.');
+        $academicClassIds[] = (int)$stmt->insert_id;
+        $stmt->close();
+    }
 
     foreach ($institutionIds as $index => $institutionId) {
         $rollNo = 'E2E-IDENTITY-' . $index . '-' . $suffix;
@@ -115,6 +125,12 @@ try {
     foreach ($studentIds as $studentId) {
         $stmt = $conn->prepare('DELETE FROM students WHERE id = ?');
         $stmt->bind_param('i', $studentId);
+        $stmt->execute();
+        $stmt->close();
+    }
+    foreach ($academicClassIds as $academicClassId) {
+        $stmt = $conn->prepare('DELETE FROM academic_classes WHERE id = ?');
+        $stmt->bind_param('i', $academicClassId);
         $stmt->execute();
         $stmt->close();
     }

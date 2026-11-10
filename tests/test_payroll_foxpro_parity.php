@@ -94,7 +94,7 @@ try {
     // Generate monthly payroll run via service
     $currentMonth = date('F');
     $currentYear = (int)date('Y');
-    $genRes = $payrollService->generateMonthlyPayroll($testInstId, $currentMonth, $currentYear, 1);
+    $genRes = $payrollService->generateMonthlyPayroll($testInstId, $currentMonth, $currentYear, $testStaffId);
     assertCondition(!empty($genRes['success']), "Generated monthly payroll run for test tenant.");
     $testRunId = (int)$genRes['payroll_run_id'];
 
@@ -188,7 +188,7 @@ try {
         'signatory_1' => 'Director Finance',
         'signatory_2' => 'Principal',
         'notes' => 'Generated during isolated parity verification'
-    ], 1);
+    ], $testStaffId);
 
     assertCondition($letterRes['success'] === true, "Generated bank advice letter: " . ($letterRes['letter_no'] ?? ''));
     $genLetterId = (int)$letterRes['letter_id'];
@@ -215,7 +215,7 @@ try {
         'amount' => 7500.0,
         'purpose' => 'DEV_TEST Annual Sports Gala Advance',
         'notes' => 'Parity test issuance'
-    ], 1);
+    ], $testStaffId);
     assertCondition($advRes['success'] === true, "Issued operational advance with ID: " . ($advRes['advance_id'] ?? ''));
     $testAdvId = (int)$advRes['advance_id'];
 

@@ -113,7 +113,11 @@ try {
     $receiptController = file_get_contents(__DIR__ . '/../student_management/print_fee_payment_receipt.php');
     $check(str_contains($service, 'payment_ids=') && str_contains($receiptController, 'COLL-') && str_contains($receiptController, 'foreach ($receipts as $allocation)'), 'split emergency collection prints one combined allocation receipt');
     $check(str_contains($invoiceScript, "msg.textContent = ''") && str_contains($invoiceStyles, '.emergency-roll-row') && str_contains($invoiceStyles, '@media (max-width: 575.98px)'), 'accepted voucher state clears stale errors and the roll-number step stacks on mobile');
-    $check(str_contains($admissionCollect, 'data-available-amount=') && str_contains($admissionCollect, 'syncEmergencyReceivedAmount') && str_contains($invoiceScript, 'syncEmergencyAmount'), 'selected official vouchers suggest an editable received amount on both collection interfaces');
+    $admissionCollectScript = file_get_contents(__DIR__ . '/../student_management/assets/js/admission_collect_fees.js');
+    $check(str_contains($admissionCollect, 'data-available-amount=') && str_contains($admissionCollectScript, 'syncEmergencyReceivedAmount') && str_contains($invoiceScript, 'syncEmergencyAmount'), 'selected official vouchers suggest an editable received amount on both collection interfaces');
+    $feesController = file_get_contents(__DIR__ . '/../student_management/fees.php');
+    $check(str_contains($feesController, "['lookup_emergency_voucher_student', 'collect_emergency_voucher']") && str_contains($feesController, "checkPermission('emergency_receipt_reconcile')"), 'Invoices page emergency-voucher lookup and collection require the dedicated reconciliation permission');
+    $check(str_contains($feesController, 'array_key_exists($action, $actionPermissions)') && str_contains($feesController, "'Invalid finance action.'"), 'Finance action dispatcher fails closed when an action has no permission mapping');
 } finally {
     $conn->select_db($dbname);
     $conn->query("DROP DATABASE IF EXISTS `{$testDb}`");

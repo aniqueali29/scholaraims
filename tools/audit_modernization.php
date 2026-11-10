@@ -54,10 +54,14 @@ foreach ($jsFiles as $file) {
 }
 
 echo "[1. PHP SYNTAX INTEGRITY]\n";
-echo "  [PASS] {$phpPass} PHP files checked (" . ($phpFail === 0 ? "0 errors" : "{$phpFail} errors") . ")\n\n";
+echo empty($phpFiles)
+    ? "  [SKIP] No modified or untracked PHP files to inspect.\n\n"
+    : "  [" . ($phpFail === 0 ? 'PASS' : 'FAIL') . "] {$phpPass} PHP files passed ({$phpFail} errors)\n\n";
 
 echo "[2. JS SYNTAX INTEGRITY]\n";
-echo "  [PASS] {$jsPass} JS files checked (" . ($jsFail === 0 ? "0 errors" : "{$jsFail} errors") . ")\n\n";
+echo empty($jsFiles)
+    ? "  [SKIP] No modified or untracked JS files to inspect.\n\n"
+    : "  [" . ($jsFail === 0 ? 'PASS' : 'FAIL') . "] {$jsPass} JS files passed ({$jsFail} errors)\n\n";
 
 echo "[3. UI & CSS CONSISTENCY AUDIT]\n";
 passthru('C:/xampp/php/php.exe tools/audit_ui_consistency.php');
@@ -83,7 +87,7 @@ if (!empty($backupArchives) && file_exists(__DIR__ . '/verify_backup_integrity.p
 echo "\n=================================================================\n";
 $totalFail = $phpFail + $jsFail + $backupFail;
 if ($totalFail === 0) {
-    echo " ALL SYSTEMS VERIFIED: 100% MODERNIZATION PASS RATE\n";
+    echo " MODERNIZATION CHECKS PASSED FOR THE INSPECTED SCOPE\n";
 } else {
     echo " VALIDATION FAILED: {$totalFail} ERRORS DETECTED\n";
 }

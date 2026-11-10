@@ -99,6 +99,25 @@ try {
 
     $total = (float)($conn->query("SELECT COALESCE(SUM(amount), 0) FROM student_admission_refunds WHERE institution_id = 1 AND admission_id = {$admissionId}")->fetch_row()[0] ?? 0);
     refundConcurrencyAssert(abs($total - 700.0) < 0.001, 'Concurrent requests cannot over-refund the payment');
+
+    $requestKey = 'DEV_TEST_REFUND_REPLAY_' . $suffix;
+    $replayPayload = [
+        'amount' => 100,
+        'payment_id' => $paymentId,
+        'invoice_id' => $invoiceId,
+        'reason' => 'DEV_TEST refund replay',
+        'request_key' => $requestKey,
+    ];
+    $firstReplay = (new AdmissionRefundService($conn, 1))->issueRefund($admissionId, $replayPayload, $userId);
+    $secondReplay = (new AdmissionRefundService($conn, 1))->issueRefund($admissionId, $replayPayload, $userId);
+    refundConcurrencyAssert(!empty($firstReplay['success']) && !empty($secondReplay['success']) && !empty($secondReplay['replayed']), 'Exact browser retry returns the original refund safely');
+    refundConcurrencyAssert((int)$firstReplay['refund_id'] === (int)$secondReplay['refund_id'], 'Refund replay preserves the original refund identity');
+    $replayCount = (int)($conn->query("SELECT COUNT(*) FROM student_admission_refunds WHERE institution_id = 1 AND admission_id = {$admissionId} AND legacy_import_key = 'refund-request:{$requestKey}'")->fetch_row()[0] ?? 0);
+    refundConcurrencyAssert($replayCount === 1, 'Refund replay cannot create a duplicate financial record');
+    $changedReplay = $replayPayload;
+    $changedReplay['amount'] = 50;
+    $reused = (new AdmissionRefundService($conn, 1))->issueRefund($admissionId, $changedReplay, $userId);
+    refundConcurrencyAssert(empty($reused['success']) && ($reused['error'] ?? '') === 'REQUEST_KEY_REUSED', 'Reused refund key with changed details fails closed');
 } finally {
     if ($conn->errno === 0) $conn->rollback();
     if ($admissionId > 0) $conn->query("DELETE FROM student_admission_status_history WHERE institution_id = 1 AND admission_id = {$admissionId}");

@@ -197,7 +197,7 @@ class ProgramCapacityService {
                 return false;
             }
             $role = strtolower(trim((string)$_SESSION['role']));
-            if (in_array($role, ['super_admin', 'owner', 'admin', 'principal'], true)) {
+            if (hasInstitutionWideAcademicScopeForRole($role)) {
                 return true;
             }
             $perms = $_SESSION['permissions'] ?? [];
@@ -224,7 +224,7 @@ class ProgramCapacityService {
                 $stmt->close();
                 if ($u) {
                     $role = strtolower(trim((string)$u['role']));
-                    if (in_array($role, ['super_admin', 'owner', 'admin', 'principal'], true)) {
+                    if (hasInstitutionWideAcademicScopeForRole($role)) {
                         return true;
                     }
                     $perms = array_map('trim', explode(',', (string)($u['permissions'] ?? '')));

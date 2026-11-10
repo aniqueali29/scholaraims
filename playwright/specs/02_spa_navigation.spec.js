@@ -35,7 +35,6 @@ test.describe('Phase 3 — SPA Navigation & Module Integrity', () => {
     { name: 'Library', file: 'library_books.php', expectedSelector: '#module-content, table, .book-card, .card' },
     { name: 'Staff Management', file: 'settings/staff_management.php', expectedSelector: '#module-content, table, .staff-card, .card' },
     { name: 'Institution Profile', file: 'institution_profile.php', expectedSelector: '#module-content, form, .institution-form, .card' },
-    { name: 'System Backups', file: 'system_backups.php', expectedSelector: '#module-content, .backup-section, table, .card' },
     { name: 'License Status', file: 'license_status.php', expectedSelector: '#module-content, .license-status, .card' },
   ];
 

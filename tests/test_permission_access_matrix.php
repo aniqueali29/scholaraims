@@ -174,7 +174,7 @@ matrix_assert($roleId > 0, "Retrieved custom role ID: $roleId");
 
 // Configure permissions on this custom role
 $permsToAssign = ['registration_form', 'registration_records', 'admit_card_builder', 'id_card_builder', 'students'];
-$updRes = RoleService::updatePermissions($conn, $testTenantId, $roleId, $permsToAssign, 'admin@test.com', 'Senior Registrar');
+$updRes = RoleService::updatePermissions($conn, $testTenantId, $roleId, $permsToAssign, 'admin@test.com', 'super_admin', ['all'], 'Senior Registrar');
 matrix_assert(($updRes['success'] ?? false) === true, "Updated permissions for custom role");
 
 // A NULL user override inherits the role and the access modal must display

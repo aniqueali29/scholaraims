@@ -9,6 +9,13 @@ if (PHP_SAPI !== 'cli') {
 }
 
 $root = dirname(__DIR__);
+require_once $root . '/includes/EnvLoader.php';
+$envPath = EnvLoader::getEnvPath($root . '/.env');
+if ($envPath) EnvLoader::load($envPath);
+$dbHost = (string)($_ENV['DB_HOST'] ?? getenv('DB_HOST') ?: '127.0.0.1');
+$dbPort = (int)($_ENV['DB_PORT'] ?? getenv('DB_PORT') ?: 3306);
+$dbUser = (string)($_ENV['DB_USER'] ?? getenv('DB_USER') ?: 'root');
+$dbPass = (string)($_ENV['DB_PASS'] ?? getenv('DB_PASS') ?: '');
 $targetDb = 'scholaraims_lifecycle_test_' . getmypid() . '_' . bin2hex(random_bytes(3));
 $php = PHP_BINARY;
 $steps = [
@@ -18,6 +25,9 @@ $steps = [
     'Lifecycle transitions' => __DIR__ . '/test_admission_lifecycle_suite.php',
     'Lifecycle regressions' => __DIR__ . '/test_admission_lifecycle_regression.php',
     'Lifecycle RBAC' => __DIR__ . '/test_lifecycle_rbac_security.php',
+    'Refund concurrency and replay safety' => __DIR__ . '/test_admission_refund_concurrency.php',
+    'Historical correction and linked readmission' => __DIR__ . '/test_historical_lifecycle_correction.php',
+    'Admission credit transfer and replay safety' => __DIR__ . '/test_admission_credit_transfer.php',
     'Lifecycle tenant isolation' => __DIR__ . '/test_lifecycle_multitenancy.php',
 ];
 
@@ -41,7 +51,7 @@ try {
     fwrite(STDERR, "\n[FAIL] {$e->getMessage()}\n");
     $exitCode = 1;
 } finally {
-    $server = @new mysqli('localhost', 'root', '');
+    $server = @new mysqli($dbHost, $dbUser, $dbPass, '', $dbPort);
     if ($server->connect_error) {
         fwrite(STDERR, "[FAIL] Could not remove {$targetDb}: {$server->connect_error}\n");
         $exitCode = 1;

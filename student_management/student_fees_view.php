@@ -16,7 +16,7 @@ require_once('../includes/FeeService.php');
 requireLogin($_SERVER['REQUEST_URI'] ?? null, false, null, 'Access Denied');
 
 $user_role = $_SESSION['role'] ?? '';
-$can_view_fees = ($user_role === 'student') || checkPermission('finance') || checkPermission('fee_invoices') || in_array($user_role, ['admin', 'super_admin', 'accountant'], true);
+$can_view_fees = ($user_role === 'student') || checkPermission('finance') || checkPermission('fee_invoices');
 if (!$can_view_fees) {
     http_response_code(403);
     die("Access Denied");

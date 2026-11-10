@@ -131,6 +131,17 @@ try {
     $admissionA1->execute();
     $admissionA1->close();
 
+    $admissionStmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, class_name, section, admission_type, shift, status, admission_date, legacy_import_key) VALUES (?, ?, ?, ?, 'Grade 10', 'A', ?, 'Morning', 'active', CURDATE(), ?)");
+    $admissionKeyA2 = "DEV_TEST:FINANCE:{$suffix}:A2";
+    $admissionTypeA2 = 'direct_2nd_year';
+    $admissionStmt->bind_param('iisiss', $tenantA, $studentA2, $rollA2, $sessionA, $admissionTypeA2, $admissionKeyA2);
+    $admissionStmt->execute();
+    $admissionKeyB1 = "DEV_TEST:FINANCE:{$suffix}:B1";
+    $admissionTypeB1 = 'regular';
+    $admissionStmt->bind_param('iisiss', $tenantB, $studentB1, $rollB1, $sessionB, $admissionTypeB1, $admissionKeyB1);
+    $admissionStmt->execute();
+    $admissionStmt->close();
+
     $feeServiceA = new FeeService($conn, $tenantA, $sessionA);
     $feeServiceB = new FeeService($conn, $tenantB, $sessionB);
     $studentServiceA = new StudentService($conn, $tenantA, $sessionA);
@@ -376,12 +387,16 @@ try {
     // CASE 5: Discount Application & Split Installments
     // -----------------------------------------------------------------
     echo "--- Case 5: Discounts & Installment Splitting ---\n";
-    // Apply discount of 50.00 to inv1 (total was 650.00)
-    $discRes = $feeServiceA->applyDiscount($inv1Id, 50.00, 'Sibling Concession', $uEmailA);
+    // Package concessions belong to the assignment contract. Exercise the
+    // invoice-level discount workflow on a standalone charge instead.
+    $discountFixture = $feeServiceA->createInvoice($studentA1, 'DEV_TEST Standalone Discount', 650.00, $normalDueDate, null, $adminUserA, $uEmailA, ['institution_name' => $nameA], null);
+    fin_test_assert(($discountFixture['status'] ?? '') === 'success', 'Failed to create standalone discount fixture.');
+    $discountInvoiceId = (int)$discountFixture['invoice_id'];
+    $discRes = $feeServiceA->applyDiscount($discountInvoiceId, 50.00, 'Sibling Concession', $uEmailA);
     fin_test_assert(($discRes['status'] ?? '') === 'success', "Discount application failed: " . ($discRes['message'] ?? ''));
 
     $dChk = $conn->prepare("SELECT total_amount, discount_amount, discount_reason FROM fee_invoices WHERE id = ?");
-    $dChk->bind_param('i', $inv1Id);
+    $dChk->bind_param('i', $discountInvoiceId);
     $dChk->execute();
     $dRow = $dChk->get_result()->fetch_assoc();
     $dChk->close();
@@ -391,7 +406,7 @@ try {
     $discountReport = FeeService::getPaymentReport($conn, $tenantA, $sessionA, 'custom', date('Y-01-01'), date('Y-12-31'), new DateTimeZone('UTC'));
     $discountInvoice = null;
     foreach ($discountReport['ledger_analytics']['receivable_aging']['invoices'] as $agingInvoice) {
-        if ((int)$agingInvoice['invoice_id'] === $inv1Id) {
+        if ((int)$agingInvoice['invoice_id'] === $discountInvoiceId) {
             $discountInvoice = $agingInvoice;
             break;
         }
@@ -486,7 +501,7 @@ try {
     // CASE 7: Multi-tier Payments & Voiding
     // -----------------------------------------------------------------
     echo "--- Case 7: Multi-Tier Payments and Voids ---\n";
-    // Partial payment: Pay 200.00 via cash on inv1 (total is 600.00)
+    // Partial payment: Pay 200.00 via cash on the 650.00 package invoice.
     $pay1 = $feeServiceA->recordPayment($inv1Id, 200.00, 'cash', $adminUserA, $uEmailA, ['institution_name' => $nameA]);
     fin_test_assert(($pay1['status'] ?? '') === 'success', "Partial payment failed: " . ($pay1['message'] ?? ''));
 
@@ -501,8 +516,8 @@ try {
     $pay1Status = $conn->query("SELECT status FROM fee_payments WHERE id = " . (int)$pay1['payment_id'])->fetch_assoc()['status'] ?? null;
     fin_test_assert($pay1Status === 'captured', "Recorded payment did not persist explicit captured status.");
 
-    // Pay remaining balance (400.00) via bank_transfer
-    $pay2 = $feeServiceA->recordPayment($inv1Id, 400.00, 'bank_transfer', $adminUserA, $uEmailA, ['institution_name' => $nameA], null, null, false, 'DEV_TEST_FINAL_' . $inv1Id);
+    // Pay remaining balance (450.00) via bank_transfer.
+    $pay2 = $feeServiceA->recordPayment($inv1Id, 450.00, 'bank_transfer', $adminUserA, $uEmailA, ['institution_name' => $nameA], null, null, false, 'DEV_TEST_FINAL_' . $inv1Id);
     fin_test_assert(($pay2['status'] ?? '') === 'success', "Final payment failed: " . ($pay2['message'] ?? ''));
 
     $invChk = $conn->prepare("SELECT total_amount, paid_amount, status FROM fee_invoices WHERE id = ?");
@@ -510,7 +525,7 @@ try {
     $invChk->execute();
     $inv1State2 = $invChk->get_result()->fetch_assoc();
     $invChk->close();
-    fin_test_assert(abs((float)$inv1State2['paid_amount'] - 600.00) < 0.01, "Paid amount mismatch after full payment.");
+    fin_test_assert(abs((float)$inv1State2['paid_amount'] - 650.00) < 0.01, "Paid amount mismatch after full payment.");
     fin_test_assert($inv1State2['status'] === 'paid', "Invoice status not paid (got {$inv1State2['status']}).");
 
     // Overpayment rejection
@@ -569,16 +584,23 @@ try {
     // CASE 8: Bulk Mark Paid Relational Completeness
     // -----------------------------------------------------------------
     echo "--- Case 8: Bulk Mark Paid Relational Completeness ---\n";
-    // Find all currently unpaid / partial invoices in Tenant A
-    $unpaidStmt = $conn->prepare("SELECT id FROM fee_invoices WHERE institution_id = ? AND status != 'paid'");
+    // Bulk collection intentionally requires one student/session per request.
+    $unpaidStmt = $conn->prepare("SELECT id, student_id, session_id FROM fee_invoices WHERE institution_id = ? AND status IN ('unpaid','partial','overdue') AND paid_amount < total_amount ORDER BY student_id, session_id, id");
     $unpaidStmt->bind_param('i', $tenantA);
     $unpaidStmt->execute();
-    $unpaidList = array_column($unpaidStmt->get_result()->fetch_all(MYSQLI_ASSOC), 'id');
+    $unpaidRows = $unpaidStmt->get_result()->fetch_all(MYSQLI_ASSOC);
     $unpaidStmt->close();
+    $unpaidList = array_map('intval', array_column($unpaidRows, 'id'));
     fin_test_assert(!empty($unpaidList), "Expected unpaid invoices for bulk mark paid.");
 
-    $bulkMarkRes = $feeServiceA->bulkMarkPaid($unpaidList, $adminUserA, $uEmailA, ['institution_name' => $nameA]);
-    fin_test_assert(($bulkMarkRes['status'] ?? '') === 'success', "Bulk mark paid failed: " . ($bulkMarkRes['message'] ?? ''));
+    $bulkGroups = [];
+    foreach ($unpaidRows as $unpaidRow) {
+        $bulkGroups[$unpaidRow['student_id'] . ':' . $unpaidRow['session_id']][] = (int)$unpaidRow['id'];
+    }
+    foreach ($bulkGroups as $bulkGroupIds) {
+        $bulkMarkRes = $feeServiceA->bulkMarkPaid($bulkGroupIds, $adminUserA, $uEmailA, ['institution_name' => $nameA]);
+        fin_test_assert(($bulkMarkRes['status'] ?? '') === 'success', "Bulk mark paid failed: " . ($bulkMarkRes['message'] ?? ''));
+    }
 
     $bulkDeleteWithHistory = $feeServiceA->bulkDeleteInvoices([$inv1Id], $adminUserA, $uEmailA);
     fin_test_assert(($bulkDeleteWithHistory['status'] ?? '') === 'error', "Bulk delete allowed an invoice with payment history.");
@@ -741,14 +763,14 @@ try {
     // -----------------------------------------------------------------
     echo "--- Case 12: Item-Level Payment Allocation ---\n";
 
-    // Reuse planA from Case 1: two items 400.00 + 250.00 = 650.00 (after discount inv1 is 600.00)
-    // Create a fresh student invoice linked to planA so fee_invoice_items rows are inserted.
+    // Use a standalone itemized charge because the student's package contract is
+    // already fully issued and must not be billed a second time.
     $itemInvRes = $feeServiceA->createInvoice(
         $studentA1,
         'DEV_TEST_ItemAlloc Invoice',
-        0,
+        650.00,
         date('Y-m-d', strtotime('+20 days')),
-        $planA,
+        null,
         $adminUserA,
         $uEmailA,
         ['institution_name' => $nameA],
@@ -765,17 +787,17 @@ try {
     $totalItemBilled = array_sum(array_column($itemRows, 'amount'));
     fin_test_assert(abs($totalItemBilled - (float)($conn->query("SELECT total_amount FROM fee_invoices WHERE id = {$itemInvId}")->fetch_assoc()['total_amount'] ?? 0)) < 0.01, "Item rows total does not match invoice total.");
 
-    // --- Partial payment: pay first item amount only ---
-    $firstItemAmt = (float)$itemRows[0]['amount'];
-    $partialRes = $feeServiceA->recordPayment($itemInvId, $firstItemAmt, 'cash', $adminUserA, $uEmailA, ['institution_name' => $nameA]);
+    // --- Partial payment: allocate 200.00 to the first unpaid item ---
+    $partialAmount = 200.00;
+    $partialRes = $feeServiceA->recordPayment($itemInvId, $partialAmount, 'cash', $adminUserA, $uEmailA, ['institution_name' => $nameA]);
     fin_test_assert(($partialRes['status'] ?? '') === 'success', "Partial item payment failed: " . ($partialRes['message'] ?? ''));
 
     // First item should be fully paid; remaining items should be 0
     $chkAfterPartial = $conn->query("SELECT id, amount, paid_amount FROM fee_invoice_items WHERE invoice_id = {$itemInvId} ORDER BY sort_order ASC, id ASC");
     $itemsAfterPartial = $chkAfterPartial->fetch_all(MYSQLI_ASSOC);
     fin_test_assert(
-        abs((float)$itemsAfterPartial[0]['paid_amount'] - $firstItemAmt) < 0.01,
-        "First item paid_amount mismatch after partial payment (expected {$firstItemAmt}, got {$itemsAfterPartial[0]['paid_amount']})."
+        abs((float)$itemsAfterPartial[0]['paid_amount'] - $partialAmount) < 0.01,
+        "First item paid_amount mismatch after partial payment (expected {$partialAmount}, got {$itemsAfterPartial[0]['paid_amount']})."
     );
     if (count($itemsAfterPartial) > 1) {
         fin_test_assert(
@@ -786,7 +808,7 @@ try {
     echo "  [PASS] Partial payment allocates to first item(s) in order\n";
 
     // --- Full payment: pay the remaining balance ---
-    $remaining = round($totalItemBilled - $firstItemAmt, 2);
+    $remaining = round($totalItemBilled - $partialAmount, 2);
     $fullRes = $feeServiceA->recordPayment($itemInvId, $remaining, 'bank_transfer', $adminUserA, $uEmailA, ['institution_name' => $nameA], null, null, false, 'DEV_TEST_ITEM_' . $itemInvId);
     fin_test_assert(($fullRes['status'] ?? '') === 'success', "Full item payment failed: " . ($fullRes['message'] ?? ''));
 
@@ -953,6 +975,7 @@ try {
             $conn->query("DELETE FROM fee_plan_items WHERE plan_id IN (SELECT id FROM fee_plans WHERE institution_id = {$tId})");
             $conn->query("DELETE FROM fee_plans WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM global_attendance_settings WHERE institution_id = {$tId}");
+            $conn->query("DELETE FROM student_admissions WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM students WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM academic_sessions WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM admin_logs WHERE institution_id = {$tId}");

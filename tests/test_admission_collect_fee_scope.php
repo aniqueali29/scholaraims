@@ -59,7 +59,8 @@ admission_collect_scope_assert(strpos($page, "'lookup_emergency_voucher_student'
 admission_collect_scope_assert(strpos($page, 'name="student_reference"') !== false && strpos($page, 'system-generated voucher number') !== false, 'Emergency collection supports provisional admissions without an official roll number');
 admission_collect_scope_assert(strpos($page, 'name="transaction_ref"') !== false, 'Student invoice collection captures the required transaction reference');
 admission_collect_scope_assert(strpos($page, '$_POST[\'transaction_ref\'] ?? null') !== false, 'Student invoice collection submits the transaction reference to the payment service');
-admission_collect_scope_assert(strpos($page, "['allow_payment_before_issue_date' => checkPermission('fee_payment_date_adjust')]") !== false, 'Admission invoice collection permits pre-issue received dates only for date-adjustment users');
+admission_collect_scope_assert(strpos($page, "'allow_payment_before_issue_date' => checkPermission('fee_payment_date_adjust')") !== false, 'Admission invoice collection permits pre-issue received dates only for date-adjustment users');
+admission_collect_scope_assert(strpos($page, "'idempotency_key' => \$_POST['payment_request_key'] ?? ''") !== false && strpos($page, 'name="payment_request_key"') !== false, 'Admission invoice collection rejects replayed browser payment submissions');
 admission_collect_scope_assert(substr_count($page, 'name="payment_date"') === 2, 'Both Admission desk collection forms require a received date');
 admission_collect_scope_assert(substr_count($page, '$_POST[\'payment_date\'] ?? null') === 2, 'Both Admission desk payment paths submit the received date to their services');
 admission_collect_scope_assert(strpos($page, "checkPermission('admission_lifecycle')") !== false, 'Admission lifecycle permission can access configured admission-desk collection');

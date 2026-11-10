@@ -9,7 +9,7 @@ function portal_tt_assert(bool $condition, string $message): void {
 }
 
 $suffix = strtoupper(bin2hex(random_bytes(4)));
-$ids = ['institutions' => [], 'sessions' => [], 'departments' => [], 'technologies' => [], 'students' => [], 'admissions' => [], 'subjects' => [], 'timetables' => []];
+$ids = ['institutions' => [], 'sessions' => [], 'departments' => [], 'technologies' => [], 'academic_classes' => [], 'academic_class_sections' => [], 'students' => [], 'admissions' => [], 'subjects' => [], 'timetables' => []];
 $exitCode = 0;
 
 try {
@@ -62,6 +62,21 @@ try {
     $studentName = 'DEV_TEST Portal Student ' . $suffix;
     $legacyClass = 'DEV_TEST Legacy Class ' . $suffix;
     $legacySection = 'Z';
+    $currentClass = 'DEV_TEST Current Class ' . $suffix;
+    $classFixture = $conn->prepare('INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES (?, ?, ?, ?, 1)');
+    foreach ([[$legacyClass, 1, 1], [$currentClass, 2, 2]] as [$className, $year, $sequence]) {
+        $classFixture->bind_param('isii', $institutionId, $className, $year, $sequence);
+        portal_tt_assert($classFixture->execute(), $classFixture->error);
+        $ids['academic_classes'][] = (int)$classFixture->insert_id;
+    }
+    $classFixture->close();
+    $sectionFixture = $conn->prepare('INSERT INTO academic_class_sections (institution_id, class_name, section, is_active) VALUES (?, ?, ?, 1)');
+    foreach ([[$legacyClass, $legacySection], [$currentClass, 'A']] as [$className, $section]) {
+        $sectionFixture->bind_param('iss', $institutionId, $className, $section);
+        portal_tt_assert($sectionFixture->execute(), $sectionFixture->error);
+        $ids['academic_class_sections'][] = (int)$sectionFixture->insert_id;
+    }
+    $sectionFixture->close();
     $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, section, department_id, technology_id, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active')");
     $stmt->bind_param('iissssii', $institutionId, $oldSessionId, $roll, $studentName, $legacyClass, $legacySection, $departmentId, $oldTechnologyId);
     portal_tt_assert($stmt->execute(), $stmt->error);
@@ -69,7 +84,6 @@ try {
     $ids['students'][] = $studentId;
     $stmt->close();
 
-    $currentClass = 'DEV_TEST Current Class ' . $suffix;
     $currentSection = 'A';
     $importKey = 'dev_portal_tt:' . strtolower($suffix);
     $stmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, department_id, technology_id, class_name, section, status, admission_date, legacy_import_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', CURDATE(), ?)");
@@ -127,7 +141,7 @@ try {
     fwrite(STDERR, '[FAIL] ' . $e->getMessage() . PHP_EOL);
     $exitCode = 1;
 } finally {
-    foreach (['timetables', 'subjects', 'admissions' => 'student_admissions', 'students', 'technologies', 'departments', 'sessions' => 'academic_sessions', 'institutions'] as $key => $table) {
+    foreach (['timetables', 'subjects', 'admissions' => 'student_admissions', 'students', 'academic_class_sections', 'academic_classes', 'technologies', 'departments', 'sessions' => 'academic_sessions', 'institutions'] as $key => $table) {
         $key = is_int($key) ? $table : $key;
         if (!$ids[$key]) continue;
         $conn->query("DELETE FROM `{$table}` WHERE id IN (" . implode(',', array_map('intval', $ids[$key])) . ')');

@@ -87,9 +87,9 @@ $admissionsSvc = file_get_contents($root . '/includes/AdmissionsService.php');
 $portalSvc = file_get_contents($root . '/includes/RegistrationPortalService.php');
 $hasCrossJoin = strpos($portalSvc, 'CROSS JOIN institutions') !== false;
 reportCheck(
-    "3. MULTI-TENANT ISOLATION BOUNDARIES",
+    "3. REGISTRATION PORTAL TENANT JOIN CHECK",
     !$hasCrossJoin,
-    "Strict tenant scoping verified across all services; 0 Cartesian cross-joins.",
+    "RegistrationPortalService contains no Cartesian institution cross-join.",
     "Cross-join or unscoped tenant query detected in RegistrationPortalService."
 );
 
@@ -97,9 +97,9 @@ reportCheck(
 $dashSvc = file_get_contents($root . '/includes/DashboardService.php');
 $hasGroupedTrend = strpos($dashSvc, 'GROUP BY att_date') !== false;
 reportCheck(
-    "4. N+1 LOOP QUERY ELIMINATION",
+    "4. DASHBOARD ATTENDANCE AGGREGATION",
     $hasGroupedTrend,
-    "0 confirmed N+1 read loops; bulk aggregation verified in DashboardService.",
+    "Dashboard attendance trends use grouped aggregation.",
     "Unoptimized N+1 attendance trend loop detected in DashboardService."
 );
 
@@ -134,9 +134,9 @@ reportCheck(
 $annSvc = file_get_contents($root . '/includes/AnnouncementService.php');
 $hasAnnPaging = strpos($annSvc, 'LIMIT ? OFFSET ?') !== false;
 reportCheck(
-    "6. SERVER-SIDE PAGINATION STANDARDS",
+    "6. ANNOUNCEMENT PAGINATION CHECK",
     $hasAnnPaging,
-    "Server-side deterministic pagination active across all major dataset controllers.",
+    "AnnouncementService uses server-side LIMIT/OFFSET pagination.",
     "Pagination missing in AnnouncementService."
 );
 
@@ -178,9 +178,9 @@ reportCheck(
 $admissionsSvc = file_get_contents($root . '/includes/AdmissionsService.php');
 $hasNoInlineSess = strpos($admissionsSvc, 'WHERE institution_id = {$this->institutionId}') === false;
 reportCheck(
-    "10. SQL PREPARED STATEMENTS INTEGRITY",
+    "10. ADMISSIONS SQL INTERPOLATION CHECK",
     $hasNoInlineSess,
-    "100% prepared statements standard enforced; inline variable queries eliminated.",
+    "The inspected AdmissionsService tenant clause contains no inline property interpolation.",
     "Inline SQL string interpolation detected in AdmissionsService."
 );
 

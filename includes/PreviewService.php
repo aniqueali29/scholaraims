@@ -15,6 +15,7 @@ require_once(__DIR__ . '/PerformanceService.php');
 require_once(__DIR__ . '/AuditEventService.php');
 require_once(__DIR__ . '/FeeReportService.php');
 require_once(__DIR__ . '/StudentFeePositionXlsxExportService.php');
+require_once(__DIR__ . '/app_context.php');
 
 class PreviewService {
     private const QUIZ_PDF_PREVIEW_LIMIT = 2000;
@@ -1598,7 +1599,7 @@ class PreviewService {
                 checkPermission('admission_students')
                 || (checkPermission('students') && checkPermission('admission_lifecycle'))
             ));
-        $is_restricted_role = in_array($user_role, ['teacher', 'staff', 'hod', 'coordinator'], true)
+        $is_restricted_role = !hasInstitutionWideAcademicScopeForRole($user_role)
             && !$hasInstitutionWideStudentScope;
         $user_tech_ids = DepartmentService::getUserTechnologyIds($this->conn, (int)($_SESSION['user_id'] ?? 0));
 
@@ -1737,7 +1738,7 @@ class PreviewService {
         require_once __DIR__ . '/DepartmentService.php';
 
         $role = strtolower((string)($_SESSION['role'] ?? ''));
-        $restricted = in_array($role, ['teacher', 'staff', 'hod', 'coordinator'], true);
+        $restricted = !hasInstitutionWideAcademicScopeForRole($role);
         $technologyIds = DepartmentService::getUserTechnologyIds($this->conn, (int)($_SESSION['user_id'] ?? 0));
         $params['limit'] = 'all';
         $params['page'] = 1;
@@ -1788,7 +1789,7 @@ class PreviewService {
 
         $quizService = new QuizService($this->conn, $this->institutionId, $this->activeSessionId ?? -1, (int)($_SESSION['user_id'] ?? 0));
         $role = strtolower((string)($_SESSION['role'] ?? ''));
-        $restricted = in_array($role, ['teacher', 'faculty', 'instructor', 'professor', 'staff', 'hod', 'coordinator'], true);
+        $restricted = !hasInstitutionWideAcademicScopeForRole($role);
         $technologyIds = $quizService->getUserAssignedTechnologyIds((int)($_SESSION['user_id'] ?? 0));
         $quiz = $quizService->getQuizById($quizId, $technologyIds, $restricted);
         if (!$quiz) {

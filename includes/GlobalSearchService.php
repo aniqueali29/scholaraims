@@ -6,6 +6,7 @@
  */
 
 require_once __DIR__ . '/StaffService.php';
+require_once __DIR__ . '/app_context.php';
 
 class GlobalSearchService {
 
@@ -21,16 +22,13 @@ class GlobalSearchService {
         string $rawQuery,
         array $institution
     ): array {
-        $user_role = strtolower($role ?: 'staff');
-        $restricted_roles = ['teacher', 'staff', 'hod', 'coordinator'];
-        $is_restricted = in_array($user_role, $restricted_roles, true);
+        $is_restricted = !hasInstitutionWideAcademicScopeForRole($role);
 
-        $is_admin_role = in_array($role, ['super_admin', 'owner', 'admin'], true);
-        $can_search_students = $is_admin_role || self::canAny(['students', 'attendance', 'performance', 'finance', 'fee_invoices', 'announcements', 'communication_logs']);
-        $can_view_student_contacts = $is_admin_role || self::canAny(['students', 'announcements']);
-        $can_search_staff = $is_admin_role || self::canAny(['staff_management', 'communication_logs']);
-        $can_search_finance = $is_admin_role || self::canAny(['finance', 'fee_invoices']);
-        $can_search_sms = $is_admin_role || self::canAny(['communication_logs']);
+        $can_search_students = self::canAny(['students', 'attendance', 'performance', 'finance', 'fee_invoices', 'announcements', 'communication_logs']);
+        $can_view_student_contacts = self::canAny(['students', 'announcements']);
+        $can_search_staff = self::canAny(['staff_management', 'communication_logs']);
+        $can_search_finance = self::canAny(['finance', 'fee_invoices']);
+        $can_search_sms = self::canAny(['communication_logs']);
 
         if (!$can_search_students && !$can_search_staff && !$can_search_finance && !$can_search_sms) {
             return [];
@@ -48,7 +46,7 @@ class GlobalSearchService {
 
         // 2. Static Module Dictionary Search
         if (!$intent || $intent === 'module') {
-            $moduleResults = self::searchModules($searchTerm, $is_admin_role, $institution);
+            $moduleResults = self::searchModules($searchTerm, $institution);
             if (!empty($moduleResults)) {
                 $results = array_merge($results, $moduleResults);
             }
@@ -187,12 +185,12 @@ class GlobalSearchService {
     /**
      * Search static module dictionary
      */
-    public static function searchModules(string $searchTerm, bool $isAdminRole, array $institution): array {
+    public static function searchModules(string $searchTerm, array $institution): array {
         $results = [];
         $modules = self::getModules();
 
         foreach ($modules as $mod) {
-            if (!$isAdminRole && !self::canAny($mod['permissions'])) {
+            if (!self::canAny($mod['permissions'])) {
                 continue;
             }
 

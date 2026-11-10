@@ -16,6 +16,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../connection/db_config.php';
 require_once __DIR__ . '/../includes/StaffService.php';
 require_once __DIR__ . '/../includes/PayrollService.php';
+require_once __DIR__ . '/../includes/RoleService.php';
 
 function spe_assert(bool $condition, string $message): void {
     if (!$condition) {
@@ -46,6 +47,14 @@ try {
     $institutionId = (int)$conn->insert_id;
     $stmtInst->close();
     spe_assert($institutionId > 0, "Created isolated test institution (ID: $institutionId)");
+
+    spe_assert(RoleService::seedInitialRoles($conn, $institutionId), "Provisioned editable starter roles");
+    $staffDeptStmt = $conn->prepare("SELECT id FROM staff_departments WHERE institution_id = ? AND source_role_id IS NOT NULL AND is_active = 1 ORDER BY id ASC LIMIT 1");
+    $staffDeptStmt->bind_param('i', $institutionId);
+    $staffDeptStmt->execute();
+    $staffDepartmentId = (int)($staffDeptStmt->get_result()->fetch_assoc()['id'] ?? 0);
+    $staffDeptStmt->close();
+    spe_assert($staffDepartmentId > 0, "Provisioned an organizational staff department");
 
     $payrollService = new PayrollService($conn);
     $staffService = new StaffService($conn);
@@ -81,6 +90,7 @@ try {
         'name'         => 'DEV_TEST_Staff_Active',
         'email'        => $emailA,
         'role'         => 'staff',
+        'staff_department_id' => $staffDepartmentId,
         'staff_status' => 'active',
         'base_salary'  => 50000.00
     ], null, $adminEmail, ['id' => $institutionId, 'institution_name' => $instName]);
@@ -94,6 +104,7 @@ try {
         'name'         => 'DEV_TEST_Staff_Inactive',
         'email'        => $emailB,
         'role'         => 'staff',
+        'staff_department_id' => $staffDepartmentId,
         'staff_status' => 'inactive',
         'base_salary'  => 45000.00
     ], null, $adminEmail, ['id' => $institutionId, 'institution_name' => $instName]);
@@ -107,6 +118,7 @@ try {
         'name'         => 'DEV_TEST_Staff_Left',
         'email'        => $emailC,
         'role'         => 'staff',
+        'staff_department_id' => $staffDepartmentId,
         'staff_status' => 'left',
         'base_salary'  => 40000.00
     ], null, $adminEmail, ['id' => $institutionId, 'institution_name' => $instName]);
@@ -295,6 +307,7 @@ try {
         'name'         => 'DEV_TEST_Staff_Active (Departed)',
         'email'        => $emailA,
         'role'         => 'staff',
+        'staff_department_id' => $staffDepartmentId,
         'staff_status' => 'left'
     ], null, $adminEmail);
 
@@ -330,6 +343,7 @@ try {
         'name'         => 'DEV_TEST_Staff_Left (Reactivated)',
         'email'        => $emailC,
         'role'         => 'staff',
+        'staff_department_id' => $staffDepartmentId,
         'staff_status' => 'active'
     ], null, $adminEmail);
     spe_assert(!empty($updateC['success']), "Reactivated departed Staff C back to 'active'");

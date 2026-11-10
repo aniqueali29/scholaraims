@@ -8,8 +8,8 @@
 ob_start();
 include('../../connection/db_config.php');
 require_once('../../includes/session_config.php');
-require_once('../../includes/app_context.php');
 require_once('../../includes/security.php');
+require_once('../../includes/app_context.php');
 require_once('../../includes/StaffService.php');
 
 header('Content-Type: application/json');
@@ -22,6 +22,8 @@ function sendJson(array $data) {
 }
 
 // 1. Authorization Check
+requireLogin($_SERVER['REQUEST_URI'] ?? null, true, ['success' => false, 'message' => 'Session expired. Please login again.']);
+
 if (!checkPermission('staff_management')) {
     sendJson(['success' => false, 'message' => 'Unauthorized access. Access denied by server policy.']);
 }
@@ -44,7 +46,7 @@ $staffService = new StaffService($conn);
 try {
     switch ($action) {
         case 'create_staff':
-            $res = $staffService->createStaff($institution_id, $_POST, $_FILES ?? null, $userEmail, $institution);
+            $res = $staffService->createStaff($institution_id, $_POST, $_FILES ?? null, $userEmail, $institution, $callerRole);
             sendJson($res);
             break;
 

@@ -1153,20 +1153,43 @@ CREATE TABLE `student_fee_credit_applications` (
 CREATE TABLE `fee_collection_reconciliations` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   `institution_id` int(11) NOT NULL,
-  `student_credit_id` bigint(20) unsigned NOT NULL,
-  `emergency_receipt_id` bigint(20) unsigned NOT NULL,
+  `student_credit_id` bigint(20) unsigned DEFAULT NULL,
+  `emergency_receipt_id` bigint(20) unsigned DEFAULT NULL,
   `student_id` int(11) NOT NULL,
   `session_id` int(11) DEFAULT NULL,
   `original_amount` decimal(12,2) NOT NULL,
   `reason` varchar(500) NOT NULL,
+  `status` enum('active','reversed') NOT NULL DEFAULT 'active',
   `created_by` int(11) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `reversed_at` datetime DEFAULT NULL,
+  `reversed_by` int(11) DEFAULT NULL,
+  `reversal_reason` varchar(500) DEFAULT NULL,
+  `supersedes_id` bigint(20) unsigned DEFAULT NULL,
+  `superseded_by_id` bigint(20) unsigned DEFAULT NULL,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uq_collection_reconciliation_credit` (`institution_id`,`student_credit_id`),
-  UNIQUE KEY `uq_collection_reconciliation_receipt` (`institution_id`,`emergency_receipt_id`),
+  KEY `idx_collection_active_credit` (`institution_id`,`student_credit_id`,`status`),
+  KEY `idx_collection_active_receipt` (`institution_id`,`emergency_receipt_id`,`status`),
   KEY `idx_collection_reconciliation_student` (`institution_id`,`student_id`,`session_id`),
   CONSTRAINT `fk_collection_reconciliation_credit` FOREIGN KEY (`student_credit_id`) REFERENCES `student_fee_credits` (`id`) ON DELETE RESTRICT,
   CONSTRAINT `fk_collection_reconciliation_receipt` FOREIGN KEY (`emergency_receipt_id`) REFERENCES `emergency_receipts` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Direct captured-payment ownership for legacy-voucher source corrections
+--
+
+CREATE TABLE `fee_collection_reconciliation_payments` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL,
+  `reconciliation_id` bigint(20) unsigned NOT NULL,
+  `fee_payment_id` int(11) NOT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `released_at` datetime DEFAULT NULL,
+  `released_by` int(11) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_collection_active_payment` (`institution_id`,`fee_payment_id`,`released_at`),
+  KEY `idx_collection_reconciliation_payment_parent` (`institution_id`,`reconciliation_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `fee_collection_reconciliation_lines` (
@@ -1183,6 +1206,20 @@ CREATE TABLE `fee_collection_reconciliation_lines` (
   UNIQUE KEY `uq_collection_reconciliation_reference` (`institution_id`,`reconciliation_id`,`reference_no`),
   KEY `idx_collection_reconciliation_line_date` (`institution_id`,`received_date`),
   CONSTRAINT `fk_collection_reconciliation_line_parent` FOREIGN KEY (`reconciliation_id`) REFERENCES `fee_collection_reconciliations` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `fee_collection_source_claims` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL,
+  `reconciliation_line_id` bigint(20) unsigned NOT NULL,
+  `source_kind` enum('emergency_voucher','local_voucher') NOT NULL,
+  `reference_no` varchar(100) NOT NULL,
+  `received_date` date NOT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_collection_source_claim_line` (`institution_id`,`reconciliation_line_id`),
+  UNIQUE KEY `uq_collection_source_claim_identity` (`institution_id`,`source_kind`,`reference_no`,`received_date`),
+  CONSTRAINT `fk_collection_source_claim_line` FOREIGN KEY (`reconciliation_line_id`) REFERENCES `fee_collection_reconciliation_lines` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
@@ -1213,6 +1250,7 @@ CREATE TABLE `fee_payments` (
   `amount` decimal(10,2) NOT NULL,
   `payment_method` varchar(50) DEFAULT 'cash',
   `transaction_ref` varchar(100) DEFAULT NULL,
+  `request_key` varchar(96) DEFAULT NULL,
   `payment_date` date NOT NULL,
   `recorded_by` int(11) DEFAULT NULL,
   `status` enum('captured','voided') DEFAULT 'captured',
@@ -4115,6 +4153,7 @@ ALTER TABLE `fee_payments`
   ADD KEY `idx_fee_pay_dashboard_date` (`institution_id`,`status`,`payment_date`),
   ADD KEY `idx_fee_pay_dashboard_recent` (`institution_id`,`status`,`created_at`,`id`),
   ADD KEY `idx_fee_pay_dashboard_method` (`institution_id`,`status`,`payment_method`,`amount`),
+  ADD UNIQUE KEY `uq_fee_payment_request_key` (`institution_id`,`request_key`),
   ADD UNIQUE KEY `uq_inst_txref` (`institution_id`,`transaction_ref`);
 
 
@@ -5570,6 +5609,10 @@ ALTER TABLE `fee_payments`
   ADD CONSTRAINT `fee_payments_ibfk_1` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
   ADD CONSTRAINT `fee_payments_ibfk_2` FOREIGN KEY (`invoice_id`) REFERENCES `fee_invoices` (`id`) ON DELETE CASCADE;
 
+ALTER TABLE `fee_collection_reconciliation_payments`
+  ADD CONSTRAINT `fk_collection_reconciliation_payment_parent` FOREIGN KEY (`reconciliation_id`) REFERENCES `fee_collection_reconciliations` (`id`) ON DELETE RESTRICT,
+  ADD CONSTRAINT `fk_collection_reconciliation_payment_record` FOREIGN KEY (`fee_payment_id`) REFERENCES `fee_payments` (`id`) ON DELETE RESTRICT;
+
 
 --
 -- Constraints for table `fee_plan_items`
@@ -5835,6 +5878,8 @@ CREATE TABLE IF NOT EXISTS `student_admissions` (
   UNIQUE KEY `uq_inst_import_key` (`institution_id`, `legacy_import_key`),
   UNIQUE KEY `uq_sa_inst_provisional_ref` (`institution_id`, `provisional_reference`),
   INDEX `idx_student` (`student_id`),
+  INDEX `idx_sa_inst_student_date_id` (`institution_id`, `student_id`, `admission_date`, `id`),
+  INDEX `idx_sa_inst_student_status_session_id` (`institution_id`, `student_id`, `status`, `academic_session_id`, `id`),
   INDEX `idx_sa_student_session_status` (`institution_id`, `student_id`, `academic_session_id`, `status`, `id`),
   INDEX `idx_sa_inst_status_tech_session_student` (`institution_id`,`status`,`technology_id`,`academic_session_id`,`student_id`),
   INDEX `idx_session` (`academic_session_id`),

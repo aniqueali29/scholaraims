@@ -132,7 +132,7 @@ test.describe('Admissions operational dashboard', () => {
     for (let i = 0; i < 3; i++) {
       await page.evaluate(() => window.loadModule('dashboard_home.php?view=admissions', null, false));
       await page.locator('#admissions-kpi-grid').waitFor();
-      await page.evaluate(() => window.loadModule('admission_reports.php', null, false));
+      await page.evaluate(() => window.loadModule('students.php?context=admission&status=all', null, false));
       await page.locator('#module-content').waitFor();
     }
     await page.evaluate(() => window.loadModule('dashboard_home.php?view=admissions', null, false));

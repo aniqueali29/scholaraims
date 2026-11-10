@@ -749,6 +749,28 @@ try {
     provisionalAssert(in_array($expiryStudentId, $manualReviewIds, true), 'Admission report flags expired paid reservation for manual review');
     provisionalAssert(in_array($unpaidExpiryStudentId, $expiredAlertIds, true), 'Admission report lists expired unpaid reservation');
 
+    $restoreActorId = (int)($conn->query("SELECT id FROM users WHERE institution_id = {$institutionId} AND email = '{$email}' LIMIT 1")->fetch_assoc()['id'] ?? 0);
+    $restorationReason = 'DEV_TEST institute closure delayed collection';
+    $foreignRestore = (new ProvisionalAdmissionService($conn, $otherInstitutionId, $otherSessionId))
+        ->restoreExpiredReservation((int)$unpaidExpiryVoucher['id'], $restorationReason, $email, $restoreActorId);
+    provisionalAssert(($foreignRestore['status'] ?? '') === 'error', 'Expired admission restoration rejects another institution');
+    $conn->query("UPDATE technologies SET seat_capacity = 1 WHERE id = {$technologyId}");
+    $fullRestore = $provisionalService->restoreExpiredReservation((int)$unpaidExpiryVoucher['id'], $restorationReason, $email, $restoreActorId);
+    provisionalAssert(($fullRestore['status'] ?? '') === 'error' && str_contains(strtolower((string)($fullRestore['message'] ?? '')), 'capacity'), 'Restoration cannot claim a full program seat');
+    $conn->query("UPDATE technologies SET seat_capacity = 2 WHERE id = {$technologyId}");
+    $restored = $provisionalService->restoreExpiredReservation((int)$unpaidExpiryVoucher['id'], $restorationReason, $email, $restoreActorId);
+    provisionalAssert(($restored['status'] ?? '') === 'success', 'Expired paid-form admission can be restored with a reason');
+    $restoredRow = $conn->query("SELECT s.status AS student_status, sa.status AS admission_status, v.workflow_status
+        FROM students s JOIN student_admissions sa ON sa.student_id = s.id AND sa.institution_id = s.institution_id
+        JOIN admission_form_vouchers v ON v.student_id = s.id AND v.institution_id = s.institution_id
+        WHERE s.id = {$unpaidExpiryStudentId} AND s.institution_id = {$institutionId}")->fetch_assoc() ?: [];
+    provisionalAssert(($restoredRow['student_status'] ?? '') === 'pending_payment'
+        && ($restoredRow['admission_status'] ?? '') === 'pending_payment'
+        && ($restoredRow['workflow_status'] ?? '') === 'provisional', 'Restoration synchronizes student, admission, and voucher states');
+    $restoredInvoices = (int)($conn->query("SELECT COUNT(*) AS cnt FROM fee_invoices WHERE institution_id = {$institutionId} AND student_id = {$unpaidExpiryStudentId} AND status = 'unpaid'")->fetch_assoc()['cnt'] ?? 0);
+    provisionalAssert($restoredInvoices >= $cancelledExpiredInvoices, 'Restoration reopens cancelled provisional invoices without new charges');
+    provisionalAssert(($provisionalService->restoreExpiredReservation((int)$unpaidExpiryVoucher['id'], $restorationReason, $email, $restoreActorId)['status'] ?? '') === 'error', 'Restoration cannot be repeated');
+
     $scopedPlanName = "DEV_TEST_Scoped_Admission_{$suffix}";
     $scopedPlanAmount = 26000.00;
     $stmt = $conn->prepare("INSERT INTO fee_plans (institution_id, session_id, department_id, technology_id, applies_to_class, name, plan_type, total_amount, is_active) VALUES (?, ?, ?, ?, ?, ?, 'admission', ?, 1)");

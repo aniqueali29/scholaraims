@@ -55,8 +55,17 @@ try {
     $instBId = (int)$conn->insert_id;
     if ($instBId <= 0) throw new RuntimeException("Failed to create Tenant B: " . $conn->error);
 
-    // Auto-seed system roles for Tenant A
-    RoleService::syncAndGetRoles($conn, $instAId);
+    if (!RoleService::seedInitialRoles($conn, $instAId)) {
+        throw new RuntimeException("Failed to provision starter roles for Tenant A");
+    }
+    $staffDeptStmt = $conn->prepare("SELECT id FROM staff_departments WHERE institution_id = ? AND source_role_id IS NOT NULL AND is_active = 1 ORDER BY id ASC LIMIT 1");
+    $staffDeptStmt->bind_param('i', $instAId);
+    $staffDeptStmt->execute();
+    $staffDepartmentId = (int)($staffDeptStmt->get_result()->fetch_assoc()['id'] ?? 0);
+    $staffDeptStmt->close();
+    if ($staffDepartmentId <= 0) {
+        throw new RuntimeException("Failed to provision an organizational staff department");
+    }
 
     // -------------------------------------------------------------------------
     // Case 1: Schema Verification
@@ -157,6 +166,7 @@ try {
         'email'           => $staffEmail1,
         'phone'           => '03001234567',
         'role'            => 'staff',
+        'staff_department_id' => $staffDepartmentId,
         'designation'     => 'Head of Department',
         'employment_type' => 'full_time',
         'staff_status'    => 'active'
@@ -175,6 +185,7 @@ try {
         'email'           => $staffEmail1,
         'phone'           => '03001234567',
         'role'            => 'staff',
+        'staff_department_id' => $staffDepartmentId,
         'designation'     => 'Chief Laboratory Officer',
         'employment_type' => 'full_time',
         'staff_status'    => 'active'
@@ -204,6 +215,7 @@ try {
         'email'           => $staffEmail2,
         'phone'           => '03007654321',
         'role'            => 'staff',
+        'staff_department_id' => $staffDepartmentId,
         'designation'     => 'Administrator',
         'employment_type' => 'full_time',
         'staff_status'    => 'active'

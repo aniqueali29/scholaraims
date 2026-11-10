@@ -291,7 +291,16 @@ test.describe('Phase 3.1 — Fee Invoices responsive UI', () => {
     await row.locator('[data-fee-action="open-ledger"]').click();
     await expect(page.locator('#ledgerModal')).toBeVisible();
     await expect(page.locator('#ledgerStudentName')).toContainText(prefix);
+    await page.locator('#ledgerPaymentsTab').click();
+    await page.setViewportSize({ width: 390, height: 900 });
+    const ledgerOverflow = await page.locator('#tab-payments .ledger-table-wrap').evaluate(element => ({
+      overflow: element.scrollWidth - element.clientWidth,
+      overflowX: getComputedStyle(element).overflowX,
+    }));
+    expect(ledgerOverflow.overflow).toBeLessThanOrEqual(1);
+    expect(ledgerOverflow.overflowX).toBe('hidden');
     await closeModal(page, 'ledgerModal');
+    await page.setViewportSize({ width: 1024, height: 900 });
 
     await row.locator('.invoice-btn-more').click();
     await row.locator('[data-fee-action="split-invoice"]').click();

@@ -100,17 +100,19 @@ try {
     $stmtTech->close();
 
     // -------------------------------------------------------------------------
-    // 1. Role System Auto-Sync & Custom Role RBAC with 24-Module Permissions
+    // 1. Explicit Starter Role Provisioning & Custom Role RBAC
     // -------------------------------------------------------------------------
-    echo "[Case 1] Testing Role System Auto-Sync & Custom Role RBAC...\n";
+    echo "[Case 1] Testing Starter Role Provisioning & Custom Role RBAC...\n";
+    scc_assert(RoleService::seedInitialRoles($conn, $tenantA), "Failed to provision starter roles for Tenant A");
     $rolesA = RoleService::syncAndGetRoles($conn, $tenantA);
-    scc_assert(!empty($rolesA), "Failed to sync system roles for Tenant A");
-    
-    $systemRolesCount = 0;
-    foreach ($rolesA as $r) {
-        if ((int)$r['is_system'] === 1) $systemRolesCount++;
-    }
-    scc_assert($systemRolesCount >= 7, "System roles auto-seeding missed default roles (got $systemRolesCount)");
+    scc_assert(count($rolesA) >= 7, "Starter role provisioning missed default roles (got " . count($rolesA) . ")");
+    scc_assert(count(array_filter($rolesA, static fn(array $role): bool => (int)$role['is_system'] === 0)) === count($rolesA), "Starter roles must remain editable institution roles");
+    $staffDepartmentStmt = $conn->prepare("SELECT id FROM staff_departments WHERE institution_id = ? AND source_role_id IS NOT NULL AND is_active = 1 ORDER BY id ASC LIMIT 1");
+    $staffDepartmentStmt->bind_param('i', $tenantA);
+    $staffDepartmentStmt->execute();
+    $staffDepartmentA = (int)($staffDepartmentStmt->get_result()->fetch_assoc()['id'] ?? 0);
+    $staffDepartmentStmt->close();
+    scc_assert($staffDepartmentA > 0, "Starter role provisioning did not create an organizational department");
 
     // Create Custom Role
     $roleName = "Lab Technologist " . $suffix;
@@ -140,24 +142,24 @@ try {
 
     // Update Custom Role Permissions across 24-module matrix
     $desiredPerms = ['students', 'attendance', 'homework', 'library'];
-    $permUpdateRes = RoleService::updatePermissions($conn, $tenantA, $customRoleA, $desiredPerms, $emailA);
+    $permUpdateRes = RoleService::updatePermissions($conn, $tenantA, $customRoleA, $desiredPerms, $emailA, 'super_admin', ['all']);
     scc_assert(($permUpdateRes['success'] ?? false) === true, "Failed to update custom role permissions");
 
     // Verify updated permissions persisted
     $roleEdit = RoleService::getRoleForEdit($conn, $tenantA, $customRoleA);
     scc_assert($roleEdit !== null && $roleEdit['permissions'] === 'students,attendance,homework,library', "Permissions mismatch on custom role");
 
-    // System Role Immutability Guard
+    // Starter roles are institution-owned and intentionally editable.
     $adminRoleRow = null;
     foreach ($rolesA as $r) {
-        if ($r['role_slug'] === 'teacher' && (int)$r['is_system'] === 1) {
+        if ($r['role_slug'] === 'teacher') {
             $adminRoleRow = $r;
             break;
         }
     }
-    scc_assert($adminRoleRow !== null, "Could not find teacher system role");
-    $immutabilityRes = RoleService::updatePermissions($conn, $tenantA, (int)$adminRoleRow['id'], ['library'], $emailA);
-    scc_assert(($immutabilityRes['success'] ?? true) === false && ($immutabilityRes['code'] ?? 0) === 403, "System role was improperly modified by custom permission update");
+    scc_assert($adminRoleRow !== null, "Could not find teacher starter role");
+    $starterRoleUpdate = RoleService::updatePermissions($conn, $tenantA, (int)$adminRoleRow['id'], ['library'], $emailA, 'super_admin', ['all']);
+    scc_assert(($starterRoleUpdate['success'] ?? false) === true, "Editable starter role could not be customized");
 
     // Cross-Tenant Role Protection
     $crossRoleEdit = RoleService::getRoleForEdit($conn, $tenantB, $customRoleA);
@@ -179,6 +181,7 @@ try {
         'username'        => $staffUsername1,
         'role'            => 'teacher',
         'phone'           => '03001234567',
+        'staff_department_id' => $staffDepartmentA,
         'department_tech' => $deptA . '|' . $techA,
         'designation'     => 'Senior Lecturer',
         'employment_type' => 'Full-time',
@@ -320,11 +323,15 @@ try {
     scc_assert((int)($resetVerificationRow['is_verified'] ?? 0) === 1, 'Completed staff password reset did not verify the account');
     scc_assert(($resetVerificationRow['verification_token'] ?? null) === null, 'Completed staff password reset did not clear the stale verification token');
 
-    $_SESSION['captcha_answer'] = 42;
-    $_SERVER['REMOTE_ADDR'] = '198.51.100.84';
-    $_SERVER['HTTP_USER_AGENT'] = 'DEV_TEST Staff Password Reset Verification';
-    $resetLoginResult = (new AuthService($conn))->attemptLogin((string)$staffPayload1['email'], $resetPassword, '42', new SecurityHelper($conn));
-    scc_assert(($resetLoginResult['success'] ?? false) === true, 'Staff could not sign in after completing the password reset link');
+    if (!AuthService::isTurnstileEnabled($conn)) {
+        $_SESSION['captcha_answer'] = 42;
+        $_SERVER['REMOTE_ADDR'] = '198.51.100.84';
+        $_SERVER['HTTP_USER_AGENT'] = 'DEV_TEST Staff Password Reset Verification';
+        $resetLoginResult = (new AuthService($conn))->attemptLogin((string)$staffPayload1['email'], $resetPassword, '42', new SecurityHelper($conn));
+        scc_assert(($resetLoginResult['success'] ?? false) === true, 'Staff could not sign in after completing the password reset link: ' . json_encode($resetLoginResult));
+    } else {
+        echo "[SKIP] Password login requires an external Turnstile token; password hash and verified account state were validated directly.\n";
+    }
 
     $resetVerificationEventStmt = $conn->prepare("SELECT COUNT(*) AS total FROM authentication_events WHERE institution_id = ? AND user_id = ? AND event_type = 'email_verification' AND outcome = 'success' AND reason_code = 'email_verified_via_staff_password_reset'");
     $resetVerificationEventStmt->bind_param('ii', $tenantA, $staffA1);

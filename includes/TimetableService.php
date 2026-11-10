@@ -10,6 +10,7 @@ if (!defined('SCHOLARAIMS_ROOT')) {
 }
 
 require_once __DIR__ . '/AcademicClassService.php';
+require_once __DIR__ . '/app_context.php';
 
 class TimetableService {
     private mysqli $conn;
@@ -290,7 +291,7 @@ class TimetableService {
      * Get filter options (classes, technologies, subjects, staff list).
      */
     public function getFilterOptions(?int $user_id = null, string $user_role = ''): array {
-        $is_restricted_role = in_array(strtolower($user_role), ['teacher', 'staff', 'hod', 'coordinator']);
+        $is_restricted_role = !hasInstitutionWideAcademicScopeForRole($user_role);
         $user_tech_ids = $this->getUserTechnologyIds($user_id);
 
         if ($is_restricted_role && empty($user_tech_ids)) {
@@ -1733,7 +1734,7 @@ class TimetableService {
      */
     public function getSubjectDropdownData(?int $user_id, string $user_role): array {
         $user_role = strtolower($user_role);
-        $is_restricted_role = in_array($user_role, ['teacher', 'staff', 'hod', 'coordinator']);
+        $is_restricted_role = !hasInstitutionWideAcademicScopeForRole($user_role);
         $user_tech_ids = $this->getUserTechnologyIds($user_id);
 
         if ($is_restricted_role && empty($user_tech_ids)) {
@@ -3644,7 +3645,7 @@ class TimetableService {
         }
         $view_mode = $raw_view;
 
-        $is_restricted_role = in_array(strtolower($user_role), ['teacher', 'staff', 'hod', 'coordinator'], true);
+        $is_restricted_role = !hasInstitutionWideAcademicScopeForRole($user_role);
         $user_tech_ids = $this->getUserTechnologyIds($user_id);
 
         if ($is_restricted_role && empty($user_tech_ids)) {

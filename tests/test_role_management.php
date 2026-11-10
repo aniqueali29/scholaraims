@@ -38,8 +38,30 @@ try {
     role_assert(is_array($role) && (int)$role['is_system'] === 0, 'Role was not stored correctly.');
     $roleId = (int)$role['id'];
 
-    $updated = RoleService::updatePermissions($conn, $institutionId, $roleId, ['students', 'not_a_permission', 'attendance'], $email);
+    $escalation = RoleService::updatePermissions(
+        $conn,
+        $institutionId,
+        $roleId,
+        ['students', 'fee_payment_reverse'],
+        $email,
+        'custom_manager',
+        ['role_management', 'students']
+    );
+    role_assert(($escalation['success'] ?? true) === false && ($escalation['code'] ?? 0) === 403, 'A role manager delegated authority they did not hold.');
+
+    $updated = RoleService::updatePermissions($conn, $institutionId, $roleId, ['students', 'not_a_permission', 'attendance'], $email, 'super_admin', ['all']);
     role_assert(($updated['success'] ?? false) === true, 'Custom role permission update failed.');
+
+    $strongRoleEdit = RoleService::updatePermissions(
+        $conn,
+        $institutionId,
+        $roleId,
+        ['students'],
+        $email,
+        'custom_manager',
+        ['role_management', 'students']
+    );
+    role_assert(($strongRoleEdit['success'] ?? true) === false && ($strongRoleEdit['code'] ?? 0) === 403, 'A role manager modified a role containing authority above their own.');
 
     $permissionsStmt = $conn->prepare('SELECT permissions FROM roles WHERE id = ? AND institution_id = ?');
     $permissionsStmt->bind_param('ii', $roleId, $institutionId);
@@ -49,12 +71,12 @@ try {
     role_assert($permissions === 'students,attendance', 'Unknown role permission was persisted.');
 
     $conn->query("UPDATE roles SET is_system = 1 WHERE id = {$roleId} AND institution_id = {$institutionId}");
-    $openUpdate = RoleService::updatePermissions($conn, $institutionId, $roleId, ['students', 'attendance'], $email);
+    $openUpdate = RoleService::updatePermissions($conn, $institutionId, $roleId, ['students', 'attendance'], $email, 'super_admin', ['all']);
     role_assert(($openUpdate['success'] ?? false) === true, 'A legacy system-marked role remained locked.');
     $openRole = RoleService::getRole($conn, $institutionId, $roleId);
     role_assert((int)($openRole['is_system'] ?? 1) === 0, 'Editing did not normalize the legacy system marker.');
 
-    $enableHead = RoleService::updatePermissions($conn, $institutionId, $roleId, ['students', 'attendance'], $email, null, true);
+    $enableHead = RoleService::updatePermissions($conn, $institutionId, $roleId, ['students', 'attendance'], $email, 'super_admin', ['all'], null, true);
     role_assert(($enableHead['success'] ?? false) === true, 'Department Head toggle could not be enabled.');
     $departmentStmt = $conn->prepare('SELECT id FROM staff_departments WHERE institution_id = ? AND source_role_id = ? LIMIT 1');
     $departmentStmt->bind_param('ii', $institutionId, $roleId);
@@ -70,7 +92,7 @@ try {
     $assignedUserId = (int)$conn->insert_id;
     $headStaff->close();
 
-    $disableAssignedHead = RoleService::updatePermissions($conn, $institutionId, $roleId, ['students', 'attendance'], $email, null, false);
+    $disableAssignedHead = RoleService::updatePermissions($conn, $institutionId, $roleId, ['students', 'attendance'], $email, 'super_admin', ['all'], null, false);
     role_assert(($disableAssignedHead['success'] ?? true) === false && ($disableAssignedHead['code'] ?? 0) === 409, 'Assigned role-backed department was disabled without transferring staff.');
 
     $deleteHeadStaff = $conn->prepare('DELETE FROM users WHERE id = ? AND institution_id = ?');
@@ -79,7 +101,7 @@ try {
     $deleteHeadStaff->close();
     $assignedUserId = 0;
 
-    $disableHead = RoleService::updatePermissions($conn, $institutionId, $roleId, ['students', 'attendance'], $email, null, false);
+    $disableHead = RoleService::updatePermissions($conn, $institutionId, $roleId, ['students', 'attendance'], $email, 'super_admin', ['all'], null, false);
     role_assert(($disableHead['success'] ?? false) === true, 'Unassigned Department Head toggle could not be disabled.');
     $departmentCheck = $conn->prepare('SELECT id FROM staff_departments WHERE institution_id = ? AND source_role_id = ? LIMIT 1');
     $departmentCheck->bind_param('ii', $institutionId, $roleId);
@@ -95,7 +117,7 @@ try {
     $assignedUserId = (int)$conn->insert_id;
     $staffStmt->close();
 
-    $deleteAssigned = RoleService::deleteRole($conn, $institutionId, $roleId, $email);
+    $deleteAssigned = RoleService::deleteRole($conn, $institutionId, $roleId, $email, 'super_admin', ['all']);
     role_assert(($deleteAssigned['success'] ?? true) === false && ($deleteAssigned['code'] ?? 0) === 409, 'Assigned role was deleted or did not fail with 409.');
 
     $deleteUser = $conn->prepare('DELETE FROM users WHERE id = ? AND institution_id = ?');
@@ -104,7 +126,7 @@ try {
     $deleteUser->close();
     $assignedUserId = 0;
 
-    $deleteUnassigned = RoleService::deleteRole($conn, $institutionId, $roleId, $email);
+    $deleteUnassigned = RoleService::deleteRole($conn, $institutionId, $roleId, $email, 'super_admin', ['all']);
     role_assert(($deleteUnassigned['success'] ?? false) === true, 'Unassigned role could not be deleted.');
     $roleId = 0;
 

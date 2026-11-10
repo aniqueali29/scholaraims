@@ -13,8 +13,10 @@ require_once __DIR__ . '/../includes/DashboardService.php';
 $inst = [
     'id' => 1,
     'name' => 'ScholarAIMS Test Campus',
-    'active_session_id' => 1
+    'active_session_id' => 1,
+    'enabled_modules' => null,
 ];
+$GLOBALS['institution'] = $inst;
 
 $testsRun = 0;
 $testsPassed = 0;
@@ -46,11 +48,12 @@ $_SESSION = $adminSession;
 $capsAdmin = DashboardService::resolveDashboardCapabilities($adminSession, $inst);
 $viewsAdmin = array_keys($capsAdmin['allowed_views']);
 
-assertCondition(count($viewsAdmin) === 4, "Admin has all 4 dashboard views allowed");
+assertCondition(count($viewsAdmin) === 5, "Administrator with all permissions has all 5 dashboard views allowed");
 assertCondition(in_array('super_admin', $viewsAdmin, true), "Admin has Executive view");
 assertCondition(in_array('faculty', $viewsAdmin, true), "Admin has Faculty view");
 assertCondition(in_array('finance', $viewsAdmin, true), "Admin has Finance view");
 assertCondition(in_array('admissions', $viewsAdmin, true), "Admin has Admissions view");
+assertCondition(in_array('library', $viewsAdmin, true), "Admin has Library view");
 assertCondition($capsAdmin['dashboard_view'] === 'super_admin', "Admin default view is Executive");
 assertCondition(isset($capsAdmin['dashboard_links']['examinations']), 'Admin sees the Examination Dashboard switcher link');
 assertCondition($capsAdmin['dashboard_links']['examinations']['module'] === 'examination_dashboard.php', 'Examination switcher opens the secured dashboard module');

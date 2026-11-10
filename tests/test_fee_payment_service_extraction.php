@@ -131,7 +131,7 @@ $declaredMethodNames = array_map(
     fn(ReflectionMethod $method): string => $method->getName(),
     array_filter($payRef->getMethods(), fn(ReflectionMethod $method): bool => $method->getDeclaringClass()->getName() === 'FeePaymentService')
 );
-$expectedMethodNames = array_merge(['__construct', 'validatePaymentDate'], $targetPublicMethods);
+$expectedMethodNames = array_merge(['__construct', 'validatePaymentDate', 'historicalReceiptEntryEnabled'], $targetPublicMethods);
 sort($declaredMethodNames);
 sort($expectedMethodNames);
 payment_test_assert($declaredMethodNames === $expectedMethodNames, 'FeePaymentService declares exactly the constructor, approved public methods, and private helpers');
@@ -758,7 +758,15 @@ try {
     $tooLargeOverride = $payServiceA->recordPayment($overrideInvoice1, 1000000.00, 'bank_transfer', $adminUserId, $adminEmail, $institutionDataA, null, 'Online excess transfer test', true, 'DEV_TEST_LIMIT_' . $suffix);
     payment_test_assert(($tooLargeOverride['status'] ?? '') === 'error' && str_contains((string)($tooLargeOverride['message'] ?? ''), 'total outstanding balance'), 'Authorized amount cannot exceed the student session balance');
 
-    $overridePayment = $payServiceA->recordPayment($overrideInvoice1, 10000.00, 'bank_transfer', $adminUserId, $adminEmail, $institutionDataA, null, 'Online excess transfer test', true, 'DEV_TEST_OVERRIDE_' . $suffix);
+    $conn->query("UPDATE fee_invoices SET issued_at='2026-08-01 00:00:00' WHERE id={$overrideInvoice1} AND institution_id={$tenantA}");
+    $conn->query("UPDATE fee_invoices SET issued_at='2026-09-01 00:00:00' WHERE id={$overrideInvoice2} AND institution_id={$tenantA}");
+    $crossVoucherDateGuard = $payServiceA->recordPayment($overrideInvoice1, 10000.00, 'bank_transfer', $adminUserId, $adminEmail, $institutionDataA, '2026-08-15', 'Cross-voucher date guard', true, 'DEV_TEST_DATE_GUARD_' . $suffix);
+    payment_test_assert(($crossVoucherDateGuard['status'] ?? '') === 'error' && str_contains((string)($crossVoucherDateGuard['message'] ?? ''), 'any voucher included'), 'Cross-voucher allocation rejects a received date earlier than a secondary voucher issue date');
+    $crossVoucherUnchanged = (float)$conn->query("SELECT COALESCE(SUM(paid_amount),0) FROM fee_invoices WHERE id IN ({$overrideInvoice1},{$overrideInvoice2}) AND institution_id={$tenantA}")->fetch_column();
+    payment_test_assert($crossVoucherUnchanged === 0.0, 'Cross-voucher date rejection rolls back every invoice balance');
+    $conn->query("UPDATE fee_invoices SET issued_at='2026-08-01 00:00:00' WHERE id={$overrideInvoice2} AND institution_id={$tenantA}");
+
+    $overridePayment = $payServiceA->recordPayment($overrideInvoice1, 10000.00, 'bank_transfer', $adminUserId, $adminEmail, $institutionDataA, '2026-08-15', 'Online excess transfer test', true, 'DEV_TEST_OVERRIDE_' . $suffix);
     payment_test_assert(($overridePayment['status'] ?? '') === 'success', 'OTP-authorized payment succeeds');
     payment_test_assert(count($overridePayment['allocations'] ?? []) === 2, 'Exceptional payment is allocated across exactly two vouchers');
     foreach (($overridePayment['payment_ids'] ?? []) as $overridePaymentId) $paymentIds[] = (int)$overridePaymentId;
@@ -812,6 +820,18 @@ try {
         && str_contains((string)($duplicateReference['message'] ?? ''), 'already been recorded'),
         'Duplicate tenant transaction references are rejected before collection'
     );
+
+    $replayInvoice = $createInvoiceSql($tenantA, $sessionA, $studentA2, "{$prefix}Request Replay Guard", 100.00);
+    $requestKey = 'DEVTEST_' . bin2hex(random_bytes(16));
+    $firstRequest = $payServiceA->recordPayment($replayInvoice, 100.00, 'cash', $adminUserId, $adminEmail, $institutionDataA, null, null, false, null, null, [], ['idempotency_key'=>$requestKey]);
+    $replayedRequest = $payServiceA->recordPayment($replayInvoice, 100.00, 'cash', $adminUserId, $adminEmail, $institutionDataA, null, null, false, null, null, [], ['idempotency_key'=>$requestKey]);
+    $replayPaymentCount = (int)$conn->query("SELECT COUNT(*) FROM fee_payments WHERE institution_id={$tenantA} AND invoice_id={$replayInvoice} AND status='captured'")->fetch_column();
+    payment_test_assert(($firstRequest['status'] ?? '') === 'success' && !empty($replayedRequest['idempotent_replay']) && (int)($firstRequest['payment_id'] ?? 0) === (int)($replayedRequest['payment_id'] ?? 0), 'Retried browser payment returns the original successful result');
+    payment_test_assert($replayPaymentCount === 1, 'Retried browser payment cannot create a duplicate cash collection');
+    if (!empty($firstRequest['payment_id'])) $paymentIds[] = (int)$firstRequest['payment_id'];
+    $reusedKeyInvoice = $createInvoiceSql($tenantA, $sessionA, $studentA2, "{$prefix}Stale Request Key", 50.00);
+    $reusedKeyResult = $payServiceA->recordPayment($reusedKeyInvoice, 50.00, 'cash', $adminUserId, $adminEmail, $institutionDataA, null, null, false, null, null, [], ['idempotency_key'=>$requestKey]);
+    payment_test_assert(($reusedKeyResult['status'] ?? '') === 'error' && str_contains((string)($reusedKeyResult['message'] ?? ''), 'different or reversed payment'), 'A stale request key cannot return another invoice payment as success');
 
     // Attempt subsequent payment on fully paid invoice -> Overpayment guard
     $resSubsequent = $payServiceA->recordPayment($invA1, 1.00, 'cash', $adminUserId, $adminEmail, $institutionDataA);

@@ -44,10 +44,9 @@ if (!checkPermission('students')) {
     exit;
 }
 
-// Restricted roles (teacher / staff / hod / coordinator) can view students but cannot create them.
-$_early_role = strtolower((string)($_SESSION['role'] ?? ''));
-$_can_manage_admissions = checkPermission('admission_lifecycle') || in_array($_early_role, ['admin', 'super_admin'], true);
-if (!$_can_manage_admissions || in_array($_early_role, ['teacher', 'staff', 'hod', 'coordinator'], true)) {
+// Student creation requires an explicit lifecycle grant; role names do not override it.
+$_can_manage_admissions = checkPermission('admission_lifecycle');
+if (!$_can_manage_admissions) {
     if ($isAjax) {
         header('Content-Type: application/json');
         http_response_code(403);
@@ -77,7 +76,7 @@ try {
 $email = (string)($_SESSION['email'] ?? '');
 $user_role = strtolower((string)($_SESSION['role'] ?? ''));
 $user_id = (int)($_SESSION['user_id'] ?? 0);
-$is_restricted_role = in_array($user_role, ['teacher', 'staff', 'hod', 'coordinator'], true);
+$is_restricted_role = !hasInstitutionWideAcademicScopeForRole($user_role);
 
 $user_tech_ids = DepartmentService::getUserTechnologyIds($conn, $user_id);
 $user_tech_id = !empty($user_tech_ids) ? $user_tech_ids[0] : 0;

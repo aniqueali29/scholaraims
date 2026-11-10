@@ -6,10 +6,13 @@ header('Content-Type: application/json');
 require_once('../../includes/security_headers.php');
 include('../../connection/db_config.php');
 require_once('../../includes/session_config.php');
+require_once('../../includes/security.php');
 require_once('../../includes/app_context.php');
 require_once('../../includes/ModuleService.php');
 
 // 1. AUTH CHECK
+requireLogin($_SERVER['REQUEST_URI'] ?? null, true, ['success' => false, 'message' => 'Session expired. Please login again.']);
+
 if (!checkPermission('module_management')) {
     echo json_encode(['success' => false, 'message' => "Access Denied: Administrative privileges required."]);
     exit;

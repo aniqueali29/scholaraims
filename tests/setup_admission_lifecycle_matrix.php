@@ -22,11 +22,12 @@ $queries = [
     ) VALUES
         (1, 'DEV_TEST Lifecycle Institute', 'DEVLC1', 'lifecycle1@example.test', 'approved', 1, 0, 0),
         (2, 'DEV_TEST Lifecycle Tenant Two', 'DEVLC2', 'lifecycle2@example.test', 'approved', 4, 0, 0)",
-    "INSERT INTO users (id, name, email, institution_id, password, role, permissions, is_verified, staff_status) VALUES
-        (1, 'DEV_TEST Super Admin', 'lifecycle-admin@example.test', 1, 'not-used', 'super_admin', 'all', 1, 'active'),
-        (2, 'DEV_TEST Teacher', 'lifecycle-teacher@example.test', 1, 'not-used', 'teacher', 'attendance', 1, 'active'),
-        (3, 'DEV_TEST Accountant', 'lifecycle-accountant@example.test', 1, 'not-used', 'accountant', 'students', 1, 'active'),
-        (4, 'DEV_TEST Refund Staff', 'lifecycle-refund@example.test', 1, 'not-used', 'staff', 'issue_refund', 1, 'active')",
+    "INSERT INTO users (id, name, email, institution_id, password, role, permissions, is_verified, staff_status, two_factor_enabled) VALUES
+        (1, 'DEV_TEST Super Admin', 'lifecycle-admin@example.test', 1, 'not-used', 'super_admin', 'all', 1, 'active', 1),
+        (2, 'DEV_TEST Teacher', 'lifecycle-teacher@example.test', 1, 'not-used', 'teacher', 'attendance', 1, 'active', 1),
+        (3, 'DEV_TEST Accountant', 'lifecycle-accountant@example.test', 1, 'not-used', 'accountant', 'students,issue_refund', 1, 'active', 1),
+        (4, 'DEV_TEST Refund Staff', 'lifecycle-refund@example.test', 1, 'not-used', 'staff', 'issue_refund', 1, 'active', 1),
+        (5, 'DEV_TEST Student User', 'lifecycle-student@example.test', 1, 'not-used', 'student', '', 1, 'active', 1)",
     "INSERT INTO academic_sessions (id, institution_id, name, session_name, start_date, end_date, is_active) VALUES
         (1, 1, '2026-2027', '2026-2027', '2026-01-01', '2026-12-31', 1),
         (3, 1, '2027-2028', '2027-2028', '2027-01-01', '2027-12-31', 1),

@@ -43,6 +43,7 @@ try {
     $session->execute();
     $sessionId = (int)$conn->insert_id;
     $session->close();
+    finance_assert($conn->query("INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES ({$institutionId}, '1st Year', 1, 1, 1)"), 'Could not create the active academic class fixture.');
 
     $operatorSessionName = 'E2E-OP-' . $suffix;
     $operatorSession = $conn->prepare('INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 1)');
@@ -58,6 +59,10 @@ try {
     finance_assert($student->execute(), 'Could not create test student: ' . $student->error);
     $studentId = (int)$conn->insert_id;
     $student->close();
+    $admission = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, academic_session_id, roll_number, class_name, status, admission_date) VALUES (?, ?, ?, ?, '1st Year', 'active', CURDATE())");
+    $admission->bind_param('iiis', $institutionId, $studentId, $sessionId, $rollNo);
+    finance_assert($admission->execute(), 'Could not create the student admission fixture: ' . $admission->error);
+    $admission->close();
 
     // The operator intentionally has a different active session. Invoice and payment
     // ownership must still come from the target student's/invoice's immutable session.
@@ -163,6 +168,11 @@ try {
         }
 
         if ($studentId > 0) {
+            $deleteAdmission = $conn->prepare('DELETE FROM student_admissions WHERE institution_id = ? AND student_id = ?');
+            $deleteAdmission->bind_param('ii', $institutionId, $studentId);
+            $deleteAdmission->execute();
+            $deleteAdmission->close();
+
             $deleteStudent = $conn->prepare('DELETE FROM students WHERE institution_id = ? AND id = ?');
             $deleteStudent->bind_param('ii', $institutionId, $studentId);
             $deleteStudent->execute();
@@ -170,6 +180,7 @@ try {
         }
 
         if ($sessionId > 0) {
+            $conn->query("DELETE FROM academic_classes WHERE institution_id = {$institutionId}");
             $deleteSession = $conn->prepare('DELETE FROM academic_sessions WHERE institution_id = ? AND id = ?');
             $deleteSession->bind_param('ii', $institutionId, $sessionId);
             $deleteSession->execute();

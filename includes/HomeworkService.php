@@ -8,6 +8,7 @@
 require_once __DIR__ . '/StudentNotificationService.php';
 require_once __DIR__ . '/AcademicClassService.php';
 require_once __DIR__ . '/AuditEventService.php';
+require_once __DIR__ . '/app_context.php';
 
 class HomeworkService {
     private $conn;
@@ -1308,18 +1309,17 @@ class HomeworkService {
         }
 
         if ($role !== 'student') {
-            $adminRoles = ['admin', 'owner', 'super_admin'];
-            $restrictedRoles = ['teacher', 'staff', 'hod', 'coordinator'];
+            $isRestrictedRole = !hasInstitutionWideAcademicScopeForRole($role);
             $createdBy = (int)($row['created_by'] ?? 0);
             $fileTechId = (int)($row['technology_id'] ?? 0);
             $userTechId = (int)($_SESSION['technology_id'] ?? 0);
 
-            if (!in_array($role, $adminRoles, true) && $createdBy !== $userId) {
+            if ($isRestrictedRole && $createdBy !== $userId) {
                 http_response_code(403);
                 exit('Access denied');
             }
 
-            if (in_array($role, $restrictedRoles, true) && $userTechId > 0 && $fileTechId !== $userTechId) {
+            if ($isRestrictedRole && ($userTechId <= 0 || $fileTechId !== $userTechId)) {
                 http_response_code(403);
                 exit('Access denied');
             }
