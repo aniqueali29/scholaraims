@@ -22,6 +22,8 @@
     const exemptionFields = root.querySelector('#provisionalExemptionFields');
     const exemptionReason = root.querySelector('#provisionalExemptionReason');
     const exemptionReference = root.querySelector('#provisionalExemptionReference');
+    const exemptionScopeFields = root.querySelector('#provisionalExemptionScopeFields');
+    const exemptionScope = root.querySelector('#provisionalExemptionScope');
     const tuitionBillingMode = root.querySelector('#provisionalTuitionBillingMode');
     const tuitionPlanSelect = root.querySelector('#provisionalTuitionPlan');
     const tuitionDiscountPolicy = root.querySelector('#provisionalTuitionDiscountPolicy');
@@ -325,9 +327,16 @@
 
     const updateFeeSummary = function () {
       const concessionPending = concessionSelect?.value && concessionSelect.value !== 'None';
+      const needsExemptionScope = concessionSelect?.value === 'Exempted';
       exemptionFields?.classList.toggle('d-none', !concessionPending);
+      exemptionScopeFields?.classList.toggle('d-none', !needsExemptionScope);
       if (exemptionReason) exemptionReason.required = concessionPending;
       if (exemptionReference) exemptionReference.required = false;
+      if (exemptionScope) {
+        exemptionScope.disabled = !needsExemptionScope;
+        exemptionScope.required = needsExemptionScope;
+        if (!needsExemptionScope) exemptionScope.value = '';
+      }
       if (!feeSummary || !feeSummaryRows) return;
 
       const rows = [];
@@ -360,9 +369,11 @@
         const policyScope = (paymentPolicy?.dataset.scope || 'package').toLowerCase();
         const tuitionAmount = Number(option.dataset.tuitionAmount || 0);
         const policyBase = policyScope === 'tuition' ? tuitionAmount : amount;
+        const exemptionTargeted = concessionSelect?.value === 'Exempted'
+          && (exemptionScope?.value === 'both' || (isTuition ? exemptionScope?.value === 'tuition' : exemptionScope?.value === 'admission'));
         const discount = paymentPolicy?.value
           ? (policyType === 'percent' ? policyBase * Math.min(policyValue, 100) / 100 : Math.min(policyValue, policyBase))
-          : ((isTuition || concessionSelect?.value === 'Exempted') ? amount * concessionRate() : 0);
+          : ((concessionSelect?.value === 'Exempted' ? exemptionTargeted : isTuition) ? amount * concessionRate() : 0);
         const net = Math.max(0, amount - discount);
         const configuredFirst = Number(firstAmountInput?.value || 0);
         const configuredRecurring = Number(recurringAmountInput?.value || 0);
@@ -433,6 +444,7 @@
     });
     if (tuitionDiscountPolicy) tuitionDiscountPolicy.addEventListener('change', function () { syncExclusiveDiscounts(tuitionDiscountPolicy); });
     if (concessionSelect) concessionSelect.addEventListener('change', function () { syncExclusiveDiscounts(concessionSelect); });
+    if (exemptionScope) exemptionScope.addEventListener('change', updateFeeSummary);
     if (tuitionBillingMode) {
       const syncTuitionBillingMode = function () {
         const row = tuitionBillingMode.closest('[data-provisional-fee-row]');

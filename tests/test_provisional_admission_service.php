@@ -900,6 +900,25 @@ try {
         && str_contains($provisionalJs, 'tuitionDiscountPolicy.disabled = concessionPending'),
         'Provisional modal clears and disables payment discounts while an approval concession is selected'
     );
+    provisionalAssert(
+        $provisionalLayout !== false
+        && str_contains($provisionalLayout, 'What should be exempted?')
+        && str_contains($provisionalLayout, 'name="exemption_scope"')
+        && $provisionalJs !== false
+        && str_contains($provisionalJs, "concessionSelect?.value === 'Exempted'")
+        && str_contains($provisionalController, "'exemption_scope'"),
+        'Full exemption requires an explicit admission, tuition, or combined fee scope in the UI and controller'
+    );
+    $scopeService = (new ReflectionClass(FeeExemptionService::class))->newInstanceWithoutConstructor();
+    $scopeEligibility = new ReflectionMethod(FeeExemptionService::class, 'concessionInvoiceEligibility');
+    $admissionInvoice = ['total_amount' => 20000, 'discount_amount' => 0, 'assignment_purpose' => 'admission', 'paid_amount' => 0, 'payment_count' => 0, 'status' => 'unpaid'];
+    $tuitionInvoice = ['total_amount' => 15000, 'discount_amount' => 0, 'assignment_purpose' => 'tuition', 'paid_amount' => 0, 'payment_count' => 0, 'status' => 'unpaid'];
+    $admissionOnly = $scopeEligibility->invoke($scopeService, $admissionInvoice, 'Exempted', 'admission');
+    $tuitionExcluded = $scopeEligibility->invoke($scopeService, $tuitionInvoice, 'Exempted', 'admission');
+    provisionalAssert(!empty($admissionOnly['targeted']) && empty($tuitionExcluded['targeted']), 'Admission-only exemption cannot spill into the tuition package');
+    $tuitionOnly = $scopeEligibility->invoke($scopeService, $tuitionInvoice, 'Exempted', 'tuition');
+    $admissionExcluded = $scopeEligibility->invoke($scopeService, $admissionInvoice, 'Exempted', 'tuition');
+    provisionalAssert(!empty($tuitionOnly['targeted']) && empty($admissionExcluded['targeted']), 'Tuition-only exemption cannot spill into the admission package');
     $customFirstSchedule = (new ReflectionClass(StudentFeePlanService::class))
         ->newInstanceWithoutConstructor()
         ->buildInstallmentAmounts(40000.0, 8, 10000.0, null);

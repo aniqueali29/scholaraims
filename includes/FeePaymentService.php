@@ -105,7 +105,7 @@ class FeePaymentService {
         $admissionResult->fetch_all(MYSQLI_ASSOC);
         $admissions->close();
 
-        $pending = $this->conn->prepare("SELECT id, requested_concession_type FROM fee_exemptions
+        $pending = $this->conn->prepare("SELECT id, requested_concession_type, requested_fee_scope FROM fee_exemptions
             WHERE institution_id = ? AND student_id = ? AND session_id = ? AND status = 'pending'
             ORDER BY id FOR UPDATE");
         if (!$pending) throw new RuntimeException('Unable to verify pending concession requests.');
@@ -152,7 +152,10 @@ class FeePaymentService {
             $hasBlockingPending = false;
             foreach ($pendingRequests as $request) {
                 $requestType = (string)($request['requested_concession_type'] ?? '');
-                if (($requestType === 'Exempted' && ($isAdmission || $isTuition))
+                $requestScope = (string)($request['requested_fee_scope'] ?? '');
+                $scopeTargetsInvoice = $requestScope === 'admission' ? $isAdmission
+                    : ($requestScope === 'tuition' ? $isTuition : ($isAdmission || $isTuition));
+                if (($requestType === 'Exempted' && $scopeTargetsInvoice)
                     || ($requestType !== 'Exempted' && $isTuition)) {
                     $hasBlockingPending = true;
                     break;

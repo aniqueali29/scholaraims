@@ -204,6 +204,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'shift' => (string)($_POST['shift'] ?? ''),
             'admission_type' => (string)($_POST['admission_type'] ?? 'regular'),
             'concession_type' => (string)($_POST['concession_type'] ?? 'None'),
+            'exemption_scope' => (string)($_POST['exemption_scope'] ?? ''),
             'exemption_reason' => (string)($_POST['exemption_reason'] ?? ''),
             'exemption_external_reference' => (string)($_POST['exemption_external_reference'] ?? ''),
             'approver_user_ids' => (array)($_POST['approver_user_ids'] ?? []),

@@ -192,17 +192,17 @@ try {
     }
 
     // 2. Test validation on submission
-    $noApprovers = $service->request($studentId, $admissionId, $sessionId, 'Exempted', 'Approved hardship case.', 'VP-' . $suffix, $requesterId, $requesterEmail, true, []);
+    $noApprovers = $service->request($studentId, $admissionId, $sessionId, 'Exempted', 'Approved hardship case.', 'VP-' . $suffix, $requesterId, $requesterEmail, true, [], 'both');
     exemptionAssert(($noApprovers['status'] ?? '') === 'error' && str_contains($noApprovers['message'], 'At least one eligible approver'), 'Request without approvers is rejected.');
 
-    $selfApprover = $service->request($studentId, $admissionId, $sessionId, 'Exempted', 'Approved hardship case.', 'VP-' . $suffix, $requesterId, $requesterEmail, true, [$requesterId]);
+    $selfApprover = $service->request($studentId, $admissionId, $sessionId, 'Exempted', 'Approved hardship case.', 'VP-' . $suffix, $requesterId, $requesterEmail, true, [$requesterId], 'both');
     exemptionAssert(($selfApprover['status'] ?? '') === 'error' && str_contains($selfApprover['message'], 'themselves'), 'Requester cannot assign approval to themselves.');
 
-    $invalidApprover = $service->request($studentId, $admissionId, $sessionId, 'Exempted', 'Approved hardship case.', 'VP-' . $suffix, $requesterId, $requesterEmail, true, [999999]);
+    $invalidApprover = $service->request($studentId, $admissionId, $sessionId, 'Exempted', 'Approved hardship case.', 'VP-' . $suffix, $requesterId, $requesterEmail, true, [999999], 'both');
     exemptionAssert(($invalidApprover['status'] ?? '') === 'error', 'Unregistered approver ID is rejected server-side.');
 
     $conn->query("UPDATE student_fee_plan_assignments SET discount_policy_id = {$paymentDiscountPolicyId} WHERE id = {$exemptAssignmentId}");
-    $stackedRequest = $service->request($studentId, $admissionId, $sessionId, 'Exempted', 'Approved hardship case for full institutional support.', 'VP-' . $suffix, $requesterId, $requesterEmail, true, [$approverId, $approver2Id]);
+    $stackedRequest = $service->request($studentId, $admissionId, $sessionId, 'Exempted', 'Approved hardship case for full institutional support.', 'VP-' . $suffix, $requesterId, $requesterEmail, true, [$approverId, $approver2Id], 'both');
     exemptionAssert(
         ($stackedRequest['status'] ?? '') === 'error'
         && str_contains(strtolower((string)($stackedRequest['message'] ?? '')), 'payment discount'),
@@ -210,7 +210,7 @@ try {
     );
     $conn->query("UPDATE student_fee_plan_assignments SET discount_policy_id = NULL WHERE id = {$exemptAssignmentId}");
     $conn->query("UPDATE student_fee_plan_assignments SET contract_discount_amount = 1000, contract_net_amount = 59000 WHERE id = {$exemptAssignmentId}");
-    $legacyDiscountRequest = $service->request($studentId, $admissionId, $sessionId, 'Exempted', 'Approved hardship case for full institutional support.', 'VP-' . $suffix, $requesterId, $requesterEmail, true, [$approverId, $approver2Id]);
+    $legacyDiscountRequest = $service->request($studentId, $admissionId, $sessionId, 'Exempted', 'Approved hardship case for full institutional support.', 'VP-' . $suffix, $requesterId, $requesterEmail, true, [$approverId, $approver2Id], 'both');
     exemptionAssert(
         ($legacyDiscountRequest['status'] ?? '') === 'error'
         && str_contains(strtolower((string)($legacyDiscountRequest['message'] ?? '')), 'discount'),
@@ -219,7 +219,7 @@ try {
     $conn->query("UPDATE student_fee_plan_assignments SET contract_discount_amount = 0, contract_net_amount = 60000 WHERE id = {$exemptAssignmentId}");
 
     // Submit with multiple eligible approvers (approverId and approver2Id)
-    $request = $service->request($studentId, $admissionId, $sessionId, 'Exempted', 'Approved hardship case for full institutional support.', 'VP-' . $suffix, $requesterId, $requesterEmail, true, [$approverId, $approver2Id]);
+    $request = $service->request($studentId, $admissionId, $sessionId, 'Exempted', 'Approved hardship case for full institutional support.', 'VP-' . $suffix, $requesterId, $requesterEmail, true, [$approverId, $approver2Id], 'both');
     exemptionAssert(($request['status'] ?? '') === 'success', 'Concession request with multiple targeted approvers succeeds: ' . ($request['message'] ?? ''));
     $exemptionId = (int)$request['exemption_id'];
     $requestNumber = (string)($request['request_number'] ?? '');
@@ -879,7 +879,7 @@ try {
     if (!$stmt->execute()) throw new RuntimeException('Paid tuition item fixture failed: ' . $stmt->error);
     $stmt->close();
     $paidService = new FeeExemptionService($conn, $institutionId, $paidSessionId);
-    $paidRequest = $paidService->request($studentId, $paidAdmissionId, $paidSessionId, 'Exempted', 'Test request blocked by payment activity.', '', $requesterId, $requesterEmail, true, [$approverId]);
+    $paidRequest = $paidService->request($studentId, $paidAdmissionId, $paidSessionId, 'Exempted', 'Test request blocked by payment activity.', '', $requesterId, $requesterEmail, true, [$approverId], 'both');
     exemptionAssert(
         ($paidRequest['status'] ?? '') === 'error'
         && str_contains((string)($paidRequest['message'] ?? ''), 'after payment activity'),

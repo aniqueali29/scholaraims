@@ -867,6 +867,7 @@ CREATE TABLE `fee_exemptions` (
   `status` enum('pending','approved','rejected') NOT NULL DEFAULT 'pending',
   `active_request_key` varchar(100) GENERATED ALWAYS AS (case when `status` = 'pending' then concat(`institution_id`,'_',`student_id`,'_',`session_id`) else NULL end) STORED,
   `requested_concession_type` enum('Quarter','Half','Full','Exempted') NOT NULL DEFAULT 'Exempted',
+  `requested_fee_scope` enum('admission','tuition','both') DEFAULT NULL,
   `reason` varchar(500) NOT NULL,
   `authority_reference` varchar(150) NOT NULL,
   `external_reference` varchar(150) DEFAULT NULL,

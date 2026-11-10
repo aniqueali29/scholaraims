@@ -34,6 +34,12 @@ $counts = $service->getMyApprovalsCounts($userId, $canManageAssignments);
 $requests = $service->getMyApprovals($userId, ['tab' => $tab, 'q' => $search], $canManageAssignments);
 
 $h = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
+$scopeLabel = static fn(array $row): string => match ((string)($row['requested_fee_scope'] ?? '')) {
+    'admission' => 'Admission fee',
+    'tuition' => 'Tuition fee',
+    'both' => 'Admission + tuition',
+    default => (string)($row['requested_concession_type'] ?? '') === 'Exempted' ? 'Admission + tuition' : 'Tuition fee',
+};
 $tabUrl = static function (string $targetTab) use ($search): string {
     $url = 'my_approvals.php?tab=' . rawurlencode($targetTab);
     return $search === '' ? $url : $url . '&q=' . rawurlencode($search);
@@ -122,7 +128,7 @@ ob_start();
                     <tr>
                         <td><strong class="approval-reference"><?= $h($row['authority_reference']) ?></strong></td>
                         <td><strong><?= $h($row['student_name']) ?></strong><small><?= $h($row['provisional_reference'] ?: $row['roll_no']) ?></small><small><?= $h($row['technology_name'] ?: $row['class_name']) ?></small></td>
-                        <td><span class="approval-badge approval-badge-primary"><?= $h($row['requested_concession_type']) ?></span></td>
+                        <td><span class="approval-badge approval-badge-primary"><?= $h($row['requested_concession_type']) ?></span><small><?= $h($scopeLabel($row)) ?></small></td>
                         <td><span><?= $h($row['reason']) ?></span><?php if (!empty($row['external_reference'])): ?><small>Order: <?= $h($row['external_reference']) ?></small><?php endif; ?></td>
                         <td><span><?= $h($row['requested_by_name'] ?: 'System user') ?></span><small><?= $h(date('M d, Y h:i A', strtotime((string)$row['requested_at']))) ?></small></td>
                         <td>

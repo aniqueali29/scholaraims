@@ -464,6 +464,12 @@ if (empty($_GET['ajax'])):
                             $exemptionPending = $isProvisional && $exemptionStatus === 'pending';
                             $exemptionRequestNumber = trim((string)($row['exemption_request_number'] ?? ''));
                             $concessionRequestType = trim((string)($row['concession_request_type'] ?? ''));
+                            $concessionRequestScope = match ((string)($row['concession_request_scope'] ?? '')) {
+                                'admission' => 'Admission fee',
+                                'tuition' => 'Tuition fee',
+                                'both' => 'Admission + tuition',
+                                default => $concessionRequestType === 'Exempted' ? 'Admission + tuition' : 'Tuition fee',
+                            };
                             $provisionalPaymentComplete = $isProvisional && !empty($row['provisional_payment_complete']);
                             $requirementsConfigured = $isProvisional && !empty($row['provisional_requirements_configured']);
                             $admissionFeePaid = $isProvisional && !empty($row['provisional_admission_paid']);
@@ -600,7 +606,7 @@ if (empty($_GET['ajax'])):
                                 </span>
                                 <?php if ($exemptionPending): ?>
                                     <?php $assignedApproverNames = trim((string)($row['assigned_approver_names'] ?? '')); ?>
-                                    <div class="small text-info fw-semibold mt-1"><?php echo htmlspecialchars(($concessionRequestType !== '' ? $concessionRequestType . ' · ' : '') . $exemptionRequestNumber, ENT_QUOTES, 'UTF-8'); ?> · <?php echo $assignedApproverNames !== '' ? 'Pending approval from: ' . htmlspecialchars($assignedApproverNames, ENT_QUOTES, 'UTF-8') : 'Assignment required'; ?></div>
+                                    <div class="small text-info fw-semibold mt-1"><?php echo htmlspecialchars(($concessionRequestType !== '' ? $concessionRequestType . ' · ' . $concessionRequestScope . ' · ' : '') . $exemptionRequestNumber, ENT_QUOTES, 'UTF-8'); ?> · <?php echo $assignedApproverNames !== '' ? 'Pending approval from: ' . htmlspecialchars($assignedApproverNames, ENT_QUOTES, 'UTF-8') : 'Assignment required'; ?></div>
                                 <?php else: ?>
                                 <div class="admission-intake-payment-checks mt-2" aria-label="Required admission payment progress">
                                     <span class="<?php echo $admissionFeePaid ? 'text-success' : 'text-danger'; ?>">

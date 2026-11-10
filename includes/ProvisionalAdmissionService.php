@@ -32,6 +32,7 @@ class ProvisionalAdmissionService {
         $shift = trim((string)($data['shift'] ?? ''));
         $admissionType = trim((string)($data['admission_type'] ?? 'regular'));
         $concessionType = trim((string)($data['concession_type'] ?? 'None'));
+        $exemptionScope = trim((string)($data['exemption_scope'] ?? ''));
         $exemptionReason = trim((string)($data['exemption_reason'] ?? ''));
         $exemptionExternalReference = trim((string)($data['exemption_external_reference'] ?? ''));
         $enrollmentDate = trim((string)($data['enrollment_date'] ?? ''));
@@ -48,6 +49,10 @@ class ProvisionalAdmissionService {
         if (!in_array($concessionType, ['None', 'Half', 'Quarter', 'Full', 'Exempted'], true)) {
             return ['status' => 'error', 'message' => 'Select a valid concession policy.'];
         }
+        if ($concessionType === 'Exempted' && !in_array($exemptionScope, ['admission', 'tuition', 'both'], true)) {
+            return ['status' => 'error', 'message' => 'Select whether the admission fee, tuition fee, or both fee packages are being exempted.'];
+        }
+        if ($concessionType !== 'Exempted') $exemptionScope = 'tuition';
         if ($concessionType !== 'None' && mb_strlen($exemptionReason) < 5) {
             return ['status' => 'error', 'message' => 'Concession requests require a reason of at least 5 characters.'];
         }
@@ -221,7 +226,7 @@ class ProvisionalAdmissionService {
                 $approverUserIds = (array)($data['approver_user_ids'] ?? []);
                 $concessionRequest = (new FeeExemptionService($this->conn, $this->institutionId, $sessionId))->request(
                     $studentId, $admissionId, $sessionId, $concessionType, $exemptionReason, $exemptionExternalReference,
-                    $userId, $userEmail, false, $approverUserIds
+                    $userId, $userEmail, false, $approverUserIds, $exemptionScope
                 );
                 if (($concessionRequest['status'] ?? '') !== 'success') {
                     throw new DomainException($concessionRequest['message'] ?? 'Unable to submit fee concession request.');

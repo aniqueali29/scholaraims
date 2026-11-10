@@ -200,6 +200,18 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                                     </div>
                                 </div>
                                 <div class="provisional-approval-fields d-none" id="provisionalExemptionFields">
+                                    <div class="provisional-exemption-scope d-none" id="provisionalExemptionScopeFields">
+                                        <div>
+                                            <label class="fee-plan-label provisional-field-label" for="provisionalExemptionScope"><span>What should be exempted? <span class="text-danger">*</span></span></label>
+                                            <select class="form-select fee-plan-control" name="exemption_scope" id="provisionalExemptionScope" disabled>
+                                                <option value="">Select exemption scope</option>
+                                                <option value="admission">Admission fee only</option>
+                                                <option value="tuition">Tuition fee package only</option>
+                                                <option value="both">Admission and tuition fee packages</option>
+                                            </select>
+                                        </div>
+                                        <div class="provisional-exemption-scope-note"><i class="fas fa-circle-info" aria-hidden="true"></i><span>The approval request and final decision will apply only to this selected fee scope.</span></div>
+                                    </div>
                                     <div class="provisional-approval-reason">
                                         <label class="fee-plan-label provisional-field-label" for="provisionalExemptionReason"><span>Concession reason <span class="text-danger">*</span></span></label>
                                         <textarea class="form-control fee-plan-control" name="exemption_reason" id="provisionalExemptionReason" maxlength="500" rows="2" placeholder="Why should this concession be approved?"></textarea>
