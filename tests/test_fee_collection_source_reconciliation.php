@@ -112,6 +112,10 @@ try {
         && str_contains($invoiceJs, 'openCollectionSourceWorkspace')
         && str_contains($feesController, 'correct_collection_sources_batch'),
         'payment history offers one batch source-correction workspace for all eligible local and emergency collections');
+    $check(str_contains($invoiceModals, 'batchPhysicalVoucherSource')
+        && str_contains($invoiceJs, 'physicalVoucherNumber')
+        && str_contains($invoiceJs, 'data-amount'),
+        'selected invoice allocations are captured as one actual physical voucher instead of invoice-wise sources');
     $check(str_contains($invoiceModals, 'collectionSourceAmendmentModal')
         && str_contains($invoiceJs, 'openCollectionSourceAmendment')
         && str_contains($feesController, 'amend_collection_sources'),

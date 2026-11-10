@@ -2830,10 +2830,14 @@ window.FinanceModule = window.FinanceModule || {};
             if (target.kind === 'emergency') {
                 return `<article class="collection-source-card is-emergency" data-kind="emergency" data-credit-id="${Number(target.creditId)}"><div class="collection-source-card-head"><div class="collection-source-card-title"><span class="collection-source-number">${index + 1}</span><div><strong>${title}</strong><span>${escapeHtml(meta)}</span></div></div><div class="collection-source-card-actions"><span class="collection-source-kind"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i>Emergency ${escapeHtml(target.receipt)}</span><label class="collection-source-toggle"><input type="checkbox" class="collection-source-checkbox"><span>Adjust</span></label></div></div><div class="collection-source-section-label">Controlled voucher source</div><div class="row g-3"><div class="col-md-4"><label class="form-label">Emergency voucher</label><input class="form-control" data-field="source_1_reference" value="${escapeHtml(target.receipt)}" readonly required></div><div class="col-md-4"><label class="form-label">Emergency amount</label><input class="form-control" type="number" data-field="source_1_amount" min="0.01" step="0.01" placeholder="0.00" required></div><div class="col-md-4"><label class="form-label">Received date</label><input class="form-control" type="date" data-field="source_1_date" value="${escapeHtml(target.date)}" required></div></div><div class="collection-source-divider"><span>Old local voucher source</span></div><div class="row g-3"><div class="col-md-4"><label class="form-label">Voucher number</label><input class="form-control" data-field="source_2_reference" maxlength="100" placeholder="Enter paper voucher number" required></div><div class="col-md-4"><label class="form-label">Amount</label><input class="form-control" type="number" data-field="source_2_amount" min="0.01" step="0.01" placeholder="0.00" required></div><div class="col-md-4"><label class="form-label">Received date</label><input class="form-control" type="date" data-field="source_2_date" required></div></div></article>`;
             }
-            return `<article class="collection-source-card is-local" data-kind="local" data-payment-id="${Number(target.paymentId)}"><div class="collection-source-card-head"><div class="collection-source-card-title"><span class="collection-source-number">${index + 1}</span><div><strong>${title}</strong><span>${escapeHtml(meta)}</span></div></div><div class="collection-source-card-actions"><span class="collection-source-kind"><i class="fas fa-receipt" aria-hidden="true"></i>Old/local voucher</span><label class="collection-source-toggle"><input type="checkbox" class="collection-source-checkbox"><span>Adjust</span></label></div></div><div class="row g-3"><div class="col-md-5"><label class="form-label">Original voucher number</label><input class="form-control" data-field="voucher_no" maxlength="100" placeholder="Enter paper voucher number" required></div><div class="col-md-3"><label class="form-label">Collected amount</label><input class="form-control" data-field="amount" type="number" value="${Number(target.amount).toFixed(2)}" readonly required></div><div class="col-md-4"><label class="form-label">Received date</label><input class="form-control" data-field="received_date" type="date" value="${escapeHtml(target.date)}" required></div></div></article>`;
+            return `<article class="collection-source-card is-local" data-kind="local" data-payment-id="${Number(target.paymentId)}" data-amount="${Number(target.amount).toFixed(2)}" data-received-date="${escapeHtml(target.date)}"><div class="collection-source-card-head"><div class="collection-source-card-title"><span class="collection-source-number">${index + 1}</span><div><strong>${title}</strong><span>${escapeHtml(meta)}</span></div></div><div class="collection-source-card-actions"><span class="collection-source-kind"><i class="fas fa-layer-group" aria-hidden="true"></i>System allocation</span><label class="collection-source-toggle"><input type="checkbox" class="collection-source-checkbox"><span>Include</span></label></div></div><div class="collection-source-allocation-note"><i class="fas fa-arrow-down" aria-hidden="true"></i>Select this allocation if it belongs to the physical voucher entered below.</div></article>`;
         }).join('');
         const summary = document.getElementById('batchCollectionSourceSummary');
         const submitButton = form.querySelector('button[type="submit"]');
+        const physicalVoucher = document.getElementById('batchPhysicalVoucherSource');
+        const physicalNumber = document.getElementById('batchPhysicalVoucherNumber');
+        const physicalAmount = document.getElementById('batchPhysicalVoucherAmount');
+        const physicalDate = document.getElementById('batchPhysicalVoucherDate');
         const updateSelection = () => {
             const cards = Array.from(rows.querySelectorAll('.collection-source-card'));
             cards.forEach(card => {
@@ -2841,10 +2845,19 @@ window.FinanceModule = window.FinanceModule || {};
                 card.classList.toggle('is-selected', selected);
                 card.querySelectorAll('.form-control').forEach(input => { input.disabled = !selected; input.required = selected; });
             });
-            const selectedCount = cards.filter(card => card.classList.contains('is-selected')).length;
+            const selectedCards = cards.filter(card => card.classList.contains('is-selected'));
+            const selectedLocal = selectedCards.filter(card => card.dataset.kind === 'local');
+            const localTotal = selectedLocal.reduce((sum, card) => sum + Number(card.dataset.amount || 0), 0);
+            const localDates = [...new Set(selectedLocal.map(card => card.dataset.receivedDate).filter(Boolean))];
+            const hasLocal = selectedLocal.length > 0;
+            physicalVoucher?.classList.toggle('d-none', !hasLocal);
+            [physicalNumber, physicalDate].forEach(input => { if (input) { input.disabled = !hasLocal; input.required = hasLocal; } });
+            if (physicalAmount) { physicalAmount.disabled = !hasLocal; physicalAmount.value = hasLocal ? localTotal.toFixed(2) : ''; }
+            if (physicalDate) physicalDate.value = hasLocal && localDates.length === 1 ? localDates[0] : '';
+            const selectedCount = selectedCards.length;
             if (summary) summary.textContent = selectedCount > 0
-                ? `${selectedCount} of ${targets.length} collection${targets.length === 1 ? '' : 's'} selected for audited correction.`
-                : `Select one or more of the ${targets.length} eligible collections to correct.`;
+                ? (hasLocal ? `${selectedLocal.length} system allocation group${selectedLocal.length === 1 ? '' : 's'} selected for one ${window.INST_CURRENCY_SYMBOL} ${localTotal.toLocaleString()} physical voucher.` : `${selectedCount} emergency collection${selectedCount === 1 ? '' : 's'} selected for audited correction.`)
+                : `Select the system allocations covered by one paper voucher.`;
             if (submitButton) submitButton.disabled = selectedCount === 0;
         };
         rows.querySelectorAll('.collection-source-checkbox').forEach(checkbox => checkbox.addEventListener('change', updateSelection));
@@ -2871,11 +2884,13 @@ window.FinanceModule = window.FinanceModule || {};
             if (typeof showToast === 'function') showToast('Select at least one collection to correct.', 'warning');
             return;
         }
+        const physicalVoucherNumber = document.getElementById('batchPhysicalVoucherNumber')?.value || '';
+        const physicalVoucherDate = document.getElementById('batchPhysicalVoucherDate')?.value || '';
         const corrections = selectedCards.map(card => {
             const value = field => card.querySelector(`[data-field="${field}"]`)?.value || '';
             return card.dataset.kind === 'emergency'
                 ? { kind:'emergency', student_credit_id:Number(card.dataset.creditId), source_1_reference:value('source_1_reference'), source_1_amount:value('source_1_amount'), source_1_date:value('source_1_date'), source_2_reference:value('source_2_reference'), source_2_amount:value('source_2_amount'), source_2_date:value('source_2_date') }
-                : { kind:'local', payment_id:Number(card.dataset.paymentId), voucher_no:value('voucher_no'), amount:value('amount'), received_date:value('received_date') };
+                : { kind:'local', payment_id:Number(card.dataset.paymentId), voucher_no:physicalVoucherNumber, amount:Number(card.dataset.amount || 0), received_date:physicalVoucherDate };
         });
         const data = new FormData(form);
         data.set('corrections', JSON.stringify(corrections));

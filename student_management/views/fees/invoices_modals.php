@@ -229,15 +229,19 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
                 <div class="modal-header collection-correction-header">
                     <div class="collection-correction-identity">
                         <span class="collection-correction-icon"><i class="fas fa-scale-balanced" aria-hidden="true"></i></span>
-                        <div><span class="collection-correction-eyebrow">Audited financial correction</span><h5 class="modal-title" id="batchCollectionSourceTitle">Correct All Collection Sources</h5><div>Match portal allocations with the original paper vouchers.</div></div>
+                        <div><span class="collection-correction-eyebrow">Audited financial correction</span><h5 class="modal-title" id="batchCollectionSourceTitle">Correct Physical Collection Source</h5><div>Link system allocations to the original paper voucher.</div></div>
                     </div>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body collection-correction-body">
                     <input type="hidden" name="action" value="correct_collection_sources_batch">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
-                    <div class="collection-correction-notice"><i class="fas fa-shield-halved" aria-hidden="true"></i><div><strong id="batchCollectionSourceSummary">Select the collections you want to correct.</strong><span>Selected rows with the same voucher number and received date become one physical voucher in history and reports.</span></div></div>
+                    <div class="collection-correction-notice"><i class="fas fa-shield-halved" aria-hidden="true"></i><div><strong id="batchCollectionSourceSummary">Select the system allocations covered by one paper voucher.</strong><span>Invoice rows are allocation evidence only; the saved history and reports will show one physical voucher.</span></div></div>
                     <div id="batchCollectionSourceRows" class="d-grid gap-3"></div>
+                    <section id="batchPhysicalVoucherSource" class="collection-physical-voucher d-none" aria-labelledby="batchPhysicalVoucherTitle">
+                        <div class="collection-physical-voucher-title"><span><i class="fas fa-receipt" aria-hidden="true"></i></span><div><strong id="batchPhysicalVoucherTitle">Actual physical voucher</strong><small>One voucher will cover every selected local allocation above.</small></div></div>
+                        <div class="row g-3"><div class="col-md-5"><label class="form-label" for="batchPhysicalVoucherNumber">Original voucher number</label><input class="form-control" id="batchPhysicalVoucherNumber" maxlength="100" placeholder="Enter paper voucher number" disabled></div><div class="col-md-3"><label class="form-label" for="batchPhysicalVoucherAmount">Total collected amount</label><input class="form-control" id="batchPhysicalVoucherAmount" type="number" step="0.01" readonly disabled></div><div class="col-md-4"><label class="form-label" for="batchPhysicalVoucherDate">Received date</label><input class="form-control" id="batchPhysicalVoucherDate" type="date" disabled></div></div>
+                    </section>
                     <div class="collection-correction-reason"><label class="form-label"><i class="fas fa-pen-to-square me-2" aria-hidden="true"></i>Correction reason</label><textarea class="form-control" name="reason" rows="2" minlength="10" maxlength="500" required>Match the system allocations with the original paper vouchers</textarea></div>
                 </div>
                 <div class="modal-footer collection-correction-footer"><span><i class="fas fa-lock me-2" aria-hidden="true"></i>Each correction is permanently audited</span><div><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-warning fw-bold" disabled><i class="fas fa-floppy-disk me-2" aria-hidden="true"></i>Save Selected Sources</button></div></div>
