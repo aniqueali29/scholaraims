@@ -49,7 +49,7 @@ final class EmergencyReceiptService {
 
         $recent = [];
         $stmt = $this->conn->prepare("SELECT r.*, s.name student_name, s.roll_no, c.id credit_id,c.available_amount,c.status credit_status,c.allocation_state,c.allocation_message,
-                EXISTS(SELECT 1 FROM fee_collection_reconciliations fcr WHERE fcr.institution_id=r.institution_id AND fcr.emergency_receipt_id=r.id) has_source_correction,
+                EXISTS(SELECT 1 FROM fee_collection_reconciliations fcr WHERE fcr.institution_id=r.institution_id AND fcr.emergency_receipt_id=r.id AND fcr.status='active') has_source_correction,
                 (SELECT a.id FROM student_admissions a WHERE a.institution_id=r.institution_id AND a.student_id=r.student_id AND a.academic_session_id=c.session_id ORDER BY a.id DESC LIMIT 1) admission_id
             FROM emergency_receipts r
             LEFT JOIN students s ON s.id=r.student_id AND s.institution_id=r.institution_id
@@ -545,7 +545,12 @@ final class EmergencyReceiptService {
             $stmt->bind_param('ii',$creditId,$this->institutionId); $stmt->execute(); $remaining=(float)$stmt->get_result()->fetch_column(); $stmt->close();
             if ($remaining <= 0.009) break;
             $result=$this->autoApplyCredit($creditId,$receivedDate,$institution,$actorEmail,'invoice',(int)$invoiceId,false);
-            if (($result['status'] ?? '') !== 'success') return $combined ?? $result;
+            if (($result['status'] ?? '') !== 'success') {
+                if ($combined === null) return $result;
+                $combined['status']='retained';
+                $combined['message']='Some selected vouchers were paid, but the remaining credit was retained. '.trim((string)($result['message'] ?? 'A selected voucher could not accept the payment.'));
+                return $combined;
+            }
             if ($combined === null) $combined=$result;
             else {
                 $combined['payment_ids']=array_values(array_unique(array_merge($combined['payment_ids'] ?? [],$result['payment_ids'] ?? [])));

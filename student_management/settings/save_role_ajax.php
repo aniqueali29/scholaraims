@@ -57,8 +57,18 @@ switch ($action) {
         $id = intval($_GET['id'] ?? 0);
         $role = RoleService::getRoleForEdit($conn, $institution_id, $id);
         $designations = DesignationService::getDesignations($conn, $institution_id);
+        $callerRole = (string)($_SESSION['role'] ?? '');
+        $callerPermissions = is_array($_SESSION['permissions'] ?? null) ? $_SESSION['permissions'] : [];
         header('Content-Type: text/html');
-        echo $role ? RoleService::renderRoleEditHtml($role, $designations) : "<div class='alert alert-danger'>Role not found.</div>";
+        if (!$role) {
+            http_response_code(404);
+            echo "<div class='alert alert-danger'>Role not found.</div>";
+        } elseif (!RoleService::canManagePermissionSet((string)($role['permissions'] ?? ''), $callerRole, $callerPermissions)) {
+            http_response_code(403);
+            echo "<div class='alert alert-danger'>This role contains permissions above your authority.</div>";
+        } else {
+            echo RoleService::renderRoleEditHtml($role, $designations, RoleService::getAssignablePermissions($callerRole, $callerPermissions));
+        }
         exit;
     case 'update_permissions':
         header('Content-Type: application/json');
@@ -66,14 +76,31 @@ switch ($action) {
         $submitted_perms = is_array($_POST['permissions'] ?? null) ? $_POST['permissions'] : [];
         $desig = isset($_POST['default_designation']) ? trim($_POST['default_designation']) : null;
         $isDepartmentHead = isset($_POST['is_department_head']) && $_POST['is_department_head'] === '1';
-        $res = RoleService::updatePermissions($conn, $institution_id, $id, $submitted_perms, $user_email, $desig, $isDepartmentHead);
+        $res = RoleService::updatePermissions(
+            $conn,
+            $institution_id,
+            $id,
+            $submitted_perms,
+            $user_email,
+            (string)($_SESSION['role'] ?? ''),
+            is_array($_SESSION['permissions'] ?? null) ? $_SESSION['permissions'] : [],
+            $desig,
+            $isDepartmentHead
+        );
         http_response_code($res['code'] ?? 200);
         echo json_encode($res);
         exit;
     case 'delete_role':
         header('Content-Type: application/json');
         $id = intval($_POST['id'] ?? 0);
-        $res = RoleService::deleteRole($conn, $institution_id, $id, $user_email);
+        $res = RoleService::deleteRole(
+            $conn,
+            $institution_id,
+            $id,
+            $user_email,
+            (string)($_SESSION['role'] ?? ''),
+            is_array($_SESSION['permissions'] ?? null) ? $_SESSION['permissions'] : []
+        );
         http_response_code($res['code'] ?? 200);
         echo json_encode($res);
         exit;

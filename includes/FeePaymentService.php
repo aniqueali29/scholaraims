@@ -65,6 +65,26 @@ class FeePaymentService {
         return $enabled;
     }
 
+    private function assertPaymentSourceNotReconciled(int $paymentId): void {
+        $stmt = $this->conn->prepare("SELECT 1
+            FROM fee_collection_reconciliation_payments rp
+            WHERE rp.institution_id=? AND rp.fee_payment_id=? AND rp.released_at IS NULL
+            UNION ALL
+            SELECT 1
+            FROM student_fee_credit_applications a
+            JOIN fee_collection_reconciliations r ON r.institution_id=a.institution_id AND r.student_credit_id=a.credit_id
+            WHERE a.institution_id=? AND a.fee_payment_id=? AND a.reversed_at IS NULL AND r.status='active'
+            LIMIT 1");
+        if (!$stmt) throw new RuntimeException('Unable to verify the audited collection source.');
+        $stmt->bind_param('iiii', $this->institutionId, $paymentId, $this->institutionId, $paymentId);
+        $stmt->execute();
+        $reconciled = $stmt->get_result()->num_rows > 0;
+        $stmt->close();
+        if ($reconciled) {
+            throw new DomainException('This payment is part of an audited physical-voucher correction and cannot be changed or voided. Reverse the source correction through a dedicated audited workflow first.');
+        }
+    }
+
     public function lockFinancialScopeAndAssertNoPendingConcession(int $studentId, int $sessionId, ?int $invoiceId = null): void {
         $admissions = $this->conn->prepare("SELECT id FROM student_admissions
             WHERE institution_id = ? AND student_id = ? AND academic_session_id = ?
@@ -150,6 +170,11 @@ class FeePaymentService {
     public function recordPayment(int $invoiceId, float $amount, string $method, int $userId, string $userEmail, array $institution, ?string $paymentDate = null, ?string $notes = null, bool $allowCrossInvoiceAllocation = false, ?string $transactionRef = null, ?int $studentCreditId = null, array $payer = [], array $execution = []): array {
         $manageTransaction = empty($execution['outer_transaction']);
         $allowPaymentBeforeIssueDate = !empty($execution['allow_payment_before_issue_date']);
+        $requestKey = trim((string)($execution['idempotency_key'] ?? ''));
+        if ($requestKey !== '' && !preg_match('/^[A-Za-z0-9_-]{16,64}$/', $requestKey)) {
+            return ['status' => 'error', 'message' => 'Invalid payment request key. Refresh the page and try again.'];
+        }
+        $requestKey = $requestKey !== '' ? $requestKey : null;
         $studentCreditId = (int)($studentCreditId ?? 0);
         $method = $studentCreditId > 0 ? 'student_credit' : PaymentMethodService::normalize($method);
         if ($method !== 'student_credit' && !PaymentMethodService::isAllowed($method)) return ['status' => 'error', 'message' => 'Invalid payment method selected.'];
@@ -196,6 +221,36 @@ class FeePaymentService {
             $scopeStudentId = (int)($invoiceScope['student_id'] ?? 0);
             $scopeSessionId = (int)($invoiceScope['session_id'] ?? 0);
             if ($scopeStudentId <= 0 || $scopeSessionId <= 0) throw new DomainException('This invoice is not linked to a valid admission financial scope.');
+            if ($requestKey !== null) {
+                $requestStmt = $this->conn->prepare("SELECT id,invoice_id,amount,payment_method,payment_date,status FROM fee_payments WHERE institution_id=? AND (request_key=? OR LEFT(request_key,LENGTH(?)+1)=CONCAT(?,'#')) ORDER BY id");
+                if (!$requestStmt) throw new RuntimeException('Unable to verify the payment request.');
+                $requestStmt->bind_param('isss', $this->institutionId, $requestKey, $requestKey, $requestKey);
+                $requestStmt->execute();
+                $priorRequestPayments = $requestStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+                $requestStmt->close();
+                if ($priorRequestPayments) {
+                    $priorTotal = round(array_sum(array_map(static fn(array $row): float => (float)$row['amount'], $priorRequestPayments)), 2);
+                    $priorFirst = $priorRequestPayments[0];
+                    $allCaptured = count(array_filter($priorRequestPayments, static fn(array $row): bool => (string)$row['status'] === 'captured')) === count($priorRequestPayments);
+                    if ((int)$priorFirst['invoice_id'] !== $invoiceId
+                        || abs($priorTotal - round($amount, 2)) > 0.009
+                        || (string)$priorFirst['payment_method'] !== $method
+                        || (string)$priorFirst['payment_date'] !== $actualPaymentDate
+                        || !$allCaptured) {
+                        throw new DomainException('This payment request key was already used for a different or reversed payment. Refresh the page and try again.');
+                    }
+                    if ($manageTransaction) $this->conn->rollback();
+                    $priorPaymentIds = array_map(static fn(array $row): int => (int)$row['id'], $priorRequestPayments);
+                    return [
+                        'status' => 'success',
+                        'message' => 'This payment request was already recorded.',
+                        'payment_id' => $priorPaymentIds[0],
+                        'payment_ids' => $priorPaymentIds,
+                        'allocations' => array_map(static fn(array $row): array => ['invoice_id'=>(int)$row['invoice_id'],'amount'=>(float)$row['amount']], $priorRequestPayments),
+                        'idempotent_replay' => true,
+                    ];
+                }
+            }
             if ($payerName==='') $payerName=(string)$invoiceScope['student_name'];
             if ($payerRelationship==='') $payerRelationship='student';
             $studentCredit = null;
@@ -261,7 +316,8 @@ class FeePaymentService {
                 throw new DomainException('The invoice financial scope changed before payment could be recorded.');
             }
             $paymentPredatesIssue = $actualPaymentDate < (string)$invoice['invoice_issue_date'];
-            $historicalEntryEnabled = $paymentPredatesIssue && $this->historicalReceiptEntryEnabled();
+            $historicalReceiptEntryEnabled = $this->historicalReceiptEntryEnabled();
+            $historicalEntryEnabled = $paymentPredatesIssue && $historicalReceiptEntryEnabled;
             if ($paymentPredatesIssue && !$allowPaymentBeforeIssueDate && !$historicalEntryEnabled) {
                 throw new DomainException('Received date cannot be earlier than the invoice issue date without Correct Received Dates permission.');
             }
@@ -275,6 +331,7 @@ class FeePaymentService {
                     throw new RuntimeException('Unable to backdate the invoice issue date.');
                 }
                 $issueStmt->close();
+                $invoice['invoice_issue_date'] = substr($historicalIssueDate, 0, 10);
                 $details = "Automatically set invoice #{$invoiceId} issue date to " . substr($historicalIssueDate, 0, 10) . " for historical receipt dated {$actualPaymentDate}. Actor user ID: {$userId}.";
                 if (!logAdminAction($this->conn, $this->institutionId, $userEmail, 'FEE_INVOICE_ISSUE_DATE_CORRECTED', $details)) {
                     throw new RuntimeException('Historical issue-date audit evidence could not be recorded.');
@@ -352,7 +409,8 @@ class FeePaymentService {
             $allocationRows = [$invoice + ['id' => $invoiceId]];
             if ($amount > $selectedOutstanding) {
                 $otherStmt = $this->conn->prepare(
-                    "SELECT id, total_amount, paid_amount, title, student_id, session_id, status, due_date, fee_assignment_id, installment_group_id
+                    "SELECT id, total_amount, paid_amount, title, student_id, session_id, status, due_date, fee_assignment_id, installment_group_id,
+                            DATE(COALESCE(issued_at, created_at)) AS invoice_issue_date
                      FROM fee_invoices
                      WHERE institution_id = ? AND student_id = ? AND session_id = ? AND id <> ?
                        AND status IN ('unpaid', 'partial', 'overdue') AND total_amount > paid_amount
@@ -413,7 +471,8 @@ class FeePaymentService {
                     $advancedInvoiceIds = array_values(array_filter(array_map('intval', $advance['invoice_ids'] ?? []), static fn(int $id): bool => $id > 0));
                     if ($advancedInvoiceIds) {
                         $idList = implode(',', $advancedInvoiceIds);
-                        $advancedStmt = $this->conn->prepare("SELECT id, total_amount, paid_amount, title, student_id, session_id, status, due_date, fee_assignment_id, installment_group_id
+                        $advancedStmt = $this->conn->prepare("SELECT id, total_amount, paid_amount, title, student_id, session_id, status, due_date, fee_assignment_id, installment_group_id,
+                                DATE(COALESCE(issued_at, created_at)) AS invoice_issue_date
                             FROM fee_invoices
                             WHERE institution_id = ? AND student_id = ? AND session_id = ?
                               AND id IN ({$idList})
@@ -461,6 +520,27 @@ class FeePaymentService {
                 $allocationOutstanding = round((float)$allocationInvoice['total_amount'] - (float)$allocationInvoice['paid_amount'], 2);
                 if ($allocationInvoiceId <= 0 || $allocationOutstanding <= 0) continue;
                 InvoiceStatusPolicy::assertAllowed((string)($allocationInvoice['status'] ?? ''), 'collect_payment');
+                $allocationIssueDate = (string)($allocationInvoice['invoice_issue_date'] ?? '');
+                if ($allocationIssueDate !== '' && $actualPaymentDate < $allocationIssueDate) {
+                    if (!$allowPaymentBeforeIssueDate && !$historicalReceiptEntryEnabled) {
+                        throw new DomainException('Received date cannot be earlier than the issue date of any voucher included in this payment.');
+                    }
+                    if ($historicalReceiptEntryEnabled) {
+                        $historicalIssueDate = (new DateTimeImmutable($actualPaymentDate, $this->instTz))->modify('-7 days')->format('Y-m-d 00:00:00');
+                        $issueStmt = $this->conn->prepare('UPDATE fee_invoices SET issued_at = ? WHERE id = ? AND institution_id = ?');
+                        if (!$issueStmt) throw new RuntimeException('Unable to backdate an allocated invoice issue date.');
+                        $issueStmt->bind_param('sii', $historicalIssueDate, $allocationInvoiceId, $this->institutionId);
+                        if (!$issueStmt->execute() || $issueStmt->affected_rows !== 1) {
+                            $issueStmt->close();
+                            throw new RuntimeException('Unable to backdate an allocated invoice issue date.');
+                        }
+                        $issueStmt->close();
+                        $details = "Automatically set invoice #{$allocationInvoiceId} issue date to " . substr($historicalIssueDate, 0, 10) . " for historical receipt dated {$actualPaymentDate}. Actor user ID: {$userId}.";
+                        if (!logAdminAction($this->conn, $this->institutionId, $userEmail, 'FEE_INVOICE_ISSUE_DATE_CORRECTED', $details)) {
+                            throw new RuntimeException('Historical issue-date audit evidence could not be recorded.');
+                        }
+                    }
+                }
 
                 $allocatedAmount = min($remainingToAllocate, $allocationOutstanding);
                 $newPaid = round((float)$allocationInvoice['paid_amount'] + $allocatedAmount, 2);
@@ -509,12 +589,13 @@ class FeePaymentService {
                     $systemNote = "Exceptional payment allocation from invoice #{$invoiceId}";
                     $paymentNotes = $paymentNotes ? $paymentNotes . ' | ' . $systemNote : $systemNote;
                 }
-                $insertPayment = $this->conn->prepare("INSERT INTO fee_payments (institution_id, session_id, invoice_id, student_id, amount, payment_method, transaction_ref, payment_date, recorded_by, status, notes,payer_name,payer_relationship,payer_cnic,payer_phone,payer_signature_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'captured', ?,?,?,?,?,?)");
+                $insertPayment = $this->conn->prepare("INSERT INTO fee_payments (institution_id, session_id, invoice_id, student_id, amount, payment_method, transaction_ref, request_key, payment_date, recorded_by, status, notes,payer_name,payer_relationship,payer_cnic,payer_phone,payer_signature_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'captured', ?,?,?,?,?,?)");
                 if (!$insertPayment) throw new RuntimeException('Unable to prepare the payment record.');
                 $allocationSessionId = (int)$allocationInvoice['session_id'];
                 $allocationStudentId = (int)$allocationInvoice['student_id'];
                 $allocationReference = $transactionRef === null || !$paymentIds ? $transactionRef : $transactionRef . '#' . (count($paymentIds) + 1);
-                $insertPayment->bind_param('iiiidsssissssss', $this->institutionId, $allocationSessionId, $allocationInvoiceId, $allocationStudentId, $allocatedAmount, $method, $allocationReference, $actualPaymentDate, $userId, $paymentNotes,$payerName,$payerRelationship,$payerCnic,$payerPhone,$payerSignatureRef);
+                $allocationRequestKey = $requestKey === null || !$paymentIds ? $requestKey : $requestKey . '#' . (count($paymentIds) + 1);
+                $insertPayment->bind_param('iiiidssssissssss', $this->institutionId, $allocationSessionId, $allocationInvoiceId, $allocationStudentId, $allocatedAmount, $method, $allocationReference, $allocationRequestKey, $actualPaymentDate, $userId, $paymentNotes,$payerName,$payerRelationship,$payerCnic,$payerPhone,$payerSignatureRef);
                 if (!$insertPayment->execute() || $insertPayment->affected_rows !== 1) {
                     $error = $insertPayment->error;
                     $insertPayment->close();
@@ -732,7 +813,21 @@ class FeePaymentService {
 
             if (!$payment) throw new DomainException('Payment not found or access denied.');
             if (($payment['status'] ?? '') !== 'captured') throw new DomainException('Only a captured payment date can be corrected.');
-            if ($newDate < (string)$payment['invoice_issue_date']) throw new DomainException('Received date cannot be earlier than the invoice issue date.');
+            $this->assertPaymentSourceNotReconciled($paymentId);
+            $historicalIssueDate = null;
+            if ($newDate < (string)$payment['invoice_issue_date']) {
+                if (!$this->historicalReceiptEntryEnabled()) throw new DomainException('Received date cannot be earlier than the invoice issue date.');
+                $historicalIssueDate = (new DateTimeImmutable($newDate, $this->instTz))->modify('-7 days')->format('Y-m-d 00:00:00');
+                $updateIssue = $this->conn->prepare('UPDATE fee_invoices SET issued_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND institution_id = ?');
+                if (!$updateIssue) throw new RuntimeException('Unable to prepare the historical invoice issue date.');
+                $invoiceId = (int)$payment['invoice_id'];
+                $updateIssue->bind_param('sii', $historicalIssueDate, $invoiceId, $this->institutionId);
+                if (!$updateIssue->execute() || $updateIssue->affected_rows !== 1) {
+                    $updateIssue->close();
+                    throw new RuntimeException('Unable to align the invoice issue date with the historical receipt.');
+                }
+                $updateIssue->close();
+            }
             $oldDate = substr((string)$payment['payment_date'], 0, 10);
             if ($oldDate === $newDate) throw new DomainException('The selected received date is already recorded.');
 
@@ -776,6 +871,12 @@ class FeePaymentService {
                 $updateEntries->close();
             }
 
+            if ($historicalIssueDate !== null) {
+                $issueDetails = "Automatically set invoice #{$payment['invoice_id']} issue date to " . substr($historicalIssueDate, 0, 10) . " for corrected historical receipt dated {$newDate}. Actor user ID: {$actorUserId}.";
+                if (!logAdminAction($this->conn, $this->institutionId, $actorEmail, 'FEE_INVOICE_ISSUE_DATE_CORRECTED', $issueDetails)) {
+                    throw new RuntimeException('Historical invoice-date audit evidence could not be recorded.');
+                }
+            }
             $details = "Corrected received date for payment #{$paymentId}, invoice #{$payment['invoice_id']} ({$payment['student_name']}), amount {$payment['amount']}: {$oldDate} -> {$newDate}. Actor user ID: {$actorUserId}. Reason: {$reason}";
             if (!logAdminAction($this->conn, $this->institutionId, $actorEmail, 'FEE_PAYMENT_DATE_CORRECTED', $details)) {
                 throw new RuntimeException('Payment-date correction audit evidence could not be recorded.');
@@ -808,6 +909,20 @@ class FeePaymentService {
 
             if (!$payment) throw new DomainException("Payment not found or access denied.");
             if ($payment['status'] === 'voided') throw new DomainException("This payment is already voided.");
+            if ($payment['status'] !== 'captured') throw new DomainException("Only a captured payment can be voided.");
+            $this->assertPaymentSourceNotReconciled($paymentId);
+
+            $refundStmt = $this->conn->prepare("SELECT
+                    COALESCE((SELECT SUM(a.amount) FROM student_admission_refund_allocations a WHERE a.institution_id = ? AND a.payment_id = ?), 0)
+                    + COALESCE((SELECT SUM(r.amount) FROM student_admission_refunds r WHERE r.institution_id = ? AND r.payment_id = ? AND NOT EXISTS (SELECT 1 FROM student_admission_refund_allocations a2 WHERE a2.institution_id = r.institution_id AND a2.refund_id = r.id)), 0)");
+            if (!$refundStmt) throw new RuntimeException('Unable to verify linked refunds.');
+            $refundStmt->bind_param('iiii', $this->institutionId, $paymentId, $this->institutionId, $paymentId);
+            $refundStmt->execute();
+            $refundedAmount = (float)($refundStmt->get_result()->fetch_row()[0] ?? 0);
+            $refundStmt->close();
+            if ($refundedAmount > 0.009) {
+                throw new DomainException('This payment has an official refund and cannot be voided. Preserve the original payment and refund records for accounting history.');
+            }
             (new FinancePeriodService($this->conn, $this->institutionId))->assertDateOpen((string)$payment['payment_date']);
 
             $amount = (float)$payment['amount'];
@@ -1210,6 +1325,8 @@ class FeePaymentService {
 
         $paymentSessionSql = $ledgerSessionId !== null ? ' AND i.session_id = ?' : '';
         $p_stmt = $this->conn->prepare("SELECT p.*, i.title AS invoice_title, COALESCE(i.issued_at, i.created_at) AS invoice_issue_date, i.due_date AS invoice_due_date,
+                                         sca.credit_id AS student_credit_id, er.receipt_code AS emergency_receipt_code,
+                                         er.received_date AS emergency_received_date, sfc.original_amount AS emergency_original_amount,
                                          CASE
                                            WHEN a.financial_purpose = 'admission' OR fp.plan_type = 'admission' THEN 'Admission fee'
                                            WHEN a.financial_purpose = 'tuition' OR fp.plan_type IN ('tuition', 'monthly', 'scholarship') THEN 'Tuition fee'
@@ -1220,6 +1337,9 @@ class FeePaymentService {
                                   JOIN fee_invoices i ON p.invoice_id = i.id AND i.institution_id = p.institution_id
                                   LEFT JOIN student_fee_plan_assignments a ON a.id = i.fee_assignment_id AND a.institution_id = i.institution_id
                                   LEFT JOIN fee_plans fp ON fp.id = COALESCE(a.fee_plan_id, i.fee_plan_id) AND fp.institution_id = i.institution_id
+                                  LEFT JOIN student_fee_credit_applications sca ON sca.fee_payment_id = p.id AND sca.institution_id = p.institution_id AND sca.reversed_at IS NULL
+                                  LEFT JOIN student_fee_credits sfc ON sfc.id = sca.credit_id AND sfc.institution_id = p.institution_id
+                                  LEFT JOIN emergency_receipts er ON er.id = sfc.emergency_receipt_id AND er.institution_id = p.institution_id
                                   WHERE i.student_id = ? AND p.institution_id = ? AND p.status = 'captured'{$paymentSessionSql}
                                   ORDER BY p.payment_date DESC");
         if ($ledgerSessionId !== null) {

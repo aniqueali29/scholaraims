@@ -3983,14 +3983,14 @@ class FeeInvoiceService {
             }
 
             $transferChk = $this->conn->prepare("SELECT 1 FROM student_transfer_requests
-                WHERE invoice_id = ? AND institution_id = ? AND status = 'pending_payment' LIMIT 1");
+                WHERE invoice_id = ? AND institution_id = ? LIMIT 1");
             $transferChk->bind_param('ii', $id, $this->institutionId);
             $transferChk->execute();
-            $hasPendingTransfer = $transferChk->get_result()->num_rows > 0;
+            $hasTransferHistory = $transferChk->get_result()->num_rows > 0;
             $transferChk->close();
-            if ($hasPendingTransfer) {
+            if ($hasTransferHistory) {
                 $this->conn->rollback();
-                return ['status' => 'error', 'message' => 'This voucher belongs to a pending admission transfer and cannot be deleted.'];
+                return ['status' => 'error', 'message' => 'This voucher belongs to a pending admission transfer or retained transfer history and cannot be deleted.'];
             }
 
             $reissueChk = $this->conn->prepare("SELECT 1 FROM fee_voucher_reissues WHERE invoice_id = ? AND institution_id = ? LIMIT 1");
@@ -4054,6 +4054,21 @@ class FeeInvoiceService {
             $guardTypes = $scopeTypes . 's';
             $guardParams = array_merge($scopeParams, [$today]);
 
+            // Serialize against payment/reissue/transfer workflows, which also lock invoice rows.
+            $lockSql = "SELECT id FROM fee_invoices
+                        WHERE id IN ($placeholders) AND institution_id = ?
+                        ORDER BY id FOR UPDATE";
+            $lockStmt = $this->conn->prepare($lockSql);
+            if (!$lockStmt) throw new RuntimeException('Unable to lock selected invoices.');
+            $lockStmt->bind_param($scopeTypes, ...$scopeParams);
+            $lockStmt->execute();
+            $lockedInvoices = $lockStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $lockStmt->close();
+            if (count($lockedInvoices) !== count($sanitized_ids)) {
+                $this->conn->rollback();
+                return ['status' => 'error', 'message' => 'One or more selected invoices are missing or outside your institution.'];
+            }
+
             // Match single-delete safety: expired invoices stay in the ledger and may be rescheduled.
             $chkSql = "SELECT i.id FROM fee_invoices i
                        WHERE i.id IN ($placeholders) AND i.institution_id = ?
@@ -4062,15 +4077,18 @@ class FeeInvoiceService {
                              SELECT 1 FROM fee_payments p WHERE p.invoice_id = i.id AND p.institution_id = i.institution_id
                          ) OR EXISTS (
                              SELECT 1 FROM student_transfer_requests tr
-                             WHERE tr.invoice_id = i.id AND tr.institution_id = i.institution_id AND tr.status = 'pending_payment'
+                             WHERE tr.invoice_id = i.id AND tr.institution_id = i.institution_id
+                         ) OR EXISTS (
+                             SELECT 1 FROM fee_voucher_reissues vr
+                             WHERE vr.invoice_id = i.id AND vr.institution_id = i.institution_id
                          )) LIMIT 1";
             $chkStmt = $this->conn->prepare($chkSql);
             $chkStmt->bind_param($guardTypes, ...$guardParams);
             $chkStmt->execute();
-            $hasPaymentHistory = $chkStmt->get_result()->num_rows > 0;
+            $hasProtectedHistory = $chkStmt->get_result()->num_rows > 0;
             $chkStmt->close();
 
-            if ($hasPaymentHistory) {
+            if ($hasProtectedHistory) {
                 $this->conn->rollback();
                 return ['status' => 'error', 'message' => 'Only untouched standalone invoices can be deleted. Assigned-package invoices must remain in the student contract ledger.'];
             }

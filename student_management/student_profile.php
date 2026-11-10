@@ -7,9 +7,16 @@
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
 include('../connection/db_config.php');
+require_once('../includes/security.php');
 require_once('../includes/app_context.php');
 require_once('../includes/student_security_helpers.php');
 require_once('../includes/StudentPortalService.php');
+
+$isAjaxRequest = isset($_GET['ajax']);
+requireLogin($_SERVER['REQUEST_URI'] ?? null, $isAjaxRequest, [
+    'status' => 'error',
+    'message' => 'Your session has expired. Please sign in again.',
+]);
 
 $student_id = getStudentIdForSession($conn); 
 if (!$student_id) {

@@ -61,7 +61,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ],(string)($_POST['reason'] ?? ''));
         }
     } elseif ($action === 'refund_credit') {
-        if (!checkPermission('issue_refund') && !checkPermission('finance') && !in_array($_SESSION['role'] ?? '', ['accountant','super_admin'], true)) {
+        if (!checkPermission('issue_refund') && !checkPermission('finance')) {
             $response=['status'=>'error','message'=>'Refund permission is required.'];
         } else {
             $refund=$refundService->issueRefund((int)($_POST['admission_id'] ?? 0),[
@@ -71,6 +71,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'refund_method'=>(string)($_POST['refund_method'] ?? 'cash'),
                 'reference_no'=>trim((string)($_POST['reference_no'] ?? '')) ?: null,
                 'reason'=>(string)($_POST['reason'] ?? 'Return unapplied emergency advance'),
+                'request_key'=>(string)($_POST['refund_request_key'] ?? ''),
             ],(int)($_SESSION['user_id'] ?? 0));
             $response=['status'=>!empty($refund['success'])?'success':'error','message'=>$refund['message'] ?? 'Unable to refund the credit.'] + $refund;
         }
@@ -81,7 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $canIssue=checkPermission('emergency_receipt_issue');
 $canReconcile=checkPermission('emergency_receipt_reconcile');
 $canResolveCredit=$canReconcile;
-$canRefund=checkPermission('issue_refund') || checkPermission('finance') || in_array($_SESSION['role'] ?? '', ['accountant','super_admin'], true);
+$canRefund=checkPermission('issue_refund') || checkPermission('finance');
 $pageLimit=(int)($_GET['limit'] ?? 25);
 if (!in_array($pageLimit,[10,25,50,100],true)) $pageLimit=25;
 $data=$service->dashboard((int)($_GET['recent_page'] ?? 1),(int)($_GET['batch_page'] ?? 1),$pageLimit);

@@ -475,7 +475,7 @@ $renderLedgerSectionRow = function(array $section, string $sectionKey, $groupId)
                             <button type="button" class="btn btn-sm btn-white text-secondary border rounded-circle shadow-sm btn-action-sm invoice-btn-more" data-bs-toggle="dropdown" aria-expanded="false" title="Payment arrangement actions">
                                 <i class="fas fa-ellipsis-v"></i><span class="invoice-btn-label">More</span>
                             </button>
-                            <div class="dropdown-menu dropdown-menu-end shadow border-0 rounded-3 p-2">
+                            <div class="dropdown-menu dropdown-menu-end shadow border-0 rounded-3 p-2 invoice-action-dropdown">
                                 <button type="button" class="dropdown-item py-2 d-flex align-items-center gap-2" data-fee-action="open-ledger" data-student-id="<?php echo (int)$inv['student_id']; ?>">
                                     <i class="fas fa-list-ul text-primary invoice-action-icon"></i> View Payment Arrangement
                                 </button>

@@ -619,8 +619,12 @@ class FeeReportService {
               AND p.payment_date BETWEEN ? AND ?
               AND NOT EXISTS (
                   SELECT 1 FROM student_fee_credit_applications sca
-                  JOIN fee_collection_reconciliations fcr ON fcr.institution_id=sca.institution_id AND fcr.student_credit_id=sca.credit_id
+                  JOIN fee_collection_reconciliations fcr ON fcr.institution_id=sca.institution_id AND fcr.student_credit_id=sca.credit_id AND fcr.status='active'
                   WHERE sca.institution_id=p.institution_id AND sca.fee_payment_id=p.id AND sca.reversed_at IS NULL
+              )
+              AND NOT EXISTS (
+                  SELECT 1 FROM fee_collection_reconciliation_payments fcrp
+                  WHERE fcrp.institution_id=p.institution_id AND fcrp.fee_payment_id=p.id AND fcrp.released_at IS NULL
               )
         ";
         $collParams = [$institutionId, $startDate, $endDate];
@@ -639,7 +643,7 @@ class FeeReportService {
         $stmt->close();
         $correctedSql = "SELECT COALESCE(SUM(l.amount),0) total_amount
             FROM fee_collection_reconciliation_lines l
-            JOIN fee_collection_reconciliations r ON r.id=l.reconciliation_id AND r.institution_id=l.institution_id
+            JOIN fee_collection_reconciliations r ON r.id=l.reconciliation_id AND r.institution_id=l.institution_id AND r.status='active'
             WHERE l.institution_id=? AND l.received_date BETWEEN ? AND ?";
         $correctedParams = [$institutionId,$startDate,$endDate];
         $correctedTypes = 'iss';
@@ -782,8 +786,12 @@ class FeeReportService {
               AND p.payment_date BETWEEN ? AND ?
               AND NOT EXISTS (
                   SELECT 1 FROM student_fee_credit_applications sca
-                  JOIN fee_collection_reconciliations fcr ON fcr.institution_id=sca.institution_id AND fcr.student_credit_id=sca.credit_id
+                  JOIN fee_collection_reconciliations fcr ON fcr.institution_id=sca.institution_id AND fcr.student_credit_id=sca.credit_id AND fcr.status='active'
                   WHERE sca.institution_id=p.institution_id AND sca.fee_payment_id=p.id AND sca.reversed_at IS NULL
+              )
+              AND NOT EXISTS (
+                  SELECT 1 FROM fee_collection_reconciliation_payments fcrp
+                  WHERE fcrp.institution_id=p.institution_id AND fcrp.fee_payment_id=p.id AND fcrp.released_at IS NULL
               )
         ";
         $pmParams = [$institutionId, $startDate, $endDate];
@@ -810,7 +818,7 @@ class FeeReportService {
         $stmt->close();
         $correctedMethodSql = "SELECT COUNT(*) transaction_count,COALESCE(SUM(l.amount),0) total_amount
             FROM fee_collection_reconciliation_lines l
-            JOIN fee_collection_reconciliations r ON r.id=l.reconciliation_id AND r.institution_id=l.institution_id
+            JOIN fee_collection_reconciliations r ON r.id=l.reconciliation_id AND r.institution_id=l.institution_id AND r.status='active'
             WHERE l.institution_id=? AND l.received_date BETWEEN ? AND ?";
         $correctedMethodParams = [$institutionId,$startDate,$endDate];
         $correctedMethodTypes = 'iss';
@@ -1159,8 +1167,12 @@ class FeeReportService {
               AND p.payment_date BETWEEN ? AND ?
               AND NOT EXISTS (
                   SELECT 1 FROM student_fee_credit_applications sca
-                  JOIN fee_collection_reconciliations fcr ON fcr.institution_id=sca.institution_id AND fcr.student_credit_id=sca.credit_id
+                  JOIN fee_collection_reconciliations fcr ON fcr.institution_id=sca.institution_id AND fcr.student_credit_id=sca.credit_id AND fcr.status='active'
                   WHERE sca.institution_id=p.institution_id AND sca.fee_payment_id=p.id AND sca.reversed_at IS NULL
+              )
+              AND NOT EXISTS (
+                  SELECT 1 FROM fee_collection_reconciliation_payments fcrp
+                  WHERE fcrp.institution_id=p.institution_id AND fcrp.fee_payment_id=p.id AND fcrp.released_at IS NULL
               )
         ";
         $plParams = [$institutionId, $startDate, $endDate];
@@ -1189,7 +1201,7 @@ class FeeReportService {
                 CASE WHEN l.source_kind='emergency_voucher' THEN 'Emergency Voucher' ELSE 'Old Local Voucher' END payment_source,
                 '' token
             FROM fee_collection_reconciliation_lines l
-            JOIN fee_collection_reconciliations r ON r.id=l.reconciliation_id AND r.institution_id=l.institution_id
+            JOIN fee_collection_reconciliations r ON r.id=l.reconciliation_id AND r.institution_id=l.institution_id AND r.status='active'
             JOIN students s ON s.id=r.student_id AND s.institution_id=r.institution_id
             LEFT JOIN academic_sessions sess ON sess.id=r.session_id AND sess.institution_id=r.institution_id
             WHERE l.institution_id=? AND l.received_date BETWEEN ? AND ?";
@@ -2362,7 +2374,9 @@ class FeeReportService {
         // Build base query
         $whereClauses = [
             "p.institution_id = ?",
-            "p.status = 'captured'"
+            "p.status = 'captured'",
+            "NOT EXISTS (SELECT 1 FROM fee_collection_reconciliation_payments fcrp WHERE fcrp.institution_id=p.institution_id AND fcrp.fee_payment_id=p.id AND fcrp.released_at IS NULL)",
+            "NOT EXISTS (SELECT 1 FROM student_fee_credit_applications sca JOIN fee_collection_reconciliations fcr ON fcr.institution_id=sca.institution_id AND fcr.student_credit_id=sca.credit_id AND fcr.status='active' WHERE sca.institution_id=p.institution_id AND sca.fee_payment_id=p.id AND sca.reversed_at IS NULL)"
         ];
         $params = [$institutionId];
         $types = "i";
@@ -2444,6 +2458,7 @@ class FeeReportService {
         $sql = "
             SELECT
                 p.id AS receipt_id,
+                'student_fee' AS receipt_type,
                 p.amount,
                 COALESCE(p.payment_date, DATE(p.created_at)) AS payment_date,
                 p.created_at AS recorded_at,
@@ -2493,6 +2508,7 @@ class FeeReportService {
         $totalCollected = 0.0;
         $cashTotal = 0.0;
         $bankTotal = 0.0;
+        $voucherTotal = 0.0;
         $uniqueStudents = [];
         $cashierStats = [];
         $yearStats = [
@@ -2501,12 +2517,7 @@ class FeeReportService {
             '3rd Year' => ['year_label' => '3rd Year', 'academic_year_no' => 3, 'count' => 0, 'cash_amount' => 0.0, 'bank_amount' => 0.0, 'total_amount' => 0.0],
         ];
 
-        $stmt = $conn->prepare($sql);
-        if ($stmt) {
-            $stmt->bind_param($types, ...$params);
-            $stmt->execute();
-            $res = $stmt->get_result();
-            while ($r = $res->fetch_assoc()) {
+        $addRow = static function (array $r) use (&$rows, &$totalCollected, &$cashTotal, &$bankTotal, &$voucherTotal, &$uniqueStudents, &$cashierStats, &$yearStats): void {
                 $amt = (float)$r['amount'];
                 $r['amount'] = $amt;
                 $totalCollected += $amt;
@@ -2514,6 +2525,8 @@ class FeeReportService {
                 $method = strtolower($r['payment_method'] ?? 'cash');
                 if ($method === 'cash') {
                     $cashTotal += $amt;
+                } elseif ($method === 'voucher') {
+                    $voucherTotal += $amt;
                 } else {
                     $bankTotal += $amt;
                 }
@@ -2585,8 +2598,75 @@ class FeeReportService {
                 }
 
                 $rows[] = $r;
-            }
+        };
+
+        $stmt = $conn->prepare($sql);
+        if ($stmt) {
+            $stmt->bind_param($types, ...$params);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($r = $res->fetch_assoc()) $addRow($r);
             $stmt->close();
+        }
+
+        $selectedMethod = strtolower(trim((string)($filters['payment_method'] ?? 'all')));
+        if ($selectedMethod === 'all' || $selectedMethod === 'voucher') {
+            $sourceWhere = ['l.institution_id=?'];
+            $sourceParams = [$institutionId];
+            $sourceTypes = 'i';
+            if (!empty($filters['start_date']) && !empty($filters['end_date']) && $filters['start_date'] !== $filters['end_date']) {
+                $sourceWhere[] = 'l.received_date BETWEEN ? AND ?';
+                $sourceParams[] = $filters['start_date'];
+                $sourceParams[] = $filters['end_date'];
+                $sourceTypes .= 'ss';
+            } else {
+                $sourceWhere[] = 'l.received_date=?';
+                $sourceParams[] = $targetDate;
+                $sourceTypes .= 's';
+            }
+            if ($sessionId !== null && $sessionId > 0) { $sourceWhere[] = 'r.session_id=?'; $sourceParams[] = $sessionId; $sourceTypes .= 'i'; }
+            if (isset($filters['cashier_id']) && $filters['cashier_id'] !== '' && $filters['cashier_id'] !== null) { $sourceWhere[] = 'r.created_by=?'; $sourceParams[] = (int)$filters['cashier_id']; $sourceTypes .= 'i'; }
+            if ($technologyId > 0) { $sourceWhere[] = 's.technology_id=?'; $sourceParams[] = $technologyId; $sourceTypes .= 'i'; }
+            if ($shiftFilter !== '' && $shiftFilter !== 'all') { $sourceWhere[] = 's.shift=?'; $sourceParams[] = $shiftFilter; $sourceTypes .= 's'; }
+            if ($ayResolved['is_filtered']) {
+                $yearNo = (int)($ayResolved['year_no'] ?? 0);
+                if ($yearNo > 0) {
+                    $ordinals = [1=>['%1st%','%first%','%Year 1%','1'],2=>['%2nd%','%second%','%Year 2%','2'],3=>['%3rd%','%third%','%Year 3%','3']][$yearNo] ?? ['', '', '', ''];
+                    $sourceWhere[] = '(s.class_name LIKE ? OR s.class_name LIKE ? OR s.class_name LIKE ? OR s.class_name=?)';
+                    foreach ($ordinals as $ordinal) $sourceParams[] = $ordinal;
+                    $sourceTypes .= 'ssss';
+                } else { $sourceWhere[] = 's.class_name=?'; $sourceParams[] = $ayResolved['class_name']; $sourceTypes .= 's'; }
+            }
+            if ($search !== '') {
+                $sourceTerm = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $search) . '%';
+                $sourceWhere[] = '(s.name LIKE ? OR s.roll_no LIKE ? OR l.reference_no LIKE ? OR r.reason LIKE ?)';
+                array_push($sourceParams, $sourceTerm, $sourceTerm, $sourceTerm, $sourceTerm);
+                $sourceTypes .= 'ssss';
+            }
+            $sourceSql = "SELECT l.id receipt_id,'collection_reconciliation' receipt_type,l.amount,l.received_date payment_date,l.created_at recorded_at,
+                    'voucher' payment_method,l.reference_no transaction_ref,r.reason payment_notes,r.created_by cashier_id,
+                    COALESCE(u.name,'System Administrator') cashier_name,COALESCE(u.username,'') cashier_username,
+                    NULL invoice_id,'Documented collection source' invoice_title,l.reference_no consumer_number,
+                    NULL challan_sequence_no,NULL invoice_academic_year_no,
+                    CASE WHEN l.source_kind='emergency_voucher' THEN 'Emergency Voucher' ELSE 'Old Local Voucher' END payment_source,
+                    inst.challan_serial_pattern,s.id student_id,s.name student_name,s.roll_no,s.class_name,s.shift,s.technology_id,
+                    COALESCE(t.name,d.name,'N/A') program_name,sess.name session_name
+                FROM fee_collection_reconciliation_lines l
+                JOIN fee_collection_reconciliations r ON r.id=l.reconciliation_id AND r.institution_id=l.institution_id AND r.status='active'
+                JOIN students s ON s.id=r.student_id AND s.institution_id=r.institution_id
+                JOIN institutions inst ON inst.id=l.institution_id
+                LEFT JOIN users u ON u.id=r.created_by AND u.institution_id=r.institution_id
+                LEFT JOIN academic_sessions sess ON sess.id=r.session_id AND sess.institution_id=r.institution_id
+                LEFT JOIN technologies t ON t.id=s.technology_id AND EXISTS (SELECT 1 FROM departments td WHERE td.id=t.dept_id AND td.institution_id=l.institution_id)
+                LEFT JOIN departments d ON d.id=t.dept_id AND d.institution_id=l.institution_id
+                WHERE " . implode(' AND ', $sourceWhere) . ' ORDER BY l.received_date DESC,l.created_at DESC,l.id DESC';
+            $sourceStmt = $conn->prepare($sourceSql);
+            if (!$sourceStmt) throw new RuntimeException('Unable to prepare corrected daily collection sources.');
+            $sourceStmt->bind_param($sourceTypes, ...$sourceParams);
+            if (!$sourceStmt->execute()) throw new RuntimeException('Unable to load corrected daily collection sources.');
+            foreach ($sourceStmt->get_result()->fetch_all(MYSQLI_ASSOC) as $sourceRow) $addRow($sourceRow);
+            $sourceStmt->close();
+            usort($rows, static fn(array $a, array $b): int => strcmp((string)($b['recorded_at'] ?? ''), (string)($a['recorded_at'] ?? '')));
         }
 
         // Fetch distinct available cashiers for the filter dropdown
@@ -2639,6 +2719,7 @@ class FeeReportService {
             'total_collected'        => round($totalCollected, 2),
             'cash_total'             => round($cashTotal, 2),
             'bank_total'             => round($bankTotal, 2),
+            'voucher_total'          => round($voucherTotal, 2),
             'transaction_count'      => count($rows),
             'unique_students'        => count($uniqueStudents),
             'cashier_breakdown'      => array_values($cashierStats),
@@ -3765,10 +3846,16 @@ class FeeReportService {
                      AND period_app.fee_payment_id=period_payment.id AND period_app.reversed_at IS NULL
                     LEFT JOIN fee_collection_reconciliations period_reconciliation
                       ON period_reconciliation.institution_id=period_app.institution_id
-                     AND period_reconciliation.student_credit_id=period_app.credit_id
+                     AND period_reconciliation.student_credit_id=period_app.credit_id AND period_reconciliation.status='active'
+                    LEFT JOIN fee_collection_reconciliation_payments period_direct_link
+                      ON period_direct_link.institution_id=period_payment.institution_id
+                     AND period_direct_link.fee_payment_id=period_payment.id AND period_direct_link.released_at IS NULL
+                    LEFT JOIN fee_collection_reconciliations period_direct_reconciliation
+                      ON period_direct_reconciliation.institution_id=period_direct_link.institution_id
+                     AND period_direct_reconciliation.id=period_direct_link.reconciliation_id AND period_direct_reconciliation.status='active'
                     WHERE period_payment.institution_id = fi.institution_id
                       AND period_payment.invoice_id = fi.id
-                      AND period_payment.status = 'captured' AND ((period_reconciliation.id IS NULL";
+                      AND period_payment.status = 'captured' AND ((period_reconciliation.id IS NULL AND period_direct_reconciliation.id IS NULL";
                 if ($startDate !== '') {
                     $invoiceSql .= ' AND period_payment.payment_date >= ?';
                     $invoiceParams[] = $startDate;
@@ -3779,10 +3866,10 @@ class FeeReportService {
                     $invoiceParams[] = $endDate;
                     $invoiceTypes .= 's';
                 }
-                $invoiceSql .= ") OR (period_reconciliation.id IS NOT NULL AND EXISTS (
+                $invoiceSql .= ") OR (COALESCE(period_reconciliation.id,period_direct_reconciliation.id) IS NOT NULL AND EXISTS (
                     SELECT 1 FROM fee_collection_reconciliation_lines period_line
-                    WHERE period_line.institution_id=period_reconciliation.institution_id
-                      AND period_line.reconciliation_id=period_reconciliation.id";
+                    WHERE period_line.institution_id=period_payment.institution_id
+                      AND period_line.reconciliation_id=COALESCE(period_reconciliation.id,period_direct_reconciliation.id)";
                 if ($startDate !== '') {
                     $invoiceSql .= ' AND period_line.received_date >= ?';
                     $invoiceParams[] = $startDate;
@@ -3830,8 +3917,12 @@ class FeeReportService {
                                   AND fp.status = 'captured'
                                   AND NOT EXISTS (
                                       SELECT 1 FROM student_fee_credit_applications sca
-                                      JOIN fee_collection_reconciliations fcr ON fcr.institution_id=sca.institution_id AND fcr.student_credit_id=sca.credit_id
+                                      JOIN fee_collection_reconciliations fcr ON fcr.institution_id=sca.institution_id AND fcr.student_credit_id=sca.credit_id AND fcr.status='active'
                                       WHERE sca.institution_id=fp.institution_id AND sca.fee_payment_id=fp.id AND sca.reversed_at IS NULL
+                                  )";
+                $receiptSql .= " AND NOT EXISTS (
+                                      SELECT 1 FROM fee_collection_reconciliation_payments fcrp
+                                      WHERE fcrp.institution_id=fp.institution_id AND fcrp.fee_payment_id=fp.id AND fcrp.released_at IS NULL
                                   )";
                 $receiptParams = array_merge([$institutionId], $invoiceIds);
                 $receiptTypes = 'i' . str_repeat('i', count($invoiceIds));
@@ -3867,7 +3958,7 @@ class FeeReportService {
             $correctionSql = "SELECT l.id,r.student_id,0 invoice_id,l.amount,'voucher' payment_method,
                     l.reference_no transaction_ref,l.received_date payment_date,r.reason notes
                 FROM fee_collection_reconciliation_lines l
-                JOIN fee_collection_reconciliations r ON r.id=l.reconciliation_id AND r.institution_id=l.institution_id
+                JOIN fee_collection_reconciliations r ON r.id=l.reconciliation_id AND r.institution_id=l.institution_id AND r.status='active'
                 WHERE l.institution_id=? AND r.student_id IN ({$correctionPlaceholders})";
             $correctionParams = array_merge([$institutionId],$studentIds);
             $correctionTypes = 'i' . $idTypes;

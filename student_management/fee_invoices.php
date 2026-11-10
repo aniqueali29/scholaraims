@@ -44,6 +44,7 @@ $can_issue_invoices = checkPermission('fee_invoice_issue');
 $can_collect_payments = checkPermission('fee_payment_collect');
 $can_reverse_payments = checkPermission('fee_payment_reverse');
 $can_adjust_payment_dates = checkPermission('fee_payment_date_adjust');
+$can_correct_collection_sources = checkPermission('fee_collection_source_correct') || checkPermission('emergency_receipt_reconcile');
 $can_adjust_admission_form_payment_dates = checkPermission('admission_form_payment_date_adjust');
 $can_discount_invoices = checkPermission('fee_invoice_discount');
 $can_adjust_invoices = checkPermission('fee_invoice_adjust');
@@ -285,6 +286,7 @@ window.institutionLogo = <?php echo json_encode(!empty($institution['logo_path']
 window.AUTO_OPEN_PAYMENT_INVOICE_ID = <?php echo max(0, (int)($_GET['open_payment'] ?? 0)); ?>;
 window.CAN_REVERSE_FEE_PAYMENTS = <?php echo $can_reverse_payments ? 'true' : 'false'; ?>;
 window.CAN_ADJUST_FEE_PAYMENT_DATES = <?php echo $can_adjust_payment_dates ? 'true' : 'false'; ?>;
+window.CAN_CORRECT_COLLECTION_SOURCES = <?php echo $can_correct_collection_sources ? 'true' : 'false'; ?>;
 window.CAN_ADJUST_FEE_INVOICE_DATES = <?php echo $can_adjust_invoices ? 'true' : 'false'; ?>;
 window.INSTITUTION_TODAY = <?php echo json_encode((new DateTimeImmutable('today', $inst_tz))->format('Y-m-d')); ?>;
 </script>

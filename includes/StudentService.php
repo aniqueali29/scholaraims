@@ -2141,56 +2141,7 @@ class StudentService {
      * Delete Student
      */
     public function deleteStudent(int $studentId, string $userEmail): array {
-        if ($studentId <= 0) return ['status' => 'error', 'message' => 'Invalid student ID'];
-
-        require_once __DIR__ . '/LifecycleFeature.php';
-        if (LifecycleFeature::isAvailable($this->conn)) {
-            $admCheck = $this->conn->prepare("SELECT COUNT(*) FROM student_admissions WHERE student_id = ? AND institution_id = ?");
-            $admCheck->bind_param("ii", $studentId, $this->institutionId);
-            $admCheck->execute();
-            $admCount = (int)$admCheck->get_result()->fetch_row()[0];
-            $admCheck->close();
-            if ($admCount > 0) {
-                return ['status' => 'error', 'message' => 'Physical deletion blocked: Student has historical admission/lifecycle records. Use Admission Lifecycle cancellation or status archival instead.'];
-            }
-        }
-
-        $this->conn->begin_transaction();
-        try {
-            $get = $this->conn->prepare("SELECT name, roll_no, username FROM students WHERE id = ? AND institution_id = ?");
-            $get->bind_param("ii", $studentId, $this->institutionId);
-            $get->execute();
-            $student = $get->get_result()->fetch_assoc();
-            $get->close();
-
-            if (!$student) throw new DomainException("Student not found.");
-
-            $del_s = $this->conn->prepare("DELETE FROM students WHERE id = ? AND institution_id = ?");
-            $del_s->bind_param("ii", $studentId, $this->institutionId);
-            $del_s->execute();
-            if ($del_s->affected_rows !== 1) {
-                throw new DomainException("Student was not deleted.");
-            }
-            $del_s->close();
-
-            if (!empty($student['username'])) {
-                $del_u = $this->conn->prepare("DELETE FROM users WHERE username = ? AND institution_id = ?");
-                $del_u->bind_param("si", $student['username'], $this->institutionId);
-                $del_u->execute();
-                $del_u->close();
-            }
-
-            logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_DELETE", "Deleted student: " . $student['name'] . " (ID: $studentId, Roll: " . $student['roll_no'] . ")");
-            $this->conn->commit();
-            return ['status' => 'success', 'message' => 'Student deleted successfully'];
-        } catch (DomainException $e) {
-            $this->conn->rollback();
-            return ['status' => 'error', 'message' => $e->getMessage()];
-        } catch (Throwable $e) {
-            $this->conn->rollback();
-            error_log('Student deletion failed: ' . $e->getMessage());
-            return ['status' => 'error', 'message' => 'Unable to delete the student. Please try again or contact an administrator.'];
-        }
+        return ['status' => 'error', 'message' => 'Direct deletion is retired. Use the OTP-protected permanent removal workflow.'];
     }
 
     /**
@@ -2654,58 +2605,7 @@ class StudentService {
      * Bulk Delete
      */
     public function bulkDelete(array $selectedIds, string $userEmail): array {
-        $cleanIds = array_filter(array_map('intval', $selectedIds), fn($id) => $id > 0);
-        if (empty($cleanIds)) return ['status' => 'error', 'message' => 'No valid IDs provided'];
-
-        $placeholders = implode(',', array_fill(0, count($cleanIds), '?'));
-        $types = str_repeat('i', count($cleanIds));
-        $u_params = array_merge($cleanIds, [$this->institutionId]);
-
-        require_once __DIR__ . '/LifecycleFeature.php';
-        if (LifecycleFeature::isAvailable($this->conn)) {
-            $checkSql = "SELECT COUNT(*) FROM student_admissions WHERE student_id IN ($placeholders) AND institution_id = ?";
-            $checkStmt = $this->conn->prepare($checkSql);
-            $checkStmt->bind_param($types . 'i', ...$u_params);
-            $checkStmt->execute();
-            $admCount = (int)$checkStmt->get_result()->fetch_row()[0];
-            $checkStmt->close();
-            if ($admCount > 0) {
-                return ['status' => 'error', 'message' => "Physical deletion blocked: $admCount historical admission/lifecycle record(s) exist for the selected student(s). Use Admission Lifecycle cancellation or status archival instead."];
-            }
-        }
-
-        $this->conn->begin_transaction();
-        try {
-            // Delete users first
-            $u_sql = "DELETE u FROM users u JOIN students s ON u.username = s.username WHERE s.id IN ($placeholders) AND s.institution_id = ?";
-            $u_stmt = $this->conn->prepare($u_sql);
-            $u_params = array_merge($cleanIds, [$this->institutionId]);
-            $u_stmt->bind_param($types . 'i', ...$u_params);
-            $u_stmt->execute();
-            $u_stmt->close();
-
-            // Delete students
-            $s_sql = "DELETE FROM students WHERE id IN ($placeholders) AND institution_id = ?";
-            $s_stmt = $this->conn->prepare($s_sql);
-            $s_stmt->bind_param($types . 'i', ...$u_params);
-            $s_stmt->execute();
-            $count = $s_stmt->affected_rows;
-            $s_stmt->close();
-            if ($count < 1) {
-                throw new DomainException('No selected students were deleted.');
-            }
-
-            logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_BULK_DELETE", "Permanently deleted $count students");
-            $this->conn->commit();
-            return ['status' => 'success', 'message' => "Permanently deleted $count students."];
-        } catch (DomainException $e) {
-            $this->conn->rollback();
-            return ['status' => 'error', 'message' => $e->getMessage()];
-        } catch (Throwable $e) {
-            $this->conn->rollback();
-            error_log('Student bulk deletion failed: ' . $e->getMessage());
-            return ['status' => 'error', 'message' => 'Unable to delete the selected students. Please try again or contact an administrator.'];
-        }
+        return ['status' => 'error', 'message' => 'Bulk deletion is retired. Permanently remove students individually with OTP verification.'];
     }
 
     /**

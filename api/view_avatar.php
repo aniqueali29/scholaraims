@@ -16,7 +16,7 @@ $institution = requireInstitutionApproval($conn);
 $institutionId = (int)$institution['id'];
 $targetUserId = (int)($_GET['user_id'] ?? $_SESSION['user_id']);
 $sessionUserId = (int)$_SESSION['user_id'];
-$role = strtolower($_SESSION['role'] ?? '');
+$canViewOtherAvatars = checkPermission('staff_management') || checkPermission('communication_logs');
 
 // Serve Avatar via Domain Service
-StaffService::serveUserAvatar($conn, $institutionId, $targetUserId, $sessionUserId, $role);
+StaffService::serveUserAvatar($conn, $institutionId, $targetUserId, $sessionUserId, $canViewOtherAvatars);

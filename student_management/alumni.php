@@ -24,8 +24,15 @@ enforceCleanAppRoute('alumni.php');
 $institution_id = (int)$institution['id'];
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 $role = strtolower((string)($_SESSION['role'] ?? ''));
-$isRestrictedRole = in_array($role, ['teacher', 'staff', 'hod', 'coordinator'], true);
+$isRestrictedRole = !hasInstitutionWideAcademicScopeForRole($role);
 $userTechIds = DepartmentService::getUserTechnologyIds($conn, $user_id);
+
+// This is a read-only directory request. Release PHP's session lock before the
+// heavier directory queries so shell polling and announcement requests do not
+// queue behind it in the same browser session.
+if (session_status() === PHP_SESSION_ACTIVE) {
+    session_write_close();
+}
 
 $filters = [
     'search' => trim((string)($_GET['search'] ?? '')),
@@ -46,7 +53,7 @@ $filters = [
 $service = new AlumniService($conn, $institution_id);
 $directory = $service->getDirectory($filters, $userTechIds, $isRestrictedRole);
 $filterOptions = $service->getFilterOptions($userTechIds, $isRestrictedRole);
-$canViewLifecycle = checkPermission('view_lifecycle_history') || in_array($role, ['admin', 'super_admin'], true);
-$canReadmit = checkPermission('readmit_student') || in_array($role, ['admin', 'super_admin'], true);
+$canViewLifecycle = checkPermission('view_lifecycle_history');
+$canReadmit = checkPermission('readmit_student');
 
 require __DIR__ . '/views/alumni/alumni_layout.php';

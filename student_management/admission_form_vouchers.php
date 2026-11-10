@@ -29,9 +29,9 @@ $can_collect_admission_fees = checkPermission('admission_collect_fees')
     || checkPermission('admission_lifecycle')
     || checkPermission('fee_payment_collect');
 $userRole = strtolower((string)($_SESSION['role'] ?? ''));
-$can_manage_admissions = checkPermission('admission_lifecycle')
-    || in_array($userRole, ['admin', 'super_admin'], true);
+$can_manage_admissions = checkPermission('admission_lifecycle');
 $can_revert_paid_vouchers = checkPermission('fee_payment_reverse');
+$can_restore_expired_admission = $userRole === 'super_admin' && $can_manage_admissions;
 $can_access_page = $can_view_intake || $can_manage_finance || $can_manage_admissions
     || $can_issue_form_voucher || $can_delete_form_voucher || $can_collect_admission_fees
     || $can_revert_paid_vouchers;
@@ -71,6 +71,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $notice = ['status' => 'error', 'message' => 'Voucher adjustment permission is required for this action.'];
         } elseif ($action === 'delete_unpaid_voucher' && !$can_delete_form_voucher) {
             $notice = ['status' => 'error', 'message' => 'Delete Admission Form Voucher permission is required for this action.'];
+        } elseif ($action === 'restore_expired_admission' && !$can_restore_expired_admission) {
+            $notice = ['status' => 'error', 'message' => 'Super Admin admission permission is required for this action.'];
         } elseif ($action === 'create_voucher') {
             $notice = $service->create($_POST, $currentUserEmail);
         } elseif ($action === 'reissue_voucher') {
@@ -85,6 +87,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $notice = $service->cancel((int)($_POST['id'] ?? 0), $currentUserEmail);
         } elseif ($action === 'delete_unpaid_voucher') {
             $notice = $service->deleteUnpaid((int)($_POST['id'] ?? 0), $currentUserEmail);
+        } elseif ($action === 'restore_expired_admission') {
+            $notice = $provisionalService->restoreExpiredReservation(
+                (int)($_POST['id'] ?? 0),
+                (string)($_POST['reason'] ?? ''),
+                $currentUserEmail,
+                (int)($_SESSION['user_id'] ?? 0)
+            );
         } elseif ($action === 'revert_paid_voucher') {
             if (!$can_revert_paid_vouchers) {
                 $notice = ['status' => 'error', 'message' => 'You do not have permission to revert paid vouchers.'];
@@ -661,6 +670,12 @@ if (empty($_GET['ajax'])):
                                                 <i class="fas fa-arrow-up-right-from-square me-2 text-primary"></i>Open Admission
                                             </a>
                                         <?php endif; ?>
+                                        <?php if ($workflowStatus === 'expired' && $status === 'paid' && $can_restore_expired_admission): ?>
+                                            <div class="dropdown-divider"></div>
+                                            <button type="button" class="dropdown-item text-primary js-open-admission-restore" data-id="<?php echo (int)$row['id']; ?>" data-candidate="<?php echo htmlspecialchars((string)$row['candidate_name'], ENT_QUOTES, 'UTF-8'); ?>" data-voucher-no="<?php echo htmlspecialchars((string)$row['voucher_no'], ENT_QUOTES, 'UTF-8'); ?>">
+                                                <i class="fas fa-rotate-left me-2"></i>Restore Admission
+                                            </button>
+                                        <?php endif; ?>
                                         <?php if ($status === 'unpaid' && (float)($row['paid_amount'] ?? 0) <= 0.009 && $can_cancel_form_voucher): ?>
                                             <button type="button" class="dropdown-item js-open-voucher-reissue" data-id="<?php echo (int)$row['id']; ?>" data-voucher-no="<?php echo htmlspecialchars((string)$row['voucher_no'], ENT_QUOTES, 'UTF-8'); ?>" data-candidate="<?php echo htmlspecialchars((string)$row['candidate_name'], ENT_QUOTES, 'UTF-8'); ?>" data-due-date="<?php echo htmlspecialchars((string)$row['due_date'], ENT_QUOTES, 'UTF-8'); ?>">
                                                 <i class="fas fa-calendar-plus me-2 text-primary"></i>Reissue / Extend Voucher
@@ -854,6 +869,34 @@ if (empty($_GET['ajax'])):
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Cancel</button>
                     <button type="submit" class="btn btn-primary rounded-pill px-4 fw-semibold">Issue Replacement</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
+<?php if ($can_restore_expired_admission): ?>
+<div class="modal fade" id="expiredAdmissionRestoreModal" tabindex="-1" aria-labelledby="expiredAdmissionRestoreLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <form method="post" action="admission_form_vouchers.php" class="js-voucher-reissue">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
+                <input type="hidden" name="action" value="restore_expired_admission">
+                <input type="hidden" name="id" id="expiredAdmissionRestoreId">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold" id="expiredAdmissionRestoreLabel">Restore Expired Admission</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="expiredAdmissionRestoreSummary" class="fw-semibold mb-2"></div>
+                    <p class="small text-muted">Check the payment receipts before continuing. The system will verify seat availability and restore the original fee records. It will not charge the form fee again.</p>
+                    <label class="form-label" for="expiredAdmissionRestoreReason">Reason for restoration</label>
+                    <textarea class="form-control" id="expiredAdmissionRestoreReason" name="reason" minlength="10" maxlength="255" rows="3" required></textarea>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary rounded-pill" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary rounded-pill">Restore Admission</button>
                 </div>
             </form>
         </div>

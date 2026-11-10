@@ -33,8 +33,8 @@ if ($can_see_my_approvals && !empty($_SESSION['user_id']) && !empty($institution
 
 // 2. Academic
 $can_see_students = isModuleEnabled('students', $institution) && checkPermission('students');
-$can_add_students  = $can_see_students && !in_array(strtolower((string)($_SESSION['role'] ?? '')), ['teacher', 'staff', 'hod', 'coordinator'], true);
-$can_see_promotion = isModuleEnabled('students', $institution) && (checkPermission('promotion_management') || in_array(strtolower((string)($_SESSION['role'] ?? '')), ['admin', 'super_admin'], true));
+$can_add_students  = $can_see_students && checkPermission('admission_lifecycle');
+$can_see_promotion = isModuleEnabled('students', $institution) && checkPermission('promotion_management');
 $can_see_departments = isModuleEnabled('departments', $institution) && checkPermission('departments');
 $can_see_manage_classes = isModuleEnabled('manage_classes', $institution) && checkPermission('manage_classes');
 $can_see_subjects = isModuleEnabled('subjects', $institution) && checkPermission('subjects');
@@ -68,8 +68,8 @@ $can_see_emergency_receipts = $has_finance_module && checkPermission('emergency_
 $can_see_fee_reports = $has_finance_module && (checkPermission('fee_reports') || checkPermission('finance'));
 $can_see_bank_reconciliation = $has_finance_module && checkPermission('bank_reconciliation_view');
 $can_see_payroll = $has_finance_module && checkPermission('payroll');
-$can_see_daybook = $has_finance_module && (checkPermission('accounting_daybook') || checkPermission('finance') || in_array($_SESSION['role'] ?? '', ['admin', 'super_admin', 'accountant']));
-$can_see_finance_settings = $has_finance_module && (checkPermission('finance_settings') || checkPermission('finance') || in_array($_SESSION['role'] ?? '', ['admin', 'super_admin']));
+$can_see_daybook = $has_finance_module && (checkPermission('accounting_daybook') || checkPermission('finance'));
+$can_see_finance_settings = $has_finance_module && (checkPermission('finance_settings') || checkPermission('finance'));
 $can_see_finance_help = $has_finance_module && (checkPermission('finance_help') || checkPermission('dashboard_finance') || checkPermission('finance') || checkPermission('fee_invoices'));
 $show_finance = ($can_see_finance_dashboard || $can_see_fees || $can_see_expenses || $can_see_invoices || $can_see_emergency_receipts || $can_see_fee_reports || $can_see_bank_reconciliation || $can_see_payroll || $can_see_daybook || $can_see_finance_settings || $can_see_finance_help);
 
@@ -81,8 +81,7 @@ $show_online_admissions = ($can_see_registration_records || $can_see_registratio
 // 6a. Admission Operations
 $can_see_admission_directory = isModuleEnabled('students', $institution)
     && (checkPermission('admission_students')
-        || ($can_see_students && checkPermission('admission_lifecycle'))
-        || in_array($_SESSION['role'] ?? '', ['admin', 'super_admin'], true));
+        || ($can_see_students && checkPermission('admission_lifecycle')));
 $can_see_admission_vouchers = checkPermission('admission_intake');
 $can_see_admission_collect = checkPermission('admission_collect_fees');
 $can_see_admission_reports = checkPermission('admission_reports');
@@ -101,7 +100,7 @@ $show_identity = ($can_see_examinations_dashboard || $can_see_exam_students || $
 
 // 8. Library
 $has_library_module = isModuleEnabled('library', $institution);
-$has_all_library_access = checkPermission('library') || in_array($_SESSION['role'] ?? '', ['super_admin', 'owner', 'admin']);
+$has_all_library_access = checkPermission('library');
 $can_see_library_analytics = $has_library_module && (checkPermission('library_analytics') || $has_all_library_access);
 $can_see_library_books = $has_library_module && (checkPermission('library_books') || $has_all_library_access);
 $can_see_library_transactions = $has_library_module && (checkPermission('library_transactions') || $has_all_library_access);
@@ -126,7 +125,7 @@ $is_inst_admin = ($_SESSION['role'] ?? '') === 'super_admin';
 $can_see_system_backups = $is_inst_admin && BackupService::isSingleInstitutionInstallation($conn);
 $can_see_audit_logs = checkPermission('audit_logs');
 $can_see_security_center = checkPermission('security_sessions_view') || checkPermission('security_alerts_view');
-$can_see_student_credentials = ($is_inst_admin || in_array($_SESSION['role'] ?? '', ['admin', 'super_admin'], true) || checkPermission('student_credentials'));
+$can_see_student_credentials = checkPermission('student_credentials');
 $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mgmt || $can_see_role_mgmt || $can_see_module_mgmt || $is_inst_admin || $can_see_audit_logs || $can_see_security_center || $can_see_student_credentials || $can_see_promotion);
 ?>
     <!-- Sidebar Start -->

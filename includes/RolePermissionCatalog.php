@@ -46,6 +46,7 @@ final class RolePermissionCatalog {
         'emergency_receipts'     => 'Emergency Receipt Book - View',
         'emergency_receipt_issue'=> 'Emergency Receipt Book - Issue Batches',
         'emergency_receipt_reconcile' => 'Emergency Receipt Book - Reconcile Cash',
+        'fee_collection_source_correct' => 'Fee Invoices - Correct Collection Sources',
         'fee_payment_reverse'    => 'Fee Invoices - Reverse Payments',
         'fee_payment_date_adjust'=> 'Fee Invoices - Correct Received Dates',
         'admission_form_payment_date_adjust' => 'Admission Forms - Correct Payment Received Date',
@@ -146,7 +147,7 @@ final class RolePermissionCatalog {
         'Finance & Payroll' => [
             'finance', 'fee_management', 'expense_management', 'fee_invoices', 'fee_reports', 'fee_report_export',
             'fee_invoice_view', 'fee_invoice_issue', 'fee_payment_collect', 'fee_payment_reverse', 'fee_payment_date_adjust',
-            'emergency_receipts', 'emergency_receipt_issue', 'emergency_receipt_reconcile',
+            'emergency_receipts', 'emergency_receipt_issue', 'emergency_receipt_reconcile', 'fee_collection_source_correct',
             'admission_form_payment_date_adjust',
             'fee_invoice_discount', 'fee_invoice_adjust', 'fee_invoice_delete', 'fee_plan_configure',
             'fee_invoice_notify', 'fee_invoice_export',

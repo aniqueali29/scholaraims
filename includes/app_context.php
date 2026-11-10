@@ -526,7 +526,7 @@ function checkPermission($module) {
         'emergency_receipts', 'emergency_receipt_issue', 'emergency_receipt_reconcile',
         'fee_invoice_adjust', 'fee_invoice_delete', 'fee_plan_configure', 'fee_invoice_notify', 'fee_invoice_export',
         'library_analytics', 'library_books', 'library_transactions', 'library_audit', 'staff_library',
-        'communication_logs', 'roll_number_settings', 'exam_students', 'exam_students_manage', 'exam_results',
+        'communication_logs', 'roll_number_settings', 'exam_students', 'exam_students_manage',
         'student_credentials', 'student_permanent_delete', 'admission_students', 'admission_lifecycle', 'view_lifecycle_history', 'freeze_admission',
         'admission_intake', 'issue_admission_form_voucher', 'delete_admission_form_voucher', 'admission_collect_fees', 'admission_reports', 'admission_locations',
         'resume_admission', 'cancel_admission', 'dropout_student', 'readmit_student',
@@ -534,7 +534,8 @@ function checkPermission($module) {
         'promotion_management', 'dashboard_executive', 'dashboard_faculty',
         'dashboard_finance', 'dashboard_admissions', 'dashboard_examinations', 'timetable_manage'
     ];
-    if (!in_array($module, $core_modules)) {
+    $hasModuleDependency = isset(ModuleService::getParentModuleMap()[$module]);
+    if ($hasModuleDependency || !in_array($module, $core_modules, true)) {
         $inst = $GLOBALS['institution'] ?? null;
         if (!$inst && isset($_SESSION['institution_id']) && ($conn instanceof mysqli && !$conn->connect_error)) {
             $inst_stmt = $conn->prepare("SELECT * FROM institutions WHERE id = ? LIMIT 1");
@@ -606,8 +607,12 @@ function checkPermission($module) {
 }
 
 /** Institution-wide academic data access; every other staff role is program-scoped. */
+function hasInstitutionWideAcademicScopeForRole(string $role): bool {
+    return in_array(strtolower(trim($role)), ['super_admin', 'owner', 'admin', 'principal'], true);
+}
+
 function hasInstitutionWideAcademicScope(): bool {
-    return in_array(strtolower((string)($_SESSION['role'] ?? '')), ['super_admin', 'owner', 'admin', 'principal'], true);
+    return hasInstitutionWideAcademicScopeForRole((string)($_SESSION['role'] ?? ''));
 }
 
 /**

@@ -45,7 +45,7 @@
                         $colorIndex = (crc32($hw['subject_name'] ?? 'General') % count($colors));
                         $bg = $colors[abs($colorIndex)];
                         $text = $textColors[abs($colorIndex)];
-                        $can_manage_hw = in_array($user_role ?? '', ['admin', 'owner', 'super_admin'], true) || (int)($hw['created_by'] ?? 0) === (int)$user_id;
+                        $can_manage_hw = hasInstitutionWideAcademicScopeForRole((string)($user_role ?? '')) || (int)($hw['created_by'] ?? 0) === (int)$user_id;
                         $has_actions = !empty($hw['file_path']) || $can_manage_hw;
                     ?>
                     <tr class="homework-item">

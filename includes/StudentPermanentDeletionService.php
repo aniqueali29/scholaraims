@@ -136,11 +136,16 @@ final class StudentPermanentDeletionService
                 throw new DomainException('Student no longer exists in this institution.');
             }
 
-            $snapshotPath = $this->writeEncryptedSnapshot($locked, $actorUserId, $reason);
-            $this->deleteAccountingSources('fee_payment', $this->relatedIds('fee_payments', $studentId));
-            $formVoucherIds = $this->relatedIds('admission_form_vouchers', $studentId);
-            $this->deleteAccountingSources('admission_form_voucher', $formVoucherIds);
+            $accountingSources = $this->accountingSourcesForStudent($studentId);
+            $snapshotPath = $this->writeEncryptedSnapshot($locked, $actorUserId, $reason, $accountingSources);
+            $archiveReference = substr(hash('sha256', basename($snapshotPath)), 0, 16);
+            foreach ($accountingSources as $sourceModule => $sourceIds) {
+                $this->pseudonymizeAccountingSources($sourceModule, $sourceIds, $archiveReference);
+            }
+            $formVoucherIds = $accountingSources['admission_form_voucher'];
             $this->deleteRowsByIds('admission_form_voucher_reissues', 'voucher_id', $formVoucherIds);
+            $refundIds = $accountingSources['admission_refund'];
+            $this->deleteRowsByIds('student_admission_refund_allocations', 'refund_id', $refundIds);
 
             $tables = array_keys($this->dependencyCounts($studentId));
             foreach (self::ANONYMIZE_TABLES as $table) {
@@ -160,11 +165,16 @@ final class StudentPermanentDeletionService
             $delete->close();
 
             $this->deleteLinkedAccountIfUnreferenced((string)($locked['username'] ?? ''));
+            $deletedRoll = (string)($locked['roll_no'] ?? '');
+            $maskedRoll = strlen($deletedRoll) <= 4
+                ? str_repeat('*', strlen($deletedRoll))
+                : substr($deletedRoll, 0, 2) . '***' . substr($deletedRoll, -2);
             $auditDetails = json_encode([
                 'deleted_student_id' => $studentId,
-                'deleted_roll_no' => $locked['roll_no'],
+                'deleted_roll_masked' => $maskedRoll,
                 'reason' => $reason,
-                'encrypted_snapshot' => basename($snapshotPath),
+                'encrypted_snapshot_reference' => $archiveReference,
+                'accounting_evidence_retained' => true,
             ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
             if (!logAdminAction($this->conn, $this->institutionId, $actorEmail, 'STUDENT_PERMANENTLY_DELETED', $auditDetails)) {
                 throw new RuntimeException('Canonical deletion audit could not be recorded.');
@@ -220,7 +230,7 @@ final class StudentPermanentDeletionService
 
     private function relatedIds(string $table, int $studentId): array
     {
-        if (!in_array($table, ['fee_payments', 'admission_form_vouchers'], true) || !$this->tableHasColumn($table, 'student_id')) return [];
+        if (!in_array($table, ['fee_payments', 'admission_form_vouchers', 'student_admission_refunds', 'emergency_receipts'], true) || !$this->tableHasColumn($table, 'student_id')) return [];
         $stmt = $this->conn->prepare("SELECT id FROM `{$table}` WHERE institution_id = ? AND student_id = ?");
         $stmt->bind_param('ii', $this->institutionId, $studentId);
         $stmt->execute();
@@ -229,23 +239,40 @@ final class StudentPermanentDeletionService
         return $ids;
     }
 
-    private function deleteAccountingSources(string $module, array $sourceIds): void
+    private function accountingSourcesForStudent(int $studentId): array
+    {
+        return [
+            'fee_payment' => $this->relatedIds('fee_payments', $studentId),
+            'admission_form_voucher' => $this->relatedIds('admission_form_vouchers', $studentId),
+            'admission_refund' => $this->relatedIds('student_admission_refunds', $studentId),
+            'emergency_receipt' => $this->relatedIds('emergency_receipts', $studentId),
+        ];
+    }
+
+    private function pseudonymizeAccountingSources(string $module, array $sourceIds, string $archiveReference): void
     {
         foreach ($sourceIds as $sourceId) {
-            $find = $this->conn->prepare('SELECT id FROM accounting_vouchers WHERE institution_id = ? AND source_module = ? AND source_id = ?');
+            $find = $this->conn->prepare('SELECT id FROM accounting_vouchers WHERE institution_id = ? AND source_module = ? AND source_id = ? FOR UPDATE');
             $find->bind_param('isi', $this->institutionId, $module, $sourceId);
             $find->execute();
             $voucherIds = array_map('intval', array_column($find->get_result()->fetch_all(MYSQLI_ASSOC), 'id'));
             $find->close();
             foreach ($voucherIds as $voucherId) {
-                $entries = $this->conn->prepare('DELETE FROM accounting_ledger_entries WHERE institution_id = ? AND voucher_id = ?');
-                $entries->bind_param('ii', $this->institutionId, $voucherId);
-                $entries->execute();
-                $entries->close();
-                $voucher = $this->conn->prepare('DELETE FROM accounting_vouchers WHERE institution_id = ? AND id = ?');
-                $voucher->bind_param('ii', $this->institutionId, $voucherId);
-                $voucher->execute();
+                $voucherDescription = "Financial evidence retained after identity deletion [archive {$archiveReference}]";
+                $voucher = $this->conn->prepare('UPDATE accounting_vouchers SET description = ? WHERE institution_id = ? AND id = ?');
+                $voucher->bind_param('sii', $voucherDescription, $this->institutionId, $voucherId);
+                if (!$voucher->execute() || $voucher->affected_rows !== 1) {
+                    throw new RuntimeException('Unable to pseudonymize retained accounting evidence.');
+                }
                 $voucher->close();
+
+                $entryDescription = "Retained {$module} accounting entry [archive {$archiveReference}]";
+                $entries = $this->conn->prepare('UPDATE accounting_ledger_entries SET description = ? WHERE institution_id = ? AND voucher_id = ?');
+                $entries->bind_param('sii', $entryDescription, $this->institutionId, $voucherId);
+                if (!$entries->execute()) {
+                    throw new RuntimeException('Unable to pseudonymize retained accounting entries.');
+                }
+                $entries->close();
             }
         }
     }
@@ -340,7 +367,7 @@ final class StudentPermanentDeletionService
         }
     }
 
-    private function writeEncryptedSnapshot(array $student, int $actorUserId, string $reason): string
+    private function writeEncryptedSnapshot(array $student, int $actorUserId, string $reason, array $accountingSources): string
     {
         $snapshot = [
             'created_at' => date(DATE_ATOM),
@@ -367,6 +394,35 @@ final class StudentPermanentDeletionService
             $stmt->execute();
             $snapshot['tables'][$table] = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
             $stmt->close();
+        }
+
+        $snapshot['tables']['accounting_vouchers'] = [];
+        $snapshot['tables']['accounting_ledger_entries'] = [];
+        $snapshot['tables']['student_admission_refund_allocations'] = [];
+        foreach ($accountingSources['admission_refund'] ?? [] as $refundId) {
+            $stmt = $this->conn->prepare('SELECT * FROM student_admission_refund_allocations WHERE institution_id = ? AND refund_id = ? ORDER BY id');
+            $stmt->bind_param('ii', $this->institutionId, $refundId);
+            $stmt->execute();
+            array_push($snapshot['tables']['student_admission_refund_allocations'], ...$stmt->get_result()->fetch_all(MYSQLI_ASSOC));
+            $stmt->close();
+        }
+        foreach ($accountingSources as $sourceModule => $sourceIds) {
+            foreach ($sourceIds as $sourceId) {
+                $stmt = $this->conn->prepare('SELECT * FROM accounting_vouchers WHERE institution_id = ? AND source_module = ? AND source_id = ?');
+                $stmt->bind_param('isi', $this->institutionId, $sourceModule, $sourceId);
+                $stmt->execute();
+                $vouchers = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+                $stmt->close();
+                foreach ($vouchers as $voucher) {
+                    $snapshot['tables']['accounting_vouchers'][] = $voucher;
+                    $voucherId = (int)$voucher['id'];
+                    $entryStmt = $this->conn->prepare('SELECT * FROM accounting_ledger_entries WHERE institution_id = ? AND voucher_id = ? ORDER BY id');
+                    $entryStmt->bind_param('ii', $this->institutionId, $voucherId);
+                    $entryStmt->execute();
+                    array_push($snapshot['tables']['accounting_ledger_entries'], ...$entryStmt->get_result()->fetch_all(MYSQLI_ASSOC));
+                    $entryStmt->close();
+                }
+            }
         }
 
         $json = json_encode($snapshot, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);

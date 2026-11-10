@@ -1,15 +1,10 @@
 <?php
 $actions = [];
-$role = strtolower((string)($_SESSION['role'] ?? ''));
-$canViewIntake = checkPermission('admission_intake') || checkPermission('finance') || checkPermission('fee_invoices')
-    || in_array($role, ['admin', 'super_admin', 'accountant'], true);
+$canViewIntake = checkPermission('admission_intake') || checkPermission('finance') || checkPermission('fee_invoices');
 $canCollectFees = checkPermission('admission_collect_fees') || $canViewIntake;
 $canOperateStudents = !empty($capabilities['can_students']) || checkPermission('students');
-$canOperateLifecycle = checkPermission('admission_lifecycle')
-    || in_array($role, ['admin', 'super_admin', 'accountant'], true);
-$canViewReports = checkPermission('admission_reports') || $canOperateStudents || checkPermission('registration_records')
-    || checkPermission('fee_invoices') || checkPermission('finance')
-    || in_array($role, ['admin', 'super_admin', 'accountant', 'admissions', 'admission_officer', 'registrar', 'registration', 'operator'], true);
+$canOperateLifecycle = checkPermission('admission_lifecycle');
+$canViewReports = checkPermission('admission_reports');
 if ($canViewIntake) {
     $actions[] = ['label' => 'Admission Intake', 'module' => 'admission_form_vouchers.php', 'icon' => 'fa-clipboard-list', 'tone' => 'blue'];
 }

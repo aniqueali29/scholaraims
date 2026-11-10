@@ -18,6 +18,7 @@ $defaultPaymentMethod = array_key_first($paymentMethods ?? []) ?: 'cash';
                 <form method="POST" data-ajax-self="true" data-fees-submit="submit-payment">
                     <input type="hidden" name="action" value="record_payment">
                     <input type="hidden" name="invoice_id" id="payInvId">
+                    <input type="hidden" name="payment_request_key" value="<?php echo bin2hex(random_bytes(16)); ?>">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
 
                     <!-- Student Info Banner -->

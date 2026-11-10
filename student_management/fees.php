@@ -18,6 +18,7 @@ require_once __DIR__ . '/../includes/AuditEventService.php';
 require_once __DIR__ . '/../includes/StudentFeePlanService.php';
 require_once __DIR__ . '/../includes/FeePaymentOverrideService.php';
 require_once __DIR__ . '/../includes/EmergencyReceiptService.php';
+require_once __DIR__ . '/../includes/FeeCollectionReconciliationService.php';
 
 $rateLimiter = new DatabaseRateLimiter($conn);
 $securityHelper = new SecurityHelper($conn);
@@ -82,9 +83,9 @@ if (!in_array($active_subview, ['plans', 'scholarships', 'catalog'], true)) {
 $userEmail = $_SESSION['email'] ?? '';
 $userId = (int)($_SESSION['user_id'] ?? 0);
 $emergencyReceiptService = new EmergencyReceiptService($conn, $institution_id, $active_session_id, $userId, $inst_tz);
+$collectionReconciliationService = new FeeCollectionReconciliationService($conn, $institution_id, $userId, $inst_tz);
 $userRole = strtolower((string)($_SESSION['role'] ?? ''));
-$can_manage_admissions = checkPermission('admission_lifecycle')
-    || in_array($userRole, ['admin', 'super_admin'], true);
+$can_manage_admissions = checkPermission('admission_lifecycle');
 
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
@@ -93,7 +94,7 @@ if (empty($_SESSION['csrf_token'])) {
 // RBAC Permission Check
 $financePermissions = [
     'fee_invoice_view', 'fee_invoice_issue',
-    'fee_payment_collect', 'fee_payment_reverse', 'fee_payment_date_adjust', 'admission_form_payment_date_adjust', 'fee_invoice_discount', 'fee_invoice_adjust',
+    'fee_payment_collect', 'fee_payment_reverse', 'fee_payment_date_adjust', 'fee_collection_source_correct', 'admission_form_payment_date_adjust', 'fee_invoice_discount', 'fee_invoice_adjust',
     'fee_invoice_delete', 'fee_plan_configure', 'fee_invoice_notify', 'fee_invoice_export',
     'approve_fee_exemption', 'finance_settings',
 ];
@@ -144,6 +145,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         'delete_concession_policy' => ['approve_fee_exemption'],
         'create_invoice' => ['fee_invoice_issue'],
         'record_payment' => ['fee_payment_collect'],
+        'get_collection_correction_options' => ['fee_collection_source_correct', 'emergency_receipt_reconcile'],
+        'correct_payment_collection_source' => ['fee_collection_source_correct', 'emergency_receipt_reconcile'],
+        'correct_emergency_collection_source' => ['fee_collection_source_correct', 'emergency_receipt_reconcile'],
+        'correct_collection_sources_batch' => ['fee_collection_source_correct', 'emergency_receipt_reconcile'],
+        'get_collection_amendment_options' => ['fee_collection_source_correct', 'emergency_receipt_reconcile'],
+        'amend_collection_sources' => ['fee_collection_source_correct', 'emergency_receipt_reconcile'],
         'request_payment_override_otp' => ['fee_payment_collect'],
         'void_payment' => ['fee_payment_reverse'],
         'adjust_payment_date' => ['fee_payment_date_adjust'],
@@ -185,8 +192,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         'export_invoices' => ['fee_invoice_export'],
         'save_settings' => ['finance_settings'],
     ];
-    $requiredPermissions = $actionPermissions[$action] ?? [];
-    $actionAuthorized = $requiredPermissions === [];
+    if (!array_key_exists($action, $actionPermissions)) {
+        header('Content-Type: application/json');
+        http_response_code(400);
+        echo json_encode(['status' => 'error', 'message' => 'Invalid finance action.']);
+        exit;
+    }
+    $requiredPermissions = $actionPermissions[$action];
+    $actionAuthorized = false;
     foreach ($requiredPermissions as $requiredPermission) {
         if (checkPermission($requiredPermission)) {
             $actionAuthorized = true;
@@ -197,6 +210,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         header('Content-Type: application/json');
         http_response_code(403);
         echo json_encode(['status' => 'error', 'message' => 'Unauthorized access for this finance action.']);
+        exit;
+    }
+    if (in_array($action, ['lookup_emergency_voucher_student', 'collect_emergency_voucher'], true)
+        && !checkPermission('emergency_receipt_reconcile')) {
+        header('Content-Type: application/json');
+        http_response_code(403);
+        echo json_encode(['status' => 'error', 'message' => 'Emergency receipt reconciliation permission is required.']);
         exit;
     }
     if (in_array($action, ['preview_scheduled_billing_run', 'export_scheduled_billing_preview', 'issue_scheduled_billing_run'], true)
@@ -452,12 +472,63 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 ['name'=>$_POST['payer_name'] ?? '','relationship'=>$_POST['payer_relationship'] ?? '','cnic'=>$_POST['payer_cnic'] ?? '','phone'=>$_POST['payer_phone'] ?? '','signature_ref'=>$_POST['payer_signature_ref'] ?? ''],
                 [
                     'allow_payment_before_issue_date' => checkPermission('fee_payment_date_adjust'),
+                    'idempotency_key' => $_POST['payment_request_key'] ?? '',
                     'allocation_authorization_source' => $override['authorization_source'] ?? null,
                 ]
             );
             if (($response['status'] ?? '') === 'success' && ($override['authorization_source'] ?? '') === 'otp') {
                 $feePaymentOverrideService->consume();
             }
+            break;
+
+        case 'get_collection_correction_options':
+            $response = $collectionReconciliationService->paymentCorrectionOptions((int)($_POST['payment_id'] ?? 0));
+            break;
+
+        case 'correct_payment_collection_source':
+            $response = $collectionReconciliationService->recordForPayment(
+                (int)($_POST['payment_id'] ?? 0),
+                [[
+                    'source_kind' => 'local_voucher',
+                    'reference_no' => (string)($_POST['voucher_no'] ?? ''),
+                    'amount' => (float)($_POST['amount'] ?? 0),
+                    'received_date' => (string)($_POST['received_date'] ?? ''),
+                ]],
+                (string)($_POST['reason'] ?? '')
+            );
+            break;
+
+        case 'correct_emergency_collection_source':
+            $response = $collectionReconciliationService->recordForCredit(
+                (int)($_POST['student_credit_id'] ?? 0),
+                [
+                    ['source_kind'=>'emergency_voucher','reference_no'=>(string)($_POST['source_1_reference'] ?? ''),'amount'=>(float)($_POST['source_1_amount'] ?? 0),'received_date'=>(string)($_POST['source_1_date'] ?? '')],
+                    ['source_kind'=>'local_voucher','reference_no'=>(string)($_POST['source_2_reference'] ?? ''),'amount'=>(float)($_POST['source_2_amount'] ?? 0),'received_date'=>(string)($_POST['source_2_date'] ?? '')],
+                ],
+                (string)($_POST['reason'] ?? '')
+            );
+            break;
+
+        case 'correct_collection_sources_batch':
+            $corrections = json_decode((string)($_POST['corrections'] ?? ''), true);
+            $response = is_array($corrections)
+                ? $collectionReconciliationService->recordBatch($corrections, (string)($_POST['reason'] ?? ''))
+                : ['status'=>'error','message'=>'The collection correction list is invalid.'];
+            break;
+
+        case 'get_collection_amendment_options':
+            $response = $collectionReconciliationService->amendmentOptions((int)($_POST['reconciliation_id'] ?? 0));
+            break;
+
+        case 'amend_collection_sources':
+            $sources = json_decode((string)($_POST['sources'] ?? ''), true);
+            $response = is_array($sources)
+                ? $collectionReconciliationService->amendCorrection(
+                    (int)($_POST['reconciliation_id'] ?? 0),
+                    $sources,
+                    (string)($_POST['reason'] ?? '')
+                )
+                : ['status'=>'error','message'=>'The amended collection sources are invalid.'];
             break;
 
         case 'request_payment_override_otp':
@@ -509,8 +580,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
         case 'find_invoice_by_ref':
             $lookupRef = strtoupper(trim((string)($_POST['ref'] ?? '')));
-            if (str_starts_with($lookupRef, 'F-') && !checkPermission('fee_payment_collect')) {
-                $response = ['status'=>'error','message'=>'Fee collection permission is required for emergency vouchers.'];
+            if (str_starts_with($lookupRef, 'F-')
+                && (!checkPermission('fee_payment_collect') || !checkPermission('emergency_receipt_reconcile'))) {
+                $response = ['status'=>'error','message'=>'Fee collection and emergency receipt reconciliation permissions are required for emergency vouchers.'];
                 break;
             }
             $response = preg_match('/^F-\d{5,}$/', $lookupRef)

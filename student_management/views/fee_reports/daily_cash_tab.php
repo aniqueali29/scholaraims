@@ -15,6 +15,7 @@ $dailyData = $daily_cash_report ?? [
     'total_collected'    => 0.0,
     'cash_total'         => 0.0,
     'bank_total'         => 0.0,
+    'voucher_total'      => 0.0,
     'transaction_count'  => 0,
     'unique_students'    => 0,
     'cashier_breakdown'  => [],
@@ -120,6 +121,7 @@ ob_start();
         <option value="bank" <?= ($activeFilters['payment_method'] ?? '') === 'bank' ? 'selected' : '' ?>>Bank</option>
         <option value="bank_transfer" <?= ($activeFilters['payment_method'] ?? '') === 'bank_transfer' ? 'selected' : '' ?>>Transfer</option>
         <option value="online" <?= ($activeFilters['payment_method'] ?? '') === 'online' ? 'selected' : '' ?>>Online</option>
+        <option value="voucher" <?= ($activeFilters['payment_method'] ?? '') === 'voucher' ? 'selected' : '' ?>>Documented Voucher</option>
     </select>
 </div>
 
@@ -262,7 +264,9 @@ ob_start();
                 <tr class="daily-cash-row">
                     <td class="ps-3" data-label="Receipt #">
                         <span class="badge bg-light text-primary border font-size-12 px-2 py-1 font-monospace">
-                            RCPT-#<?= (int)$r['receipt_id'] ?>
+                            <?= ($r['receipt_type'] ?? '') === 'collection_reconciliation'
+                                ? 'VOUCHER ' . htmlspecialchars((string)($r['transaction_ref'] ?? ''), ENT_QUOTES, 'UTF-8')
+                                : 'RCPT-#' . (int)$r['receipt_id'] ?>
                         </span>
                     </td>
                     <td data-label="Captured At">
@@ -342,6 +346,7 @@ ob_start();
                 <td colspan="2" class="text-end text-muted font-size-12">
                     Cash: <strong class="text-primary font-monospace"><?= htmlspecialchars($currSymbol, ENT_QUOTES, 'UTF-8') ?> <?= number_format((float)$dailyData['cash_total'], 2) ?></strong>
                     &bull; Bank: <strong class="text-info font-monospace"><?= htmlspecialchars($currSymbol, ENT_QUOTES, 'UTF-8') ?> <?= number_format((float)$dailyData['bank_total'], 2) ?></strong>
+                    <?php if ((float)($dailyData['voucher_total'] ?? 0) > 0): ?>&bull; Documented vouchers: <strong class="text-warning font-monospace"><?= htmlspecialchars($currSymbol, ENT_QUOTES, 'UTF-8') ?> <?= number_format((float)$dailyData['voucher_total'], 2) ?></strong><?php endif; ?>
                 </td>
                 <td class="text-end pe-3 font-monospace text-success font-size-14">
                     <?= htmlspecialchars($currSymbol, ENT_QUOTES, 'UTF-8') ?> <?= number_format((float)$dailyData['total_collected'], 2) ?>

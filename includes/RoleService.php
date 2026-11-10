@@ -32,6 +32,30 @@ class RoleService {
         return array_keys(self::getModuleCatalog());
     }
 
+    /** Permissions that the current actor is allowed to delegate to another role. */
+    public static function getAssignablePermissions(string $callerRole, array $callerPermissions): array {
+        $allowed = self::getAllowedModules();
+        if (strtolower(trim($callerRole)) === 'super_admin') {
+            return $allowed;
+        }
+
+        $protected = RolePermissionCatalog::CATEGORIES['Administration & Security'] ?? [];
+        $allowed = array_values(array_diff($allowed, $protected));
+        return in_array('all', $callerPermissions, true)
+            ? $allowed
+            : array_values(array_intersect($allowed, $callerPermissions));
+    }
+
+    /** Prevent lower-authority role managers from editing or deleting stronger roles. */
+    public static function canManagePermissionSet(string $permissions, string $callerRole, array $callerPermissions): bool {
+        if (strtolower(trim($callerRole)) === 'super_admin') {
+            return true;
+        }
+        $current = array_values(array_filter(array_map('trim', explode(',', $permissions))));
+        return !in_array('all', $current, true)
+            && !array_diff($current, self::getAssignablePermissions($callerRole, $callerPermissions));
+    }
+
     /** Initial role templates used only while provisioning a new institution. */
     public static function getSystemRolesMap(): array {
         return ['super_admin' => [
@@ -196,7 +220,7 @@ class RoleService {
     /**
      * Render the HTML checkbox grid for role permission configuration modal.
      */
-    public static function renderRoleEditHtml(array $role, array $designations = []): string {
+    public static function renderRoleEditHtml(array $role, array $designations = [], ?array $visiblePermissions = null): string {
         $currentPerms = explode(',', (string)($role['permissions'] ?? ''));
         $fullModulesList = self::getModuleCatalog();
         $permissionCategories = self::getPermissionCategories();
@@ -270,6 +294,7 @@ class RoleService {
 
             foreach ($permissionKeys as $key) {
                 if (!isset($fullModulesList[$key])) continue;
+                if ($visiblePermissions !== null && !in_array($key, $visiblePermissions, true)) continue;
                 $label = $fullModulesList[$key];
                 $checked = in_array($key, $currentPerms, true) || in_array('all', $currentPerms, true) ? 'checked' : '';
                 $sKey = htmlspecialchars($key, ENT_QUOTES, 'UTF-8');
@@ -294,15 +319,32 @@ class RoleService {
     /**
      * Update permissions and default designation with whitelist validation.
      */
-    public static function updatePermissions(mysqli $conn, int $institutionId, int $roleId, array $submittedPerms, string $userEmail, ?string $defaultDesignation = null, ?bool $isDepartmentHead = null): array {
+    public static function updatePermissions(
+        mysqli $conn,
+        int $institutionId,
+        int $roleId,
+        array $submittedPerms,
+        string $userEmail,
+        string $callerRole,
+        array $callerPermissions,
+        ?string $defaultDesignation = null,
+        ?bool $isDepartmentHead = null
+    ): array {
         if ($roleId <= 0) {
             return ['success' => false, 'message' => 'Role ID missing', 'code' => 400];
         }
 
         $allowedModules = self::getAllowedModules();
-        $validPerms = in_array('all', $submittedPerms, true)
+        $isSuperAdmin = strtolower(trim($callerRole)) === 'super_admin';
+        $assignableModules = self::getAssignablePermissions($callerRole, $callerPermissions);
+        $requestedAll = in_array('all', $submittedPerms, true);
+        $validPerms = $requestedAll && $isSuperAdmin
             ? ['all']
-            : array_intersect($submittedPerms, $allowedModules);
+            : array_values(array_intersect($submittedPerms, $assignableModules));
+        $knownRequestedPerms = array_values(array_intersect($submittedPerms, array_merge($allowedModules, ['all'])));
+        if (($requestedAll && !$isSuperAdmin) || array_diff($knownRequestedPerms, $validPerms)) {
+            return ['success' => false, 'message' => 'You cannot grant permissions that you do not hold.', 'code' => 403];
+        }
         $perms = implode(',', $validPerms);
 
         $defaultDesignation = $defaultDesignation !== null ? trim($defaultDesignation) : null;
@@ -321,6 +363,10 @@ class RoleService {
 
         if (!$rData) {
             return ['success' => false, 'message' => 'Role not found.', 'code' => 404];
+        }
+
+        if (!self::canManagePermissionSet((string)($rData['permissions'] ?? ''), $callerRole, $callerPermissions)) {
+            return ['success' => false, 'message' => 'This role contains permissions above your authority.', 'code' => 403];
         }
 
         $rName = $rData['role_name'] ?? 'Role';
@@ -371,7 +417,14 @@ class RoleService {
     }
 
     /** Delete an unassigned role while preserving at least one role-management authority. */
-    public static function deleteRole(mysqli $conn, int $institutionId, int $roleId, string $userEmail): array {
+    public static function deleteRole(
+        mysqli $conn,
+        int $institutionId,
+        int $roleId,
+        string $userEmail,
+        string $callerRole,
+        array $callerPermissions
+    ): array {
         if ($roleId <= 0) {
             return ['success' => false, 'message' => 'Role ID missing', 'code' => 400];
         }
@@ -387,6 +440,9 @@ class RoleService {
 
         if (!$role) {
             return ['success' => false, 'message' => 'Role not found.', 'code' => 404];
+        }
+        if (!self::canManagePermissionSet((string)($role['permissions'] ?? ''), $callerRole, $callerPermissions)) {
+            return ['success' => false, 'message' => 'This role contains permissions above your authority.', 'code' => 403];
         }
         $roleSlug = strtolower(trim((string)($role['role_slug'] ?? '')));
         $countStmt = $conn->prepare("SELECT COUNT(*) AS c FROM users WHERE institution_id = ? AND LOWER(role) = ?");

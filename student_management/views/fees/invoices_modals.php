@@ -164,6 +164,114 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
     </div>
 </div>
 
+<?php if (!empty($can_correct_collection_sources)): ?>
+<div class="modal fade" id="legacyCollectionSourceModal" tabindex="-1" aria-labelledby="legacyCollectionSourceTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 rounded-4 shadow">
+            <form data-fee-submit="submit-legacy-collection-source">
+                <div class="modal-header border-0">
+                    <div><h5 class="modal-title fw-bold" id="legacyCollectionSourceTitle">Correct Collection Source</h5><div class="small text-muted">Documents the old paper voucher without changing invoice allocations.</div></div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body pt-0">
+                    <input type="hidden" name="action" value="correct_payment_collection_source">
+                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                    <input type="hidden" name="payment_id">
+                    <div class="alert alert-light border small" id="legacyCollectionSourceSummary">Loading collection…</div>
+                    <div class="mb-3"><label class="form-label fw-bold">Old local voucher number</label><input class="form-control" name="voucher_no" maxlength="100" autocomplete="off" required></div>
+                    <div class="row g-3 mb-3">
+                        <div class="col-sm-6"><label class="form-label fw-bold">Amount received</label><input class="form-control" type="number" name="amount" min="0.01" step="0.01" readonly required></div>
+                        <div class="col-sm-6"><label class="form-label fw-bold">Received date</label><input class="form-control" type="date" name="received_date" max="<?php echo htmlspecialchars($businessDate, ENT_QUOTES, 'UTF-8'); ?>" required></div>
+                    </div>
+                    <div><label class="form-label fw-bold">Correction reason</label><textarea class="form-control" name="reason" rows="2" minlength="10" maxlength="500" required>Record the original old college voucher used for this collection</textarea></div>
+                </div>
+                <div class="modal-footer border-0"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-warning fw-bold">Save Audited Source</button></div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="emergencyCollectionSourceModal" tabindex="-1" aria-labelledby="emergencyCollectionSourceTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 rounded-4 shadow">
+            <form data-fee-submit="submit-emergency-collection-source">
+                <div class="modal-header border-0">
+                    <div><h5 class="modal-title fw-bold" id="emergencyCollectionSourceTitle">Correct Emergency Voucher Sources</h5><div class="small text-muted">Documents the real paper vouchers without changing invoice allocations.</div></div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body pt-0">
+                    <input type="hidden" name="action" value="correct_emergency_collection_source">
+                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                    <input type="hidden" name="student_credit_id">
+                    <div class="alert alert-warning py-2" id="emergencyCollectionSourceSummary"></div>
+                    <div class="row g-3">
+                        <div class="col-12"><h6 class="mb-0">Controlled emergency voucher</h6></div>
+                        <div class="col-md-4"><label class="form-label">Voucher number</label><input class="form-control" name="source_1_reference" readonly required></div>
+                        <div class="col-md-4"><label class="form-label">Amount</label><input class="form-control" type="number" name="source_1_amount" min="0.01" step="0.01" required></div>
+                        <div class="col-md-4"><label class="form-label">Received date</label><input class="form-control" type="date" name="source_1_date" max="<?php echo htmlspecialchars($businessDate, ENT_QUOTES, 'UTF-8'); ?>" required></div>
+                        <div class="col-12"><h6 class="mb-0 mt-2">Old local voucher</h6></div>
+                        <div class="col-md-4"><label class="form-label">Voucher number</label><input class="form-control" name="source_2_reference" maxlength="100" required></div>
+                        <div class="col-md-4"><label class="form-label">Amount</label><input class="form-control" type="number" name="source_2_amount" min="0.01" step="0.01" required></div>
+                        <div class="col-md-4"><label class="form-label">Received date</label><input class="form-control" type="date" name="source_2_date" max="<?php echo htmlspecialchars($businessDate, ENT_QUOTES, 'UTF-8'); ?>" required></div>
+                        <div class="col-12"><label class="form-label">Correction reason</label><input class="form-control" name="reason" minlength="10" maxlength="500" value="Match portal allocations with the original paper vouchers" required></div>
+                    </div>
+                </div>
+                <div class="modal-footer border-0"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-warning fw-bold">Save Audited Sources</button></div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="batchCollectionSourceModal" tabindex="-1" aria-labelledby="batchCollectionSourceTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable modal-fullscreen-sm-down">
+        <div class="modal-content collection-correction-modal">
+            <form data-fee-submit="submit-collection-sources-batch">
+                <div class="modal-header collection-correction-header">
+                    <div class="collection-correction-identity">
+                        <span class="collection-correction-icon"><i class="fas fa-scale-balanced" aria-hidden="true"></i></span>
+                        <div><span class="collection-correction-eyebrow">Audited financial correction</span><h5 class="modal-title" id="batchCollectionSourceTitle">Correct All Collection Sources</h5><div>Match portal allocations with the original paper vouchers.</div></div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body collection-correction-body">
+                    <input type="hidden" name="action" value="correct_collection_sources_batch">
+                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                    <div class="collection-correction-notice"><i class="fas fa-shield-halved" aria-hidden="true"></i><div><strong id="batchCollectionSourceSummary">Select the collections you want to correct.</strong><span>Selected rows with the same voucher number and received date become one physical voucher in history and reports.</span></div></div>
+                    <div id="batchCollectionSourceRows" class="d-grid gap-3"></div>
+                    <div class="collection-correction-reason"><label class="form-label"><i class="fas fa-pen-to-square me-2" aria-hidden="true"></i>Correction reason</label><textarea class="form-control" name="reason" rows="2" minlength="10" maxlength="500" required>Match the system allocations with the original paper vouchers</textarea></div>
+                </div>
+                <div class="modal-footer collection-correction-footer"><span><i class="fas fa-lock me-2" aria-hidden="true"></i>Each correction is permanently audited</span><div><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-warning fw-bold" disabled><i class="fas fa-floppy-disk me-2" aria-hidden="true"></i>Save Selected Sources</button></div></div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="collectionSourceAmendmentModal" tabindex="-1" aria-labelledby="collectionSourceAmendmentTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable modal-fullscreen-sm-down">
+        <div class="modal-content collection-correction-modal">
+            <form data-fee-submit="submit-collection-source-amendment">
+                <div class="modal-header collection-correction-header">
+                    <div class="collection-correction-identity">
+                        <span class="collection-correction-icon"><i class="fas fa-file-pen" aria-hidden="true"></i></span>
+                        <div><span class="collection-correction-eyebrow">Audited amendment</span><h5 class="modal-title" id="collectionSourceAmendmentTitle">Amend Collection Sources</h5><div>The old correction remains preserved and is superseded atomically.</div></div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body collection-correction-body">
+                    <input type="hidden" name="action" value="amend_collection_sources">
+                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                    <input type="hidden" name="reconciliation_id">
+                    <div class="collection-correction-notice"><i class="fas fa-shield-halved" aria-hidden="true"></i><div><strong id="collectionSourceAmendmentSummary">Loading audited correction…</strong><span>Invoice allocations and balances will remain unchanged.</span></div></div>
+                    <div id="collectionSourceAmendmentRows" class="d-grid gap-3"></div>
+                    <div class="collection-correction-reason"><label class="form-label"><i class="fas fa-pen-to-square me-2" aria-hidden="true"></i>Amendment reason</label><textarea class="form-control" name="reason" rows="2" minlength="10" maxlength="500" required placeholder="Explain why the audited source evidence must be replaced"></textarea></div>
+                </div>
+                <div class="modal-footer collection-correction-footer"><span><i class="fas fa-clock-rotate-left me-2" aria-hidden="true"></i>Original evidence remains in audit history</span><div><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-warning fw-bold"><i class="fas fa-file-circle-check me-2" aria-hidden="true"></i>Save Audited Amendment</button></div></div>
+            </form>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
 <?php if (!empty($can_collect_payments)): ?>
 <div class="modal fade" id="bulkPaymentModal" tabindex="-1" aria-labelledby="bulkPaymentModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
@@ -202,6 +310,7 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
             <form id="recordPaymentForm" class="payment-modal-form" method="POST" data-ajax-self="true" data-fee-submit="submit-payment">
                 <input type="hidden" name="action" value="record_payment">
                 <input type="hidden" name="invoice_id" id="payInvId">
+                <input type="hidden" name="payment_request_key" value="<?php echo bin2hex(random_bytes(16)); ?>">
                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
                 <div class="modal-body p-0 payment-modal-body">
                     <div class="payment-modal-top">
@@ -1257,6 +1366,18 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
                         <div class="table-responsive ledger-table-wrap"><table id="ledgerTable" class="table ledger-table align-middle"><thead><tr><th>Issue Date</th><th>Due Date</th><th>Last Received</th><th>Invoice title</th><th class="text-end">Billed</th><th class="text-end">Discount</th><th class="text-end">Paid</th><th class="text-end">Balance</th><th class="text-center">Status</th></tr></thead><tbody id="ledgerTableBody"></tbody></table></div>
                     </div>
                     <div class="tab-pane fade" id="tab-payments" role="tabpanel" aria-labelledby="ledgerPaymentsTab" tabindex="0">
+                        <?php if (!empty($can_correct_collection_sources)): ?>
+                        <div id="ledgerCollectionSourceToolbar" class="d-none ledger-source-toolbar">
+                            <div class="ledger-source-heading">
+                                <span class="ledger-source-icon"><i class="fas fa-scale-balanced" aria-hidden="true"></i></span>
+                                <div><label>Correct collection sources</label><span>Review every eligible original collection together.</span></div>
+                            </div>
+                            <div class="ledger-source-controls">
+                                <span class="small text-muted" id="ledgerCollectionSourceCount"></span>
+                                <button type="button" class="btn btn-warning btn-sm text-nowrap" data-fee-action="open-collection-source-workspace">Review all</button>
+                            </div>
+                        </div>
+                        <?php endif; ?>
                         <div class="table-responsive ledger-table-wrap"><table id="ledgerPaymentTable" class="table ledger-table align-middle"><thead><tr><th>Issue Date</th><th>Due Date</th><th>Received Date</th><th>Invoice reference</th><th>Source / Remarks</th><th>Method</th><th class="text-end">Amount</th></tr></thead><tbody id="ledgerPaymentBody"></tbody></table></div>
                     </div>
                 </div>

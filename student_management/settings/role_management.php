@@ -7,11 +7,14 @@
 require_once('../../includes/security_headers.php');
 require_once('../../connection/db_config.php');
 require_once('../../includes/session_config.php');
+require_once('../../includes/security.php');
 require_once('../../includes/app_context.php');
 require_once('../../includes/RoleService.php');
 require_once('../../includes/DesignationService.php');
 
 $isAjax = isset($_GET['ajax']) || strtolower((string)($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest';
+requireLogin($_SERVER['REQUEST_URI'] ?? null, $isAjax, ['status' => 'error', 'message' => 'Session expired. Please login again.']);
+
 if (!checkPermission('role_management')) {
     if ($isAjax) {
         http_response_code(403);
@@ -22,7 +25,8 @@ if (!checkPermission('role_management')) {
     exit;
 }
 
-$institution_id = (int)($_SESSION['institution_id'] ?? 0);
+$institution = requireInstitutionApproval($conn, '../institution_register.php');
+$institution_id = (int)$institution['id'];
 $roles = RoleService::syncAndGetRoles($conn, $institution_id);
 $staff_counts = RoleService::getRoleStaffCounts($conn, $institution_id);
 $full_modules_list = RoleService::getModuleCatalog();

@@ -7,12 +7,15 @@
 require_once('../connection/db_config.php');
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
+require_once('../includes/security.php');
 require_once('../includes/app_context.php');
 require_once('../includes/license_helper.php');
 require_once('../includes/student_security_helpers.php');
 require_once('../includes/LibraryService.php');
 
 // 1. Authorization
+requireLogin($_SERVER['REQUEST_URI'] ?? null);
+
 if (!isset($_SESSION['role']) || ($_SESSION['role'] !== 'student' && (empty($_SESSION['is_demo']) || $_SESSION['is_demo'] !== true))) {
     http_response_code(403);
     die("Access Denied. Students only.");

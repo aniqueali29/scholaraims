@@ -1466,7 +1466,11 @@
         } else if (actId === 'refund') {
             formTitle.textContent = 'Issue Admission Refund';
             actionInput.value = 'issue_refund';
+            const refundRequestKey = (window.crypto && typeof window.crypto.randomUUID === 'function')
+                ? window.crypto.randomUUID()
+                : `${Date.now()}-${Math.random().toString(16).slice(2)}-${Math.random().toString(16).slice(2)}`;
             fields.innerHTML = `
+                <input type="hidden" name="refund_request_key" value="${refundRequestKey}">
                 <div class="col-md-4">
                     <label class="form-label fw-semibold">Refund Amount (Rs.) *</label>
                     <input type="number" step="0.01" name="amount" class="form-control" placeholder="0.00" required>

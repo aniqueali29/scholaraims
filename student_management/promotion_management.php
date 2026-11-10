@@ -40,13 +40,12 @@ $email = (string)($_SESSION['email'] ?? '');
 $user_role = strtolower((string)($_SESSION['role'] ?? ''));
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 
-$is_admin_role = in_array($user_role, ['admin', 'super_admin', 'owner'], true);
-$is_restricted_role = !$is_admin_role;
+$is_restricted_role = !hasInstitutionWideAcademicScopeForRole($user_role);
 
 $user_tech_ids = DepartmentService::getUserTechnologyIds($conn, $user_id);
 $user_tech_id = !empty($user_tech_ids) ? $user_tech_ids[0] : 0;
 
-$can_manage_promotion = checkPermission('promotion_management') || $is_admin_role;
+$can_manage_promotion = checkPermission('promotion_management');
 
 if (!$can_manage_promotion) {
     if ($isAjax) {
@@ -161,7 +160,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         }
 
         $actionType = trim((string)($_POST['action_type'] ?? 'promote'));
-        if ($actionType === 'readmit' && !checkPermission('readmit_student') && !$is_admin_role) {
+        if ($actionType === 'readmit' && !checkPermission('readmit_student')) {
             http_response_code(403);
             echo json_encode(['status' => 'error', 'message' => 'Readmit Student permission is required for this action.']);
             exit;

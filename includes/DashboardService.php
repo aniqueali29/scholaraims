@@ -177,8 +177,7 @@ class DashboardService {
         $sessionPermissions = $session['permissions'] ?? [];
         $hasAllPermissions = $sessionPermissions === 'all'
             || (is_array($sessionPermissions) && in_array('all', $sessionPermissions, true));
-        $isAdmin = in_array($userRole, ['admin', 'super_admin', 'super admin', 'principal', 'headmaster', 'director', 'owner'], true)
-            || $hasAllPermissions;
+        $isAdmin = $hasAllPermissions;
 
         $canStudents   = $isAdmin || checkPermission('students');
         $canAttendance = $isAdmin || checkPermission('attendance');

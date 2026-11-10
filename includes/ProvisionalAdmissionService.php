@@ -587,6 +587,145 @@ class ProvisionalAdmissionService {
         ];
     }
 
+    public function restoreExpiredReservation(int $voucherId, string $reason, string $userEmail, int $userId): array {
+        $reason = trim($reason);
+        if ($voucherId <= 0 || $userId <= 0 || mb_strlen($reason) < 10 || mb_strlen($reason) > 255) {
+            return ['status' => 'error', 'message' => 'A valid voucher and a reason of 10–255 characters are required.'];
+        }
+
+        $this->conn->begin_transaction();
+        try {
+            $stmt = $this->conn->prepare("SELECT v.id, v.voucher_no, v.student_id, v.session_id, v.status, v.workflow_status,
+                    v.amount, v.paid_amount,
+                    sa.id AS admission_id, sa.status AS admission_status, sa.technology_id, sa.academic_session_id,
+                    s.status AS student_status
+                FROM admission_form_vouchers v
+                JOIN student_admissions sa ON sa.student_id = v.student_id AND sa.institution_id = v.institution_id
+                    AND sa.academic_session_id = v.session_id AND sa.admission_form_no = v.voucher_no
+                JOIN students s ON s.id = v.student_id AND s.institution_id = v.institution_id
+                WHERE v.id = ? AND v.institution_id = ? AND sa.status = 'expired'
+                ORDER BY sa.id DESC LIMIT 1 FOR UPDATE");
+            $stmt->bind_param('ii', $voucherId, $this->institutionId);
+            $stmt->execute();
+            $row = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            if (!$row || $row['status'] !== 'paid' || (float)$row['paid_amount'] + 0.009 < (float)$row['amount']
+                || $row['workflow_status'] !== 'expired'
+                || $row['student_status'] !== 'inactive') {
+                throw new DomainException('Only an expired admission with its paid form voucher can be restored.');
+            }
+            $studentId = (int)$row['student_id'];
+            $admissionId = (int)$row['admission_id'];
+            $sessionId = (int)$row['academic_session_id'];
+
+            $other = $this->conn->prepare("SELECT id FROM student_admissions WHERE institution_id = ? AND student_id = ?
+                AND id <> ? AND status IN ('active','pending_payment','pending_confirmation','frozen') LIMIT 1 FOR UPDATE");
+            $other->bind_param('iii', $this->institutionId, $studentId, $admissionId);
+            $other->execute();
+            $hasOtherAdmission = (bool)$other->get_result()->fetch_assoc();
+            $other->close();
+            if ($hasOtherAdmission) {
+                throw new DomainException('This student already has another active admission.');
+            }
+
+            (new ProgramCapacityService($this->conn, $this->institutionId, $sessionId))->assertAndLockSeat(
+                (int)$row['technology_id'], $sessionId, null, false, null, $userEmail, $studentId
+            );
+
+            $assignments = $this->conn->prepare("SELECT id FROM student_fee_plan_assignments
+                WHERE institution_id = ? AND student_id = ? AND admission_id = ? AND status = 'expired' FOR UPDATE");
+            $assignments->bind_param('iii', $this->institutionId, $studentId, $admissionId);
+            $assignments->execute();
+            $assignmentIds = array_map('intval', array_column($assignments->get_result()->fetch_all(MYSQLI_ASSOC), 'id'));
+            $assignments->close();
+            if (!$assignmentIds) {
+                throw new DomainException('Expired fee assignments were not found; review this admission manually.');
+            }
+
+            $placeholders = implode(',', array_fill(0, count($assignmentIds), '?'));
+            $params = array_merge([$this->institutionId, $studentId], $assignmentIds);
+            $invoices = $this->conn->prepare("SELECT fi.id, fi.paid_amount FROM fee_invoices fi
+                WHERE fi.institution_id = ? AND fi.student_id = ? AND fi.status = 'cancelled'
+                  AND (fi.fee_assignment_id IN ({$placeholders}) OR EXISTS (
+                    SELECT 1 FROM fee_invoice_items fii WHERE fii.invoice_id = fi.id
+                      AND fii.institution_id = fi.institution_id AND fii.fee_assignment_id IN ({$placeholders})
+                  )) FOR UPDATE");
+            $invoices->bind_param('ii' . str_repeat('i', count($assignmentIds) * 2), ...array_merge($params, $assignmentIds));
+            $invoices->execute();
+            $invoiceRows = $invoices->get_result()->fetch_all(MYSQLI_ASSOC);
+            $invoices->close();
+            if (!$invoiceRows || array_filter($invoiceRows, static fn(array $invoice): bool => (float)$invoice['paid_amount'] > 0.009)) {
+                throw new DomainException('Cancelled fee invoices need manual payment review before restoration.');
+            }
+
+            $holdUntil = (new DateTimeImmutable('now', $this->instTz))->modify('+' . $this->getSeatHoldHours() . ' hours');
+            $dueDate = $holdUntil->format('Y-m-d');
+            $invoiceIds = array_map('intval', array_column($invoiceRows, 'id'));
+            $invoicePlaceholders = implode(',', array_fill(0, count($invoiceIds), '?'));
+            $restoreInvoices = $this->conn->prepare("UPDATE fee_invoices SET status = 'unpaid', due_date = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE institution_id = ? AND student_id = ? AND status = 'cancelled' AND paid_amount = 0
+                  AND id IN ({$invoicePlaceholders})");
+            $restoreInvoices->bind_param('sii' . str_repeat('i', count($invoiceIds)), $dueDate, $this->institutionId, $studentId, ...$invoiceIds);
+            $restoreInvoices->execute();
+            if ($restoreInvoices->affected_rows !== count($invoiceIds)) throw new RuntimeException('Fee invoices changed during restoration.');
+            $restoreInvoices->close();
+
+            $restoreAssignments = $this->conn->prepare("UPDATE student_fee_plan_assignments SET status = 'active', updated_at = CURRENT_TIMESTAMP
+                WHERE institution_id = ? AND student_id = ? AND admission_id = ? AND status = 'expired'");
+            $restoreAssignments->bind_param('iii', $this->institutionId, $studentId, $admissionId);
+            $restoreAssignments->execute();
+            if ($restoreAssignments->affected_rows !== count($assignmentIds)) throw new RuntimeException('Fee assignments changed during restoration.');
+            $restoreAssignments->close();
+
+            $admission = $this->conn->prepare("UPDATE student_admissions SET status = 'pending_payment',
+                seat_reserved_at = CURRENT_TIMESTAMP, seat_reserved_until = ?, updated_by_user_id = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE id = ? AND institution_id = ? AND status = 'expired'");
+            $until = $holdUntil->format('Y-m-d H:i:s');
+            $admission->bind_param('siii', $until, $userId, $admissionId, $this->institutionId);
+            $admission->execute();
+            if ($admission->affected_rows !== 1) throw new RuntimeException('Admission changed during restoration.');
+            $admission->close();
+
+            $student = $this->conn->prepare("UPDATE students SET status = 'pending_payment' WHERE id = ? AND institution_id = ? AND status = 'inactive'");
+            $student->bind_param('ii', $studentId, $this->institutionId);
+            $student->execute();
+            if ($student->affected_rows !== 1) throw new RuntimeException('Student changed during restoration.');
+            $student->close();
+
+            $voucher = $this->conn->prepare("UPDATE admission_form_vouchers SET workflow_status = 'provisional', updated_at = CURRENT_TIMESTAMP
+                WHERE id = ? AND institution_id = ? AND student_id = ? AND status = 'paid' AND workflow_status = 'expired'");
+            $voucher->bind_param('iii', $voucherId, $this->institutionId, $studentId);
+            $voucher->execute();
+            if ($voucher->affected_rows !== 1) throw new RuntimeException('Voucher changed during restoration.');
+            $voucher->close();
+
+            $today = (new DateTimeImmutable('now', $this->instTz))->format('Y-m-d');
+            $history = $this->conn->prepare("INSERT INTO student_admission_status_history
+                (institution_id, student_id, admission_id, action_type, status_before, status_after, effective_date, reason, remarks, changed_by_user_id)
+                VALUES (?, ?, ?, 'reservation_restored', 'expired', 'pending_payment', ?, ?, ?, ?)");
+            $remarks = 'Restored paid form voucher ' . $row['voucher_no'] . '; seat hold until ' . $until . '; restored invoice IDs: ' . implode(',', $invoiceIds);
+            $history->bind_param('iiisssi', $this->institutionId, $studentId, $admissionId, $today, $reason, $remarks, $userId);
+            if (!$history->execute()) throw new RuntimeException('Unable to record admission restoration history.');
+            $history->close();
+            if (!logAdminAction($this->conn, $this->institutionId, $userEmail, 'PROVISIONAL_ADMISSION_RESTORED',
+                "Restored expired admission {$admissionId} for student {$studentId}; reason: {$reason}")) {
+                throw new RuntimeException('Unable to audit admission restoration.');
+            }
+
+            $eligibility = (new AdmissionPaymentGateService($this->conn, $this->institutionId, $this->instTz))
+                ->reconcile($studentId, $userId, $userEmail);
+            if (!$this->conn->commit()) throw new RuntimeException('Unable to commit admission restoration.');
+            return ['status' => 'success', 'message' => ($eligibility['eligible'] ?? false)
+                ? 'Admission restored and payments verified. Continue to final admission confirmation.'
+                : 'Admission restored. Review and collect the remaining required admission fees before confirmation.'];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            if ($e instanceof DomainException) return ['status' => 'error', 'message' => $e->getMessage()];
+            error_log('Expired provisional admission restoration failed: ' . $e->getMessage());
+            return ['status' => 'error', 'message' => 'Unable to restore this admission. No records were changed.'];
+        }
+    }
+
     private function lockPaidVoucher(string $voucherRef): array {
         $voucherId = ctype_digit(ltrim($voucherRef, '#')) ? (int)ltrim($voucherRef, '#') : 0;
         $stmt = $this->conn->prepare("

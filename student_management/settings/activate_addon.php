@@ -5,9 +5,12 @@ header('Content-Type: application/json');
 require_once '../../includes/security_headers.php';
 require_once '../../connection/db_config.php';
 require_once '../../includes/session_config.php';
+require_once '../../includes/security.php';
 require_once '../../includes/app_context.php';
 require_once '../../includes/AddonLicenseService.php';
 require_once '../../includes/license_helper.php';
+
+requireLogin($_SERVER['REQUEST_URI'] ?? null, true, ['success' => false, 'message' => 'Session expired. Please login again.']);
 
 if (!checkPermission('module_management')) {
     http_response_code(403);

@@ -184,7 +184,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $_POST['transaction_ref'] ?? null,
                     null,
                     [],
-                    ['allow_payment_before_issue_date' => checkPermission('fee_payment_date_adjust')]
+                    [
+                        'allow_payment_before_issue_date' => checkPermission('fee_payment_date_adjust'),
+                        'idempotency_key' => $_POST['payment_request_key'] ?? '',
+                    ]
                 );
             }
         } elseif ($action === 'collect_admission_form_voucher') {
@@ -439,6 +442,7 @@ if (empty($_GET['ajax'])):
                         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
                         <input type="hidden" name="action" value="collect_invoice">
                         <input type="hidden" name="invoice_id" value="<?php echo (int)$inv['id']; ?>">
+                        <input type="hidden" name="payment_request_key" value="<?php echo bin2hex(random_bytes(16)); ?>">
                         <input type="hidden" name="ref" value="<?php echo htmlspecialchars($ref, ENT_QUOTES, 'UTF-8'); ?>">
                         <div class="col-md-4">
                             <label class="form-label small fw-bold text-muted">Amount</label>

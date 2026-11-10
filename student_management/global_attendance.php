@@ -37,7 +37,7 @@ if (!checkPermission('attendance_scanning') && !checkPermission('attendance_scan
 }
 $canScanAttendance = checkPermission('attendance_scanning') || checkPermission('attendance');
 $canViewScanRecords = checkPermission('attendance_scan_records') || checkPermission('attendance');
-$canConfigureAttendance = checkPermission('attendance') || in_array($_SESSION['role'] ?? '', ['admin', 'super_admin'], true);
+$canConfigureAttendance = checkPermission('attendance');
 
 // 4. CSRF Token Initialization
 generateCSRFToken();

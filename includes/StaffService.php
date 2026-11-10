@@ -406,7 +406,7 @@ class StaffService {
     /**
      * Create new staff user account
      */
-    public function createStaff(int $institutionId, array $data, ?array $files, string $userEmail, array $institution): array {
+    public function createStaff(int $institutionId, array $data, ?array $files, string $userEmail, array $institution, string $callerRole = 'admin'): array {
         $planDetails = $this->getInstitutionPlanDetails($institutionId);
 
         // Count staff (active + inactive count against staff limits, left staff do not)
@@ -467,7 +467,7 @@ class StaffService {
             return ['success' => false, 'message' => 'Username must be 3-50 characters and use only letters, numbers, dots, underscores, or hyphens.'];
         }
 
-        if (!$this->isAssignableStaffRole($institutionId, $role)) {
+        if (!$this->isAssignableStaffRole($institutionId, $role, $callerRole)) {
             return ['success' => false, 'message' => 'Invalid staff role.'];
         }
 
@@ -667,7 +667,7 @@ class StaffService {
             return ['success' => false, 'message' => 'Username must be 3-50 characters and use only letters, numbers, dots, underscores, or hyphens.'];
         }
 
-        if (!$this->isAssignableStaffRole($institutionId, $role)) {
+        if (!$this->isAssignableStaffRole($institutionId, $role, $callerRole)) {
             return ['success' => false, 'message' => 'Invalid staff role.'];
         }
 
@@ -1465,8 +1465,11 @@ class StaffService {
     }
 
 
-    private function isAssignableStaffRole(int $institutionId, string $role): bool {
+    private function isAssignableStaffRole(int $institutionId, string $role, string $callerRole): bool {
         if (in_array($role, ['student', 'super_admin', 'owner'], true)) {
+            return false;
+        }
+        if ($role === 'admin' && strtolower(trim($callerRole)) !== 'super_admin') {
             return false;
         }
 
@@ -1498,9 +1501,17 @@ class StaffService {
      * Permissions sanitization
      */
     private function sanitizePermissions(array $submittedPerms, array $allowedList, string $callerRole): string {
-        $adminOnlyModules = ['staff_management', 'module_management', 'audit_logs', 'institution_profile', 'email_administration', 'sms_monitoring', 'student_credentials'];
-        if (!in_array($callerRole, ['super_admin'])) {
-            $allowedList = array_diff($allowedList, $adminOnlyModules);
+        if (strtolower(trim($callerRole)) !== 'super_admin') {
+            $protectedPermissions = RolePermissionCatalog::CATEGORIES['Administration & Security'] ?? [];
+            $allowedList = array_diff($allowedList, $protectedPermissions);
+
+            $callerPermissions = $_SESSION['permissions'] ?? [];
+            $callerHasAll = $callerPermissions === 'all'
+                || (is_array($callerPermissions) && in_array('all', $callerPermissions, true));
+            if (!$callerHasAll) {
+                $callerPermissions = is_array($callerPermissions) ? $callerPermissions : [];
+                $allowedList = array_intersect($allowedList, $callerPermissions);
+            }
         }
         $valid = array_intersect($submittedPerms, $allowedList);
         return implode(',', $valid);
@@ -1839,13 +1850,13 @@ class StaffService {
     /**
      * Securely stream user profile avatar with RBAC and path traversal guards
      */
-    public static function serveUserAvatar(mysqli $conn, int $institutionId, int $targetUserId, int $sessionUserId, string $role): void {
+    public static function serveUserAvatar(mysqli $conn, int $institutionId, int $targetUserId, int $sessionUserId, bool $canViewOthers): void {
         if ($targetUserId <= 0 || $institutionId <= 0) {
             http_response_code(400);
             exit('Invalid avatar request');
         }
 
-        if ($targetUserId !== $sessionUserId && !in_array($role, ['admin', 'owner', 'super_admin', 'teacher', 'staff', 'accountant', 'principal', 'hod', 'coordinator'], true)) {
+        if ($targetUserId !== $sessionUserId && !$canViewOthers) {
             http_response_code(403);
             exit('Access denied');
         }

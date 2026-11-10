@@ -20,9 +20,7 @@ require_once('../includes/RollNumberService.php');
 
 requireLogin($_SERVER['REQUEST_URI'] ?? null);
 
-$role = strtolower((string)($_SESSION['role'] ?? ''));
-$canManageAdmissions = checkPermission('admission_lifecycle')
-    || in_array($role, ['admin', 'super_admin'], true);
+$canManageAdmissions = checkPermission('admission_lifecycle');
 if (!$canManageAdmissions) {
     http_response_code(403);
     die('Access Denied.');

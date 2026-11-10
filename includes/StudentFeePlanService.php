@@ -703,10 +703,10 @@ class StudentFeePlanService {
             return (int)$row['academic_year_no'];
         }
 
-        $className = strtolower((string)($row['class_name'] ?? ''));
-        if (str_contains($className, '3') || str_contains($className, 'third')) return 3;
-        if (str_contains($className, '2') || str_contains($className, 'second')) return 2;
-        if (str_contains($className, '1') || str_contains($className, 'first')) return 1;
+        $className = strtolower(trim((string)($row['class_name'] ?? '')));
+        if ($className === '3' || preg_match('/\b(?:3rd|third|year\s*3)\b/', $className)) return 3;
+        if ($className === '2' || preg_match('/\b(?:2nd|second|year\s*2)\b/', $className)) return 2;
+        if ($className === '1' || preg_match('/\b(?:1st|first|year\s*1)\b/', $className)) return 1;
         return null;
     }
 

@@ -40,7 +40,7 @@ $flash_type = '';
 
 // Access Restriction: Define role and technologies early
 $user_role = strtolower($_SESSION['role'] ?? '');
-$is_restricted_role = in_array($user_role, ['teacher', 'staff', 'hod', 'coordinator']);
+$is_restricted_role = !hasInstitutionWideAcademicScopeForRole($user_role);
 
 // Fetch ALL assigned technologies for the user via Service Layer
 $user_tech_ids = $onlineClassService->getUserAssignedTechnologyIds($user_id);
