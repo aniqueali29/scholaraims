@@ -230,7 +230,7 @@ if (empty($_GET['ajax'])):
     <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
     <link rel="stylesheet" href="assets/vendors/intl-tel-input/css/intlTelInput.css">
-    <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo filemtime(__DIR__ . '/assets/css/student_owner_portal.css') ?: getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/ui_components.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : getAssetVersion(); ?>">
@@ -458,7 +458,8 @@ if (empty($_GET['ajax'])):
                             $status = strtolower((string)$row['status']);
                             $hasReissueHistory = !empty($row['has_reissue_history']);
                             $workflowStatus = strtolower((string)($row['workflow_status'] ?? 'form_issued'));
-                            $isProvisional = $workflowStatus === 'provisional' && !empty($row['student_id']);
+                            $isExpired = $workflowStatus === 'expired' || strtolower((string)($row['linked_admission_status'] ?? '')) === 'expired';
+                            $isProvisional = $workflowStatus === 'provisional' && !empty($row['student_id']) && !$isExpired;
                             $exemptionStatus = strtolower((string)($row['exemption_status'] ?? ''));
                             $exemptionPending = $isProvisional && $exemptionStatus === 'pending';
                             $exemptionRequestNumber = trim((string)($row['exemption_request_number'] ?? ''));
@@ -503,11 +504,11 @@ if (empty($_GET['ajax'])):
                                 'waitlisted' => 'Waitlisted',
                                 'provisional' => 'Seat Reserved - Payment Pending',
                                 'converted' => 'Admission Confirmed',
-                                'expired' => 'Expired',
+                                'expired' => 'Seat Hold Expired',
                                 'cancelled' => 'Cancelled',
                             ];
                         ?>
-                        <tr class="admission-intake-record-card">
+                        <tr class="admission-intake-record-card<?php echo $isExpired ? ' admission-intake-record-expired' : ''; ?>">
                             <td class="admission-intake-voucher-column" data-mobile-label="Form voucher">
                                 <div class="fw-bold font-monospace admission-intake-voucher-no"><?php echo htmlspecialchars((string)$row['voucher_no'], ENT_QUOTES, 'UTF-8'); ?></div>
                                 <?php if (!empty($row['legacy_form_no']) && (string)$row['legacy_form_no'] !== (string)$row['voucher_no']): ?>
@@ -544,6 +545,7 @@ if (empty($_GET['ajax'])):
                                                 'dropped_out' => 'text-bg-warning',
                                                 'transferred' => 'text-bg-info',
                                                 'frozen' => 'text-bg-dark',
+                                                'expired' => 'text-bg-danger',
                                                 default => 'text-bg-light border text-dark',
                                             };
                                             $admLabel = match($admStatus) {
@@ -553,6 +555,7 @@ if (empty($_GET['ajax'])):
                                                 'dropped_out' => 'Dropped Out',
                                                 'transferred' => 'Transferred',
                                                 'frozen' => 'Frozen',
+                                                'expired' => 'Expired Admission',
                                                 default => ucfirst(str_replace('_', ' ', $admStatus)),
                                             };
                                     ?>
@@ -624,8 +627,9 @@ if (empty($_GET['ajax'])):
                                 <?php endif; ?>
                                 <?php endif; ?>
                                 <?php else: ?>
-                                <span class="badge rounded-pill <?php echo $status === 'paid' ? 'text-bg-success' : ($status === 'cancelled' ? 'text-bg-secondary' : 'text-bg-warning'); ?>">
-                                    <?php echo htmlspecialchars($workflowLabels[$workflowStatus] ?? ucfirst($workflowStatus), ENT_QUOTES, 'UTF-8'); ?>
+                                <span class="badge rounded-pill <?php echo $isExpired ? 'text-bg-danger' : ($status === 'paid' ? 'text-bg-success' : ($status === 'cancelled' ? 'text-bg-secondary' : 'text-bg-warning')); ?>">
+                                    <?php if ($isExpired): ?><i class="fas fa-triangle-exclamation me-1" aria-hidden="true"></i><?php endif; ?>
+                                    <?php echo htmlspecialchars($isExpired ? $workflowLabels['expired'] : ($workflowLabels[$workflowStatus] ?? ucfirst($workflowStatus)), ENT_QUOTES, 'UTF-8'); ?>
                                 </span>
                                 <?php if ($workflowStatus === 'waitlisted' && !empty($row['waitlisted_at'])): ?>
                                     <div class="small text-warning">Queue #<?php echo (int)($row['waitlist_position'] ?? 0); ?> since <?php echo htmlspecialchars(formatDisplayDateTime($row['waitlisted_at'] ?? null), ENT_QUOTES, 'UTF-8'); ?></div>

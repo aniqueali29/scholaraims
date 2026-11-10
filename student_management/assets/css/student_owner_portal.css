@@ -989,6 +989,14 @@
     background: #fafcff;
 }
 
+.admission-intake-card tbody tr.admission-intake-record-expired > td {
+    background: #fff7f7;
+}
+
+.admission-intake-card tbody tr.admission-intake-record-expired:hover > td {
+    background: #fff0f0;
+}
+
 .admission-intake-action-column:has(.admission-intake-actions-menu.show) {
     z-index: 4;
 }
@@ -1025,6 +1033,14 @@
 .admission-intake-actions-menu .dropdown-item {
     padding: 0.55rem 0.9rem;
     font-size: 0.84rem;
+}
+
+.admission-intake-actions-menu .dropdown-item:hover,
+.admission-intake-actions-menu .dropdown-item:focus,
+.admission-intake-actions-menu .dropdown-item:active,
+.admission-intake-actions-menu .dropdown-item.active {
+    color: #1d4e89;
+    background-color: #eaf2ff;
 }
 
 .admission-intake-correction-menu {
