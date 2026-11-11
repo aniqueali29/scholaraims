@@ -75,13 +75,6 @@ ob_start();
     <label class="report-filter-label" for="challanEndDate">Issued To</label>
     <input class="form-control report-form-control" type="date" id="challanEndDate" name="challan_end_date" value="<?= htmlspecialchars($challanFilters['end_date'] ?? date('Y-m-t'), ENT_QUOTES, 'UTF-8') ?>">
 </div>
-<?php for ($monthSlot = 0; $monthSlot < 3; $monthSlot++): ?>
-<div class="col-12 col-sm-6 col-md-4 col-lg-2">
-    <label class="report-filter-label" for="challanMonth<?= $monthSlot + 1 ?>">Issue Month <?= $monthSlot + 1 ?></label>
-    <input class="form-control report-form-control" type="month" id="challanMonth<?= $monthSlot + 1 ?>" name="challan_months[]" value="<?= htmlspecialchars($challanFilters['months'][$monthSlot] ?? '', ENT_QUOTES, 'UTF-8') ?>">
-</div>
-<?php endfor; ?>
-<div class="col-12 small text-muted">Choose up to three issue months, including non-consecutive months. Selected months take priority over Issued From/To. Payments reflect the current ledger when this report is generated.</div>
 <div class="col-12 col-sm-6 col-md-4 col-lg-2">
     <label class="report-filter-label" for="challanFilterSession">Session</label>
     <select class="form-select report-form-control" id="challanFilterSession" name="session_id">
@@ -125,6 +118,16 @@ ob_start();
         <?php endforeach; ?>
     </select>
 </div>
+<div class="col-12 mt-3 pt-3 border-top">
+    <div class="fw-semibold text-dark small">Select specific issue months</div>
+    <div class="small text-muted">Leave these blank to use the date range above. You can choose up to three months, including non-consecutive months.</div>
+</div>
+<?php for ($monthSlot = 0; $monthSlot < 3; $monthSlot++): ?>
+<div class="col-12 col-sm-6 col-lg-2">
+    <label class="report-filter-label" for="challanMonth<?= $monthSlot + 1 ?>">Month <?= $monthSlot + 1 ?></label>
+    <input class="form-control report-form-control" type="month" id="challanMonth<?= $monthSlot + 1 ?>" name="challan_months[]" value="<?= htmlspecialchars($challanFilters['months'][$monthSlot] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+</div>
+<?php endfor; ?>
 <?php
 $filter_fields_html = ob_get_clean();
 
