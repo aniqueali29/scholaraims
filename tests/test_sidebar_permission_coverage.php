@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../includes/RolePermissionCatalog.php';
+require_once __DIR__ . '/../includes/ModuleService.php';
 
 function permissionCoverageAssert(bool $condition, string $message): void {
     if (!$condition) {
@@ -12,6 +13,11 @@ function permissionCoverageAssert(bool $condition, string $message): void {
 
 $root = dirname(__DIR__);
 $catalog = RolePermissionCatalog::MODULES;
+permissionCoverageAssert(
+    !isset(ModuleService::getParentModuleMap()['exam_students'])
+        && !isset(ModuleService::getParentModuleMap()['exam_students_manage']),
+    'Registration students access is independent of the Exam & Sessional Marks module'
+);
 $pagePermissions = [
     'attendance_records', 'attendance_scanning', 'attendance_scan_records',
     'student_exit_authorizations_view',

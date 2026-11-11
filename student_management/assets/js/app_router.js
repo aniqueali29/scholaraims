@@ -10,6 +10,7 @@
   window.currentModule = currentModule;
   var activeModuleRequest = null;
   var moduleRequestSerial = 0;
+  var forbiddenModules = new Set();
 
   if (typeof window.currentCsrfToken === 'undefined') {
     const metaCsrf = document.querySelector('meta[name="csrf-token"]');
@@ -352,12 +353,19 @@
   }
 
   function recoverFromForbiddenModule(message) {
-    const fallback = 'dashboard_home.php';
+    forbiddenModules.add(getModuleFile(currentModule));
     try { localStorage.removeItem('sa_active_module'); } catch (e) { }
-    window.history.replaceState({ module: fallback }, '', getCleanDisplayUrl(fallback));
-    if (typeof window.showToast === 'function') {
+    if (forbiddenModules.size === 1 && typeof window.showToast === 'function') {
       window.showToast(message || 'You do not have permission to access that page.', 'warning');
     }
+    const nextLink = Array.from(document.querySelectorAll('#sidebarnav a[data-module]'))
+      .find(link => !forbiddenModules.has(getModuleFile(link.dataset.module)));
+    if (!nextLink) {
+      renderModuleUnavailable(message || 'No accessible module is available for this account.');
+      return;
+    }
+    const fallback = nextLink.dataset.module;
+    window.history.replaceState({ module: fallback }, '', getCleanDisplayUrl(fallback));
     loadModule(fallback, null, false);
   }
 
@@ -484,6 +492,7 @@
           }
           $('#top-loader').removeClass('loading').addClass('finished');
           $('#module-content').removeClass('is-loading');
+          forbiddenModules.clear();
 
           // Restore sidebar scroll position
           if (sidebarScrollContainer) {

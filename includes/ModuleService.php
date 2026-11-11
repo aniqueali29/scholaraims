@@ -288,8 +288,6 @@ class ModuleService {
             'library_audit'        => 'library',
             'student_library'      => 'library',
             'staff_library'        => 'library',
-            'exam_students'        => 'exam_results',
-            'exam_students_manage' => 'exam_results',
             'roll_number_settings' => 'exam_results',
             'dashboard_examinations' => 'exam_results',
         ];
