@@ -17,11 +17,13 @@ $challanData = $challan_register ?? [
     'discount_value'    => 0.0,
     'paid_value'        => 0.0,
     'outstanding_value' => 0.0,
+    'monthly_summary'   => [],
     'is_truncated'      => false,
     'rows'              => [],
     'filters'           => [
         'start_date'     => date('Y-m-01'),
         'end_date'       => date('Y-m-t'),
+        'months'         => [],
         'status'         => 'all',
         'technology_id'  => 0,
         'shift'          => 'all',
@@ -73,6 +75,13 @@ ob_start();
     <label class="report-filter-label" for="challanEndDate">Issued To</label>
     <input class="form-control report-form-control" type="date" id="challanEndDate" name="challan_end_date" value="<?= htmlspecialchars($challanFilters['end_date'] ?? date('Y-m-t'), ENT_QUOTES, 'UTF-8') ?>">
 </div>
+<?php for ($monthSlot = 0; $monthSlot < 3; $monthSlot++): ?>
+<div class="col-12 col-sm-6 col-md-4 col-lg-2">
+    <label class="report-filter-label" for="challanMonth<?= $monthSlot + 1 ?>">Issue Month <?= $monthSlot + 1 ?></label>
+    <input class="form-control report-form-control" type="month" id="challanMonth<?= $monthSlot + 1 ?>" name="challan_months[]" value="<?= htmlspecialchars($challanFilters['months'][$monthSlot] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+</div>
+<?php endfor; ?>
+<div class="col-12 small text-muted">Choose up to three issue months, including non-consecutive months. Selected months take priority over Issued From/To. Payments reflect the current ledger when this report is generated.</div>
 <div class="col-12 col-sm-6 col-md-4 col-lg-2">
     <label class="report-filter-label" for="challanFilterSession">Session</label>
     <select class="form-select report-form-control" id="challanFilterSession" name="session_id">
@@ -157,6 +166,25 @@ $report_kpis = [
 $kpi_col_class = 'col-12 col-sm-6 col-xl-3';
 
 include __DIR__ . '/components/report_kpi_grid.php';
+
+if (!empty($challanData['monthly_summary'])): ?>
+<div class="card shadow-sm mb-3">
+    <div class="card-body pb-0">
+        <h3 class="h6 mb-1">Invoices by issue month</h3>
+        <p class="small text-muted mb-3">Payment and balance figures include all recorded payments through today.</p>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+            <thead class="table-light"><tr><th class="ps-3">Issue month</th><th class="text-end">Invoices</th><th class="text-end">Paid in full</th><th class="text-end">Issued (<?= htmlspecialchars($currencyCode, ENT_QUOTES, 'UTF-8') ?>)</th><th class="text-end">Paid</th><th class="text-end pe-3">Outstanding</th></tr></thead>
+            <tbody>
+            <?php foreach ($challanData['monthly_summary'] as $monthRow): ?>
+                <tr><th class="ps-3"><?= htmlspecialchars(DateTimeImmutable::createFromFormat('!Y-m', $monthRow['issue_month'])->format('F Y'), ENT_QUOTES, 'UTF-8') ?></th><td class="text-end"><?= (int)$monthRow['invoice_count'] ?></td><td class="text-end"><?= (int)$monthRow['paid_count'] ?></td><td class="text-end"><?= number_format((float)$monthRow['issued_value'], 2) ?></td><td class="text-end text-success"><?= number_format((float)$monthRow['paid_value'], 2) ?></td><td class="text-end pe-3 text-danger"><?= number_format((float)$monthRow['outstanding_value'], 2) ?></td></tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+</div>
+<?php endif;
 
 // -------------------------------------------------------------
 // 4. Primary Table & Content Shell

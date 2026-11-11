@@ -426,6 +426,15 @@ try {
     test_assert(abs($challansT1['paid_value'] - 2500.00) < 0.01, "Tenant 1 paid value should be 2500.00");
     test_assert(abs($challansT1['outstanding_value'] - 2000.00) < 0.01, "Tenant 1 outstanding value should be 2000.00");
 
+    $selectedMonths = FeeService::getChallanRegisterReport($conn, $t1Id, $s1Id, [
+        'start_date' => '2026-10-01', 'end_date' => '2026-10-31',
+        'months' => ['2026-09', '2026-11', '2026-09'],
+    ]);
+    test_assert($selectedMonths['filters']['months'] === ['2026-09', '2026-11'], "Issue months should be validated and deduplicated");
+    test_assert($selectedMonths['total_challans'] === 2, "Selected issue months should override the date range");
+    test_assert(count($selectedMonths['monthly_summary']) === 1 && $selectedMonths['monthly_summary'][0]['issue_month'] === '2026-09', "Monthly summary should group only matching invoices");
+    test_assert(abs((float)$selectedMonths['monthly_summary'][0]['paid_value'] - 2500.00) < 0.01, "Monthly summary should include current payments against selected invoices");
+
     $challanByConsumer = [];
     foreach ($challansT1['rows'] as $challanRow) {
         $challanByConsumer[$challanRow['consumer_number']] = $challanRow;

@@ -124,6 +124,7 @@ if ($reportType === 'daily_cash') {
     $filters = [
         'start_date'    => $_GET['challan_start_date'] ?? '',
         'end_date'      => $_GET['challan_end_date'] ?? '',
+        'months'        => $_GET['challan_months'] ?? [],
         'status'        => $_GET['challan_status'] ?? 'all',
         'technology_id' => isset($_GET['challan_technology_id']) ? (int)$_GET['challan_technology_id'] : 0,
         'shift'         => $_GET['challan_shift'] ?? 'all',
@@ -136,7 +137,10 @@ if ($reportType === 'daily_cash') {
     $reportTitle = 'CHALLAN REGISTER & RECEIVABLES REPORT';
     $rows = $reportData['rows'] ?? [];
 
-    $datePeriodDisplay = formatDisplayDate($reportData['filters']['start_date'] ?? null) . ' to ' . formatDisplayDate($reportData['filters']['end_date'] ?? null);
+    $selectedMonths = $reportData['filters']['months'] ?? [];
+    $datePeriodDisplay = $selectedMonths
+        ? 'Issue months: ' . implode(', ', array_map(static fn($month) => DateTimeImmutable::createFromFormat('!Y-m', $month)->format('F Y'), $selectedMonths))
+        : formatDisplayDate($reportData['filters']['start_date'] ?? null) . ' to ' . formatDisplayDate($reportData['filters']['end_date'] ?? null);
 
     if (!empty($filters['status']) && $filters['status'] !== 'all') {
         $activeFiltersDisplay[] = 'Status: ' . ucfirst($filters['status']);
@@ -570,13 +574,14 @@ $printTimestamp = formatDisplayDateTime('now');
                             <th style="width: 8%;">Due Date</th>
                             <th style="width: 8%; text-align: center;">Status</th>
                             <th style="width: 8%; text-align: right;">Total</th>
+                            <th style="width: 8%; text-align: right;">Paid</th>
                             <th style="width: 8%; text-align: right;">Balance</th>
                         </tr>
                     </thead>
                     <tbody>
                         <?php if (empty($rows)): ?>
                             <tr>
-                                <td colspan="10" style="text-align: center; padding: 24px; color: #64748b;">
+                                <td colspan="11" style="text-align: center; padding: 24px; color: #64748b;">
                                     No challans found for this criteria.
                                 </td>
                             </tr>
@@ -599,6 +604,7 @@ $printTimestamp = formatDisplayDateTime('now');
                                         <?= htmlspecialchars($r['status'] ?? 'unpaid', ENT_QUOTES, 'UTF-8') ?>
                                     </td>
                                     <td class="num-col"><?= number_format((float)$r['total_amount'], 2) ?></td>
+                                    <td class="num-col"><?= number_format((float)$r['paid_amount'], 2) ?></td>
                                     <td class="num-col" style="font-weight: 700;"><?= number_format((float)$r['balance'], 2) ?></td>
                                 </tr>
                             <?php endforeach; ?>
@@ -607,13 +613,12 @@ $printTimestamp = formatDisplayDateTime('now');
                     <?php if (!empty($rows)): ?>
                         <tfoot>
                             <tr>
-                                <td colspan="6">
+                                <td colspan="7">
                                     TOTAL CHALLANS ISSUED: <?= (int)($summaryTotals['count'] ?? 0) ?> (<?= (int)($summaryTotals['paid_count'] ?? 0) ?> Paid / <?= (int)($summaryTotals['open_count'] ?? 0) ?> Open)
                                 </td>
-                                <td colspan="2" style="text-align: right; font-size: 10px;">
-                                    Paid: <?= number_format((float)($summaryTotals['paid_amount'] ?? 0), 2) ?>
-                                </td>
+                                <td style="text-align: right; font-size: 10px;">Totals</td>
                                 <td class="num-col"><?= number_format((float)($summaryTotals['total_amount'] ?? 0), 2) ?></td>
+                                <td class="num-col"><?= number_format((float)($summaryTotals['paid_amount'] ?? 0), 2) ?></td>
                                 <td class="num-col" style="font-weight: 800;"><?= number_format((float)($summaryTotals['outstanding_amount'] ?? 0), 2) ?></td>
                             </tr>
                         </tfoot>
@@ -621,6 +626,19 @@ $printTimestamp = formatDisplayDateTime('now');
                 </table>
             <?php endif; ?>
         </div>
+
+        <?php if ($reportType === 'challans' && !empty($reportData['monthly_summary'])): ?>
+            <h3 style="font-size: 12px; margin: 16px 0 6px;">Issue month summary</h3>
+            <table class="report-table">
+                <thead><tr><th>Month</th><th class="num-col">Invoices</th><th class="num-col">Paid in full</th><th class="num-col">Issued</th><th class="num-col">Paid</th><th class="num-col">Outstanding</th></tr></thead>
+                <tbody>
+                <?php foreach ($reportData['monthly_summary'] as $monthRow): ?>
+                    <tr><td><?= htmlspecialchars(DateTimeImmutable::createFromFormat('!Y-m', $monthRow['issue_month'])->format('F Y'), ENT_QUOTES, 'UTF-8') ?></td><td class="num-col"><?= (int)$monthRow['invoice_count'] ?></td><td class="num-col"><?= (int)$monthRow['paid_count'] ?></td><td class="num-col"><?= number_format((float)$monthRow['issued_value'], 2) ?></td><td class="num-col"><?= number_format((float)$monthRow['paid_value'], 2) ?></td><td class="num-col"><?= number_format((float)$monthRow['outstanding_value'], 2) ?></td></tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+            <p style="font-size: 9px; margin-top: 5px;">Payments reflect the current ledger when this report was generated.</p>
+        <?php endif; ?>
 
         <!-- Subtotals & Breakdown (FoxPro FRX Parity) -->
         <?php if ($reportType === 'daily_cash' && (!empty($yearBreakdown) || !empty($cashierBreakdown))): ?>

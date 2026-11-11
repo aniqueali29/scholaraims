@@ -158,6 +158,7 @@ $daily_filters = [
 $challan_filters = [
     'start_date'    => $_GET['challan_start_date'] ?? '',
     'end_date'      => $_GET['challan_end_date'] ?? '',
+    'months'        => $_GET['challan_months'] ?? [],
     'status'        => $_GET['challan_status'] ?? 'all',
     'technology_id' => isset($_GET['challan_technology_id']) ? (int)$_GET['challan_technology_id'] : 0,
     'shift'         => $_GET['challan_shift'] ?? 'all',
