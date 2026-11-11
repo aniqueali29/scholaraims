@@ -875,6 +875,24 @@ try {
     provisionalAssert(($tuitionPreview['status'] ?? '') === 'success'
         && in_array((int)$heldTuition['id'], array_map('intval', array_column($tuitionPreview['rows'] ?? [], 'assignment_id')), true),
         'The next monthly run includes tuition after the admission balance is fully paid');
+    $tuitionRun = $feeInvoiceService->issueScheduledBillingRun($tuitionBillingMonth, 'All', null, null,
+        $restoreActorId, $email, ['institution_name' => $institutionName], null, false, false,
+        (string)($tuitionPreview['preview_key'] ?? ''), 'monthly_installments', $depositStudentId,
+        [(int)$heldTuition['id']]);
+    $firstTuitionInvoice = $conn->query("SELECT installment_no, total_amount FROM fee_invoices
+        WHERE institution_id = {$institutionId} AND fee_assignment_id = " . (int)$heldTuition['id'] . " ORDER BY id LIMIT 1")->fetch_assoc() ?: [];
+    $tuitionAfterRun = $conn->query("SELECT next_installment_no FROM student_fee_plan_assignments
+        WHERE id = " . (int)$heldTuition['id'] . " AND institution_id = {$institutionId}")->fetch_assoc() ?: [];
+    provisionalAssert(($tuitionRun['status'] ?? '') === 'success' && (int)($tuitionRun['count'] ?? 0) === 1
+        && (int)($firstTuitionInvoice['installment_no'] ?? 0) === 1
+        && (float)($firstTuitionInvoice['total_amount'] ?? 0) === 4000.0
+        && (int)($tuitionAfterRun['next_installment_no'] ?? 0) === 2,
+        'Monthly billing issues the first tuition challan once and advances its schedule');
+    $sameMonthPreview = $feeInvoiceService->getScheduledBillingRunPreview($tuitionBillingMonth, 'All', null, null,
+        'monthly_installments', $depositStudentId);
+    provisionalAssert(($sameMonthPreview['status'] ?? '') === 'success'
+        && !in_array((int)$heldTuition['id'], array_map('intval', array_column($sameMonthPreview['rows'] ?? [], 'assignment_id')), true),
+        'Rerunning the same month does not duplicate the first tuition challan');
 
     $scopedPlanName = "DEV_TEST_Scoped_Admission_{$suffix}";
     $scopedPlanAmount = 26000.00;
