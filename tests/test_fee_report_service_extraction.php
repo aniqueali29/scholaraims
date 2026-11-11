@@ -688,13 +688,13 @@ PHP;
     report_test_assert(!empty($resChallan['rows']), "exportChallanRegisterCsv generated rows");
 
     $header = $resChallan['rows'][0] ?? [];
-    $expectedHeaders = ['Challan #', 'Consumer #', 'Issue Date', 'Due Date', 'Student', 'Roll No', 'Class', 'Program', 'Shift', 'Description / Fee Heads', 'Total (PKR)', 'Discount (PKR)', 'Paid (PKR)', 'Balance (PKR)', 'Status', 'Last Payment', 'Session'];
-    report_test_assert($header === $expectedHeaders, "Challan CSV has the exact 17-column schema");
+    $expectedHeaders = ['Challan #', 'Consumer #', 'Issue Date', 'Due Date', 'Student', 'Roll No', 'Class', 'Program', 'Shift', 'Description / Fee Heads', 'Total (PKR)', 'Discount (PKR)', 'Paid (PKR)', 'Balance (PKR)', 'Status', 'Last Payment', 'Session', 'Source'];
+    report_test_assert($header === $expectedHeaders, "Challan CSV has the exact 18-column schema");
     report_test_assert(preg_match('//u', $resChallan['stdout']) === 1, "Challan CSV is valid UTF-8");
     report_test_assert($resChallan['stderr'] === '', "Challan CSV writes no child-process errors");
 
     $challanData = csvFindRow($resChallan['rows'], 1, 'CONS-A1-1');
-    report_test_assert($challanData !== null && count($challanData) === 17, "Challan CSV includes the expected 17-column tenant A row");
+    report_test_assert($challanData !== null && count($challanData) === 18, "Challan CSV includes the expected 18-column tenant A row");
     report_test_assert(($challanData[10] ?? '') === '5000.00' && ($challanData[12] ?? '') === '2000.00' && ($challanData[13] ?? '') === '3000.00', "Challan CSV preserves row financial values");
 
     // Verify formula injection escaping for Student A1 name (=cmd|' /C calc'!A0...)
@@ -710,8 +710,9 @@ PHP;
     report_test_assert($foundFormulaEscaped, "Formula injection payload '=cmd' was safely escaped with leading single quote: '=cmd");
 
     // Summary row verification
-    $lastRow = end($resChallan['rows']);
-    report_test_assert(($lastRow[0] ?? '') === 'SUMMARY' && count($lastRow) === 17, "Challan CSV has a 17-column SUMMARY row at end");
+    $summaryRows = array_values(array_filter($resChallan['rows'], static fn($row) => ($row[0] ?? '') === 'SUMMARY'));
+    $lastRow = $summaryRows[0] ?? [];
+    report_test_assert(count($lastRow) === 18, "Challan CSV has an 18-column SUMMARY row");
     report_test_assert(($lastRow[10] ?? '') === '7500.00' && ($lastRow[11] ?? '') === '500.00' && ($lastRow[12] ?? '') === '2000.00' && ($lastRow[13] ?? '') === '5500.00', "Challan CSV summary values include scholarship-package invoices in its default date window");
 
     // Façade export parity

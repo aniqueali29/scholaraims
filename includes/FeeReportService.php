@@ -241,8 +241,8 @@ class FeeReportService {
                 'slug'           => 'challan-register',
                 'category'       => 'collections',
                 'category_label' => 'Collections',
-                'title'          => 'Invoice Payments',
-                'subtitle'       => 'Invoices by issue month, payments received, and outstanding balances.',
+                'title'          => 'Invoice & Admission Payments',
+                'subtitle'       => 'Invoices and admission form vouchers by issue month, payments received, and outstanding balances.',
                 'icon'           => 'fas fa-file-invoice-dollar',
                 'icon_color'     => 'primary',
                 'legacy_tabs'    => ['challans', 'challan_register'],
@@ -1478,6 +1478,7 @@ class FeeReportService {
         $validStatuses = ['all', 'paid', 'partial', 'unpaid', 'overdue'];
         $requestedStatus = $filters['status'] ?? 'all';
         $status = in_array($requestedStatus, $validStatuses, true) ? $requestedStatus : 'all';
+        $source = in_array($filters['source'] ?? 'all', ['all', 'invoices', 'admissions'], true) ? $filters['source'] : 'all';
         $technologyId = max(0, (int)($filters['technology_id'] ?? 0));
         $validShifts = ['all', 'Morning', 'Evening', 'Weekend'];
         $requestedShift = (string)($filters['shift'] ?? 'all');
@@ -1489,6 +1490,10 @@ class FeeReportService {
         $rowLimit = $requestedLimit === 0 ? 0 : max(1, min(10000, $requestedLimit));
 
         $where = ['i.institution_id = ?'];
+        $where[] = 'NOT EXISTS (SELECT 1 FROM admission_form_vouchers reconciled_form WHERE reconciled_form.institution_id = i.institution_id AND reconciled_form.superseded_fee_invoice_id = i.id)';
+        if ($source === 'admissions') {
+            $where[] = "(EXISTS (SELECT 1 FROM student_fee_plan_assignments admission_assignment WHERE admission_assignment.id = i.fee_assignment_id AND admission_assignment.institution_id = i.institution_id AND admission_assignment.financial_purpose = 'admission') OR EXISTS (SELECT 1 FROM fee_plans admission_plan WHERE admission_plan.id = i.fee_plan_id AND admission_plan.institution_id = i.institution_id AND admission_plan.plan_type = 'admission'))";
+        }
         $params = [$institutionId];
         $types = 'i';
         if ($months) {
@@ -1598,6 +1603,9 @@ class FeeReportService {
             SELECT i.id AS invoice_id, i.student_id, i.consumer_number, i.challan_sequence_no, i.academic_year_no,
                    DATE(COALESCE(i.issued_at, i.created_at)) AS issue_date, i.due_date, i.title, i.total_amount,
                    i.discount_amount, i.paid_amount, i.status, i.token,
+                   CASE WHEN EXISTS (SELECT 1 FROM student_fee_plan_assignments admission_assignment WHERE admission_assignment.id = i.fee_assignment_id AND admission_assignment.institution_id = i.institution_id AND admission_assignment.financial_purpose = 'admission')
+                         OR EXISTS (SELECT 1 FROM fee_plans admission_plan WHERE admission_plan.id = i.fee_plan_id AND admission_plan.institution_id = i.institution_id AND admission_plan.plan_type = 'admission')
+                        THEN 'Admission fee invoice' ELSE 'Raised invoice' END AS source_label,
                    s.name AS student_name, s.roll_no, s.class_name, s.shift, s.technology_id,
                    sess.name AS session_name, COALESCE(t.name, d.name, 'N/A') AS program_name,
                    inst.challan_serial_pattern,
@@ -1621,6 +1629,7 @@ class FeeReportService {
 
         foreach ($rows as &$row) {
             $row['challan_number'] = FeePrintService::formatChallanSerial($row, trim((string)($row['challan_serial_pattern'] ?? '')));
+            $row['source_type'] = 'invoice';
             $row['total_amount'] = (float)$row['total_amount'];
             $row['discount_amount'] = (float)$row['discount_amount'];
             $row['paid_amount'] = (float)$row['paid_amount'];
@@ -1651,6 +1660,103 @@ class FeeReportService {
             unset($row['challan_serial_pattern']);
         }
         unset($row);
+
+        if ($source !== 'invoices') {
+            $voucherWhere = ["v.institution_id = ?", "v.status <> 'cancelled'"];
+            $voucherParams = [$institutionId];
+            $voucherTypes = 'i';
+            if ($months) {
+                $ranges = [];
+                foreach ($months as $month) {
+                    $ranges[] = '(v.issue_date >= ? AND v.issue_date < ?)';
+                    $voucherParams[] = $month . '-01';
+                    $voucherParams[] = DateTimeImmutable::createFromFormat('!Y-m-d', $month . '-01', $tz)->modify('+1 month')->format('Y-m-d');
+                    $voucherTypes .= 'ss';
+                }
+                $voucherWhere[] = '(' . implode(' OR ', $ranges) . ')';
+            } else {
+                $voucherWhere[] = 'v.issue_date BETWEEN ? AND ?';
+                array_push($voucherParams, $startDate, $endDate);
+                $voucherTypes .= 'ss';
+            }
+            if ($sessionId !== null && $sessionId > 0) {
+                $voucherWhere[] = 'v.session_id = ?';
+                $voucherParams[] = $sessionId;
+                $voucherTypes .= 'i';
+            }
+            if ($status !== 'all') {
+                $voucherWhere[] = "CASE WHEN v.paid_amount >= v.amount THEN 'paid' WHEN v.paid_amount > 0 THEN 'partial' WHEN v.due_date < CURDATE() THEN 'overdue' ELSE 'unpaid' END = ?";
+                $voucherParams[] = $status;
+                $voucherTypes .= 's';
+            }
+            if ($technologyId > 0) {
+                $voucherWhere[] = 'v.technology_id = ?';
+                $voucherParams[] = $technologyId;
+                $voucherTypes .= 'i';
+            }
+            if ($shift !== 'all') {
+                $voucherWhere[] = 's.shift = ?';
+                $voucherParams[] = $shift;
+                $voucherTypes .= 's';
+            }
+            if ($ayResolved['is_filtered']) {
+                if ($ayResolved['year_no'] !== null) {
+                    $yearWords = [1 => ['1st', 'first', 'Year 1'], 2 => ['2nd', 'second', 'Year 2'], 3 => ['3rd', 'third', 'Year 3']][$ayResolved['year_no']] ?? [];
+                    $voucherWhere[] = '(s.class_name = ? OR s.class_name LIKE ? OR s.class_name LIKE ? OR s.class_name LIKE ?)';
+                    array_push($voucherParams, (string)$ayResolved['year_no'], '%' . $yearWords[0] . '%', '%' . $yearWords[1] . '%', '%' . $yearWords[2] . '%');
+                    $voucherTypes .= 'ssss';
+                } else {
+                    $voucherWhere[] = 's.class_name = ?';
+                    $voucherParams[] = $ayResolved['class_name'];
+                    $voucherTypes .= 's';
+                }
+            }
+            if ($search !== '') {
+                $like = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $search) . '%';
+                $voucherWhere[] = '(v.voucher_no LIKE ? OR v.candidate_name LIKE ? OR s.roll_no LIKE ?)';
+                array_push($voucherParams, $like, $like, $like);
+                $voucherTypes .= 'sss';
+            }
+            $voucherJoins = 'LEFT JOIN students s ON s.id = v.student_id AND s.institution_id = v.institution_id';
+            $voucherWhereSql = implode(' AND ', $voucherWhere);
+            $voucherSummaryStmt = $conn->prepare("SELECT COUNT(*) AS total_challans, COALESCE(SUM(v.amount), 0) AS issued_value, 0 AS discount_value, COALESCE(SUM(v.paid_amount), 0) AS paid_value, COALESCE(SUM(GREATEST(0, v.amount - v.paid_amount)), 0) AS outstanding_value, COALESCE(SUM(v.paid_amount >= v.amount), 0) AS paid_count FROM admission_form_vouchers v {$voucherJoins} WHERE {$voucherWhereSql}");
+            if (!$voucherSummaryStmt) throw new RuntimeException('Unable to prepare admission voucher summary.');
+            $voucherSummaryStmt->bind_param($voucherTypes, ...$voucherParams);
+            if (!$voucherSummaryStmt->execute()) throw new RuntimeException('Unable to load admission voucher summary.');
+            $voucherSummary = $voucherSummaryStmt->get_result()->fetch_assoc() ?: [];
+            $voucherSummaryStmt->close();
+            foreach (['total_challans', 'issued_value', 'discount_value', 'paid_value', 'outstanding_value', 'paid_count'] as $key) {
+                $summary[$key] = (float)($summary[$key] ?? 0) + (float)($voucherSummary[$key] ?? 0);
+            }
+            $voucherMonthlyStmt = $conn->prepare("SELECT DATE_FORMAT(v.issue_date, '%Y-%m') AS issue_month, COUNT(*) AS invoice_count, COALESCE(SUM(v.paid_amount >= v.amount), 0) AS paid_count, COALESCE(SUM(v.amount), 0) AS issued_value, COALESCE(SUM(v.paid_amount), 0) AS paid_value, COALESCE(SUM(GREATEST(0, v.amount - v.paid_amount)), 0) AS outstanding_value FROM admission_form_vouchers v {$voucherJoins} WHERE {$voucherWhereSql} GROUP BY issue_month");
+            if (!$voucherMonthlyStmt) throw new RuntimeException('Unable to prepare monthly admission voucher summary.');
+            $voucherMonthlyStmt->bind_param($voucherTypes, ...$voucherParams);
+            if (!$voucherMonthlyStmt->execute()) throw new RuntimeException('Unable to load monthly admission voucher summary.');
+            foreach ($voucherMonthlyStmt->get_result()->fetch_all(MYSQLI_ASSOC) as $voucherMonth) {
+                $index = array_search($voucherMonth['issue_month'], array_column($monthlySummary, 'issue_month'), true);
+                if ($index === false) $monthlySummary[] = $voucherMonth;
+                else foreach (['invoice_count', 'paid_count', 'issued_value', 'paid_value', 'outstanding_value'] as $key) $monthlySummary[$index][$key] += $voucherMonth[$key];
+            }
+            $voucherMonthlyStmt->close();
+            usort($monthlySummary, static fn($a, $b) => strcmp($a['issue_month'], $b['issue_month']));
+            $voucherRowsSql = "SELECT v.id AS invoice_id, v.student_id, v.voucher_no AS consumer_number, v.voucher_no AS challan_number, v.issue_date, v.due_date, 'Admission Form Fee' AS title, 'Admission Form Fee' AS fee_heads, v.amount AS total_amount, 0 AS discount_amount, v.paid_amount, v.token, v.candidate_name AS student_name, s.roll_no, s.class_name, s.shift, COALESCE(t.name, d.name, 'N/A') AS program_name, COALESCE(NULLIF(sess.name, ''), sess.session_name, 'N/A') AS session_name, v.paid_at AS last_payment_date FROM admission_form_vouchers v {$voucherJoins} LEFT JOIN academic_sessions sess ON sess.id = v.session_id AND sess.institution_id = v.institution_id LEFT JOIN technologies t ON t.id = v.technology_id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = v.institution_id) LEFT JOIN departments d ON d.id = t.dept_id AND d.institution_id = v.institution_id WHERE {$voucherWhereSql} ORDER BY v.issue_date DESC, v.id DESC";
+            if ($rowLimit > 0) $voucherRowsSql .= " LIMIT {$rowLimit}";
+            $voucherRowsStmt = $conn->prepare($voucherRowsSql);
+            if (!$voucherRowsStmt) throw new RuntimeException('Unable to prepare admission voucher rows.');
+            $voucherRowsStmt->bind_param($voucherTypes, ...$voucherParams);
+            if (!$voucherRowsStmt->execute()) throw new RuntimeException('Unable to load admission voucher rows.');
+            foreach ($voucherRowsStmt->get_result()->fetch_all(MYSQLI_ASSOC) as $voucherRow) {
+                $voucherRow['source_type'] = 'admission_form';
+                $voucherRow['source_label'] = 'Admission form voucher';
+                $voucherRow['status'] = (float)$voucherRow['paid_amount'] >= (float)$voucherRow['total_amount'] ? 'paid' : ((float)$voucherRow['paid_amount'] > 0 ? 'partial' : ($voucherRow['due_date'] < $now->format('Y-m-d') ? 'overdue' : 'unpaid'));
+                $voucherRow['balance'] = max(0, (float)$voucherRow['total_amount'] - (float)$voucherRow['paid_amount']);
+                $voucherRow['academic_year_label'] = $voucherRow['class_name'] ?: 'Admission Candidate';
+                $rows[] = $voucherRow;
+            }
+            $voucherRowsStmt->close();
+            usort($rows, static fn($a, $b) => strcmp($b['issue_date'], $a['issue_date']) ?: strcmp((string)$b['invoice_id'], (string)$a['invoice_id']));
+            if ($rowLimit > 0) $rows = array_slice($rows, 0, $rowLimit);
+        }
 
         $availableTechnologies = [];
         $techStmt = $conn->prepare("
@@ -1688,6 +1794,7 @@ class FeeReportService {
                 'end_date'      => $endDate,
                 'months'        => $months,
                 'status'        => $status,
+                'source'        => $source,
                 'technology_id' => $technologyId,
                 'shift'         => $shift,
                 'academic_year' => $academicYear,
@@ -1716,7 +1823,7 @@ class FeeReportService {
         header('Pragma: no-cache');
 
         $out = fopen('php://output', 'w');
-        fputcsv($out, ['Challan #', 'Consumer #', 'Issue Date', 'Due Date', 'Student', 'Roll No', 'Class', 'Program', 'Shift', 'Description / Fee Heads', 'Total (' . $currencyCode . ')', 'Discount (' . $currencyCode . ')', 'Paid (' . $currencyCode . ')', 'Balance (' . $currencyCode . ')', 'Status', 'Last Payment', 'Session']);
+        fputcsv($out, ['Challan #', 'Consumer #', 'Issue Date', 'Due Date', 'Student', 'Roll No', 'Class', 'Program', 'Shift', 'Description / Fee Heads', 'Total (' . $currencyCode . ')', 'Discount (' . $currencyCode . ')', 'Paid (' . $currencyCode . ')', 'Balance (' . $currencyCode . ')', 'Status', 'Last Payment', 'Session', 'Source']);
         foreach ($report['rows'] as $row) {
             fputcsv($out, [
                 $safe($row['challan_number']), $safe($row['consumer_number'] ?? ''), $row['issue_date'], $row['due_date'],
@@ -1724,13 +1831,13 @@ class FeeReportService {
                 $safe($row['shift'] ?? ''), $safe($row['fee_heads'] ?: $row['title']),
                 number_format($row['total_amount'], 2, '.', ''), number_format($row['discount_amount'], 2, '.', ''),
                 number_format($row['paid_amount'], 2, '.', ''), number_format($row['balance'], 2, '.', ''),
-                strtoupper($row['status']), $row['last_payment_date'] ?? '', $safe($row['session_name'] ?? ''),
+                strtoupper($row['status']), $row['last_payment_date'] ?? '', $safe($row['session_name'] ?? ''), $safe($row['source_label'] ?? 'Raised invoice'),
             ]);
         }
         fputcsv($out, []);
-        fputcsv($out, ['SUMMARY', '', '', '', '', '', '', '', '', '', number_format($report['issued_value'], 2, '.', ''), number_format($report['discount_value'], 2, '.', ''), number_format($report['paid_value'], 2, '.', ''), number_format($report['outstanding_value'], 2, '.', ''), $report['total_challans'] . ' challans', '', '']);
+        fputcsv($out, ['SUMMARY', '', '', '', '', '', '', '', '', '', number_format($report['issued_value'], 2, '.', ''), number_format($report['discount_value'], 2, '.', ''), number_format($report['paid_value'], 2, '.', ''), number_format($report['outstanding_value'], 2, '.', ''), $report['total_challans'] . ' charges', '', '', '']);
         fputcsv($out, []);
-        fputcsv($out, ['ISSUE MONTH', 'INVOICES', 'PAID IN FULL', 'ISSUED (' . $currencyCode . ')', 'PAID (' . $currencyCode . ')', 'OUTSTANDING (' . $currencyCode . ')']);
+        fputcsv($out, ['ISSUE MONTH', 'CHARGES', 'PAID IN FULL', 'ISSUED (' . $currencyCode . ')', 'PAID (' . $currencyCode . ')', 'OUTSTANDING (' . $currencyCode . ')']);
         foreach ($report['monthly_summary'] as $monthRow) {
             fputcsv($out, [$monthRow['issue_month'], $monthRow['invoice_count'], $monthRow['paid_count'],
                 number_format((float)$monthRow['issued_value'], 2, '.', ''),

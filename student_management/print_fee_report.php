@@ -123,6 +123,7 @@ if ($reportType === 'daily_cash') {
 } else {
     $filters = [
         'start_date'    => $_GET['challan_start_date'] ?? '',
+        'source'        => $_GET['challan_source'] ?? 'all',
         'end_date'      => $_GET['challan_end_date'] ?? '',
         'months'        => $_GET['challan_months'] ?? [],
         'status'        => $_GET['challan_status'] ?? 'all',
@@ -134,7 +135,7 @@ if ($reportType === 'daily_cash') {
     ];
 
     $reportData = FeeService::getChallanRegisterReport($conn, $institution_id, $active_session_id ? (int)$active_session_id : null, $filters, $inst_tz);
-    $reportTitle = 'CHALLAN REGISTER & RECEIVABLES REPORT';
+    $reportTitle = 'INVOICE & ADMISSION PAYMENTS REPORT';
     $rows = $reportData['rows'] ?? [];
 
     $selectedMonths = $reportData['filters']['months'] ?? [];
@@ -144,6 +145,9 @@ if ($reportType === 'daily_cash') {
 
     if (!empty($filters['status']) && $filters['status'] !== 'all') {
         $activeFiltersDisplay[] = 'Status: ' . ucfirst($filters['status']);
+    }
+    if (!empty($filters['source']) && $filters['source'] !== 'all') {
+        $activeFiltersDisplay[] = 'Source: ' . ($filters['source'] === 'admissions' ? 'Admissions only' : 'Raised invoices only');
     }
     if (!empty($filters['shift']) && $filters['shift'] !== 'all') {
         $activeFiltersDisplay[] = 'Shift: ' . $filters['shift'];
@@ -590,7 +594,8 @@ $printTimestamp = formatDisplayDateTime('now');
                                 <tr>
                                     <td class="center-col"><?= $serialNo++ ?></td>
                                     <td style="font-family: Consolas, Monaco, monospace; font-size: 10px;">
-                                        <?= htmlspecialchars($r['challan_number'] ?? $r['consumer_number'] ?? ('INV-' . $r['invoice_id']), ENT_QUOTES, 'UTF-8') ?>
+                                        <?= htmlspecialchars($r['challan_number'] ?? $r['consumer_number'] ?? ('INV-' . $r['invoice_id']), ENT_QUOTES, 'UTF-8') ?><br>
+                                        <span style="color: #64748b;"><?= htmlspecialchars($r['source_label'] ?? 'Raised invoice', ENT_QUOTES, 'UTF-8') ?></span>
                                     </td>
                                     <td><strong><?= htmlspecialchars($r['roll_no'] ?? 'N/A', ENT_QUOTES, 'UTF-8') ?></strong></td>
                                     <td><?= htmlspecialchars($r['student_name'] ?? '—', ENT_QUOTES, 'UTF-8') ?></td>
@@ -630,7 +635,7 @@ $printTimestamp = formatDisplayDateTime('now');
         <?php if ($reportType === 'challans' && !empty($reportData['monthly_summary'])): ?>
             <h3 style="font-size: 12px; margin: 16px 0 6px;">Issue month summary</h3>
             <table class="report-table">
-                <thead><tr><th>Month</th><th class="num-col">Invoices</th><th class="num-col">Paid in full</th><th class="num-col">Issued</th><th class="num-col">Paid</th><th class="num-col">Outstanding</th></tr></thead>
+                <thead><tr><th>Month</th><th class="num-col">Charges</th><th class="num-col">Paid in full</th><th class="num-col">Issued</th><th class="num-col">Paid</th><th class="num-col">Outstanding</th></tr></thead>
                 <tbody>
                 <?php foreach ($reportData['monthly_summary'] as $monthRow): ?>
                     <tr><td><?= htmlspecialchars(DateTimeImmutable::createFromFormat('!Y-m', $monthRow['issue_month'])->format('F Y'), ENT_QUOTES, 'UTF-8') ?></td><td class="num-col"><?= (int)$monthRow['invoice_count'] ?></td><td class="num-col"><?= (int)$monthRow['paid_count'] ?></td><td class="num-col"><?= number_format((float)$monthRow['issued_value'], 2) ?></td><td class="num-col"><?= number_format((float)$monthRow['paid_value'], 2) ?></td><td class="num-col"><?= number_format((float)$monthRow['outstanding_value'], 2) ?></td></tr>

@@ -25,6 +25,7 @@ $challanData = $challan_register ?? [
         'end_date'       => date('Y-m-t'),
         'months'         => [],
         'status'         => 'all',
+        'source'         => 'all',
         'technology_id'  => 0,
         'shift'          => 'all',
         'academic_year'  => 'all',
@@ -118,6 +119,14 @@ ob_start();
         <?php endforeach; ?>
     </select>
 </div>
+<div class="col-12 col-sm-6 col-md-4 col-lg-2">
+    <label class="report-filter-label" for="challanSource">Source</label>
+    <select class="form-select report-form-control" id="challanSource" name="challan_source">
+        <?php foreach (['all' => 'All', 'invoices' => 'Raised invoices only', 'admissions' => 'Admissions only'] as $value => $label): ?>
+            <option value="<?= $value ?>" <?= ($challanFilters['source'] ?? 'all') === $value ? 'selected' : '' ?>><?= $label ?></option>
+        <?php endforeach; ?>
+    </select>
+</div>
 <div class="col-12 mt-3 pt-3 border-top">
     <label class="report-filter-label" for="challanMonthPicker">Issue months (optional)</label>
     <div class="small text-muted mb-2">Choose up to three months. Selected months appear below and replace the date range above.</div>
@@ -153,7 +162,7 @@ $report_kpis = [
     [
         'title'      => 'Net Issued Value',
         'value_html' => htmlspecialchars($currencySymbol, ENT_QUOTES, 'UTF-8') . ' ' . number_format((float)$challanData['issued_value'], 2),
-        'subtitle'   => 'Invoice value after concessions',
+        'subtitle'   => 'Charges after concessions',
         'color'      => 'dark',
         'icon'       => 'fas fa-coins',
     ],
@@ -178,7 +187,7 @@ include __DIR__ . '/components/report_kpi_grid.php';
 
 if (!empty($challanData['monthly_summary'])): ?>
 <div class="mb-3">
-    <h3 class="h6 mb-1">Invoices by issue month</h3>
+    <h3 class="h6 mb-1">Charges by issue month</h3>
     <p class="small text-muted mb-3">Payment and balance figures include all recorded payments through today.</p>
     <div class="row g-3">
         <?php foreach ($challanData['monthly_summary'] as $monthRow):
@@ -196,7 +205,7 @@ if (!empty($challanData['monthly_summary'])): ?>
                         <div class="col-12 col-md-3">
                             <div class="small text-muted">ISSUE MONTH</div>
                             <h4 class="h6 fw-bold mb-1"><?= htmlspecialchars(DateTimeImmutable::createFromFormat('!Y-m', $monthRow['issue_month'])->format('F Y'), ENT_QUOTES, 'UTF-8') ?></h4>
-                            <div class="small text-muted"><?= (int)$monthRow['invoice_count'] ?> invoices · <?= (int)$monthRow['paid_count'] ?> paid in full</div>
+                            <div class="small text-muted"><?= (int)$monthRow['invoice_count'] ?> charges · <?= (int)$monthRow['paid_count'] ?> paid in full</div>
                             <span class="badge bg-<?= $stateColor ?>-subtle text-<?= $stateColor ?> border border-<?= $stateColor ?>-subtle rounded-pill mt-2"><?= $paymentState ?></span>
                         </div>
                         <div class="col-6 col-md-3">
@@ -275,6 +284,7 @@ ob_start();
                     <td class="ps-3">
                         <div class="fw-bold text-dark font-monospace"><?= htmlspecialchars($row['challan_number'], ENT_QUOTES, 'UTF-8') ?></div>
                         <small class="text-muted"><?= htmlspecialchars($row['consumer_number'] ?: 'No consumer number', ENT_QUOTES, 'UTF-8') ?></small>
+                        <small class="d-block text-primary"><?= htmlspecialchars($row['source_label'] ?? 'Raised invoice', ENT_QUOTES, 'UTF-8') ?></small>
                     </td>
                     <td>
                         <div class="fw-semibold text-dark"><?= htmlspecialchars($row['student_name'], ENT_QUOTES, 'UTF-8') ?></div>
@@ -306,7 +316,7 @@ ob_start();
                     </td>
                     <td class="text-center pe-3">
                         <?php if (!empty($row['token'])): ?>
-                            <a class="btn btn-sm btn-outline-secondary rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 28px; height: 28px;" href="<?= htmlspecialchars(getAppBaseUrl() . 'print-challan?token=' . urlencode($row['token']), ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" title="Print challan">
+                            <a class="btn btn-sm btn-outline-secondary rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 28px; height: 28px;" href="<?= htmlspecialchars(getAppBaseUrl() . (($row['source_type'] ?? '') === 'admission_form' ? 'print-admission-form-voucher?token=' : 'print-challan?token=') . rawurlencode($row['token']), ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" title="Print challan">
                                 <i class="fas fa-print font-size-11"></i>
                             </a>
                         <?php else: ?>

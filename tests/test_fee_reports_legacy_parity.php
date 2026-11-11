@@ -32,6 +32,7 @@ $userIds = [];
 $studentIds = [];
 $invoiceIds = [];
 $paymentIds = [];
+$admissionVoucherIds = [];
 $planIds = [];
 $deptIds = [];
 $techIds = [];
@@ -457,6 +458,42 @@ try {
         'start_date' => '2026-09-01', 'end_date' => '2026-09-30',
     ]);
     test_assert($challansT2['total_challans'] === 1 && $challansT2['rows'][0]['consumer_number'] === $consumerT2, "Challan register leaked data across tenants");
+    $formVoucherStmt = $conn->prepare("INSERT INTO admission_form_vouchers (institution_id, session_id, student_id, voucher_no, token, candidate_name, amount, paid_amount, status, issue_date, due_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '2026-09-15', '2026-09-20')");
+    foreach ([[$t1Id, $s1Id, $stud1Id, 'DEV_TEST_FORM_1', 1000.00, 1000.00, 'paid'], [$t2Id, $s2Id, $stud2Id, 'DEV_TEST_FORM_2', 500.00, 0.00, 'unpaid']] as $fixture) {
+        [$voucherInstitution, $voucherSession, $voucherStudent, $voucherNumber, $voucherAmount, $voucherPaid, $voucherStatus] = $fixture;
+        $voucherNumber .= '_' . $suffix;
+        $voucherToken = bin2hex(random_bytes(32));
+        $voucherName = $prefix . 'Candidate';
+        $formVoucherStmt->bind_param('iiisssdds', $voucherInstitution, $voucherSession, $voucherStudent, $voucherNumber, $voucherToken, $voucherName, $voucherAmount, $voucherPaid, $voucherStatus);
+        test_assert($formVoucherStmt->execute(), 'Could not create admission form voucher fixture');
+        $admissionVoucherIds[] = (int)$formVoucherStmt->insert_id;
+    }
+    $formVoucherStmt->close();
+    $sourceFilters = ['start_date' => '2026-09-01', 'end_date' => '2026-09-30'];
+    $allSources = FeeService::getChallanRegisterReport($conn, $t1Id, $s1Id, $sourceFilters);
+    $raisedOnly = FeeService::getChallanRegisterReport($conn, $t1Id, $s1Id, $sourceFilters + ['source' => 'invoices']);
+    $admissionsOnly = FeeService::getChallanRegisterReport($conn, $t1Id, $s1Id, $sourceFilters + ['source' => 'admissions']);
+    test_assert($allSources['total_challans'] === 3 && abs($allSources['paid_value'] - 3500.00) < 0.01, 'All sources must combine invoices and admission form vouchers');
+    test_assert($raisedOnly['total_challans'] === 2 && $raisedOnly['filters']['source'] === 'invoices', 'Raised invoices filter must exclude admission form vouchers');
+    test_assert($admissionsOnly['total_challans'] === 1 && $admissionsOnly['rows'][0]['source_type'] === 'admission_form', 'Admissions filter must include admission form vouchers');
+    test_assert(FeeService::getChallanRegisterReport($conn, $t2Id, $s2Id, $sourceFilters + ['source' => 'admissions'])['total_challans'] === 1, 'Admission voucher sources must remain tenant scoped');
+    $admissionPlanStmt = $conn->prepare("INSERT INTO fee_plans (institution_id, name, plan_type, total_amount, session_id, is_active) VALUES (?, ?, 'admission', 500.00, ?, 1)");
+    $admissionPlanName = $prefix . 'Admission_Plan';
+    $admissionPlanStmt->bind_param('isi', $t1Id, $admissionPlanName, $s1Id);
+    test_assert($admissionPlanStmt->execute(), 'Could not create admission fee plan fixture');
+    $admissionPlanId = (int)$admissionPlanStmt->insert_id;
+    $planIds[] = $admissionPlanId;
+    $admissionPlanStmt->close();
+    $linkAdmissionStmt = $conn->prepare('UPDATE fee_invoices SET fee_plan_id = ? WHERE id = ? AND institution_id = ?');
+    $linkAdmissionStmt->bind_param('iii', $admissionPlanId, $inv2Id, $t1Id);
+    test_assert($linkAdmissionStmt->execute(), 'Could not link admission fee invoice fixture');
+    $admissionsWithInvoice = FeeService::getChallanRegisterReport($conn, $t1Id, $s1Id, $sourceFilters + ['source' => 'admissions']);
+    test_assert($admissionsWithInvoice['total_challans'] === 2 && abs($admissionsWithInvoice['issued_value'] - 1500.00) < 0.01, 'Admissions must include both form vouchers and academic admission fee invoices');
+    $linkAdmissionStmt->close();
+    $restoreInvoicePlan = $conn->prepare('UPDATE fee_invoices SET fee_plan_id = NULL WHERE id = ? AND institution_id = ?');
+    $restoreInvoicePlan->bind_param('ii', $inv2Id, $t1Id);
+    test_assert($restoreInvoicePlan->execute(), 'Could not restore report invoice fixture');
+    $restoreInvoicePlan->close();
     recordPass("Challan serial formatting, lifecycle filters, fee heads, totals, and tenant isolation verified");
 
     // -------------------------------------------------------------
@@ -470,6 +507,7 @@ try {
     test_assert(strpos($controllerContent, 'export_challan_register_csv') !== false, "Controller must expose the challan CSV export");
     test_assert(FeeReportService::resolveReportSlug(null, 'challans') === 'challan-register', "Legacy tab=challans must resolve to canonical challan-register");
     test_assert(strpos($challanView, 'id="challanRegisterFilterForm"') !== false, "Challan register filter form missing");
+    test_assert(strpos($challanView, 'name="challan_source"') !== false, "Challan register source filter missing");
     test_assert(strpos($challanView, 'id="challanRegisterTable"') !== false, "Challan register table missing");
     test_assert(strpos($jsContent, '#tab-challans-btn') !== false, "JavaScript must handle the lazy challan tab");
 
@@ -488,10 +526,11 @@ try {
     $challanCsvLines = array_values(array_filter(array_map('trim', explode("\n", (string)$challanCsvOutput))));
     $challanCsv = array_map('str_getcsv', $challanCsvLines);
     test_assert(count($challanCsv) >= 4, "Challan CSV must contain headers, rows, and summary");
-    test_assert(count($challanCsv[0]) === 17, "Challan CSV header must contain exactly 17 columns");
-    test_assert(count($challanCsv[1]) === 17, "Challan CSV data rows must contain exactly 17 columns");
-    test_assert(count(end($challanCsv)) === 17, "Challan CSV summary must contain exactly 17 columns");
-    recordPass("Challan register lazy navigation, filters, table, export route, and 17-column CSV verified");
+    test_assert(count($challanCsv[0]) === 18, "Challan CSV header must contain exactly 18 columns");
+    test_assert(count($challanCsv[1]) === 18, "Challan CSV data rows must contain exactly 18 columns");
+    $challanCsvSummary = array_values(array_filter($challanCsv, static fn($csvRow) => ($csvRow[0] ?? '') === 'SUMMARY'));
+    test_assert(isset($challanCsvSummary[0]) && count($challanCsvSummary[0]) === 18, "Challan CSV summary must contain exactly 18 columns");
+    recordPass("Challan register lazy navigation, filters, table, export route, and 18-column CSV verified");
 
     // -------------------------------------------------------------
     // TEST 8: Student Installment Balance Service & Tenant Isolation
@@ -1011,7 +1050,7 @@ try {
     } finally {
         if (file_exists($tmpPrintScript)) @unlink($tmpPrintScript);
     }
-    test_assert(strpos($authChallanOutput, 'CHALLAN REGISTER &amp; RECEIVABLES REPORT') !== false, "Challan register print layout missing canonical title");
+    test_assert(strpos($authChallanOutput, 'INVOICE &amp; ADMISSION PAYMENTS REPORT') !== false, "Challan register print layout missing canonical title");
     test_assert(strpos($authChallanOutput, 'size: A4 portrait') !== false, "Challan print layout must declare A4 portrait page layout");
     test_assert(strpos($authChallanOutput, 'Authorized Officer (Principal / Director)') !== false, "Challan register print layout missing signature block");
 
@@ -1310,6 +1349,10 @@ try {
 } catch (Throwable $e) {
     recordFail("Execution exception", $e->getMessage() . " at " . $e->getFile() . ":" . $e->getLine());
 } finally {
+    if ($admissionVoucherIds) {
+        $voucherList = implode(',', array_map('intval', $admissionVoucherIds));
+        $conn->query("DELETE FROM admission_form_vouchers WHERE id IN ({$voucherList})");
+    }
     // -------------------------------------------------------------
     // TEARDOWN
     // -------------------------------------------------------------

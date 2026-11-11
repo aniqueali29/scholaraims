@@ -156,6 +156,7 @@ $daily_filters = [
     'session_id'     => $selected_session_val,
 ];
 $challan_filters = [
+    'source'        => $_GET['challan_source'] ?? 'all',
     'start_date'    => $_GET['challan_start_date'] ?? '',
     'end_date'      => $_GET['challan_end_date'] ?? '',
     'months'        => $_GET['challan_months'] ?? [],
