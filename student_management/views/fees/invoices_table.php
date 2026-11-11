@@ -479,6 +479,11 @@ $renderLedgerSectionRow = function(array $section, string $sectionKey, $groupId)
                                 <button type="button" class="dropdown-item py-2 d-flex align-items-center gap-2" data-fee-action="open-ledger" data-student-id="<?php echo (int)$inv['student_id']; ?>">
                                     <i class="fas fa-list-ul text-primary invoice-action-icon"></i> View Payment Arrangement
                                 </button>
+                                <?php if ($rollRef !== '' && checkPermission('admission_lifecycle') && checkPermission('fee_invoices')): ?>
+                                <a class="dropdown-item py-2 d-flex align-items-center gap-2" href="<?php echo htmlspecialchars(getAppBaseUrl(), ENT_QUOTES, 'UTF-8'); ?>fee-paid-advance-concession?roll=<?php echo rawurlencode($rollRef); ?>" target="_blank" rel="noopener">
+                                    <i class="fas fa-percent text-warning invoice-action-icon"></i> Paid Tuition Half Freeship
+                                </a>
+                                <?php endif; ?>
                                 <?php if (!empty($can_adjust_invoices)): ?>
                                 <button type="button" class="dropdown-item py-2 d-flex align-items-center gap-2" data-fee-action="open-future-arrangement" data-student-id="<?php echo (int)$inv['student_id']; ?>" data-student-label="<?php echo htmlspecialchars(trim((string)$inv['student_name'] . ' · ' . (string)($inv['roll_no'] ?? '')), ENT_QUOTES, 'UTF-8'); ?>">
                                     <i class="fas fa-pen-to-square text-primary invoice-action-icon"></i> Edit Future Arrangement

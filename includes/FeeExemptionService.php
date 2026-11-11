@@ -156,6 +156,203 @@ final class FeeExemptionService {
     }
 
     /**
+     * A captured first installment may represent two half-fee months only when
+     * the entire original schedule and both issued invoices still match.
+     * Approval repeats these checks under the same transaction locks.
+     */
+    private function paidAdvanceHalfCandidate(int $studentId, int $admissionId, int $sessionId): array {
+        $assignmentStmt = $this->conn->prepare("SELECT id, installment_count, first_installment_amount,
+                recurring_amount, contract_gross_amount, contract_discount_amount, contract_net_amount,
+                next_installment_no, discount_policy_id
+            FROM student_fee_plan_assignments
+            WHERE institution_id=? AND student_id=? AND admission_id=? AND session_id=?
+              AND financial_purpose='tuition' AND billing_mode='installments' AND status='active'
+            ORDER BY id FOR UPDATE");
+        if (!$assignmentStmt) throw new RuntimeException('Unable to lock the tuition contract.');
+        $assignmentStmt->bind_param('iiii', $this->institutionId, $studentId, $admissionId, $sessionId);
+        $assignmentStmt->execute();
+        $assignments = $assignmentStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $assignmentStmt->close();
+        if (count($assignments) !== 1) throw new DomainException('Exactly one active installment tuition contract is required.');
+        $assignment = $assignments[0];
+        $monthly = round((float)$assignment['recurring_amount'], 2);
+        $count = (int)$assignment['installment_count'];
+        if ($count < 3 || $monthly <= 0 || (int)$assignment['next_installment_no'] !== 3
+            || abs((float)$assignment['first_installment_amount'] - $monthly) > 0.009
+            || abs((float)$assignment['contract_gross_amount'] - $count * $monthly) > 0.009
+            || abs((float)$assignment['contract_net_amount'] - $count * $monthly) > 0.009
+            || (float)$assignment['contract_discount_amount'] > 0.009
+            || !empty($assignment['discount_policy_id'])) {
+            throw new DomainException('The tuition contract is not an unchanged two-month installment schedule.');
+        }
+
+        $invoiceStmt = $this->conn->prepare("SELECT id, title, billing_period_key, installment_no,
+                installment_count, total_amount, discount_amount, paid_amount, status,
+                late_fee_applied, late_fee_amount
+            FROM fee_invoices
+            WHERE institution_id=? AND student_id=? AND session_id=? AND fee_assignment_id=?
+              AND status<>'cancelled' ORDER BY installment_no, id FOR UPDATE");
+        if (!$invoiceStmt) throw new RuntimeException('Unable to lock tuition invoices.');
+        $assignmentId = (int)$assignment['id'];
+        $invoiceStmt->bind_param('iiii', $this->institutionId, $studentId, $sessionId, $assignmentId);
+        $invoiceStmt->execute();
+        $invoices = $invoiceStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $invoiceStmt->close();
+        if (count($invoices) !== 2) throw new DomainException('Exactly two tuition installments must have been issued.');
+        [$paid, $unpaid] = $invoices;
+        if ((int)$paid['installment_no'] !== 1 || (int)$unpaid['installment_no'] !== 2
+            || (int)$paid['installment_count'] !== $count || (int)$unpaid['installment_count'] !== $count
+            || (string)$paid['billing_period_key'] !== 'installment:1'
+            || (string)$unpaid['billing_period_key'] !== 'installment:2'
+            || (string)$paid['status'] !== 'paid' || (string)$unpaid['status'] !== 'unpaid'
+            || abs((float)$paid['total_amount'] - $monthly) > 0.009
+            || abs((float)$paid['paid_amount'] - $monthly) > 0.009
+            || abs((float)$unpaid['total_amount'] - $monthly) > 0.009
+            || (float)$unpaid['paid_amount'] > 0.009
+            || (float)$paid['discount_amount'] > 0.009 || (float)$unpaid['discount_amount'] > 0.009
+            || (int)$paid['late_fee_applied'] || (int)$unpaid['late_fee_applied']
+            || (float)$paid['late_fee_amount'] > 0.009 || (float)$unpaid['late_fee_amount'] > 0.009) {
+            throw new DomainException('The issued tuition invoices no longer match the paid-first, unpaid-second schedule.');
+        }
+
+        $itemsStmt = $this->conn->prepare("SELECT id, fee_plan_item_id, fee_assignment_id, fee_head_code,
+                fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order
+            FROM fee_invoice_items WHERE institution_id=? AND invoice_id=? ORDER BY id FOR UPDATE");
+        if (!$itemsStmt) throw new RuntimeException('Unable to lock tuition invoice items.');
+        $paidId = (int)$paid['id'];
+        $itemsStmt->bind_param('ii', $this->institutionId, $paidId);
+        $itemsStmt->execute();
+        $items = $itemsStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $itemsStmt->close();
+        if (count($items) !== 1 || (int)$items[0]['fee_assignment_id'] !== $assignmentId
+            || !in_array((string)$items[0]['category_type'], ['tuition', 'tuition_academic'], true)
+            || abs((float)$items[0]['amount'] - $monthly) > 0.009
+            || abs((float)$items[0]['paid_amount'] - $monthly) > 0.009
+            || (float)$items[0]['discount_amount'] > 0.009) {
+            throw new DomainException('The paid tuition invoice cannot be safely itemized into two months.');
+        }
+
+        $paymentsStmt = $this->conn->prepare("SELECT status, amount FROM fee_payments
+            WHERE institution_id=? AND invoice_id IN (?, ?) FOR UPDATE");
+        if (!$paymentsStmt) throw new RuntimeException('Unable to verify captured payments.');
+        $unpaidId = (int)$unpaid['id'];
+        $paymentsStmt->bind_param('iii', $this->institutionId, $paidId, $unpaidId);
+        $paymentsStmt->execute();
+        $payments = $paymentsStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $paymentsStmt->close();
+        $captured = 0.0;
+        foreach ($payments as $payment) {
+            if ((string)$payment['status'] !== 'captured') {
+                throw new DomainException('Reversed or pending payments require a separate finance review.');
+            }
+            $captured += (float)$payment['amount'];
+        }
+        if (!$payments || abs($captured - $monthly) > 0.009) {
+            throw new DomainException('The recorded tuition payment does not match the bank-backed installment.');
+        }
+        return ['assignment' => $assignment, 'paid' => $paid, 'unpaid' => $unpaid,
+            'item' => $items[0], 'monthly' => $monthly, 'installment_count' => $count];
+    }
+
+    private function applyPaidAdvanceHalf(array $candidate, array $request): array {
+        $paid = $candidate['paid'];
+        $unpaid = $candidate['unpaid'];
+        $item = $candidate['item'];
+        $monthly = (float)$candidate['monthly'];
+        $half = round($monthly / 2, 2);
+        if (abs($half * 2 - $monthly) > 0.009) {
+            throw new DomainException('The monthly tuition charge cannot be divided into equal half-fee months.');
+        }
+        $count = (int)$candidate['installment_count'];
+        $paidId = (int)$paid['id'];
+        $unpaidId = (int)$unpaid['id'];
+        $itemId = (int)$item['id'];
+        $reason = 'Approved Half tuition freeship; paid installment covers months 1 and 2'
+            . ' [Request: ' . $request['authority_reference'] . ']';
+        if (!empty($request['external_reference'])) $reason .= ' [Evidence: ' . $request['external_reference'] . ']';
+        $title = preg_replace('/\s*\(Installment 1\/\d+\)$/u', '', (string)$paid['title']);
+        $title = mb_substr((string)$title, 0, 180) . " (Installments 1-2/{$count})";
+        $updatePaid = $this->conn->prepare("UPDATE fee_invoices SET title=?, billing_period_key='installments:1-2',
+            discount_amount=?, discount_reason=?
+            WHERE id=? AND institution_id=? AND status='paid' AND paid_amount=? AND total_amount=?");
+        if (!$updatePaid) throw new RuntimeException('Unable to prepare the paid tuition correction.');
+        $updatePaid->bind_param('sdsiidd', $title, $monthly, $reason, $paidId, $this->institutionId, $monthly, $monthly);
+        if (!$updatePaid->execute() || $updatePaid->affected_rows !== 1) {
+            $updatePaid->close();
+            throw new RuntimeException('The paid tuition invoice changed during approval.');
+        }
+        $updatePaid->close();
+
+        $base = mb_substr((string)$item['fee_head_title'], 0, 190);
+        $firstLabel = $base . " (Month 1/{$count}; Half Freeship)";
+        $secondLabel = $base . " (Month 2/{$count}; Half Freeship)";
+        $updateItem = $this->conn->prepare("UPDATE fee_invoice_items
+            SET fee_head_title=?, discount_amount=?, paid_amount=?
+            WHERE id=? AND institution_id=? AND invoice_id=? AND amount=? AND discount_amount=0 AND paid_amount=?");
+        if (!$updateItem) throw new RuntimeException('Unable to prepare the first half-fee line.');
+        $updateItem->bind_param('sddiiidd', $firstLabel, $half, $half, $itemId, $this->institutionId, $paidId, $monthly, $monthly);
+        if (!$updateItem->execute() || $updateItem->affected_rows !== 1) {
+            $updateItem->close();
+            throw new RuntimeException('The paid tuition line changed during approval.');
+        }
+        $updateItem->close();
+
+        $insertItem = $this->conn->prepare("INSERT INTO fee_invoice_items
+            (institution_id, invoice_id, fee_plan_item_id, fee_assignment_id, fee_head_code,
+             fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        if (!$insertItem) throw new RuntimeException('Unable to prepare the second half-fee line.');
+        $planItemId = $item['fee_plan_item_id'] !== null ? (int)$item['fee_plan_item_id'] : null;
+        $assignmentId = (int)$candidate['assignment']['id'];
+        $headCode = $item['fee_head_code'];
+        $category = (string)$item['category_type'];
+        $sortOrder = (int)$item['sort_order'] + 1;
+        $insertItem->bind_param('iiiisssdddi', $this->institutionId, $paidId, $planItemId,
+            $assignmentId, $headCode, $secondLabel, $category, $monthly, $half, $half, $sortOrder);
+        if (!$insertItem->execute()) {
+            $insertItem->close();
+            throw new RuntimeException('Unable to create the second half-fee line.');
+        }
+        $insertItem->close();
+
+        $cancel = $this->conn->prepare("UPDATE fee_invoices SET status='cancelled', discount_reason=?
+            WHERE id=? AND institution_id=? AND status='unpaid' AND paid_amount=0 AND total_amount=?");
+        if (!$cancel) throw new RuntimeException('Unable to prepare the duplicate invoice cancellation.');
+        $cancelReason = 'Superseded by paid two-month half-freeship invoice #' . $paidId
+            . ' [Request: ' . $request['authority_reference'] . ']';
+        $cancel->bind_param('siid', $cancelReason, $unpaidId, $this->institutionId, $monthly);
+        if (!$cancel->execute() || $cancel->affected_rows !== 1) {
+            $cancel->close();
+            throw new RuntimeException('The unpaid duplicate tuition invoice changed during approval.');
+        }
+        $cancel->close();
+        return ['paid_invoice_id' => $paidId, 'cancelled_invoice_id' => $unpaidId,
+            'paid_invoice_previous' => $paid, 'paid_item_previous' => $item,
+            'unpaid_invoice_previous' => $unpaid];
+    }
+
+    public function previewPaidAdvanceHalf(int $studentId, int $admissionId, int $sessionId): array {
+        $this->conn->begin_transaction();
+        try {
+            $candidate = $this->paidAdvanceHalfCandidate($studentId, $admissionId, $sessionId);
+            $this->conn->rollback();
+            $monthly = (float)$candidate['monthly'];
+            $count = (int)$candidate['installment_count'];
+            return ['status' => 'success', 'paid_invoice_id' => (int)$candidate['paid']['id'],
+                'unpaid_invoice_id' => (int)$candidate['unpaid']['id'],
+                'admission_unchanged' => true, 'captured_tuition' => $monthly,
+                'covered_months' => 2, 'half_monthly' => round($monthly / 2, 2),
+                'future_months' => $count - 2,
+                'future_tuition' => round(($count - 2) * $monthly / 2, 2),
+                'tuition_contract_net' => round($count * $monthly / 2, 2)];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => $e instanceof DomainException
+                ? $e->getMessage() : 'Unable to review this fee schedule.'];
+        }
+    }
+
+    /**
      * Resolves all eligible approver user IDs for the current institution.
      */
     public function getEligibleApproverIds(bool $fresh = false): array {
@@ -318,7 +515,8 @@ final class FeeExemptionService {
         string $actorEmail,
         bool $manageTransaction = true,
         array $approverUserIds = [],
-        string $feeScope = ''
+        string $feeScope = '',
+        string $adjustmentMode = 'standard'
     ): array {
         $reason = trim($reason);
         $externalReference = trim($externalReference);
@@ -329,6 +527,12 @@ final class FeeExemptionService {
             return ['status' => 'error', 'message' => 'Select whether the admission fee, tuition fee, or both fee packages are being exempted.'];
         }
         $feeScope = $this->normalizeFeeScope($concessionType, $feeScope);
+        if (!in_array($adjustmentMode, ['standard', 'paid_advance_two_months'], true)) {
+            return ['status' => 'error', 'message' => 'Invalid concession adjustment mode.'];
+        }
+        if ($adjustmentMode === 'paid_advance_two_months' && ($concessionType !== 'Half' || $feeScope !== 'tuition')) {
+            return ['status' => 'error', 'message' => 'The paid advance correction requires Half tuition freeship.'];
+        }
         if ($studentId <= 0 || $admissionId <= 0 || $sessionId <= 0) {
             return ['status' => 'error', 'message' => 'A valid student admission and session are required.'];
         }
@@ -391,6 +595,16 @@ final class FeeExemptionService {
             $paymentActivity->execute();
             $scopeInvoices = $paymentActivity->get_result()->fetch_all(MYSQLI_ASSOC);
             $paymentActivity->close();
+            if ($adjustmentMode === 'paid_advance_two_months') {
+                $candidate = $this->paidAdvanceHalfCandidate($studentId, $admissionId, $sessionId);
+                $targetIds = [(int)$candidate['paid']['id'], (int)$candidate['unpaid']['id']];
+                foreach ($scopeInvoices as $scopeInvoice) {
+                    $eligibility = $this->concessionInvoiceEligibility($scopeInvoice, $concessionType, $feeScope);
+                    if ($eligibility['targeted'] && !in_array((int)$scopeInvoice['id'], $targetIds, true)) {
+                        throw new DomainException('Another tuition invoice must be reviewed before this correction.');
+                    }
+                }
+            }
             $hasTargetPaymentActivity = false;
             foreach ($scopeInvoices as $scopeInvoice) {
                 $eligibility = $this->concessionInvoiceEligibility($scopeInvoice, $concessionType, $feeScope);
@@ -399,16 +613,16 @@ final class FeeExemptionService {
                     break;
                 }
             }
-            if ($hasTargetPaymentActivity) {
+            if ($hasTargetPaymentActivity && $adjustmentMode === 'standard') {
                 throw new DomainException('A concession request cannot be opened after payment activity. Use the refund or credit workflow.');
             }
 
             $insert = $this->conn->prepare("INSERT INTO fee_exemptions
-                (institution_id, session_id, student_id, admission_id, requested_concession_type, requested_fee_scope, reason, authority_reference, external_reference, requested_by_user_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, ?)");
+                (institution_id, session_id, student_id, admission_id, requested_concession_type, requested_fee_scope, adjustment_mode, reason, authority_reference, external_reference, requested_by_user_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?)");
             if (!$insert) throw new RuntimeException('Unable to prepare concession request.');
             $requesterId = $actorUserId > 0 ? $actorUserId : null;
-            $insert->bind_param('iiiissssi', $this->institutionId, $sessionId, $studentId, $admissionId, $concessionType, $feeScope, $reason, $externalReference, $requesterId);
+            $insert->bind_param('iiiisssssi', $this->institutionId, $sessionId, $studentId, $admissionId, $concessionType, $feeScope, $adjustmentMode, $reason, $externalReference, $requesterId);
             if (!$insert->execute()) {
                 $duplicate = $insert->errno === 1062;
                 $message = $insert->error;
@@ -896,6 +1110,7 @@ final class FeeExemptionService {
         }
 
         $invoiceStmt = $this->conn->prepare("SELECT i.id, i.title, i.due_date, i.total_amount, i.discount_amount,
+                i.fee_assignment_id, i.installment_no, i.installment_count,
                 i.paid_amount, i.status, i.late_fee_applied, i.late_fee_amount, fp.plan_type,
                 a.financial_purpose AS assignment_purpose,
                 EXISTS(SELECT 1 FROM fee_invoice_items fii WHERE fii.institution_id = i.institution_id AND fii.invoice_id = i.id AND fii.category_type IN ('tuition','tuition_academic')) AS has_tuition_items,
@@ -935,6 +1150,30 @@ final class FeeExemptionService {
             $summary['paid_amount'] += (float)$invoice['paid_amount'];
         }
         unset($invoice);
+        if ((string)($request['adjustment_mode'] ?? 'standard') === 'paid_advance_two_months') {
+            $paidIndex = null;
+            $unpaidIndex = null;
+            foreach ($invoices as $index => $invoice) {
+                if (($invoice['assignment_purpose'] ?? '') !== 'tuition') continue;
+                if ((int)$invoice['installment_no'] === 1 && $invoice['status'] === 'paid') $paidIndex = $index;
+                if ((int)$invoice['installment_no'] === 2 && $invoice['status'] === 'unpaid') $unpaidIndex = $index;
+            }
+            if ($paidIndex !== null && $unpaidIndex !== null) {
+                $monthly = (float)$invoices[$paidIndex]['total_amount'];
+                if (abs((float)$invoices[$unpaidIndex]['total_amount'] - $monthly) < 0.009) {
+                    $invoices[$paidIndex]['gross_amount'] = round($monthly * 2, 2);
+                    $invoices[$paidIndex]['eligible'] = true;
+                    $invoices[$paidIndex]['requested_discount'] = $monthly;
+                    $invoices[$paidIndex]['projected_payable'] = $monthly;
+                    $invoices[$unpaidIndex]['gross_amount'] = 0.0;
+                    $invoices[$unpaidIndex]['eligible'] = false;
+                    $invoices[$unpaidIndex]['requested_discount'] = 0.0;
+                    $invoices[$unpaidIndex]['projected_payable'] = 0.0;
+                    $summary['requested_discount'] += $monthly - round($monthly * $rate, 2);
+                    $summary['projected_payable'] -= $monthly - round($monthly * $rate, 2);
+                }
+            }
+        }
         foreach ($summary as &$amount) $amount = round($amount, 2);
         unset($amount);
 
@@ -1237,6 +1476,11 @@ final class FeeExemptionService {
 
             $concessionType = (string)$request['requested_concession_type'];
             $feeScope = $this->normalizeFeeScope($concessionType, $request['requested_fee_scope'] ?? null);
+            $adjustmentMode = (string)($request['adjustment_mode'] ?? 'standard');
+            if (!in_array($adjustmentMode, ['standard', 'paid_advance_two_months'], true)
+                || ($adjustmentMode === 'paid_advance_two_months' && ($concessionType !== 'Half' || $feeScope !== 'tuition'))) {
+                throw new DomainException('The concession adjustment mode is invalid.');
+            }
             $discountPolicy = $this->conn->prepare("SELECT id
                 FROM student_fee_plan_assignments
                 WHERE institution_id = ? AND session_id = ? AND admission_id = ? AND student_id = ?
@@ -1273,6 +1517,7 @@ final class FeeExemptionService {
 
             $invoiceIds = [];
             $discountTotal = 0.0;
+            $paidAdvanceAudit = null;
             $discountRate = match ($concessionType) {
                 'Quarter' => 0.25,
                 'Half' => 0.50,
@@ -1281,6 +1526,19 @@ final class FeeExemptionService {
                 default => throw new DomainException('The requested concession type is invalid.'),
             };
             $concessionService = new FeeConcessionService($this->conn, $this->institutionId);
+            if ($adjustmentMode === 'paid_advance_two_months') {
+                $candidate = $this->paidAdvanceHalfCandidate($studentId, (int)$request['admission_id'], (int)$request['session_id']);
+                $targetIds = [(int)$candidate['paid']['id'], (int)$candidate['unpaid']['id']];
+                foreach ($invoices as $invoice) {
+                    $eligibility = $this->concessionInvoiceEligibility($invoice, $concessionType, $feeScope);
+                    if ($eligibility['targeted'] && !in_array((int)$invoice['id'], $targetIds, true)) {
+                        throw new DomainException('Another tuition invoice was issued after the correction request.');
+                    }
+                }
+                $paidAdvanceAudit = $this->applyPaidAdvanceHalf($candidate, $request);
+                $invoiceIds = $targetIds;
+                $discountTotal = (float)$candidate['monthly'];
+            } else {
             foreach ($invoices as $invoice) {
                 $eligibility = $this->concessionInvoiceEligibility($invoice, $concessionType, $feeScope);
                 if (!$eligibility['targeted']) continue;
@@ -1310,6 +1568,7 @@ final class FeeExemptionService {
                 $invoiceIds[] = $invoiceId;
                 $discountTotal += $discount;
             }
+            }
             if (!$invoiceIds) throw new DomainException('No eligible unpaid invoice amount remains for this concession.');
 
             $assignmentPurposeSql = $this->feeScopeSql($feeScope);
@@ -1320,6 +1579,8 @@ final class FeeExemptionService {
                 'concession_type' => $concessionType,
                 'fee_scope' => $feeScope,
                 'rate' => $discountRate,
+                'adjustment_mode' => $adjustmentMode,
+                'paid_advance_invoice_ids' => $paidAdvanceAudit === null ? null : $invoiceIds,
                 'approved_by_user_id' => $actorId,
                 'approved_at' => (new DateTimeImmutable())->format(DateTimeInterface::ATOM),
             ], JSON_UNESCAPED_SLASHES);
@@ -1372,6 +1633,8 @@ final class FeeExemptionService {
                     'requested_fee_scope' => $feeScope,
                     'invoice_ids' => $invoiceIds,
                     'discount_applied' => round($discountTotal, 2),
+                    'adjustment_mode' => $adjustmentMode,
+                    'paid_advance_original_records' => $paidAdvanceAudit,
                     'request_number' => (string)$request['authority_reference'],
                     'external_reference' => (string)($request['external_reference'] ?? ''),
                 ]);
