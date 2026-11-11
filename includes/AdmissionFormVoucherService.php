@@ -306,6 +306,7 @@ class AdmissionFormVoucherService {
                 $row['provisional_payment_complete'] = !empty($eligibility['eligible']);
                 $row['provisional_requirements_configured'] = !empty($eligibility['requirements_configured']);
                 $row['provisional_admission_paid'] = !empty($eligibility['admission_paid']);
+                $row['provisional_admission_installments'] = !empty($eligibility['admission_installments']);
                 $row['provisional_tuition_first_paid'] = !empty($eligibility['tuition_first_paid']);
                 $row['provisional_fee_summary'] = is_array($eligibility['fee_summary'] ?? null)
                     ? $eligibility['fee_summary']

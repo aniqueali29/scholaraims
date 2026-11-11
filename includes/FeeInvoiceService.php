@@ -2902,7 +2902,7 @@ class FeeInvoiceService {
                            SUM(contract_net_amount) AS contract_amount
                     FROM student_fee_plan_assignments
                     WHERE status = 'active'
-                      AND financial_purpose <> 'admission'
+                      AND (financial_purpose <> 'admission' OR billing_mode = 'installments')
                     GROUP BY institution_id, session_id, student_id
                 ) account_contract
                   ON account_contract.institution_id = a.institution_id
@@ -2916,7 +2916,7 @@ class FeeInvoiceService {
                       ON peer_invoice.institution_id = peer_assignment.institution_id
                      AND peer_invoice.fee_assignment_id = peer_assignment.id
                     WHERE peer_assignment.status = 'active'
-                      AND peer_assignment.financial_purpose <> 'admission'
+                      AND (peer_assignment.financial_purpose <> 'admission' OR peer_assignment.billing_mode = 'installments')
                       AND peer_invoice.status NOT IN ('cancelled','exempted')
                     GROUP BY peer_assignment.institution_id, peer_assignment.session_id, peer_assignment.student_id
                 ) account_direct_paid
@@ -2934,7 +2934,7 @@ class FeeInvoiceService {
                       ON peer_legacy.id = peer_item.invoice_id
                      AND peer_legacy.institution_id = peer_item.institution_id
                     WHERE peer_assignment.status = 'active'
-                      AND peer_assignment.financial_purpose <> 'admission'
+                      AND (peer_assignment.financial_purpose <> 'admission' OR peer_assignment.billing_mode = 'installments')
                       AND peer_legacy.fee_assignment_id IS NULL
                       AND peer_legacy.status NOT IN ('cancelled','exempted')
                     GROUP BY peer_assignment.institution_id, peer_assignment.session_id, peer_assignment.student_id
@@ -2951,7 +2951,8 @@ class FeeInvoiceService {
                 WHERE a.institution_id = ?
                   AND (? IS NULL OR a.session_id = ?)
                   AND a.status = 'active'
-                  AND a.financial_purpose <> 'admission'
+                  AND (a.financial_purpose <> 'admission' OR a.billing_mode = 'installments')
+                  AND (a.financial_purpose <> 'admission' OR s.status = 'active')
                   AND a.contract_net_amount IS NOT NULL";
         $params = [$this->institutionId, $this->activeSessionId, $this->activeSessionId];
         $types = 'iii';

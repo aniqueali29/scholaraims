@@ -267,13 +267,35 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                                         </div>
                                         <div class="fee-plan-col-mode">
                                             <div class="fee-plan-label">Billing Mode</div>
-                                            <input class="form-control fee-plan-control" value="One-time" readonly aria-label="Admission billing mode">
+                                            <select class="form-select fee-plan-control" name="admission_billing_mode" id="provisionalAdmissionBillingMode">
+                                                <option value="one_time">Pay at Once</option>
+                                                <option value="installments">Admission Installments</option>
+                                            </select>
                                         </div>
                                         <div class="fee-plan-col-due">
                                             <div class="fee-plan-label">Due Date</div>
                                             <input type="date" class="form-control fee-plan-control" name="admission_due_date" value="<?= htmlspecialchars($admissionPackageDueDate, ENT_QUOTES, 'UTF-8') ?>" required aria-label="Admission package due date">
                                         </div>
                                     </div>
+                                    <div class="fee-plan-row-inner d-none" id="provisionalAdmissionInstallmentFields">
+                                        <div class="fee-plan-col-installments">
+                                            <div class="fee-plan-label">Total Payments</div>
+                                            <input type="number" class="form-control fee-plan-control" name="admission_installment_count" id="provisionalAdmissionInstallments" min="2" max="14" value="4" disabled>
+                                        </div>
+                                        <div class="fee-plan-col-installments">
+                                            <div class="fee-plan-label">Pay Now</div>
+                                            <input type="number" class="form-control fee-plan-control" name="admission_first_amount" id="provisionalAdmissionFirstAmount" min="0.01" step="0.01" placeholder="e.g. 5000" disabled>
+                                        </div>
+                                        <div class="fee-plan-col-installments">
+                                            <div class="fee-plan-label">Every (months)</div>
+                                            <input type="number" class="form-control fee-plan-control" name="admission_interval_months" id="provisionalAdmissionIntervalMonths" min="1" max="12" value="1" disabled>
+                                        </div>
+                                        <div class="fee-plan-col-plan">
+                                            <div class="fee-plan-label">Management-Approved Terms</div>
+                                            <input type="text" class="form-control fee-plan-control" name="admission_arrangement_notes" id="provisionalAdmissionArrangementNotes" maxlength="500" placeholder="Who approved the deposit and future payments?" disabled>
+                                        </div>
+                                    </div>
+                                    <div class="form-text mt-1">The full admission package remains payable. With installments, only Pay Now must be collected before admission; later admission and tuition dues remain on the account.</div>
                                 </div>
 
                                 <div class="fee-plan-row" data-provisional-fee-row data-billing-mode="installments">
@@ -338,10 +360,11 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
 
                                 <div id="provisionalFeePlansPayableSummary" class="fee-plan-total-summary d-none" aria-live="polite">
                                     <div class="fee-plan-summary-row fee-plan-summary-head">
-                                        <span>Package</span><span>Regular</span><span>Concession</span><span>Net Payable</span><span>First Invoice</span><span>Installments</span>
+                                        <span>Package</span><span>Regular</span><span>Concession</span><span>Net Payable</span><span>Initial Challans</span><span>Installments</span>
                                     </div>
                                     <div id="provisionalFeePlansSummaryRows"></div>
                                 </div>
+                                <div id="provisionalAdmissionDepositNote" class="alert alert-info py-2 px-3 small mt-2 mb-0 d-none" aria-live="polite"></div>
                                 <div class="form-text mt-2">These are billing due dates from Finance Settings and can be changed for this admission. The seat reservation expires separately: <?= htmlspecialchars($provisionalDeadlineLabel, ENT_QUOTES, 'UTF-8') ?>.</div>
                             </div>
                         </div>

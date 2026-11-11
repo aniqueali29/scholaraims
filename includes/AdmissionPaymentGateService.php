@@ -2,8 +2,8 @@
 /**
  * AdmissionPaymentGateService
  *
- * Keeps provisional admissions blocked until the one-time admission package
- * and the required tuition invoice (installment #1 or pay-at-once) are fully paid.
+ * Keeps provisional admissions blocked until required initial charges are paid.
+ * An explicit admission installment arrangement can defer later admission and tuition charges.
  */
 
 require_once __DIR__ . '/audit_helpers.php';
@@ -149,12 +149,19 @@ class AdmissionPaymentGateService {
         }
 
         $admissionPaid = !empty($admissionPlans);
+        $admissionInstallments = false;
+        $admissionRequiredInvoices = [];
         foreach ($admissionPlans as $planRows) {
             $invoices = array_values(array_filter($planRows, static fn(array $row): bool => !empty($row['invoice_id'])));
+            if (($planRows[0]['billing_mode'] ?? '') === 'installments') {
+                $admissionInstallments = true;
+                $invoices = array_values(array_filter($invoices, static fn(array $row): bool => (int)$row['installment_no'] === 1));
+            }
             if (empty($invoices)) {
                 $admissionPaid = false;
                 break;
             }
+            array_push($admissionRequiredInvoices, ...$invoices);
             foreach ($invoices as $invoice) {
                 if (!in_array(strtolower((string)$invoice['invoice_status']), ['paid', 'exempted'], true)) {
                     $admissionPaid = false;
@@ -197,16 +204,16 @@ class AdmissionPaymentGateService {
         }
 
         $requirementsConfigured = !empty($admissionPlans) && !empty($tuitionPlans);
-        $eligible = $requirementsConfigured && $admissionPaid && $tuitionFirstPaid;
+        $eligible = $requirementsConfigured && $admissionPaid && ($admissionInstallments || $tuitionFirstPaid);
         $missing = [];
         if (empty($admissionPlans)) {
             $missing[] = 'admission fee package';
         } elseif (!$admissionPaid) {
-            $missing[] = 'paid admission fee invoice';
+            $missing[] = $admissionInstallments ? 'paid first admission installment' : 'paid admission fee invoice';
         }
         if (empty($tuitionPlans)) {
             $missing[] = 'tuition fee package';
-        } elseif (!$tuitionFirstPaid) {
+        } elseif (!$tuitionFirstPaid && !$admissionInstallments) {
             $missing[] = 'required paid tuition invoice';
         }
 
@@ -222,7 +229,7 @@ class AdmissionPaymentGateService {
             }
         }
         $requiredNow = [];
-        foreach (array_merge($admissionInvoices, $tuitionFirstInvoices) as $row) {
+        foreach (array_merge($admissionRequiredInvoices, $admissionInstallments ? [] : $tuitionFirstInvoices) as $row) {
             $requiredNow[(int)$row['assignment_id'] . ':' . (int)$row['invoice_id']] = $row;
         }
         $sum = static function(array $invoices, string $field): float {
@@ -269,14 +276,14 @@ class AdmissionPaymentGateService {
         $contractTotal = round($admissionContract['total'] + $tuitionContract['total'], 2);
         $contractPaid = $sum($allInvoices, 'paid_amount');
         $nextInvoice = null;
-        foreach (array_merge($admissionInvoices, $tuitionFirstInvoices) as $invoice) {
+        foreach (array_merge($admissionRequiredInvoices, $admissionInstallments ? [] : $tuitionFirstInvoices) as $invoice) {
             if (!in_array(strtolower((string)$invoice['invoice_status']), ['paid', 'exempted'], true)) {
                 $nextInvoice = $invoice;
                 break;
             }
         }
         $challanTokens = [];
-        foreach (array_merge($admissionInvoices, $tuitionFirstInvoices) as $row) {
+        foreach (array_merge($admissionRequiredInvoices, $admissionInstallments ? [] : $tuitionFirstInvoices) as $row) {
             if (in_array(strtolower((string)($row['invoice_status'] ?? '')), ['cancelled', 'exempted'], true)) {
                 continue;
             }
@@ -290,6 +297,7 @@ class AdmissionPaymentGateService {
             'eligible' => $eligible,
             'requirements_configured' => $requirementsConfigured,
             'admission_paid' => $admissionPaid,
+            'admission_installments' => $admissionInstallments,
             'tuition_first_paid' => $tuitionFirstPaid,
             'admission_invoices' => $admissionInvoices,
             'tuition_first_invoices' => $tuitionFirstInvoices,
@@ -305,7 +313,7 @@ class AdmissionPaymentGateService {
             'challan_tokens' => array_keys($challanTokens),
             'missing' => $missing,
             'message' => $eligible
-                ? 'Required admission fees are paid or authority-exempted.'
+                ? ($admissionInstallments ? 'Initial admission installment is paid; later admission and tuition charges remain payable.' : 'Required admission fees are paid or authority-exempted.')
                 : 'Admission requires ' . implode(' and ', $missing) . '.',
         ];
     }
