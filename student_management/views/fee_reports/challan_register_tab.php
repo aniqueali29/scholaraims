@@ -119,15 +119,22 @@ ob_start();
     </select>
 </div>
 <div class="col-12 mt-3 pt-3 border-top">
-    <div class="fw-semibold text-dark small">Select specific issue months</div>
-    <div class="small text-muted">Leave these blank to use the date range above. You can choose up to three months, including non-consecutive months.</div>
+    <label class="report-filter-label" for="challanMonthPicker">Issue months (optional)</label>
+    <div class="small text-muted mb-2">Add up to three months. When selected, these replace the date range above.</div>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <input class="form-control report-form-control" type="month" id="challanMonthPicker" style="width: 210px; max-width: 100%;" aria-label="Month to add">
+        <button class="btn btn-outline-primary" type="button" data-add-challan-month>Add month</button>
+        <div class="d-flex flex-wrap gap-2 align-items-center" data-challan-selected-months aria-live="polite">
+            <?php foreach (($challanFilters['months'] ?? []) as $selectedMonth): ?>
+                <span class="badge bg-primary-subtle text-primary border border-primary-subtle d-inline-flex align-items-center" data-challan-month="<?= htmlspecialchars($selectedMonth, ENT_QUOTES, 'UTF-8') ?>">
+                    <?= htmlspecialchars(DateTimeImmutable::createFromFormat('!Y-m', $selectedMonth)->format('F Y'), ENT_QUOTES, 'UTF-8') ?>
+                    <input type="hidden" name="challan_months[]" value="<?= htmlspecialchars($selectedMonth, ENT_QUOTES, 'UTF-8') ?>">
+                    <button type="button" class="btn p-0 ms-2 text-primary border-0" data-remove-challan-month aria-label="Remove <?= htmlspecialchars($selectedMonth, ENT_QUOTES, 'UTF-8') ?>">&times;</button>
+                </span>
+            <?php endforeach; ?>
+        </div>
+    </div>
 </div>
-<?php for ($monthSlot = 0; $monthSlot < 3; $monthSlot++): ?>
-<div class="col-12 col-sm-6 col-lg-2">
-    <label class="report-filter-label" for="challanMonth<?= $monthSlot + 1 ?>">Month <?= $monthSlot + 1 ?></label>
-    <input class="form-control report-form-control" type="month" id="challanMonth<?= $monthSlot + 1 ?>" name="challan_months[]" value="<?= htmlspecialchars($challanFilters['months'][$monthSlot] ?? '', ENT_QUOTES, 'UTF-8') ?>">
-</div>
-<?php endfor; ?>
 <?php
 $filter_fields_html = ob_get_clean();
 
