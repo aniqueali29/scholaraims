@@ -178,20 +178,43 @@ $kpi_col_class = 'col-12 col-sm-6 col-xl-3';
 include __DIR__ . '/components/report_kpi_grid.php';
 
 if (!empty($challanData['monthly_summary'])): ?>
-<div class="card shadow-sm mb-3">
-    <div class="card-body pb-0">
-        <h3 class="h6 mb-1">Invoices by issue month</h3>
-        <p class="small text-muted mb-3">Payment and balance figures include all recorded payments through today.</p>
-    </div>
-    <div class="table-responsive">
-        <table class="table table-sm align-middle mb-0">
-            <thead class="table-light"><tr><th class="ps-3">Issue month</th><th class="text-end">Invoices</th><th class="text-end">Paid in full</th><th class="text-end">Issued (<?= htmlspecialchars($currencyCode, ENT_QUOTES, 'UTF-8') ?>)</th><th class="text-end">Paid</th><th class="text-end pe-3">Outstanding</th></tr></thead>
-            <tbody>
-            <?php foreach ($challanData['monthly_summary'] as $monthRow): ?>
-                <tr><th class="ps-3"><?= htmlspecialchars(DateTimeImmutable::createFromFormat('!Y-m', $monthRow['issue_month'])->format('F Y'), ENT_QUOTES, 'UTF-8') ?></th><td class="text-end"><?= (int)$monthRow['invoice_count'] ?></td><td class="text-end"><?= (int)$monthRow['paid_count'] ?></td><td class="text-end"><?= number_format((float)$monthRow['issued_value'], 2) ?></td><td class="text-end text-success"><?= number_format((float)$monthRow['paid_value'], 2) ?></td><td class="text-end pe-3 text-danger"><?= number_format((float)$monthRow['outstanding_value'], 2) ?></td></tr>
-            <?php endforeach; ?>
-            </tbody>
-        </table>
+<div class="mb-3">
+    <h3 class="h6 mb-1">Invoices by issue month</h3>
+    <p class="small text-muted mb-3">Payment and balance figures include all recorded payments through today.</p>
+    <div class="row g-3">
+        <?php foreach ($challanData['monthly_summary'] as $monthRow):
+            $issued = (float)$monthRow['issued_value'];
+            $paid = (float)$monthRow['paid_value'];
+            $outstanding = (float)$monthRow['outstanding_value'];
+            $collectionRate = $issued > 0 ? min(100, max(0, 100 * $paid / $issued)) : 0;
+            $paymentState = $issued <= 0 ? 'No balance' : ($outstanding <= 0 ? 'Paid in full' : ($paid > 0 ? 'Partially paid' : 'Unpaid'));
+            $stateColor = $outstanding <= 0 ? 'success' : ($paid > 0 ? 'warning' : 'danger');
+        ?>
+        <div class="col-12 <?= count($challanData['monthly_summary']) > 1 ? 'col-lg-6' : '' ?> <?= count($challanData['monthly_summary']) > 2 ? 'col-xl-4' : '' ?>">
+            <div class="card h-100 border shadow-sm rounded-3">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-3">
+                        <div>
+                            <div class="small text-muted">ISSUE MONTH</div>
+                            <h4 class="h6 fw-bold mb-1"><?= htmlspecialchars(DateTimeImmutable::createFromFormat('!Y-m', $monthRow['issue_month'])->format('F Y'), ENT_QUOTES, 'UTF-8') ?></h4>
+                            <div class="small text-muted"><?= (int)$monthRow['invoice_count'] ?> invoices · <?= (int)$monthRow['paid_count'] ?> paid in full</div>
+                        </div>
+                        <span class="badge bg-<?= $stateColor ?>-subtle text-<?= $stateColor ?> border border-<?= $stateColor ?>-subtle rounded-pill text-nowrap"><?= $paymentState ?></span>
+                    </div>
+                    <div class="small text-muted">Outstanding</div>
+                    <div class="fs-4 fw-bold text-<?= $outstanding > 0 ? 'danger' : 'success' ?> mb-3"><?= htmlspecialchars($currencySymbol, ENT_QUOTES, 'UTF-8') ?> <?= number_format($outstanding, 2) ?></div>
+                    <div class="d-flex justify-content-between gap-3 small mb-2">
+                        <div><span class="text-muted d-block">Issued</span><strong><?= htmlspecialchars($currencySymbol, ENT_QUOTES, 'UTF-8') ?> <?= number_format($issued, 2) ?></strong></div>
+                        <div class="text-end"><span class="text-muted d-block">Paid</span><strong class="text-success"><?= htmlspecialchars($currencySymbol, ENT_QUOTES, 'UTF-8') ?> <?= number_format($paid, 2) ?></strong></div>
+                    </div>
+                    <div class="progress" role="progressbar" aria-label="Collection rate" aria-valuenow="<?= (int)round($collectionRate) ?>" aria-valuemin="0" aria-valuemax="100" style="height: 6px;">
+                        <div class="progress-bar bg-success" style="width: <?= round($collectionRate, 1) ?>%;"></div>
+                    </div>
+                    <div class="small text-muted mt-1"><?= number_format($collectionRate, 1) ?>% collected</div>
+                </div>
+            </div>
+        </div>
+        <?php endforeach; ?>
     </div>
 </div>
 <?php endif;
