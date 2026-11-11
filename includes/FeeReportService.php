@@ -241,8 +241,8 @@ class FeeReportService {
                 'slug'           => 'challan-register',
                 'category'       => 'collections',
                 'category_label' => 'Collections',
-                'title'          => 'Challan Register',
-                'subtitle'       => 'Complete issued challan lifecycle register, payment status, discount totals, and outstanding dues.',
+                'title'          => 'Invoice Payments',
+                'subtitle'       => 'Invoices by issue month, payments received, and outstanding balances.',
                 'icon'           => 'fas fa-file-invoice-dollar',
                 'icon_color'     => 'primary',
                 'legacy_tabs'    => ['challans', 'challan_register'],
@@ -1468,6 +1468,13 @@ class FeeReportService {
             [$startDate, $endDate] = [$endDate, $startDate];
         }
 
+        $requestedMonths = $filters['months'] ?? [];
+        $months = is_array($requestedMonths)
+            ? array_values(array_unique(array_filter(array_slice($requestedMonths, 0, 3),
+                static fn($month): bool => is_string($month) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month) === 1)))
+            : [];
+        sort($months);
+
         $validStatuses = ['all', 'paid', 'partial', 'unpaid', 'overdue'];
         $requestedStatus = $filters['status'] ?? 'all';
         $status = in_array($requestedStatus, $validStatuses, true) ? $requestedStatus : 'all';
@@ -1481,9 +1488,23 @@ class FeeReportService {
         $requestedLimit = isset($filters['limit']) ? (int)$filters['limit'] : 1000;
         $rowLimit = $requestedLimit === 0 ? 0 : max(1, min(10000, $requestedLimit));
 
-        $where = ["i.institution_id = ?", "COALESCE(i.issued_at, i.created_at) >= ? AND COALESCE(i.issued_at, i.created_at) < DATE_ADD(?, INTERVAL 1 DAY)"];
-        $params = [$institutionId, $startDate, $endDate];
-        $types = 'iss';
+        $where = ['i.institution_id = ?'];
+        $params = [$institutionId];
+        $types = 'i';
+        if ($months) {
+            $monthRanges = [];
+            foreach ($months as $month) {
+                $monthRanges[] = '(COALESCE(i.issued_at, i.created_at) >= ? AND COALESCE(i.issued_at, i.created_at) < ?)';
+                $params[] = $month . '-01';
+                $params[] = DateTimeImmutable::createFromFormat('!Y-m-d', $month . '-01', $tz)->modify('+1 month')->format('Y-m-d');
+                $types .= 'ss';
+            }
+            $where[] = '(' . implode(' OR ', $monthRanges) . ')';
+        } else {
+            $where[] = 'COALESCE(i.issued_at, i.created_at) >= ? AND COALESCE(i.issued_at, i.created_at) < DATE_ADD(?, INTERVAL 1 DAY)';
+            array_push($params, $startDate, $endDate);
+            $types .= 'ss';
+        }
 
         if ($sessionId !== null && $sessionId > 0) {
             $where[] = 'i.session_id = ?';
@@ -1559,6 +1580,19 @@ class FeeReportService {
         if (!$summaryStmt->execute()) throw new RuntimeException('Unable to load challan register summary.');
         $summary = $summaryStmt->get_result()->fetch_assoc() ?: [];
         $summaryStmt->close();
+
+        $monthlyStmt = $conn->prepare("SELECT DATE_FORMAT(COALESCE(i.issued_at, i.created_at), '%Y-%m') AS issue_month,
+                COUNT(*) AS invoice_count, COALESCE(SUM(i.status = 'paid'), 0) AS paid_count,
+                COALESCE(SUM(i.total_amount), 0) AS issued_value,
+                COALESCE(SUM(i.paid_amount), 0) AS paid_value,
+                COALESCE(SUM(GREATEST(0, i.total_amount - i.paid_amount)), 0) AS outstanding_value
+            FROM fee_invoices i {$joins} WHERE {$whereSql}
+            GROUP BY issue_month ORDER BY issue_month");
+        if (!$monthlyStmt) throw new RuntimeException('Unable to prepare monthly challan summary.');
+        $monthlyStmt->bind_param($types, ...$params);
+        if (!$monthlyStmt->execute()) throw new RuntimeException('Unable to load monthly challan summary.');
+        $monthlySummary = $monthlyStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $monthlyStmt->close();
 
         $rowsSql = "
             SELECT i.id AS invoice_id, i.student_id, i.consumer_number, i.challan_sequence_no, i.academic_year_no,
@@ -1645,12 +1679,14 @@ class FeeReportService {
             'discount_value'         => round((float)($summary['discount_value'] ?? 0), 2),
             'paid_value'             => round((float)($summary['paid_value'] ?? 0), 2),
             'outstanding_value'      => round((float)($summary['outstanding_value'] ?? 0), 2),
+            'monthly_summary'        => $monthlySummary,
             'is_truncated'           => $totalChallans > count($rows),
             'available_technologies' => $availableTechnologies,
             'rows'                   => $rows,
             'filters'                => [
                 'start_date'    => $startDate,
                 'end_date'      => $endDate,
+                'months'        => $months,
                 'status'        => $status,
                 'technology_id' => $technologyId,
                 'shift'         => $shift,
@@ -1672,7 +1708,10 @@ class FeeReportService {
         if ($onPrepared !== null) $onPrepared();
         while (ob_get_level()) ob_end_clean();
         header('Content-Type: text/csv; charset=UTF-8');
-        header('Content-Disposition: attachment; filename="challan_register_' . $report['filters']['start_date'] . '_to_' . $report['filters']['end_date'] . '.csv"');
+        $filePeriod = $report['filters']['months']
+            ? implode('_', $report['filters']['months'])
+            : $report['filters']['start_date'] . '_to_' . $report['filters']['end_date'];
+        header('Content-Disposition: attachment; filename="challan_register_' . $filePeriod . '.csv"');
         header('Cache-Control: no-store, no-cache');
         header('Pragma: no-cache');
 
@@ -1690,6 +1729,14 @@ class FeeReportService {
         }
         fputcsv($out, []);
         fputcsv($out, ['SUMMARY', '', '', '', '', '', '', '', '', '', number_format($report['issued_value'], 2, '.', ''), number_format($report['discount_value'], 2, '.', ''), number_format($report['paid_value'], 2, '.', ''), number_format($report['outstanding_value'], 2, '.', ''), $report['total_challans'] . ' challans', '', '']);
+        fputcsv($out, []);
+        fputcsv($out, ['ISSUE MONTH', 'INVOICES', 'PAID IN FULL', 'ISSUED (' . $currencyCode . ')', 'PAID (' . $currencyCode . ')', 'OUTSTANDING (' . $currencyCode . ')']);
+        foreach ($report['monthly_summary'] as $monthRow) {
+            fputcsv($out, [$monthRow['issue_month'], $monthRow['invoice_count'], $monthRow['paid_count'],
+                number_format((float)$monthRow['issued_value'], 2, '.', ''),
+                number_format((float)$monthRow['paid_value'], 2, '.', ''),
+                number_format((float)$monthRow['outstanding_value'], 2, '.', '')]);
+        }
         fclose($out);
         exit;
     }

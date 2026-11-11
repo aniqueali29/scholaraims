@@ -63,6 +63,9 @@ if (!$isAjax): ?>
         <a href="<?= getAppBaseUrl() ?>fee-reports/payments<?= htmlspecialchars($navQuerySuffix, ENT_QUOTES, 'UTF-8') ?>" data-module="fee_reports.php?report=payments<?= htmlspecialchars($navAmpSuffix, ENT_QUOTES, 'UTF-8') ?>" id="tab-collections-btn" class="btn btn-sm <?= $active_report === 'payments' ? 'btn-primary active text-white' : 'btn-outline-secondary' ?> rounded-pill font-size-12 fw-semibold px-3 py-1.5 d-inline-flex align-items-center gap-1.5" data-tour="reports-tab-collections">
             <i class="fas fa-receipt"></i><span>Collections</span>
         </a>
+        <a href="<?= getAppBaseUrl() ?>fee-reports/challan-register<?= htmlspecialchars($navQuerySuffix, ENT_QUOTES, 'UTF-8') ?>" data-module="fee_reports.php?report=challan-register<?= htmlspecialchars($navAmpSuffix, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-sm <?= $active_report === 'challan-register' ? 'btn-primary active text-white' : 'btn-outline-secondary' ?> rounded-pill font-size-12 fw-semibold px-3 py-1.5 d-inline-flex align-items-center gap-1.5">
+            <i class="fas fa-file-invoice"></i><span>Invoice Register</span>
+        </a>
         <a href="<?= getAppBaseUrl() ?>fee-reports/defaulters<?= htmlspecialchars($navQuerySuffix, ENT_QUOTES, 'UTF-8') ?>" data-module="fee_reports.php?report=defaulters<?= htmlspecialchars($navAmpSuffix, ENT_QUOTES, 'UTF-8') ?>" id="tab-defaulters-btn" class="btn btn-sm <?= $active_report === 'defaulters' ? 'btn-primary active text-white' : 'btn-outline-secondary' ?> rounded-pill font-size-12 fw-semibold px-3 py-1.5 d-inline-flex align-items-center gap-1.5" data-tour="reports-tab-defaulters">
             <i class="fas fa-user-clock"></i><span>Outstanding &amp; Overdue</span>
         </a>
