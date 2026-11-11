@@ -241,7 +241,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ],
             'override_quota' => !empty($_POST['override_quota']),
             'override_quota_reason' => (string)($_POST['override_quota_reason'] ?? ''),
-            ], $userEmail, $userId);
+            ], $userEmail, $userId, checkPermission('fee_invoice_adjust'));
         } else {
             http_response_code(400);
             $result = ['status' => 'error', 'message' => 'Unknown provisional admission action.'];

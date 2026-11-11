@@ -24,7 +24,7 @@ class ProvisionalAdmissionService {
         $this->instTz = $instTz ?? new DateTimeZone('Asia/Karachi');
     }
 
-    public function createFromPaidVoucher(array $data, string $userEmail, int $userId = 0): array {
+    public function createFromPaidVoucher(array $data, string $userEmail, int $userId = 0, bool $canApprovePaymentTerms = false): array {
         $this->expireStaleReservations($userEmail, $userId);
         $voucherRef = substr(trim((string)($data['voucher_ref'] ?? $data['admission_form_no'] ?? '')), 0, 50);
         $className = substr(trim((string)($data['class_name'] ?? '')), 0, 50);
@@ -138,6 +138,12 @@ class ProvisionalAdmissionService {
             $packageError = $this->validateRequiredPackages($assignments);
             if ($packageError !== null) {
                 throw new DomainException($packageError);
+            }
+            foreach ($assignments as $assignment) {
+                if (($assignment['financial_purpose'] ?? '') === 'admission'
+                    && ($assignment['billing_mode'] ?? '') === 'installments' && !$canApprovePaymentTerms) {
+                    throw new DomainException('Admission installment terms require a user with Fee Invoices - Adjust Schedules permission.');
+                }
             }
 
             $waitlist = $this->conn->prepare("
@@ -292,6 +298,16 @@ class ProvisionalAdmissionService {
                 "Created {$provisionalReference} from {$voucher['voucher_no']}; technology {$originalTechnologyId} -> {$technologyId}; seat reserved until {$reservedUntil->format('Y-m-d H:i:s')}"
             )) {
                 throw new RuntimeException('Unable to record the provisional admission audit event.');
+            }
+            foreach ($assignments as $assignment) {
+                if (($assignment['financial_purpose'] ?? '') !== 'admission' || ($assignment['billing_mode'] ?? '') !== 'installments') continue;
+                if (!logAdminAction($this->conn, $this->institutionId, $userEmail, 'ADMISSION_PAYMENT_TERMS_APPROVED',
+                    "Approved admission installment terms for {$provisionalReference}: first payment "
+                    . (string)($assignment['first_installment_amount'] ?? '') . ', count '
+                    . (string)($assignment['installment_count'] ?? '') . ', terms: '
+                    . (string)($assignment['arrangement_notes'] ?? ''))) {
+                    throw new RuntimeException('Unable to record the admission payment terms approval.');
+                }
             }
 
             $requiredPayment = (new AdmissionPaymentGateService($this->conn, $this->institutionId, $this->instTz))->getEligibility($studentId);
@@ -491,13 +507,14 @@ class ProvisionalAdmissionService {
                     continue;
                 }
 
-                $invoiceLock = $this->conn->prepare("SELECT id FROM fee_invoices WHERE institution_id = ? AND student_id = ? FOR UPDATE");
+                $invoiceLock = $this->conn->prepare("SELECT id, paid_amount FROM fee_invoices WHERE institution_id = ? AND student_id = ? FOR UPDATE");
                 $invoiceLock->bind_param('ii', $this->institutionId, $studentId);
                 $invoiceLock->execute();
-                $invoiceLock->get_result()->fetch_all(MYSQLI_ASSOC);
+                $lockedInvoices = $invoiceLock->get_result()->fetch_all(MYSQLI_ASSOC);
                 $invoiceLock->close();
                 $eligibility = $paymentGate->getEligibility($studentId);
-                if (!empty($eligibility['admission_paid']) || !empty($eligibility['tuition_first_paid'])) {
+                if (!empty($eligibility['admission_paid']) || !empty($eligibility['tuition_first_paid'])
+                    || array_filter($lockedInvoices, static fn(array $invoice): bool => (float)$invoice['paid_amount'] > 0.009)) {
                     $manualReview[] = $studentId;
                     $this->conn->rollback();
                     continue;

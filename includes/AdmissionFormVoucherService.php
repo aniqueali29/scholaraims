@@ -170,6 +170,19 @@ class AdmissionFormVoucherService {
         return $total;
     }
 
+    public function countAccountingExceptions(): int {
+        $stmt = $this->conn->prepare("SELECT COUNT(*) AS total FROM admission_form_vouchers v
+            WHERE v.institution_id = ? AND v.status = 'paid' AND v.is_historical = 0
+              AND NOT EXISTS (SELECT 1 FROM accounting_vouchers av
+                  WHERE av.institution_id = v.institution_id AND av.source_module = 'admission_form_voucher'
+                    AND av.source_id = v.id AND av.status = 'posted')");
+        $stmt->bind_param('i', $this->institutionId);
+        $stmt->execute();
+        $total = (int)($stmt->get_result()->fetch_assoc()['total'] ?? 0);
+        $stmt->close();
+        return $total;
+    }
+
     public function getStageSummary(array $filters = []): array {
         $filters['admission_stage'] = 'all';
         $types = '';
@@ -215,6 +228,10 @@ class AdmissionFormVoucherService {
         $offset = $offsetOverride === null ? (($page - 1) * $limit) : max(0, $offsetOverride);
 
         $sql = "SELECT v.*, s.session_name, CASE WHEN td.id IS NULL THEN NULL ELSE t.name END AS technology_name,
+                        EXISTS (SELECT 1 FROM accounting_vouchers av
+                                WHERE av.institution_id = v.institution_id
+                                  AND av.source_module = 'admission_form_voucher'
+                                  AND av.source_id = v.id AND av.status = 'posted') AS accounting_posted,
                         st.name AS linked_student_name, st.roll_no AS linked_roll_no,
                         st.status AS linked_student_status,
                         sa.status AS linked_admission_status,
@@ -616,8 +633,10 @@ class AdmissionFormVoucherService {
             }
             $upd->close();
 
-            $this->conn->commit();
-            logAdminAction($this->conn, $this->institutionId, $createdBy, 'ADMISSION_FORM_VOUCHER_CREATE', "Created admission form voucher {$voucherNo} for {$candidateName} (Amount: {$amount})");
+            if (!logAdminAction($this->conn, $this->institutionId, $createdBy, 'ADMISSION_FORM_VOUCHER_CREATE', "Created admission form voucher {$voucherNo} for {$candidateName} (Amount: {$amount})")) {
+                throw new RuntimeException('Unable to record voucher creation audit.');
+            }
+            if (!$this->conn->commit()) throw new RuntimeException('Unable to commit admission form voucher.');
             return ['status' => 'success', 'message' => 'Admission form voucher created.', 'id' => $id, 'voucher_no' => $voucherNo, 'token' => $token];
         } catch (Throwable $e) {
             $this->conn->rollback();
@@ -667,12 +686,12 @@ class AdmissionFormVoucherService {
 
             $methodLabel = PaymentMethodService::label($method);
             $auditRemark = $paymentNotes !== null ? ' Remarks: ' . $paymentNotes : '';
-            logAdminAction($this->conn, $this->institutionId, $userEmail, 'ADMISSION_FORM_VOUCHER_COLLECT', "Marked admission form voucher ID {$id} as paid via {$methodLabel} on {$receivedDate}.{$auditRemark}");
-            try {
-                $accounting = (new DaybookService($this->conn, $this->institutionId))->postAdmissionFormCollectionVoucher($id, null, false);
-            } catch (Throwable $e) {
-                error_log('Admission form collection accounting hook failed: ' . $e->getMessage());
-                $accounting = ['success' => false, 'message' => 'Accounting voucher posting failed.'];
+            if (!logAdminAction($this->conn, $this->institutionId, $userEmail, 'ADMISSION_FORM_VOUCHER_COLLECT', "Marked admission form voucher ID {$id} as paid via {$methodLabel} on {$receivedDate}.{$auditRemark}")) {
+                throw new RuntimeException('Unable to record voucher collection audit.');
+            }
+            $accounting = (new DaybookService($this->conn, $this->institutionId))->postAdmissionFormCollectionVoucher($id, null, false);
+            if (empty($accounting['success']) && empty($accounting['setup_missing'])) {
+                throw new DomainException($accounting['message'] ?? 'Accounting voucher posting failed.');
             }
 
             $mailStmt = $this->conn->prepare(
@@ -712,11 +731,11 @@ class AdmissionFormVoucherService {
                     }
                 }
             }
-            $this->conn->commit();
+            if (!$this->conn->commit()) throw new RuntimeException('Unable to commit admission form collection.');
         } catch (Throwable $e) {
             $this->conn->rollback();
             error_log('Admission form voucher payment failed: ' . $e->getMessage());
-            return ['status' => 'error', 'message' => 'Unable to mark the voucher as paid.'];
+            return ['status' => 'error', 'message' => $e instanceof DomainException ? $e->getMessage() : 'Unable to mark the voucher as paid.'];
         }
 
         $emailDelivery = EmailService::dispatchStagedResult($this->institutionId, $emailDelivery);
@@ -750,6 +769,33 @@ class AdmissionFormVoucherService {
             'accounting' => $accounting,
             'email_delivery' => $emailDelivery,
         ];
+    }
+
+    public function retryAccountingPosting(int $id, string $userEmail): array {
+        if ($id <= 0) return ['status' => 'error', 'message' => 'Invalid voucher.'];
+        try {
+            $this->conn->begin_transaction();
+            $stmt = $this->conn->prepare("SELECT id, voucher_no FROM admission_form_vouchers WHERE id = ? AND institution_id = ? AND status = 'paid' AND is_historical = 0 FOR UPDATE");
+            $stmt->bind_param('ii', $id, $this->institutionId);
+            $stmt->execute();
+            $voucher = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            if (!$voucher) throw new DomainException('Paid form voucher not found.');
+            $posted = (new DaybookService($this->conn, $this->institutionId))->postAdmissionFormCollectionVoucher($id, null, false);
+            if (empty($posted['success'])) {
+                if (!empty($posted['already_posted'])) throw new DomainException('Accounting entry is already posted.');
+                throw new DomainException($posted['message'] ?? 'Accounting posting failed.');
+            }
+            if (!logAdminAction($this->conn, $this->institutionId, $userEmail, 'ADMISSION_FORM_VOUCHER_ACCOUNTING_RETRY',
+                "Posted accounting voucher {$posted['voucher_no']} for admission form voucher {$voucher['voucher_no']} (ID {$id}).")) {
+                throw new RuntimeException('Unable to record accounting repair audit.');
+            }
+            if (!$this->conn->commit()) throw new RuntimeException('Unable to commit accounting repair.');
+            return ['status' => 'success', 'message' => 'Accounting entry posted: ' . $posted['voucher_no'] . '.'];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => $e instanceof DomainException ? $e->getMessage() : 'Unable to post the accounting entry.'];
+        }
     }
 
     public function reissue(int $id, string $newDueDate, string $reason, string $userEmail, int $actorUserId = 0): array {
@@ -835,23 +881,26 @@ class AdmissionFormVoucherService {
             return ['status' => 'error', 'message' => 'Invalid voucher.'];
         }
 
-        $stmt = $this->conn->prepare("UPDATE admission_form_vouchers
-            SET status = 'cancelled', workflow_status = 'cancelled', updated_at = CURRENT_TIMESTAMP
-            WHERE id = ? AND institution_id = ? AND status = 'unpaid' AND (student_id IS NULL OR student_id = 0)");
-        if (!$stmt) {
-            return ['status' => 'error', 'message' => 'Unable to cancel voucher.'];
-        }
-        $stmt->bind_param("ii", $id, $this->institutionId);
-        $stmt->execute();
-        $ok = $stmt->affected_rows > 0;
-        $stmt->close();
-
-        if ($ok) {
-            logAdminAction($this->conn, $this->institutionId, $userEmail, 'ADMISSION_FORM_VOUCHER_CANCEL', "Cancelled unpaid admission form voucher ID {$id}.");
+        $this->conn->begin_transaction();
+        try {
+            $stmt = $this->conn->prepare("UPDATE admission_form_vouchers
+                SET status = 'cancelled', workflow_status = 'cancelled', updated_at = CURRENT_TIMESTAMP
+                WHERE id = ? AND institution_id = ? AND status = 'unpaid' AND (student_id IS NULL OR student_id = 0)");
+            if (!$stmt) throw new RuntimeException('Unable to prepare voucher cancellation.');
+            $stmt->bind_param('ii', $id, $this->institutionId);
+            $stmt->execute();
+            $ok = $stmt->affected_rows === 1;
+            $stmt->close();
+            if (!$ok) throw new DomainException('Only unused unpaid vouchers can be cancelled.');
+            if (!logAdminAction($this->conn, $this->institutionId, $userEmail, 'ADMISSION_FORM_VOUCHER_CANCEL', "Cancelled unpaid admission form voucher ID {$id}.")) {
+                throw new RuntimeException('Unable to record voucher cancellation audit.');
+            }
+            if (!$this->conn->commit()) throw new RuntimeException('Unable to commit voucher cancellation.');
             return ['status' => 'success', 'message' => 'Voucher cancelled.'];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => $e instanceof DomainException ? $e->getMessage() : 'Unable to cancel voucher.'];
         }
-
-        return ['status' => 'error', 'message' => 'Only unused unpaid vouchers can be cancelled.'];
     }
 
     public function deleteUnpaid(int $id, string $userEmail): array {
@@ -880,22 +929,25 @@ class AdmissionFormVoucherService {
             return ['status' => 'error', 'message' => 'A reissued admission voucher cannot be deleted because its audit history must be retained.'];
         }
 
-        $del = $this->conn->prepare("DELETE FROM admission_form_vouchers WHERE id = ? AND institution_id = ? AND status = 'unpaid' AND (student_id IS NULL OR student_id = 0)");
-        if (!$del) {
-            return ['status' => 'error', 'message' => 'Unable to delete voucher.'];
-        }
-        $del->bind_param("ii", $id, $this->institutionId);
-        $del->execute();
-        $ok = $del->affected_rows > 0;
-        $del->close();
-
-        if ($ok) {
+        $this->conn->begin_transaction();
+        try {
+            $del = $this->conn->prepare("DELETE FROM admission_form_vouchers WHERE id = ? AND institution_id = ? AND status = 'unpaid' AND (student_id IS NULL OR student_id = 0)");
+            if (!$del) throw new RuntimeException('Unable to prepare voucher deletion.');
+            $del->bind_param('ii', $id, $this->institutionId);
+            $del->execute();
+            $ok = $del->affected_rows === 1;
+            $del->close();
+            if (!$ok) throw new DomainException('Voucher could not be deleted.');
             $voucherNo = (string)($row['voucher_no'] ?? ('ID ' . $id));
-            logAdminAction($this->conn, $this->institutionId, $userEmail, 'ADMISSION_FORM_VOUCHER_DELETE', "Deleted unpaid admission form voucher {$voucherNo} for " . (string)($row['candidate_name'] ?? 'candidate') . ".");
+            if (!logAdminAction($this->conn, $this->institutionId, $userEmail, 'ADMISSION_FORM_VOUCHER_DELETE', "Deleted unpaid admission form voucher {$voucherNo} for " . (string)($row['candidate_name'] ?? 'candidate') . ".")) {
+                throw new RuntimeException('Unable to record voucher deletion audit.');
+            }
+            if (!$this->conn->commit()) throw new RuntimeException('Unable to commit voucher deletion.');
             return ['status' => 'success', 'message' => 'Unpaid voucher deleted.'];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => $e instanceof DomainException ? $e->getMessage() : 'Unable to delete voucher.'];
         }
-
-        return ['status' => 'error', 'message' => 'Voucher could not be deleted.'];
     }
 
     public function revertPaid(int $id, string $confirmVoucherNo, string $reason, string $userEmail, int $actorUserId = 0): array {
@@ -971,8 +1023,10 @@ class AdmissionFormVoucherService {
                 throw new RuntimeException($accounting['message'] ?? 'Unable to reverse the accounting voucher.');
             }
 
-            logAdminAction($this->conn, $this->institutionId, $userEmail, 'ADMISSION_FORM_VOUCHER_REVERT_PAID', "Reverted paid admission form voucher {$voucherNo} to unpaid. Reason: {$reason}");
-            $this->conn->commit();
+            if (!logAdminAction($this->conn, $this->institutionId, $userEmail, 'ADMISSION_FORM_VOUCHER_REVERT_PAID', "Reverted paid admission form voucher {$voucherNo} to unpaid. Reason: {$reason}")) {
+                throw new RuntimeException('Unable to record voucher reversion audit.');
+            }
+            if (!$this->conn->commit()) throw new RuntimeException('Unable to commit voucher reversion.');
             return ['status' => 'success', 'message' => 'Voucher reverted to unpaid.', 'accounting' => $accounting];
         } catch (DomainException $e) {
             $this->conn->rollback();

@@ -111,6 +111,25 @@ final class FeeExemptionService {
         };
     }
 
+    private function getHeldTuitionContract(int $studentId, int $admissionId, int $sessionId, bool $lock = false): ?array {
+        $sql = "SELECT a.id, a.contract_gross_amount, a.contract_discount_amount
+            FROM student_fee_plan_assignments a
+            WHERE a.institution_id = ? AND a.student_id = ? AND a.admission_id = ? AND a.session_id = ?
+              AND a.status = 'active' AND a.financial_purpose = 'tuition'
+              AND a.billing_mode = 'installments' AND a.next_due_date IS NULL
+              AND a.contract_gross_amount IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM fee_invoices i
+                  WHERE i.institution_id = a.institution_id AND i.fee_assignment_id = a.id)
+            LIMIT 1" . ($lock ? ' FOR UPDATE' : '');
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) throw new RuntimeException('Unable to inspect held tuition contract.');
+        $stmt->bind_param('iiii', $this->institutionId, $studentId, $admissionId, $sessionId);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc() ?: null;
+        $stmt->close();
+        return $row;
+    }
+
     private function concessionLabel(string $concessionType, ?string $feeScope): string {
         if ($concessionType !== 'Exempted') return $concessionType . ' tuition concession';
         return 'Exempted — ' . match ($this->normalizeFeeScope($concessionType, $feeScope)) {
@@ -1155,6 +1174,18 @@ final class FeeExemptionService {
             $summary['paid_amount'] += (float)$invoice['paid_amount'];
         }
         unset($invoice);
+        $heldTuition = null;
+        if ((string)($request['adjustment_mode'] ?? 'standard') === 'standard'
+            && $this->normalizeFeeScope((string)$request['requested_concession_type'], $request['requested_fee_scope'] ?? null) !== 'admission') {
+            $heldTuition = $this->getHeldTuitionContract((int)$request['student_id'], (int)$request['admission_id'], (int)$request['session_id']);
+            if ($heldTuition) {
+                $heldGross = round((float)$heldTuition['contract_gross_amount'], 2);
+                $heldDiscount = round($heldGross * $rate, 2);
+                $summary['gross_amount'] += $heldGross;
+                $summary['requested_discount'] += $heldDiscount;
+                $summary['projected_payable'] += $heldGross - $heldDiscount;
+            }
+        }
         if ((string)($request['adjustment_mode'] ?? 'standard') === 'paid_advance_two_months' && !$approvedPaidAdvance) {
             $paidIndex = null;
             $unpaidIndex = null;
@@ -1185,6 +1216,7 @@ final class FeeExemptionService {
         return [
             'request' => $request,
             'invoices' => $invoices,
+            'held_tuition_contract' => $heldTuition,
             'summary' => $summary,
             'assignees' => $assignees,
             'assigned_names' => $assignedNames,
@@ -1518,7 +1550,10 @@ final class FeeExemptionService {
             $invoiceStmt->execute();
             $invoices = $invoiceStmt->get_result()->fetch_all(MYSQLI_ASSOC);
             $invoiceStmt->close();
-            if (!$invoices) throw new DomainException('No eligible session invoices were found for this student.');
+            if (!$invoices && !($adjustmentMode === 'standard' && $feeScope !== 'admission'
+                && $this->getHeldTuitionContract($studentId, (int)$request['admission_id'], (int)$request['session_id'], true))) {
+                throw new DomainException('No eligible session invoices were found for this student.');
+            }
 
             $invoiceIds = [];
             $discountTotal = 0.0;
@@ -1574,7 +1609,11 @@ final class FeeExemptionService {
                 $discountTotal += $discount;
             }
             }
-            if (!$invoiceIds) throw new DomainException('No eligible unpaid invoice amount remains for this concession.');
+            $heldTuition = $adjustmentMode === 'standard' && $feeScope !== 'admission'
+                ? $this->getHeldTuitionContract($studentId, (int)$request['admission_id'], (int)$request['session_id'], true)
+                : null;
+            if (!$invoiceIds && !$heldTuition) throw new DomainException('No eligible unpaid invoice amount remains for this concession.');
+            if ($heldTuition) $discountTotal += round((float)$heldTuition['contract_gross_amount'] * $discountRate, 2);
 
             $assignmentPurposeSql = $this->feeScopeSql($feeScope);
             $concessionSnapshot = json_encode([

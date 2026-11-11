@@ -31,10 +31,11 @@ $can_collect_admission_fees = checkPermission('admission_collect_fees')
 $userRole = strtolower((string)($_SESSION['role'] ?? ''));
 $can_manage_admissions = checkPermission('admission_lifecycle');
 $can_revert_paid_vouchers = checkPermission('fee_payment_reverse');
+$can_repair_form_accounting = checkPermission('fee_invoice_adjust');
 $can_restore_expired_admission = $userRole === 'super_admin' && $can_manage_admissions;
 $can_access_page = $can_view_intake || $can_manage_finance || $can_manage_admissions
     || $can_issue_form_voucher || $can_delete_form_voucher || $can_collect_admission_fees
-    || $can_revert_paid_vouchers;
+    || $can_revert_paid_vouchers || $can_repair_form_accounting;
 if (!$can_access_page) {
     http_response_code(403);
     die('Access Denied.');
@@ -73,6 +74,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $notice = ['status' => 'error', 'message' => 'Delete Admission Form Voucher permission is required for this action.'];
         } elseif ($action === 'restore_expired_admission' && !$can_restore_expired_admission) {
             $notice = ['status' => 'error', 'message' => 'Super Admin admission permission is required for this action.'];
+        } elseif ($action === 'retry_form_accounting' && !$can_repair_form_accounting) {
+            $notice = ['status' => 'error', 'message' => 'Fee adjustment permission is required to repair accounting.'];
         } elseif ($action === 'create_voucher') {
             $notice = $service->create($_POST, $currentUserEmail);
         } elseif ($action === 'reissue_voucher') {
@@ -85,6 +88,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             );
         } elseif ($action === 'cancel_voucher') {
             $notice = $service->cancel((int)($_POST['id'] ?? 0), $currentUserEmail);
+        } elseif ($action === 'retry_form_accounting') {
+            $notice = $service->retryAccountingPosting((int)($_POST['id'] ?? 0), $currentUserEmail);
         } elseif ($action === 'delete_unpaid_voucher') {
             $notice = $service->deleteUnpaid((int)($_POST['id'] ?? 0), $currentUserEmail);
         } elseif ($action === 'restore_expired_admission') {
@@ -137,6 +142,7 @@ $page = max(1, (int)($_GET['page'] ?? 1));
 $limit = max(10, min(100, (int)($_GET['limit'] ?? 25)));
 $totalRows = $service->count($filters);
 $stageSummary = $service->getStageSummary($filters);
+$formAccountingExceptions = $service->countAccountingExceptions();
 $totalPages = max(1, (int)ceil($totalRows / $limit));
 if ($page > $totalPages) {
     $page = $totalPages;
@@ -305,6 +311,13 @@ if (empty($_GET['ajax'])):
             </a>
         <?php endforeach; ?>
     </nav>
+
+    <?php if ($formAccountingExceptions > 0): ?>
+    <div class="alert alert-warning mt-3 mb-2" role="alert">
+        <strong><?php echo (int)$formAccountingExceptions; ?> paid form voucher<?php echo $formAccountingExceptions === 1 ? '' : 's'; ?> missing a posted accounting entry.</strong>
+        Configure the Chart of Accounts, then use “Post Accounting Entry” on each affected voucher.
+    </div>
+    <?php endif; ?>
 
     <div class="card border-0 shadow-sm rounded-3 admission-intake-card">
         <div class="card-body admission-intake-filter-panel">
@@ -478,6 +491,7 @@ if (empty($_GET['ajax'])):
                             $admissionFeeSummary = $isProvisional && is_array($row['provisional_fee_summary'] ?? null)
                                 ? $row['provisional_fee_summary']
                                 : [];
+                            $capturedAcademicPayment = (float)($admissionFeeSummary['total_paid'] ?? 0) > 0.009;
                             $confirmedFeeSummary = !$isProvisional && is_array($row['confirmed_fee_summary'] ?? null)
                                 ? $row['confirmed_fee_summary']
                                 : [];
@@ -584,6 +598,9 @@ if (empty($_GET['ajax'])):
                                     <?php if ($status === 'paid' && !empty($row['paid_at'])): ?>
                                         <div class="small text-success">Paid <?php echo htmlspecialchars(formatDisplayDateTime($row['paid_at'] ?? null), ENT_QUOTES, 'UTF-8'); ?></div>
                                     <?php endif; ?>
+                                    <?php if ($status === 'paid' && empty($row['is_historical']) && empty($row['accounting_posted'])): ?>
+                                        <div class="small text-danger fw-semibold">Accounting entry pending</div>
+                                    <?php endif; ?>
                                 <?php endif; ?>
                             </td>
                             <td class="admission-intake-fee-summary" data-mobile-label="Admission &amp; tuition fees">
@@ -626,7 +643,7 @@ if (empty($_GET['ajax'])):
                                     <div class="small <?php echo $reservationExpired ? 'text-danger fw-semibold' : 'text-muted'; ?> mt-1">
                                         <i class="fas <?php echo $reservationExpired ? 'fa-triangle-exclamation' : 'fa-hourglass-half'; ?> me-1"></i>
                                         <?php echo $reservationExpired
-                                            ? (($admissionFeePaid || $tuitionFirstPaid) ? 'Partial payment received; manual review required.' : 'Seat hold expired.')
+                                            ? (($capturedAcademicPayment || $admissionFeePaid || $tuitionFirstPaid) ? 'Payment received; manual review required before expiry.' : 'Seat hold expired.')
                                             : 'Seat hold until ' . htmlspecialchars(formatDisplayDateTime($reservationUntil), ENT_QUOTES, 'UTF-8'); ?>
                                     </div>
                                 <?php elseif ($provisionalPaymentComplete): ?>
@@ -691,6 +708,14 @@ if (empty($_GET['ajax'])):
                                             <button type="button" class="dropdown-item js-open-voucher-reissue" data-id="<?php echo (int)$row['id']; ?>" data-voucher-no="<?php echo htmlspecialchars((string)$row['voucher_no'], ENT_QUOTES, 'UTF-8'); ?>" data-candidate="<?php echo htmlspecialchars((string)$row['candidate_name'], ENT_QUOTES, 'UTF-8'); ?>" data-due-date="<?php echo htmlspecialchars((string)$row['due_date'], ENT_QUOTES, 'UTF-8'); ?>">
                                                 <i class="fas fa-calendar-plus me-2 text-primary"></i>Reissue / Extend Voucher
                                             </button>
+                                        <?php endif; ?>
+                                        <?php if ($status === 'paid' && empty($row['is_historical']) && empty($row['accounting_posted']) && $can_repair_form_accounting): ?>
+                                            <form method="post" action="admission_form_vouchers.php" class="js-voucher-confirm" data-confirm-title="Post Accounting Entry" data-confirm-message="Post the missing accounting entry for this paid form voucher?">
+                                                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
+                                                <input type="hidden" name="action" value="retry_form_accounting">
+                                                <input type="hidden" name="id" value="<?php echo (int)$row['id']; ?>">
+                                                <button class="dropdown-item text-warning" type="submit"><i class="fas fa-book me-2"></i>Post Accounting Entry</button>
+                                            </form>
                                         <?php endif; ?>
                                         <?php if ($status !== 'cancelled'): ?>
                                             <a class="dropdown-item" href="<?php echo htmlspecialchars(getAppBaseUrl() . 'print-admission-form-voucher?token=' . rawurlencode((string)$row['token']), ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener">
