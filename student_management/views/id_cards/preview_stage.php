@@ -128,7 +128,7 @@ $college_no_text = trim((string)($config['college_no_text'] ?? '')) ?: trim((str
                                                 <span class="back-detail-value" id="pvValidDateValue"><?= date('m/Y', strtotime("+{$expiry_months} months")) ?></span>
                                             </div>
                                         </div>
-                                        <div class="back-detail-group back-contact-row" id="pvBackPhone">
+                                        <div class="back-detail-group" id="pvBackPhone">
                                             <div class="back-detail-pair" id="pvStudentPhoneBlock">
                                                 <strong class="back-detail-label" id="pvStudentPhoneLabel"><?= htmlspecialchars($config['student_phone_label'] ?? 'Phone Cell') ?></strong>
                                                 <span class="back-detail-value">03000000000</span>
@@ -137,10 +137,10 @@ $college_no_text = trim((string)($config['college_no_text'] ?? '')) ?: trim((str
                                                 <strong class="back-detail-label" id="pvParentPhoneLabel"><?= htmlspecialchars($config['parent_phone_label'] ?? 'Parent Cell') ?></strong>
                                                 <span class="back-detail-value">0300000000</span>
                                             </div>
-                                            <div class="back-detail-pair" id="pvAdmissionDateRow">
-                                                <strong class="back-detail-label">Enrollment Date</strong>
-                                                <span class="back-detail-value"><?= date('d/m/Y') ?></span>
-                                            </div>
+                                        </div>
+                                        <div class="back-detail-pair" id="pvAdmissionDateRow">
+                                            <strong class="back-detail-label">Enrollment Date</strong>
+                                            <span class="back-detail-value"><?= date('d/m/Y') ?></span>
                                         </div>
                                         <div class="back-detail-wide" id="pvBackAddrRow">
                                             <strong class="back-detail-label" id="pvAddressLabel"><?= htmlspecialchars($config['address_label'] ?? 'Address') ?></strong>

@@ -274,6 +274,7 @@
         setVisible(document.getElementById('pvBackAddrRow'), !!fd.get('show_back_address'));
         const showStudentPhone = !!fd.get('show_student_phone');
         const showParentPhone = !!fd.get('show_parent_phone');
+        setVisible(document.getElementById('pvBackPhone'), showStudentPhone || showParentPhone);
         setVisible(document.getElementById('pvStudentPhoneBlock'), showStudentPhone);
         setVisible(document.getElementById('pvParentPhoneBlock'), showParentPhone);
         const feeFilterCont = document.getElementById('feeFilterContainer');
