@@ -897,6 +897,9 @@ class StudentFeePlanService {
             $createdInvoiceIds = [];
             $savedAssignments = 0;
             $academicYearNo = $this->resolveStudentAcademicYearNo($studentId);
+            $admissionFirst = count(array_filter($assignments, static fn(array $row): bool =>
+                strtolower((string)($row['plan_type'] ?? '')) === 'admission'
+                && ($row['billing_mode'] ?? '') === 'installments')) > 0;
             foreach ($assignments as $a) {
                 $planId = (int)$a['fee_plan_id'];
                 $planTitle = $a['plan_name'] ?? "ID {$planId}";
@@ -905,6 +908,10 @@ class StudentFeePlanService {
                     'tuition', 'monthly', 'scholarship' => 'tuition',
                     default => 'other',
                 };
+                $holdTuition = $admissionFirst && $financialPurpose === 'tuition';
+                if ($holdTuition && ($a['billing_mode'] ?? '') !== 'installments') {
+                    throw new DomainException('Tuition must use installments when billing starts after admission is paid.');
+                }
                 $mode = $a['billing_mode'];
                 $count = ($mode === 'installments') ? (int)$a['installment_count'] : ($mode === 'deferred' ? 2 : null);
                 $initialInstallmentCount = $mode === 'installments' ? (int)($a['initial_installment_count'] ?? 1) : 1;
@@ -941,7 +948,7 @@ class StudentFeePlanService {
                 }
                 $initialCharge = $scheduleAmounts[0];
                 $nextInstallmentNo = 1;
-                $nextDueDate = $firstDue;
+                $nextDueDate = $holdTuition ? null : $firstDue;
 
                 $insStmt->bind_param(
                     "iiiiissiddiissssisdddis",
@@ -977,6 +984,11 @@ class StudentFeePlanService {
                 }
                 $savedAssignments++;
                 $assignmentId = (int)$this->conn->insert_id;
+
+                // The tuition contract is recorded now; its first challan starts after admission is settled.
+                if ($holdTuition) {
+                    continue;
+                }
 
                 // Create Invoices - fail closed if invoice creation returns error
                 $planAmount = 0.0; // Automatically resolved from fee_plans by createInvoice

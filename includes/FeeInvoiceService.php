@@ -2522,6 +2522,9 @@ class FeeInvoiceService {
             if (!$assignment || empty($assignment['contract_net_amount'])) {
                 throw new DomainException('The selected package arrangement is unavailable or has not been reconciled.');
             }
+            if (($assignment['financial_purpose'] ?? '') === 'tuition' && $assignment['next_due_date'] === null) {
+                throw new DomainException('Tuition billing starts after the admission balance is paid.');
+            }
 
             $sum = $this->conn->prepare("SELECT COALESCE(SUM(ledger.amount), 0) AS issued_total
                 FROM (
@@ -2651,6 +2654,7 @@ class FeeInvoiceService {
                   AND a.status = 'active'
                   AND a.contract_net_amount IS NOT NULL
                   AND a.next_installment_no IS NOT NULL
+                  AND (a.financial_purpose <> 'tuition' OR a.next_due_date IS NOT NULL)
                   AND NOT EXISTS (
                       SELECT 1 FROM fee_invoices prior
                       WHERE prior.institution_id = a.institution_id
@@ -2953,6 +2957,7 @@ class FeeInvoiceService {
                   AND a.status = 'active'
                   AND (a.financial_purpose <> 'admission' OR a.billing_mode = 'installments')
                   AND (a.financial_purpose <> 'admission' OR s.status = 'active')
+                  AND (a.financial_purpose <> 'tuition' OR a.next_due_date IS NOT NULL)
                   AND a.contract_net_amount IS NOT NULL";
         $params = [$this->institutionId, $this->activeSessionId, $this->activeSessionId];
         $types = 'iii';

@@ -389,7 +389,8 @@
         const netFirst = configuredFirst > 0 ? configuredFirst * scheduleFactor : 0;
         const netRecurring = configuredRecurring > 0 ? configuredRecurring * scheduleFactor : 0;
         const rowInstallments = isTuition ? installments : Math.min(14, Math.max(2, Number(admissionInstallments?.value || 4)));
-        const firstInvoice = mode === 'installments'
+        const tuitionHeld = isTuition && admissionBillingMode?.value === 'installments';
+        const firstInvoice = tuitionHeld ? 0 : mode === 'installments'
           ? Math.min(net, netFirst > 0 ? netFirst : (netRecurring > 0 ? netRecurring : net / rowInstallments))
           : (mode === 'deferred' ? Math.min(net, netFirst) : net);
         grossTotal += amount;
@@ -406,7 +407,7 @@
           mode: mode,
           configuredFirst: configuredFirst,
           configuredRecurring: configuredRecurring,
-          installments: mode === 'installments'
+          installments: tuitionHeld ? 'Starts after admission is paid' : mode === 'installments'
             ? (netRecurring > 0
               ? formatSignedMoney('=', netRecurring) + ' monthly; ' + (isTuition ? dueNow : 1) + ' due now; next ' + (isTuition ? dueNow + 1 : 2) + '/' + rowInstallments
               : formatSignedMoney('=', firstInvoice) + ' x ' + rowInstallments)
@@ -418,8 +419,8 @@
       if (admissionDepositNote) {
         const depositMode = admissionBillingMode?.value === 'installments' && Number(admissionPlanSelect?.selectedOptions[0]?.dataset.amount || 0) > 0;
         admissionDepositNote.classList.toggle('d-none', !depositMode);
-        if (depositMode) admissionDepositNote.textContent = 'Required before admission: ' + formatMoney(Number(admissionFirstAmount?.value || 0))
-          + ' admission deposit. The remaining admission balance and tuition remain payable on their scheduled dates.';
+        if (depositMode) admissionDepositNote.textContent = 'Initial challan: ' + formatMoney(rows.find(function (row) { return !row.isTuition; })?.firstInvoice || 0)
+          + ' admission only. Tuition challans begin no earlier than the month after the admission balance is fully paid.';
       }
       feeSummaryRows.innerHTML = rows.map(function (row) {
         return '<div class="fee-plan-summary-row">'
@@ -476,6 +477,22 @@
           if (field) { field.disabled = !installmentsMode; field.required = installmentsMode; }
         });
         if (installmentsMode) prefillAdmissionTerms();
+        if (tuitionBillingMode) {
+          if (installmentsMode && tuitionBillingMode.value !== 'installments') {
+            tuitionBillingMode.value = 'installments';
+            tuitionBillingMode.closest('[data-provisional-fee-row]').dataset.billingMode = 'installments';
+            tuitionBillingMode.dispatchEvent(new Event('change'));
+          }
+          Array.from(tuitionBillingMode.options).forEach(function (option) {
+            option.disabled = installmentsMode && option.value !== 'installments';
+          });
+        }
+        const countLabel = root.querySelector('#provisionalTuitionCountLabel');
+        const firstLabel = root.querySelector('#provisionalTuitionFirstLabel');
+        const dateLabel = root.querySelector('#provisionalTuitionDateLabel');
+        if (countLabel) countLabel.textContent = installmentsMode ? 'First Billing Count' : 'Due Now';
+        if (firstLabel) firstLabel.textContent = installmentsMode ? 'First Tuition Amount' : 'Due Now Amount';
+        if (dateLabel) dateLabel.textContent = installmentsMode ? 'Earliest Tuition Date' : 'First Due Date';
         updateFeeSummary();
       });
       admissionBillingMode.dispatchEvent(new Event('change'));

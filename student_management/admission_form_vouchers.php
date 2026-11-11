@@ -614,7 +614,7 @@ if (empty($_GET['ajax'])):
                                         <i class="fas <?php echo $admissionFeePaid ? 'fa-check-circle' : 'fa-circle-xmark'; ?>"></i> <?php echo $admissionInstallments ? 'Admission deposit' : 'Admission fee'; ?>
                                     </span>
                                     <span class="<?php echo $tuitionFirstPaid ? 'text-success' : ($admissionInstallments ? 'text-muted' : 'text-danger'); ?>">
-                                        <i class="fas <?php echo $tuitionFirstPaid ? 'fa-check-circle' : ($admissionInstallments ? 'fa-clock' : 'fa-circle-xmark'); ?>"></i> <?php echo $admissionInstallments && !$tuitionFirstPaid ? 'Tuition due later' : ($nextRequiredInvoice && strtolower((string)($nextRequiredInvoice['billing_mode'] ?? '')) === 'one_time' ? 'Tuition fee' : 'First tuition installment'); ?>
+                                        <i class="fas <?php echo $tuitionFirstPaid ? 'fa-check-circle' : ($admissionInstallments ? 'fa-clock' : 'fa-circle-xmark'); ?>"></i> <?php echo $admissionInstallments && !$tuitionFirstPaid ? 'Tuition after admission fee' : ($nextRequiredInvoice && strtolower((string)($nextRequiredInvoice['billing_mode'] ?? '')) === 'one_time' ? 'Tuition fee' : 'First tuition installment'); ?>
                                     </span>
                                 </div>
                                 <?php if (!$requirementsConfigured): ?>

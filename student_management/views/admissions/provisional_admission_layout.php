@@ -295,7 +295,7 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                                             <input type="text" class="form-control fee-plan-control" name="admission_arrangement_notes" id="provisionalAdmissionArrangementNotes" maxlength="500" placeholder="Who approved the deposit and future payments?" disabled>
                                         </div>
                                     </div>
-                                    <div class="form-text mt-1">The full admission package remains payable. With installments, only Pay Now must be collected before admission; later admission and tuition dues remain on the account.</div>
+                                    <div class="form-text mt-1">The full admission package remains payable. With installments, only Pay Now is invoiced today. Tuition billing begins after the admission balance is fully paid.</div>
                                 </div>
 
                                 <div class="fee-plan-row" data-provisional-fee-row data-billing-mode="installments">
@@ -328,11 +328,11 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                                             <input type="number" class="form-control fee-plan-control text-center" name="installment_count" id="provisionalInstallments" min="2" max="14" value="8" required>
                                         </div>
                                         <div class="fee-plan-col-installments" data-monthly-field>
-                                            <div class="fee-plan-label">Due Now</div>
+                                            <div class="fee-plan-label" id="provisionalTuitionCountLabel">Due Now</div>
                                             <input type="number" class="form-control fee-plan-control text-center" name="initial_installment_count" id="provisionalInitialInstallments" min="1" max="13" value="1" required>
                                         </div>
                                         <div class="fee-plan-col-installments" data-installment-field>
-                                            <div class="fee-plan-label">Due Now Amount</div>
+                                            <div class="fee-plan-label" id="provisionalTuitionFirstLabel">Due Now Amount</div>
                                             <input type="number" class="form-control fee-plan-control" name="first_installment_amount" id="provisionalFirstAmount" min="0.01" step="0.01" placeholder="Auto split">
                                         </div>
                                         <div class="fee-plan-col-installments" data-monthly-field>
@@ -344,7 +344,7 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                                             <input type="number" class="form-control fee-plan-control text-center" name="interval_months" id="provisionalIntervalMonths" min="1" max="12" value="1">
                                         </div>
                                         <div class="fee-plan-col-due">
-                                            <div class="fee-plan-label">First Due Date</div>
+                                            <div class="fee-plan-label" id="provisionalTuitionDateLabel">First Due Date</div>
                                             <input type="date" class="form-control fee-plan-control" name="first_due_date" id="provisionalDueDate" value="<?= htmlspecialchars($tuitionFirstDueDate, ENT_QUOTES, 'UTF-8') ?>" required>
                                         </div>
                                         <div class="fee-plan-col-due d-none" data-promise-field>
