@@ -852,6 +852,9 @@ body:has(.id-builder-wrap),
     gap: 14px;
 }
 
+.back-contact-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.back-contact-row .back-detail-pair { display: flex; flex-direction: column; gap: 1px; }
+
 .back-detail-pair,
 .back-detail-wide {
     display: grid;

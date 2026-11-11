@@ -23,17 +23,7 @@
             </div>
         <?php endif; ?>
 
-        <div class="back-detail-pair back-admission-row">
-            <span class="back-info-lbl">Enrollment Date</span>
-            <span class="back-detail-value"><?php
-                $enrollmentDate = (string)($s['enrollment_date'] ?? '');
-                $enrollmentTime = $enrollmentDate !== '' && $enrollmentDate !== '0000-00-00' ? strtotime($enrollmentDate) : false;
-                echo htmlspecialchars($enrollmentTime !== false ? date('d/m/Y', $enrollmentTime) : '—', ENT_QUOTES, 'UTF-8');
-            ?></span>
-        </div>
-
-        <?php if ($show_student_phone || $show_parent_phone): ?>
-        <div class="back-detail-group back-phone-row">
+        <div class="back-detail-group back-contact-row">
             <?php if ($show_student_phone): ?>
             <div class="back-detail-pair">
                 <span class="back-info-lbl"><?= htmlspecialchars($config['student_phone_label'] ?? 'Phone Cell') ?></span>
@@ -46,8 +36,15 @@
                 <span class="back-detail-value"><?= htmlspecialchars($s['parent_phone'] ?: '—') ?></span>
             </div>
             <?php endif; ?>
+            <div class="back-detail-pair">
+                <span class="back-info-lbl">Enrollment Date</span>
+                <span class="back-detail-value"><?php
+                    $enrollmentDate = (string)($s['enrollment_date'] ?? '');
+                    $enrollmentTime = $enrollmentDate !== '' && $enrollmentDate !== '0000-00-00' ? strtotime($enrollmentDate) : false;
+                    echo htmlspecialchars($enrollmentTime !== false ? date('d/m/Y', $enrollmentTime) : '—', ENT_QUOTES, 'UTF-8');
+                ?></span>
+            </div>
         </div>
-        <?php endif; ?>
         <?php if ($show_b_addr): ?>
             <div class="back-detail-wide back-address-row">
                 <span class="back-info-lbl"><?= htmlspecialchars($config['address_label'] ?? 'Address') ?></span>
