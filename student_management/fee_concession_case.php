@@ -223,8 +223,8 @@ if (isset($_GET['print'])) {
             <h2 class="h6 fw-bold mb-3"><i class="fas fa-calculator text-primary me-2"></i>Financial Impact</h2>
             <div class="row g-3 mb-4">
                 <div class="col-6 col-lg-3"><div class="amount-card"><div class="label">Gross Fees</div><div class="value fs-5"><?= $h($currency) ?> <?= $money($summary['gross_amount']) ?></div></div></div>
-                <div class="col-6 col-lg-3"><div class="amount-card"><div class="label">Requested Concession</div><div class="value fs-5 text-danger">- <?= $h($currency) ?> <?= $money($summary['requested_discount']) ?></div></div></div>
-                <div class="col-6 col-lg-3"><div class="amount-card"><div class="label">Projected Payable</div><div class="value fs-5 text-primary"><?= $h($currency) ?> <?= $money($summary['projected_payable']) ?></div></div></div>
+                <div class="col-6 col-lg-3"><div class="amount-card"><div class="label"><?= $status === 'approved' ? 'Applied Concession' : 'Requested Concession' ?></div><div class="value fs-5 text-danger">- <?= $h($currency) ?> <?= $money($summary['requested_discount']) ?></div></div></div>
+                <div class="col-6 col-lg-3"><div class="amount-card"><div class="label"><?= $status === 'approved' ? 'Net Payable' : 'Projected Payable' ?></div><div class="value fs-5 text-primary"><?= $h($currency) ?> <?= $money($summary['projected_payable']) ?></div></div></div>
                 <div class="col-6 col-lg-3"><div class="amount-card"><div class="label">Already Paid</div><div class="value fs-5"><?= $h($currency) ?> <?= $money($summary['paid_amount']) ?></div></div></div>
             </div>
 
