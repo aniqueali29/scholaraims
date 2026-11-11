@@ -51,6 +51,24 @@ try {
         dueDateAssert(($actual[$key] ?? null) === $invoiceDate, "{$key} uses the invoice-payment period");
     }
 
+    $nextWeekday = $base->modify('+1 day');
+    while ((int)$nextWeekday->format('N') > 5) $nextWeekday = $nextWeekday->modify('+1 day');
+    $workingValues = $values;
+    $workingValues['small_payment_due_days'] = 1;
+    $workingValues['small_payment_counted_weekdays'] = '1111100';
+    $workingValues['small_payment_closure_dates'] = $nextWeekday->format('Y-m-d');
+    dueDateAssert(($service->saveDueDateDefaults($workingValues)['status'] ?? '') === 'success', 'working-day calendar can be saved per institution');
+    $expectedWorkingDue = $nextWeekday->modify('+1 day');
+    while ((int)$expectedWorkingDue->format('N') > 5) $expectedWorkingDue = $expectedWorkingDue->modify('+1 day');
+    dueDateAssert($service->getDueDateDefaults($timezone)['admission_form_voucher_due_date'] === $expectedWorkingDue->format('Y-m-d'),
+        'small-payment due date skips weekends and institute closures');
+    $invalidCalendar = $workingValues;
+    $invalidCalendar['small_payment_counted_weekdays'] = '0000000';
+    dueDateAssert(($service->saveDueDateDefaults($invalidCalendar)['status'] ?? '') === 'error', 'at least one counted weekday is required');
+    $invalidCalendar = $workingValues;
+    $invalidCalendar['small_payment_closure_dates'] = '2026-02-30';
+    dueDateAssert(($service->saveDueDateDefaults($invalidCalendar)['status'] ?? '') === 'error', 'invalid closure dates are rejected');
+
     $invalid = $values;
     $invalid['invoice_due_days'] = 366;
     dueDateAssert(($service->saveDueDateDefaults($invalid)['status'] ?? '') === 'error', 'due periods longer than 365 days are rejected');

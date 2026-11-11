@@ -1048,6 +1048,48 @@ try {
         && (int)$assignmentAfter['next_installment_no'] === 3,
         'Tuition contract retains six remaining Rs. 2,500 installments.');
 
+    // Held tuition has no invoice yet, but its approved concession must reduce the contract.
+    $heldRoll = "E2E-HELD-{$suffix}";
+    $heldName = "E2E_TEST Held Tuition {$suffix}";
+    $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, gender, class_name, status) VALUES (?, ?, ?, ?, 'Other', ?, 'pending_payment')");
+    $stmt->bind_param('iisss', $institutionId, $sessionId, $heldRoll, $heldName, $className);
+    $stmt->execute();
+    $heldStudentId = (int)$stmt->insert_id;
+    $stmt->close();
+    $heldKey = "e2e:held-tuition:{$suffix}";
+    $stmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, department_id, class_name, section, admission_type, shift, status, admission_date, concession_type, legacy_import_key, created_by_user_id)
+        VALUES (?, ?, ?, ?, ?, ?, 'A', 'regular', 'Morning', 'pending_payment', CURDATE(), 'None', ?, ?)");
+    $stmt->bind_param('iisiissi', $institutionId, $heldStudentId, $heldRoll, $sessionId, $departmentId, $className, $heldKey, $requesterId);
+    $stmt->execute();
+    $heldAdmissionId = (int)$stmt->insert_id;
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO student_fee_plan_assignments
+        (institution_id, session_id, admission_id, student_id, fee_plan_id, financial_purpose, billing_mode,
+         installment_count, first_installment_amount, recurring_amount, contract_gross_amount,
+         contract_discount_amount, contract_net_amount, next_installment_no, next_due_date, status)
+        VALUES (?, ?, ?, ?, ?, 'tuition', 'installments', 8, 5000, 5000, 40000, 0, 40000, 1, NULL, 'active')");
+    $stmt->bind_param('iiiii', $institutionId, $sessionId, $heldAdmissionId, $heldStudentId, $mixedPlanId);
+    $stmt->execute();
+    $heldAssignmentId = (int)$stmt->insert_id;
+    $stmt->close();
+    $heldService = new FeeExemptionService($conn, $institutionId, $sessionId);
+    $heldRequest = $heldService->request($heldStudentId, $heldAdmissionId, $sessionId, 'Half',
+        'E2E_TEST approved tuition half concession before first bill.', '', $requesterId, $requesterEmail, true, [$approverId]);
+    exemptionAssert(($heldRequest['status'] ?? '') === 'success', 'Held tuition concession can be requested before a tuition invoice exists.');
+    $heldCase = $heldService->getCaseFile((int)($heldRequest['exemption_id'] ?? 0), $approverId, false);
+    exemptionAssert((float)($heldCase['summary']['gross_amount'] ?? 0) === 40000.0
+        && (float)($heldCase['summary']['requested_discount'] ?? 0) === 20000.0,
+        'Approver sees the full held tuition contract and proposed discount.');
+    $heldApproval = $heldService->approve((int)($heldRequest['exemption_id'] ?? 0), $approverId, $approverEmail, true);
+    $heldAfter = $conn->query("SELECT contract_net_amount, contract_discount_amount, recurring_amount, next_due_date
+        FROM student_fee_plan_assignments WHERE id = {$heldAssignmentId}")->fetch_assoc() ?: [];
+    exemptionAssert(($heldApproval['status'] ?? '') === 'success'
+        && (float)($heldAfter['contract_net_amount'] ?? 0) === 20000.0
+        && (float)($heldAfter['contract_discount_amount'] ?? 0) === 20000.0
+        && (float)($heldAfter['recurring_amount'] ?? 0) === 2500.0
+        && empty($heldAfter['next_due_date']),
+        'Independent approval halves held tuition without releasing its billing date.');
+
     // 10. Inspect View and Controller sources for required patterns
     $requestView = file_get_contents(__DIR__ . '/../student_management/views/admissions/provisional_admission_layout.php');
     $requestJs = file_get_contents(__DIR__ . '/../student_management/assets/js/provisional_admission.js');

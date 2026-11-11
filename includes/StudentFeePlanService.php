@@ -1368,6 +1368,9 @@ class StudentFeePlanService {
                 'arrangement_notes' => $notes,
             ];
             if ($oldComparable === $newComparable) continue;
+            if (($existing['financial_purpose'] ?? '') === 'tuition' && empty($existing['next_due_date'])) {
+                return ['status' => 'error', 'message' => 'Tuition payment terms remain on hold until the admission balance is fully settled.'];
+            }
             if ($notes === '') {
                 return ['status' => 'error', 'message' => "Add an arrangement note explaining the future-term change for {$existing['plan_name']}."];
             }

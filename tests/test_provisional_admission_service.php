@@ -39,6 +39,7 @@ $planIds = [];
 $voucherIds = [];
 $studentIds = [];
 $admissionUpdateFailureTrigger = '';
+$auditFailureTrigger = '';
 $email = "dev_test_provisional_{$suffix}@example.invalid";
 $previousSmtpEnabled = $_ENV['SMTP_ENABLED'] ?? null;
 $previousMailConfigLocked = $_ENV['MAIL_CONFIG_LOCKED'] ?? null;
@@ -232,6 +233,37 @@ try {
     provisionalAssert(str_contains((string)($paidResult['message'] ?? ''), 'Finance email delivery is disabled'), 'Disabled Finance email is reported accurately');
     $workflow = (string)($conn->query("SELECT workflow_status FROM admission_form_vouchers WHERE id = " . (int)$firstVoucher['id'])->fetch_assoc()['workflow_status'] ?? '');
     provisionalAssert($workflow === 'form_paid', 'Paid form voucher is marked form_paid');
+    provisionalAssert($voucherService->countAccountingExceptions() === 1, 'Missing account setup leaves a visible form accounting exception');
+    provisionalAssert(($voucherService->retryAccountingPosting((int)$firstVoucher['id'], $email)['status'] ?? '') === 'error', 'Accounting repair fails safely until accounts are configured');
+    $cashCode = 'DEV-CASH-' . $suffix;
+    $incomeCode = 'DEV-FEE-' . $suffix;
+    $accountStmt = $conn->prepare("INSERT INTO accounting_accounts (institution_id, account_code, account_name, account_type, normal_balance, is_cash_account) VALUES (?, ?, 'DEV_TEST Form Cash', 'asset', 'debit', 1), (?, ?, 'DEV_TEST Form Fee Income', 'income', 'credit', 0)");
+    $accountStmt->bind_param('isis', $institutionId, $cashCode, $institutionId, $incomeCode);
+    $accountStmt->execute();
+    $accountStmt->close();
+    provisionalAssert(($voucherService->retryAccountingPosting((int)$firstVoucher['id'], $email)['status'] ?? '') === 'success', 'Accounting repair posts once accounts are configured');
+    provisionalAssert($voucherService->countAccountingExceptions() === 0, 'Repaired form collection leaves no accounting exception');
+    provisionalAssert(($voucherService->retryAccountingPosting((int)$firstVoucher['id'], $email)['status'] ?? '') === 'error', 'Accounting repair does not duplicate a posted entry');
+    $auditCollectVoucher = $makeVoucher("DEV_TEST Audit Collect {$suffix}");
+    $auditCancelVoucher = $makeVoucher("DEV_TEST Audit Cancel {$suffix}");
+    $auditDeleteVoucher = $makeVoucher("DEV_TEST Audit Delete {$suffix}");
+    $auditFailureTrigger = 'dev_test_afv_audit_' . strtolower($suffix);
+    $conn->query("CREATE TRIGGER `{$auditFailureTrigger}` BEFORE INSERT ON audit_events FOR EACH ROW BEGIN
+        IF NEW.institution_id = {$institutionId} AND NEW.action_code IN ('ADMISSION_FORM_VOUCHER_CREATE', 'ADMISSION_FORM_VOUCHER_COLLECT', 'ADMISSION_FORM_VOUCHER_CANCEL', 'ADMISSION_FORM_VOUCHER_DELETE')
+        THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'DEV_TEST audit writer failure'; END IF; END");
+    $failedCreate = $makeVoucher("DEV_TEST Audit Create {$suffix}");
+    provisionalAssert(($failedCreate['status'] ?? '') === 'error', 'Voucher creation rolls back when audit evidence fails');
+    provisionalAssert(($voucherService->markPaid((int)$auditCollectVoucher['id'], $email)['status'] ?? '') === 'error'
+        && (string)($conn->query('SELECT status FROM admission_form_vouchers WHERE id = ' . (int)$auditCollectVoucher['id'])->fetch_assoc()['status'] ?? '') === 'unpaid',
+        'Form collection rolls back when audit evidence fails');
+    provisionalAssert(($voucherService->cancel((int)$auditCancelVoucher['id'], $email)['status'] ?? '') === 'error'
+        && (string)($conn->query('SELECT status FROM admission_form_vouchers WHERE id = ' . (int)$auditCancelVoucher['id'])->fetch_assoc()['status'] ?? '') === 'unpaid',
+        'Form cancellation rolls back when audit evidence fails');
+    provisionalAssert(($voucherService->deleteUnpaid((int)$auditDeleteVoucher['id'], $email)['status'] ?? '') === 'error'
+        && (int)($conn->query('SELECT COUNT(*) AS n FROM admission_form_vouchers WHERE id = ' . (int)$auditDeleteVoucher['id'])->fetch_assoc()['n'] ?? 0) === 1,
+        'Form deletion rolls back when audit evidence fails');
+    $conn->query("DROP TRIGGER IF EXISTS `{$auditFailureTrigger}`");
+    $auditFailureTrigger = '';
 
     $noEmailVoucher = $makeVoucher("DEV_TEST Candidate Without Email {$suffix}");
     $conn->query("UPDATE admission_form_vouchers SET email = NULL WHERE id = " . (int)$noEmailVoucher['id']);
@@ -713,6 +745,7 @@ try {
     $manualReviewStatus = (string)($conn->query("SELECT status FROM student_admissions WHERE institution_id = {$institutionId} AND student_id = {$expiryStudentId} ORDER BY id DESC LIMIT 1")->fetch_assoc()['status'] ?? '');
     provisionalAssert($manualReviewStatus === 'pending_payment', 'Manual-review candidate is not silently expired after receiving money');
 
+
     $unpaidExpiryVoucher = $makeVoucher("DEV_TEST Unpaid Expiry Candidate {$suffix}");
     $voucherService->markPaid((int)$unpaidExpiryVoucher['id'], $email);
     $unpaidExpiryCreated = $provisionalService->createFromPaidVoucher($payload((string)$unpaidExpiryVoucher['voucher_no']), $email);
@@ -795,17 +828,19 @@ try {
     ];
     $invalidDepositPayload = $depositPayload;
     $invalidDepositPayload['fee_plan_assignments'][0]['first_installment_amount'] = 20000;
-    provisionalAssert(($provisionalService->createFromPaidVoucher($invalidDepositPayload, $email)['status'] ?? '') === 'error',
+    provisionalAssert(($provisionalService->createFromPaidVoucher($invalidDepositPayload, $email, $restoreActorId, true)['status'] ?? '') === 'error',
         'Admission deposit cannot equal the full package under installment billing');
     $invalidDepositPayload = $depositPayload;
     $invalidDepositPayload['fee_plan_assignments'][0]['arrangement_notes'] = '';
-    provisionalAssert(($provisionalService->createFromPaidVoucher($invalidDepositPayload, $email)['status'] ?? '') === 'error',
+    provisionalAssert(($provisionalService->createFromPaidVoucher($invalidDepositPayload, $email, $restoreActorId, true)['status'] ?? '') === 'error',
         'Admission deposit requires management-approved terms');
     $invalidDepositPayload = $depositPayload;
     $invalidDepositPayload['fee_plan_assignments'][1]['billing_mode'] = 'one_time';
-    provisionalAssert(($provisionalService->createFromPaidVoucher($invalidDepositPayload, $email)['status'] ?? '') === 'error',
+    provisionalAssert(($provisionalService->createFromPaidVoucher($invalidDepositPayload, $email, $restoreActorId, true)['status'] ?? '') === 'error',
         'Tuition cannot use one-time billing while admission installments hold its first challan');
-    $depositCreated = $provisionalService->createFromPaidVoucher($depositPayload, $email);
+    provisionalAssert(($provisionalService->createFromPaidVoucher($depositPayload, $email)['status'] ?? '') === 'error',
+        'Admission installments require an explicitly authorized finance approver');
+    $depositCreated = $provisionalService->createFromPaidVoucher($depositPayload, $email, $restoreActorId, true);
     provisionalAssert(($depositCreated['status'] ?? '') === 'success', 'Rs. 20,000 admission package accepts a Rs. 5,000 first installment');
     $depositStudentId = (int)($depositCreated['student_id'] ?? 0);
     if ($depositStudentId > 0) $studentIds[] = $depositStudentId;
@@ -847,6 +882,37 @@ try {
     provisionalAssert(($feeInvoiceService->createAssignmentCharge($depositStudentId, (int)$heldTuition['id'], 'scheduled', 0,
         $businessDate, 0, $email, ['id' => $institutionId])['status'] ?? '') === 'error',
         'Manual package billing cannot issue tuition while admission remains unpaid');
+    $heldEdit = (new StudentFeePlanService($conn, $institutionId, $sessionId))->updateFutureArrangement(
+        $depositStudentId, (int)$heldTuition['id'], [
+            'billing_mode' => 'installments', 'installment_count' => 3, 'recurring_amount' => 4000,
+            'interval_months' => 1, 'next_due_date' => (new DateTimeImmutable($businessDate))->modify('+1 month')->format('Y-m-d'),
+            'arrangement_notes' => 'DEV_TEST premature tuition release',
+        ], $email
+    );
+    $heldAfterEdit = $conn->query("SELECT next_due_date, next_installment_no FROM student_fee_plan_assignments
+        WHERE id = " . (int)$heldTuition['id'] . " AND institution_id = {$institutionId}")->fetch_assoc() ?: [];
+    provisionalAssert(($heldEdit['status'] ?? '') === 'error' && empty($heldAfterEdit['next_due_date'])
+        && (int)($heldAfterEdit['next_installment_no'] ?? 0) === 1,
+        'Future-term edit cannot release held tuition or advance its first installment');
+    $tuitionHeadCode = 'DEV-TUITION-' . $suffix;
+    $tuitionTitle = 'DEV_TEST Held Tuition ' . $suffix;
+    $headStmt = $conn->prepare("INSERT INTO fee_heads (institution_id, head_code, title, category_type, default_amount) VALUES (?, ?, ?, 'tuition_academic', 5000)");
+    $headStmt->bind_param('iss', $institutionId, $tuitionHeadCode, $tuitionTitle);
+    $headStmt->execute();
+    $tuitionHeadId = (int)$headStmt->insert_id;
+    $headStmt->close();
+    $structureStmt = $conn->prepare("INSERT INTO fee_structures (institution_id, fee_head_id, title, amount, frequency) VALUES (?, ?, ?, 5000, 'monthly')");
+    $structureStmt->bind_param('iis', $institutionId, $tuitionHeadId, $tuitionTitle);
+    $structureStmt->execute();
+    $tuitionStructureId = (int)$structureStmt->insert_id;
+    $structureStmt->close();
+    $oneOffHeld = $feeInvoiceService->createInvoice($depositStudentId, $tuitionTitle, 5000, $businessDate,
+        null, 0, $email, ['id' => $institutionId], null, false, null, null, 0, null, null, $tuitionStructureId);
+    provisionalAssert(($oneOffHeld['status'] ?? '') === 'error', 'One-off tuition template cannot bypass the admission hold');
+    $bulkHeld = $feeInvoiceService->getBulkOneOffRunPreview($tuitionStructureId, 'All', null, null, $businessDate);
+    provisionalAssert(($bulkHeld['status'] ?? '') === 'success'
+        && !in_array($depositStudentId, array_map('intval', array_column($bulkHeld['rows'] ?? [], 'student_id')), true),
+        'Bulk tuition preview excludes students with held tuition');
     $nextAdmissionCharge = (new FeeInvoiceService($conn, $institutionId, $sessionId))->createAssignmentCharge(
         $depositStudentId, (int)$depositAssignment['id'], 'scheduled', 0,
         (new DateTimeImmutable($businessDate))->modify('+1 month')->format('Y-m-d'), 0, $email, ['id' => $institutionId]
@@ -869,6 +935,26 @@ try {
     provisionalAssert(!empty($depositGate->getEligibility($depositStudentId)['admission_fully_paid'])
         && (string)($tuitionStart['next_due_date'] ?? '') >= $earliestTuition,
         'Full admission settlement opens tuition billing no earlier than the following month');
+    $closingMonth = (int)substr($businessDate, 5, 2);
+    $sessionStart = substr($businessDate, 0, 4) . '-01-01';
+    $conn->query("UPDATE academic_sessions SET start_date = '{$sessionStart}' WHERE id = {$sessionId} AND institution_id = {$institutionId}");
+    $conn->query("INSERT INTO global_attendance_settings (institution_id, billing_cycle_start_month, billing_final_settlement_month, billing_final_settlement_enabled)
+        VALUES ({$institutionId}, {$closingMonth}, {$closingMonth}, 1)
+        ON DUPLICATE KEY UPDATE billing_cycle_start_month = VALUES(billing_cycle_start_month),
+            billing_final_settlement_month = VALUES(billing_final_settlement_month), billing_final_settlement_enabled = 1");
+    $financeCache = new ReflectionProperty(FeeSettingsService::class, 'financeSettingsCache');
+    $cachedSettings = $financeCache->getValue();
+    unset($cachedSettings[$institutionId]);
+    $financeCache->setValue($cachedSettings);
+    $earlyFinal = $feeInvoiceService->getScheduledBillingRunPreview(substr($businessDate, 0, 7), 'All', null, null,
+        'final_settlement', $depositStudentId);
+    provisionalAssert(($earlyFinal['status'] ?? '') === 'success'
+        && !in_array((int)$heldTuition['id'], array_map('intval', array_column($earlyFinal['rows'] ?? [], 'assignment_id')), true),
+        'Final settlement cannot bill released tuition before its first due month');
+    $conn->query("UPDATE global_attendance_settings SET billing_cycle_start_month = 7, billing_final_settlement_month = 4 WHERE institution_id = {$institutionId}");
+    $cachedSettings = $financeCache->getValue();
+    unset($cachedSettings[$institutionId]);
+    $financeCache->setValue($cachedSettings);
     $tuitionBillingMonth = substr((string)($tuitionStart['next_due_date'] ?? ''), 0, 7);
     $tuitionPreview = $feeInvoiceService->getScheduledBillingRunPreview($tuitionBillingMonth, 'All', null, null,
         'monthly_installments', $depositStudentId);
@@ -1059,9 +1145,37 @@ try {
         && str_contains($provisionalJs, 'updateFeeSummary();'),
         'Changing the admission deposit refreshes the remaining installment preview'
     );
+
+    $conn->query("UPDATE technologies SET seat_capacity = 100 WHERE id = {$technologyId}");
+    $conn->query("UPDATE fee_plans SET is_active = 0 WHERE id = {$scopedPlanId} AND institution_id = {$institutionId}");
+    $partialVoucher = $makeVoucher("DEV_TEST Partial Expiry {$suffix}");
+    $voucherService->markPaid((int)$partialVoucher['id'], $email);
+    $partialCreated = $provisionalService->createFromPaidVoucher($payload((string)$partialVoucher['voucher_no']), $email);
+    $partialStudentId = (int)($partialCreated['student_id'] ?? 0);
+    if ($partialStudentId > 0) $studentIds[] = $partialStudentId;
+    $partialInvoice = $conn->query("SELECT id, total_amount FROM fee_invoices WHERE institution_id = {$institutionId} AND student_id = {$partialStudentId} ORDER BY total_amount DESC, id LIMIT 1")->fetch_assoc() ?: [];
+    $partialInvoiceId = (int)($partialInvoice['id'] ?? 0);
+    $partialAmount = round((float)($partialInvoice['total_amount'] ?? 0) / 2, 2);
+    $partialPayment = (new FeePaymentService($conn, $institutionId, $sessionId))->recordPayment(
+        $partialInvoiceId, $partialAmount, 'cash', 0, $email, ['institution_name' => $institutionName]
+    );
+    provisionalAssert(($partialPayment['status'] ?? '') === 'success', 'Candidate can partially pay the first admission challan');
+    $conn->query("UPDATE student_admissions SET seat_reserved_until = DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 1 HOUR) WHERE institution_id = {$institutionId} AND student_id = {$partialStudentId}");
+    $partialExpiry = $provisionalService->expireStaleReservations($email);
+    $partialState = $conn->query("SELECT sa.status AS admission_status, fi.status AS invoice_status, fi.paid_amount
+        FROM student_admissions sa JOIN fee_invoices fi ON fi.student_id = sa.student_id AND fi.institution_id = sa.institution_id
+        WHERE sa.institution_id = {$institutionId} AND sa.student_id = {$partialStudentId} AND fi.id = {$partialInvoiceId}")->fetch_assoc() ?: [];
+    provisionalAssert(in_array($partialStudentId, $partialExpiry['manual_review_student_ids'] ?? [], true)
+        && ($partialState['admission_status'] ?? '') === 'pending_payment'
+        && ($partialState['invoice_status'] ?? '') === 'partial'
+        && (float)($partialState['paid_amount'] ?? 0) === $partialAmount,
+        'Partial payment keeps the reservation and captured money for manual review');
 } finally {
     if ($admissionUpdateFailureTrigger !== '') {
         $conn->query("DROP TRIGGER IF EXISTS `{$admissionUpdateFailureTrigger}`");
+    }
+    if ($auditFailureTrigger !== '') {
+        $conn->query("DROP TRIGGER IF EXISTS `{$auditFailureTrigger}`");
     }
     if ($previousSmtpEnabled === null) {
         unset($_ENV['SMTP_ENABLED']);
@@ -1075,6 +1189,10 @@ try {
     }
     MailConfig::bootstrap($conn);
     if ($institutionId > 0) {
+        $conn->query("DELETE FROM accounting_ledger_entries WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM accounting_vouchers WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM accounting_voucher_types WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM accounting_accounts WHERE institution_id = {$institutionId}");
         $conn->query("DELETE FROM student_admission_status_history WHERE institution_id = {$institutionId}");
         $conn->query("DELETE FROM student_admission_roll_history WHERE institution_id = {$institutionId}");
         $conn->query("DELETE FROM student_admission_refunds WHERE institution_id = {$institutionId}");
@@ -1092,6 +1210,8 @@ try {
         $conn->query("DELETE FROM roll_number_sequences WHERE institution_id = {$institutionId}");
         $conn->query("DELETE FROM fee_concession_policies WHERE institution_id = {$institutionId}");
         $conn->query("DELETE FROM fee_plan_items WHERE plan_id IN (SELECT id FROM fee_plans WHERE institution_id = {$institutionId})");
+        $conn->query("DELETE FROM fee_structures WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM fee_heads WHERE institution_id = {$institutionId}");
         $conn->query("DELETE FROM fee_plans WHERE institution_id = {$institutionId}");
         $conn->query("DELETE FROM academic_class_sections WHERE institution_id = {$institutionId}");
         $conn->query("DELETE FROM academic_classes WHERE institution_id = {$institutionId}");

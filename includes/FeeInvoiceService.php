@@ -447,6 +447,17 @@ class FeeInvoiceService {
         $assignmentId = $contextAssignmentId;
         $billingPeriodKey = trim((string)($billingContext['billing_period_key'] ?? '')) ?: null;
         $chargeScope = ($assignmentId || $createImplicitAssignment) ? 'package' : 'standalone';
+        if ($chargeScope === 'standalone' && in_array($standaloneHeadCategory, ['tuition', 'tuition_academic'], true)) {
+            $hold = $this->conn->prepare("SELECT id FROM student_fee_plan_assignments
+                WHERE institution_id = ? AND student_id = ? AND session_id = ? AND status = 'active'
+                  AND financial_purpose = 'tuition' AND billing_mode = 'installments' AND next_due_date IS NULL LIMIT 1");
+            if (!$hold) return ['status' => 'error', 'message' => 'Unable to verify tuition billing eligibility.'];
+            $hold->bind_param('iii', $this->institutionId, $studentId, $invoiceSessionId);
+            $hold->execute();
+            $tuitionHeld = (bool)$hold->get_result()->fetch_assoc();
+            $hold->close();
+            if ($tuitionHeld) return ['status' => 'error', 'message' => 'Tuition billing starts after the admission balance is paid.'];
+        }
         $installmentNo = !empty($billingContext['installment_no']) ? (int)$billingContext['installment_no'] : null;
         $installmentCount = !empty($billingContext['installment_count']) ? (int)$billingContext['installment_count'] : null;
         if ($assignmentId) {
@@ -2144,6 +2155,13 @@ class FeeInvoiceService {
                           AND existing.title = ?
                           AND existing.due_date = ?
                     )";
+        if (in_array((string)$structure['head_category'], ['tuition', 'tuition_academic'], true)) {
+            $query .= " AND NOT EXISTS (SELECT 1 FROM student_fee_plan_assignments held
+                WHERE held.institution_id = s.institution_id AND held.student_id = s.id
+                  AND held.session_id = s.session_id AND held.status = 'active'
+                  AND held.financial_purpose = 'tuition' AND held.billing_mode = 'installments'
+                  AND held.next_due_date IS NULL)";
+        }
         $params = [$this->institutionId, $this->activeSessionId, $this->activeSessionId, (string)$structure['title'], $dueDate];
         $types = 'iiiss';
 
@@ -2963,7 +2981,10 @@ class FeeInvoiceService {
         $types = 'iii';
         if ($runType === 'final_settlement') {
             // Closing month settles every active contract's unbilled balance,
-            // regardless of how its original payment arrangement was labelled.
+            // but tuition cannot precede its admission-gated start month.
+            $sql .= ' AND (a.financial_purpose <> \'tuition\' OR a.next_due_date <= ?)';
+            $params[] = $end->format('Y-m-d');
+            $types .= 's';
         } else {
             $sql .= ' AND a.next_due_date IS NOT NULL AND a.next_due_date <= ? AND a.next_installment_no IS NOT NULL';
             $params[] = $end->format('Y-m-d');

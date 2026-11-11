@@ -131,6 +131,8 @@ class FeeSettingsService {
             'one_off_invoice_due_date' => null,
             'bulk_invoice_due_date' => null,
             'small_payment_due_days' => 4,
+            'small_payment_counted_weekdays' => '1111111',
+            'small_payment_closure_dates' => '',
             'lifecycle_transfer_auto_cancel_days' => 0,
             'invoice_due_days' => 10,
             'allow_historical_fee_receipts' => 0,
@@ -153,7 +155,7 @@ class FeeSettingsService {
         $timezone ??= new DateTimeZone('Asia/Karachi');
         $today = new DateTimeImmutable('now', $timezone);
         $periods = $this->getDuePeriodDefaults();
-        $smallDueDate = $today->modify('+' . $periods['small_payment_due_days'] . ' days')->format('Y-m-d');
+        $smallDueDate = $this->countSmallPaymentDueDate($today, $periods);
         $invoiceDueDate = $today->modify('+' . $periods['invoice_due_days'] . ' days')->format('Y-m-d');
         return [
             'admission_form_voucher_due_date' => $smallDueDate,
@@ -166,10 +168,24 @@ class FeeSettingsService {
         ];
     }
 
+    private function countSmallPaymentDueDate(DateTimeImmutable $today, array $periods): string {
+        $mask = (string)$periods['small_payment_counted_weekdays'];
+        $closures = array_fill_keys(array_filter(preg_split('/\R/', (string)$periods['small_payment_closure_dates']) ?: []), true);
+        $remaining = (int)$periods['small_payment_due_days'];
+        $date = $today;
+        while ($remaining > 0) {
+            $date = $date->modify('+1 day');
+            if ($mask[(int)$date->format('N') - 1] === '1' && !isset($closures[$date->format('Y-m-d')])) $remaining--;
+        }
+        return $date->format('Y-m-d');
+    }
+
     public function getDuePeriodDefaults(): array {
         $settings = $this->getFinanceSettings();
         return [
             'small_payment_due_days' => max(0, min(365, (int)($settings['small_payment_due_days'] ?? 4))),
+            'small_payment_counted_weekdays' => (string)($settings['small_payment_counted_weekdays'] ?? '1111111'),
+            'small_payment_closure_dates' => (string)($settings['small_payment_closure_dates'] ?? ''),
             'lifecycle_transfer_auto_cancel_days' => max(0, min(365, (int)($settings['lifecycle_transfer_auto_cancel_days'] ?? 0))),
             'invoice_due_days' => max(0, min(365, (int)($settings['invoice_due_days'] ?? 10))),
             'scheduled_installment_due_days' => max(0, min(365, (int)($settings['billing_default_due_days'] ?? 15))),
@@ -195,26 +211,49 @@ class FeeSettingsService {
             $values[$key] = (int)$raw;
         }
         $values['allow_historical_fee_receipts'] = !empty($params['allow_historical_fee_receipts']) ? 1 : 0;
+        $weekdays = $params['small_payment_counted_weekdays'] ?? '1111111';
+        if (!empty($params['small_payment_weekday_selection'])) {
+            $selected = is_array($params['small_payment_weekdays'] ?? null) ? $params['small_payment_weekdays'] : [];
+            $weekdays = implode('', array_map(static fn(int $day): string => in_array((string)$day, $selected, true) ? '1' : '0', range(1, 7)));
+        }
+        if (!is_string($weekdays) || !preg_match('/^[01]{7}$/', $weekdays) || !str_contains($weekdays, '1')) {
+            return ['status' => 'error', 'message' => 'Select at least one counted weekday.'];
+        }
+        $rawClosures = str_replace(',', "\n", (string)($params['small_payment_closure_dates'] ?? ''));
+        $closureDates = array_values(array_unique(array_filter(array_map('trim', preg_split('/\R/', $rawClosures) ?: []))));
+        if (count($closureDates) > 366) return ['status' => 'error', 'message' => 'Enter no more than 366 closure dates.'];
+        foreach ($closureDates as $date) {
+            $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+            if (!$parsed || $parsed->format('Y-m-d') !== $date) {
+                return ['status' => 'error', 'message' => 'Closure dates must use YYYY-MM-DD, one per line.'];
+            }
+        }
+        sort($closureDates);
+        $values['small_payment_counted_weekdays'] = $weekdays;
+        $values['small_payment_closure_dates'] = implode("\n", $closureDates);
 
         $current = $this->getDuePeriodDefaults();
         $this->conn->begin_transaction();
         try {
             $stmt = $this->conn->prepare("INSERT INTO global_attendance_settings (
-                institution_id, small_payment_due_days, lifecycle_transfer_auto_cancel_days, invoice_due_days, billing_default_due_days, allow_historical_fee_receipts
-            ) VALUES (?, ?, ?, ?, ?, ?)
+                institution_id, small_payment_due_days, lifecycle_transfer_auto_cancel_days, invoice_due_days, billing_default_due_days, allow_historical_fee_receipts,
+                small_payment_counted_weekdays, small_payment_closure_dates
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON DUPLICATE KEY UPDATE
                 small_payment_due_days = VALUES(small_payment_due_days),
                 lifecycle_transfer_auto_cancel_days = VALUES(lifecycle_transfer_auto_cancel_days),
                 invoice_due_days = VALUES(invoice_due_days),
                 billing_default_due_days = VALUES(billing_default_due_days),
-                allow_historical_fee_receipts = VALUES(allow_historical_fee_receipts)");
+                allow_historical_fee_receipts = VALUES(allow_historical_fee_receipts),
+                small_payment_counted_weekdays = VALUES(small_payment_counted_weekdays),
+                small_payment_closure_dates = VALUES(small_payment_closure_dates)");
             if (!$stmt) throw new RuntimeException($this->conn->error);
-            $stmt->bind_param('iiiiii', $this->institutionId, $values['small_payment_due_days'], $values['lifecycle_transfer_auto_cancel_days'], $values['invoice_due_days'], $values['scheduled_installment_due_days'], $values['allow_historical_fee_receipts']);
+            $stmt->bind_param('iiiiiiss', $this->institutionId, $values['small_payment_due_days'], $values['lifecycle_transfer_auto_cancel_days'], $values['invoice_due_days'], $values['scheduled_installment_due_days'], $values['allow_historical_fee_receipts'], $values['small_payment_counted_weekdays'], $values['small_payment_closure_dates']);
             if (!$stmt->execute()) throw new RuntimeException($stmt->error ?: 'Unable to update due-date defaults.');
             $stmt->close();
 
             $changes = [];
-            foreach (array_merge($keys, ['allow_historical_fee_receipts']) as $key) {
+            foreach (array_merge($keys, ['allow_historical_fee_receipts', 'small_payment_counted_weekdays', 'small_payment_closure_dates']) as $key) {
                 if (($current[$key] ?? null) !== $values[$key]) $changes[$key] = ['from' => $current[$key] ?? null, 'to' => $values[$key]];
             }
             if (!$this->recordAudit('FINANCE_DUE_DATE_DEFAULTS_UPDATED', 'finance_due_date_defaults', $this->institutionId,

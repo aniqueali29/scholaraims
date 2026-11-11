@@ -94,3 +94,21 @@ Reviewed the live-folder source at commit `24a267b4` on branch `4.3.0-dev`: admi
 - Executed `C:\xampp\php\php.exe tests/test_fee_exemption_workflow.php`: **passed**.
 - The tests above establish the existing isolated flows, but do not disprove the cross-route findings. In particular, no combined regression covers a held tuition concession, a future-term edit during the hold, or final settlement immediately after admission payoff.
 - No production payments, admissions, or invoices were modified during this audit. Before a release, add the focused regression cases above and run the repository's route-security and finance lifecycle gates.
+
+## Remediation progress — 11 November 2026
+
+All nine findings have code fixes in the development workspace:
+
+| Finding | Change |
+| :--- | :--- |
+| AIF-00 | Captured partial invoice payments prevent automatic reservation expiry and appear as manual review in Admission Intake. |
+| AIF-01 | Independent approval can discount a held tuition contract before any tuition invoice exists; the case file shows the projected contract discount. |
+| AIF-02 | Future-term edits cannot release held tuition before admission settlement. |
+| AIF-03 | Final settlement respects the first tuition due month. |
+| AIF-04 | Paid form vouchers without a Daybook entry are counted and visibly flagged; authorized finance staff can retry posting after account setup. Other posting failures roll back collection. |
+| AIF-05 | One-off tuition invoices and bulk tuition previews enforce the admission hold. |
+| AIF-06 | Finance Settings now configure counted weekdays and closure dates for small-payment deadlines. |
+| AIF-07 | Admission installment terms require the Fee Invoices Adjust Schedules permission and produce a critical approval audit event. |
+| AIF-08 | Form voucher creation, collection, cancellation, deletion, and reversal require audit success before transaction commit. |
+
+Targeted checks: `tests/test_provisional_admission_service.php` (162 passed), `tests/test_fee_exemption_workflow.php`, `tests/test_admission_form_voucher_corrections.php`, `tests/test_finance_due_date_defaults.php`, `tools/audit_route_security.php`, and `tools/audit_modernization.php` passed. The production readiness audit reported one pre-existing direct-query finding in `student_management/fee_paid_advance_concession.php`, outside these changes. Playwright could not pass its login setup because the local security verification expired; the combined admission/concession/payment path still needs a staging browser walkthrough before production deployment.

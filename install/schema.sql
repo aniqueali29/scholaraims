@@ -1470,6 +1470,8 @@ CREATE TABLE `global_attendance_settings` (
   `one_off_invoice_due_date` date DEFAULT NULL,
   `bulk_invoice_due_date` date DEFAULT NULL,
   `small_payment_due_days` smallint(5) unsigned NOT NULL DEFAULT 4,
+  `small_payment_counted_weekdays` char(7) NOT NULL DEFAULT '1111111',
+  `small_payment_closure_dates` text DEFAULT NULL,
   `lifecycle_transfer_auto_cancel_days` smallint(5) unsigned NOT NULL DEFAULT 0,
   `invoice_due_days` smallint(5) unsigned NOT NULL DEFAULT 10,
   `allow_historical_fee_receipts` tinyint(1) NOT NULL DEFAULT 0,
