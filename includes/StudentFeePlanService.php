@@ -500,6 +500,8 @@ class StudentFeePlanService {
             if (!in_array($mode, ['one_time', 'annual', 'installments', 'deferred'], true)) {
                 $mode = 'annual';
             }
+            $isAdmissionInstallment = $mode === 'installments'
+                && strtolower((string)($foundPlans[$pid]['plan_type'] ?? '')) === 'admission';
 
             $instCount = null;
             $initialInstallmentCount = 1;
@@ -519,13 +521,26 @@ class StudentFeePlanService {
                 if ($initialInstallmentCount < 1 || $initialInstallmentCount >= $instCount) {
                     return ['valid' => false, 'message' => "Installments due now must be between 1 and " . ($instCount - 1) . "."];
                 }
+                if ($isAdmissionInstallment && $initialInstallmentCount !== 1) {
+                    return ['valid' => false, 'message' => 'Only the first admission installment may be due now.'];
+                }
                 $submittedFirst = isset($a['first_installment_amount']) && $a['first_installment_amount'] !== ''
                     ? round((float)$a['first_installment_amount'], 2)
                     : null;
                 $submittedRecurring = isset($a['recurring_amount']) && $a['recurring_amount'] !== ''
                     ? round((float)$a['recurring_amount'], 2)
                     : null;
-                if ($preserveSubmittedSchedule && $submittedFirst !== null && $submittedRecurring !== null) {
+                if ($isAdmissionInstallment && !$preserveSubmittedSchedule) {
+                    $planTotal = round((float)$foundPlans[$pid]['total_amount'], 2);
+                    if ($submittedFirst === null || !is_finite($submittedFirst) || $submittedFirst <= 0 || $submittedFirst >= $planTotal) {
+                        return ['valid' => false, 'message' => 'Admission Pay Now must be greater than zero and less than the full admission package.'];
+                    }
+                    if (mb_strlen(trim((string)($a['arrangement_notes'] ?? ''))) < 5) {
+                        return ['valid' => false, 'message' => 'Admission installments require management-approved terms.'];
+                    }
+                    $firstInstallmentAmount = $submittedFirst;
+                    $recurringAmount = round(($planTotal - $submittedFirst) / ($instCount - 1), 2);
+                } elseif ($preserveSubmittedSchedule && $submittedFirst !== null && $submittedRecurring !== null) {
                     $scheduledTotal = round($submittedFirst + ($submittedRecurring * ($instCount - 1)), 2);
                     $planTotal = round((float)$foundPlans[$pid]['total_amount'], 2);
                     if ($submittedFirst <= 0 || $submittedRecurring <= 0 || abs($scheduledTotal - $planTotal) > 0.009) {

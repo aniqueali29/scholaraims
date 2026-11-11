@@ -473,6 +473,7 @@ if (empty($_GET['ajax'])):
                             $provisionalPaymentComplete = $isProvisional && !empty($row['provisional_payment_complete']);
                             $requirementsConfigured = $isProvisional && !empty($row['provisional_requirements_configured']);
                             $admissionFeePaid = $isProvisional && !empty($row['provisional_admission_paid']);
+                            $admissionInstallments = $isProvisional && !empty($row['provisional_admission_installments']);
                             $tuitionFirstPaid = $isProvisional && !empty($row['provisional_tuition_first_paid']);
                             $admissionFeeSummary = $isProvisional && is_array($row['provisional_fee_summary'] ?? null)
                                 ? $row['provisional_fee_summary']
@@ -610,10 +611,10 @@ if (empty($_GET['ajax'])):
                                 <?php else: ?>
                                 <div class="admission-intake-payment-checks mt-2" aria-label="Required admission payment progress">
                                     <span class="<?php echo $admissionFeePaid ? 'text-success' : 'text-danger'; ?>">
-                                        <i class="fas <?php echo $admissionFeePaid ? 'fa-check-circle' : 'fa-circle-xmark'; ?>"></i> Admission fee
+                                        <i class="fas <?php echo $admissionFeePaid ? 'fa-check-circle' : 'fa-circle-xmark'; ?>"></i> <?php echo $admissionInstallments ? 'Admission deposit' : 'Admission fee'; ?>
                                     </span>
-                                    <span class="<?php echo $tuitionFirstPaid ? 'text-success' : 'text-danger'; ?>">
-                                        <i class="fas <?php echo $tuitionFirstPaid ? 'fa-check-circle' : 'fa-circle-xmark'; ?>"></i> <?php echo $nextRequiredInvoice && strtolower((string)($nextRequiredInvoice['billing_mode'] ?? '')) === 'one_time' ? 'Tuition fee' : 'First tuition installment'; ?>
+                                    <span class="<?php echo $tuitionFirstPaid ? 'text-success' : ($admissionInstallments ? 'text-muted' : 'text-danger'); ?>">
+                                        <i class="fas <?php echo $tuitionFirstPaid ? 'fa-check-circle' : ($admissionInstallments ? 'fa-clock' : 'fa-circle-xmark'); ?>"></i> <?php echo $admissionInstallments && !$tuitionFirstPaid ? 'Tuition due later' : ($nextRequiredInvoice && strtolower((string)($nextRequiredInvoice['billing_mode'] ?? '')) === 'one_time' ? 'Tuition fee' : 'First tuition installment'); ?>
                                     </span>
                                 </div>
                                 <?php if (!$requirementsConfigured): ?>

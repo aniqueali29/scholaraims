@@ -173,6 +173,7 @@
                 $missingAdmissionMessage = implode(', ', $missingAdmissionFields);
                 $paymentProgress = $student['admission_payment_progress'] ?? [];
                 $admissionFeePaid = !empty($paymentProgress['admission_paid']);
+                $admissionInstallments = !empty($paymentProgress['admission_installments']);
                 $tuitionFirstPaid = !empty($paymentProgress['tuition_first_paid']);
                 $nextRequiredInvoice = $paymentProgress['next_invoice'] ?? null;
                 $challanTokens = $paymentProgress['challan_tokens'] ?? [];
@@ -397,10 +398,10 @@
                             <?php elseif ($showAwaitingPaymentColumns): ?>
                             <div class="student-payment-due-cell" aria-label="Required admission payment progress">
                                 <span class="payment-due-pill <?php echo $admissionFeePaid ? 'is-paid' : 'is-due'; ?>">
-                                    <i class="fas <?php echo $admissionFeePaid ? 'fa-check-circle' : 'fa-times-circle'; ?>"></i>Admission Fee
+                                    <i class="fas <?php echo $admissionFeePaid ? 'fa-check-circle' : 'fa-times-circle'; ?>"></i><?php echo $admissionInstallments ? 'Admission Deposit' : 'Admission Fee'; ?>
                                 </span>
-                                <span class="payment-due-pill <?php echo $tuitionFirstPaid ? 'is-paid' : 'is-due'; ?>">
-                                    <i class="fas <?php echo $tuitionFirstPaid ? 'fa-check-circle' : 'fa-times-circle'; ?>"></i>Tuition #1
+                                <span class="payment-due-pill <?php echo $tuitionFirstPaid ? 'is-paid' : ($admissionInstallments ? '' : 'is-due'); ?>">
+                                    <i class="fas <?php echo $tuitionFirstPaid ? 'fa-check-circle' : ($admissionInstallments ? 'fa-clock' : 'fa-times-circle'); ?>"></i><?php echo $admissionInstallments && !$tuitionFirstPaid ? 'Tuition Later' : 'Tuition #1'; ?>
                                 </span>
                             </div>
                             <div class="student-hold-until-cell <?php echo $reservationExpired ? 'is-expired' : ''; ?>">
@@ -431,10 +432,10 @@
                             <?php if (!$showAwaitingPaymentColumns && ($student['status'] ?? '') === 'pending_payment'): ?>
                             <div class="small border-top pt-2 mb-2 d-flex flex-wrap gap-2 admission-payment-progress" aria-label="Required admission payment progress">
                                 <span class="<?php echo $admissionFeePaid ? 'text-success' : 'text-danger'; ?>">
-                                    <i class="fas <?php echo $admissionFeePaid ? 'fa-check-circle' : 'fa-times-circle'; ?> me-1"></i>Admission Fee
+                                    <i class="fas <?php echo $admissionFeePaid ? 'fa-check-circle' : 'fa-times-circle'; ?> me-1"></i><?php echo $admissionInstallments ? 'Admission Deposit' : 'Admission Fee'; ?>
                                 </span>
-                                <span class="<?php echo $tuitionFirstPaid ? 'text-success' : 'text-danger'; ?>">
-                                    <i class="fas <?php echo $tuitionFirstPaid ? 'fa-check-circle' : 'fa-times-circle'; ?> me-1"></i>Tuition #1
+                                <span class="<?php echo $tuitionFirstPaid ? 'text-success' : ($admissionInstallments ? 'text-muted' : 'text-danger'); ?>">
+                                    <i class="fas <?php echo $tuitionFirstPaid ? 'fa-check-circle' : ($admissionInstallments ? 'fa-clock' : 'fa-times-circle'); ?> me-1"></i><?php echo $admissionInstallments && !$tuitionFirstPaid ? 'Tuition Due Later' : 'Tuition #1'; ?>
                                 </span>
                                 <?php if (($student['status'] ?? '') === 'pending_payment' && $reservationUntil !== ''): ?>
                                 <span class="<?php echo $reservationExpired ? 'text-danger' : 'text-muted'; ?>">
@@ -492,7 +493,7 @@
                                      $collectPaymentUrl = $nextInvoiceId > 0
                                          ? 'invoices?' . http_build_query(['view_id' => $nextInvoiceId, 'open_payment' => $nextInvoiceId])
                                          : '';
-                                     $requiredChallansPaid = $admissionFeePaid && $tuitionFirstPaid;
+                                     $requiredChallansPaid = !empty($paymentProgress['eligible']);
                                      $challanPaidAmount = (float)($paymentProgress['fee_summary']['total_paid'] ?? 0);
                                      $challanOutstanding = (float)($paymentProgress['fee_summary']['total_outstanding'] ?? 0);
                                      $challanPaymentComplete = $requiredChallansPaid || ($challanPaidAmount > 0 && $challanOutstanding <= 0.009);

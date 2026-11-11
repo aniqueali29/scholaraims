@@ -771,6 +771,74 @@ try {
     provisionalAssert($restoredInvoices >= $cancelledExpiredInvoices, 'Restoration reopens cancelled provisional invoices without new charges');
     provisionalAssert(($provisionalService->restoreExpiredReservation((int)$unpaidExpiryVoucher['id'], $restorationReason, $email, $restoreActorId)['status'] ?? '') === 'error', 'Restoration cannot be repeated');
 
+    // An agreed Rs. 20,000 admission package may start with Rs. 5,000 while tuition remains payable later.
+    $conn->query("UPDATE technologies SET seat_capacity = 3 WHERE id = {$technologyId}");
+    $depositPlanName = "DEV_TEST_Admission_Deposit_{$suffix}";
+    $depositPlanAmount = 20000.00;
+    $stmt = $conn->prepare("INSERT INTO fee_plans (institution_id, name, plan_type, total_amount, is_active) VALUES (?, ?, 'admission', ?, 1)");
+    $stmt->bind_param('isd', $institutionId, $depositPlanName, $depositPlanAmount);
+    $stmt->execute();
+    $depositPlanId = (int)$stmt->insert_id;
+    $planIds[] = $depositPlanId;
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO fee_plan_items (plan_id, label, amount, sort_order) VALUES (?, 'Admission Fee', ?, 1)");
+    $stmt->bind_param('id', $depositPlanId, $depositPlanAmount);
+    $stmt->execute();
+    $stmt->close();
+    $depositVoucher = $makeVoucher("DEV_TEST Deposit Candidate {$suffix}");
+    $voucherService->markPaid((int)$depositVoucher['id'], $email);
+    $depositPayload = $payload((string)$depositVoucher['voucher_no']);
+    $depositPayload['fee_plan_assignments'][0] = [
+        'fee_plan_id' => $depositPlanId, 'billing_mode' => 'installments', 'installment_count' => 4,
+        'first_installment_amount' => 5000, 'interval_months' => 1, 'first_due_date' => $businessDate,
+        'arrangement_notes' => 'DEV_TEST management approved Rs. 5,000 admission deposit',
+    ];
+    $invalidDepositPayload = $depositPayload;
+    $invalidDepositPayload['fee_plan_assignments'][0]['first_installment_amount'] = 20000;
+    provisionalAssert(($provisionalService->createFromPaidVoucher($invalidDepositPayload, $email)['status'] ?? '') === 'error',
+        'Admission deposit cannot equal the full package under installment billing');
+    $invalidDepositPayload = $depositPayload;
+    $invalidDepositPayload['fee_plan_assignments'][0]['arrangement_notes'] = '';
+    provisionalAssert(($provisionalService->createFromPaidVoucher($invalidDepositPayload, $email)['status'] ?? '') === 'error',
+        'Admission deposit requires management-approved terms');
+    $depositCreated = $provisionalService->createFromPaidVoucher($depositPayload, $email);
+    provisionalAssert(($depositCreated['status'] ?? '') === 'success', 'Rs. 20,000 admission package accepts a Rs. 5,000 first installment');
+    $depositStudentId = (int)($depositCreated['student_id'] ?? 0);
+    if ($depositStudentId > 0) $studentIds[] = $depositStudentId;
+    $depositAssignment = $conn->query("SELECT id, contract_net_amount, first_installment_amount, recurring_amount, next_installment_no
+        FROM student_fee_plan_assignments WHERE institution_id = {$institutionId} AND student_id = {$depositStudentId} AND financial_purpose = 'admission'")->fetch_assoc() ?: [];
+    $depositInvoice = $conn->query("SELECT id, total_amount, paid_amount, installment_no FROM fee_invoices
+        WHERE institution_id = {$institutionId} AND student_id = {$depositStudentId} AND fee_assignment_id = " . (int)($depositAssignment['id'] ?? 0) . " ORDER BY id LIMIT 1")->fetch_assoc() ?: [];
+    provisionalAssert((float)($depositAssignment['contract_net_amount'] ?? 0) === 20000.0
+        && (float)($depositAssignment['first_installment_amount'] ?? 0) === 5000.0
+        && (float)($depositAssignment['recurring_amount'] ?? 0) === 5000.0
+        && (int)($depositAssignment['next_installment_no'] ?? 0) === 2
+        && (float)($depositInvoice['total_amount'] ?? 0) === 5000.0,
+        'First challan is Rs. 5,000 while the Rs. 15,000 admission balance remains scheduled');
+    $depositGate = new AdmissionPaymentGateService($conn, $institutionId);
+    provisionalAssert(empty($depositGate->getEligibility($depositStudentId)['eligible']), 'Admission stays blocked before the deposit is paid');
+    $depositInvoiceId = (int)($depositInvoice['id'] ?? 0);
+    $conn->query("UPDATE fee_invoices SET status = 'paid', paid_amount = total_amount WHERE id = {$depositInvoiceId} AND institution_id = {$institutionId}");
+    $depositEligibility = $depositGate->getEligibility($depositStudentId);
+    provisionalAssert(!empty($depositEligibility['eligible']) && !empty($depositEligibility['admission_paid'])
+        && empty($depositEligibility['tuition_first_paid']) && !empty($depositEligibility['admission_installments'])
+        && (float)($depositEligibility['fee_summary']['total_outstanding'] ?? 0) === 27000.0,
+        'Paid admission deposit allows confirmation with Rs. 15,000 admission and Rs. 12,000 tuition still owed');
+    $conn->query("UPDATE students SET status = 'active' WHERE id = {$depositStudentId} AND institution_id = {$institutionId}");
+    $nextBillingMonth = (new DateTimeImmutable($businessDate))->modify('+1 month')->format('Y-m');
+    $scheduledAdmission = (new FeeInvoiceService($conn, $institutionId, $sessionId))
+        ->getScheduledBillingRunPreview($nextBillingMonth, 'All', null, null, 'monthly_installments', $depositStudentId);
+    provisionalAssert(($scheduledAdmission['status'] ?? '') === 'success'
+        && in_array((int)$depositAssignment['id'], array_map('intval', array_column($scheduledAdmission['rows'] ?? [], 'assignment_id')), true),
+        'Monthly billing includes the next admission installment after enrollment');
+    $nextAdmissionCharge = (new FeeInvoiceService($conn, $institutionId, $sessionId))->createAssignmentCharge(
+        $depositStudentId, (int)$depositAssignment['id'], 'scheduled', 0,
+        (new DateTimeImmutable($businessDate))->modify('+1 month')->format('Y-m-d'), 0, $email, ['id' => $institutionId]
+    );
+    provisionalAssert(($nextAdmissionCharge['status'] ?? '') === 'success'
+        && (float)($nextAdmissionCharge['charge_amount'] ?? 0) === 5000.0,
+        'The next admission installment can be invoiced without reducing the full contract');
+
     $scopedPlanName = "DEV_TEST_Scoped_Admission_{$suffix}";
     $scopedPlanAmount = 26000.00;
     $stmt = $conn->prepare("INSERT INTO fee_plans (institution_id, session_id, department_id, technology_id, applies_to_class, name, plan_type, total_amount, is_active) VALUES (?, ?, ?, ?, ?, ?, 'admission', ?, 1)");
@@ -931,9 +999,10 @@ try {
     );
     provisionalAssert(
         $provisionalJs !== false
-        && str_contains($provisionalJs, 'amount - firstAmount')
-        && str_contains($provisionalJs, 'prefillInstallmentTerms(false)'),
-        'Changing the first amount refreshes the browser-side auto-split for the remaining installments'
+        && str_contains($provisionalJs, 'amount - configuredFirst')
+        && str_contains($provisionalJs, "admissionFirstAmount?.addEventListener('input'")
+        && str_contains($provisionalJs, 'updateFeeSummary();'),
+        'Changing the admission deposit refreshes the remaining installment preview'
     );
 } finally {
     if ($admissionUpdateFailureTrigger !== '') {

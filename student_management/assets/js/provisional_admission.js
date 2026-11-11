@@ -25,6 +25,13 @@
     const exemptionScopeFields = root.querySelector('#provisionalExemptionScopeFields');
     const exemptionScope = root.querySelector('#provisionalExemptionScope');
     const tuitionBillingMode = root.querySelector('#provisionalTuitionBillingMode');
+    const admissionBillingMode = root.querySelector('#provisionalAdmissionBillingMode');
+    const admissionPlanSelect = root.querySelector('#provisionalAdmissionPlan');
+    const admissionInstallmentFields = root.querySelector('#provisionalAdmissionInstallmentFields');
+    const admissionInstallments = root.querySelector('#provisionalAdmissionInstallments');
+    const admissionFirstAmount = root.querySelector('#provisionalAdmissionFirstAmount');
+    const admissionIntervalMonths = root.querySelector('#provisionalAdmissionIntervalMonths');
+    const admissionArrangementNotes = root.querySelector('#provisionalAdmissionArrangementNotes');
     const tuitionPlanSelect = root.querySelector('#provisionalTuitionPlan');
     const tuitionDiscountPolicy = root.querySelector('#provisionalTuitionDiscountPolicy');
     const installmentInput = root.querySelector('#provisionalInstallments');
@@ -40,6 +47,7 @@
     const promiseDueDate = root.querySelector('#provisionalPromiseDueDate');
     const feeSummary = root.querySelector('#provisionalFeePlansPayableSummary');
     const feeSummaryRows = root.querySelector('#provisionalFeePlansSummaryRows');
+    const admissionDepositNote = root.querySelector('#provisionalAdmissionDepositNote');
     const feePlanSelects = root.querySelectorAll('.provisional-fee-plan-select');
     if (!classSelect || !sectionSelect) return;
 
@@ -206,6 +214,7 @@
             select.disabled = false;
           });
           refreshDiscountPolicies();
+          prefillAdmissionTerms();
           prefillInstallmentTerms(true);
           updateFeeSummary();
         })
@@ -360,9 +369,7 @@
         }
         if (amount <= 0) return;
 
-        const planType = (option.dataset.type || '').toLowerCase();
-        const planText = option.textContent.toLowerCase();
-        const isTuition = planType.includes('tuition') || planText.includes('tuition');
+        const isTuition = select === tuitionPlanSelect;
         const paymentPolicy = isTuition ? tuitionDiscountPolicy?.selectedOptions[0] : null;
         const policyType = (paymentPolicy?.dataset.type || '').toLowerCase();
         const policyValue = Number(paymentPolicy?.dataset.value || 0);
@@ -375,13 +382,15 @@
           ? (policyType === 'percent' ? policyBase * Math.min(policyValue, 100) / 100 : Math.min(policyValue, policyBase))
           : ((concessionSelect?.value === 'Exempted' ? exemptionTargeted : isTuition) ? amount * concessionRate() : 0);
         const net = Math.max(0, amount - discount);
-        const configuredFirst = Number(firstAmountInput?.value || 0);
-        const configuredRecurring = Number(recurringAmountInput?.value || 0);
+        const configuredFirst = Number((isTuition ? firstAmountInput : admissionFirstAmount)?.value || 0);
+        const configuredRecurring = isTuition ? Number(recurringAmountInput?.value || 0) : (mode === 'installments'
+          ? Math.max(0, (amount - configuredFirst) / Math.max(1, Number(admissionInstallments?.value || 2) - 1)) : 0);
         const scheduleFactor = amount > 0 ? net / amount : 1;
         const netFirst = configuredFirst > 0 ? configuredFirst * scheduleFactor : 0;
         const netRecurring = configuredRecurring > 0 ? configuredRecurring * scheduleFactor : 0;
+        const rowInstallments = isTuition ? installments : Math.min(14, Math.max(2, Number(admissionInstallments?.value || 4)));
         const firstInvoice = mode === 'installments'
-          ? Math.min(net, netFirst > 0 ? netFirst : (netRecurring > 0 ? netRecurring : net / installments))
+          ? Math.min(net, netFirst > 0 ? netFirst : (netRecurring > 0 ? netRecurring : net / rowInstallments))
           : (mode === 'deferred' ? Math.min(net, netFirst) : net);
         grossTotal += amount;
         concessionTotal += discount;
@@ -399,13 +408,19 @@
           configuredRecurring: configuredRecurring,
           installments: mode === 'installments'
             ? (netRecurring > 0
-              ? formatSignedMoney('=', netRecurring) + ' monthly; ' + dueNow + ' due now; next ' + (dueNow + 1) + '/' + installments
-              : formatSignedMoney('=', firstInvoice) + ' x ' + installments)
+              ? formatSignedMoney('=', netRecurring) + ' monthly; ' + (isTuition ? dueNow : 1) + ' due now; next ' + (isTuition ? dueNow + 1 : 2) + '/' + rowInstallments
+              : formatSignedMoney('=', firstInvoice) + ' x ' + rowInstallments)
             : (mode === 'deferred' ? formatSignedMoney('=', Math.max(0, net - firstInvoice)) + ' promised' : 'None')
         });
       });
 
       feeSummary.classList.toggle('d-none', rows.length === 0);
+      if (admissionDepositNote) {
+        const depositMode = admissionBillingMode?.value === 'installments' && Number(admissionPlanSelect?.selectedOptions[0]?.dataset.amount || 0) > 0;
+        admissionDepositNote.classList.toggle('d-none', !depositMode);
+        if (depositMode) admissionDepositNote.textContent = 'Required before admission: ' + formatMoney(Number(admissionFirstAmount?.value || 0))
+          + ' admission deposit. The remaining admission balance and tuition remain payable on their scheduled dates.';
+      }
       feeSummaryRows.innerHTML = rows.map(function (row) {
         return '<div class="fee-plan-summary-row">'
           + '<span class="fee-plan-summary-package" title="' + escapeHtml(row.label) + '">' + escapeHtml(row.label) + '</span>'
@@ -438,6 +453,8 @@
         if (select === tuitionPlanSelect) {
           refreshDiscountPolicies();
           prefillInstallmentTerms(true);
+        } else if (select === admissionPlanSelect) {
+          prefillAdmissionTerms();
         }
         updateFeeSummary();
       });
@@ -445,6 +462,27 @@
     if (tuitionDiscountPolicy) tuitionDiscountPolicy.addEventListener('change', function () { syncExclusiveDiscounts(tuitionDiscountPolicy); });
     if (concessionSelect) concessionSelect.addEventListener('change', function () { syncExclusiveDiscounts(concessionSelect); });
     if (exemptionScope) exemptionScope.addEventListener('change', updateFeeSummary);
+    const prefillAdmissionTerms = function () {
+      if (!admissionFirstAmount || !admissionInstallments || admissionFirstAmount.dataset.edited === '1') return;
+      const amount = Number(admissionPlanSelect?.selectedOptions[0]?.dataset.amount || 0);
+      if (amount > 0) admissionFirstAmount.value = (Math.round(amount / Math.max(2, Number(admissionInstallments.value || 4)) * 100) / 100).toFixed(2);
+    };
+    if (admissionBillingMode) {
+      admissionBillingMode.addEventListener('change', function () {
+        const installmentsMode = admissionBillingMode.value === 'installments';
+        admissionBillingMode.closest('[data-provisional-fee-row]').dataset.billingMode = admissionBillingMode.value;
+        admissionInstallmentFields?.classList.toggle('d-none', !installmentsMode);
+        [admissionInstallments, admissionFirstAmount, admissionIntervalMonths, admissionArrangementNotes].forEach(function (field) {
+          if (field) { field.disabled = !installmentsMode; field.required = installmentsMode; }
+        });
+        if (installmentsMode) prefillAdmissionTerms();
+        updateFeeSummary();
+      });
+      admissionBillingMode.dispatchEvent(new Event('change'));
+    }
+    admissionInstallments?.addEventListener('input', function () { prefillAdmissionTerms(); updateFeeSummary(); });
+    admissionFirstAmount?.addEventListener('input', function () { admissionFirstAmount.dataset.edited = '1'; updateFeeSummary(); });
+    [admissionIntervalMonths, admissionArrangementNotes].forEach(function (field) { field?.addEventListener('change', updateFeeSummary); });
     if (tuitionBillingMode) {
       const syncTuitionBillingMode = function () {
         const row = tuitionBillingMode.closest('[data-provisional-fee-row]');
