@@ -273,6 +273,9 @@ class AdmissionPaymentGateService {
         };
         $admissionContract = $contractSummary($admissionPlans, $admissionInvoices);
         $tuitionContract = $contractSummary($tuitionPlans, array_values($tuitionInvoices));
+        $admissionFullyPaid = $admissionContract['total'] <= 0.009
+            ? $admissionPaid
+            : $sum($admissionInvoices, 'paid_amount') + 0.009 >= $admissionContract['total'];
         $contractTotal = round($admissionContract['total'] + $tuitionContract['total'], 2);
         $contractPaid = $sum($allInvoices, 'paid_amount');
         $nextInvoice = null;
@@ -298,6 +301,7 @@ class AdmissionPaymentGateService {
             'requirements_configured' => $requirementsConfigured,
             'admission_paid' => $admissionPaid,
             'admission_installments' => $admissionInstallments,
+            'admission_fully_paid' => $admissionFullyPaid,
             'tuition_first_paid' => $tuitionFirstPaid,
             'admission_invoices' => $admissionInvoices,
             'tuition_first_invoices' => $tuitionFirstInvoices,
@@ -333,6 +337,26 @@ class AdmissionPaymentGateService {
             return ['status' => 'noop'] + $eligibility;
         }
 
+        if (!empty($eligibility['admission_installments']) && !empty($eligibility['admission_fully_paid'])) {
+            $nextMonth = (new DateTimeImmutable('first day of next month', $this->instTz))->format('Y-m-d');
+            $startTuition = $this->conn->prepare("UPDATE student_fee_plan_assignments a
+                SET a.next_due_date = CASE WHEN a.first_due_date > ? THEN a.first_due_date ELSE ? END
+                WHERE a.institution_id = ? AND a.student_id = ? AND a.session_id = ? AND a.status = 'active'
+                  AND a.financial_purpose = 'tuition' AND a.billing_mode = 'installments'
+                  AND a.next_installment_no = 1 AND a.next_due_date IS NULL
+                  AND NOT EXISTS (SELECT 1 FROM fee_invoices i
+                      WHERE i.institution_id = a.institution_id AND i.fee_assignment_id = a.id)");
+            if (!$startTuition) throw new RuntimeException('Unable to prepare tuition billing activation.');
+            $studentSessionId = (int)$student['session_id'];
+            $startTuition->bind_param('ssiii', $nextMonth, $nextMonth, $this->institutionId, $studentId, $studentSessionId);
+            if (!$startTuition->execute()) {
+                $error = $startTuition->error;
+                $startTuition->close();
+                throw new RuntimeException('Unable to activate tuition billing. ' . $error);
+            }
+            $startTuition->close();
+        }
+
         $currentStatus = strtolower((string)$student['status']);
         if ($eligibility['eligible'] && $currentStatus === 'pending_payment') {
             $this->transition($studentId, $student, 'pending_payment', 'pending_confirmation', $userId, $userEmail);
@@ -358,7 +382,7 @@ class AdmissionPaymentGateService {
 
     private function transition(int $studentId, array $student, string $from, string $to, int $userId, string $userEmail): void {
         $reason = $to === 'pending_confirmation'
-            ? 'Required admission and tuition payments received. Awaiting final admission confirmation.'
+            ? 'Required initial admission payment received. Awaiting final admission confirmation.'
             : 'Required admission payment was reversed or is incomplete.';
 
         $studentSessionId = (int)($student['session_id'] ?? 0);
@@ -503,6 +527,8 @@ class AdmissionPaymentGateService {
             'eligible' => false,
             'requirements_configured' => false,
             'admission_paid' => false,
+            'admission_installments' => false,
+            'admission_fully_paid' => false,
             'tuition_first_paid' => false,
             'admission_invoices' => [],
             'tuition_first_invoices' => [],

@@ -801,6 +801,10 @@ try {
     $invalidDepositPayload['fee_plan_assignments'][0]['arrangement_notes'] = '';
     provisionalAssert(($provisionalService->createFromPaidVoucher($invalidDepositPayload, $email)['status'] ?? '') === 'error',
         'Admission deposit requires management-approved terms');
+    $invalidDepositPayload = $depositPayload;
+    $invalidDepositPayload['fee_plan_assignments'][1]['billing_mode'] = 'one_time';
+    provisionalAssert(($provisionalService->createFromPaidVoucher($invalidDepositPayload, $email)['status'] ?? '') === 'error',
+        'Tuition cannot use one-time billing while admission installments hold its first challan');
     $depositCreated = $provisionalService->createFromPaidVoucher($depositPayload, $email);
     provisionalAssert(($depositCreated['status'] ?? '') === 'success', 'Rs. 20,000 admission package accepts a Rs. 5,000 first installment');
     $depositStudentId = (int)($depositCreated['student_id'] ?? 0);
@@ -809,12 +813,19 @@ try {
         FROM student_fee_plan_assignments WHERE institution_id = {$institutionId} AND student_id = {$depositStudentId} AND financial_purpose = 'admission'")->fetch_assoc() ?: [];
     $depositInvoice = $conn->query("SELECT id, total_amount, paid_amount, installment_no FROM fee_invoices
         WHERE institution_id = {$institutionId} AND student_id = {$depositStudentId} AND fee_assignment_id = " . (int)($depositAssignment['id'] ?? 0) . " ORDER BY id LIMIT 1")->fetch_assoc() ?: [];
+    $heldTuition = $conn->query("SELECT id, next_installment_no, next_due_date FROM student_fee_plan_assignments
+        WHERE institution_id = {$institutionId} AND student_id = {$depositStudentId} AND financial_purpose = 'tuition'")->fetch_assoc() ?: [];
+    $initialTuitionInvoices = (int)($conn->query("SELECT COUNT(*) AS n FROM fee_invoices WHERE institution_id = {$institutionId}
+        AND student_id = {$depositStudentId} AND fee_assignment_id = " . (int)($heldTuition['id'] ?? 0))->fetch_assoc()['n'] ?? -1);
     provisionalAssert((float)($depositAssignment['contract_net_amount'] ?? 0) === 20000.0
         && (float)($depositAssignment['first_installment_amount'] ?? 0) === 5000.0
         && (float)($depositAssignment['recurring_amount'] ?? 0) === 5000.0
         && (int)($depositAssignment['next_installment_no'] ?? 0) === 2
         && (float)($depositInvoice['total_amount'] ?? 0) === 5000.0,
         'First challan is Rs. 5,000 while the Rs. 15,000 admission balance remains scheduled');
+    provisionalAssert((int)($heldTuition['next_installment_no'] ?? 0) === 1
+        && array_key_exists('next_due_date', $heldTuition) && $heldTuition['next_due_date'] === null && $initialTuitionInvoices === 0,
+        'Tuition contract remains held with no initial challan');
     $depositGate = new AdmissionPaymentGateService($conn, $institutionId);
     provisionalAssert(empty($depositGate->getEligibility($depositStudentId)['eligible']), 'Admission stays blocked before the deposit is paid');
     $depositInvoiceId = (int)($depositInvoice['id'] ?? 0);
@@ -829,8 +840,13 @@ try {
     $scheduledAdmission = (new FeeInvoiceService($conn, $institutionId, $sessionId))
         ->getScheduledBillingRunPreview($nextBillingMonth, 'All', null, null, 'monthly_installments', $depositStudentId);
     provisionalAssert(($scheduledAdmission['status'] ?? '') === 'success'
-        && in_array((int)$depositAssignment['id'], array_map('intval', array_column($scheduledAdmission['rows'] ?? [], 'assignment_id')), true),
-        'Monthly billing includes the next admission installment after enrollment');
+        && in_array((int)$depositAssignment['id'], array_map('intval', array_column($scheduledAdmission['rows'] ?? [], 'assignment_id')), true)
+        && !in_array((int)$heldTuition['id'], array_map('intval', array_column($scheduledAdmission['rows'] ?? [], 'assignment_id')), true),
+        'Monthly billing includes admission installments but holds tuition');
+    $feeInvoiceService = new FeeInvoiceService($conn, $institutionId, $sessionId);
+    provisionalAssert(($feeInvoiceService->createAssignmentCharge($depositStudentId, (int)$heldTuition['id'], 'scheduled', 0,
+        $businessDate, 0, $email, ['id' => $institutionId])['status'] ?? '') === 'error',
+        'Manual package billing cannot issue tuition while admission remains unpaid');
     $nextAdmissionCharge = (new FeeInvoiceService($conn, $institutionId, $sessionId))->createAssignmentCharge(
         $depositStudentId, (int)$depositAssignment['id'], 'scheduled', 0,
         (new DateTimeImmutable($businessDate))->modify('+1 month')->format('Y-m-d'), 0, $email, ['id' => $institutionId]
@@ -838,6 +854,27 @@ try {
     provisionalAssert(($nextAdmissionCharge['status'] ?? '') === 'success'
         && (float)($nextAdmissionCharge['charge_amount'] ?? 0) === 5000.0,
         'The next admission installment can be invoiced without reducing the full contract');
+    $conn->query("UPDATE fee_invoices SET status = 'paid', paid_amount = total_amount WHERE id = " . (int)($nextAdmissionCharge['invoice_id'] ?? 0) . " AND institution_id = {$institutionId}");
+    for ($installmentNo = 3; $installmentNo <= 4; $installmentNo++) {
+        $charge = $feeInvoiceService->createAssignmentCharge($depositStudentId, (int)$depositAssignment['id'], 'scheduled', 0,
+            (new DateTimeImmutable($businessDate))->modify('+' . ($installmentNo - 1) . ' month')->format('Y-m-d'),
+            0, $email, ['id' => $institutionId]);
+        if (($charge['status'] ?? '') === 'success') {
+            $conn->query("UPDATE fee_invoices SET status = 'paid', paid_amount = total_amount WHERE id = " . (int)$charge['invoice_id'] . " AND institution_id = {$institutionId}");
+        }
+    }
+    $depositGate->reconcile($depositStudentId, $restoreActorId, $email);
+    $tuitionStart = $conn->query("SELECT next_due_date FROM student_fee_plan_assignments WHERE id = " . (int)$heldTuition['id'] . " AND institution_id = {$institutionId}")->fetch_assoc();
+    $earliestTuition = (new DateTimeImmutable('first day of next month', new DateTimeZone('Asia/Karachi')))->format('Y-m-d');
+    provisionalAssert(!empty($depositGate->getEligibility($depositStudentId)['admission_fully_paid'])
+        && (string)($tuitionStart['next_due_date'] ?? '') >= $earliestTuition,
+        'Full admission settlement opens tuition billing no earlier than the following month');
+    $tuitionBillingMonth = substr((string)($tuitionStart['next_due_date'] ?? ''), 0, 7);
+    $tuitionPreview = $feeInvoiceService->getScheduledBillingRunPreview($tuitionBillingMonth, 'All', null, null,
+        'monthly_installments', $depositStudentId);
+    provisionalAssert(($tuitionPreview['status'] ?? '') === 'success'
+        && in_array((int)$heldTuition['id'], array_map('intval', array_column($tuitionPreview['rows'] ?? [], 'assignment_id')), true),
+        'The next monthly run includes tuition after the admission balance is fully paid');
 
     $scopedPlanName = "DEV_TEST_Scoped_Admission_{$suffix}";
     $scopedPlanAmount = 26000.00;

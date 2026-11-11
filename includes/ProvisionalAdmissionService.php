@@ -829,6 +829,8 @@ class ProvisionalAdmissionService {
     private function validateRequiredPackages(array $assignments): ?string {
         $admissionCount = 0;
         $tuitionCount = 0;
+        $admissionInstallments = false;
+        $tuitionMode = '';
         foreach ($assignments as $assignment) {
             $type = strtolower((string)($assignment['plan_type'] ?? ''));
             $name = strtolower((string)($assignment['plan_name'] ?? ''));
@@ -837,12 +839,14 @@ class ProvisionalAdmissionService {
             }
             if ($type === 'admission' || str_contains($name, 'admission')) {
                 $admissionCount++;
+                $admissionInstallments = ($assignment['billing_mode'] ?? '') === 'installments';
                 if (!in_array(($assignment['billing_mode'] ?? ''), ['one_time', 'installments'], true)) {
                     return 'Admission fee package must use one-time or installment billing.';
                 }
             }
             if (in_array($type, ['tuition', 'monthly', 'regular'], true) || str_contains($name, 'tuition')) {
                 $tuitionCount++;
+                $tuitionMode = (string)($assignment['billing_mode'] ?? '');
                 if (!in_array(($assignment['billing_mode'] ?? ''), ['one_time', 'installments', 'deferred'], true)) {
                     return 'Tuition fee package must use one-time, installment, or deferred billing.';
                 }
@@ -850,6 +854,9 @@ class ProvisionalAdmissionService {
         }
         if ($admissionCount !== 1 || $tuitionCount !== 1 || count($assignments) !== 2) {
             return 'Select one admission fee package and one tuition package.';
+        }
+        if ($admissionInstallments && $tuitionMode !== 'installments') {
+            return 'Tuition must use installments when it starts after the admission balance is paid.';
         }
         return null;
     }

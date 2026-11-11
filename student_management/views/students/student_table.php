@@ -435,7 +435,7 @@
                                     <i class="fas <?php echo $admissionFeePaid ? 'fa-check-circle' : 'fa-times-circle'; ?> me-1"></i><?php echo $admissionInstallments ? 'Admission Deposit' : 'Admission Fee'; ?>
                                 </span>
                                 <span class="<?php echo $tuitionFirstPaid ? 'text-success' : ($admissionInstallments ? 'text-muted' : 'text-danger'); ?>">
-                                    <i class="fas <?php echo $tuitionFirstPaid ? 'fa-check-circle' : ($admissionInstallments ? 'fa-clock' : 'fa-times-circle'); ?> me-1"></i><?php echo $admissionInstallments && !$tuitionFirstPaid ? 'Tuition Due Later' : 'Tuition #1'; ?>
+                                    <i class="fas <?php echo $tuitionFirstPaid ? 'fa-check-circle' : ($admissionInstallments ? 'fa-clock' : 'fa-times-circle'); ?> me-1"></i><?php echo $admissionInstallments && !$tuitionFirstPaid ? 'Tuition After Admission' : 'Tuition #1'; ?>
                                 </span>
                                 <?php if (($student['status'] ?? '') === 'pending_payment' && $reservationUntil !== ''): ?>
                                 <span class="<?php echo $reservationExpired ? 'text-danger' : 'text-muted'; ?>">
