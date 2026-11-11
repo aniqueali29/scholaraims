@@ -190,27 +190,36 @@ if (!empty($challanData['monthly_summary'])): ?>
             $paymentState = $issued <= 0 ? 'No balance' : ($outstanding <= 0 ? 'Paid in full' : ($paid > 0 ? 'Partially paid' : 'Unpaid'));
             $stateColor = $outstanding <= 0 ? 'success' : ($paid > 0 ? 'warning' : 'danger');
         ?>
-        <div class="col-12 <?= count($challanData['monthly_summary']) > 1 ? 'col-lg-6' : '' ?> <?= count($challanData['monthly_summary']) > 2 ? 'col-xl-4' : '' ?>">
+        <div class="col-12">
             <div class="card h-100 border shadow-sm rounded-3">
                 <div class="card-body">
-                    <div class="d-flex justify-content-between align-items-start gap-2 mb-3">
-                        <div>
+                    <div class="row g-3 align-items-center">
+                        <div class="col-12 col-md-3">
                             <div class="small text-muted">ISSUE MONTH</div>
                             <h4 class="h6 fw-bold mb-1"><?= htmlspecialchars(DateTimeImmutable::createFromFormat('!Y-m', $monthRow['issue_month'])->format('F Y'), ENT_QUOTES, 'UTF-8') ?></h4>
                             <div class="small text-muted"><?= (int)$monthRow['invoice_count'] ?> invoices · <?= (int)$monthRow['paid_count'] ?> paid in full</div>
+                            <span class="badge bg-<?= $stateColor ?>-subtle text-<?= $stateColor ?> border border-<?= $stateColor ?>-subtle rounded-pill mt-2"><?= $paymentState ?></span>
                         </div>
-                        <span class="badge bg-<?= $stateColor ?>-subtle text-<?= $stateColor ?> border border-<?= $stateColor ?>-subtle rounded-pill text-nowrap"><?= $paymentState ?></span>
+                        <div class="col-6 col-md-3">
+                            <div class="small text-muted">Outstanding</div>
+                            <div class="fs-5 fw-bold text-<?= $outstanding > 0 ? 'danger' : 'success' ?>"><?= htmlspecialchars($currencySymbol, ENT_QUOTES, 'UTF-8') ?> <?= number_format($outstanding, 2) ?></div>
+                        </div>
+                        <div class="col-6 col-md-2">
+                            <div class="small text-muted">Issued</div>
+                            <div class="fw-semibold"><?= htmlspecialchars($currencySymbol, ENT_QUOTES, 'UTF-8') ?> <?= number_format($issued, 2) ?></div>
+                        </div>
+                        <div class="col-6 col-md-2">
+                            <div class="small text-muted">Paid</div>
+                            <div class="fw-semibold text-success"><?= htmlspecialchars($currencySymbol, ENT_QUOTES, 'UTF-8') ?> <?= number_format($paid, 2) ?></div>
+                        </div>
+                        <div class="col-6 col-md-2">
+                            <div class="small text-muted mb-1">Collection</div>
+                            <div class="progress" role="progressbar" aria-label="Collection rate" aria-valuenow="<?= (int)round($collectionRate) ?>" aria-valuemin="0" aria-valuemax="100" style="height: 6px;">
+                                <div class="progress-bar bg-success" style="width: <?= round($collectionRate, 1) ?>%;"></div>
+                            </div>
+                            <div class="small text-muted mt-1"><?= number_format($collectionRate, 1) ?>% collected</div>
+                        </div>
                     </div>
-                    <div class="small text-muted">Outstanding</div>
-                    <div class="fs-4 fw-bold text-<?= $outstanding > 0 ? 'danger' : 'success' ?> mb-3"><?= htmlspecialchars($currencySymbol, ENT_QUOTES, 'UTF-8') ?> <?= number_format($outstanding, 2) ?></div>
-                    <div class="d-flex justify-content-between gap-3 small mb-2">
-                        <div><span class="text-muted d-block">Issued</span><strong><?= htmlspecialchars($currencySymbol, ENT_QUOTES, 'UTF-8') ?> <?= number_format($issued, 2) ?></strong></div>
-                        <div class="text-end"><span class="text-muted d-block">Paid</span><strong class="text-success"><?= htmlspecialchars($currencySymbol, ENT_QUOTES, 'UTF-8') ?> <?= number_format($paid, 2) ?></strong></div>
-                    </div>
-                    <div class="progress" role="progressbar" aria-label="Collection rate" aria-valuenow="<?= (int)round($collectionRate) ?>" aria-valuemin="0" aria-valuemax="100" style="height: 6px;">
-                        <div class="progress-bar bg-success" style="width: <?= round($collectionRate, 1) ?>%;"></div>
-                    </div>
-                    <div class="small text-muted mt-1"><?= number_format($collectionRate, 1) ?>% collected</div>
                 </div>
             </div>
         </div>
