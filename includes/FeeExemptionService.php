@@ -1135,11 +1135,16 @@ final class FeeExemptionService {
             default => 0.0,
         };
         $summary = ['gross_amount' => 0.0, 'requested_discount' => 0.0, 'projected_payable' => 0.0, 'paid_amount' => 0.0];
+        $approvedPaidAdvance = (string)($request['adjustment_mode'] ?? 'standard') === 'paid_advance_two_months'
+            && (string)$request['status'] === 'approved';
         foreach ($invoices as &$invoice) {
             $eligibility = $this->concessionInvoiceEligibility($invoice, (string)$request['requested_concession_type'], $request['requested_fee_scope'] ?? null);
             $gross = $eligibility['gross'];
             $eligible = $eligibility['eligible'];
             $requestedDiscount = $eligible ? round($gross * $rate, 2) : 0.0;
+            if ($approvedPaidAdvance && $eligibility['targeted']) {
+                $requestedDiscount = min($gross, max(0.0, (float)$invoice['discount_amount']));
+            }
             $invoice['gross_amount'] = $gross;
             $invoice['eligible'] = $eligible;
             $invoice['requested_discount'] = $requestedDiscount;
@@ -1150,7 +1155,7 @@ final class FeeExemptionService {
             $summary['paid_amount'] += (float)$invoice['paid_amount'];
         }
         unset($invoice);
-        if ((string)($request['adjustment_mode'] ?? 'standard') === 'paid_advance_two_months') {
+        if ((string)($request['adjustment_mode'] ?? 'standard') === 'paid_advance_two_months' && !$approvedPaidAdvance) {
             $paidIndex = null;
             $unpaidIndex = null;
             foreach ($invoices as $index => $invoice) {

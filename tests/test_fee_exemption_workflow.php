@@ -1011,6 +1011,12 @@ try {
         'Independent approver sees the Rs. 30,000 gross, Rs. 5,000 waiver, and Rs. 25,000 captured allocation.');
     $advanceApproval = $advanceService->approve((int)$advanceRequest['exemption_id'], $approverId, $approverEmail, true);
     exemptionAssert(($advanceApproval['status'] ?? '') === 'success', 'Independent approver applies the paid advance correction.');
+    $approvedAdvanceCase = $advanceService->getCaseFile((int)$advanceRequest['exemption_id'], $approverId, false);
+    exemptionAssert((float)($approvedAdvanceCase['summary']['gross_amount'] ?? 0) === 30000.0
+        && (float)($approvedAdvanceCase['summary']['requested_discount'] ?? 0) === 5000.0
+        && (float)($approvedAdvanceCase['summary']['projected_payable'] ?? 0) === 25000.0
+        && (float)($approvedAdvanceCase['summary']['paid_amount'] ?? 0) === 25000.0,
+        'Approved case keeps the Rs. 5,000 applied concession visible beside Rs. 25,000 paid.');
     $firstAfter = $conn->query("SELECT total_amount, discount_amount, paid_amount, status, billing_period_key FROM fee_invoices WHERE id={$advanceInvoiceIds[0]}")->fetch_assoc();
     $secondAfter = $conn->query("SELECT status, paid_amount FROM fee_invoices WHERE id={$advanceInvoiceIds[1]}")->fetch_assoc();
     $itemsAfter = $conn->query("SELECT amount, discount_amount, paid_amount FROM fee_invoice_items WHERE invoice_id={$advanceInvoiceIds[0]} ORDER BY id")->fetch_all(MYSQLI_ASSOC);
