@@ -7,7 +7,6 @@ test('invoice month selector submits every selected month', async ({ page }) => 
   await page.setContent(`
     <form class="fee-report-filter-form" data-ajax-self="1">
       <input id="challanMonthPicker" type="month">
-      <button type="button" data-add-challan-month>Add month</button>
       <div data-challan-selected-months></div>
       <button type="submit">Filter</button>
     </form>
@@ -17,13 +16,15 @@ test('invoice month selector submits every selected month', async ({ page }) => 
 
   for (const month of ['2026-10', '2026-11']) {
     await page.locator('#challanMonthPicker').fill(month);
-    await page.getByRole('button', { name: 'Add month' }).click();
   }
   await expect(page.locator('[data-challan-month]')).toHaveCount(2);
+  await expect(page.locator('#challanMonthPicker')).toHaveValue('2026-11');
   await page.getByRole('button', { name: 'Filter' }).click();
   const months = await page.evaluate(() => new URLSearchParams(window.reportUrl.split('?')[1]).getAll('challan_months[]'));
   expect(months).toEqual(['2026-10', '2026-11']);
+  await expect(page.locator('#challanMonthPicker')).toHaveValue('2026-11');
 
-  await page.getByRole('button', { name: 'Remove 2026-10' }).click();
+  await page.getByRole('button', { name: 'Remove 2026-11' }).click();
   await expect(page.locator('[data-challan-month]')).toHaveCount(1);
+  await expect(page.locator('#challanMonthPicker')).toHaveValue('2026-10');
 });
