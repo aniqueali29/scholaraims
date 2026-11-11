@@ -1,0 +1,29 @@
+const { test, expect } = require('@playwright/test');
+const path = require('path');
+
+if (process.env.E2E_SYSTEM_CHROME === '1') test.use({ channel: 'chrome', video: 'off' });
+
+test('invoice month selector submits every selected month', async ({ page }) => {
+  await page.setContent(`
+    <form class="fee-report-filter-form" data-ajax-self="1">
+      <input id="challanMonthPicker" type="month">
+      <button type="button" data-add-challan-month>Add month</button>
+      <div data-challan-selected-months></div>
+      <button type="submit">Filter</button>
+    </form>
+  `);
+  await page.evaluate(() => { window.loadModule = url => { window.reportUrl = url; }; });
+  await page.addScriptTag({ path: path.resolve(__dirname, '../../student_management/assets/js/fee_reports.js') });
+
+  for (const month of ['2026-10', '2026-11']) {
+    await page.locator('#challanMonthPicker').fill(month);
+    await page.getByRole('button', { name: 'Add month' }).click();
+  }
+  await expect(page.locator('[data-challan-month]')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Filter' }).click();
+  const months = await page.evaluate(() => new URLSearchParams(window.reportUrl.split('?')[1]).getAll('challan_months[]'));
+  expect(months).toEqual(['2026-10', '2026-11']);
+
+  await page.getByRole('button', { name: 'Remove 2026-10' }).click();
+  await expect(page.locator('[data-challan-month]')).toHaveCount(1);
+});

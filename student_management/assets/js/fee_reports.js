@@ -38,6 +38,46 @@
     if (!window.feeReportsDelegatedEventsBound) {
         window.feeReportsDelegatedEventsBound = true;
         document.addEventListener('click', function(event) {
+            const addMonthButton = event.target.closest('[data-add-challan-month]');
+            if (addMonthButton) {
+                const form = addMonthButton.closest('form');
+                const picker = form.querySelector('#challanMonthPicker');
+                const selected = form.querySelector('[data-challan-selected-months]');
+                const month = picker.value;
+                if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+                    if (typeof window.showToast === 'function') window.showToast('Choose a month first.', 'warning');
+                    return;
+                }
+                if (selected.querySelector('[data-challan-month="' + month + '"]')) return;
+                if (selected.querySelectorAll('[data-challan-month]').length >= 3) {
+                    if (typeof window.showToast === 'function') window.showToast('Choose up to three months.', 'warning');
+                    return;
+                }
+                const chip = document.createElement('span');
+                chip.className = 'badge bg-primary-subtle text-primary border border-primary-subtle d-inline-flex align-items-center';
+                chip.dataset.challanMonth = month;
+                chip.append(document.createTextNode(new Date(month + '-01T12:00:00').toLocaleString(undefined, { month: 'long', year: 'numeric' })));
+                const hidden = document.createElement('input');
+                hidden.type = 'hidden';
+                hidden.name = 'challan_months[]';
+                hidden.value = month;
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.className = 'btn p-0 ms-2 text-primary border-0';
+                remove.dataset.removeChallanMonth = '';
+                remove.setAttribute('aria-label', 'Remove ' + month);
+                remove.textContent = '×';
+                chip.append(hidden, remove);
+                selected.append(chip);
+                picker.value = '';
+                return;
+            }
+            const removeMonthButton = event.target.closest('[data-remove-challan-month]');
+            if (removeMonthButton) {
+                removeMonthButton.closest('[data-challan-month]').remove();
+                return;
+            }
+
             const filterButton = event.target.closest('[data-fee-reports-filter]');
             if (filterButton) {
                 event.preventDefault();
@@ -232,7 +272,8 @@
                 const params = new URLSearchParams();
                 for (const [key, value] of formData.entries()) {
                     if (value !== '') {
-                        params.set(key, value);
+                        if (key.endsWith('[]')) params.append(key, value);
+                        else params.set(key, value);
                     }
                 }
                 const url = 'fee_reports.php?' + params.toString();
