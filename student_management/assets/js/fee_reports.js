@@ -35,46 +35,48 @@
         }
     };
 
+    function addChallanMonth(form) {
+        const picker = form.querySelector('#challanMonthPicker');
+        if (!picker || !picker.value) return true;
+        const selected = form.querySelector('[data-challan-selected-months]');
+        const month = picker.value;
+        if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return false;
+        if (selected.querySelector('[data-challan-month="' + month + '"]')) return true;
+        if (selected.querySelectorAll('[data-challan-month]').length >= 3) {
+            if (typeof window.showToast === 'function') window.showToast('Choose up to three months.', 'warning');
+            picker.value = selected.lastElementChild?.dataset.challanMonth || '';
+            return false;
+        }
+        const chip = document.createElement('span');
+        chip.className = 'badge bg-primary-subtle text-primary border border-primary-subtle d-inline-flex align-items-center';
+        chip.dataset.challanMonth = month;
+        chip.append(document.createTextNode(new Date(month + '-01T12:00:00').toLocaleString(undefined, { month: 'long', year: 'numeric' })));
+        const hidden = document.createElement('input');
+        hidden.type = 'hidden';
+        hidden.name = 'challan_months[]';
+        hidden.value = month;
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'btn p-0 ms-2 text-primary border-0';
+        remove.dataset.removeChallanMonth = '';
+        remove.setAttribute('aria-label', 'Remove ' + month);
+        remove.textContent = '×';
+        chip.append(hidden, remove);
+        selected.append(chip);
+        return true;
+    }
+
     if (!window.feeReportsDelegatedEventsBound) {
         window.feeReportsDelegatedEventsBound = true;
         document.addEventListener('click', function(event) {
-            const addMonthButton = event.target.closest('[data-add-challan-month]');
-            if (addMonthButton) {
-                const form = addMonthButton.closest('form');
-                const picker = form.querySelector('#challanMonthPicker');
-                const selected = form.querySelector('[data-challan-selected-months]');
-                const month = picker.value;
-                if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
-                    if (typeof window.showToast === 'function') window.showToast('Choose a month first.', 'warning');
-                    return;
-                }
-                if (selected.querySelector('[data-challan-month="' + month + '"]')) return;
-                if (selected.querySelectorAll('[data-challan-month]').length >= 3) {
-                    if (typeof window.showToast === 'function') window.showToast('Choose up to three months.', 'warning');
-                    return;
-                }
-                const chip = document.createElement('span');
-                chip.className = 'badge bg-primary-subtle text-primary border border-primary-subtle d-inline-flex align-items-center';
-                chip.dataset.challanMonth = month;
-                chip.append(document.createTextNode(new Date(month + '-01T12:00:00').toLocaleString(undefined, { month: 'long', year: 'numeric' })));
-                const hidden = document.createElement('input');
-                hidden.type = 'hidden';
-                hidden.name = 'challan_months[]';
-                hidden.value = month;
-                const remove = document.createElement('button');
-                remove.type = 'button';
-                remove.className = 'btn p-0 ms-2 text-primary border-0';
-                remove.dataset.removeChallanMonth = '';
-                remove.setAttribute('aria-label', 'Remove ' + month);
-                remove.textContent = '×';
-                chip.append(hidden, remove);
-                selected.append(chip);
-                picker.value = '';
-                return;
-            }
             const removeMonthButton = event.target.closest('[data-remove-challan-month]');
             if (removeMonthButton) {
-                removeMonthButton.closest('[data-challan-month]').remove();
+                const chip = removeMonthButton.closest('[data-challan-month]');
+                const picker = chip.closest('form').querySelector('#challanMonthPicker');
+                const wasDisplayed = picker.value === chip.dataset.challanMonth;
+                const selected = chip.parentElement;
+                chip.remove();
+                if (wasDisplayed) picker.value = selected.lastElementChild?.dataset.challanMonth || '';
                 return;
             }
 
@@ -224,6 +226,10 @@
         });
 
         document.addEventListener('change', function(event) {
+            if (event.target.id === 'challanMonthPicker') {
+                addChallanMonth(event.target.closest('form'));
+                return;
+            }
             const sessionSelect = event.target.closest('#feeReportsSessionSelect');
             if (sessionSelect) {
                 const val = sessionSelect.value;
@@ -268,6 +274,7 @@
                 if (typeof event.stopImmediatePropagation === 'function') {
                     event.stopImmediatePropagation();
                 }
+                if (!addChallanMonth(remoteReportForm)) return;
                 const formData = new FormData(remoteReportForm);
                 const params = new URLSearchParams();
                 for (const [key, value] of formData.entries()) {

@@ -120,10 +120,9 @@ ob_start();
 </div>
 <div class="col-12 mt-3 pt-3 border-top">
     <label class="report-filter-label" for="challanMonthPicker">Issue months (optional)</label>
-    <div class="small text-muted mb-2">Add up to three months. When selected, these replace the date range above.</div>
+    <div class="small text-muted mb-2">Choose up to three months. Selected months appear below and replace the date range above.</div>
     <div class="d-flex flex-wrap align-items-center gap-2">
-        <input class="form-control report-form-control" type="month" id="challanMonthPicker" style="width: 210px; max-width: 100%;" aria-label="Month to add">
-        <button class="btn btn-outline-primary" type="button" data-add-challan-month>Add month</button>
+        <input class="form-control report-form-control" type="month" id="challanMonthPicker" style="width: 210px; max-width: 100%;" value="<?= htmlspecialchars($challanFilters['months'] ? end($challanFilters['months']) : '', ENT_QUOTES, 'UTF-8') ?>" aria-label="Select issue month">
         <div class="d-flex flex-wrap gap-2 align-items-center" data-challan-selected-months aria-live="polite">
             <?php foreach (($challanFilters['months'] ?? []) as $selectedMonth): ?>
                 <span class="badge bg-primary-subtle text-primary border border-primary-subtle d-inline-flex align-items-center" data-challan-month="<?= htmlspecialchars($selectedMonth, ENT_QUOTES, 'UTF-8') ?>">
