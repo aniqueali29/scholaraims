@@ -488,6 +488,7 @@ class IdCardService {
                 'parent_phone' => '0300000000',
                 'address' => 'Students address here',
                 'photo' => '',
+                'enrollment_date' => date('Y-m-d'),
                 'created_at' => date('Y-m-d')
             ]];
         }
