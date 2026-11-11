@@ -57,6 +57,15 @@ $instStmt->close();
 
 assertTest($instIdA > 0 && $instIdB > 0, "Created isolated test institutions (A: {$instIdA}, B: {$instIdB})");
 
+$adminUsername = 'dev_test_student_create_' . strtolower($suffix);
+$adminPassword = password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT);
+$adminName = "DEV_TEST Student Create Admin {$suffix}";
+$adminStmt = $conn->prepare("INSERT INTO users (institution_id, name, email, username, password, role, is_verified, staff_status) VALUES (?, ?, ?, ?, ?, 'admin', 1, 'active')");
+$adminStmt->bind_param('issss', $instIdA, $adminName, $emailA, $adminUsername, $adminPassword);
+$adminStmt->execute();
+$adminUserId = (int)$conn->insert_id;
+$adminStmt->close();
+
 // Setup Academic Sessions
 $sessStmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 1)");
 $sessNameA = "SessA-{$suffix}";
@@ -242,7 +251,7 @@ try {
     $invoiceStmt->close();
 
     $paymentService = new FeePaymentService($conn, $instIdA, $sessIdA);
-    $payRes = $paymentService->recordPayment((int)$firstInvoice['id'], (float)$firstInvoice['total_amount'], 'cash', (int)$userRow['id'], $emailA, ['institution_name' => $nameA], date('Y-m-d'));
+    $payRes = $paymentService->recordPayment((int)$firstInvoice['id'], (float)$firstInvoice['total_amount'], 'cash', $adminUserId, $emailA, ['institution_name' => $nameA], date('Y-m-d'));
     assertTest(($payRes['status'] ?? '') === 'success', "Admission fee payment records successfully");
 
     $onePaymentStmt = $conn->prepare("SELECT status FROM students WHERE institution_id = ? AND id = ?");
@@ -277,7 +286,7 @@ try {
     $tuitionStmt->execute();
     $firstTuitionInvoice = $tuitionStmt->get_result()->fetch_assoc();
     $tuitionStmt->close();
-    $tuitionPayRes = $paymentService->recordPayment((int)$firstTuitionInvoice['id'], (float)$firstTuitionInvoice['total_amount'], 'cash', (int)$userRow['id'], $emailA, ['institution_name' => $nameA], date('Y-m-d'));
+    $tuitionPayRes = $paymentService->recordPayment((int)$firstTuitionInvoice['id'], (float)$firstTuitionInvoice['total_amount'], 'cash', $adminUserId, $emailA, ['institution_name' => $nameA], date('Y-m-d'));
     assertTest(($tuitionPayRes['status'] ?? '') === 'success', "Tuition installment #1 payment records successfully");
 
     $activeStmt = $conn->prepare("SELECT s.status, u.blocked FROM students s JOIN users u ON u.username = s.username AND u.institution_id = s.institution_id WHERE s.institution_id = ? AND s.id = ?");
@@ -312,10 +321,10 @@ try {
     $revertedStmt->close();
     assertTest($revertedStatus === 'pending_payment', "Voiding a required payment returns admission to Pending Payment");
 
-    $confirmWhileUnpaid = $serviceA->confirmAdmission((int)$rowA1['id'], (int)$userRow['id'], $emailA);
+    $confirmWhileUnpaid = $serviceA->confirmAdmission((int)$rowA1['id'], $adminUserId, $emailA);
     assertTest(($confirmWhileUnpaid['status'] ?? '') === 'error', "Final confirmation remains blocked after a required payment is voided");
 
-    $tuitionRepayRes = $paymentService->recordPayment((int)$firstTuitionInvoice['id'], (float)$firstTuitionInvoice['total_amount'], 'cash', (int)$userRow['id'], $emailA, ['institution_name' => $nameA], date('Y-m-d'));
+    $tuitionRepayRes = $paymentService->recordPayment((int)$firstTuitionInvoice['id'], (float)$firstTuitionInvoice['total_amount'], 'cash', $adminUserId, $emailA, ['institution_name' => $nameA], date('Y-m-d'));
     assertTest(($tuitionRepayRes['status'] ?? '') === 'success', "Tuition installment #1 can be paid again after voiding");
 
     $completeRequiredDetails = $conn->prepare("
@@ -352,7 +361,7 @@ try {
     $queueCounts = $serviceA->getAdmissionQueueCounts($sessIdA, [], false);
     assertTest(($queueCounts['ready'] ?? 0) === 1 && ($queueCounts['details_missing'] ?? 0) === 0, "Admission queue treats deferred academic details as ready");
 
-    $confirmRes = $serviceA->confirmAdmission((int)$rowA1['id'], (int)$userRow['id'], $emailA);
+    $confirmRes = $serviceA->confirmAdmission((int)$rowA1['id'], $adminUserId, $emailA);
     assertTest(($confirmRes['status'] ?? '') === 'success', "Admission desk can confirm student when academic details were deliberately skipped");
 
     $confirmedStmt = $conn->prepare("SELECT s.status, u.blocked FROM students s JOIN users u ON u.username = s.username AND u.institution_id = s.institution_id WHERE s.institution_id = ? AND s.id = ?");
