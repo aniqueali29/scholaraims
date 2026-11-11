@@ -28,6 +28,15 @@ try {
         $stmt->close();
     }
     [$institutionId, $otherInstitutionId] = $institutionIds;
+    // The isolated fresh-install fixture has no finance role seed. Keep the
+    // approver expectations independent of a populated development database.
+    foreach ($institutionIds as $fixtureInstitutionId) {
+        $role = $conn->prepare("INSERT INTO roles (institution_id, role_name, role_slug, permissions)
+            VALUES (?, 'Finance Head', 'finance_hod', 'approve_fee_exemption')");
+        $role->bind_param('i', $fixtureInstitutionId);
+        $role->execute();
+        $role->close();
+    }
 
     $sessionName = "E2E-EXEMPT-{$suffix}";
     $stmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 1)");
@@ -206,7 +215,7 @@ try {
     exemptionAssert(
         ($stackedRequest['status'] ?? '') === 'error'
         && str_contains(strtolower((string)($stackedRequest['message'] ?? '')), 'payment discount'),
-        'Concession request is rejected when the targeted fee contract already has a payment discount.'
+        'Concession request is rejected when the targeted fee contract already has a payment discount: ' . ($stackedRequest['message'] ?? '')
     );
     $conn->query("UPDATE student_fee_plan_assignments SET discount_policy_id = NULL WHERE id = {$exemptAssignmentId}");
     $conn->query("UPDATE student_fee_plan_assignments SET contract_discount_amount = 1000, contract_net_amount = 59000 WHERE id = {$exemptAssignmentId}");
@@ -410,9 +419,10 @@ try {
     $stmt->close();
 
     $legacyRoll = $roll . '-L';
-    $stmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, department_id, class_name, section, admission_type, shift, status, admission_date, concession_type, created_by_user_id)
-        VALUES (?, ?, ?, ?, ?, ?, 'A', 'regular', 'Morning', 'completed', CURDATE(), 'None', ?)");
-    $stmt->bind_param('iisiisi', $institutionId, $studentId, $legacyRoll, $legacySessionId, $departmentId, $className, $requesterId);
+    $legacyFixtureKey = "e2e:fee-exemption:legacy:{$suffix}";
+    $stmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, department_id, class_name, section, admission_type, shift, status, admission_date, concession_type, legacy_import_key, created_by_user_id)
+        VALUES (?, ?, ?, ?, ?, ?, 'A', 'regular', 'Morning', 'completed', CURDATE(), 'None', ?, ?)");
+    $stmt->bind_param('iisiissi', $institutionId, $studentId, $legacyRoll, $legacySessionId, $departmentId, $className, $legacyFixtureKey, $requesterId);
     if (!$stmt->execute()) throw new RuntimeException('Legacy admission fixture failed: ' . $stmt->error);
     $legacyAdmissionId = (int)$stmt->insert_id;
     $stmt->close();
@@ -544,9 +554,10 @@ try {
         $sessId = (int)$stmt->insert_id;
         $stmt->close();
 
-        $stmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, department_id, class_name, section, admission_type, shift, status, admission_date, concession_type, created_by_user_id)
-            VALUES (?, ?, ?, ?, ?, ?, 'A', 'regular', 'Morning', 'completed', CURDATE(), 'None', ?)");
-        $stmt->bind_param('iisiisi', $institutionId, $studentId, $roll, $sessId, $departmentId, $className, $reqUserId);
+        $fixtureKey = "e2e:fee-exemption:assignment:{$tag}:{$suffix}";
+        $stmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, department_id, class_name, section, admission_type, shift, status, admission_date, concession_type, legacy_import_key, created_by_user_id)
+            VALUES (?, ?, ?, ?, ?, ?, 'A', 'regular', 'Morning', 'completed', CURDATE(), 'None', ?, ?)");
+        $stmt->bind_param('iisiissi', $institutionId, $studentId, $roll, $sessId, $departmentId, $className, $fixtureKey, $reqUserId);
         $stmt->execute();
         $admId = (int)$stmt->insert_id;
         $stmt->close();
@@ -886,6 +897,151 @@ try {
         'A new concession request is blocked after session payment activity.'
     );
 
+    // Paid first tuition installment becomes two half-fee months, without moving cash.
+    $advanceSessionName = "E2E-EXEMPT-ADVANCE-{$suffix}";
+    $stmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 0)");
+    $stmt->bind_param('iss', $institutionId, $advanceSessionName, $advanceSessionName);
+    $stmt->execute();
+    $advanceSessionId = (int)$stmt->insert_id;
+    $stmt->close();
+    $advanceLegacyKey = "e2e:fee-exemption:advance:{$suffix}";
+    $stmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, department_id, class_name, section, admission_type, shift, status, admission_date, concession_type, legacy_import_key, created_by_user_id)
+        VALUES (?, ?, ?, ?, ?, ?, 'A', 'regular', 'Morning', 'completed', CURDATE(), 'None', ?, ?)");
+    $stmt->bind_param('iisiissi', $institutionId, $studentId, $roll, $advanceSessionId, $departmentId, $className, $advanceLegacyKey, $requesterId);
+    $stmt->execute();
+    $advanceAdmissionId = (int)$stmt->insert_id;
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO fee_plans (institution_id, session_id, name, short_code, plan_type, total_amount, is_active)
+        VALUES (?, ?, 'E2E_TEST Advance Tuition', 'ADV', 'tuition', 40000, 1)");
+    $stmt->bind_param('ii', $institutionId, $advanceSessionId);
+    $stmt->execute();
+    $advancePlanId = (int)$stmt->insert_id;
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO student_fee_plan_assignments
+        (institution_id, session_id, admission_id, student_id, fee_plan_id, financial_purpose, billing_mode,
+         installment_count, first_installment_amount, recurring_amount, contract_gross_amount,
+         contract_discount_amount, contract_net_amount, next_installment_no, status)
+        VALUES (?, ?, ?, ?, ?, 'tuition', 'installments', 8, 5000, 5000, 40000, 0, 40000, 3, 'active')");
+    $stmt->bind_param('iiiii', $institutionId, $advanceSessionId, $advanceAdmissionId, $studentId, $advancePlanId);
+    $stmt->execute();
+    $advanceAssignmentId = (int)$stmt->insert_id;
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO fee_plans (institution_id, session_id, name, short_code, plan_type, total_amount, is_active)
+        VALUES (?, ?, 'E2E_TEST Advance Admission', 'ADV-ADM', 'admission', 20000, 1)");
+    $stmt->bind_param('ii', $institutionId, $advanceSessionId);
+    $stmt->execute();
+    $advanceAdmissionPlanId = (int)$stmt->insert_id;
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO student_fee_plan_assignments
+        (institution_id, session_id, admission_id, student_id, fee_plan_id, financial_purpose, billing_mode,
+         contract_gross_amount, contract_discount_amount, contract_net_amount, status)
+        VALUES (?, ?, ?, ?, ?, 'admission', 'annual', 20000, 0, 20000, 'active')");
+    $stmt->bind_param('iiiii', $institutionId, $advanceSessionId, $advanceAdmissionId, $studentId, $advanceAdmissionPlanId);
+    $stmt->execute();
+    $advanceAdmissionAssignmentId = (int)$stmt->insert_id;
+    $stmt->close();
+    $admissionToken = bin2hex(random_bytes(32));
+    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, fee_plan_id, fee_assignment_id,
+        charge_scope, title, due_date, total_amount, discount_amount, paid_amount, status, token)
+        VALUES (?, ?, ?, ?, ?, 'package', 'E2E_TEST Admission', CURDATE(), 20000, 0, 20000, 'paid', ?)");
+    $stmt->bind_param('iiiiis', $institutionId, $advanceSessionId, $studentId, $advanceAdmissionPlanId,
+        $advanceAdmissionAssignmentId, $admissionToken);
+    $stmt->execute();
+    $advanceAdmissionInvoiceId = (int)$stmt->insert_id;
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_assignment_id,
+        fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order)
+        VALUES (?, ?, ?, 'E2E_TEST Admission', 'other_auxiliary', 20000, 0, 20000, 0)");
+    $stmt->bind_param('iii', $institutionId, $advanceAdmissionInvoiceId, $advanceAdmissionAssignmentId);
+    $stmt->execute();
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO fee_payments (institution_id, session_id, invoice_id, student_id,
+        amount, payment_method, payment_date, recorded_by, status)
+        VALUES (?, ?, ?, ?, 20000, 'cash', CURDATE(), ?, 'captured')");
+    $stmt->bind_param('iiiii', $institutionId, $advanceSessionId, $advanceAdmissionInvoiceId, $studentId, $requesterId);
+    $stmt->execute();
+    $stmt->close();
+    $advanceInvoiceIds = [];
+    foreach ([1, 2] as $installmentNo) {
+        $token = bin2hex(random_bytes(32));
+        $title = "E2E_TEST Tuition (Installment {$installmentNo}/8)";
+        $period = "installment:{$installmentNo}";
+        $paidAmount = $installmentNo === 1 ? 5000.0 : 0.0;
+        $status = $installmentNo === 1 ? 'paid' : 'unpaid';
+        $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, fee_plan_id, fee_assignment_id,
+            billing_period_key, installment_no, installment_count, charge_scope, title, due_date,
+            total_amount, discount_amount, paid_amount, status, token)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 8, 'package', ?, CURDATE(), 5000, 0, ?, ?, ?)");
+        $stmt->bind_param('iiiiisisdss', $institutionId, $advanceSessionId, $studentId, $advancePlanId,
+            $advanceAssignmentId, $period, $installmentNo, $title, $paidAmount, $status, $token);
+        $stmt->execute();
+        $invoiceId = (int)$stmt->insert_id;
+        $stmt->close();
+        $advanceInvoiceIds[] = $invoiceId;
+        $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_assignment_id,
+            fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order)
+            VALUES (?, ?, ?, 'E2E_TEST Annual Tuition', 'tuition_academic', 5000, 0, ?, 0)");
+        $stmt->bind_param('iiid', $institutionId, $invoiceId, $advanceAssignmentId, $paidAmount);
+        $stmt->execute();
+        $stmt->close();
+        if ($installmentNo === 1) {
+            $stmt = $conn->prepare("INSERT INTO fee_payments (institution_id, session_id, invoice_id, student_id,
+                amount, payment_method, payment_date, recorded_by, status)
+                VALUES (?, ?, ?, ?, 5000, 'cash', CURDATE(), ?, 'captured')");
+            $stmt->bind_param('iiiii', $institutionId, $advanceSessionId, $invoiceId, $studentId, $requesterId);
+            $stmt->execute();
+            $stmt->close();
+        }
+    }
+    $advanceService = new FeeExemptionService($conn, $institutionId, $advanceSessionId);
+    $advancePreview = $advanceService->previewPaidAdvanceHalf($studentId, $advanceAdmissionId, $advanceSessionId);
+    exemptionAssert(($advancePreview['status'] ?? '') === 'success'
+        && (float)$advancePreview['half_monthly'] === 2500.0
+        && (float)$advancePreview['future_tuition'] === 15000.0,
+        'Paid advance preview shows two half-fee months and six future Rs. 2,500 months.');
+    $advanceRequest = $advanceService->request($studentId, $advanceAdmissionId, $advanceSessionId,
+        'Half', 'Paid tuition covers two half-fee months.', 'E2E_TEST_BANK_PROOF',
+        $requesterId, $requesterEmail, true, [$approverId], 'tuition', 'paid_advance_two_months');
+    exemptionAssert(($advanceRequest['status'] ?? '') === 'success', 'Paid advance correction requires a separate approver.');
+    $advanceCase = $advanceService->getCaseFile((int)$advanceRequest['exemption_id'], $approverId, false);
+    exemptionAssert((float)($advanceCase['summary']['gross_amount'] ?? 0) === 30000.0
+        && (float)($advanceCase['summary']['requested_discount'] ?? 0) === 5000.0
+        && (float)($advanceCase['summary']['projected_payable'] ?? 0) === 25000.0
+        && (float)($advanceCase['summary']['paid_amount'] ?? 0) === 25000.0,
+        'Independent approver sees the Rs. 30,000 gross, Rs. 5,000 waiver, and Rs. 25,000 captured allocation.');
+    $advanceApproval = $advanceService->approve((int)$advanceRequest['exemption_id'], $approverId, $approverEmail, true);
+    exemptionAssert(($advanceApproval['status'] ?? '') === 'success', 'Independent approver applies the paid advance correction.');
+    $firstAfter = $conn->query("SELECT total_amount, discount_amount, paid_amount, status, billing_period_key FROM fee_invoices WHERE id={$advanceInvoiceIds[0]}")->fetch_assoc();
+    $secondAfter = $conn->query("SELECT status, paid_amount FROM fee_invoices WHERE id={$advanceInvoiceIds[1]}")->fetch_assoc();
+    $itemsAfter = $conn->query("SELECT amount, discount_amount, paid_amount FROM fee_invoice_items WHERE invoice_id={$advanceInvoiceIds[0]} ORDER BY id")->fetch_all(MYSQLI_ASSOC);
+    $assignmentAfter = $conn->query("SELECT contract_gross_amount, contract_discount_amount, contract_net_amount,
+        recurring_amount, next_installment_no FROM student_fee_plan_assignments WHERE id={$advanceAssignmentId}")->fetch_assoc();
+    $admissionAfter = $conn->query("SELECT total_amount, discount_amount, paid_amount, status FROM fee_invoices WHERE id={$advanceAdmissionInvoiceId}")->fetch_assoc();
+    $capturedTotal = (float)$conn->query("SELECT COALESCE(SUM(amount),0) FROM fee_payments WHERE institution_id={$institutionId} AND session_id={$advanceSessionId} AND status='captured'")->fetch_row()[0];
+    exemptionAssert((float)$firstAfter['total_amount'] === 5000.0 && (float)$firstAfter['paid_amount'] === 5000.0
+        && (float)$firstAfter['discount_amount'] === 5000.0 && $firstAfter['status'] === 'paid'
+        && $firstAfter['billing_period_key'] === 'installments:1-2'
+        && $secondAfter['status'] === 'cancelled' && (float)$secondAfter['paid_amount'] === 0.0,
+        'Captured tuition stays Rs. 5,000 and the unpaid duplicate is cancelled.');
+    exemptionAssert(count($itemsAfter) === 2 && (float)$itemsAfter[0]['amount'] === 5000.0
+        && (float)$itemsAfter[1]['amount'] === 5000.0
+        && (float)$itemsAfter[0]['discount_amount'] === 2500.0
+        && (float)$itemsAfter[1]['discount_amount'] === 2500.0
+        && (float)$itemsAfter[0]['paid_amount'] === 2500.0
+        && (float)$itemsAfter[1]['paid_amount'] === 2500.0,
+        'The paid invoice itemizes two Rs. 2,500 half-fee months.');
+    exemptionAssert((float)$admissionAfter['total_amount'] === 20000.0
+        && (float)$admissionAfter['discount_amount'] === 0.0
+        && (float)$admissionAfter['paid_amount'] === 20000.0
+        && $admissionAfter['status'] === 'paid' && $capturedTotal === 25000.0,
+        'The Rs. 20,000 admission portion and total Rs. 25,000 captured payment remain unchanged.');
+    exemptionAssert((float)$assignmentAfter['contract_gross_amount'] === 40000.0
+        && (float)$assignmentAfter['contract_discount_amount'] === 20000.0
+        && (float)$assignmentAfter['contract_net_amount'] === 20000.0
+        && (float)$assignmentAfter['recurring_amount'] === 2500.0
+        && (int)$assignmentAfter['next_installment_no'] === 3,
+        'Tuition contract retains six remaining Rs. 2,500 installments.');
+
     // 10. Inspect View and Controller sources for required patterns
     $requestView = file_get_contents(__DIR__ . '/../student_management/views/admissions/provisional_admission_layout.php');
     $requestJs = file_get_contents(__DIR__ . '/../student_management/assets/js/provisional_admission.js');
@@ -903,7 +1059,9 @@ try {
     exemptionAssert(strpos($sidebarView, 'sidebar-approval-dot') !== false && strpos($sidebarView, '$has_pending_my_approvals') !== false, 'Sidebar renders a pending-approval notification dot conditionally.');
     exemptionAssert(strpos($sidebarCss, '.sidebar-approval-dot') !== false, 'Application shell styles the pending-approval notification dot.');
     exemptionAssert(strpos($requestJs, 'approverCheckboxes') !== false && strpos($requestJs, 'provisionalApproverSearch') !== false, 'Provisional JS handles real-time approver search filtering.');
-    exemptionAssert(strpos($requestJs, "concessionSelect?.value === 'Exempted'") !== false && strpos($requestJs, "isTuition || concessionSelect?.value === 'Exempted'") !== false, 'Exempted preview applies a 100% concession to both admission and tuition packages.');
+    exemptionAssert(strpos($requestJs, "const needsExemptionScope = concessionSelect?.value === 'Exempted'") !== false
+        && strpos($requestJs, "const exemptionTargeted = concessionSelect?.value === 'Exempted'") !== false,
+        'Exempted preview respects the selected admission and tuition fee scope.');
     exemptionAssert(strpos($intakeView, 'Pending approval from:') !== false, 'Admission Intake displays Pending approval from: staff names.');
     exemptionAssert(strpos($caseFileView, 'Assigned Approvers') !== false && strpos($caseFileView, 'First decision finalizes the case') !== false, 'Printable case file displays assigned approvers and first decision wins rule.');
     exemptionAssert(strpos($caseFileView, 'Assignment Required') !== false && strpos($caseFileView, 'assignment_required') !== false, 'Printable case file presents Assignment Required state on legacy unassigned cases.');

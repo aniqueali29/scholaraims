@@ -210,6 +210,9 @@ if (isset($_GET['print'])) {
                 <div class="col-md-6"><div class="info-card">
                     <h2 class="h6 fw-bold mb-3"><i class="fas fa-file-signature text-primary me-2"></i>Request Evidence</h2>
                     <div class="mb-3"><div class="label">Requested Concession</div><div class="value fs-5 text-primary"><?= $h($request['requested_concession_type']) ?></div></div>
+                    <?php if (($request['adjustment_mode'] ?? 'standard') === 'paid_advance_two_months'): ?>
+                    <div class="alert alert-info py-2 small">Paid tuition advance correction: the captured first installment will be itemized as two half-fee months. The still-unpaid second installment will be cancelled. The admission payment remains unchanged. Future tuition installments become half-rate. Approval rechecks every amount and payment before applying these changes.</div>
+                    <?php endif; ?>
                     <div class="mb-3"><div class="label">Applies To</div><div class="value fw-bold"><?= $h($feeScopeLabel) ?></div></div>
                     <div class="mb-3"><div class="label">Reason</div><div class="value"><?= nl2br($h($request['reason'])) ?></div></div>
                     <div class="mb-3"><div class="label">Office Order / External Reference</div><div class="value"><?= $h($request['external_reference'] ?: 'Not provided') ?></div></div>

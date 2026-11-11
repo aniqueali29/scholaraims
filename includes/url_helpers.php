@@ -135,6 +135,7 @@ if (!function_exists('getCleanModuleRoute')) {
             'print_bulk_challans'       => 'print-bulk-challans',
             'print_final_settlements'   => 'print-final-settlements',
             'fee_concession_case'       => 'fee-concession-case',
+            'fee_paid_advance_concession' => 'fee-paid-advance-concession',
             'id_card_print'             => 'print-id-cards',
             'print_timetable'           => 'print-timetable',
             'print_student_dossier'     => 'print-dossier',
