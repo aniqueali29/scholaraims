@@ -716,7 +716,7 @@ if (empty($_GET['ajax'])):
                                         <?php endif; ?>
                                         <?php if ($isProvisional && $linkedStudentStatus === 'pending_payment' && !$capturedAcademicPayment && !$exemptionPending && $can_reset_provisional_admission): ?>
                                             <div class="dropdown-divider"></div>
-                                            <button type="button" class="dropdown-item text-danger js-open-admission-reset" data-id="<?php echo (int)$row['id']; ?>" data-candidate="<?php echo htmlspecialchars((string)$row['candidate_name'], ENT_QUOTES, 'UTF-8'); ?>" data-voucher-no="<?php echo htmlspecialchars((string)$row['voucher_no'], ENT_QUOTES, 'UTF-8'); ?>">
+                                            <button type="button" class="dropdown-item text-danger" data-bs-toggle="modal" data-bs-target="#provisionalAdmissionResetModal<?php echo (int)$row['id']; ?>">
                                                 <i class="fas fa-trash-arrow-up me-2"></i>Delete Provisional Admission
                                             </button>
                                         <?php endif; ?>
@@ -929,24 +929,25 @@ if (empty($_GET['ajax'])):
 <?php endif; ?>
 
 <?php if ($can_reset_provisional_admission): ?>
-<div class="modal fade" id="provisionalAdmissionResetModal" tabindex="-1" aria-labelledby="provisionalAdmissionResetLabel" aria-hidden="true">
+<?php foreach ($rows as $resetRow): ?>
+<?php if (($resetRow['workflow_status'] ?? '') !== 'provisional' || ($resetRow['linked_student_status'] ?? '') !== 'pending_payment'
+    || (float)($resetRow['provisional_fee_summary']['total_paid'] ?? 0) > 0.009 || ($resetRow['exemption_status'] ?? '') === 'pending') continue; ?>
+<div class="modal fade" id="provisionalAdmissionResetModal<?php echo (int)$resetRow['id']; ?>" tabindex="-1" aria-labelledby="provisionalAdmissionResetLabel<?php echo (int)$resetRow['id']; ?>" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow">
-            <form method="post" action="admission_form_vouchers.php" class="js-voucher-confirm"
-                  data-confirm-title="Delete Provisional Admission"
-                  data-confirm-message="Cancel this unpaid provisional admission and its challans? The paid form voucher will be ready to use again.">
+            <form method="post" action="admission_form_vouchers.php" class="js-voucher-reissue">
                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
                 <input type="hidden" name="action" value="reset_provisional_admission">
-                <input type="hidden" name="id" id="provisionalAdmissionResetId">
+                <input type="hidden" name="id" value="<?php echo (int)$resetRow['id']; ?>">
                 <div class="modal-header">
-                    <h5 class="modal-title fw-bold" id="provisionalAdmissionResetLabel">Delete Provisional Admission</h5>
+                    <h5 class="modal-title fw-bold" id="provisionalAdmissionResetLabel<?php echo (int)$resetRow['id']; ?>">Delete Provisional Admission</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
-                    <div id="provisionalAdmissionResetSummary" class="fw-semibold mb-2"></div>
+                    <div class="fw-semibold mb-2"><?php echo htmlspecialchars((string)$resetRow['candidate_name'] . ' · ' . (string)$resetRow['voucher_no'], ENT_QUOTES, 'UTF-8'); ?></div>
                     <p class="small text-muted">Unpaid academic challans will be cancelled and the seat released. The paid form fee and its audit record stay intact. You can then create the admission again from this voucher.</p>
-                    <label class="form-label" for="provisionalAdmissionResetReason">Reason for starting over</label>
-                    <textarea class="form-control" id="provisionalAdmissionResetReason" name="reason" minlength="10" maxlength="255" rows="3" required></textarea>
+                    <label class="form-label" for="provisionalAdmissionResetReason<?php echo (int)$resetRow['id']; ?>">Reason for starting over</label>
+                    <textarea class="form-control" id="provisionalAdmissionResetReason<?php echo (int)$resetRow['id']; ?>" name="reason" minlength="10" maxlength="255" rows="3" required></textarea>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline-secondary rounded-pill" data-bs-dismiss="modal">Keep Admission</button>
@@ -956,6 +957,7 @@ if (empty($_GET['ajax'])):
         </div>
     </div>
 </div>
+<?php endforeach; ?>
 <?php endif; ?>
 
 <?php if ($can_restore_expired_admission): ?>

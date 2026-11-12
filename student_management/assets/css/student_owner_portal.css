@@ -1035,12 +1035,21 @@
     font-size: 0.84rem;
 }
 
-.admission-intake-actions-menu .dropdown-item:hover,
-.admission-intake-actions-menu .dropdown-item:focus,
-.admission-intake-actions-menu .dropdown-item:active,
-.admission-intake-actions-menu .dropdown-item.active {
-    color: #1d4e89;
-    background-color: #eaf2ff;
+.admission-intake-page-wrap .admission-intake-actions-menu .dropdown-item:hover,
+.admission-intake-page-wrap .admission-intake-actions-menu .dropdown-item:focus,
+.admission-intake-page-wrap .admission-intake-actions-menu .dropdown-item:active,
+.admission-intake-page-wrap .admission-intake-actions-menu .dropdown-item.active {
+    color: #173a68 !important;
+    background-color: #eaf2ff !important;
+}
+
+.admission-intake-page-wrap .admission-intake-actions-menu .dropdown-item:is(:hover, :focus, :active, .active) i {
+    color: inherit !important;
+}
+
+.admission-intake-page-wrap .admission-intake-actions-menu .dropdown-item.text-danger:is(:hover, :focus, :active, .active) {
+    color: #9f1239 !important;
+    background-color: #fff1f2 !important;
 }
 
 .admission-intake-correction-menu {

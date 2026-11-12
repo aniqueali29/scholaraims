@@ -234,18 +234,6 @@
   }, true);
 
   document.addEventListener('click', function (event) {
-    var resetButton = event.target.closest('.js-open-admission-reset');
-    if (resetButton) {
-      event.preventDefault();
-      var resetModal = document.getElementById('provisionalAdmissionResetModal');
-      if (!resetModal || !window.bootstrap) return;
-      document.getElementById('provisionalAdmissionResetId').value = resetButton.dataset.id || '';
-      document.getElementById('provisionalAdmissionResetSummary').textContent =
-        (resetButton.dataset.candidate || 'Candidate') + ' · ' + (resetButton.dataset.voucherNo || '');
-      document.getElementById('provisionalAdmissionResetReason').value = '';
-      window.bootstrap.Modal.getOrCreateInstance(resetModal).show();
-      return;
-    }
     var restoreButton = event.target.closest('.js-open-admission-restore');
     if (restoreButton) {
       event.preventDefault();
