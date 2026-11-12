@@ -1192,6 +1192,21 @@ try {
         'Reset rolls back when its critical audit event cannot be saved');
     $conn->query("DROP TRIGGER IF EXISTS `{$auditFailureTrigger}`");
     $auditFailureTrigger = '';
+    $resetAdmissionId = (int)($conn->query("SELECT id FROM student_admissions WHERE institution_id = {$institutionId} AND student_id = {$resetStudentId} ORDER BY id DESC LIMIT 1")->fetch_assoc()['id'] ?? 0);
+    $concessionRef = 'DEV_TEST_RESET_' . $suffix;
+    $concessionStmt = $conn->prepare("INSERT INTO fee_exemptions
+        (institution_id, session_id, student_id, admission_id, status, requested_concession_type,
+         requested_fee_scope, reason, authority_reference, requested_by_user_id)
+        VALUES (?, ?, ?, ?, 'pending', 'Half', 'tuition', 'DEV_TEST correction request', ?, ?)");
+    $concessionStmt->bind_param('iiiisi', $institutionId, $sessionId, $resetStudentId, $resetAdmissionId, $concessionRef, $restoreActorId);
+    $concessionStmt->execute();
+    $concessionId = (int)$concessionStmt->insert_id;
+    $concessionStmt->close();
+    $pendingReset = $provisionalService->resetUnpaidReservation((int)$resetVoucher['id'], $resetReason, $email, $restoreActorId);
+    provisionalAssert(($pendingReset['status'] ?? '') === 'error'
+        && str_contains(strtolower((string)($pendingReset['message'] ?? '')), 'awaiting approval'),
+        'Pending concession blocks reset with a specific explanation');
+    $conn->query("UPDATE fee_exemptions SET status = 'approved' WHERE id = {$concessionId} AND institution_id = {$institutionId}");
     $resetResult = $provisionalService->resetUnpaidReservation((int)$resetVoucher['id'], $resetReason, $email, $restoreActorId);
     $resetState = $conn->query("SELECT v.status AS voucher_status, v.workflow_status, v.student_id AS linked_student_id,
         s.status AS student_status, sa.status AS admission_status
@@ -1209,7 +1224,7 @@ try {
         && ($resetState['admission_status'] ?? '') === 'cancelled'
         && (int)($resetInvoices['total'] ?? 0) > 0
         && (int)($resetInvoices['total'] ?? 0) === (int)($resetInvoices['cancelled'] ?? -1),
-        'Reset cancels unpaid challans, releases the seat, and preserves the paid form voucher');
+        'Approved concession history does not block cancellation of unpaid challans or reuse of the paid form voucher');
     $resetRecreated = $provisionalService->createFromPaidVoucher($payload((string)$resetVoucher['voucher_no']), $email, $restoreActorId);
     if (!empty($resetRecreated['student_id'])) $studentIds[] = (int)$resetRecreated['student_id'];
     provisionalAssert(($resetRecreated['status'] ?? '') === 'success'
@@ -1241,6 +1256,8 @@ try {
         $conn->query("DELETE FROM student_admission_status_history WHERE institution_id = {$institutionId}");
         $conn->query("DELETE FROM student_admission_roll_history WHERE institution_id = {$institutionId}");
         $conn->query("DELETE FROM student_admission_refunds WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM fee_exemption_assignees WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM fee_exemptions WHERE institution_id = {$institutionId}");
         $conn->query("DELETE FROM student_admissions WHERE institution_id = {$institutionId}");
         $conn->query("DELETE FROM fee_payments WHERE institution_id = {$institutionId}");
         $conn->query("DELETE FROM fee_invoice_items WHERE institution_id = {$institutionId}");

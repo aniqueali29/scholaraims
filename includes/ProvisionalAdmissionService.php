@@ -778,9 +778,11 @@ class ProvisionalAdmissionService {
             $admissionId = (int)$row['admission_id'];
 
             $check = $this->conn->prepare("SELECT
-                (SELECT COUNT(*) FROM student_admissions sa WHERE sa.institution_id = ? AND sa.student_id = ? AND sa.id <> ?) AS other_admissions,
+                (SELECT COUNT(*) FROM student_admissions sa WHERE sa.institution_id = ? AND sa.student_id = ? AND sa.id <> ?
+                    AND sa.status IN ('active','pending_payment','pending_confirmation','frozen')) AS other_admissions,
                 (SELECT COUNT(*) FROM fee_payments p WHERE p.institution_id = ? AND p.student_id = ?) AS payments,
-                (SELECT COUNT(*) FROM fee_exemptions e WHERE e.institution_id = ? AND e.student_id = ? AND e.admission_id = ?) AS concessions,
+                (SELECT COUNT(*) FROM fee_exemptions e WHERE e.institution_id = ? AND e.student_id = ? AND e.admission_id = ?
+                    AND e.status = 'pending') AS pending_concessions,
                 (SELECT COUNT(*) FROM student_admission_refunds r WHERE r.institution_id = ? AND r.admission_id = ?) AS refunds");
             if (!$check) throw new RuntimeException('Unable to inspect admission dependencies.');
             $check->bind_param('iiiiiiiiii', $this->institutionId, $studentId, $admissionId,
@@ -789,9 +791,10 @@ class ProvisionalAdmissionService {
             $check->execute();
             $dependencies = $check->get_result()->fetch_assoc();
             $check->close();
-            if (array_sum(array_map('intval', $dependencies ?: [])) > 0) {
-                throw new DomainException('This admission has payment, concession, refund, or other admission records and needs manual review.');
-            }
+            if ((int)$dependencies['payments'] > 0) throw new DomainException('An academic payment is recorded. Review or reverse it before resetting this admission.');
+            if ((int)$dependencies['pending_concessions'] > 0) throw new DomainException('A concession request is awaiting approval. Resolve it before resetting this admission.');
+            if ((int)$dependencies['refunds'] > 0) throw new DomainException('A refund is linked to this admission. Finance review is required before reset.');
+            if ((int)$dependencies['other_admissions'] > 0) throw new DomainException('Another active admission is linked to this student. Review it before reset.');
 
             $assignments = $this->conn->prepare("SELECT id FROM student_fee_plan_assignments
                 WHERE institution_id = ? AND student_id = ? AND admission_id = ? AND status = 'active' FOR UPDATE");
@@ -810,14 +813,14 @@ class ProvisionalAdmissionService {
             if (!$invoiceRows) throw new DomainException('Admission challans need manual review before reset.');
             foreach ($invoiceRows as $invoice) {
                 if (!in_array((int)$invoice['fee_assignment_id'], $assignmentIds, true)
-                    || !in_array($invoice['status'], ['unpaid', 'overdue'], true)
+                    || !in_array($invoice['status'], ['unpaid', 'overdue', 'exempted'], true)
                     || (float)$invoice['paid_amount'] > 0.009) {
                     throw new DomainException('A challan has a payment or other billing activity. Review it before reset.');
                 }
             }
 
             $cancelInvoices = $this->conn->prepare("UPDATE fee_invoices SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP
-                WHERE institution_id = ? AND student_id = ? AND status IN ('unpaid','overdue') AND paid_amount = 0");
+                WHERE institution_id = ? AND student_id = ? AND status IN ('unpaid','overdue','exempted') AND paid_amount = 0");
             $cancelInvoices->bind_param('ii', $this->institutionId, $studentId);
             $cancelInvoices->execute();
             if ($cancelInvoices->affected_rows !== count($invoiceRows)) throw new RuntimeException('Admission challans changed during reset.');
