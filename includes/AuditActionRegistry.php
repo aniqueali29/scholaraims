@@ -3016,6 +3016,15 @@ final class AuditActionRegistry {
             'actor_categories' => ['admin'],
             'filter_visible' => true,
         ],
+        'PROVISIONAL_ADMISSION_RESET' => [
+            'module' => 'admissions',
+            'label' => 'Provisional Admission Reset',
+            'severity' => 'warning',
+            'retention_class' => 'critical',
+            'target_type' => 'provisional',
+            'actor_categories' => ['admin'],
+            'filter_visible' => true,
+        ],
         'PROVISIONAL_ADMISSION_WAITLIST' => [
             'module' => 'admissions',
             'label' => 'Provisional Admission Waitlist',

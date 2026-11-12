@@ -33,9 +33,10 @@ $can_manage_admissions = checkPermission('admission_lifecycle');
 $can_revert_paid_vouchers = checkPermission('fee_payment_reverse');
 $can_repair_form_accounting = checkPermission('fee_invoice_adjust');
 $can_restore_expired_admission = $userRole === 'super_admin' && $can_manage_admissions;
+$can_reset_provisional_admission = $userRole === 'super_admin' && $can_manage_admissions && checkPermission('fee_invoice_adjust');
 $can_access_page = $can_view_intake || $can_manage_finance || $can_manage_admissions
     || $can_issue_form_voucher || $can_delete_form_voucher || $can_collect_admission_fees
-    || $can_revert_paid_vouchers || $can_repair_form_accounting;
+    || $can_revert_paid_vouchers || $can_repair_form_accounting || $can_reset_provisional_admission;
 if (!$can_access_page) {
     http_response_code(403);
     die('Access Denied.');
@@ -74,6 +75,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $notice = ['status' => 'error', 'message' => 'Delete Admission Form Voucher permission is required for this action.'];
         } elseif ($action === 'restore_expired_admission' && !$can_restore_expired_admission) {
             $notice = ['status' => 'error', 'message' => 'Super Admin admission permission is required for this action.'];
+        } elseif ($action === 'reset_provisional_admission' && !$can_reset_provisional_admission) {
+            $notice = ['status' => 'error', 'message' => 'Super Admin admission and fee adjustment permissions are required for this action.'];
         } elseif ($action === 'retry_form_accounting' && !$can_repair_form_accounting) {
             $notice = ['status' => 'error', 'message' => 'Fee adjustment permission is required to repair accounting.'];
         } elseif ($action === 'create_voucher') {
@@ -94,6 +97,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $notice = $service->deleteUnpaid((int)($_POST['id'] ?? 0), $currentUserEmail);
         } elseif ($action === 'restore_expired_admission') {
             $notice = $provisionalService->restoreExpiredReservation(
+                (int)($_POST['id'] ?? 0),
+                (string)($_POST['reason'] ?? ''),
+                $currentUserEmail,
+                (int)($_SESSION['user_id'] ?? 0)
+            );
+        } elseif ($action === 'reset_provisional_admission') {
+            $notice = $provisionalService->resetUnpaidReservation(
                 (int)($_POST['id'] ?? 0),
                 (string)($_POST['reason'] ?? ''),
                 $currentUserEmail,
@@ -704,6 +714,12 @@ if (empty($_GET['ajax'])):
                                                 <i class="fas fa-rotate-left me-2"></i>Restore Admission
                                             </button>
                                         <?php endif; ?>
+                                        <?php if ($isProvisional && $linkedStudentStatus === 'pending_payment' && !$capturedAcademicPayment && !$exemptionPending && $can_reset_provisional_admission): ?>
+                                            <div class="dropdown-divider"></div>
+                                            <button type="button" class="dropdown-item text-danger js-open-admission-reset" data-id="<?php echo (int)$row['id']; ?>" data-candidate="<?php echo htmlspecialchars((string)$row['candidate_name'], ENT_QUOTES, 'UTF-8'); ?>" data-voucher-no="<?php echo htmlspecialchars((string)$row['voucher_no'], ENT_QUOTES, 'UTF-8'); ?>">
+                                                <i class="fas fa-trash-arrow-up me-2"></i>Delete Provisional Admission
+                                            </button>
+                                        <?php endif; ?>
                                         <?php if ($status === 'unpaid' && (float)($row['paid_amount'] ?? 0) <= 0.009 && $can_cancel_form_voucher): ?>
                                             <button type="button" class="dropdown-item js-open-voucher-reissue" data-id="<?php echo (int)$row['id']; ?>" data-voucher-no="<?php echo htmlspecialchars((string)$row['voucher_no'], ENT_QUOTES, 'UTF-8'); ?>" data-candidate="<?php echo htmlspecialchars((string)$row['candidate_name'], ENT_QUOTES, 'UTF-8'); ?>" data-due-date="<?php echo htmlspecialchars((string)$row['due_date'], ENT_QUOTES, 'UTF-8'); ?>">
                                                 <i class="fas fa-calendar-plus me-2 text-primary"></i>Reissue / Extend Voucher
@@ -905,6 +921,36 @@ if (empty($_GET['ajax'])):
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Cancel</button>
                     <button type="submit" class="btn btn-primary rounded-pill px-4 fw-semibold">Issue Replacement</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
+<?php if ($can_reset_provisional_admission): ?>
+<div class="modal fade" id="provisionalAdmissionResetModal" tabindex="-1" aria-labelledby="provisionalAdmissionResetLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <form method="post" action="admission_form_vouchers.php" class="js-voucher-confirm"
+                  data-confirm-title="Delete Provisional Admission"
+                  data-confirm-message="Cancel this unpaid provisional admission and its challans? The paid form voucher will be ready to use again.">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
+                <input type="hidden" name="action" value="reset_provisional_admission">
+                <input type="hidden" name="id" id="provisionalAdmissionResetId">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold" id="provisionalAdmissionResetLabel">Delete Provisional Admission</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="provisionalAdmissionResetSummary" class="fw-semibold mb-2"></div>
+                    <p class="small text-muted">Unpaid academic challans will be cancelled and the seat released. The paid form fee and its audit record stay intact. You can then create the admission again from this voucher.</p>
+                    <label class="form-label" for="provisionalAdmissionResetReason">Reason for starting over</label>
+                    <textarea class="form-control" id="provisionalAdmissionResetReason" name="reason" minlength="10" maxlength="255" rows="3" required></textarea>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary rounded-pill" data-bs-dismiss="modal">Keep Admission</button>
+                    <button type="submit" class="btn btn-danger rounded-pill">Delete &amp; Start Over</button>
                 </div>
             </form>
         </div>
