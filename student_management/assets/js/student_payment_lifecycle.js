@@ -41,7 +41,7 @@
     timeline.replaceChildren();
     const visible = rows.filter(matches);
     if (!visible.length) {
-      timeline.append(text('p', 'No payments or installments in this view.', 'text-muted text-center py-4'));
+      timeline.append(text('p', 'No payments or installments in this view.', 'payment-lifecycle-empty'));
       return;
     }
     let month = '';
@@ -49,32 +49,32 @@
       const rowMonth = row.due_date ? new Date(row.due_date + 'T00:00:00').toLocaleDateString('en-PK', { month: 'long', year: 'numeric' }) : 'Date pending';
       if (rowMonth !== month) {
         month = rowMonth;
-        timeline.append(text('h6', month, 'mt-4 mb-2 text-primary'));
+        timeline.append(text('h6', month, 'payment-lifecycle-month'));
       }
-      const card = text('div', '', 'border rounded p-3 mb-2 bg-white');
-      const heading = text('div', '', 'd-flex flex-wrap align-items-start justify-content-between gap-2');
-      const identity = text('div', '', 'flex-grow-1');
-      identity.append(text('strong', row.title), text('div', [row.purpose, row.session, row.reference].filter(Boolean).join(' · '), 'small text-muted'));
-      const badge = text('span', stateText[row.state] || row.state, 'badge text-bg-' + (stateColor[row.state] || 'secondary'));
+      const card = text('div', '', 'payment-lifecycle-item is-' + row.state);
+      const heading = text('div', '', 'payment-lifecycle-item-heading');
+      const identity = text('div', '', 'payment-lifecycle-item-identity');
+      identity.append(text('strong', row.title), text('div', [row.purpose, row.session, row.reference].filter(Boolean).join(' · '), 'payment-lifecycle-item-meta'));
+      const badge = text('span', stateText[row.state] || row.state, 'payment-lifecycle-status text-bg-' + (stateColor[row.state] || 'secondary'));
       heading.append(identity, badge);
       card.append(heading);
-      const figures = text('div', '', 'row g-2 mt-1 small');
+      const figures = text('div', '', 'payment-lifecycle-figures');
       for (const [label, value] of [
         [row.estimated ? 'Est. due' : 'Due', dateLabel(row.due_date)], ['Amount', money(row.amount)],
         ['Paid', money(row.paid)], ['Balance', money(row.balance)]
       ]) {
-        const cell = text('div', '', 'col-6 col-md-3');
-        cell.append(text('span', label + ': ', 'text-muted'), text('strong', value));
+        const cell = text('div', '', 'payment-lifecycle-figure');
+        cell.append(text('span', label), text('strong', value));
         figures.append(cell);
       }
       card.append(figures);
       if (row.payments && row.payments.length) {
-        card.append(text('div', 'Received: ' + row.payments.map(payment => dateLabel(payment.date) + ' (' + money(payment.amount) + ')').join(' · '), 'small text-success mt-2'));
+        card.append(text('div', 'Received: ' + row.payments.map(payment => dateLabel(payment.date) + ' (' + money(payment.amount) + ')').join(' · '), 'payment-lifecycle-item-note is-received'));
       } else if (row.kind === 'planned') {
         card.append(text('div', row.state === 'held'
           ? (row.estimated ? 'Estimated from the admission payment schedule. Actual tuition billing waits for full admission settlement.'
             : 'Billing is on hold until its required conditions are met.')
-          : 'Projection only. No challan has been issued for this installment.', 'small text-muted mt-2'));
+          : 'Projection only. No challan has been issued for this installment.', 'payment-lifecycle-item-note'));
       }
       timeline.append(card);
     }
@@ -85,17 +85,19 @@
     summary.replaceChildren();
     const issued = rows.filter(row => row.kind !== 'planned' && !['cancelled', 'waived'].includes(row.state));
     const cards = [
-      ['Issued', issued.reduce((sum, row) => sum + Number(row.amount), 0)],
-      ['Received', issued.reduce((sum, row) => sum + Number(row.paid), 0)],
-      ['Outstanding', issued.reduce((sum, row) => sum + Number(row.balance), 0)],
-      ['Future projected', rows.filter(row => row.kind === 'planned').reduce((sum, row) => sum + Number(row.amount), 0)]
+      ['Issued', issued.reduce((sum, row) => sum + Number(row.amount), 0), 'fa-file-invoice', 'issued'],
+      ['Received', issued.reduce((sum, row) => sum + Number(row.paid), 0), 'fa-circle-check', 'received'],
+      ['Outstanding', issued.reduce((sum, row) => sum + Number(row.balance), 0), 'fa-clock', 'outstanding'],
+      ['Future projected', rows.filter(row => row.kind === 'planned').reduce((sum, row) => sum + Number(row.amount), 0), 'fa-calendar-days', 'projected']
     ];
-    for (const [label, amount] of cards) {
-      const column = text('div', '', 'col-6 col-lg-3');
-      const card = text('div', '', 'border rounded p-3 h-100');
-      card.append(text('div', label, 'small text-muted'), text('strong', money(amount), 'fs-5'));
-      column.append(card);
-      summary.append(column);
+    for (const [label, amount, icon, tone] of cards) {
+      const card = text('div', '', 'payment-lifecycle-summary-card is-' + tone);
+      const symbol = text('span', '', 'payment-lifecycle-summary-icon');
+      const iconElement = text('i', '', 'fas ' + icon);
+      iconElement.setAttribute('aria-hidden', 'true');
+      symbol.append(iconElement);
+      card.append(symbol, text('span', label, 'payment-lifecycle-summary-label'), text('strong', money(amount)));
+      summary.append(card);
     }
   }
 
@@ -106,8 +108,8 @@
       if (!modal) return;
       filter = filterButton.dataset.lifecycleFilter || 'all';
       modal.querySelectorAll('[data-lifecycle-filter]').forEach(button => {
-        button.classList.toggle('btn-primary', button === filterButton);
-        button.classList.toggle('btn-outline-primary', button !== filterButton);
+        button.classList.toggle('is-active', button === filterButton);
+        button.setAttribute('aria-pressed', button === filterButton ? 'true' : 'false');
       });
       renderTimeline(modal);
       return;
@@ -127,8 +129,8 @@
     filter = 'all';
     const allButton = modal.querySelector('[data-lifecycle-filter="all"]');
     modal.querySelectorAll('[data-lifecycle-filter]').forEach(item => {
-      item.classList.toggle('btn-primary', item === allButton);
-      item.classList.toggle('btn-outline-primary', item !== allButton);
+      item.classList.toggle('is-active', item === allButton);
+      item.setAttribute('aria-pressed', item === allButton ? 'true' : 'false');
     });
     window.bootstrap.Modal.getOrCreateInstance(modal).show();
     const body = new FormData();
