@@ -748,6 +748,133 @@ class ProvisionalAdmissionService {
         }
     }
 
+    public function resetUnpaidReservation(int $voucherId, string $reason, string $userEmail, int $userId): array {
+        $reason = trim($reason);
+        if ($voucherId <= 0 || $userId <= 0 || mb_strlen($reason) < 10 || mb_strlen($reason) > 255) {
+            return ['status' => 'error', 'message' => 'A valid voucher and a reason of 10–255 characters are required.'];
+        }
+
+        $this->conn->begin_transaction();
+        try {
+            $stmt = $this->conn->prepare("SELECT v.voucher_no, v.student_id, sa.id AS admission_id,
+                    sa.status AS admission_status, s.status AS student_status
+                FROM admission_form_vouchers v
+                JOIN student_admissions sa ON sa.institution_id = v.institution_id
+                    AND sa.student_id = v.student_id AND sa.admission_form_no = v.voucher_no
+                    AND sa.academic_session_id = v.session_id
+                JOIN students s ON s.id = v.student_id AND s.institution_id = v.institution_id
+                WHERE v.id = ? AND v.institution_id = ? AND v.status = 'paid'
+                    AND v.workflow_status = 'provisional'
+                ORDER BY sa.id DESC LIMIT 1 FOR UPDATE");
+            if (!$stmt) throw new RuntimeException('Unable to lock provisional admission.');
+            $stmt->bind_param('ii', $voucherId, $this->institutionId);
+            $stmt->execute();
+            $row = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            if (!$row || $row['admission_status'] !== 'pending_payment' || $row['student_status'] !== 'pending_payment') {
+                throw new DomainException('Only an unpaid provisional admission can be reset.');
+            }
+            $studentId = (int)$row['student_id'];
+            $admissionId = (int)$row['admission_id'];
+
+            $check = $this->conn->prepare("SELECT
+                (SELECT COUNT(*) FROM student_admissions sa WHERE sa.institution_id = ? AND sa.student_id = ? AND sa.id <> ?) AS other_admissions,
+                (SELECT COUNT(*) FROM fee_payments p WHERE p.institution_id = ? AND p.student_id = ?) AS payments,
+                (SELECT COUNT(*) FROM fee_exemptions e WHERE e.institution_id = ? AND e.student_id = ? AND e.admission_id = ?) AS concessions,
+                (SELECT COUNT(*) FROM student_admission_refunds r WHERE r.institution_id = ? AND r.admission_id = ?) AS refunds");
+            if (!$check) throw new RuntimeException('Unable to inspect admission dependencies.');
+            $check->bind_param('iiiiiiiiii', $this->institutionId, $studentId, $admissionId,
+                $this->institutionId, $studentId, $this->institutionId, $studentId, $admissionId,
+                $this->institutionId, $admissionId);
+            $check->execute();
+            $dependencies = $check->get_result()->fetch_assoc();
+            $check->close();
+            if (array_sum(array_map('intval', $dependencies ?: [])) > 0) {
+                throw new DomainException('This admission has payment, concession, refund, or other admission records and needs manual review.');
+            }
+
+            $assignments = $this->conn->prepare("SELECT id FROM student_fee_plan_assignments
+                WHERE institution_id = ? AND student_id = ? AND admission_id = ? AND status = 'active' FOR UPDATE");
+            $assignments->bind_param('iii', $this->institutionId, $studentId, $admissionId);
+            $assignments->execute();
+            $assignmentRows = $assignments->get_result()->fetch_all(MYSQLI_ASSOC);
+            $assignments->close();
+            if (!$assignmentRows) throw new DomainException('Fee assignments need manual review before reset.');
+            $assignmentIds = array_map('intval', array_column($assignmentRows, 'id'));
+            $invoices = $this->conn->prepare("SELECT id, fee_assignment_id, status, paid_amount FROM fee_invoices
+                WHERE institution_id = ? AND student_id = ? FOR UPDATE");
+            $invoices->bind_param('ii', $this->institutionId, $studentId);
+            $invoices->execute();
+            $invoiceRows = $invoices->get_result()->fetch_all(MYSQLI_ASSOC);
+            $invoices->close();
+            if (!$invoiceRows) throw new DomainException('Admission challans need manual review before reset.');
+            foreach ($invoiceRows as $invoice) {
+                if (!in_array((int)$invoice['fee_assignment_id'], $assignmentIds, true)
+                    || !in_array($invoice['status'], ['unpaid', 'overdue'], true)
+                    || (float)$invoice['paid_amount'] > 0.009) {
+                    throw new DomainException('A challan has a payment or other billing activity. Review it before reset.');
+                }
+            }
+
+            $cancelInvoices = $this->conn->prepare("UPDATE fee_invoices SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP
+                WHERE institution_id = ? AND student_id = ? AND status IN ('unpaid','overdue') AND paid_amount = 0");
+            $cancelInvoices->bind_param('ii', $this->institutionId, $studentId);
+            $cancelInvoices->execute();
+            if ($cancelInvoices->affected_rows !== count($invoiceRows)) throw new RuntimeException('Admission challans changed during reset.');
+            $cancelInvoices->close();
+
+            $endAssignments = $this->conn->prepare("UPDATE student_fee_plan_assignments SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP
+                WHERE institution_id = ? AND student_id = ? AND admission_id = ? AND status = 'active'");
+            $endAssignments->bind_param('iii', $this->institutionId, $studentId, $admissionId);
+            $endAssignments->execute();
+            if ($endAssignments->affected_rows !== count($assignmentIds)) throw new RuntimeException('Fee assignments changed during reset.');
+            $endAssignments->close();
+
+            $today = (new DateTimeImmutable('now', $this->instTz))->format('Y-m-d');
+            $cancelAdmission = $this->conn->prepare("UPDATE student_admissions SET status = 'cancelled', cancellation_date = ?,
+                cancellation_reason = ?, seat_reserved_until = NULL, updated_by_user_id = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE id = ? AND institution_id = ? AND status = 'pending_payment'");
+            $cancelAdmission->bind_param('ssiii', $today, $reason, $userId, $admissionId, $this->institutionId);
+            $cancelAdmission->execute();
+            if ($cancelAdmission->affected_rows !== 1) throw new RuntimeException('Admission changed during reset.');
+            $cancelAdmission->close();
+
+            $deactivateStudent = $this->conn->prepare("UPDATE students SET status = 'inactive' WHERE id = ? AND institution_id = ? AND status = 'pending_payment'");
+            $deactivateStudent->bind_param('ii', $studentId, $this->institutionId);
+            $deactivateStudent->execute();
+            if ($deactivateStudent->affected_rows !== 1) throw new RuntimeException('Student changed during reset.');
+            $deactivateStudent->close();
+
+            $resetVoucher = $this->conn->prepare("UPDATE admission_form_vouchers SET student_id = NULL,
+                workflow_status = 'form_paid', updated_at = CURRENT_TIMESTAMP
+                WHERE id = ? AND institution_id = ? AND student_id = ? AND status = 'paid' AND workflow_status = 'provisional'");
+            $resetVoucher->bind_param('iii', $voucherId, $this->institutionId, $studentId);
+            $resetVoucher->execute();
+            if ($resetVoucher->affected_rows !== 1) throw new RuntimeException('Form voucher changed during reset.');
+            $resetVoucher->close();
+
+            $history = $this->conn->prepare("INSERT INTO student_admission_status_history
+                (institution_id, student_id, admission_id, action_type, status_before, status_after,
+                 effective_date, reason, remarks, changed_by_user_id)
+                VALUES (?, ?, ?, 'provisional_reset', 'pending_payment', 'cancelled', ?, ?, ?, ?)");
+            $remarks = 'Unpaid challans cancelled; paid form voucher ' . $row['voucher_no'] . ' returned to fee setup.';
+            $history->bind_param('iiisssi', $this->institutionId, $studentId, $admissionId, $today, $reason, $remarks, $userId);
+            if (!$history->execute()) throw new RuntimeException('Unable to record admission reset history.');
+            $history->close();
+            if (!logAdminAction($this->conn, $this->institutionId, $userEmail, 'PROVISIONAL_ADMISSION_RESET',
+                "Reset provisional admission {$admissionId} for student {$studentId} from paid form voucher {$row['voucher_no']}; reason: {$reason}")) {
+                throw new RuntimeException('Unable to audit admission reset.');
+            }
+            if (!$this->conn->commit()) throw new RuntimeException('Unable to commit admission reset.');
+            return ['status' => 'success', 'message' => 'Provisional admission removed. The paid form voucher is ready to create a new admission.'];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            if ($e instanceof DomainException) return ['status' => 'error', 'message' => $e->getMessage()];
+            error_log('Provisional admission reset failed: ' . $e->getMessage());
+            return ['status' => 'error', 'message' => 'Unable to reset this admission. No records were changed.'];
+        }
+    }
+
     private function lockPaidVoucher(string $voucherRef): array {
         $voucherId = ctype_digit(ltrim($voucherRef, '#')) ? (int)ltrim($voucherRef, '#') : 0;
         $stmt = $this->conn->prepare("
@@ -961,7 +1088,7 @@ class ProvisionalAdmissionService {
         int $userId,
         int $voucherId
     ): int {
-        $legacyKey = 'provisional:voucher:' . $voucherId;
+        $legacyKey = 'provisional:voucher:' . $voucherId . ':student:' . $studentId;
         $remarks = 'Provisional admission pending required payments and profile completion.';
         $stmt = $this->conn->prepare("
             INSERT INTO student_admissions (

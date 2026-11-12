@@ -1170,6 +1170,51 @@ try {
         && ($partialState['invoice_status'] ?? '') === 'partial'
         && (float)($partialState['paid_amount'] ?? 0) === $partialAmount,
         'Partial payment keeps the reservation and captured money for manual review');
+    $resetReason = 'DEV_TEST Correct the provisional fee setup';
+    provisionalAssert(($provisionalService->resetUnpaidReservation((int)$partialVoucher['id'], $resetReason, $email, $restoreActorId)['status'] ?? '') === 'error',
+        'A partially paid provisional admission cannot be reset');
+
+    $resetVoucher = $makeVoucher("DEV_TEST Reset Provisional {$suffix}");
+    $voucherService->markPaid((int)$resetVoucher['id'], $email);
+    $resetCreated = $provisionalService->createFromPaidVoucher($payload((string)$resetVoucher['voucher_no']), $email, $restoreActorId);
+    $resetStudentId = (int)($resetCreated['student_id'] ?? 0);
+    if ($resetStudentId > 0) $studentIds[] = $resetStudentId;
+    provisionalAssert(($resetCreated['status'] ?? '') === 'success', 'Unpaid provisional admission is created for reset');
+    provisionalAssert(($provisionalService->resetUnpaidReservation((int)$resetVoucher['id'], 'short', $email, $restoreActorId)['status'] ?? '') === 'error',
+        'Reset requires a documented reason');
+    $auditFailureTrigger = 'dev_test_reset_audit_' . strtolower($suffix);
+    $conn->query("CREATE TRIGGER `{$auditFailureTrigger}` BEFORE INSERT ON audit_events FOR EACH ROW BEGIN
+        IF NEW.institution_id = {$institutionId} AND NEW.action_code = 'PROVISIONAL_ADMISSION_RESET'
+        THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'DEV_TEST reset audit failure'; END IF; END");
+    $failedReset = $provisionalService->resetUnpaidReservation((int)$resetVoucher['id'], $resetReason, $email, $restoreActorId);
+    $stillProvisional = $conn->query('SELECT workflow_status FROM admission_form_vouchers WHERE id = ' . (int)$resetVoucher['id'])->fetch_assoc();
+    provisionalAssert(($failedReset['status'] ?? '') === 'error' && ($stillProvisional['workflow_status'] ?? '') === 'provisional',
+        'Reset rolls back when its critical audit event cannot be saved');
+    $conn->query("DROP TRIGGER IF EXISTS `{$auditFailureTrigger}`");
+    $auditFailureTrigger = '';
+    $resetResult = $provisionalService->resetUnpaidReservation((int)$resetVoucher['id'], $resetReason, $email, $restoreActorId);
+    $resetState = $conn->query("SELECT v.status AS voucher_status, v.workflow_status, v.student_id AS linked_student_id,
+        s.status AS student_status, sa.status AS admission_status
+        FROM admission_form_vouchers v
+        JOIN students s ON s.id = {$resetStudentId} AND s.institution_id = v.institution_id
+        JOIN student_admissions sa ON sa.student_id = s.id AND sa.institution_id = s.institution_id
+        WHERE v.id = " . (int)$resetVoucher['id'] . " AND v.institution_id = {$institutionId} LIMIT 1")->fetch_assoc() ?: [];
+    $resetInvoices = $conn->query("SELECT COUNT(*) AS total, SUM(status = 'cancelled') AS cancelled
+        FROM fee_invoices WHERE institution_id = {$institutionId} AND student_id = {$resetStudentId}")->fetch_assoc() ?: [];
+    provisionalAssert(($resetResult['status'] ?? '') === 'success'
+        && ($resetState['voucher_status'] ?? '') === 'paid'
+        && ($resetState['workflow_status'] ?? '') === 'form_paid'
+        && empty($resetState['linked_student_id'])
+        && ($resetState['student_status'] ?? '') === 'inactive'
+        && ($resetState['admission_status'] ?? '') === 'cancelled'
+        && (int)($resetInvoices['total'] ?? 0) > 0
+        && (int)($resetInvoices['total'] ?? 0) === (int)($resetInvoices['cancelled'] ?? -1),
+        'Reset cancels unpaid challans, releases the seat, and preserves the paid form voucher');
+    $resetRecreated = $provisionalService->createFromPaidVoucher($payload((string)$resetVoucher['voucher_no']), $email, $restoreActorId);
+    if (!empty($resetRecreated['student_id'])) $studentIds[] = (int)$resetRecreated['student_id'];
+    provisionalAssert(($resetRecreated['status'] ?? '') === 'success'
+        && (int)($resetRecreated['student_id'] ?? 0) !== $resetStudentId,
+        'The same paid form voucher can start a fresh provisional admission');
 } finally {
     if ($admissionUpdateFailureTrigger !== '') {
         $conn->query("DROP TRIGGER IF EXISTS `{$admissionUpdateFailureTrigger}`");
