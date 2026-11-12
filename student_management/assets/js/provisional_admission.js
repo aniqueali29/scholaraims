@@ -492,7 +492,8 @@
         const dateLabel = root.querySelector('#provisionalTuitionDateLabel');
         if (countLabel) countLabel.textContent = installmentsMode ? 'First Billing Count' : 'Due Now';
         if (firstLabel) firstLabel.textContent = installmentsMode ? 'First Tuition Amount' : 'Due Now Amount';
-        if (dateLabel) dateLabel.textContent = installmentsMode ? 'Earliest Tuition Date' : 'First Due Date';
+        if (dateLabel) dateLabel.textContent = installmentsMode ? 'Not Before Tuition Date' : 'First Due Date';
+        root.querySelector('#provisionalTuitionDateHelp')?.classList.toggle('d-none', !installmentsMode);
         updateFeeSummary();
       });
       admissionBillingMode.dispatchEvent(new Event('change'));
