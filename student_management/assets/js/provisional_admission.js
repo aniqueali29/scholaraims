@@ -29,7 +29,9 @@
     const admissionPlanSelect = root.querySelector('#provisionalAdmissionPlan');
     const admissionInstallmentFields = root.querySelector('#provisionalAdmissionInstallmentFields');
     const admissionInstallments = root.querySelector('#provisionalAdmissionInstallments');
+    const admissionInitialInstallments = root.querySelector('#provisionalAdmissionInitialInstallments');
     const admissionFirstAmount = root.querySelector('#provisionalAdmissionFirstAmount');
+    const admissionLaterAmount = root.querySelector('#provisionalAdmissionLaterAmount');
     const admissionIntervalMonths = root.querySelector('#provisionalAdmissionIntervalMonths');
     const admissionArrangementNotes = root.querySelector('#provisionalAdmissionArrangementNotes');
     const tuitionPlanSelect = root.querySelector('#provisionalTuitionPlan');
@@ -383,8 +385,9 @@
           : ((concessionSelect?.value === 'Exempted' ? exemptionTargeted : isTuition) ? amount * concessionRate() : 0);
         const net = Math.max(0, amount - discount);
         const configuredFirst = Number((isTuition ? firstAmountInput : admissionFirstAmount)?.value || 0);
+        const admissionBillingCount = Math.min(Math.max(1, Number(admissionInstallments?.value || 2) - 1), Math.max(1, Number(admissionInitialInstallments?.value || 1)));
         const configuredRecurring = isTuition ? Number(recurringAmountInput?.value || 0) : (mode === 'installments'
-          ? Math.max(0, (amount - configuredFirst) / Math.max(1, Number(admissionInstallments?.value || 2) - 1)) : 0);
+          ? Math.max(0, (amount - configuredFirst) / Math.max(1, Number(admissionInstallments?.value || 2) - admissionBillingCount)) : 0);
         const scheduleFactor = amount > 0 ? net / amount : 1;
         const netFirst = configuredFirst > 0 ? configuredFirst * scheduleFactor : 0;
         const netRecurring = configuredRecurring > 0 ? configuredRecurring * scheduleFactor : 0;
@@ -409,7 +412,7 @@
           configuredRecurring: configuredRecurring,
           installments: tuitionHeld ? 'Starts after admission is paid' : mode === 'installments'
             ? (netRecurring > 0
-              ? formatSignedMoney('=', netRecurring) + ' monthly; ' + (isTuition ? dueNow : 1) + ' due now; next ' + (isTuition ? dueNow + 1 : 2) + '/' + rowInstallments
+              ? formatSignedMoney('=', netRecurring) + ' monthly; ' + (isTuition ? dueNow : admissionBillingCount) + ' due now; next ' + (isTuition ? dueNow + 1 : admissionBillingCount + 1) + '/' + rowInstallments
               : formatSignedMoney('=', firstInvoice) + ' x ' + rowInstallments)
             : (mode === 'deferred' ? formatSignedMoney('=', Math.max(0, net - firstInvoice)) + ' promised' : 'None')
         });
@@ -464,16 +467,27 @@
     if (concessionSelect) concessionSelect.addEventListener('change', function () { syncExclusiveDiscounts(concessionSelect); });
     if (exemptionScope) exemptionScope.addEventListener('change', updateFeeSummary);
     const prefillAdmissionTerms = function () {
-      if (!admissionFirstAmount || !admissionInstallments || admissionFirstAmount.dataset.edited === '1') return;
+      if (!admissionFirstAmount || !admissionInstallments) return;
+      if (admissionInitialInstallments) {
+        admissionInitialInstallments.max = String(Math.max(1, Number(admissionInstallments.value || 2) - 1));
+        if (Number(admissionInitialInstallments.value) > Number(admissionInitialInstallments.max)) admissionInitialInstallments.value = admissionInitialInstallments.max;
+      }
       const amount = Number(admissionPlanSelect?.selectedOptions[0]?.dataset.amount || 0);
-      if (amount > 0) admissionFirstAmount.value = (Math.round(amount / Math.max(2, Number(admissionInstallments.value || 4)) * 100) / 100).toFixed(2);
+      const count = Math.max(2, Number(admissionInstallments.value || 4));
+      const firstCount = Math.min(count - 1, Math.max(1, Number(admissionInitialInstallments?.value || 1)));
+      if (amount > 0 && admissionFirstAmount.dataset.edited !== '1') admissionFirstAmount.value = (Math.round(amount * firstCount / count * 100) / 100).toFixed(2);
+      if (admissionLaterAmount) admissionLaterAmount.value = amount > 0 && Number(admissionFirstAmount.value) < amount
+        ? ((amount - Number(admissionFirstAmount.value || 0)) / (count - firstCount)).toFixed(2) : '';
     };
     if (admissionBillingMode) {
       admissionBillingMode.addEventListener('change', function () {
         const installmentsMode = admissionBillingMode.value === 'installments';
         admissionBillingMode.closest('[data-provisional-fee-row]').dataset.billingMode = admissionBillingMode.value;
         admissionInstallmentFields?.classList.toggle('d-none', !installmentsMode);
-        [admissionInstallments, admissionFirstAmount, admissionIntervalMonths, admissionArrangementNotes].forEach(function (field) {
+        root.querySelector('#provisionalAdmissionInstallmentHelp')?.classList.toggle('d-none', !installmentsMode);
+        [admissionInstallments, admissionInitialInstallments].forEach(function (field) { field?.classList.toggle('d-none', !installmentsMode); });
+        root.querySelectorAll('[data-admission-one-time-placeholder]').forEach(function (field) { field.classList.toggle('d-none', installmentsMode); });
+        [admissionInstallments, admissionInitialInstallments, admissionFirstAmount, admissionIntervalMonths, admissionArrangementNotes].forEach(function (field) {
           if (field) { field.disabled = !installmentsMode; field.required = installmentsMode; }
         });
         if (installmentsMode) prefillAdmissionTerms();
@@ -499,7 +513,8 @@
       admissionBillingMode.dispatchEvent(new Event('change'));
     }
     admissionInstallments?.addEventListener('input', function () { prefillAdmissionTerms(); updateFeeSummary(); });
-    admissionFirstAmount?.addEventListener('input', function () { admissionFirstAmount.dataset.edited = '1'; updateFeeSummary(); });
+    admissionInitialInstallments?.addEventListener('input', function () { prefillAdmissionTerms(); updateFeeSummary(); });
+    admissionFirstAmount?.addEventListener('input', function () { admissionFirstAmount.dataset.edited = '1'; prefillAdmissionTerms(); updateFeeSummary(); });
     [admissionIntervalMonths, admissionArrangementNotes].forEach(function (field) { field?.addEventListener('change', updateFeeSummary); });
     if (tuitionBillingMode) {
       const syncTuitionBillingMode = function () {

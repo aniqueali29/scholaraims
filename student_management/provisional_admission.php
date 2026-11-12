@@ -214,6 +214,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'fee_plan_id' => (int)($_POST['admission_plan_id'] ?? 0),
                     'billing_mode' => (string)($_POST['admission_billing_mode'] ?? '') === 'installments' ? 'installments' : 'one_time',
                     'installment_count' => $_POST['admission_installment_count'] ?? null,
+                    'initial_installment_count' => $_POST['admission_initial_installment_count'] ?? 1,
                     'first_installment_amount' => $_POST['admission_first_amount'] ?? null,
                     'interval_months' => $_POST['admission_interval_months'] ?? 1,
                     'arrangement_notes' => $_POST['admission_arrangement_notes'] ?? '',
