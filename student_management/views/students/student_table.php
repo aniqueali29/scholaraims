@@ -548,6 +548,15 @@
                                              </a>
                                          </li>
                                          <?php endif; ?>
+                                         <?php if (!empty($can_view_payment_lifecycle)): ?>
+                                         <li>
+                                             <button type="button" class="dropdown-item js-btn-payment-lifecycle"
+                                                 data-student-id="<?php echo (int)$student['id']; ?>"
+                                                 data-context="<?php echo htmlspecialchars($students_context, ENT_QUOTES, 'UTF-8'); ?>">
+                                                 <i class="fas fa-calendar-check me-2 text-primary"></i>Payment Lifecycle
+                                             </button>
+                                         </li>
+                                         <?php endif; ?>
                                          <?php if (!empty($can_open_student_profile)): ?>
                                          <li>
                                              <button type="button" class="dropdown-item js-btn-edit-student<?php echo $needsAdmissionDetails ? ' student-action-highlight js-btn-edit-missing-details' : ''; ?>" id="editStudentAction<?php echo (int)$student['id']; ?>"

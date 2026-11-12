@@ -116,6 +116,9 @@ include(__DIR__ . '/modals.php');
     <?php endif; ?>
 </script>
 <script src="assets/js/students.js?v=<?php echo $studentsJsVersion; ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
+<?php if (!empty($can_view_payment_lifecycle)): ?>
+<script src="assets/js/student_payment_lifecycle.js?v=<?php echo getAssetVersion() . '_' . filemtime(__DIR__ . '/../../assets/js/student_payment_lifecycle.js'); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
+<?php endif; ?>
 <script src="assets/js/student_photo_edit.js?v=<?php echo getAssetVersion() . '_' . (file_exists(__DIR__ . '/../../assets/js/student_photo_edit.js') ? filemtime(__DIR__ . '/../../assets/js/student_photo_edit.js') : '1'); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
 
 <?php if (!$isAjax): ?>
