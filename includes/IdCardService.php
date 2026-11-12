@@ -148,10 +148,12 @@ class IdCardService {
         $studentPhoneLabel = $text('student_phone_label', 'Phone Cell', 50);
         $parentPhoneLabel = $text('parent_phone_label', 'Parent Cell', 50);
         $termsHeading = $text('terms_heading', 'Instructions / Terms', 100);
-        $websiteLabel = $text('website_label', 'Website Link', 50);
+        $websiteLabel = $text('website_label', 'Website', 50);
         $websiteText = $text('website_text');
-        $collegeNoLabel = $text('college_no_label', 'College No', 50);
+        $collegeNoLabel = $text('college_no_label', 'College Cell', 50);
         $collegeNoText = $text('college_no_text', '', 100);
+        $collegeWhatsappLabel = $text('college_whatsapp_label', 'College WhatsApp', 50);
+        $collegeWhatsappText = $text('college_whatsapp_text', '', 100);
 
         // Fetch existing config for current signature fallback
         $stmtEx = $conn->prepare("SELECT signature_path FROM id_card_configs WHERE institution_id = ?");
@@ -242,6 +244,8 @@ class IdCardService {
             'website_text' => ['s', $websiteText],
             'college_no_label' => ['s', $collegeNoLabel],
             'college_no_text' => ['s', $collegeNoText],
+            'college_whatsapp_label' => ['s', $collegeWhatsappLabel],
+            'college_whatsapp_text' => ['s', $collegeWhatsappText],
             'header_bg_color' => ['s', $h_bg],
             'header_text_color' => ['s', $h_text],
             'accent_color' => ['s', $accent],

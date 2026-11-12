@@ -257,6 +257,8 @@
         setText('pvWebsiteText', fd.get('website_text'));
         setText('pvCollegeNoLabel', fd.get('college_no_label'));
         setText('pvCollegeNoText', fd.get('college_no_text'));
+        setText('pvCollegeWhatsappLabel', fd.get('college_whatsapp_label'));
+        setText('pvCollegeWhatsappText', fd.get('college_whatsapp_text') || '—');
 
         // Dynamic Expiry Calculation for Preview
         const expMonths = parseInt(fd.get('expiry_months') || 12);

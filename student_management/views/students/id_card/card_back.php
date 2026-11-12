@@ -59,8 +59,9 @@
     <div class="back-terms"><?= htmlspecialchars($b_terms) ?></div>
 
     <div class="back-links-row">
-        <div class="back-link-item"><span><?= htmlspecialchars($config['website_label'] ?? 'Website Link') ?></span><strong><?= htmlspecialchars($website_text ?: '—') ?></strong></div>
-        <div class="back-link-item"><span><?= htmlspecialchars($config['college_no_label'] ?? 'College No') ?></span><strong><?= htmlspecialchars($college_no_text ?: '—') ?></strong></div>
+        <div class="back-link-item"><span><?= htmlspecialchars($config['website_label'] ?? 'Website') ?></span><strong><?= htmlspecialchars($website_text ?: '—') ?></strong></div>
+        <div class="back-link-item"><span><?= htmlspecialchars($config['college_no_label'] ?? 'College Cell') ?></span><strong><?= htmlspecialchars($college_no_text ?: '—') ?></strong></div>
+        <div class="back-link-item"><span><?= htmlspecialchars($config['college_whatsapp_label'] ?? 'College WhatsApp') ?></span><strong><?= htmlspecialchars(trim((string)($config['college_whatsapp_text'] ?? '')) ?: '—') ?></strong></div>
     </div>
 
     <div class="back-foot">
