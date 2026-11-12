@@ -894,9 +894,8 @@ body:has(.id-builder-wrap),
 
 .back-preview-links {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 170px));
-    justify-content: center;
-    gap: 24px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
     margin-top: auto;
     padding: 7px 0 8px;
     border-top: 1px solid #e2e8f0;
@@ -919,7 +918,7 @@ body:has(.id-builder-wrap),
 }
 
 .back-preview-links strong {
-    font-size: 0.76rem;
+    font-size: 0.7rem;
     color: #1e293b;
     overflow-wrap: anywhere;
 }

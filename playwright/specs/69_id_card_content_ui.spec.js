@@ -17,7 +17,8 @@ test('ID card builder exposes editable front and back content without overflow',
     'roll_label', 'father_label', 'program_group_label', 'technology_label', 'session_label',
     'back_details_heading', 'issue_date_label', 'validity_label', 'address_label',
     'student_phone_label', 'parent_phone_label', 'terms_heading', 'back_terms',
-    'website_label', 'website_text', 'college_no_label', 'college_no_text', 'back_footer_text',
+    'website_label', 'website_text', 'college_no_label', 'college_no_text',
+    'college_whatsapp_label', 'college_whatsapp_text', 'back_footer_text',
     'show_watermark', 'watermark_size', 'watermark_opacity',
     'card_height',
     'card_width',
@@ -76,19 +77,25 @@ test('ID card builder exposes editable front and back content without overflow',
 
   const fatherLabelInput = page.locator('[name="father_label"]');
   const originalFatherLabel = await fatherLabelInput.inputValue();
+  const whatsappInput = page.locator('[name="college_whatsapp_text"]');
+  const originalWhatsapp = await whatsappInput.inputValue();
   let savedTemporaryLabel = false;
   try {
     await fatherLabelInput.fill('DEV_TEST_Guardian Name');
+    await whatsappInput.fill('+923001234567');
     await expect(page.locator('#pvFatherLabel')).toHaveText('DEV_TEST_Guardian Name');
+    await expect(page.locator('#pvCollegeWhatsappText')).toHaveText('+923001234567');
     const saveResponse = page.waitForResponse((response) => response.url().includes('id_card_builder.php?ajax=1') && response.request().method() === 'POST');
     await page.locator('#saveIdBtn').click();
     expect((await (await saveResponse).json()).success).toBe(true);
     savedTemporaryLabel = true;
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.locator('[name="father_label"]')).toHaveValue('DEV_TEST_Guardian Name');
+    await expect(page.locator('[name="college_whatsapp_text"]')).toHaveValue('+923001234567');
   } finally {
     if (savedTemporaryLabel) {
       await page.locator('[name="father_label"]').fill(originalFatherLabel);
+      await page.locator('[name="college_whatsapp_text"]').fill(originalWhatsapp);
       const restoreResponse = page.waitForResponse((response) => response.url().includes('id_card_builder.php?ajax=1') && response.request().method() === 'POST');
       await page.locator('#saveIdBtn').click();
       expect((await (await restoreResponse).json()).success).toBe(true);
@@ -99,8 +106,10 @@ test('ID card builder exposes editable front and back content without overflow',
   await expect(page.locator('#pvCardBack')).toContainText('Instructions / Terms');
   await expect(page.locator('#pvCardBack')).toContainText('Phone Cell');
   await expect(page.locator('#pvCardBack')).toContainText('Parent Cell');
-  await expect(page.locator('#pvCardBack')).toContainText('Website Link');
+  await expect(page.locator('#pvCardBack')).toContainText('Website');
   await expect(page.locator('#pvCardBack')).toContainText(collegeNoLabel);
+  await expect(page.locator('#pvCardBack')).toContainText('College WhatsApp');
+  await expect(page.locator('.back-preview-links .back-link-item')).toHaveCount(3);
 
   await page.evaluate(() => {
     const grid = document.querySelector('.id-grid');
@@ -144,8 +153,10 @@ test('ID card builder exposes editable front and back content without overflow',
   await expect(page.locator('.id-card-back').first()).toContainText('Phone Cell');
   await expect(page.locator('.id-card-back').first()).toContainText('Parent Cell');
   await expect(page.locator('.id-card-back').first()).toContainText('Instructions / Terms');
-  await expect(page.locator('.id-card-back').first()).toContainText('Website Link');
+  await expect(page.locator('.id-card-back').first()).toContainText('Website');
   await expect(page.locator('.id-card-back').first()).toContainText(collegeNoLabel);
+  await expect(page.locator('.id-card-back').first()).toContainText('College WhatsApp');
+  await expect(page.locator('.id-card-back').first().locator('.back-link-item')).toHaveCount(3);
   await expect(page.locator('.id-card').first()).toHaveCSS('height', `${originalCardHeight}px`);
   await expect(page.locator('.id-card').first()).toHaveCSS('width', `${originalCardWidth}px`);
   await expect(page.locator('.id-card-back').first()).toHaveCSS('height', `${originalCardHeight}px`);

@@ -152,8 +152,9 @@ $college_no_text = trim((string)($config['college_no_text'] ?? '')) ?: trim((str
                                     <div class="back-preview-terms" id="pvBackTerms"><?= nl2br(htmlspecialchars($back_terms_val)) ?></div>
 
                                     <div class="back-preview-links">
-                                        <div class="back-link-item"><span id="pvWebsiteLabel"><?= htmlspecialchars($config['website_label'] ?? 'Website Link') ?></span><strong id="pvWebsiteText"><?= htmlspecialchars($website_text ?: 'www.institution.edu.pk') ?></strong></div>
-                                        <div class="back-link-item"><span id="pvCollegeNoLabel"><?= htmlspecialchars($config['college_no_label'] ?? 'College No') ?></span><strong id="pvCollegeNoText"><?= htmlspecialchars($college_no_text ?: '0300 0000000') ?></strong></div>
+                                        <div class="back-link-item"><span id="pvWebsiteLabel"><?= htmlspecialchars($config['website_label'] ?? 'Website') ?></span><strong id="pvWebsiteText"><?= htmlspecialchars($website_text ?: 'www.institution.edu.pk') ?></strong></div>
+                                        <div class="back-link-item"><span id="pvCollegeNoLabel"><?= htmlspecialchars($config['college_no_label'] ?? 'College Cell') ?></span><strong id="pvCollegeNoText"><?= htmlspecialchars($college_no_text ?: '0300 0000000') ?></strong></div>
+                                        <div class="back-link-item"><span id="pvCollegeWhatsappLabel"><?= htmlspecialchars($config['college_whatsapp_label'] ?? 'College WhatsApp') ?></span><strong id="pvCollegeWhatsappText"><?= htmlspecialchars(trim((string)($config['college_whatsapp_text'] ?? '')) ?: '—') ?></strong></div>
                                     </div>
 
                                     <div class="back-foot" id="backFoot">

@@ -103,7 +103,7 @@
                     </div>
                     <div class="col-md-6">
                         <label class="id-label">Website Label</label>
-                        <input type="text" name="website_label" class="id-input" value="<?= htmlspecialchars($config['website_label'] ?? 'Website Link') ?>">
+                        <input type="text" name="website_label" class="id-input" value="<?= htmlspecialchars($config['website_label'] ?? 'Website') ?>">
                     </div>
                     <div class="col-md-6">
                         <label class="id-label">Website Value</label>
@@ -111,11 +111,19 @@
                     </div>
                     <div class="col-md-6">
                         <label class="id-label">College Number Label</label>
-                        <input type="text" name="college_no_label" class="id-input" value="<?= htmlspecialchars($config['college_no_label'] ?? 'College No') ?>">
+                        <input type="text" name="college_no_label" class="id-input" value="<?= htmlspecialchars($config['college_no_label'] ?? 'College Cell') ?>">
                     </div>
                     <div class="col-md-6">
                         <label class="id-label">College Number Value</label>
                         <input type="text" name="college_no_text" class="id-input" value="<?= htmlspecialchars(($config['college_no_text'] ?? '') !== '' ? $config['college_no_text'] : ($institution['phone'] ?? '')) ?>" placeholder="0300 0000000">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="id-label">College WhatsApp Label</label>
+                        <input type="text" name="college_whatsapp_label" class="id-input" value="<?= htmlspecialchars($config['college_whatsapp_label'] ?? 'College WhatsApp') ?>">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="id-label">College WhatsApp Number</label>
+                        <input type="tel" name="college_whatsapp_text" class="id-input" value="<?= htmlspecialchars($config['college_whatsapp_text'] ?? '') ?>" placeholder="+923001234567">
                     </div>
                     <div class="col-md-12">
                         <label class="id-label">Back Side Footer Notice</label>
