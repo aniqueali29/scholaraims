@@ -49,6 +49,7 @@ matrix_assert(isset($roleCatalog['admission_reports']), "Admission Reports is in
 matrix_assert(isset($roleCatalog['admission_locations']), "Admission Locations is independently assignable");
 matrix_assert(isset($roleCatalog['exam_students']), "Registration & Examination Students is independently assignable");
 matrix_assert(isset($roleCatalog['exam_students_manage']), "Registration & Examination Students write access is independently assignable");
+matrix_assert(isset($roleCatalog['student_payment_lifecycle_view']), "Student Payment Lifecycle view access is independently assignable");
 matrix_assert(isset($roleCatalog['approve_fee_exemption']), "Fee concession approval is independently assignable");
 matrix_assert(strpos(file_get_contents(__DIR__ . '/../includes/app_context.php'), "'approve_fee_exemption'") !== false, "Fee concession approval action is not blocked by global module enablement");
 foreach ([

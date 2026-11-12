@@ -17,6 +17,10 @@ if (!empty($can_open_student_profile)) {
     require __DIR__ . '/modals/edit_student_modal.php';
 }
 
+if (!empty($can_view_payment_lifecycle)) {
+    require __DIR__ . '/modals/payment_lifecycle_modal.php';
+}
+
 if (!empty($is_examination_context) && !empty($can_view_examination_students)) {
     require __DIR__ . '/modals/sbte_registration_modal.php';
 }

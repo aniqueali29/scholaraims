@@ -11,6 +11,7 @@ require_once __DIR__ . '/../includes/AdmissionPaymentGateService.php';
 require_once __DIR__ . '/../includes/StudentService.php';
 require_once __DIR__ . '/../includes/StudentFeePlanService.php';
 require_once __DIR__ . '/../includes/FeePaymentService.php';
+require_once __DIR__ . '/../includes/StudentPaymentLifecycleService.php';
 require_once __DIR__ . '/../includes/AdmissionReportsService.php';
 
 $passed = 0;
@@ -861,6 +862,20 @@ try {
     provisionalAssert((int)($heldTuition['next_installment_no'] ?? 0) === 1
         && array_key_exists('next_due_date', $heldTuition) && $heldTuition['next_due_date'] === null && $initialTuitionInvoices === 0,
         'Tuition contract remains held with no initial challan');
+    $lifecycle = (new StudentPaymentLifecycleService($conn, $institutionId))->get($depositStudentId);
+    provisionalAssert((new StudentPaymentLifecycleService($conn, $otherInstitutionId))->get($depositStudentId)['status'] === 'error',
+        'Payment lifecycle rejects a student from another institution');
+    $lifecycleRows = $lifecycle['rows'] ?? [];
+    provisionalAssert(($lifecycle['status'] ?? '') === 'success'
+        && count(array_filter($lifecycleRows, static fn(array $row): bool => $row['kind'] === 'form')) === 1
+        && count(array_filter($lifecycleRows, static fn(array $row): bool => $row['kind'] === 'invoice' && $row['purpose'] === 'admission')) === 1
+        && count(array_filter($lifecycleRows, static fn(array $row): bool => $row['kind'] === 'planned' && $row['purpose'] === 'admission')) === 3
+        && count(array_filter($lifecycleRows, static fn(array $row): bool => $row['kind'] === 'planned' && $row['purpose'] === 'tuition')) === 3,
+        'Payment lifecycle combines form payment, issued admission charge, future admission installments, and held tuition');
+    provisionalAssert(StudentPaymentLifecycleService::invoiceState('paid', '2026-01-05', 5000, 5000, '2026-01-06', '2026-01-10') === 'paid_late'
+        && StudentPaymentLifecycleService::invoiceState('unpaid', '2026-01-05', 5000, 0, null, '2026-01-10') === 'overdue'
+        && StudentPaymentLifecycleService::invoiceState('partial', '2026-01-05', 5000, 1000, '2026-01-04', '2026-01-10') === 'partial_overdue',
+        'Payment lifecycle distinguishes late settlement from overdue unpaid and partial charges');
     $conn->query("UPDATE technologies SET seat_capacity = 4 WHERE id = {$technologyId}");
     $groupedVoucher = $makeVoucher("DEV_TEST Grouped Admission {$suffix}");
     $voucherService->markPaid((int)$groupedVoucher['id'], $email);

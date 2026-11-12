@@ -9,6 +9,7 @@ require_once __DIR__ . '/../includes/bootstrap.php';
 require_once('../includes/AttachmentService.php');
 require_once('../includes/StudentService.php');
 require_once('../includes/FeePaymentService.php');
+require_once('../includes/StudentPaymentLifecycleService.php');
 require_once('../includes/DepartmentService.php');
 require_once('../includes/ProvisionalAdmissionService.php');
 require_once('../includes/RollNumberService.php');
@@ -106,6 +107,7 @@ $can_manage_lifecycle = !$is_examination_context && $can_manage_admissions;
 $can_access_admission_form = $students_context === 'admission' && $can_manage_admissions;
 $can_view_student_finance = checkPermission('finance')
     || checkPermission('fee_invoices');
+$can_view_payment_lifecycle = checkPermission('student_payment_lifecycle_view');
 $can_edit_student_financial_contract = $students_context === 'admission'
     && checkPermission('fee_plan_configure');
 $can_collect_student_fees = $students_context === 'admission'
@@ -191,6 +193,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_fetch'])) {
         }
         $paymentService = new FeePaymentService($conn, $institution_id, $active_session_id);
         echo json_encode($paymentService->getStudentLedger($sid));
+        exit;
+    }
+
+    if ($fetch_action === 'student_payment_lifecycle') {
+        if (!$can_view_payment_lifecycle) {
+            http_response_code(403);
+            echo json_encode(['status' => 'error', 'message' => 'Payment Lifecycle access is required.']);
+            exit;
+        }
+        $sid = (int)($_POST['student_id'] ?? 0);
+        $access = $studentService->assertStudentAccess($sid, $user_tech_ids, $student_scope_restricted);
+        if (($access['status'] ?? '') !== 'success') {
+            http_response_code(404);
+            echo json_encode($access);
+            exit;
+        }
+        echo json_encode((new StudentPaymentLifecycleService($conn, $institution_id, $inst_tz))->get($sid));
         exit;
     }
 
