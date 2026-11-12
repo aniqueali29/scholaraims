@@ -30,6 +30,7 @@ $can_collect_admission_fees = checkPermission('admission_collect_fees')
     || checkPermission('fee_payment_collect');
 $userRole = strtolower((string)($_SESSION['role'] ?? ''));
 $can_manage_admissions = checkPermission('admission_lifecycle');
+$can_correct_candidate_name = $can_view_intake && $can_manage_admissions;
 $can_revert_paid_vouchers = checkPermission('fee_payment_reverse');
 $can_repair_form_accounting = checkPermission('fee_invoice_adjust');
 $can_restore_expired_admission = $userRole === 'super_admin' && $can_manage_admissions;
@@ -79,8 +80,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $notice = ['status' => 'error', 'message' => 'Super Admin admission and fee adjustment permissions are required for this action.'];
         } elseif ($action === 'retry_form_accounting' && !$can_repair_form_accounting) {
             $notice = ['status' => 'error', 'message' => 'Fee adjustment permission is required to repair accounting.'];
+        } elseif ($action === 'correct_candidate_name' && !$can_correct_candidate_name) {
+            $notice = ['status' => 'error', 'message' => 'Admission Intake and Admission Lifecycle permissions are required to correct a candidate name.'];
         } elseif ($action === 'create_voucher') {
             $notice = $service->create($_POST, $currentUserEmail);
+        } elseif ($action === 'correct_candidate_name') {
+            $notice = $service->correctCandidateName(
+                (int)($_POST['id'] ?? 0),
+                (string)($_POST['candidate_name'] ?? ''),
+                (string)($_POST['verified_against'] ?? ''),
+                (string)($_POST['reason'] ?? ''),
+                $currentUserEmail
+            );
         } elseif ($action === 'reissue_voucher') {
             $notice = $service->reissue(
                 (int)($_POST['id'] ?? 0),
@@ -552,7 +563,19 @@ if (empty($_GET['ajax'])):
                                 <div class="small text-muted">Due <?php echo htmlspecialchars(formatDisplayDate($row['due_date'] ?? null), ENT_QUOTES, 'UTF-8'); ?></div>
                             </td>
                             <td class="admission-intake-candidate" data-mobile-label="Candidate">
-                                <div class="fw-semibold text-dark"><?php echo htmlspecialchars((string)$row['candidate_name'], ENT_QUOTES, 'UTF-8'); ?></div>
+                                <?php
+                                    $formName = (string)$row['candidate_name'];
+                                    $originalName = (string)($row['candidate_name_at_issue'] ?: $formName);
+                                    $linkedName = trim((string)($row['linked_student_name'] ?? ''));
+                                    $displayName = $linkedName !== '' ? $linkedName : $formName;
+                                ?>
+                                <div class="fw-semibold text-dark"><?php echo htmlspecialchars($displayName, ENT_QUOTES, 'UTF-8'); ?></div>
+                                <?php if ($linkedName !== '' && $linkedName !== $formName): ?>
+                                    <div class="small text-muted">Form name: <?php echo htmlspecialchars($formName, ENT_QUOTES, 'UTF-8'); ?></div>
+                                <?php endif; ?>
+                                <?php if ($originalName !== $formName): ?>
+                                    <div class="small text-muted">Name at issue: <?php echo htmlspecialchars($originalName, ENT_QUOTES, 'UTF-8'); ?></div>
+                                <?php endif; ?>
                                 <div class="small text-muted"><?php echo htmlspecialchars(trim((string)$row['father_name'] . ' ' . (string)$row['phone']), ENT_QUOTES, 'UTF-8'); ?></div>
                             </td>
                             <td class="admission-intake-program" data-mobile-label="Session / program">
@@ -712,6 +735,14 @@ if (empty($_GET['ajax'])):
                                             <div class="dropdown-divider"></div>
                                             <button type="button" class="dropdown-item text-primary js-open-admission-restore" data-id="<?php echo (int)$row['id']; ?>" data-candidate="<?php echo htmlspecialchars((string)$row['candidate_name'], ENT_QUOTES, 'UTF-8'); ?>" data-voucher-no="<?php echo htmlspecialchars((string)$row['voucher_no'], ENT_QUOTES, 'UTF-8'); ?>">
                                                 <i class="fas fa-rotate-left me-2"></i>Restore Admission
+                                            </button>
+                                        <?php endif; ?>
+                                        <?php if ($can_correct_candidate_name && $status === 'paid' && $workflowStatus === 'form_paid' && empty($row['student_id']) && empty($row['is_historical'])): ?>
+                                            <button type="button" class="dropdown-item js-open-candidate-name-correction"
+                                                data-id="<?php echo (int)$row['id']; ?>"
+                                                data-candidate="<?php echo htmlspecialchars((string)$row['candidate_name'], ENT_QUOTES, 'UTF-8'); ?>"
+                                                data-voucher-no="<?php echo htmlspecialchars((string)$row['voucher_no'], ENT_QUOTES, 'UTF-8'); ?>">
+                                                <i class="fas fa-user-pen me-2 text-primary"></i>Correct Candidate Name
                                             </button>
                                         <?php endif; ?>
                                         <?php if ($isProvisional && $linkedStudentStatus === 'pending_payment' && !$capturedAcademicPayment && !$exemptionPending && $can_reset_provisional_admission): ?>
@@ -889,6 +920,43 @@ if (empty($_GET['ajax'])):
                     <button class="btn btn-primary rounded-pill px-4 fw-semibold" type="submit">
                         <i class="fas fa-file-circle-plus me-1"></i> Issue Form Voucher
                     </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
+<?php if ($can_correct_candidate_name): ?>
+<div class="modal fade" id="candidateNameCorrectionModal" tabindex="-1" aria-labelledby="candidateNameCorrectionTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <form method="post" action="admission_form_vouchers.php" class="js-voucher-reissue">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
+                <input type="hidden" name="action" value="correct_candidate_name">
+                <input type="hidden" name="id" id="candidateNameCorrectionId">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold" id="candidateNameCorrectionTitle">Correct Candidate Name</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="candidateNameCorrectionSummary" class="small text-muted mb-3"></div>
+                    <p class="small text-muted">Verify the document before creating the admission. The original name and correction reason remain in the audit history. The paid form fee stays linked to this voucher.</p>
+                    <label class="form-label" for="candidateNameCorrectionValue">Verified student name</label>
+                    <input class="form-control mb-3" id="candidateNameCorrectionValue" name="candidate_name" maxlength="150" required>
+                    <label class="form-label" for="candidateNameCorrectionDocument">Verified against</label>
+                    <select class="form-select mb-3" id="candidateNameCorrectionDocument" name="verified_against" required>
+                        <option value="">Select document</option>
+                        <option value="marksheet">Marksheet</option>
+                        <option value="cnic_bform">CNIC / B-Form</option>
+                        <option value="other_document">Other official document</option>
+                    </select>
+                    <label class="form-label" for="candidateNameCorrectionReason">Reason for correction</label>
+                    <textarea class="form-control" id="candidateNameCorrectionReason" name="reason" minlength="10" maxlength="500" rows="3" required placeholder="Describe the mismatch and the verified spelling"></textarea>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary rounded-pill" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary rounded-pill">Save Verified Name</button>
                 </div>
             </form>
         </div>

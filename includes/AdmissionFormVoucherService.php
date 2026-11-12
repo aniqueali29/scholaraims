@@ -135,15 +135,15 @@ class AdmissionFormVoucherService {
         $q = trim((string)($filters['q'] ?? ''));
         if ($q !== '') {
             $like = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $q) . '%';
-            $where[] = '(v.voucher_no LIKE ? OR v.legacy_form_no LIKE ? OR v.candidate_name LIKE ? OR v.father_name LIKE ? OR v.phone LIKE ?
+            $where[] = '(v.voucher_no LIKE ? OR v.legacy_form_no LIKE ? OR v.candidate_name LIKE ? OR v.candidate_name_at_issue LIKE ? OR v.father_name LIKE ? OR v.phone LIKE ?
                 OR EXISTS (
                     SELECT 1 FROM students search_student
                     WHERE search_student.id = v.student_id
                       AND search_student.institution_id = v.institution_id
                       AND (search_student.name LIKE ? OR search_student.roll_no LIKE ?)
                 ))';
-            $types .= 'sssssss';
-            array_push($params, $like, $like, $like, $like, $like, $like, $like);
+            $types .= 'ssssssss';
+            array_push($params, $like, $like, $like, $like, $like, $like, $like, $like);
         }
 
         return $where;
@@ -595,17 +595,18 @@ class AdmissionFormVoucherService {
         $this->conn->begin_transaction();
         try {
             $stmt = $this->conn->prepare("INSERT INTO admission_form_vouchers
-                (institution_id, session_id, technology_id, voucher_no, token, candidate_name, father_name, phone, email, amount, paid_amount, status, issue_date, due_date, notes, created_by)
-                VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, 0, 'unpaid', ?, ?, ?, ?)");
+                (institution_id, session_id, technology_id, voucher_no, token, candidate_name, candidate_name_at_issue, father_name, phone, email, amount, paid_amount, status, issue_date, due_date, notes, created_by)
+                VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, 0, 'unpaid', ?, ?, ?, ?)");
             if (!$stmt) {
                 throw new RuntimeException($this->conn->error);
             }
             $stmt->bind_param(
-                "iiisssssdssss",
+                "iiissssssdssss",
                 $this->institutionId,
                 $sessionId,
                 $technologyId,
                 $token,
+                $candidateName,
                 $candidateName,
                 $fatherName,
                 $phone,
@@ -642,6 +643,61 @@ class AdmissionFormVoucherService {
             $this->conn->rollback();
             error_log('Admission form voucher create failed: ' . $e->getMessage());
             return ['status' => 'error', 'message' => 'Unable to create admission form voucher.'];
+        }
+    }
+
+    public function correctCandidateName(int $id, string $name, string $verifiedAgainst, string $reason, string $userEmail): array {
+        $name = trim(strip_tags($name));
+        $reason = trim(strip_tags($reason));
+        if ($id <= 0 || $name === '' || mb_strlen($name) > 150) {
+            return ['status' => 'error', 'message' => 'Enter a candidate name of up to 150 characters.'];
+        }
+        if (!in_array($verifiedAgainst, ['marksheet', 'cnic_bform', 'other_document'], true)) {
+            return ['status' => 'error', 'message' => 'Select the document used to verify the name.'];
+        }
+        if (mb_strlen($reason) < 10 || mb_strlen($reason) > 500) {
+            return ['status' => 'error', 'message' => 'Enter a correction reason between 10 and 500 characters.'];
+        }
+
+        $this->conn->begin_transaction();
+        try {
+            $stmt = $this->conn->prepare('SELECT voucher_no, candidate_name, student_id, status, workflow_status, is_historical
+                FROM admission_form_vouchers WHERE id = ? AND institution_id = ? FOR UPDATE');
+            if (!$stmt) throw new RuntimeException('Unable to read admission form voucher.');
+            $stmt->bind_param('ii', $id, $this->institutionId);
+            $stmt->execute();
+            $voucher = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            if (!$voucher) throw new DomainException('Admission form voucher not found.');
+            if ($voucher['status'] !== 'paid' || $voucher['workflow_status'] !== 'form_paid'
+                || (int)$voucher['student_id'] > 0 || (int)$voucher['is_historical'] === 1) {
+                throw new DomainException('Only a paid, unlinked current admission form can be corrected before admission creation.');
+            }
+            $oldName = (string)$voucher['candidate_name'];
+            if ($oldName === $name) throw new DomainException('The verified name is already recorded.');
+
+            $update = $this->conn->prepare('UPDATE admission_form_vouchers SET candidate_name = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE id = ? AND institution_id = ?');
+            if (!$update) throw new RuntimeException('Unable to prepare name correction.');
+            $update->bind_param('sii', $name, $id, $this->institutionId);
+            if (!$update->execute() || $update->affected_rows !== 1) {
+                $update->close();
+                throw new RuntimeException('Unable to save name correction.');
+            }
+            $update->close();
+            if (!logAdminAction($this->conn, $this->institutionId, $userEmail, 'ADMISSION_FORM_CANDIDATE_NAME_CORRECTED',
+                "Corrected candidate name on paid form voucher {$voucher['voucher_no']} (ID {$id}): {$oldName} -> {$name}. Verified against {$verifiedAgainst}. Reason: {$reason}")) {
+                throw new RuntimeException('Unable to record the name correction audit.');
+            }
+            if (!$this->conn->commit()) throw new RuntimeException('Unable to commit name correction.');
+            return ['status' => 'success', 'message' => 'Candidate name corrected. The original name remains in the voucher history.'];
+        } catch (DomainException $e) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => $e->getMessage()];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            error_log('Admission form name correction failed: ' . $e->getMessage());
+            return ['status' => 'error', 'message' => 'Unable to correct the candidate name.'];
         }
     }
 

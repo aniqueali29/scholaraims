@@ -2206,6 +2206,15 @@ final class AuditActionRegistry {
             'actor_categories' => ['admin', 'staff'],
             'filter_visible' => true,
         ],
+        'ADMISSION_FORM_CANDIDATE_NAME_CORRECTED' => [
+            'module' => 'admissions',
+            'label' => 'Admission Form Candidate Name Corrected',
+            'severity' => 'warning',
+            'retention_class' => 'critical',
+            'target_type' => 'admission_form_voucher',
+            'actor_categories' => ['admin', 'staff'],
+            'filter_visible' => true,
+        ],
         'ADMISSION_FORM_VOUCHERS_HISTORICAL_BACKFILL' => [
             'module' => 'admissions',
             'label' => 'Historical Admission Form Vouchers Backfilled',
