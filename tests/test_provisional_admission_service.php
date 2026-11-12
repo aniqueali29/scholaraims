@@ -835,6 +835,10 @@ try {
     provisionalAssert(($provisionalService->createFromPaidVoucher($invalidDepositPayload, $email, $restoreActorId, true)['status'] ?? '') === 'error',
         'Admission deposit requires management-approved terms');
     $invalidDepositPayload = $depositPayload;
+    $invalidDepositPayload['fee_plan_assignments'][0]['initial_installment_count'] = 4;
+    provisionalAssert(($provisionalService->createFromPaidVoucher($invalidDepositPayload, $email, $restoreActorId, true)['status'] ?? '') === 'error',
+        'Admission first billing count must leave at least one future installment');
+    $invalidDepositPayload = $depositPayload;
     $invalidDepositPayload['fee_plan_assignments'][1]['billing_mode'] = 'one_time';
     provisionalAssert(($provisionalService->createFromPaidVoucher($invalidDepositPayload, $email, $restoreActorId, true)['status'] ?? '') === 'error',
         'Tuition cannot use one-time billing while admission installments hold its first challan');
@@ -861,6 +865,26 @@ try {
     provisionalAssert((int)($heldTuition['next_installment_no'] ?? 0) === 1
         && array_key_exists('next_due_date', $heldTuition) && $heldTuition['next_due_date'] === null && $initialTuitionInvoices === 0,
         'Tuition contract remains held with no initial challan');
+    $conn->query("UPDATE technologies SET seat_capacity = 4 WHERE id = {$technologyId}");
+    $groupedVoucher = $makeVoucher("DEV_TEST Grouped Admission {$suffix}");
+    $voucherService->markPaid((int)$groupedVoucher['id'], $email);
+    $groupedPayload = $payload((string)$groupedVoucher['voucher_no']);
+    $groupedPayload['fee_plan_assignments'][0] = $depositPayload['fee_plan_assignments'][0];
+    $groupedPayload['fee_plan_assignments'][0]['initial_installment_count'] = 2;
+    $groupedPayload['fee_plan_assignments'][0]['first_installment_amount'] = 10000;
+    $groupedCreated = $provisionalService->createFromPaidVoucher($groupedPayload, $email, $restoreActorId, true);
+    provisionalAssert(($groupedCreated['status'] ?? '') === 'success', 'Two admission installments can share the first challan');
+    $groupedStudentId = (int)($groupedCreated['student_id'] ?? 0);
+    if ($groupedStudentId > 0) $studentIds[] = $groupedStudentId;
+    $groupedAssignment = $conn->query("SELECT id, first_installment_amount, recurring_amount, next_installment_no FROM student_fee_plan_assignments
+        WHERE institution_id = {$institutionId} AND student_id = {$groupedStudentId} AND financial_purpose = 'admission'")->fetch_assoc() ?: [];
+    $groupedInvoice = $conn->query("SELECT total_amount, billing_period_key FROM fee_invoices WHERE institution_id = {$institutionId}
+        AND student_id = {$groupedStudentId} AND fee_assignment_id = " . (int)($groupedAssignment['id'] ?? 0) . " ORDER BY id LIMIT 1")->fetch_assoc() ?: [];
+    provisionalAssert((float)($groupedInvoice['total_amount'] ?? 0) === 10000.0
+        && ($groupedInvoice['billing_period_key'] ?? '') === 'installments:1-2'
+        && (int)($groupedAssignment['next_installment_no'] ?? 0) === 3
+        && (float)($groupedAssignment['recurring_amount'] ?? 0) === 5000.0,
+        'Grouped first admission challan covers installments 1-2 and schedules installment 3 next');
     $depositGate = new AdmissionPaymentGateService($conn, $institutionId);
     provisionalAssert(empty($depositGate->getEligibility($depositStudentId)['eligible']), 'Admission stays blocked before the deposit is paid');
     $depositInvoiceId = (int)($depositInvoice['id'] ?? 0);

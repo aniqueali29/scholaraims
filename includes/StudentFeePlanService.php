@@ -521,9 +521,6 @@ class StudentFeePlanService {
                 if ($initialInstallmentCount < 1 || $initialInstallmentCount >= $instCount) {
                     return ['valid' => false, 'message' => "Installments due now must be between 1 and " . ($instCount - 1) . "."];
                 }
-                if ($isAdmissionInstallment && $initialInstallmentCount !== 1) {
-                    return ['valid' => false, 'message' => 'Only the first admission installment may be due now.'];
-                }
                 $submittedFirst = isset($a['first_installment_amount']) && $a['first_installment_amount'] !== ''
                     ? round((float)$a['first_installment_amount'], 2)
                     : null;
@@ -539,9 +536,9 @@ class StudentFeePlanService {
                         return ['valid' => false, 'message' => 'Admission installments require management-approved terms.'];
                     }
                     $firstInstallmentAmount = $submittedFirst;
-                    $recurringAmount = round(($planTotal - $submittedFirst) / ($instCount - 1), 2);
+                    $recurringAmount = round(($planTotal - $submittedFirst) / ($instCount - $initialInstallmentCount), 2);
                 } elseif ($preserveSubmittedSchedule && $submittedFirst !== null && $submittedRecurring !== null) {
-                    $scheduledTotal = round($submittedFirst + ($submittedRecurring * ($instCount - 1)), 2);
+                    $scheduledTotal = round($submittedFirst + ($submittedRecurring * ($instCount - $initialInstallmentCount)), 2);
                     $planTotal = round((float)$foundPlans[$pid]['total_amount'], 2);
                     if ($submittedFirst <= 0 || $submittedRecurring <= 0 || abs($scheduledTotal - $planTotal) > 0.009) {
                         return ['valid' => false, 'message' => 'The first and recurring installment amounts must exactly cover the selected package total.'];

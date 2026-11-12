@@ -2139,6 +2139,21 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     flex-wrap: wrap;
 }
 
+@media (min-width: 768px) {
+    .admission-fee-plan-row > .fee-plan-row-inner:first-child > .fee-plan-col-plan {
+        flex: 1 1 270px;
+    }
+    .admission-fee-plan-row > .fee-plan-row-inner:first-child > .fee-plan-col-mode {
+        flex: 1 1 210px;
+    }
+    .admission-fee-plan-row > .fee-plan-row-inner:first-child > .fee-plan-col-installments {
+        flex: 0 1 130px;
+    }
+    .admission-fee-plan-row > .fee-plan-row-inner:first-child > .fee-plan-col-due {
+        flex: 0 1 160px;
+    }
+}
+
 .fee-plan-col-plan {
     flex: 1 1 240px;
     min-width: 200px;

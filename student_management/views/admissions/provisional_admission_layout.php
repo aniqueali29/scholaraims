@@ -254,7 +254,7 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                                     </div>
                                 </div>
 
-                                <div class="fee-plan-row" data-provisional-fee-row data-billing-mode="one_time">
+                                <div class="fee-plan-row admission-fee-plan-row" data-provisional-fee-row data-billing-mode="one_time">
                                     <div class="fee-plan-row-inner">
                                         <div class="fee-plan-col-plan">
                                             <div class="fee-plan-label"><span>Admission Package <span class="text-danger">*</span></span><span class="fee-plan-meta-badge plan-badge d-none"></span></div>
@@ -272,6 +272,16 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                                                 <?php if (checkPermission('fee_invoice_adjust')): ?><option value="installments">Admission Installments</option><?php endif; ?>
                                             </select>
                                         </div>
+                                        <div class="fee-plan-col-installments">
+                                            <div class="fee-plan-label">Installments</div>
+                                            <input type="number" class="form-control fee-plan-control d-none" name="admission_installment_count" id="provisionalAdmissionInstallments" min="2" max="14" value="4" disabled>
+                                            <input type="text" class="form-control fee-plan-control" value="N/A" aria-label="Installments not used for pay at once" data-admission-one-time-placeholder disabled>
+                                        </div>
+                                        <div class="fee-plan-col-installments">
+                                            <div class="fee-plan-label">First Billing Count</div>
+                                            <input type="number" class="form-control fee-plan-control text-center d-none" name="admission_initial_installment_count" id="provisionalAdmissionInitialInstallments" min="1" max="3" value="1" disabled>
+                                            <input type="text" class="form-control fee-plan-control" value="N/A" aria-label="First billing count not used for pay at once" data-admission-one-time-placeholder disabled>
+                                        </div>
                                         <div class="fee-plan-col-due">
                                             <div class="fee-plan-label">Due Date</div>
                                             <input type="date" class="form-control fee-plan-control" name="admission_due_date" value="<?= htmlspecialchars($admissionPackageDueDate, ENT_QUOTES, 'UTF-8') ?>" required aria-label="Admission package due date">
@@ -279,12 +289,12 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                                     </div>
                                     <div class="fee-plan-row-inner d-none" id="provisionalAdmissionInstallmentFields">
                                         <div class="fee-plan-col-installments">
-                                            <div class="fee-plan-label">Total Payments</div>
-                                            <input type="number" class="form-control fee-plan-control" name="admission_installment_count" id="provisionalAdmissionInstallments" min="2" max="14" value="4" disabled>
-                                        </div>
-                                        <div class="fee-plan-col-installments">
                                             <div class="fee-plan-label">Pay Now</div>
                                             <input type="number" class="form-control fee-plan-control" name="admission_first_amount" id="provisionalAdmissionFirstAmount" min="0.01" step="0.01" placeholder="e.g. 5000" disabled>
+                                        </div>
+                                        <div class="fee-plan-col-installments">
+                                            <div class="fee-plan-label">Later Payment</div>
+                                            <input type="text" class="form-control fee-plan-control" id="provisionalAdmissionLaterAmount" value="" readonly aria-label="Amount of each later admission installment">
                                         </div>
                                         <div class="fee-plan-col-installments">
                                             <div class="fee-plan-label">Every (months)</div>
@@ -295,7 +305,7 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                                             <input type="text" class="form-control fee-plan-control" name="admission_arrangement_notes" id="provisionalAdmissionArrangementNotes" maxlength="500" minlength="5" placeholder="Approver name and agreed payment schedule" disabled>
                                         </div>
                                     </div>
-                                    <div class="form-text mt-1">The full admission package remains payable. With installments, only Pay Now is invoiced today. Tuition billing starts no earlier than the month after the admission balance is fully paid.</div>
+                                    <div class="form-text mt-1 d-none" id="provisionalAdmissionInstallmentHelp">First Billing Count groups that many admission installments into the Pay Now challan. The full package remains payable; tuition billing starts no earlier than the month after the admission balance is fully paid.</div>
                                 </div>
 
                                 <div class="fee-plan-row" data-provisional-fee-row data-billing-mode="installments">

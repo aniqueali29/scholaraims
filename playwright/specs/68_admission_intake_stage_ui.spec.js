@@ -49,6 +49,15 @@ test('Admission Intake separates form payment from provisional admission payment
     await initialRow.getByRole('button', { name: /Create (Provisional )?Admission/i }).click();
     const modal = page.locator('#provisionalAdmissionModal');
     await expect(modal).toBeVisible();
+    const admissionTopRow = modal.locator('.admission-fee-plan-row > .fee-plan-row-inner').first();
+    await expect(admissionTopRow.locator(':scope > div')).toHaveCount(5);
+    await expect(admissionTopRow.locator('[data-admission-one-time-placeholder]')).toHaveCount(2);
+    const admissionPackageWidth = await modal.locator('#provisionalAdmissionPlan').evaluate((element) => element.getBoundingClientRect().width);
+    const tuitionPackageWidth = await modal.locator('#provisionalTuitionPlan').evaluate((element) => element.getBoundingClientRect().width);
+    expect(Math.abs(admissionPackageWidth - tuitionPackageWidth)).toBeLessThan(70);
+    await modal.locator('#provisionalAdmissionBillingMode').selectOption('installments');
+    await expect(modal.locator('#provisionalAdmissionInitialInstallments')).toBeVisible();
+    await modal.locator('#provisionalAdmissionBillingMode').selectOption('one_time');
     await modal.locator('#provisionalTechnology').selectOption(String(fixture.technology_id));
     await modal.locator('#provisionalClass').selectOption(fixture.class_name);
     await modal.locator('#provisionalSection').selectOption(fixture.section);
