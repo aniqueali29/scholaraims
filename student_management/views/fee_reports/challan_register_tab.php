@@ -122,7 +122,7 @@ ob_start();
 <div class="col-12 col-sm-6 col-md-4 col-lg-2">
     <label class="report-filter-label" for="challanSource">Source</label>
     <select class="form-select report-form-control" id="challanSource" name="challan_source">
-        <?php foreach (['all' => 'All', 'invoices' => 'Raised invoices only', 'admissions' => 'Admissions only'] as $value => $label): ?>
+        <?php foreach (['all' => 'All', 'invoices' => 'Non-admission invoices', 'admissions' => 'Admissions only'] as $value => $label): ?>
             <option value="<?= $value ?>" <?= ($challanFilters['source'] ?? 'all') === $value ? 'selected' : '' ?>><?= $label ?></option>
         <?php endforeach; ?>
     </select>
@@ -246,9 +246,8 @@ ob_start();
         <tr>
             <th class="ps-3" style="width: 14%;">CHALLAN / CONSUMER #</th>
             <th style="width: 18%;">STUDENT DETAILS</th>
-            <th style="width: 10%;">ISSUED</th>
-            <th style="width: 10%;">DUE</th>
-            <th style="width: 14%;">FEE HEADS</th>
+            <th style="width: 16%;">DATES</th>
+            <th style="width: 18%;">FEE HEADS</th>
             <th class="text-end" style="width: 10%;">TOTAL (<?= htmlspecialchars($currencyCode, ENT_QUOTES, 'UTF-8') ?>)</th>
             <th class="text-end" style="width: 8%;">PAID</th>
             <th class="text-end" style="width: 8%;">BALANCE</th>
@@ -259,7 +258,7 @@ ob_start();
     <tbody>
         <?php if (empty($challanRows)): ?>
             <tr class="challan-register-empty-row report-empty-row">
-                <td colspan="10" class="text-center py-5 border-0">
+                <td colspan="9" class="text-center py-5 border-0">
                     <?php
                     $empty_icon = 'fas fa-file-invoice';
                     $empty_icon_color = 'icon-primary';
@@ -291,10 +290,9 @@ ob_start();
                         <small class="text-muted"><?= htmlspecialchars($row['roll_no'] . ' | ' . ($row['class_name'] ?? '') . ' | ' . ($row['shift'] ?? ''), ENT_QUOTES, 'UTF-8') ?></small>
                     </td>
                     <td data-order="<?= htmlspecialchars($row['issue_date'], ENT_QUOTES, 'UTF-8') ?>">
-                        <span class="small text-muted text-nowrap"><?= htmlspecialchars(formatDisplayDate($row['issue_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></span>
-                    </td>
-                    <td>
-                        <span class="small text-muted text-nowrap"><?= htmlspecialchars(formatDisplayDate($row['due_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></span>
+                        <div class="small text-nowrap"><span class="text-muted">Issue:</span> <?= htmlspecialchars(formatDisplayDate($row['issue_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></div>
+                        <div class="small text-nowrap" title="Latest recorded payment date"><span class="text-muted">Received:</span> <?= !empty($row['last_payment_date']) ? htmlspecialchars(formatDisplayDate($row['last_payment_date']), ENT_QUOTES, 'UTF-8') : '—' ?></div>
+                        <div class="small text-nowrap"><span class="text-muted">Due:</span> <?= htmlspecialchars(formatDisplayDate($row['due_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></div>
                     </td>
                     <td>
                         <div class="fw-semibold text-dark text-truncate" style="max-width: 150px;" title="<?= htmlspecialchars($row['title'], ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($row['title'], ENT_QUOTES, 'UTF-8') ?></div>
@@ -330,7 +328,7 @@ ob_start();
     <?php if (!empty($challanRows)): ?>
         <tfoot class="table-light">
             <tr class="fw-bold font-size-12 text-dark">
-                <td colspan="5" class="ps-3">
+                <td colspan="4" class="ps-3">
                     TOTAL MATCHING CHALLANS: <?= (int)$challanData['total_challans'] ?> (<?= (int)$challanData['paid_count'] ?> PAID &bull; <?= (int)$challanData['open_count'] ?> OPEN)
                     <?php if ((float)$challanData['discount_value'] > 0): ?>
                         &bull; <span class="text-muted fw-normal">Total Concessions: <?= htmlspecialchars($currencySymbol, ENT_QUOTES, 'UTF-8') ?> <?= number_format((float)$challanData['discount_value'], 2) ?></span>
@@ -352,6 +350,42 @@ $content_shell_header_html = '';
 
 include __DIR__ . '/components/report_content_shell.php';
 ?>
+
+<?php if (($challanData['page_size'] ?? 0) > 0 && ($challanData['total_challans'] ?? 0) > 0):
+    $challanPage = (int)$challanData['page'];
+    $challanPageSize = (int)$challanData['page_size'];
+    $challanTotalPages = (int)$challanData['total_pages'];
+    $challanPageUrl = static function (int $targetPage): string {
+        $params = $_GET;
+        unset($params['action']);
+        $params['report'] = 'challan-register';
+        $params['challan_page'] = $targetPage;
+        return 'fee_reports.php?' . http_build_query($params);
+    };
+?>
+<nav class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3" aria-label="Invoice payments pages">
+    <span class="small text-muted">Showing <?= (($challanPage - 1) * $challanPageSize) + 1 ?>–<?= min($challanPage * $challanPageSize, (int)$challanData['total_challans']) ?> of <?= (int)$challanData['total_challans'] ?> charges</span>
+    <?php if ($challanTotalPages > 1): ?>
+    <div class="d-flex flex-wrap gap-1">
+        <?php if ($challanPage > 1):
+            $previousUrl = $challanPageUrl($challanPage - 1);
+        ?>
+            <a class="btn btn-sm btn-outline-primary" href="<?= htmlspecialchars($previousUrl, ENT_QUOTES, 'UTF-8') ?>" data-module="<?= htmlspecialchars($previousUrl, ENT_QUOTES, 'UTF-8') ?>">Previous</a>
+        <?php endif; ?>
+        <?php foreach (range(max(1, $challanPage - 2), min($challanTotalPages, $challanPage + 2)) as $targetPage):
+            $pageUrl = $challanPageUrl($targetPage);
+        ?>
+            <a class="btn btn-sm <?= $targetPage === $challanPage ? 'btn-primary' : 'btn-outline-primary' ?>" href="<?= htmlspecialchars($pageUrl, ENT_QUOTES, 'UTF-8') ?>" data-module="<?= htmlspecialchars($pageUrl, ENT_QUOTES, 'UTF-8') ?>" <?= $targetPage === $challanPage ? 'aria-current="page"' : '' ?>><?= $targetPage ?></a>
+        <?php endforeach; ?>
+        <?php if ($challanPage < $challanTotalPages):
+            $nextUrl = $challanPageUrl($challanPage + 1);
+        ?>
+            <a class="btn btn-sm btn-outline-primary" href="<?= htmlspecialchars($nextUrl, ENT_QUOTES, 'UTF-8') ?>" data-module="<?= htmlspecialchars($nextUrl, ENT_QUOTES, 'UTF-8') ?>">Next</a>
+        <?php endif; ?>
+    </div>
+    <?php endif; ?>
+</nav>
+<?php endif; ?>
 
 <?php if (!empty($challanData['is_truncated'])): ?>
     <div class="alert alert-warning py-2 px-3 font-size-12 rounded-2 mt-3 d-flex align-items-center gap-2">
