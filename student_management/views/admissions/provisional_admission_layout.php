@@ -291,11 +291,11 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                                             <input type="number" class="form-control fee-plan-control" name="admission_interval_months" id="provisionalAdmissionIntervalMonths" min="1" max="12" value="1" disabled>
                                         </div>
                                         <div class="fee-plan-col-plan">
-                                            <div class="fee-plan-label">Management-Approved Terms</div>
-                                            <input type="text" class="form-control fee-plan-control" name="admission_arrangement_notes" id="provisionalAdmissionArrangementNotes" maxlength="500" placeholder="Who approved the deposit and future payments?" disabled>
+                                            <div class="fee-plan-label">Management-Approved Terms <span class="text-danger">*</span></div>
+                                            <input type="text" class="form-control fee-plan-control" name="admission_arrangement_notes" id="provisionalAdmissionArrangementNotes" maxlength="500" minlength="5" placeholder="Approver name and agreed payment schedule" disabled>
                                         </div>
                                     </div>
-                                    <div class="form-text mt-1">The full admission package remains payable. With installments, only Pay Now is invoiced today. Tuition billing begins after the admission balance is fully paid.</div>
+                                    <div class="form-text mt-1">The full admission package remains payable. With installments, only Pay Now is invoiced today. Tuition billing starts no earlier than the month after the admission balance is fully paid.</div>
                                 </div>
 
                                 <div class="fee-plan-row" data-provisional-fee-row data-billing-mode="installments">
@@ -345,7 +345,7 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                                         </div>
                                         <div class="fee-plan-col-due">
                                             <div class="fee-plan-label" id="provisionalTuitionDateLabel">First Due Date</div>
-                                            <input type="date" class="form-control fee-plan-control" name="first_due_date" id="provisionalDueDate" value="<?= htmlspecialchars($tuitionFirstDueDate, ENT_QUOTES, 'UTF-8') ?>" required>
+                                            <input type="date" class="form-control fee-plan-control" name="first_due_date" id="provisionalDueDate" value="<?= htmlspecialchars($tuitionFirstDueDate, ENT_QUOTES, 'UTF-8') ?>" aria-describedby="provisionalTuitionDateHelp" required>
                                         </div>
                                         <div class="fee-plan-col-due d-none" data-promise-field>
                                             <div class="fee-plan-label">Promise Due Date</div>
@@ -356,6 +356,7 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                                             <input type="text" class="form-control fee-plan-control" name="arrangement_notes" id="provisionalArrangementNotes" maxlength="500" placeholder="Optional management-approved terms">
                                         </div>
                                     </div>
+                                    <div class="form-text mt-1 d-none" id="provisionalTuitionDateHelp">This date is the earliest allowed tuition date, not a scheduled bill. Tuition billing starts in the month after the admission balance is fully paid, or on this date if later.</div>
                                 </div>
 
                                 <div id="provisionalFeePlansPayableSummary" class="fee-plan-total-summary d-none" aria-live="polite">
