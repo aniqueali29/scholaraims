@@ -1737,6 +1737,81 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     padding: var(--sa-modal-footer-y) var(--sa-modal-footer-x);
 }
 
+/* Payment Lifecycle uses the same blue, slate, and soft-card treatment as the student directory. */
+.payment-lifecycle-modal .modal-content {
+    border: 0;
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.24);
+}
+
+.payment-lifecycle-modal .modal-header { padding: 18px 24px; border-bottom: 1px solid #e8edf4; }
+.payment-lifecycle-heading { display: flex; align-items: center; min-width: 0; gap: 14px; }
+.payment-lifecycle-heading-icon, .payment-lifecycle-summary-icon {
+    display: grid; place-items: center; flex: 0 0 auto;
+    width: 44px; height: 44px; border-radius: 12px;
+    color: #155bd4; background: #eaf2ff;
+}
+.payment-lifecycle-heading .modal-title { color: #172033; font-weight: 750; font-size: 1.2rem; }
+.payment-lifecycle-heading small { display: block; margin-top: 3px; color: #64748b; }
+.payment-lifecycle-modal .modal-body { padding: 22px 24px 28px; background: #f6f8fc; }
+.payment-lifecycle-note {
+    display: flex; align-items: flex-start; gap: 9px;
+    margin-bottom: 18px; padding: 11px 14px;
+    border: 1px solid #dbeafe; border-radius: 10px;
+    color: #475569; background: #eff6ff; font-size: .82rem;
+}
+.payment-lifecycle-note i { margin-top: 2px; color: #2563eb; }
+.payment-lifecycle-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 22px; }
+.payment-lifecycle-summary-card {
+    min-width: 0; padding: 16px; border: 1px solid #e2e8f0;
+    border-radius: 14px; background: #fff;
+}
+.payment-lifecycle-summary-icon { width: 34px; height: 34px; margin-bottom: 12px; font-size: .9rem; }
+.payment-lifecycle-summary-card.is-received .payment-lifecycle-summary-icon { color: #078052; background: #e7f7ef; }
+.payment-lifecycle-summary-card.is-outstanding .payment-lifecycle-summary-icon { color: #df3446; background: #fff0f1; }
+.payment-lifecycle-summary-card.is-projected .payment-lifecycle-summary-icon { color: #7358c7; background: #f2efff; }
+.payment-lifecycle-summary-label { display: block; color: #64748b; font-size: .75rem; font-weight: 650; }
+.payment-lifecycle-summary-card strong { display: block; margin-top: 3px; color: #172033; font-size: clamp(1rem, 1.5vw, 1.25rem); overflow-wrap: anywhere; }
+.payment-lifecycle-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
+.payment-lifecycle-toolbar h6 { margin: 0; color: #172033; font-weight: 750; }
+.payment-lifecycle-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.payment-lifecycle-filters button {
+    padding: 6px 13px; border: 1px solid #d5deec; border-radius: 999px;
+    color: #475569; background: #fff; font-size: .78rem; font-weight: 650;
+}
+.payment-lifecycle-filters button:hover, .payment-lifecycle-filters button:focus-visible { border-color: #2563eb; color: #155bd4; }
+.payment-lifecycle-filters button.is-active { border-color: #155bd4; color: #fff; background: #155bd4; }
+.payment-lifecycle-filters button.is-active:hover, .payment-lifecycle-filters button.is-active:focus-visible { color: #fff; }
+.payment-lifecycle-month { margin: 22px 0 10px; color: #155bd4; font-size: .86rem; font-weight: 750; }
+.payment-lifecycle-item {
+    position: relative; margin-bottom: 10px; padding: 17px 18px 15px;
+    border: 1px solid #e2e8f0; border-left: 3px solid #bdc8d7;
+    border-radius: 12px; background: #fff;
+}
+.payment-lifecycle-item.is-paid, .payment-lifecycle-item.is-paid_late { border-left-color: #16a36a; }
+.payment-lifecycle-item.is-overdue, .payment-lifecycle-item.is-partial_overdue { border-left-color: #e33a4e; }
+.payment-lifecycle-item.is-upcoming, .payment-lifecycle-item.is-held { border-left-color: #4c83e8; }
+.payment-lifecycle-item-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.payment-lifecycle-item-identity { min-width: 0; }
+.payment-lifecycle-item-identity strong { display: block; color: #172033; font-size: .9rem; line-height: 1.4; }
+.payment-lifecycle-item-meta { margin-top: 3px; color: #64748b; font-size: .75rem; overflow-wrap: anywhere; }
+.payment-lifecycle-status { flex: 0 0 auto; max-width: 45%; padding: 5px 9px; border-radius: 999px; font-size: .69rem; font-weight: 700; text-align: center; white-space: normal; }
+.payment-lifecycle-figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 15px; padding-top: 12px; border-top: 1px solid #eef2f7; }
+.payment-lifecycle-figure span, .payment-lifecycle-figure strong { display: block; }
+.payment-lifecycle-figure span { color: #64748b; font-size: .7rem; }
+.payment-lifecycle-figure strong { margin-top: 2px; color: #334155; font-size: .8rem; overflow-wrap: anywhere; }
+.payment-lifecycle-item-note { margin-top: 12px; color: #64748b; font-size: .75rem; line-height: 1.4; }
+.payment-lifecycle-item-note.is-received { color: #078052; }
+.payment-lifecycle-empty { padding: 32px; border: 1px dashed #cbd5e1; border-radius: 12px; color: #64748b; background: #fff; text-align: center; }
+
+@media (max-width: 767px) {
+    .payment-lifecycle-modal .modal-header, .payment-lifecycle-modal .modal-body { padding: 16px; }
+    .payment-lifecycle-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .payment-lifecycle-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .payment-lifecycle-status { max-width: 52%; }
+}
+
 .form-label-pro {
     font-size: 0.85rem;
     font-weight: 600;
