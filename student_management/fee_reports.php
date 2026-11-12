@@ -746,7 +746,7 @@ if ($active_report === 'student-ledger') {
         $conn,
         (int)$institution_id,
         $active_session_id ? (int)$active_session_id : null,
-        $challan_filters,
+        $challan_filters + ['page_size' => 50, 'page' => (int)($_GET['challan_page'] ?? 1)],
         $institution['timezone'] ?? 'Asia/Karachi'
     );
 } elseif ($active_report === 'installment-balances') {

@@ -1478,7 +1478,8 @@ class FeeReportService {
         $validStatuses = ['all', 'paid', 'partial', 'unpaid', 'overdue'];
         $requestedStatus = $filters['status'] ?? 'all';
         $status = in_array($requestedStatus, $validStatuses, true) ? $requestedStatus : 'all';
-        $source = in_array($filters['source'] ?? 'all', ['all', 'invoices', 'admissions'], true) ? $filters['source'] : 'all';
+        $requestedSource = $filters['source'] ?? 'all';
+        $source = in_array($requestedSource, ['all', 'invoices', 'admissions'], true) ? $requestedSource : 'all';
         $technologyId = max(0, (int)($filters['technology_id'] ?? 0));
         $validShifts = ['all', 'Morning', 'Evening', 'Weekend'];
         $requestedShift = (string)($filters['shift'] ?? 'all');
@@ -1488,11 +1489,18 @@ class FeeReportService {
         $search = substr(trim((string)($filters['search'] ?? '')), 0, 100);
         $requestedLimit = isset($filters['limit']) ? (int)$filters['limit'] : 1000;
         $rowLimit = $requestedLimit === 0 ? 0 : max(1, min(10000, $requestedLimit));
+        $pageSize = isset($filters['page_size']) ? max(1, min(200, (int)$filters['page_size'])) : 0;
+        $maxPage = $pageSize > 0 ? (int)ceil(10000 / $pageSize) : 1;
+        $requestedPage = $pageSize > 0 ? max(1, min($maxPage, (int)($filters['page'] ?? 1))) : 1;
+        $fetchLimit = $pageSize > 0 ? $pageSize * $requestedPage : $rowLimit;
 
         $where = ['i.institution_id = ?'];
         $where[] = 'NOT EXISTS (SELECT 1 FROM admission_form_vouchers reconciled_form WHERE reconciled_form.institution_id = i.institution_id AND reconciled_form.superseded_fee_invoice_id = i.id)';
+        $admissionInvoiceWhere = "(EXISTS (SELECT 1 FROM student_fee_plan_assignments admission_assignment WHERE admission_assignment.id = i.fee_assignment_id AND admission_assignment.institution_id = i.institution_id AND admission_assignment.financial_purpose = 'admission') OR EXISTS (SELECT 1 FROM fee_plans admission_plan WHERE admission_plan.id = i.fee_plan_id AND admission_plan.institution_id = i.institution_id AND admission_plan.plan_type = 'admission'))";
         if ($source === 'admissions') {
-            $where[] = "(EXISTS (SELECT 1 FROM student_fee_plan_assignments admission_assignment WHERE admission_assignment.id = i.fee_assignment_id AND admission_assignment.institution_id = i.institution_id AND admission_assignment.financial_purpose = 'admission') OR EXISTS (SELECT 1 FROM fee_plans admission_plan WHERE admission_plan.id = i.fee_plan_id AND admission_plan.institution_id = i.institution_id AND admission_plan.plan_type = 'admission'))";
+            $where[] = $admissionInvoiceWhere;
+        } elseif ($source === 'invoices') {
+            $where[] = 'NOT ' . $admissionInvoiceWhere;
         }
         $params = [$institutionId];
         $types = 'i';
@@ -1618,8 +1626,8 @@ class FeeReportService {
                      WHERE fp.invoice_id = i.id AND fp.institution_id = i.institution_id AND fp.status = 'captured') AS last_payment_date
             FROM fee_invoices i {$joins}
             WHERE {$whereSql}
-            ORDER BY COALESCE(i.issued_at, i.created_at) DESC, i.id DESC";
-        if ($rowLimit > 0) $rowsSql .= " LIMIT {$rowLimit}";
+            ORDER BY DATE(COALESCE(i.issued_at, i.created_at)) DESC, i.id DESC";
+        if ($fetchLimit > 0) $rowsSql .= " LIMIT {$fetchLimit}";
         $rowsStmt = $conn->prepare($rowsSql);
         if (!$rowsStmt) throw new RuntimeException('Unable to prepare challan register rows.');
         $rowsStmt->bind_param($types, ...$params);
@@ -1740,7 +1748,7 @@ class FeeReportService {
             $voucherMonthlyStmt->close();
             usort($monthlySummary, static fn($a, $b) => strcmp($a['issue_month'], $b['issue_month']));
             $voucherRowsSql = "SELECT v.id AS invoice_id, v.student_id, v.voucher_no AS consumer_number, v.voucher_no AS challan_number, v.issue_date, v.due_date, 'Admission Form Fee' AS title, 'Admission Form Fee' AS fee_heads, v.amount AS total_amount, 0 AS discount_amount, v.paid_amount, v.token, v.candidate_name AS student_name, s.roll_no, s.class_name, s.shift, COALESCE(t.name, d.name, 'N/A') AS program_name, COALESCE(NULLIF(sess.name, ''), sess.session_name, 'N/A') AS session_name, v.paid_at AS last_payment_date FROM admission_form_vouchers v {$voucherJoins} LEFT JOIN academic_sessions sess ON sess.id = v.session_id AND sess.institution_id = v.institution_id LEFT JOIN technologies t ON t.id = v.technology_id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = v.institution_id) LEFT JOIN departments d ON d.id = t.dept_id AND d.institution_id = v.institution_id WHERE {$voucherWhereSql} ORDER BY v.issue_date DESC, v.id DESC";
-            if ($rowLimit > 0) $voucherRowsSql .= " LIMIT {$rowLimit}";
+            if ($fetchLimit > 0) $voucherRowsSql .= " LIMIT {$fetchLimit}";
             $voucherRowsStmt = $conn->prepare($voucherRowsSql);
             if (!$voucherRowsStmt) throw new RuntimeException('Unable to prepare admission voucher rows.');
             $voucherRowsStmt->bind_param($voucherTypes, ...$voucherParams);
@@ -1754,8 +1762,10 @@ class FeeReportService {
                 $rows[] = $voucherRow;
             }
             $voucherRowsStmt->close();
-            usort($rows, static fn($a, $b) => strcmp($b['issue_date'], $a['issue_date']) ?: strcmp((string)$b['invoice_id'], (string)$a['invoice_id']));
-            if ($rowLimit > 0) $rows = array_slice($rows, 0, $rowLimit);
+            usort($rows, static fn($a, $b) => strcmp($b['issue_date'], $a['issue_date'])
+                ?: ((int)$b['invoice_id'] <=> (int)$a['invoice_id'])
+                ?: strcmp($b['source_type'], $a['source_type']));
+            if ($pageSize === 0 && $rowLimit > 0) $rows = array_slice($rows, 0, $rowLimit);
         }
 
         $availableTechnologies = [];
@@ -1777,6 +1787,9 @@ class FeeReportService {
 
         $totalChallans = (int)($summary['total_challans'] ?? 0);
         $paidCount = (int)($summary['paid_count'] ?? 0);
+        $totalPages = $pageSize > 0 ? min($maxPage, max(1, (int)ceil($totalChallans / $pageSize))) : 1;
+        $page = min($requestedPage, $totalPages);
+        if ($pageSize > 0) $rows = array_slice($rows, ($page - 1) * $pageSize, $pageSize);
         return [
             'total_challans'         => $totalChallans,
             'paid_count'             => $paidCount,
@@ -1786,7 +1799,10 @@ class FeeReportService {
             'paid_value'             => round((float)($summary['paid_value'] ?? 0), 2),
             'outstanding_value'      => round((float)($summary['outstanding_value'] ?? 0), 2),
             'monthly_summary'        => $monthlySummary,
-            'is_truncated'           => $totalChallans > count($rows),
+            'is_truncated'           => $pageSize === 0 && $totalChallans > count($rows),
+            'page'                   => $page,
+            'page_size'              => $pageSize,
+            'total_pages'            => $totalPages,
             'available_technologies' => $availableTechnologies,
             'rows'                   => $rows,
             'filters'                => [
@@ -1804,6 +1820,7 @@ class FeeReportService {
     }
 
     public static function exportChallanRegisterCsv(mysqli $conn, int $institutionId, ?int $sessionId = null, array $filters = [], string $instTz = 'Asia/Karachi', ?callable $onPrepared = null): void {
+        unset($filters['page_size'], $filters['page']);
         $filters['limit'] = 0;
         $report = self::getChallanRegisterReport($conn, $institutionId, $sessionId, $filters, $instTz);
         $currencyCode = defined('INST_CURRENCY_CODE') && INST_CURRENCY_CODE !== '' ? INST_CURRENCY_CODE : 'PKR';

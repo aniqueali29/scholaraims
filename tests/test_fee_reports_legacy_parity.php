@@ -351,7 +351,7 @@ try {
     // Check fee_reports.js handles unloaded tab click and form submit
     $jsContent = file_get_contents(__DIR__ . '/../student_management/assets/js/fee_reports.js');
     test_assert(strpos($jsContent, 'tab-daily-cash-btn') !== false, "fee_reports.js must handle tab-daily-cash-btn");
-    test_assert(strpos($jsContent, 'dailyCashFilterForm') !== false, "fee_reports.js must handle dailyCashFilterForm");
+    test_assert(strpos($jsContent, '.fee-report-filter-form[data-ajax-self="1"]') !== false, "fee_reports.js must handle report filter forms");
     test_assert(strpos($jsContent, 'dailyCashTable') !== false, "fee_reports.js must initialize dailyCashTable");
     test_assert(strpos($jsContent, "tabKey === 'daily-cash'") !== false, "fee_reports.js must preserve the canonical daily_cash tab key");
 
@@ -476,6 +476,13 @@ try {
     test_assert($allSources['total_challans'] === 3 && abs($allSources['paid_value'] - 3500.00) < 0.01, 'All sources must combine invoices and admission form vouchers');
     test_assert($raisedOnly['total_challans'] === 2 && $raisedOnly['filters']['source'] === 'invoices', 'Raised invoices filter must exclude admission form vouchers');
     test_assert($admissionsOnly['total_challans'] === 1 && $admissionsOnly['rows'][0]['source_type'] === 'admission_form', 'Admissions filter must include admission form vouchers');
+    $pagedCharges = [];
+    foreach ([1, 2, 3] as $pageNumber) {
+        $pageResult = FeeService::getChallanRegisterReport($conn, $t1Id, $s1Id, $sourceFilters + ['page_size' => 1, 'page' => $pageNumber]);
+        test_assert($pageResult['total_challans'] === 3 && $pageResult['total_pages'] === 3 && count($pageResult['rows']) === 1, 'Page size must not change report totals');
+        $pagedCharges[] = $pageResult['rows'][0]['source_type'] . ':' . $pageResult['rows'][0]['invoice_id'];
+    }
+    test_assert(count(array_unique($pagedCharges)) === 3, 'Each report page must show a distinct charge');
     test_assert(FeeService::getChallanRegisterReport($conn, $t2Id, $s2Id, $sourceFilters + ['source' => 'admissions'])['total_challans'] === 1, 'Admission voucher sources must remain tenant scoped');
     $admissionPlanStmt = $conn->prepare("INSERT INTO fee_plans (institution_id, name, plan_type, total_amount, session_id, is_active) VALUES (?, ?, 'admission', 500.00, ?, 1)");
     $admissionPlanName = $prefix . 'Admission_Plan';
@@ -489,6 +496,8 @@ try {
     test_assert($linkAdmissionStmt->execute(), 'Could not link admission fee invoice fixture');
     $admissionsWithInvoice = FeeService::getChallanRegisterReport($conn, $t1Id, $s1Id, $sourceFilters + ['source' => 'admissions']);
     test_assert($admissionsWithInvoice['total_challans'] === 2 && abs($admissionsWithInvoice['issued_value'] - 1500.00) < 0.01, 'Admissions must include both form vouchers and academic admission fee invoices');
+    $raisedWithoutAdmission = FeeService::getChallanRegisterReport($conn, $t1Id, $s1Id, $sourceFilters + ['source' => 'invoices']);
+    test_assert($raisedWithoutAdmission['total_challans'] === 1 && $raisedWithoutAdmission['rows'][0]['consumer_number'] === $consumer1, 'Raised invoices must exclude academic admission fee invoices');
     $linkAdmissionStmt->close();
     $restoreInvoicePlan = $conn->prepare('UPDATE fee_invoices SET fee_plan_id = NULL WHERE id = ? AND institution_id = ?');
     $restoreInvoicePlan->bind_param('ii', $inv2Id, $t1Id);
@@ -508,6 +517,7 @@ try {
     test_assert(FeeReportService::resolveReportSlug(null, 'challans') === 'challan-register', "Legacy tab=challans must resolve to canonical challan-register");
     test_assert(strpos($challanView, 'id="challanRegisterFilterForm"') !== false, "Challan register filter form missing");
     test_assert(strpos($challanView, 'name="challan_source"') !== false, "Challan register source filter missing");
+    test_assert(strpos($challanView, "'challan_page'") !== false, "Challan register page links must preserve filters");
     test_assert(strpos($challanView, 'id="challanRegisterTable"') !== false, "Challan register table missing");
     test_assert(strpos($jsContent, '#tab-challans-btn') !== false, "JavaScript must handle the lazy challan tab");
 
@@ -704,7 +714,7 @@ try {
     test_assert(strpos($otherFeeView, 'id="otherFeeRegisterTable"') !== false, "Other Fee table missing");
     test_assert(strpos($otherFeeView, 'Invoice Issue Date') !== false, "Other Fee date basis disclosure missing");
     test_assert(strpos($otherFeeView, 'Legacy title fallback') !== false, "Other Fee fallback disclosure missing");
-    test_assert(strpos($jsContent, '#otherFeeFilterForm') !== false, "Fee Reports JavaScript must handle the embedded Other Fee filters");
+    test_assert(strpos($jsContent, '.fee-report-filter-form[data-ajax-self="1"]') !== false, "Fee Reports JavaScript must handle embedded report filters");
 
     $tmpOtherFeeCsv = __DIR__ . '/tmp_other_fee_csv_' . bin2hex(random_bytes(4)) . '.php';
     $otherFeeRunner = "<?php\n"
