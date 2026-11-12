@@ -1786,12 +1786,9 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 .payment-lifecycle-month { margin: 22px 0 10px; color: #155bd4; font-size: .86rem; font-weight: 750; }
 .payment-lifecycle-item {
     position: relative; margin-bottom: 10px; padding: 17px 18px 15px;
-    border: 1px solid #e2e8f0; border-left: 3px solid #bdc8d7;
+    border: 1px solid #e2e8f0;
     border-radius: 12px; background: #fff;
 }
-.payment-lifecycle-item.is-paid, .payment-lifecycle-item.is-paid_late { border-left-color: #16a36a; }
-.payment-lifecycle-item.is-overdue, .payment-lifecycle-item.is-partial_overdue { border-left-color: #e33a4e; }
-.payment-lifecycle-item.is-upcoming, .payment-lifecycle-item.is-held { border-left-color: #4c83e8; }
 .payment-lifecycle-item-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .payment-lifecycle-item-identity { min-width: 0; }
 .payment-lifecycle-item-identity strong { display: block; color: #172033; font-size: .9rem; line-height: 1.4; }
