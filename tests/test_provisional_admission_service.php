@@ -824,16 +824,12 @@ try {
     $depositPayload['fee_plan_assignments'][0] = [
         'fee_plan_id' => $depositPlanId, 'billing_mode' => 'installments', 'installment_count' => 4,
         'first_installment_amount' => 5000, 'interval_months' => 1, 'first_due_date' => $businessDate,
-        'arrangement_notes' => 'DEV_TEST management approved Rs. 5,000 admission deposit',
+        'arrangement_notes' => '',
     ];
     $invalidDepositPayload = $depositPayload;
     $invalidDepositPayload['fee_plan_assignments'][0]['first_installment_amount'] = 20000;
     provisionalAssert(($provisionalService->createFromPaidVoucher($invalidDepositPayload, $email, $restoreActorId, true)['status'] ?? '') === 'error',
         'Admission deposit cannot equal the full package under installment billing');
-    $invalidDepositPayload = $depositPayload;
-    $invalidDepositPayload['fee_plan_assignments'][0]['arrangement_notes'] = '';
-    provisionalAssert(($provisionalService->createFromPaidVoucher($invalidDepositPayload, $email, $restoreActorId, true)['status'] ?? '') === 'error',
-        'Admission deposit requires management-approved terms');
     $invalidDepositPayload = $depositPayload;
     $invalidDepositPayload['fee_plan_assignments'][0]['initial_installment_count'] = 4;
     provisionalAssert(($provisionalService->createFromPaidVoucher($invalidDepositPayload, $email, $restoreActorId, true)['status'] ?? '') === 'error',
@@ -845,7 +841,7 @@ try {
     provisionalAssert(($provisionalService->createFromPaidVoucher($depositPayload, $email)['status'] ?? '') === 'error',
         'Admission installments require an explicitly authorized finance approver');
     $depositCreated = $provisionalService->createFromPaidVoucher($depositPayload, $email, $restoreActorId, true);
-    provisionalAssert(($depositCreated['status'] ?? '') === 'success', 'Rs. 20,000 admission package accepts a Rs. 5,000 first installment');
+    provisionalAssert(($depositCreated['status'] ?? '') === 'success', 'Admission installments accept an empty optional terms note');
     $depositStudentId = (int)($depositCreated['student_id'] ?? 0);
     if ($depositStudentId > 0) $studentIds[] = $depositStudentId;
     $depositAssignment = $conn->query("SELECT id, contract_net_amount, first_installment_amount, recurring_amount, next_installment_no

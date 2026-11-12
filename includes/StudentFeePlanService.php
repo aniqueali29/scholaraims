@@ -532,9 +532,6 @@ class StudentFeePlanService {
                     if ($submittedFirst === null || !is_finite($submittedFirst) || $submittedFirst <= 0 || $submittedFirst >= $planTotal) {
                         return ['valid' => false, 'message' => 'Admission Pay Now must be greater than zero and less than the full admission package.'];
                     }
-                    if (mb_strlen(trim((string)($a['arrangement_notes'] ?? ''))) < 5) {
-                        return ['valid' => false, 'message' => 'Admission installments require management-approved terms.'];
-                    }
                     $firstInstallmentAmount = $submittedFirst;
                     $recurringAmount = round(($planTotal - $submittedFirst) / ($instCount - $initialInstallmentCount), 2);
                 } elseif ($preserveSubmittedSchedule && $submittedFirst !== null && $submittedRecurring !== null) {

@@ -305,7 +305,7 @@ class ProvisionalAdmissionService {
                     "Approved admission installment terms for {$provisionalReference}: first payment "
                     . (string)($assignment['first_installment_amount'] ?? '') . ', count '
                     . (string)($assignment['installment_count'] ?? '') . ', terms: '
-                    . (string)($assignment['arrangement_notes'] ?? ''))) {
+                    . (trim((string)($assignment['arrangement_notes'] ?? '')) ?: 'none provided'))) {
                     throw new RuntimeException('Unable to record the admission payment terms approval.');
                 }
             }

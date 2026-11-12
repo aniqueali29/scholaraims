@@ -488,7 +488,7 @@
         [admissionInstallments, admissionInitialInstallments].forEach(function (field) { field?.classList.toggle('d-none', !installmentsMode); });
         root.querySelectorAll('[data-admission-one-time-placeholder]').forEach(function (field) { field.classList.toggle('d-none', installmentsMode); });
         [admissionInstallments, admissionInitialInstallments, admissionFirstAmount, admissionIntervalMonths, admissionArrangementNotes].forEach(function (field) {
-          if (field) { field.disabled = !installmentsMode; field.required = installmentsMode; }
+          if (field) { field.disabled = !installmentsMode; field.required = installmentsMode && field !== admissionArrangementNotes; }
         });
         if (installmentsMode) prefillAdmissionTerms();
         if (tuitionBillingMode) {

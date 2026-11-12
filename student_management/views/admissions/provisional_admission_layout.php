@@ -301,8 +301,8 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                                             <input type="number" class="form-control fee-plan-control" name="admission_interval_months" id="provisionalAdmissionIntervalMonths" min="1" max="12" value="1" disabled>
                                         </div>
                                         <div class="fee-plan-col-plan">
-                                            <div class="fee-plan-label">Management-Approved Terms <span class="text-danger">*</span></div>
-                                            <input type="text" class="form-control fee-plan-control" name="admission_arrangement_notes" id="provisionalAdmissionArrangementNotes" maxlength="500" minlength="5" placeholder="Approver name and agreed payment schedule" disabled>
+                                            <div class="fee-plan-label">Management-Approved Terms (Optional)</div>
+                                            <input type="text" class="form-control fee-plan-control" name="admission_arrangement_notes" id="provisionalAdmissionArrangementNotes" maxlength="500" placeholder="Optional payment arrangement notes" disabled>
                                         </div>
                                     </div>
                                     <div class="form-text mt-1 d-none" id="provisionalAdmissionInstallmentHelp">First Billing Count groups that many admission installments into the Pay Now challan. The full package remains payable; tuition billing starts no earlier than the month after the admission balance is fully paid.</div>
