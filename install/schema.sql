@@ -2605,6 +2605,7 @@ CREATE TABLE IF NOT EXISTS `admission_form_vouchers` (
   `voucher_no` varchar(50) DEFAULT NULL,
   `token` varchar(64) NOT NULL,
   `candidate_name` varchar(150) NOT NULL,
+  `candidate_name_at_issue` varchar(150) DEFAULT NULL,
   `father_name` varchar(150) DEFAULT NULL,
   `phone` varchar(40) DEFAULT NULL,
   `email` varchar(255) DEFAULT NULL,

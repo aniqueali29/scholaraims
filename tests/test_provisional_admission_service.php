@@ -234,6 +234,17 @@ try {
     provisionalAssert(str_contains((string)($paidResult['message'] ?? ''), 'Finance email delivery is disabled'), 'Disabled Finance email is reported accurately');
     $workflow = (string)($conn->query("SELECT workflow_status FROM admission_form_vouchers WHERE id = " . (int)$firstVoucher['id'])->fetch_assoc()['workflow_status'] ?? '');
     provisionalAssert($workflow === 'form_paid', 'Paid form voucher is marked form_paid');
+    $verifiedCandidateName = "DEV_TEST Verified Candidate {$suffix}";
+    provisionalAssert(($voucherService->correctCandidateName((int)$firstVoucher['id'], $verifiedCandidateName, 'marksheet', 'Name verified against the original marksheet.', $email)['status'] ?? '') === 'success',
+        'Paid unlinked form name can be corrected against a document');
+    $correctedVoucher = $voucherService->findByRef((string)$firstVoucher['voucher_no'])['voucher'] ?? [];
+    provisionalAssert(($correctedVoucher['candidate_name'] ?? '') === $verifiedCandidateName
+        && ($correctedVoucher['candidate_name_at_issue'] ?? '') === "DEV_TEST Candidate One {$suffix}"
+        && ($correctedVoucher['status'] ?? '') === 'paid', 'Name correction preserves the original issued name and paid voucher');
+    provisionalAssert($voucherService->count(['q' => "DEV_TEST Candidate One {$suffix}"]) === 1
+        && $voucherService->count(['q' => $verifiedCandidateName]) === 1
+        && $voucherService->count(['q' => (string)$firstVoucher['voucher_no']]) === 1,
+        'Admission Intake finds the voucher by original name, corrected name, and voucher number');
     provisionalAssert($voucherService->countAccountingExceptions() === 1, 'Missing account setup leaves a visible form accounting exception');
     provisionalAssert(($voucherService->retryAccountingPosting((int)$firstVoucher['id'], $email)['status'] ?? '') === 'error', 'Accounting repair fails safely until accounts are configured');
     $cashCode = 'DEV-CASH-' . $suffix;
@@ -250,7 +261,7 @@ try {
     $auditDeleteVoucher = $makeVoucher("DEV_TEST Audit Delete {$suffix}");
     $auditFailureTrigger = 'dev_test_afv_audit_' . strtolower($suffix);
     $conn->query("CREATE TRIGGER `{$auditFailureTrigger}` BEFORE INSERT ON audit_events FOR EACH ROW BEGIN
-        IF NEW.institution_id = {$institutionId} AND NEW.action_code IN ('ADMISSION_FORM_VOUCHER_CREATE', 'ADMISSION_FORM_VOUCHER_COLLECT', 'ADMISSION_FORM_VOUCHER_CANCEL', 'ADMISSION_FORM_VOUCHER_DELETE')
+        IF NEW.institution_id = {$institutionId} AND NEW.action_code IN ('ADMISSION_FORM_VOUCHER_CREATE', 'ADMISSION_FORM_VOUCHER_COLLECT', 'ADMISSION_FORM_VOUCHER_CANCEL', 'ADMISSION_FORM_VOUCHER_DELETE', 'ADMISSION_FORM_CANDIDATE_NAME_CORRECTED')
         THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'DEV_TEST audit writer failure'; END IF; END");
     $failedCreate = $makeVoucher("DEV_TEST Audit Create {$suffix}");
     provisionalAssert(($failedCreate['status'] ?? '') === 'error', 'Voucher creation rolls back when audit evidence fails');
@@ -263,6 +274,9 @@ try {
     provisionalAssert(($voucherService->deleteUnpaid((int)$auditDeleteVoucher['id'], $email)['status'] ?? '') === 'error'
         && (int)($conn->query('SELECT COUNT(*) AS n FROM admission_form_vouchers WHERE id = ' . (int)$auditDeleteVoucher['id'])->fetch_assoc()['n'] ?? 0) === 1,
         'Form deletion rolls back when audit evidence fails');
+    provisionalAssert(($voucherService->correctCandidateName((int)$firstVoucher['id'], 'DEV_TEST Audit Name', 'marksheet', 'Audit failure must preserve the name.', $email)['status'] ?? '') === 'error'
+        && (($voucherService->findByRef((string)$firstVoucher['voucher_no'])['voucher']['candidate_name'] ?? '') === $verifiedCandidateName),
+        'Name correction rolls back when audit evidence fails');
     $conn->query("DROP TRIGGER IF EXISTS `{$auditFailureTrigger}`");
     $auditFailureTrigger = '';
 
@@ -317,7 +331,10 @@ try {
     }
 
     $studentId = (int)($created['student_id'] ?? 0);
-    $student = $conn->query("SELECT roll_no, username, status, email FROM students WHERE institution_id = {$institutionId} AND id = {$studentId}")->fetch_assoc() ?: [];
+    $student = $conn->query("SELECT name, roll_no, username, status, email FROM students WHERE institution_id = {$institutionId} AND id = {$studentId}")->fetch_assoc() ?: [];
+    provisionalAssert(($student['name'] ?? '') === $verifiedCandidateName, 'Provisional admission uses the verified candidate name');
+    provisionalAssert(($voucherService->correctCandidateName((int)$firstVoucher['id'], 'DEV_TEST Later Edit', 'marksheet', 'Attempt after admission creation.', $email)['status'] ?? '') === 'error',
+        'Linked form name cannot be silently rewritten after admission creation');
     provisionalAssert(str_starts_with((string)($student['roll_no'] ?? ''), 'PA-'), 'Provisional reference is stored without assigning an official roll');
     provisionalAssert(empty($student['username']) && ($student['status'] ?? '') === 'pending_payment', 'Provisional student has no login and remains pending payment');
     provisionalAssert(filter_var($student['email'] ?? '', FILTER_VALIDATE_EMAIL) !== false, 'Candidate email is copied to the provisional student');
@@ -399,6 +416,8 @@ try {
     $otherStudentService = new StudentService($conn, $otherInstitutionId, $otherSessionId);
     provisionalAssert(($otherVoucherService->findByRef((string)$firstVoucher['voucher_no'])['status'] ?? '') === 'error', 'Cross-tenant form voucher reference is rejected');
     provisionalAssert(($otherVoucherService->markPaid((int)$firstVoucher['id'], $otherEmail)['status'] ?? '') === 'error', 'Cross-tenant form voucher ID cannot be paid');
+    provisionalAssert(($otherVoucherService->correctCandidateName((int)$firstVoucher['id'], 'DEV_TEST Foreign Edit', 'marksheet', 'Cross-tenant edit attempt.', $otherEmail)['status'] ?? '') === 'error',
+        'Cross-tenant form voucher name cannot be corrected');
     provisionalAssert(($otherProvisionalService->createFromPaidVoucher($payload((string)$firstVoucher['voucher_no']), $otherEmail)['status'] ?? '') === 'error', 'Cross-tenant voucher cannot create a provisional admission');
     $firstInvoiceId = (int)($conn->query("SELECT id FROM fee_invoices WHERE institution_id = {$institutionId} AND student_id = {$studentId} ORDER BY id LIMIT 1")->fetch_assoc()['id'] ?? 0);
     $crossTenantPayment = (new FeePaymentService($conn, $otherInstitutionId, $otherSessionId))->recordPayment($firstInvoiceId, 1.00, 'cash', 0, $otherEmail, ['institution_name' => $otherInstitutionName]);
@@ -425,6 +444,11 @@ try {
         echo '[INFO] Detail update error: ' . (string)($detailsUpdate['message'] ?? 'Unknown error') . "\n";
     }
     provisionalAssert(($detailsUpdate['status'] ?? '') === 'success', 'Admissions can update provisional candidate details');
+    $renamedIntakeRows = $voucherService->list(['q' => 'Dev Test Candidate One', 'admission_stage' => 'pending_payment'], 1, 25);
+    provisionalAssert(count($renamedIntakeRows) === 1
+        && ($renamedIntakeRows[0]['linked_student_name'] ?? '') === 'Dev Test Candidate One'
+        && ($renamedIntakeRows[0]['candidate_name'] ?? '') === $verifiedCandidateName,
+        'Admission Intake keeps the linked voucher discoverable after Edit Student changes the name');
     $preservedReference = (string)($conn->query("SELECT roll_no FROM students WHERE id = {$studentId} AND institution_id = {$institutionId}")->fetch_assoc()['roll_no'] ?? '');
     $assignmentCount = (int)($conn->query("SELECT COUNT(*) AS cnt FROM student_fee_plan_assignments WHERE student_id = {$studentId} AND institution_id = {$institutionId} AND status = 'active'")->fetch_assoc()['cnt'] ?? 0);
     provisionalAssert($preservedReference === (string)$created['provisional_reference'] && $assignmentCount === 2, 'Detail completion cannot replace provisional reference or fee packages');

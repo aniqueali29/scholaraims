@@ -234,6 +234,20 @@
   }, true);
 
   document.addEventListener('click', function (event) {
+    var correctionButton = event.target.closest('.js-open-candidate-name-correction');
+    if (correctionButton) {
+      event.preventDefault();
+      var correctionModal = document.getElementById('candidateNameCorrectionModal');
+      if (!correctionModal || !window.bootstrap) return;
+      correctionModal.querySelector('#candidateNameCorrectionId').value = correctionButton.dataset.id || '';
+      correctionModal.querySelector('#candidateNameCorrectionSummary').textContent =
+        (correctionButton.dataset.voucherNo || '') + ' · Name on paid form: ' + (correctionButton.dataset.candidate || '');
+      correctionModal.querySelector('#candidateNameCorrectionValue').value = correctionButton.dataset.candidate || '';
+      correctionModal.querySelector('#candidateNameCorrectionDocument').value = '';
+      correctionModal.querySelector('#candidateNameCorrectionReason').value = '';
+      window.bootstrap.Modal.getOrCreateInstance(correctionModal).show();
+      return;
+    }
     var restoreButton = event.target.closest('.js-open-admission-restore');
     if (restoreButton) {
       event.preventDefault();
