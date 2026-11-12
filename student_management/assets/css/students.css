@@ -2139,6 +2139,10 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     flex-wrap: wrap;
 }
 
+.admission-fee-plan-row > .fee-plan-row-inner + .fee-plan-row-inner {
+    margin-top: 12px;
+}
+
 @media (min-width: 768px) {
     .admission-fee-plan-row > .fee-plan-row-inner:first-child > .fee-plan-col-plan {
         flex: 1 1 270px;
