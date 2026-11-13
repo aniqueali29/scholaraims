@@ -140,26 +140,49 @@
     syncAdmissionType();
 
     let packageRequestSequence = 0;
-    const prefillInstallmentTerms = function (force) {
+    const prefillInstallmentTerms = function () {
       if (!installmentInput || !firstAmountInput || !recurringAmountInput) return;
+      if (tuitionBillingMode?.value !== 'installments') {
+        firstAmountInput.setCustomValidity('');
+        recurringAmountInput.setCustomValidity('');
+        return;
+      }
       const amount = Number(tuitionPlanSelect?.selectedOptions[0]?.dataset.amount || 0);
       const installments = Math.min(14, Math.max(2, Number(installmentInput.value || 8)));
       const dueNow = Math.min(installments - 1, Math.max(1, Number(initialInstallmentInput?.value || 1)));
-      if (amount <= 0) return;
+      if (amount <= 0) {
+        firstAmountInput.setCustomValidity('');
+        recurringAmountInput.setCustomValidity('');
+        return;
+      }
       if (!installmentInput.value) installmentInput.value = String(installments);
       if (initialInstallmentInput) {
         initialInstallmentInput.max = String(installments - 1);
         initialInstallmentInput.value = String(dueNow);
       }
       const splitAmount = (Math.round((amount / installments) * 100) / 100).toFixed(2);
-      if (force || firstAmountInput.value === '' || firstAmountInput.dataset.autoSplit === '1') {
+      if (firstAmountInput.value === '' || firstAmountInput.dataset.autoSplit === '1') {
         firstAmountInput.value = (Math.round((Number(splitAmount) * dueNow) * 100) / 100).toFixed(2);
         firstAmountInput.dataset.autoSplit = '1';
       }
-      if (force || recurringAmountInput.value === '' || recurringAmountInput.dataset.autoSplit === '1') {
-        recurringAmountInput.value = splitAmount;
+      if (recurringAmountInput.value === '' || recurringAmountInput.dataset.autoSplit === '1') {
+        const first = Number(firstAmountInput.value || 0);
+        recurringAmountInput.value = (Math.round((amount - first) / (installments - dueNow) * 100) / 100).toFixed(2);
         recurringAmountInput.dataset.autoSplit = '1';
       }
+      const first = Number(firstAmountInput.value || 0);
+      const recurring = Number(recurringAmountInput.value || 0);
+      const remainingLast = Math.round((amount - first - recurring * (installments - dueNow - 1)) * 100) / 100;
+      const valid = first > 0 && first < amount && recurring > 0 && remainingLast > 0;
+      const suggestedCount = recurring > 0 && first > 0 && first < amount
+        ? Math.ceil((amount - first) / recurring) + dueNow : 0;
+      const message = valid ? '' : 'These installments exceed the tuition package. Try ' + suggestedCount + ' installments or reduce the later amount.';
+      firstAmountInput.setCustomValidity(message);
+      recurringAmountInput.setCustomValidity(message);
+      const help = root.querySelector('#provisionalTuitionScheduleHelp');
+      if (help) help.textContent = valid
+        ? 'Next payment: ' + formatMoney(recurring) + '. Final payment: ' + formatMoney(remainingLast) + '. Package total: ' + formatMoney(amount) + '.'
+        : message;
     };
 
     const refreshFeePlanOptions = function () {
@@ -505,7 +528,7 @@
         const firstLabel = root.querySelector('#provisionalTuitionFirstLabel');
         const dateLabel = root.querySelector('#provisionalTuitionDateLabel');
         if (countLabel) countLabel.textContent = installmentsMode ? 'First Billing Count' : 'Due Now';
-        if (firstLabel) firstLabel.textContent = installmentsMode ? 'First Tuition Amount' : 'Due Now Amount';
+        if (firstLabel) firstLabel.textContent = 'First Tuition Amount';
         if (dateLabel) dateLabel.textContent = installmentsMode ? 'Not Before Tuition Date' : 'First Due Date';
         root.querySelector('#provisionalTuitionDateHelp')?.classList.toggle('d-none', !installmentsMode);
         updateFeeSummary();
@@ -537,11 +560,20 @@
           initialInstallmentInput.required = isInstallments;
         }
         if (firstAmountInput) {
-          firstAmountInput.required = isDeferred;
-          firstAmountInput.readOnly = isInstallments;
+          firstAmountInput.required = isInstallments || isDeferred;
+          firstAmountInput.readOnly = false;
         }
-        if (recurringAmountInput) recurringAmountInput.readOnly = isInstallments;
+        if (recurringAmountInput) {
+          recurringAmountInput.required = isInstallments;
+          recurringAmountInput.readOnly = false;
+        }
         if (promiseDueDate) promiseDueDate.required = isDeferred;
+        if (!isInstallments) {
+          firstAmountInput?.setCustomValidity('');
+          recurringAmountInput?.setCustomValidity('');
+          const scheduleHelp = root.querySelector('#provisionalTuitionScheduleHelp');
+          if (scheduleHelp) scheduleHelp.textContent = '';
+        }
         if (isInstallments) prefillInstallmentTerms(true);
         refreshDiscountPolicies();
         updateFeeSummary();
@@ -551,21 +583,21 @@
     }
     if (installmentInput) {
       installmentInput.addEventListener('input', function () {
-        prefillInstallmentTerms(true);
+        prefillInstallmentTerms(false);
         updateFeeSummary();
       });
       installmentInput.addEventListener('change', function () {
-        prefillInstallmentTerms(true);
+        prefillInstallmentTerms(false);
         updateFeeSummary();
       });
     }
     if (initialInstallmentInput) {
       initialInstallmentInput.addEventListener('input', function () {
-        prefillInstallmentTerms(true);
+        prefillInstallmentTerms(false);
         updateFeeSummary();
       });
       initialInstallmentInput.addEventListener('change', function () {
-        prefillInstallmentTerms(true);
+        prefillInstallmentTerms(false);
         updateFeeSummary();
       });
     }
@@ -576,7 +608,7 @@
       });
     }
     if (recurringAmountInput) {
-      recurringAmountInput.addEventListener('input', function () { delete recurringAmountInput.dataset.autoSplit; });
+      recurringAmountInput.addEventListener('input', function () { delete recurringAmountInput.dataset.autoSplit; prefillInstallmentTerms(false); });
     }
     [firstAmountInput, recurringAmountInput, intervalMonthsInput, promiseDueDate].forEach(function (input) {
       if (!input) return;

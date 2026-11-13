@@ -348,7 +348,8 @@ class StudentFeePlanService {
         ?int $technologyId = null,
         ?string $className = null,
         array $allowedExistingPolicyIds = [],
-        bool $preserveSubmittedSchedule = false
+        bool $preserveSubmittedSchedule = false,
+        bool $allowCustomTuitionSchedule = false
     ): array {
         if (empty($assignments)) {
             return ['valid' => true, 'assignments' => []];
@@ -534,6 +535,25 @@ class StudentFeePlanService {
                     }
                     $firstInstallmentAmount = $submittedFirst;
                     $recurringAmount = round(($planTotal - $submittedFirst) / ($instCount - $initialInstallmentCount), 2);
+                } elseif ($allowCustomTuitionSchedule && $mode === 'installments' && !$isAdmissionInstallment
+                    && ($submittedFirst !== null || $submittedRecurring !== null)) {
+                    $planTotal = round((float)$foundPlans[$pid]['total_amount'], 2);
+                    if ($submittedFirst === null || $submittedRecurring === null
+                        || !is_finite($submittedFirst) || !is_finite($submittedRecurring)) {
+                        return ['valid' => false, 'message' => 'Enter the first tuition amount and the later installment amount.'];
+                    }
+                    try {
+                        $this->buildInstallmentAmounts(
+                            $planTotal,
+                            $instCount - $initialInstallmentCount + 1,
+                            $submittedFirst,
+                            $submittedRecurring
+                        );
+                    } catch (InvalidArgumentException $error) {
+                        return ['valid' => false, 'message' => $error->getMessage()];
+                    }
+                    $firstInstallmentAmount = $submittedFirst;
+                    $recurringAmount = $submittedRecurring;
                 } elseif ($preserveSubmittedSchedule && $submittedFirst !== null && $submittedRecurring !== null) {
                     $scheduledTotal = round($submittedFirst + ($submittedRecurring * ($instCount - $initialInstallmentCount)), 2);
                     $planTotal = round((float)$foundPlans[$pid]['total_amount'], 2);

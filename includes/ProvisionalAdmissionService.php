@@ -129,7 +129,8 @@ class ProvisionalAdmissionService {
                 $sessionId,
                 $departmentId,
                 $technologyId,
-                $className
+                $className,
+                allowCustomTuitionSchedule: true
             );
             if (empty($validated['valid'])) {
                 throw new DomainException($validated['message'] ?? 'Invalid fee package selection.');

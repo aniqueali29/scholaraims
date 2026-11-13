@@ -342,11 +342,11 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                                             <input type="number" class="form-control fee-plan-control text-center" name="initial_installment_count" id="provisionalInitialInstallments" min="1" max="13" value="1" required>
                                         </div>
                                         <div class="fee-plan-col-installments" data-installment-field>
-                                            <div class="fee-plan-label" id="provisionalTuitionFirstLabel">Due Now Amount</div>
+                                            <div class="fee-plan-label" id="provisionalTuitionFirstLabel">First Tuition Amount</div>
                                             <input type="number" class="form-control fee-plan-control" name="first_installment_amount" id="provisionalFirstAmount" min="0.01" step="0.01" placeholder="Auto split">
                                         </div>
                                         <div class="fee-plan-col-installments" data-monthly-field>
-                                            <div class="fee-plan-label">Monthly Amount</div>
+                                            <div class="fee-plan-label">Later Installment Amount</div>
                                             <input type="number" class="form-control fee-plan-control" name="recurring_amount" id="provisionalRecurringAmount" min="0.01" step="0.01" placeholder="Auto split">
                                         </div>
                                         <div class="fee-plan-col-installments" data-monthly-field>
@@ -367,6 +367,7 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                                         </div>
                                     </div>
                                     <div class="form-text mt-1 d-none" id="provisionalTuitionDateHelp">This date is the earliest allowed tuition date, not a scheduled bill. Tuition billing starts in the month after the admission balance is fully paid, or on this date if later.</div>
+                                    <div class="form-text mt-1" id="provisionalTuitionScheduleHelp" aria-live="polite"></div>
                                 </div>
 
                                 <div id="provisionalFeePlansPayableSummary" class="fee-plan-total-summary d-none" aria-live="polite">
