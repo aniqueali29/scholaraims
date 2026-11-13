@@ -175,6 +175,11 @@
                 $admissionFeePaid = !empty($paymentProgress['admission_paid']);
                 $admissionInstallments = !empty($paymentProgress['admission_installments']);
                 $tuitionFirstPaid = !empty($paymentProgress['tuition_first_paid']);
+                $tuitionNet = (float)($paymentProgress['fee_summary']['tuition_total'] ?? 0);
+                $tuitionGross = (float)($paymentProgress['fee_summary']['tuition_gross'] ?? 0);
+                $tuitionDiscount = (float)($paymentProgress['fee_summary']['tuition_discount'] ?? 0);
+                $tuitionWaived = $tuitionGross > 0.009 && $tuitionNet <= 0.009 && $tuitionDiscount + 0.009 >= $tuitionGross;
+                $tuitionNeedsReview = $admissionInstallments && $tuitionNet <= 0.009 && !$tuitionWaived;
                 $nextRequiredInvoice = $paymentProgress['next_invoice'] ?? null;
                 $challanTokens = $paymentProgress['challan_tokens'] ?? [];
                 $reservationUntil = trim((string)($student['seat_reserved_until'] ?? ''));
@@ -400,8 +405,8 @@
                                 <span class="payment-due-pill <?php echo $admissionFeePaid ? 'is-paid' : 'is-due'; ?>">
                                     <i class="fas <?php echo $admissionFeePaid ? 'fa-check-circle' : 'fa-times-circle'; ?>"></i><?php echo $admissionInstallments ? 'Admission Deposit' : 'Admission Fee'; ?>
                                 </span>
-                                <span class="payment-due-pill <?php echo $tuitionFirstPaid ? 'is-paid' : ($admissionInstallments ? '' : 'is-due'); ?>">
-                                    <i class="fas <?php echo $tuitionFirstPaid ? 'fa-check-circle' : ($admissionInstallments ? 'fa-clock' : 'fa-times-circle'); ?>"></i><?php echo $admissionInstallments && !$tuitionFirstPaid ? 'Tuition Later' : 'Tuition #1'; ?>
+                                <span class="payment-due-pill <?php echo $tuitionFirstPaid || $tuitionWaived ? 'is-paid' : ($admissionInstallments && !$tuitionNeedsReview ? '' : 'is-due'); ?>">
+                                    <i class="fas <?php echo $tuitionFirstPaid || $tuitionWaived ? 'fa-check-circle' : ($admissionInstallments && !$tuitionNeedsReview ? 'fa-clock' : 'fa-times-circle'); ?>"></i><?php echo $tuitionWaived ? 'Tuition Waived' : ($tuitionNeedsReview ? 'Tuition Review' : ($admissionInstallments && !$tuitionFirstPaid ? 'Tuition Later' : 'Tuition #1')); ?>
                                 </span>
                             </div>
                             <div class="student-hold-until-cell <?php echo $reservationExpired ? 'is-expired' : ''; ?>">
@@ -434,8 +439,8 @@
                                 <span class="<?php echo $admissionFeePaid ? 'text-success' : 'text-danger'; ?>">
                                     <i class="fas <?php echo $admissionFeePaid ? 'fa-check-circle' : 'fa-times-circle'; ?> me-1"></i><?php echo $admissionInstallments ? 'Admission Deposit' : 'Admission Fee'; ?>
                                 </span>
-                                <span class="<?php echo $tuitionFirstPaid ? 'text-success' : ($admissionInstallments ? 'text-muted' : 'text-danger'); ?>">
-                                    <i class="fas <?php echo $tuitionFirstPaid ? 'fa-check-circle' : ($admissionInstallments ? 'fa-clock' : 'fa-times-circle'); ?> me-1"></i><?php echo $admissionInstallments && !$tuitionFirstPaid ? 'Tuition After Admission' : 'Tuition #1'; ?>
+                                <span class="<?php echo $tuitionFirstPaid || $tuitionWaived ? 'text-success' : ($admissionInstallments && !$tuitionNeedsReview ? 'text-muted' : 'text-danger'); ?>">
+                                    <i class="fas <?php echo $tuitionFirstPaid || $tuitionWaived ? 'fa-check-circle' : ($admissionInstallments && !$tuitionNeedsReview ? 'fa-clock' : 'fa-times-circle'); ?> me-1"></i><?php echo $tuitionWaived ? 'Tuition Waived' : ($tuitionNeedsReview ? 'Tuition Pricing Needs Review' : ($admissionInstallments && !$tuitionFirstPaid ? 'Tuition After Admission' : 'Tuition #1')); ?>
                                 </span>
                                 <?php if (($student['status'] ?? '') === 'pending_payment' && $reservationUntil !== ''): ?>
                                 <span class="<?php echo $reservationExpired ? 'text-danger' : 'text-muted'; ?>">
