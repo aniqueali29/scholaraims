@@ -184,6 +184,32 @@ try {
     $partialSelection = $autoApply->invoke($emergencyService,$partialCreditId,$institutionToday,$institution,$email,[$partialInvoiceId,PHP_INT_MAX]);
     $partialCreditBalance = (float)$conn->query("SELECT available_amount FROM student_fee_credits WHERE id={$partialCreditId} AND institution_id={$institutionId}")->fetch_column();
     advance_payment_assert(($partialSelection['status'] ?? '') === 'retained' && count($partialSelection['payment_ids'] ?? []) === 1 && $partialCreditBalance === 100.0, 'A later selected-voucher failure reports retained credit instead of a false complete success');
+
+    // A plan selection must settle its already-issued installment before billing the next one.
+    $stmt=$conn->prepare("UPDATE student_fee_plan_assignments SET contract_net_amount=20000.00,installment_count=4,next_installment_no=3,next_due_date=? WHERE id=? AND institution_id=?");
+    $stmt->bind_param('sii',$firstDueDate,$assignmentId,$institutionId); $stmt->execute(); $stmt->close();
+    $third=$invoiceService->createAssignmentCharge($studentId,$assignmentId,'scheduled',0.0,$firstDueDate,$userId,$email,$institution);
+    advance_payment_assert(($third['status'] ?? '') === 'success' && (float)($third['charge_amount'] ?? 0) === 5000.0,'A later Rs. 5,000 installment is issued');
+    $thirdInvoiceId=(int)($third['invoice_id'] ?? 0); if ($thirdInvoiceId>0) $invoiceIds[]=$thirdInvoiceId;
+    $planReceiptCode='F-'.substr(str_pad((string)random_int(1,99999),5,'0',STR_PAD_LEFT),-5);
+    $stmt=$conn->prepare("INSERT INTO emergency_receipts (institution_id,batch_id,receipt_code,verification_code,status,student_id,handwritten_roll_no,amount,received_date,reconciled_by,reconciled_at) VALUES (?,?,?,'PLANTEST','reconciled',?,?,10000.00,?, ?,NOW())");
+    $stmt->bind_param('iisissi',$institutionId,$emergencyBatchId,$planReceiptCode,$studentId,$rollNo,$institutionToday,$userId);
+    $stmt->execute(); $planReceiptId=(int)$stmt->insert_id; $stmt->close();
+    $stmt=$conn->prepare("INSERT INTO student_fee_credits (institution_id,session_id,student_id,emergency_receipt_id,original_amount,available_amount,created_by) VALUES (?,?,?,?,10000.00,10000.00,?)");
+    $stmt->bind_param('iiiii',$institutionId,$sessionId,$studentId,$planReceiptId,$userId);
+    $stmt->execute(); $planCreditId=(int)$stmt->insert_id; $stmt->close();
+    $listedTargets=(new ReflectionMethod(EmergencyReceiptService::class,'feeTargets'))->invoke($emergencyService,$studentId);
+    $planTarget=null;
+    foreach ($listedTargets as $candidate) if ($candidate['kind']==='assignment' && (int)$candidate['id']===$assignmentId) $planTarget=$candidate;
+    advance_payment_assert($planTarget && (float)$planTarget['suggested_amount']===5000.0 && (float)$planTarget['available_amount']===10000.0,'Collection choices distinguish the raised Rs. 5,000 installment from the Rs. 10,000 remaining plan balance');
+    $applyPlan=new ReflectionMethod(EmergencyReceiptService::class,'autoApplyCredit');
+    $planPayment=$applyPlan->invoke($emergencyService,$planCreditId,$institutionToday,$institution,$email,'assignment',$assignmentId);
+    $planRows=$conn->query("SELECT id,installment_no,total_amount,paid_amount FROM fee_invoices WHERE institution_id={$institutionId} AND fee_assignment_id={$assignmentId} AND installment_no IN (3,4) ORDER BY installment_no")->fetch_all(MYSQLI_ASSOC);
+    foreach ($planRows as $row) $invoiceIds[]=(int)$row['id'];
+    advance_payment_assert(($planPayment['status'] ?? '') === 'success' && count($planRows)===2 && (int)$planRows[0]['id']===$thirdInvoiceId
+        && (int)($planPayment['invoice_id'] ?? 0)===$thirdInvoiceId,'A fee plan payment uses the existing raised installment before issuing another');
+    advance_payment_assert((float)$planRows[0]['paid_amount']===5000.0 && (float)$planRows[1]['paid_amount']===5000.0,'The Rs. 10,000 collection reports Rs. 5,000 paid on each installment');
+    advance_payment_assert((float)$conn->query("SELECT available_amount FROM student_fee_credits WHERE id={$planCreditId} AND institution_id={$institutionId}")->fetch_column()===0.0,'The full fee plan collection is allocated without losing or duplicating cash');
 } finally {
     if ($institutionId > 0) {
         $conn->query("DELETE FROM accounting_ledger_entries WHERE institution_id = {$institutionId}");
