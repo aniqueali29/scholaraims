@@ -269,7 +269,7 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                                             <div class="fee-plan-label">Billing Mode</div>
                                             <select class="form-select fee-plan-control" name="admission_billing_mode" id="provisionalAdmissionBillingMode">
                                                 <option value="one_time">Pay at Once</option>
-                                                <?php if (checkPermission('fee_invoice_adjust')): ?><option value="installments">Admission Installments</option><?php endif; ?>
+                                                <?php if ($canSetAdmissionInstallmentTerms): ?><option value="installments">Admission Installments</option><?php endif; ?>
                                             </select>
                                         </div>
                                         <div class="fee-plan-col-installments">
