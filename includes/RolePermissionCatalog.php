@@ -106,6 +106,7 @@ final class RolePermissionCatalog {
         'exam_results'           => 'Exam & Sessional Marks',
         'override_seat_capacity' => 'Override Program Seat Capacity (Action)',
         'admission_lifecycle'    => 'Manage Admission Lifecycle',
+        'admission_installment_terms' => 'Admission Fees - Set Installment Terms',
         'view_lifecycle_history' => 'View Admission Lifecycle History (Action)',
         'freeze_admission'       => 'Freeze Admission (Action)',
         'resume_admission'       => 'Resume Admission (Action)',
@@ -134,7 +135,7 @@ final class RolePermissionCatalog {
         ],
         'Admissions & Lifecycle' => [
             'registration_form', 'registration_records', 'admission_students', 'admission_intake', 'issue_admission_form_voucher', 'delete_admission_form_voucher', 'admission_collect_fees',
-            'admission_reports', 'admission_locations', 'admission_lifecycle', 'view_lifecycle_history',
+            'admission_reports', 'admission_locations', 'admission_lifecycle', 'admission_installment_terms', 'view_lifecycle_history',
             'override_seat_capacity', 'freeze_admission', 'resume_admission', 'cancel_admission',
             'dropout_student', 'readmit_student', 'transfer_student', 'issue_refund',
         ],

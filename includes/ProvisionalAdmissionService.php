@@ -142,7 +142,7 @@ class ProvisionalAdmissionService {
             foreach ($assignments as $assignment) {
                 if (($assignment['financial_purpose'] ?? '') === 'admission'
                     && ($assignment['billing_mode'] ?? '') === 'installments' && !$canApprovePaymentTerms) {
-                    throw new DomainException('Admission installment terms require a user with Fee Invoices - Adjust Schedules permission.');
+                    throw new DomainException('Admission installment terms require Admission Fees - Set Installment Terms or Fee Invoices - Adjust Schedules permission.');
                 }
             }
 

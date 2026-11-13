@@ -15,11 +15,13 @@ $accounts = RolePermissionCatalog::permissionsForBundle('accounts_full');
 $admissions = RolePermissionCatalog::permissionsForBundle('admissions_full');
 $hod = RolePermissionCatalog::permissionsForRole('hod');
 $admissionsHod = RolePermissionCatalog::permissionsForRole('admissions_hod');
+$admissionOfficer = RolePermissionCatalog::permissionsForRole('admission_officer');
 $intake = file_get_contents(__DIR__ . '/../student_management/admission_form_vouchers.php') ?: '';
 
 rbacHierarchyAssert(($hierarchy['version'] ?? 0) === 1, 'RBAC hierarchy version is explicit');
 rbacHierarchyAssert(in_array('finance_settings', $accounts, true) && in_array('fee_invoices', $accounts, true), 'Complete Accounts bundle includes operations and settings');
 rbacHierarchyAssert(in_array('issue_admission_form_voucher', $admissions, true), 'Admissions bundle grants the narrow voucher-issue action');
+rbacHierarchyAssert(in_array('admission_installment_terms', $admissionOfficer, true) && !in_array('fee_invoice_adjust', $admissionOfficer, true), 'Admissions Officer can set admission installments without finance schedule adjustment access');
 rbacHierarchyAssert(in_array('students', $hod, true) && in_array('performance', $hod, true) && in_array('manage_classes', $hod, true), 'HOD profile can review and manage assigned students and academics');
 rbacHierarchyAssert(in_array('issue_admission_form_voucher', $admissionsHod, true), 'Admissions HOD receives voucher-issue permission');
 rbacHierarchyAssert(in_array('delete_admission_form_voucher', $admissionsHod, true), 'Admissions HOD receives the narrow voucher-delete permission');

@@ -21,6 +21,7 @@ require_once('../includes/RollNumberService.php');
 requireLogin($_SERVER['REQUEST_URI'] ?? null);
 
 $canManageAdmissions = checkPermission('admission_lifecycle');
+$canSetAdmissionInstallmentTerms = checkPermission('admission_installment_terms') || checkPermission('fee_invoice_adjust');
 if (!$canManageAdmissions) {
     http_response_code(403);
     die('Access Denied.');
@@ -242,7 +243,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ],
             'override_quota' => !empty($_POST['override_quota']),
             'override_quota_reason' => (string)($_POST['override_quota_reason'] ?? ''),
-            ], $userEmail, $userId, checkPermission('fee_invoice_adjust'));
+            ], $userEmail, $userId, $canSetAdmissionInstallmentTerms);
         } else {
             http_response_code(400);
             $result = ['status' => 'error', 'message' => 'Unknown provisional admission action.'];
