@@ -1164,12 +1164,18 @@ window.FinanceModule = window.FinanceModule || {};
                 const input = document.getElementById(id);
                 if (input) input.value = '';
             });
+            const emergencyAmountMode = document.getElementById('emergencyVoucherAmountMode');
+            if (emergencyAmountMode) emergencyAmountMode.value = 'due';
+            const emergencyAmount = document.getElementById('emergencyVoucherAmount');
+            if (emergencyAmount) emergencyAmount.disabled = true;
             const emergencyTarget = document.getElementById('emergencyVoucherFeeTarget');
             if (emergencyTarget) {
+                if (window.jQuery && jQuery.fn.select2 && jQuery(emergencyTarget).hasClass('select2-hidden-accessible')) jQuery(emergencyTarget).select2('destroy');
                 emergencyTarget.innerHTML = '<option value="">Find the student first</option>';
                 emergencyTarget.disabled = true;
-                if (window.jQuery && jQuery.fn.select2 && jQuery(emergencyTarget).hasClass('select2-hidden-accessible')) jQuery(emergencyTarget).trigger('change');
             }
+            const emergencyHint = document.getElementById('emergencyVoucherAmountHint');
+            if (emergencyHint) emergencyHint.textContent = 'Select a fee above to see the amount due.';
             const emergencyPurpose = document.getElementById('emergencyVoucherPurpose');
             if (emergencyPurpose && window.jQuery && jQuery.fn.select2 && jQuery(emergencyPurpose).hasClass('select2-hidden-accessible')) jQuery(emergencyPurpose).val([]).trigger('change');
             modal.show();
@@ -1217,36 +1223,68 @@ window.FinanceModule = window.FinanceModule || {};
                 document.getElementById('emergencyStudentMeta').textContent = [student.roll_no, student.class_name, student.shift].filter(Boolean).join(' | ');
                 const target = document.getElementById('emergencyVoucherFeeTarget');
                 if (target) {
-                        target.innerHTML = '';
-                    (result.fee_targets || []).forEach(item => {
+                    if (window.jQuery && jQuery.fn.select2 && jQuery(target).hasClass('select2-hidden-accessible')) jQuery(target).select2('destroy');
+                    target.innerHTML = '';
+                    const targets = result.fee_targets || [];
+                    const plans = new Map(targets.filter(item => item.kind === 'assignment').map(item => [Number(item.id), item]));
+                    const invoices = targets.filter(item => item.kind === 'invoice');
+                    const money = value => `Rs. ${Number(value || 0).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                    const placeholder = document.createElement('option');
+                    placeholder.value = '';
+                    placeholder.textContent = 'Choose a raised invoice or fee plan';
+                    target.appendChild(placeholder);
+                    if (invoices.length > 1) {
+                        const all = document.createElement('option');
+                        all.value = 'invoices:all';
+                        all.dataset.kind = 'invoices';
+                        all.dataset.ids = invoices.map(item => item.id).join(',');
+                        all.dataset.dueAmount = String(invoices.reduce((sum, item) => sum + Number(item.available_amount || 0), 0));
+                        all.dataset.fullAmount = all.dataset.dueAmount;
+                        all.textContent = `${money(all.dataset.dueAmount)} due · All raised invoices`;
+                        target.appendChild(all);
+                    }
+                    targets.forEach(item => {
                         const option = document.createElement('option');
                         option.value = `${item.kind}:${item.id}`;
                         option.dataset.kind = item.kind;
                         option.dataset.id = item.id;
-                        option.dataset.amount = item.available_amount == null ? '' : String(item.available_amount);
-                        const amount = Number(item.available_amount).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-                        option.textContent = item.available_amount == null
-                            ? item.label
-                            : `${item.kind === 'invoice' ? 'Open invoice' : 'New approved charge'} · ${item.label} · Rs. ${amount}`;
+                        const plan = plans.get(Number(item.assignment_id || 0));
+                        option.dataset.dueAmount = String(item.kind === 'assignment' ? item.suggested_amount : item.available_amount || 0);
+                        option.dataset.fullAmount = String(item.kind === 'invoice' && plan ? plan.available_amount : item.available_amount || 0);
+                        option.textContent = item.kind === 'invoice'
+                            ? `${money(item.available_amount)} due · Invoice ${item.label}`
+                            : item.kind === 'assignment'
+                                ? `${money(item.available_amount)} remaining · Fee plan ${item.label}`
+                                : item.label;
                         target.appendChild(option);
                     });
                     target.disabled = false;
                     const syncEmergencyAmount = () => {
-                        const total = Array.from(target.selectedOptions).reduce((sum, option) => sum + (Number(option.dataset.amount) || 0), 0);
+                        const mode = document.getElementById('emergencyVoucherAmountMode')?.value || 'due';
+                        const selected = target.selectedOptions[0];
+                        const due = Number(selected?.dataset.dueAmount || 0);
+                        const full = Number(selected?.dataset.fullAmount || 0);
                         const amountInput = document.getElementById('emergencyVoucherAmount');
-                        if (amountInput) amountInput.value = total > 0 ? total.toFixed(2) : '';
+                        if (amountInput) amountInput.disabled = !selected?.dataset.kind;
+                        if (amountInput && mode !== 'custom') amountInput.value = (mode === 'full' ? full : due) > 0 ? (mode === 'full' ? full : due).toFixed(2) : '';
+                        const hint = document.getElementById('emergencyVoucherAmountHint');
+                        if (hint) hint.textContent = !selected?.dataset.kind
+                            ? 'Choose the fee above to see its raised amount and full balance.'
+                            : selected.dataset.kind === 'unapplied'
+                            ? 'This receipt will remain as student credit until it is allocated to an invoice.'
+                            : `${selected.dataset.kind === 'assignment' ? 'Next scheduled installment' : 'Raised invoice due'}: ${money(due)}. Full selected balance: ${money(full)}. Any excess stays as student credit.`;
                     };
                     target.onchange = syncEmergencyAmount;
+                    const amountMode = document.getElementById('emergencyVoucherAmountMode');
+                    if (amountMode) amountMode.onchange = syncEmergencyAmount;
+                    const amountInput = document.getElementById('emergencyVoucherAmount');
+                    if (amountInput) amountInput.oninput = () => { if (amountMode) amountMode.value = 'custom'; };
                     const matchedInvoiceId = Number(result.matched_invoice_id || 0);
-                    if (window.jQuery && jQuery.fn.select2) {
-                        const $target = jQuery(target);
-                        if (!$target.hasClass('select2-hidden-accessible')) {
-                            $target.select2({ width: '100%', dropdownParent: jQuery('#voucherRefModal') });
-                        }
-                            $target.val(matchedInvoiceId > 0 ? [`invoice:${matchedInvoiceId}`] : []).trigger('change');
-                    } else if (matchedInvoiceId > 0) {
-                        target.value = `invoice:${matchedInvoiceId}`;
-                    }
+                    const availablePlans = targets.filter(item => item.kind === 'assignment');
+                    target.value = matchedInvoiceId > 0 && targets.some(item => item.kind === 'invoice' && Number(item.id) === matchedInvoiceId)
+                        ? `invoice:${matchedInvoiceId}`
+                        : invoices.length === 1 ? `invoice:${invoices[0].id}`
+                            : invoices.length === 0 && availablePlans.length === 1 ? `assignment:${availablePlans[0].id}` : '';
                     syncEmergencyAmount();
                 }
                 document.getElementById('emergencyStudentMatch')?.classList.remove('d-none');
@@ -1267,18 +1305,13 @@ window.FinanceModule = window.FinanceModule || {};
         const box = document.getElementById('emergencyVoucherCollectBox');
         const amount = document.getElementById('emergencyVoucherAmount')?.value || '';
         const receivedDate = document.getElementById('emergencyVoucherDate')?.value || '';
-        const targetOptions = Array.from(document.getElementById('emergencyVoucherFeeTarget')?.selectedOptions || []).filter(option => option.dataset.kind);
+        const targetOption = document.getElementById('emergencyVoucherFeeTarget')?.selectedOptions[0];
         const purposes = Array.from(document.getElementById('emergencyVoucherPurpose')?.selectedOptions || []).map(option => option.value).filter(Boolean);
         const feeDescription = document.getElementById('emergencyVoucherFeeDescription')?.value.trim() || '';
-        if (Number(amount) <= 0 || !receivedDate || !targetOptions.length || !purposes.length || !feeDescription) {
+        if (Number(amount) <= 0 || !receivedDate || !targetOption?.dataset.kind || !purposes.length || !feeDescription) {
             if (typeof showToast === 'function') showToast('Enter the amount, date, at least one handwritten purpose, description, and official fee target.', 'danger');
             return;
         }
-        if (targetOptions.length > 1 && targetOptions.some(option => option.dataset.kind !== 'invoice')) {
-            if (typeof showToast === 'function') showToast('Multiple selections must all be official invoices.', 'danger');
-            return;
-        }
-        const targetOption = targetOptions[0];
         const original = button.innerHTML;
         const receiptWindow = window.open('about:blank', '_blank');
         if (receiptWindow) receiptWindow.opener = null;
@@ -1292,9 +1325,10 @@ window.FinanceModule = window.FinanceModule || {};
         data.set('amount', amount);
         data.set('received_date', receivedDate);
         data.set('notes', document.getElementById('emergencyVoucherNotes')?.value.trim() || '');
-        data.set('target_kind', targetOption.dataset.kind);
-        data.set('target_id', targetOption.dataset.id || '0');
-        targetOptions.filter(option => option.dataset.kind === 'invoice').forEach(option => data.append('target_ids[]', option.dataset.id || '0'));
+        data.set('target_kind', targetOption.dataset.kind === 'invoices' ? 'invoice' : targetOption.dataset.kind);
+        data.set('target_id', targetOption.dataset.kind === 'invoices' ? (targetOption.dataset.ids || '').split(',')[0] : targetOption.dataset.id || '0');
+        if (targetOption.dataset.kind === 'invoices') (targetOption.dataset.ids || '').split(',').filter(Boolean).forEach(id => data.append('target_ids[]', id));
+        else if (targetOption.dataset.kind === 'invoice') data.append('target_ids[]', targetOption.dataset.id || '0');
         purposes.forEach(purpose => data.append('fee_purposes[]', purpose));
         data.set('fee_description', feeDescription);
         data.set('csrf_token', window.currentCsrfToken);

@@ -193,13 +193,13 @@ final class EmergencyReceiptService {
 
     private function feeTargets(int $studentId): array {
         $targets=[];
-        $stmt=$this->conn->prepare("SELECT i.id,i.consumer_number,i.title,i.due_date,(i.total_amount-i.paid_amount) available_amount
+        $stmt=$this->conn->prepare("SELECT i.id,i.fee_assignment_id,i.consumer_number,i.title,i.due_date,(i.total_amount-i.paid_amount) available_amount
             FROM fee_invoices i WHERE i.institution_id=? AND i.student_id=? AND i.session_id=?
               AND i.status IN ('unpaid','partial','overdue') AND i.total_amount>i.paid_amount ORDER BY i.due_date,i.id");
         $stmt->bind_param('iii',$this->institutionId,$studentId,$this->sessionId); $stmt->execute();
-        foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $row) $targets[]=['kind'=>'invoice','id'=>(int)$row['id'],'label'=>$row['consumer_number'].' — '.$row['title'],'available_amount'=>(float)$row['available_amount']];
+        foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $row) $targets[]=['kind'=>'invoice','id'=>(int)$row['id'],'assignment_id'=>(int)$row['fee_assignment_id'],'label'=>$row['consumer_number'].' — '.$row['title'],'available_amount'=>(float)$row['available_amount']];
         $stmt->close();
-        $stmt=$this->conn->prepare("SELECT a.id,fp.name,
+        $stmt=$this->conn->prepare("SELECT a.id,fp.name,a.billing_mode,a.next_installment_no,a.next_due_date,a.first_installment_amount,a.recurring_amount,
                 GREATEST(0,a.contract_net_amount
                     - COALESCE((SELECT SUM(i.total_amount) FROM fee_invoices i WHERE i.institution_id=a.institution_id AND i.fee_assignment_id=a.id AND i.status NOT IN ('cancelled','exempted')),0)
                     - COALESCE((SELECT SUM(fii.amount-fii.discount_amount)
@@ -207,12 +207,24 @@ final class EmergencyReceiptService {
                         JOIN fee_invoices legacy ON legacy.id=fii.invoice_id AND legacy.institution_id=fii.institution_id
                         WHERE fii.institution_id=a.institution_id AND fii.fee_assignment_id=a.id
                           AND legacy.fee_assignment_id IS NULL AND legacy.status NOT IN ('cancelled','exempted')),0)
-                ) available_amount
+                ) available_amount,
+                COALESCE((SELECT SUM(GREATEST(0,i.total_amount-i.paid_amount)) FROM fee_invoices i
+                    WHERE i.institution_id=a.institution_id AND i.fee_assignment_id=a.id
+                      AND i.status IN ('unpaid','partial','overdue')),0) open_amount
             FROM student_fee_plan_assignments a JOIN fee_plans fp ON fp.id=a.fee_plan_id AND fp.institution_id=a.institution_id
             WHERE a.institution_id=? AND a.student_id=? AND a.session_id=? AND a.status='active' AND a.contract_net_amount IS NOT NULL
             HAVING available_amount>0 ORDER BY a.id");
         $stmt->bind_param('iii',$this->institutionId,$studentId,$this->sessionId); $stmt->execute();
-        foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $row) $targets[]=['kind'=>'assignment','id'=>(int)$row['id'],'label'=>$row['name'],'available_amount'=>(float)$row['available_amount']];
+        foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $row) {
+            $unbilled=(float)$row['available_amount'];
+            $nextAmount=$row['billing_mode']==='installments'
+                ? (float)((int)$row['next_installment_no']===1 ? $row['first_installment_amount'] : $row['recurring_amount'])
+                : $unbilled;
+            $targets[]=['kind'=>'assignment','id'=>(int)$row['id'],'label'=>$row['name'],
+                'available_amount'=>round($unbilled+(float)$row['open_amount'],2),
+                'suggested_amount'=>round((float)$row['open_amount']>0 ? (float)$row['open_amount'] : min($unbilled,max(0,$nextAmount)),2),
+                'open_amount'=>(float)$row['open_amount']];
+        }
         $stmt->close();
         $targets[]=['kind'=>'unapplied','id'=>0,'label'=>'Keep as unapplied advance for later resolution','available_amount'=>null];
         return $targets;
@@ -269,6 +281,13 @@ final class EmergencyReceiptService {
             }
             if (array_diff($targetIds,$validInvoiceIds)) return $this->error('One or more selected vouchers are no longer payable for this student and session.');
             $targetId=$targetIds[0];
+        }
+        if ($targetKind === 'assignment') {
+            $validAssignment=false;
+            foreach ($this->feeTargets((int)$student['id']) as $target) {
+                if (($target['kind'] ?? '') === 'assignment' && (int)$target['id'] === $targetId) { $validAssignment=true; break; }
+            }
+            if (!$validAssignment) return $this->error('The selected fee plan has no approved payable balance for this student and session.');
         }
         if ($targetKind !== 'unapplied' && $targetId <= 0) return $this->error('Select a valid official fee target.');
         try { $feePurpose=implode(',',self::normalizeFeePurposes($feePurpose)); }
@@ -447,6 +466,9 @@ final class EmergencyReceiptService {
         if ($targetKind === 'invoice' && $targetId > 0) {
             $stmt=$this->conn->prepare("SELECT id,fee_assignment_id,consumer_number FROM fee_invoices WHERE id=? AND institution_id=? AND student_id=? AND session_id=? AND status IN ('unpaid','partial','overdue') AND total_amount>paid_amount LIMIT 1");
             $stmt->bind_param('iiii',$targetId,$this->institutionId,$studentId,$sessionId);
+        } elseif ($targetKind === 'assignment' && $targetId > 0) {
+            $stmt=$this->conn->prepare("SELECT id,fee_assignment_id,consumer_number FROM fee_invoices WHERE institution_id=? AND student_id=? AND session_id=? AND fee_assignment_id=? AND status IN ('unpaid','partial','overdue') AND total_amount>paid_amount ORDER BY due_date,id LIMIT 1");
+            $stmt->bind_param('iiii',$this->institutionId,$studentId,$sessionId,$targetId);
         } else {
             $stmt=$this->conn->prepare("SELECT id,fee_assignment_id,consumer_number FROM fee_invoices WHERE institution_id=? AND student_id=? AND session_id=? AND status IN ('unpaid','partial','overdue') AND total_amount>paid_amount ORDER BY (fee_assignment_id IS NOT NULL) DESC,due_date,id LIMIT 1");
             $stmt->bind_param('iii',$this->institutionId,$studentId,$sessionId);
@@ -455,8 +477,8 @@ final class EmergencyReceiptService {
         if ($targetKind === 'invoice' && !$invoice) return ['status'=>'retained','message'=>'The selected official invoice is no longer payable. Choose another target.'];
 
         $assignmentId=(int)($invoice['fee_assignment_id'] ?? 0);
-        if ($targetKind === 'assignment') { $invoice=null; $assignmentId=$targetId; }
-        if ($targetKind === 'assignment' || !$invoice) {
+        if ($targetKind === 'assignment') $assignmentId=$targetId;
+        if (!$invoice) {
             $assignmentFilter=$targetKind === 'assignment' ? ' AND a.id=?' : '';
             $stmt=$this->conn->prepare("SELECT a.id,a.billing_mode,a.next_due_date
                 FROM student_fee_plan_assignments a
@@ -524,11 +546,13 @@ final class EmergencyReceiptService {
         $invoiceId=(int)$invoice['id']; $stmt->bind_param('ii',$invoiceId,$this->institutionId); $stmt->execute(); $consumer=(string)($stmt->get_result()->fetch_column() ?: ('#'.$invoiceId)); $stmt->close();
         $paymentIds=array_values(array_unique(array_map('intval',$payment['payment_ids'] ?? [])));
         $allocations=$payment['allocations'] ?? [];
-        if ($continueAutomatically && in_array($targetKind,['','invoice'],true)) {
+        if ($continueAutomatically && in_array($targetKind,['','invoice','assignment'],true)) {
             $stmt=$this->conn->prepare("SELECT available_amount FROM student_fee_credits WHERE id=? AND institution_id=? LIMIT 1");
             $stmt->bind_param('ii',$creditId,$this->institutionId); $stmt->execute(); $remaining=(float)$stmt->get_result()->fetch_column(); $stmt->close();
             if ($remaining > 0.009) {
-                $continued=$this->autoApplyCredit($creditId,$receivedDate,$institution,$actorEmail);
+                $continueKind=$targetKind === 'assignment' || ($targetKind === 'invoice' && $assignmentId>0) ? 'assignment' : ($targetKind === '' ? '' : 'unapplied');
+                $continued=$continueKind === 'unapplied' ? ['status'=>'retained']
+                    : $this->autoApplyCredit($creditId,$receivedDate,$institution,$actorEmail,$continueKind,$continueKind === 'assignment' ? $assignmentId : 0);
                 if (($continued['status'] ?? '') === 'success') {
                     $paymentIds=array_values(array_unique(array_merge($paymentIds,array_map('intval',$continued['payment_ids'] ?? []))));
                     $allocations=array_merge($allocations,$continued['allocations'] ?? []);
