@@ -174,7 +174,7 @@ class FeePrintService {
             }
             $sql = "SELECT
                     i.id as invoice_id, i.session_id, i.student_id, i.title, i.total_amount, i.discount_amount, i.discount_reason, i.paid_amount, i.status, i.due_date,
-                    i.billing_period_key, i.installment_no, i.installment_count, sfpa.billing_mode,
+                    i.billing_period_key, i.billing_run_key, i.fee_assignment_id, i.installment_no, i.installment_count, sfpa.billing_mode,
                     CASE
                         WHEN i.issued_at IS NOT NULL AND (i.due_date IS NULL OR DATE(i.issued_at) <= i.due_date) THEN i.issued_at
                         WHEN i.issued_at IS NULL AND (i.due_date IS NULL OR DATE(i.created_at) <= i.due_date) THEN i.created_at
@@ -197,7 +197,7 @@ class FeePrintService {
         } else {
             $sql = "SELECT
                     i.id as invoice_id, i.session_id, i.student_id, i.title, i.total_amount, i.discount_amount, i.discount_reason, i.paid_amount, i.status, i.due_date,
-                    i.billing_period_key, i.installment_no, i.installment_count, sfpa.billing_mode,
+                    i.billing_period_key, i.billing_run_key, i.fee_assignment_id, i.installment_no, i.installment_count, sfpa.billing_mode,
                     CASE
                         WHEN i.issued_at IS NOT NULL AND (i.due_date IS NULL OR DATE(i.issued_at) <= i.due_date) THEN i.issued_at
                         WHEN i.issued_at IS NULL AND (i.due_date IS NULL OR DATE(i.created_at) <= i.due_date) THEN i.created_at
@@ -224,6 +224,16 @@ class FeePrintService {
         $stmt->close();
 
         if (!$data) return null;
+
+        require_once __DIR__ . '/FeeCarryForwardService.php';
+        $priorOpen = FeeCarryForwardService::priorOpen($this->conn, $this->institutionId, $data);
+        $priorBalance = round(array_sum(array_column($priorOpen, 'balance_amount')), 2);
+        if ($priorBalance > 0) {
+            $currentBalance = round(max(0, (float)$data['total_amount'] - (float)$data['paid_amount']), 2);
+            $data['carried_installments'] = $priorOpen;
+            $data['carried_balance'] = $priorBalance;
+            $data['print_payable_amount'] = round($priorBalance + $currentBalance, 2);
+        }
 
         $emergencyReferences = self::getEmergencyVoucherReferences($this->conn, $this->institutionId, [(int)$data['invoice_id']]);
         self::applyEmergencyVoucherReference($data, $emergencyReferences[(int)$data['invoice_id']] ?? null);
@@ -269,7 +279,7 @@ class FeePrintService {
         $data['voucher_no'] = self::formatChallanSerial($data, trim((string)($data['challan_serial_pattern'] ?? '')));
 
         $currency_name = defined('INST_CURRENCY_NAME') ? INST_CURRENCY_NAME : 'PKR';
-        $amount_in_words = self::numberToWords((float)$data['total_amount'], $currency_name);
+        $amount_in_words = self::numberToWords((float)($data['print_payable_amount'] ?? $data['total_amount']), $currency_name);
         $copies = self::parseChallanCopies($data['challan_copy_labels'] ?? '');
 
         // Phase 4: Fetch itemized lines for challan layout
@@ -413,11 +423,22 @@ class FeePrintService {
             }
         }
 
+        require_once __DIR__ . '/FeeCarryForwardService.php';
+        $carriedByInvoice = FeeCarryForwardService::priorOpenMany($conn, $instId, array_map('intval', $invoiceIds));
         foreach ($invoices as &$data) {
             $data['items'] = $itemsByInvoice[$data['invoice_id']] ?? [];
 
+            $priorOpen = $carriedByInvoice[(int)$data['invoice_id']] ?? [];
+            if ($priorOpen) {
+                $priorBalance = round(array_sum(array_column($priorOpen, 'balance_amount')), 2);
+                $currentBalance = round(max(0, (float)$data['total_amount'] - (float)$data['paid_amount']), 2);
+                $data['carried_installments'] = $priorOpen;
+                $data['carried_balance'] = $priorBalance;
+                $data['print_payable_amount'] = round($priorBalance + $currentBalance, 2);
+            }
+
             $currency_name = defined('INST_CURRENCY_NAME') ? INST_CURRENCY_NAME : 'PKR';
-            $data['amount_in_words'] = self::numberToWords((float)$data['total_amount'], $currency_name);
+            $data['amount_in_words'] = self::numberToWords((float)($data['print_payable_amount'] ?? $data['total_amount']), $currency_name);
             $data['acc_num'] = !empty($data['account_number']) ? $data['account_number'] : "-------------------";
             $data['bank_name'] = !empty($data['bank_name']) ? $data['bank_name'] : "Any Scheduled Bank";
 

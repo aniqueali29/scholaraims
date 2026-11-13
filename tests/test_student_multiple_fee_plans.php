@@ -20,6 +20,10 @@ require_once __DIR__ . '/../includes/StudentService.php';
 require_once __DIR__ . '/../includes/StudentFeePlanService.php';
 require_once __DIR__ . '/../includes/FeeInvoiceService.php';
 require_once __DIR__ . '/../includes/FeePaymentService.php';
+require_once __DIR__ . '/../includes/FeeCarryForwardService.php';
+require_once __DIR__ . '/../includes/FeePaymentOverrideService.php';
+require_once __DIR__ . '/../includes/FeePrintService.php';
+require_once __DIR__ . '/../includes/BankReconciliationService.php';
 
 echo "=== Running Multiple Fee Package Assignment & Installments Test Suite ===\n\n";
 
@@ -386,6 +390,72 @@ try {
     $issuedStmt->close();
     assertCondition(array_map(fn($row) => (int)$row['installment_no'], $issuedTuition) === [1, 2], "Gradual billing persists installments 1 and 2 only");
     assertCondition(abs(array_sum(array_map(fn($row) => (float)$row['total_amount'], $issuedTuition)) - 6000.00) < 0.01, "Two issued installments conserve the expected Rs. 6,000 subtotal");
+
+    $carryInvoice = $conn->query("SELECT * FROM fee_invoices WHERE institution_id = {$instIdA} AND student_id = {$studentId} AND fee_plan_id = {$planIdA_Tuition} AND installment_no = 2 ORDER BY id DESC LIMIT 1")->fetch_assoc();
+    $carried = FeeCarryForwardService::priorOpen($conn, $instIdA, $carryInvoice ?: []);
+    assertCondition(count($carried) === 1 && abs((float)($carried[0]['balance_amount'] ?? 0) - 3000.00) < 0.01,
+        'New monthly voucher carries the earlier unpaid installment without creating a duplicate charge');
+    $singlePrint = (new FeePrintService($conn, $instIdA))->getPrintChallanData((string)$carryInvoice['token'], null, false, ['id' => $instIdA]);
+    assertCondition(abs((float)($singlePrint['data']['print_payable_amount'] ?? 0) - 6000.00) < 0.01,
+        'New monthly printable challan shows one combined Rs. 6,000 payable balance');
+    $bulkPrint = FeePrintService::getBulkVoucherData($conn, $instIdA, [(string)$carryInvoice['token']], ['id' => $instIdA]);
+    assertCondition(abs((float)($bulkPrint[0]['print_payable_amount'] ?? 0) - 6000.00) < 0.01,
+        'Bulk print shows the same carried balance as individual print');
+    $conn->begin_transaction();
+    $conn->query("UPDATE fee_invoices SET paid_amount = 1000, status = 'partial' WHERE id = " . (int)$carried[0]['id'] . " AND institution_id = {$instIdA}");
+    $partialCarry = FeeCarryForwardService::priorOpen($conn, $instIdA, $carryInvoice);
+    assertCondition(abs((float)($partialCarry[0]['balance_amount'] ?? 0) - 2000.00) < 0.01,
+        'Partial prior payment carries only its Rs. 2,000 remaining balance');
+    $conn->rollback();
+    assertCondition(FeeCarryForwardService::priorOpen($conn, $instIdB, $carryInvoice) === [],
+        'Foreign institution cannot read a carried installment');
+    $bankCarry = (new BankReconciliationService($conn, $instIdA, $sessIdA))->stageManual([
+        'reference' => (string)$carryInvoice['consumer_number'],
+        'amount' => '6000.00',
+        'date' => $businessDate,
+        'notes' => 'DEV_TEST combined monthly installment',
+    ], $adminUserId, $emailA, 'DEV_TEST_BANK');
+    $bankCarryBatch = (int)($bankCarry['batch_id'] ?? 0);
+    $bankCarryRows = $bankCarryBatch > 0
+        ? (new BankReconciliationService($conn, $instIdA, $sessIdA))->getRows($bankCarryBatch) : [];
+    assertCondition(($bankCarryRows[0]['match_status'] ?? '') === 'matched',
+        'Bank statement recognizes the combined monthly voucher amount');
+    $carryAuthorization = (new FeePaymentOverrideService($conn, $instIdA))->authorize((int)$carryInvoice['id'], $adminUserId, 6000.00, '', 'cash');
+    assertCondition(($carryAuthorization['authorization_source'] ?? '') === 'scheduled_carry_forward',
+        'Collecting the exact combined balance needs no exceptional-payment OTP');
+    $conn->begin_transaction();
+    $carryPayment = (new FeePaymentService($conn, $instIdA, $sessIdA))->recordPayment(
+        (int)$carryInvoice['id'], 4500.00, 'cash', $adminUserId, $emailA,
+        ['id' => $instIdA, 'institution_name' => $nameA], $businessDate, null, false,
+        null, null, [], ['outer_transaction' => true]
+    );
+    assertCondition(($carryPayment['status'] ?? '') === 'success'
+        && (int)($carryPayment['allocations'][0]['invoice_id'] ?? 0) === (int)$carried[0]['id']
+        && abs((float)($carryPayment['allocations'][0]['amount'] ?? 0) - 3000.00) < 0.01
+        && (int)($carryPayment['allocations'][1]['invoice_id'] ?? 0) === (int)$carryInvoice['id']
+        && abs((float)($carryPayment['allocations'][1]['amount'] ?? 0) - 1500.00) < 0.01,
+        'One combined collection settles the oldest invoice first, then the new month: ' . ($carryPayment['message'] ?? ''));
+    $conn->rollback();
+
+    $conn->begin_transaction();
+    $carryRequest = ['outer_transaction' => true, 'idempotency_key' => 'DEV_TEST_CARRY_' . $suffix];
+    $priorOnlyPayment = (new FeePaymentService($conn, $instIdA, $sessIdA))->recordPayment(
+        (int)$carryInvoice['id'], 1000.00, 'cash', $adminUserId, $emailA,
+        ['id' => $instIdA, 'institution_name' => $nameA], $businessDate, null, false,
+        null, null, [], $carryRequest
+    );
+    $priorOnlyReplay = (new FeePaymentService($conn, $instIdA, $sessIdA))->recordPayment(
+        (int)$carryInvoice['id'], 1000.00, 'cash', $adminUserId, $emailA,
+        ['id' => $instIdA, 'institution_name' => $nameA], $businessDate, null, false,
+        null, null, [], $carryRequest
+    );
+    assertCondition(($priorOnlyPayment['status'] ?? '') === 'success'
+        && (int)($priorOnlyPayment['allocations'][0]['invoice_id'] ?? 0) === (int)$carried[0]['id']
+        && !empty($priorOnlyReplay['idempotent_replay'])
+        && ($priorOnlyPayment['payment_id'] ?? 0) === ($priorOnlyReplay['payment_id'] ?? -1),
+        'A payment wholly allocated to the old month replays safely without a duplicate receipt');
+    $conn->rollback();
+
 
     $conn->query("UPDATE student_fee_plan_assignments
         SET installment_count = 7, first_installment_amount = 6000.00, recurring_amount = 3000.00

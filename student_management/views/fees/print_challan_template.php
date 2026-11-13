@@ -34,6 +34,8 @@ $showDiscountBreakdown = $discountAmount > 0
 $grossAmount = (float)($data['total_amount'] ?? 0) + ($showDiscountBreakdown ? $discountAmount : 0);
 $displayVoucherNumber = (string)($data['display_voucher_number'] ?? $data['consumer_number'] ?? $data['voucher_no'] ?? $data['invoice_id']);
 $isEmergencyPaid = !empty($data['emergency_voucher_numbers']);
+$carriedInstallments = $data['carried_installments'] ?? [];
+$printPayableAmount = (float)($data['print_payable_amount'] ?? $data['total_amount']);
 ?>
 <div class="<?php echo $containerClasses; ?>" style="--voucher-copy-count: <?php echo (int)$copyCount; ?>;">
     <?php foreach ($copies as $copy_name):
@@ -87,7 +89,14 @@ $isEmergencyPaid = !empty($data['emergency_voucher_numbers']);
             </thead>
             <tbody>
                 <?php $linePadding = max(1, (int)($line_item_padding ?? 1)); ?>
-                <?php if (!empty($items)): ?>
+                <?php if ($carriedInstallments): ?>
+                    <?php foreach ($carriedInstallments as $older): ?>
+                        <tr><td class="desc-cell fee-title-cell">Previous unpaid: <?php echo htmlspecialchars((string)$older['title'], ENT_QUOTES, 'UTF-8'); ?></td>
+                            <td class="text-center-cell fee-amount-cell"><?php echo defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.'; ?> <?php echo number_format((float)$older['balance_amount']); ?>/=</td></tr>
+                    <?php endforeach; ?>
+                    <tr><td class="desc-cell fee-title-cell">Current: <?php echo htmlspecialchars(formatDisplayPeriodText($data['title'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></td>
+                        <td class="text-center-cell fee-amount-cell"><?php echo defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.'; ?> <?php echo number_format(max(0, (float)$data['total_amount'] - (float)$data['paid_amount'])); ?>/=</td></tr>
+                <?php elseif (!empty($items)): ?>
                     <?php foreach ($items as $itm): ?>
                         <tr>
                             <td class="desc-cell fee-title-cell">
@@ -138,7 +147,7 @@ $isEmergencyPaid = !empty($data['emergency_voucher_numbers']);
                 <?php endif; ?>
                 <tr class="total-row">
                     <td class="text-center-cell fee-title-cell">Total:</td>
-                    <td class="text-center-cell fee-amount-cell"><?php echo defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.'; ?> <?php echo number_format((float)$data['total_amount']); ?>/=</td>
+                    <td class="text-center-cell fee-amount-cell"><?php echo defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.'; ?> <?php echo number_format($printPayableAmount); ?>/=</td>
                 </tr>
             </tbody>
         </table>

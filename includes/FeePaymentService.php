@@ -225,7 +225,7 @@ class FeePaymentService {
             $scopeSessionId = (int)($invoiceScope['session_id'] ?? 0);
             if ($scopeStudentId <= 0 || $scopeSessionId <= 0) throw new DomainException('This invoice is not linked to a valid admission financial scope.');
             if ($requestKey !== null) {
-                $requestStmt = $this->conn->prepare("SELECT id,invoice_id,amount,payment_method,payment_date,status FROM fee_payments WHERE institution_id=? AND (request_key=? OR LEFT(request_key,LENGTH(?)+1)=CONCAT(?,'#')) ORDER BY id");
+                $requestStmt = $this->conn->prepare("SELECT id,invoice_id,amount,payment_method,payment_date,status,notes,student_id,session_id FROM fee_payments WHERE institution_id=? AND (request_key=? OR LEFT(request_key,LENGTH(?)+1)=CONCAT(?,'#')) ORDER BY id");
                 if (!$requestStmt) throw new RuntimeException('Unable to verify the payment request.');
                 $requestStmt->bind_param('isss', $this->institutionId, $requestKey, $requestKey, $requestKey);
                 $requestStmt->execute();
@@ -235,7 +235,13 @@ class FeePaymentService {
                     $priorTotal = round(array_sum(array_map(static fn(array $row): float => (float)$row['amount'], $priorRequestPayments)), 2);
                     $priorFirst = $priorRequestPayments[0];
                     $allCaptured = count(array_filter($priorRequestPayments, static fn(array $row): bool => (string)$row['status'] === 'captured')) === count($priorRequestPayments);
-                    if ((int)$priorFirst['invoice_id'] !== $invoiceId
+                    $selectedWasAllocated = in_array($invoiceId, array_map('intval', array_column($priorRequestPayments, 'invoice_id')), true);
+                    $priorOnlyCarry = !$selectedWasAllocated && count(array_filter($priorRequestPayments, static fn(array $row): bool =>
+                        (int)$row['student_id'] === $scopeStudentId
+                        && (int)$row['session_id'] === $scopeSessionId
+                        && str_contains((string)$row['notes'], "Scheduled balance carried on voucher #{$invoiceId}")
+                    )) === count($priorRequestPayments);
+                    if ((!$selectedWasAllocated && !$priorOnlyCarry)
                         || abs($priorTotal - round($amount, 2)) > 0.009
                         || (string)$priorFirst['payment_method'] !== $method
                         || (string)$priorFirst['payment_date'] !== $actualPaymentDate
@@ -288,7 +294,8 @@ class FeePaymentService {
             }
             $this->lockFinancialScopeAndAssertNoPendingConcession($scopeStudentId, $scopeSessionId, $invoiceId);
 
-            $inv_stmt = $this->conn->prepare("SELECT i.total_amount, i.paid_amount, i.title, i.student_id, i.session_id, i.status, i.token, i.fee_assignment_id, i.installment_group_id,
+            $inv_stmt = $this->conn->prepare("SELECT i.id, i.total_amount, i.paid_amount, i.title, i.student_id, i.session_id, i.status, i.token, i.fee_assignment_id, i.installment_group_id,
+                                               i.installment_no, i.billing_period_key, i.billing_run_key,
                                                DATE(COALESCE(i.issued_at, i.created_at)) AS invoice_issue_date,
                                                s.name as student_name, COALESCE(u.email, s.email) as student_email,
                                                s.parent_email
@@ -405,12 +412,18 @@ class FeePaymentService {
             if ($selectedOutstanding <= 0) {
                 throw new DomainException('The selected voucher has no outstanding balance.');
             }
-            if ($amount > $selectedOutstanding && !$allowCrossInvoiceAllocation) {
+            require_once __DIR__ . '/FeeCarryForwardService.php';
+            $priorInstallments = FeeCarryForwardService::priorOpen($this->conn, $this->institutionId, $invoice, true);
+            $carriedTotal = round(array_sum(array_column($priorInstallments, 'balance_amount')), 2);
+            $automaticCarry = $carriedTotal > 0 && $amount <= $selectedOutstanding + $carriedTotal + 0.009;
+            if ($amount > $selectedOutstanding && !$allowCrossInvoiceAllocation && !$automaticCarry) {
                 throw new DomainException('Payment amount exceeds outstanding balance');
             }
 
             $allocationRows = [$invoice + ['id' => $invoiceId]];
-            if ($amount > $selectedOutstanding) {
+            if ($automaticCarry) {
+                $allocationRows = array_merge($priorInstallments, $allocationRows);
+            } elseif ($amount > $selectedOutstanding) {
                 $otherStmt = $this->conn->prepare(
                     "SELECT id, total_amount, paid_amount, title, student_id, session_id, status, due_date, fee_assignment_id, installment_group_id,
                             DATE(COALESCE(issued_at, created_at)) AS invoice_issue_date
@@ -588,7 +601,10 @@ class FeePaymentService {
                 }
 
                 $paymentNotes = $notes;
-                if ($requestedAmount > $selectedOutstanding && $allocationInvoiceId !== $invoiceId) {
+                if ($automaticCarry && $allocationInvoiceId !== $invoiceId) {
+                    $systemNote = "Scheduled balance carried on voucher #{$invoiceId}";
+                    $paymentNotes = $paymentNotes ? $paymentNotes . ' | ' . $systemNote : $systemNote;
+                } elseif ($requestedAmount > $selectedOutstanding && $allocationInvoiceId !== $invoiceId) {
                     $systemNote = "Exceptional payment allocation from invoice #{$invoiceId}";
                     $paymentNotes = $paymentNotes ? $paymentNotes . ' | ' . $systemNote : $systemNote;
                 }
@@ -721,9 +737,9 @@ class FeePaymentService {
             $accountingResult = $accountingResults[0];
             $emailDelivery = $emailDeliveries[0];
             if (count($allocationSummary) > 1) {
-                $allocationSource = ($execution['allocation_authorization_source'] ?? '') === 'documented_collection'
-                    ? 'Documented local/paper voucher payment'
-                    : 'OTP-authorized payment';
+                $allocationSource = $automaticCarry ? 'Scheduled installment carry-forward'
+                    : (($execution['allocation_authorization_source'] ?? '') === 'documented_collection'
+                        ? 'Documented local/paper voucher payment' : 'OTP-authorized payment');
                 logAdminAction($this->conn, $this->institutionId, $userEmail, 'FEE_PAYMENT_OVERRIDE_ALLOCATED', $allocationSource . ' of ' . number_format($requestedAmount, 2, '.', '') . ' from invoice #' . $invoiceId . ' allocated as ' . json_encode($allocationSummary, JSON_UNESCAPED_SLASHES));
             }
 

@@ -105,6 +105,13 @@ final class FeePaymentOverrideService
             return ['success' => true, 'authorized' => false];
         }
 
+        require_once __DIR__ . '/FeeCarryForwardService.php';
+        $carried = FeeCarryForwardService::priorOpen($this->conn, $this->institutionId, $invoice);
+        $carriedBalance = round(array_sum(array_column($carried, 'balance_amount')), 2);
+        if ($carriedBalance > 0 && $amount <= $outstanding + $carriedBalance + 0.009) {
+            return ['success' => true, 'authorized' => true, 'authorization_source' => 'scheduled_carry_forward'];
+        }
+
         if ($documentedMultiInvoice && PaymentMethodService::isBankMethod($method)) {
             $transactionReference = trim((string)$transactionReference);
             if ($transactionReference === '') {
@@ -144,7 +151,7 @@ final class FeePaymentOverrideService
 
     private function invoice(int $invoiceId): ?array
     {
-        $stmt = $this->conn->prepare('SELECT i.id, i.total_amount, i.paid_amount, i.status, i.consumer_number, s.name AS student_name, s.roll_no FROM fee_invoices i JOIN students s ON s.id = i.student_id AND s.institution_id = i.institution_id WHERE i.id = ? AND i.institution_id = ? LIMIT 1');
+        $stmt = $this->conn->prepare('SELECT i.id, i.student_id, i.session_id, i.fee_assignment_id, i.installment_no, i.billing_period_key, i.billing_run_key, i.total_amount, i.paid_amount, i.status, i.consumer_number, s.name AS student_name, s.roll_no FROM fee_invoices i JOIN students s ON s.id = i.student_id AND s.institution_id = i.institution_id WHERE i.id = ? AND i.institution_id = ? LIMIT 1');
         if (!$stmt) return null;
         $stmt->bind_param('ii', $invoiceId, $this->institutionId);
         $stmt->execute();

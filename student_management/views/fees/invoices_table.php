@@ -126,6 +126,10 @@ $renderInvoiceRow = function(array $inv, bool $isChild = false, $parentGroupId =
                 <td class="<?php echo $balanceClass; ?> small fw-bold invoice-cell-balance" data-label="Balance">
                     <span class="invoice-field-label">Balance</span>
                     <span class="invoice-field-value invoice-val-balance"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo htmlspecialchars(number_format($balance, 2), ENT_QUOTES, 'UTF-8'); ?></span>
+                    <?php if ((float)($inv['carried_balance'] ?? 0) > 0): ?>
+                        <span class="d-block small text-muted">Earlier unpaid: <?php echo htmlspecialchars(INST_CURRENCY_SYMBOL . ' ' . number_format((float)$inv['carried_balance'], 2), ENT_QUOTES, 'UTF-8'); ?></span>
+                        <span class="d-block text-primary">Payable together: <?php echo htmlspecialchars(INST_CURRENCY_SYMBOL . ' ' . number_format((float)$inv['payable_with_carry'], 2), ENT_QUOTES, 'UTF-8'); ?></span>
+                    <?php endif; ?>
                 </td>
                 <td class="text-center invoice-cell-status" data-label="Status">
                     <span class="inv-status <?php echo $st_cls; ?>"><?php echo htmlspecialchars($inv['status'] ?? '', ENT_QUOTES, 'UTF-8'); ?></span>
