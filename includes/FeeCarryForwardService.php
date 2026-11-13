@@ -10,7 +10,8 @@ final class FeeCarryForwardService
         if ($institutionId <= 0 || !$invoiceIds) return [];
         $placeholders = implode(',', array_fill(0, count($invoiceIds), '?'));
         $stmt = $conn->prepare("SELECT current.id AS current_id, older.id, older.title, older.due_date,
-                       older.total_amount - older.paid_amount AS balance_amount
+                       older.total_amount - older.paid_amount AS balance_amount,
+                       DATE(COALESCE(older.issued_at, older.created_at)) AS invoice_issue_date
             FROM fee_invoices current
             JOIN fee_invoices older ON older.institution_id = current.institution_id
               AND older.student_id = current.student_id AND older.session_id = current.session_id

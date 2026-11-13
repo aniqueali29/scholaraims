@@ -91,10 +91,10 @@ $printPayableAmount = (float)($data['print_payable_amount'] ?? $data['total_amou
                 <?php $linePadding = max(1, (int)($line_item_padding ?? 1)); ?>
                 <?php if ($carriedInstallments): ?>
                     <?php foreach ($carriedInstallments as $older): ?>
-                        <tr><td class="desc-cell fee-title-cell">Previous unpaid: <?php echo htmlspecialchars((string)$older['title'], ENT_QUOTES, 'UTF-8'); ?></td>
+                        <tr><td class="desc-cell fee-title-cell"><?php echo htmlspecialchars(date('F Y', strtotime((string)($older['invoice_issue_date'] ?? $older['due_date']))) . ' — ' . formatDisplayPeriodText($older['title'] ?? '') . ' (previous unpaid balance)', ENT_QUOTES, 'UTF-8'); ?></td>
                             <td class="text-center-cell fee-amount-cell"><?php echo defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.'; ?> <?php echo number_format((float)$older['balance_amount']); ?>/=</td></tr>
                     <?php endforeach; ?>
-                    <tr><td class="desc-cell fee-title-cell">Current: <?php echo htmlspecialchars(formatDisplayPeriodText($data['title'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></td>
+                    <tr><td class="desc-cell fee-title-cell"><?php echo htmlspecialchars(date('F Y', strtotime((string)($data['issue_date'] ?? $data['due_date']))) . ' — ' . formatDisplayPeriodText($data['title'] ?? '') . ' (current balance)', ENT_QUOTES, 'UTF-8'); ?></td>
                         <td class="text-center-cell fee-amount-cell"><?php echo defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.'; ?> <?php echo number_format(max(0, (float)$data['total_amount'] - (float)$data['paid_amount'])); ?>/=</td></tr>
                 <?php elseif (!empty($items)): ?>
                     <?php foreach ($items as $itm): ?>
