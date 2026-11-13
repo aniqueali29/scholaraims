@@ -3549,6 +3549,7 @@ CREATE TABLE `student_fee_plan_assignments` (
   `billing_mode` varchar(20) NOT NULL DEFAULT 'annual',
   `installment_count` tinyint(3) unsigned DEFAULT NULL,
   `first_installment_amount` decimal(12,2) DEFAULT NULL,
+  `second_installment_amount` decimal(12,2) DEFAULT NULL,
   `recurring_amount` decimal(12,2) DEFAULT NULL,
   `interval_months` tinyint(3) unsigned NOT NULL DEFAULT 1,
   `academic_year_no` tinyint(3) unsigned DEFAULT NULL,

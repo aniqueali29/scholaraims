@@ -2475,7 +2475,9 @@ class FeeInvoiceService {
             } elseif (($assignment['billing_mode'] ?? '') === 'installments') {
                 $chargeAmount = round((float)($nextNo === 1
                     ? ($assignment['first_installment_amount'] ?? 0)
-                    : ($assignment['recurring_amount'] ?? 0)), 2);
+                    : ($nextNo === 2 && ($assignment['second_installment_amount'] ?? null) !== null
+                        ? $assignment['second_installment_amount']
+                        : ($assignment['recurring_amount'] ?? 0))), 2);
                 if ($chargeAmount <= 0) {
                     return ['status' => 'skipped', 'reason_code' => 'missing_scheduled_amount', 'message' => 'The next installment amount is not configured.'];
                 }
@@ -2880,7 +2882,7 @@ class FeeInvoiceService {
 
         $sql = "SELECT a.id AS assignment_id, a.student_id, a.session_id, a.fee_plan_id,
                        a.billing_mode, a.installment_count, a.first_installment_amount,
-                       a.recurring_amount, a.interval_months, a.academic_year_no,
+                       a.second_installment_amount, a.recurring_amount, a.interval_months, a.academic_year_no,
                        a.contract_net_amount, a.next_installment_no, a.next_due_date,
                        a.arrangement_notes,
                        fp.name AS plan_name,

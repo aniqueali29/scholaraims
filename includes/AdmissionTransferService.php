@@ -368,7 +368,7 @@ class AdmissionTransferService {
             $note = 'Technology transfer package change: ' . (string)$change['old_plan_name'] . ' -> ' . (string)$change['new_plan_name'];
             $update = $this->conn->prepare("UPDATE student_fee_plan_assignments
                 SET fee_plan_id = ?, contract_gross_amount = ?, contract_discount_amount = ?, contract_net_amount = ?,
-                    first_installment_amount = ?, recurring_amount = ?,
+                    first_installment_amount = ?, second_installment_amount = NULL, recurring_amount = ?,
                     discount_policy_snapshot = COALESCE(?, discount_policy_snapshot),
                     arrangement_notes = LEFT(CONCAT_WS(' ', NULLIF(arrangement_notes, ''), ?), 500)
                 WHERE id = ? AND institution_id = ? AND student_id = ? AND fee_plan_id = ? AND status = 'active'");

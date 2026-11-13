@@ -79,7 +79,7 @@ class FeeArrangementReconciliationService {
             }
 
             $updateAssignment = $this->conn->prepare("UPDATE student_fee_plan_assignments
-                SET billing_mode = ?, installment_count = ?, first_installment_amount = ?,
+                SET billing_mode = ?, installment_count = ?, first_installment_amount = ?, second_installment_amount = NULL,
                     recurring_amount = ?, interval_months = 1, promise_due_date = ?,
                     arrangement_notes = ?, contract_gross_amount = ?,
                     contract_discount_amount = ?, contract_net_amount = ?,

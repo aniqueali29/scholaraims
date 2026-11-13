@@ -1636,6 +1636,10 @@ final class FeeExemptionService {
                         WHEN first_installment_amount IS NULL THEN NULL
                         ELSE ROUND(first_installment_amount * (1 - ?), 2)
                     END,
+                    second_installment_amount = CASE
+                        WHEN second_installment_amount IS NULL THEN NULL
+                        ELSE ROUND(second_installment_amount * (1 - ?), 2)
+                    END,
                     recurring_amount = CASE
                         WHEN recurring_amount IS NULL THEN NULL
                         ELSE ROUND(recurring_amount * (1 - ?), 2)
@@ -1646,7 +1650,7 @@ final class FeeExemptionService {
                   AND status = 'active' AND contract_gross_amount IS NOT NULL
                   AND {$assignmentPurposeSql}");
             if (!$assignmentUpdate) throw new RuntimeException('Unable to prepare the approved concession contract update.');
-            $assignmentUpdate->bind_param('ddddsiiii', $discountRate, $discountRate, $discountRate, $discountRate, $concessionSnapshot, $this->institutionId, $request['session_id'], $request['admission_id'], $studentId);
+            $assignmentUpdate->bind_param('dddddsiiii', $discountRate, $discountRate, $discountRate, $discountRate, $discountRate, $concessionSnapshot, $this->institutionId, $request['session_id'], $request['admission_id'], $studentId);
             if (!$assignmentUpdate->execute()) {
                 $error = $assignmentUpdate->error;
                 $assignmentUpdate->close();

@@ -1297,6 +1297,7 @@
                 const immutableFirstDue = row.querySelector('.immutable-first-due-input');
                 const inpFirstAmount = row.querySelector('.first-installment-amount-input');
                 const inpRecurring = row.querySelector('.recurring-amount-input');
+                const inpSecond = row.querySelector('.second-installment-amount-input');
                 const inpInterval = row.querySelector('.interval-months-input');
                 const inpNotes = row.querySelector('.arrangement-notes-input');
                 const inpPromiseDate = row.querySelector('.promise-due-input');
@@ -1308,6 +1309,7 @@
                 if (inpDate) inpDate.name = `fee_plan_assignments[${idx}][${inpDate.dataset.dueField || 'first_due_date'}]`;
                 if (immutableFirstDue) immutableFirstDue.name = `fee_plan_assignments[${idx}][first_due_date]`;
                 if (inpFirstAmount) inpFirstAmount.name = `fee_plan_assignments[${idx}][first_installment_amount]`;
+                if (inpSecond) inpSecond.name = `fee_plan_assignments[${idx}][second_installment_amount]`;
                 if (inpRecurring) inpRecurring.name = `fee_plan_assignments[${idx}][recurring_amount]`;
                 if (inpInterval) inpInterval.name = `fee_plan_assignments[${idx}][interval_months]`;
                 if (inpNotes) inpNotes.name = `fee_plan_assignments[${idx}][arrangement_notes]`;
@@ -1331,6 +1333,7 @@
             const installmentCount = planData?.installment_count ?? '';
             const initialInstallmentCount = planData?.initial_installment_count ?? 1;
             const firstInstallmentAmount = planData?.first_installment_amount || '';
+            const secondInstallmentAmount = planData?.second_installment_amount || '';
             const recurringAmount = planData?.recurring_amount || '';
             const intervalMonths = planData?.interval_months || 1;
             const promiseDueDate = planData?.promise_due_date || '';
@@ -1412,6 +1415,7 @@
                     <div class="fee-plan-col-installments first-amount-wrapper" style="display: ${billingMode === 'installments' ? 'block' : 'none'};">
                         <div class="fee-plan-label"><span>First Amount</span></div>
                         <input type="number" min="0.01" step="0.01" name="fee_plan_assignments[${index}][first_installment_amount]" class="form-control fee-plan-control first-installment-amount-input" value="${escapeHtml(String(firstInstallmentAmount))}" placeholder="Auto">
+                        <input type="hidden" name="fee_plan_assignments[${index}][second_installment_amount]" class="second-installment-amount-input" value="${escapeHtml(String(secondInstallmentAmount))}">
                     </div>
                     <div class="fee-plan-col-installments recurring-amount-wrapper" style="display: ${billingMode === 'installments' ? 'block' : 'none'};">
                         <div class="fee-plan-label"><span>Monthly Amount</span></div>

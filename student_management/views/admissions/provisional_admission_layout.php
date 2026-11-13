@@ -346,8 +346,9 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                                             <input type="number" class="form-control fee-plan-control" name="first_installment_amount" id="provisionalFirstAmount" min="0.01" step="0.01" placeholder="Auto split">
                                         </div>
                                         <div class="fee-plan-col-installments" data-monthly-field>
-                                            <div class="fee-plan-label">Later Installment Amount</div>
+                                            <div class="fee-plan-label">Normal Monthly Amount</div>
                                             <input type="number" class="form-control fee-plan-control" name="recurring_amount" id="provisionalRecurringAmount" min="0.01" step="0.01" placeholder="Auto split">
+                                            <input type="hidden" name="second_installment_amount" id="provisionalSecondAmount">
                                         </div>
                                         <div class="fee-plan-col-installments" data-monthly-field>
                                             <div class="fee-plan-label">Every (months)</div>

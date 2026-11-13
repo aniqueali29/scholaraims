@@ -41,6 +41,7 @@
     const installmentField = installmentInput?.closest('.fee-plan-col-installments');
     const firstAmountInput = root.querySelector('#provisionalFirstAmount');
     const recurringAmountInput = root.querySelector('#provisionalRecurringAmount');
+    const secondAmountInput = root.querySelector('#provisionalSecondAmount');
     const intervalMonthsInput = root.querySelector('#provisionalIntervalMonths');
     const installmentFields = root.querySelectorAll('[data-installment-field]');
     const monthlyFields = root.querySelectorAll('[data-monthly-field]');
@@ -145,6 +146,7 @@
       if (tuitionBillingMode?.value !== 'installments') {
         firstAmountInput.setCustomValidity('');
         recurringAmountInput.setCustomValidity('');
+        if (secondAmountInput) secondAmountInput.value = '';
         return;
       }
       const amount = Number(tuitionPlanSelect?.selectedOptions[0]?.dataset.amount || 0);
@@ -153,6 +155,7 @@
       if (amount <= 0) {
         firstAmountInput.setCustomValidity('');
         recurringAmountInput.setCustomValidity('');
+        if (secondAmountInput) secondAmountInput.value = '';
         return;
       }
       if (!installmentInput.value) installmentInput.value = String(installments);
@@ -166,14 +169,21 @@
         firstAmountInput.dataset.autoSplit = '1';
       }
       if (recurringAmountInput.value === '' || recurringAmountInput.dataset.autoSplit === '1') {
-        const first = Number(firstAmountInput.value || 0);
-        recurringAmountInput.value = (Math.round((amount - first) / (installments - dueNow) * 100) / 100).toFixed(2);
+        recurringAmountInput.value = splitAmount;
         recurringAmountInput.dataset.autoSplit = '1';
       }
       const first = Number(firstAmountInput.value || 0);
       const recurring = Number(recurringAmountInput.value || 0);
-      const remainingLast = Math.round((amount - first - recurring * (installments - dueNow - 1)) * 100) / 100;
-      const valid = first > 0 && first < amount && recurring > 0 && remainingLast > 0;
+      const gap = Math.round((amount - first - recurring * (installments - dueNow)) * 100) / 100;
+      const catchUp = dueNow === 1 && installments - dueNow > 1
+        && Math.abs(recurring - Number(splitAmount)) < 0.01 && gap > 0
+        ? Math.round((recurring + gap) * 100) / 100 : 0;
+      if (secondAmountInput) secondAmountInput.value = catchUp > 0 ? catchUp.toFixed(2) : '';
+      const priorLaterCount = Math.max(0, installments - dueNow - 1);
+      const remainingLast = Math.round((amount - first
+        - (priorLaterCount > 0 ? (catchUp || recurring) : 0)
+        - recurring * Math.max(0, priorLaterCount - 1)) * 100) / 100;
+      const valid = first > 0 && first < amount && recurring > 0 && catchUp < amount - first && remainingLast > 0;
       const suggestedCount = recurring > 0 && first > 0 && first < amount
         ? Math.ceil((amount - first) / recurring) + dueNow : 0;
       const message = valid ? '' : 'These installments exceed the tuition package. Try ' + suggestedCount + ' installments or reduce the later amount.';
@@ -181,7 +191,8 @@
       recurringAmountInput.setCustomValidity(message);
       const help = root.querySelector('#provisionalTuitionScheduleHelp');
       if (help) help.textContent = valid
-        ? 'Next payment: ' + formatMoney(recurring) + '. Final payment: ' + formatMoney(remainingLast) + '. Package total: ' + formatMoney(amount) + '.'
+        ? 'Month 2: ' + formatMoney(catchUp || recurring) + '. Month 3 onward: ' + formatMoney(recurring)
+          + '. Final payment: ' + formatMoney(remainingLast) + '. Package total: ' + formatMoney(amount) + '.'
         : message;
     };
 
@@ -411,9 +422,11 @@
         const admissionBillingCount = Math.min(Math.max(1, Number(admissionInstallments?.value || 2) - 1), Math.max(1, Number(admissionInitialInstallments?.value || 1)));
         const configuredRecurring = isTuition ? Number(recurringAmountInput?.value || 0) : (mode === 'installments'
           ? Math.max(0, (amount - configuredFirst) / Math.max(1, Number(admissionInstallments?.value || 2) - admissionBillingCount)) : 0);
+        const configuredSecond = isTuition ? Number(secondAmountInput?.value || 0) : 0;
         const scheduleFactor = amount > 0 ? net / amount : 1;
         const netFirst = configuredFirst > 0 ? configuredFirst * scheduleFactor : 0;
         const netRecurring = configuredRecurring > 0 ? configuredRecurring * scheduleFactor : 0;
+        const netSecond = configuredSecond > 0 ? configuredSecond * scheduleFactor : 0;
         const rowInstallments = isTuition ? installments : Math.min(14, Math.max(2, Number(admissionInstallments?.value || 4)));
         const tuitionHeld = isTuition && admissionBillingMode?.value === 'installments';
         const firstInvoice = tuitionHeld ? 0 : mode === 'installments'
@@ -435,7 +448,8 @@
           configuredRecurring: configuredRecurring,
           installments: tuitionHeld ? 'Starts after admission is paid' : mode === 'installments'
             ? (netRecurring > 0
-              ? formatSignedMoney('=', netRecurring) + ' monthly; ' + (isTuition ? dueNow : admissionBillingCount) + ' due now; next ' + (isTuition ? dueNow + 1 : admissionBillingCount + 1) + '/' + rowInstallments
+              ? (netSecond > 0 ? formatSignedMoney('=', netSecond) + ' next; then ' : '')
+                + formatSignedMoney('=', netRecurring) + ' monthly; ' + (isTuition ? dueNow : admissionBillingCount) + ' due now; next ' + (isTuition ? dueNow + 1 : admissionBillingCount + 1) + '/' + rowInstallments
               : formatSignedMoney('=', firstInvoice) + ' x ' + rowInstallments)
             : (mode === 'deferred' ? formatSignedMoney('=', Math.max(0, net - firstInvoice)) + ' promised' : 'None')
         });

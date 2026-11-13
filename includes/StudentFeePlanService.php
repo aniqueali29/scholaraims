@@ -297,6 +297,9 @@ class StudentFeePlanService {
                 $firstInstallmentAmount = isset($row['first_installment_amount']) && $row['first_installment_amount'] !== ''
                     ? round((float)$row['first_installment_amount'], 2)
                     : null;
+                $secondInstallmentAmount = isset($row['second_installment_amount']) && $row['second_installment_amount'] !== ''
+                    ? round((float)$row['second_installment_amount'], 2)
+                    : null;
                 $recurringAmount = isset($row['recurring_amount']) && $row['recurring_amount'] !== ''
                     ? round((float)$row['recurring_amount'], 2)
                     : null;
@@ -310,6 +313,7 @@ class StudentFeePlanService {
                     'installment_count' => $installmentCount,
                     'initial_installment_count' => $initialInstallmentCount,
                     'first_installment_amount' => $firstInstallmentAmount,
+                    'second_installment_amount' => $secondInstallmentAmount,
                     'recurring_amount'  => $recurringAmount,
                     'interval_months'   => $intervalMonths,
                     'first_due_date'    => $firstDueDate,
@@ -507,6 +511,7 @@ class StudentFeePlanService {
             $instCount = null;
             $initialInstallmentCount = 1;
             $firstInstallmentAmount = null;
+            $secondInstallmentAmount = null;
             $recurringAmount = null;
             $intervalMonths = 1;
             if ($mode === 'installments') {
@@ -528,6 +533,9 @@ class StudentFeePlanService {
                 $submittedRecurring = isset($a['recurring_amount']) && $a['recurring_amount'] !== ''
                     ? round((float)$a['recurring_amount'], 2)
                     : null;
+                $submittedSecond = isset($a['second_installment_amount']) && $a['second_installment_amount'] !== ''
+                    ? round((float)$a['second_installment_amount'], 2)
+                    : null;
                 if ($isAdmissionInstallment && !$preserveSubmittedSchedule) {
                     $planTotal = round((float)$foundPlans[$pid]['total_amount'], 2);
                     if ($submittedFirst === null || !is_finite($submittedFirst) || $submittedFirst <= 0 || $submittedFirst >= $planTotal) {
@@ -547,20 +555,30 @@ class StudentFeePlanService {
                             $planTotal,
                             $instCount - $initialInstallmentCount + 1,
                             $submittedFirst,
-                            $submittedRecurring
+                            $submittedRecurring,
+                            $submittedSecond
                         );
                     } catch (InvalidArgumentException $error) {
                         return ['valid' => false, 'message' => $error->getMessage()];
                     }
                     $firstInstallmentAmount = $submittedFirst;
+                    $secondInstallmentAmount = $submittedSecond;
                     $recurringAmount = $submittedRecurring;
                 } elseif ($preserveSubmittedSchedule && $submittedFirst !== null && $submittedRecurring !== null) {
-                    $scheduledTotal = round($submittedFirst + ($submittedRecurring * ($instCount - $initialInstallmentCount)), 2);
                     $planTotal = round((float)$foundPlans[$pid]['total_amount'], 2);
-                    if ($submittedFirst <= 0 || $submittedRecurring <= 0 || abs($scheduledTotal - $planTotal) > 0.009) {
-                        return ['valid' => false, 'message' => 'The first and recurring installment amounts must exactly cover the selected package total.'];
+                    try {
+                        $this->buildInstallmentAmounts(
+                            $planTotal,
+                            $instCount - $initialInstallmentCount + 1,
+                            $submittedFirst,
+                            $submittedRecurring,
+                            $submittedSecond
+                        );
+                    } catch (InvalidArgumentException $error) {
+                        return ['valid' => false, 'message' => $error->getMessage()];
                     }
                     $firstInstallmentAmount = $submittedFirst;
+                    $secondInstallmentAmount = $submittedSecond;
                     $recurringAmount = $submittedRecurring;
                 } else {
                     // New admissions derive amounts from the authoritative package total.
@@ -645,6 +663,7 @@ class StudentFeePlanService {
                 'installment_count' => $instCount,
                 'initial_installment_count' => $initialInstallmentCount,
                 'first_installment_amount' => $firstInstallmentAmount,
+                'second_installment_amount' => $secondInstallmentAmount,
                 'recurring_amount'  => $recurringAmount,
                 'interval_months'   => $intervalMonths,
                 'first_due_date'    => $firstDueDate,
@@ -900,8 +919,8 @@ class StudentFeePlanService {
             $dupChk->close();
 
             $insStmt = $this->conn->prepare("INSERT INTO student_fee_plan_assignments
-                (institution_id, session_id, admission_id, student_id, fee_plan_id, financial_purpose, billing_mode, installment_count, first_installment_amount, recurring_amount, interval_months, academic_year_no, start_date, first_due_date, promise_due_date, arrangement_notes, discount_policy_id, discount_policy_snapshot, contract_gross_amount, contract_discount_amount, contract_net_amount, next_installment_no, next_due_date, status)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')");
+                (institution_id, session_id, admission_id, student_id, fee_plan_id, financial_purpose, billing_mode, installment_count, first_installment_amount, second_installment_amount, recurring_amount, interval_months, academic_year_no, start_date, first_due_date, promise_due_date, arrangement_notes, discount_policy_id, discount_policy_snapshot, contract_gross_amount, contract_discount_amount, contract_net_amount, next_installment_no, next_due_date, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')");
 
             if (!$insStmt) {
                 throw new Exception('Failed to prepare student fee package assignment insertion: ' . $this->conn->error);
@@ -930,6 +949,7 @@ class StudentFeePlanService {
                 $count = ($mode === 'installments') ? (int)$a['installment_count'] : ($mode === 'deferred' ? 2 : null);
                 $initialInstallmentCount = $mode === 'installments' ? (int)($a['initial_installment_count'] ?? 1) : 1;
                 $firstInstallmentAmount = in_array($mode, ['installments', 'deferred'], true) ? ($a['first_installment_amount'] ?? null) : null;
+                $secondInstallmentAmount = $mode === 'installments' ? ($a['second_installment_amount'] ?? null) : null;
                 $recurringAmount = $mode === 'installments' ? ($a['recurring_amount'] ?? null) : null;
                 $intervalMonths = $mode === 'installments' ? (int)($a['interval_months'] ?? 1) : 1;
                 $firstDue = !empty($a['first_due_date']) ? $a['first_due_date'] : $effectiveEnrollmentDate;
@@ -943,6 +963,7 @@ class StudentFeePlanService {
                 $discountPolicySnapshot = $pricing['discount_policy_snapshot'];
                 $scheduleFactor = $contractGross > 0 ? $contractNet / $contractGross : 1.0;
                 if ($firstInstallmentAmount !== null) $firstInstallmentAmount = round((float)$firstInstallmentAmount * $scheduleFactor, 2);
+                if ($secondInstallmentAmount !== null) $secondInstallmentAmount = round((float)$secondInstallmentAmount * $scheduleFactor, 2);
                 if ($recurringAmount !== null) $recurringAmount = round((float)$recurringAmount * $scheduleFactor, 2);
                 if ($mode === 'installments' && $initialInstallmentCount > 1) {
                     $recurringAmount ??= round($contractNet / (int)$count, 2);
@@ -954,18 +975,19 @@ class StudentFeePlanService {
                 $scheduleAmounts = $contractNet <= 0.009
                     ? [0.0]
                     : (in_array($mode, ['installments', 'deferred'], true)
-                    ? $this->buildInstallmentAmounts($contractNet, $paymentCount, $firstInstallmentAmount, $recurringAmount)
+                    ? $this->buildInstallmentAmounts($contractNet, $paymentCount, $firstInstallmentAmount, $recurringAmount, $secondInstallmentAmount)
                     : [$contractNet]);
                 if ($mode === 'installments') {
                     $firstInstallmentAmount = round((float)$scheduleAmounts[0], 2);
-                    $recurringAmount = round((float)($scheduleAmounts[1] ?? $scheduleAmounts[0]), 2);
+                    $secondInstallmentAmount = $secondInstallmentAmount === null ? null : round((float)($scheduleAmounts[1] ?? 0), 2);
+                    $recurringAmount = round((float)($scheduleAmounts[$secondInstallmentAmount === null ? 1 : 2] ?? $scheduleAmounts[1] ?? $scheduleAmounts[0]), 2);
                 }
                 $initialCharge = $scheduleAmounts[0];
                 $nextInstallmentNo = 1;
                 $nextDueDate = $holdTuition ? null : $firstDue;
 
                 $insStmt->bind_param(
-                    "iiiiissiddiissssisdddis",
+                    "iiiiissidddiissssisdddis",
                     $this->institutionId,
                     $effectiveSessionId,
                     $admissionId,
@@ -975,6 +997,7 @@ class StudentFeePlanService {
                     $mode,
                     $count,
                     $firstInstallmentAmount,
+                    $secondInstallmentAmount,
                     $recurringAmount,
                     $intervalMonths,
                     $academicYearNo,
@@ -1130,7 +1153,7 @@ class StudentFeePlanService {
 
         $stmt = $this->conn->prepare("
             SELECT a.id, a.institution_id, a.session_id, a.admission_id, a.student_id, a.fee_plan_id, a.financial_purpose,
-                   a.billing_mode, a.installment_count, a.first_installment_amount, a.recurring_amount,
+                   a.billing_mode, a.installment_count, a.first_installment_amount, a.second_installment_amount, a.recurring_amount,
                    a.interval_months, a.academic_year_no, a.start_date, a.first_due_date, a.promise_due_date, a.arrangement_notes, a.status,
                    a.discount_policy_id, a.discount_policy_snapshot,
                    a.contract_gross_amount, a.contract_discount_amount, a.contract_net_amount,
@@ -1173,6 +1196,9 @@ class StudentFeePlanService {
                     : ($mode === 'deferred' ? 2 : null),
                 'first_installment_amount' => in_array($mode, ['installments', 'deferred'], true)
                     ? $amount($assignment['first_installment_amount'] ?? null)
+                    : null,
+                'second_installment_amount' => $mode === 'installments'
+                    ? $amount($assignment['second_installment_amount'] ?? null)
                     : null,
                 'recurring_amount' => $mode === 'installments'
                     ? $amount($assignment['recurring_amount'] ?? null)
@@ -1361,6 +1387,10 @@ class StudentFeePlanService {
                 $intervalMonths = (int)($existing['interval_months'] ?? 1);
                 $promiseDueDate = $existing['promise_due_date'] ?: null;
             }
+            $secondAmount = $mode === (string)$existing['billing_mode']
+                && $count === ($existing['installment_count'] === null ? null : (int)$existing['installment_count'])
+                && $recurringAmount === ($existing['recurring_amount'] === null ? null : round((float)$existing['recurring_amount'], 2))
+                ? $existing['second_installment_amount'] : null;
 
             $notes = trim((string)($requested['arrangement_notes'] ?? ''));
             $oldComparable = [
@@ -1390,15 +1420,16 @@ class StudentFeePlanService {
             }
 
             $update = $this->conn->prepare("UPDATE student_fee_plan_assignments
-                SET billing_mode = ?, installment_count = ?, recurring_amount = ?, interval_months = ?,
+                SET billing_mode = ?, installment_count = ?, recurring_amount = ?, second_installment_amount = ?, interval_months = ?,
                     promise_due_date = ?, arrangement_notes = ?, next_installment_no = ?, next_due_date = ?
                 WHERE id = ? AND institution_id = ? AND student_id = ? AND status = 'active'");
             if (!$update) throw new RuntimeException('Unable to prepare the payment-term update.');
             $update->bind_param(
-                'sidissisiii',
+                'siddissisiii',
                 $mode,
                 $count,
                 $recurringAmount,
+                $secondAmount,
                 $intervalMonths,
                 $promiseDueDate,
                 $notes,
@@ -1905,8 +1936,8 @@ class StudentFeePlanService {
             if (!empty($cleanAssignments)) {
                 $academicYearNo = $this->resolveStudentAcademicYearNo($studentId);
                 $insStmt = $this->conn->prepare("INSERT INTO student_fee_plan_assignments
-                    (institution_id, session_id, admission_id, student_id, fee_plan_id, financial_purpose, billing_mode, installment_count, first_installment_amount, recurring_amount, interval_months, academic_year_no, start_date, first_due_date, promise_due_date, arrangement_notes, discount_policy_id, discount_policy_snapshot, contract_gross_amount, contract_discount_amount, contract_net_amount, next_installment_no, next_due_date, status)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')");
+                    (institution_id, session_id, admission_id, student_id, fee_plan_id, financial_purpose, billing_mode, installment_count, first_installment_amount, second_installment_amount, recurring_amount, interval_months, academic_year_no, start_date, first_due_date, promise_due_date, arrangement_notes, discount_policy_id, discount_policy_snapshot, contract_gross_amount, contract_discount_amount, contract_net_amount, next_installment_no, next_due_date, status)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')");
 
                 if (!$insStmt) {
                     throw new Exception('Database error preparing assignment insertion: ' . $this->conn->error);
@@ -1922,6 +1953,7 @@ class StudentFeePlanService {
                     $mode = $a['billing_mode'];
                     $count = ($mode === 'installments') ? (int)$a['installment_count'] : ($mode === 'deferred' ? 2 : null);
                     $firstInstallmentAmount = in_array($mode, ['installments', 'deferred'], true) ? ($a['first_installment_amount'] ?? null) : null;
+                    $secondInstallmentAmount = $mode === 'installments' ? ($a['second_installment_amount'] ?? null) : null;
                     $recurringAmount = $mode === 'installments' ? ($a['recurring_amount'] ?? null) : null;
                     $intervalMonths = $mode === 'installments' ? (int)($a['interval_months'] ?? 1) : 1;
                     $firstDue = $a['first_due_date']
@@ -1936,19 +1968,21 @@ class StudentFeePlanService {
                     $discountPolicySnapshot = $pricing['discount_policy_snapshot'];
                     $scheduleFactor = $contractGross > 0 ? $contractNet / $contractGross : 1.0;
                     if ($firstInstallmentAmount !== null) $firstInstallmentAmount = round((float)$firstInstallmentAmount * $scheduleFactor, 2);
+                    if ($secondInstallmentAmount !== null) $secondInstallmentAmount = round((float)$secondInstallmentAmount * $scheduleFactor, 2);
                     if ($recurringAmount !== null) $recurringAmount = round((float)$recurringAmount * $scheduleFactor, 2);
                     if ($mode === 'installments') {
                         $scheduleAmounts = $contractNet <= 0.009
                             ? [0.0]
-                            : $this->buildInstallmentAmounts($contractNet, (int)$count, $firstInstallmentAmount, $recurringAmount);
+                            : $this->buildInstallmentAmounts($contractNet, (int)$count, $firstInstallmentAmount, $recurringAmount, $secondInstallmentAmount);
                         $firstInstallmentAmount = round((float)$scheduleAmounts[0], 2);
-                        $recurringAmount = round((float)($scheduleAmounts[1] ?? $scheduleAmounts[0]), 2);
+                        $secondInstallmentAmount = $secondInstallmentAmount === null ? null : round((float)($scheduleAmounts[1] ?? 0), 2);
+                        $recurringAmount = round((float)($scheduleAmounts[$secondInstallmentAmount === null ? 1 : 2] ?? $scheduleAmounts[1] ?? $scheduleAmounts[0]), 2);
                     }
                     $nextInstallmentNo = 1;
                     $nextDueDate = $firstDue;
 
                     $insStmt->bind_param(
-                        "iiiiissiddiissssisdddis",
+                        "iiiiissidddiissssisdddis",
                         $this->institutionId,
                         $effectiveSessionId,
                         $admissionId,
@@ -1958,6 +1992,7 @@ class StudentFeePlanService {
                         $mode,
                         $count,
                         $firstInstallmentAmount,
+                        $secondInstallmentAmount,
                         $recurringAmount,
                         $intervalMonths,
                         $academicYearNo,
@@ -2058,7 +2093,7 @@ class StudentFeePlanService {
      * Builds a configurable schedule while keeping the package total authoritative.
      * The final installment absorbs the exact remaining balance.
      */
-    public function buildInstallmentAmounts(float $total, int $parts, ?float $firstAmount, ?float $recurringAmount): array {
+    public function buildInstallmentAmounts(float $total, int $parts, ?float $firstAmount, ?float $recurringAmount, ?float $secondAmount = null): array {
         $total = round($total, 2);
         if ($total <= 0 || $parts < 2 || $parts > 14) {
             throw new InvalidArgumentException('Invalid installment schedule total or count.');
@@ -2069,14 +2104,14 @@ class StudentFeePlanService {
             : ($firstAmount !== null
                 ? round(($total - $first) / ($parts - 1), 2)
                 : $first);
-        if ($first <= 0 || $recurring <= 0) {
+        if ($first <= 0 || $recurring <= 0 || ($secondAmount !== null && $secondAmount <= 0)) {
             throw new InvalidArgumentException('Installment amounts must be greater than zero.');
         }
 
         $amounts = [];
         $remaining = $total;
         for ($index = 0; $index < $parts - 1; $index++) {
-            $amount = $index === 0 ? $first : $recurring;
+            $amount = $index === 0 ? $first : ($index === 1 && $secondAmount !== null ? round($secondAmount, 2) : $recurring);
             if ($amount >= $remaining) {
                 throw new InvalidArgumentException('The installment amounts exceed the package balance before the final installment.');
             }

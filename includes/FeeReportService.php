@@ -3926,7 +3926,7 @@ class FeeReportService {
             $transferStmt->close();
 
             $assignmentSql = "SELECT a.id, a.student_id, a.financial_purpose, a.billing_mode, a.installment_count,
-                       a.first_installment_amount, a.recurring_amount, a.interval_months, a.start_date, a.first_due_date,
+                       a.first_installment_amount, a.second_installment_amount, a.recurring_amount, a.interval_months, a.start_date, a.first_due_date,
                        a.discount_policy_snapshot, a.contract_gross_amount, a.contract_discount_amount,
                        a.contract_net_amount, a.status, COALESCE(sa.concession_type, 'None') AS admission_concession_type
                   FROM student_fee_plan_assignments a
@@ -4259,6 +4259,7 @@ class FeeReportService {
                 $count = max(1, (int)($assignment['installment_count'] ?: 1));
                 $net = (float)$assignment['contract_net_amount'];
                 $first = (float)($assignment['first_installment_amount'] ?: 0);
+                $second = (float)($assignment['second_installment_amount'] ?: 0);
                 $recurring = (float)($assignment['recurring_amount'] ?: 0);
                 if ($count === 1) $first = $net;
                 if ($first <= 0) $first = $count > 0 ? round($net / $count, 2) : $net;
@@ -4266,7 +4267,7 @@ class FeeReportService {
                 $remaining = $net;
                 $baseDate = (string)($assignment['first_due_date'] ?: $assignment['start_date']);
                 for ($number = 1; $number <= $count; $number++) {
-                    $amount = $number === 1 ? $first : $recurring;
+                    $amount = $number === 1 ? $first : ($number === 2 && $second > 0 ? $second : $recurring);
                     if ($number === $count) $amount = $remaining;
                     $amount = min($remaining, max(0.0, $amount));
                     $remaining = round(max(0.0, $remaining - $amount), 2);

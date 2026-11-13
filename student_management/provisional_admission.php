@@ -234,6 +234,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         ? (int)$_POST['initial_installment_count']
                         : 1,
                     'first_installment_amount' => $_POST['first_installment_amount'] ?? null,
+                    'second_installment_amount' => $_POST['second_installment_amount'] ?? null,
                     'recurring_amount' => $_POST['recurring_amount'] ?? null,
                     'interval_months' => (int)($_POST['interval_months'] ?? 1),
                     'first_due_date' => (string)($_POST['first_due_date'] ?? $tuitionFirstDueDate),
