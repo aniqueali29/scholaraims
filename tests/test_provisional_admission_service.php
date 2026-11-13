@@ -1197,6 +1197,41 @@ try {
         && min($customFirstSchedule) > 0,
         'A custom first installment automatically splits the remaining package balance across later installments'
     );
+    $unevenTuitionSchedule = (new ReflectionClass(StudentFeePlanService::class))
+        ->newInstanceWithoutConstructor()
+        ->buildInstallmentAmounts(40000.0, 6, 2500.0, 9000.0);
+    provisionalAssert(
+        $unevenTuitionSchedule === [2500.0, 9000.0, 9000.0, 9000.0, 9000.0, 1500.0],
+        'Custom tuition starts at Rs. 2,500, continues at Rs. 9,000, and balances the final installment'
+    );
+    $finalTuitionCharge = (new ReflectionMethod(FeeInvoiceService::class, 'projectAssignmentCharge'))->invoke(
+        null,
+        ['contract_net_amount' => 40000, 'billing_mode' => 'installments',
+         'next_installment_no' => 6, 'installment_count' => 6, 'recurring_amount' => 9000],
+        38500.0
+    );
+    provisionalAssert(
+        ($finalTuitionCharge['status'] ?? '') === 'ready'
+        && (float)($finalTuitionCharge['charge_amount'] ?? 0) === 1500.0,
+        'The last tuition invoice bills the exact remaining balance instead of another Rs. 9,000'
+    );
+    $customTuition = [[
+        'fee_plan_id' => $tuitionPlanId, 'billing_mode' => 'installments',
+        'installment_count' => 5, 'initial_installment_count' => 1,
+        'first_installment_amount' => 1500, 'recurring_amount' => 3000,
+    ]];
+    $acceptedTuition = $feePlanService->validateAssignments($customTuition, allowCustomTuitionSchedule: true);
+    provisionalAssert(
+        !empty($acceptedTuition['valid'])
+        && (float)$acceptedTuition['assignments'][0]['first_installment_amount'] === 1500.0
+        && (float)$acceptedTuition['assignments'][0]['recurring_amount'] === 3000.0,
+        'Provisional tuition preserves an approved uneven schedule'
+    );
+    $customTuition[0]['installment_count'] = 8;
+    provisionalAssert(
+        empty($feePlanService->validateAssignments($customTuition, allowCustomTuitionSchedule: true)['valid']),
+        'Provisional tuition rejects installments that overrun the package total'
+    );
     provisionalAssert(
         $provisionalJs !== false
         && str_contains($provisionalJs, 'amount - configuredFirst')

@@ -2479,7 +2479,7 @@ class FeeInvoiceService {
                 if ($chargeAmount <= 0) {
                     return ['status' => 'skipped', 'reason_code' => 'missing_scheduled_amount', 'message' => 'The next installment amount is not configured.'];
                 }
-                $chargeAmount = min($chargeAmount, $unbilled);
+                $chargeAmount = $nextNo === $count ? $unbilled : min($chargeAmount, $unbilled);
             } else {
                 return ['status' => 'skipped', 'reason_code' => 'unsupported_billing_mode', 'message' => 'The package is not configured for scheduled billing.'];
             }
