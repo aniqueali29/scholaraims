@@ -423,7 +423,10 @@ final class BankReconciliationService
                     } else {
                         $invoice = $match['invoice'];
                         $invoiceId = (int)$invoice['id'];
-                        $outstanding = round((float)$invoice['total_amount'] - (float)$invoice['paid_amount'], 2);
+                        require_once __DIR__ . '/FeeCarryForwardService.php';
+                        $priorOpen = FeeCarryForwardService::priorOpen($this->conn, $this->institutionId, $invoice);
+                        $outstanding = round((float)$invoice['total_amount'] - (float)$invoice['paid_amount']
+                            + array_sum(array_column($priorOpen, 'balance_amount')), 2);
                         if ($outstanding <= 0 || (string)$invoice['status'] === 'paid') {
                             $status = 'duplicate';
                             $reason = "Invoice #{$invoiceId} is already fully paid.";
@@ -498,7 +501,8 @@ final class BankReconciliationService
         $clean = ltrim(trim($reference), '#');
         $numeric = ctype_digit($clean) ? (int)$clean : -1;
         $stmt = $this->conn->prepare(
-            "SELECT id, total_amount, paid_amount, status
+            "SELECT id, student_id, session_id, fee_assignment_id, installment_no, billing_period_key, billing_run_key,
+                    total_amount, paid_amount, status
              FROM fee_invoices
              WHERE institution_id = ? AND status <> 'cancelled'
                AND (consumer_number = ? OR id = ? OR challan_sequence_no = ?)
@@ -514,13 +518,14 @@ final class BankReconciliationService
     private function recoverPayment(string $reference, int $invoiceId, float $amount): int
     {
         $stmt = $this->conn->prepare(
-            "SELECT id FROM fee_payments
-             WHERE institution_id = ? AND transaction_ref = ? AND invoice_id = ?
-               AND ABS(amount - ?) < 0.005 AND status = 'captured' LIMIT 1"
+            "SELECT MIN(id) AS id, SUM(amount) AS total FROM fee_payments
+             WHERE institution_id = ? AND (transaction_ref = ? OR LEFT(transaction_ref,LENGTH(?)+1)=CONCAT(?,'#'))
+               AND status = 'captured'"
         );
-        $stmt->bind_param('isid', $this->institutionId, $reference, $invoiceId, $amount);
+        $stmt->bind_param('isss', $this->institutionId, $reference, $reference, $reference);
         $stmt->execute();
-        $id = (int)($stmt->get_result()->fetch_assoc()['id'] ?? 0);
+        $row = $stmt->get_result()->fetch_assoc() ?: [];
+        $id = abs((float)($row['total'] ?? 0) - $amount) < 0.005 ? (int)($row['id'] ?? 0) : 0;
         $stmt->close();
         return $id;
     }

@@ -1429,6 +1429,18 @@ class FeeInvoiceService {
         if (!empty($studentIds)) {
             $studentPlaceholders = implode(',', array_fill(0, count($studentIds), '?'));
             $query = "SELECT i.*, COALESCE(i.issued_at, i.created_at) AS issue_date,
+                         CASE WHEN i.billing_run_key IS NOT NULL AND i.billing_period_key LIKE 'installment%'
+                                   AND i.installment_no > 1 AND i.status IN ('unpaid','partial','overdue')
+                              THEN COALESCE((
+                                  SELECT SUM(older.total_amount - older.paid_amount)
+                                  FROM fee_invoices older
+                                  WHERE older.institution_id = i.institution_id
+                                    AND older.student_id = i.student_id AND older.session_id = i.session_id
+                                    AND older.fee_assignment_id = i.fee_assignment_id
+                                    AND older.id < i.id AND older.installment_no < i.installment_no
+                                    AND older.status IN ('unpaid','partial','overdue')
+                                    AND older.total_amount > older.paid_amount
+                              ), 0) ELSE 0 END AS carried_balance,
                          s.name as student_name, s.class_name, s.roll_no, s.section,
                          CASE
                              WHEN NULLIF(TRIM(i.consumer_number), '') IS NULL OR BINARY TRIM(i.consumer_number) = BINARY TRIM(s.roll_no)
@@ -1745,6 +1757,7 @@ class FeeInvoiceService {
                 $rowTotal = (float)($row['total_amount'] ?? 0);
                 $rowPaid = (float)($row['paid_amount'] ?? 0);
                 $row['balance_amount'] = round(max(0, $rowTotal - $rowPaid), 2);
+                $row['payable_with_carry'] = round($row['balance_amount'] + max(0, (float)($row['carried_balance'] ?? 0)), 2);
                 $ledgerSections[$section]['count']++;
                 if (!$isTerminal) {
                     $ledgerSections[$section]['total_amount'] += $rowTotal;
