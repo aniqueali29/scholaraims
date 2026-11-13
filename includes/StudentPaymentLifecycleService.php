@@ -118,7 +118,7 @@ final class StudentPaymentLifecycleService {
         $formStmt->close();
 
         $assignmentStmt = $this->conn->prepare("SELECT a.id, a.session_id, a.financial_purpose, a.billing_mode, a.installment_count,
-                a.first_installment_amount, a.recurring_amount, a.interval_months, a.contract_net_amount,
+                a.first_installment_amount, a.second_installment_amount, a.recurring_amount, a.interval_months, a.contract_net_amount,
                 a.next_installment_no, a.next_due_date, a.first_due_date, a.promise_due_date,
                 fp.name AS plan_name, COALESCE(sess.name, '') AS session_name
             FROM student_fee_plan_assignments a
@@ -162,8 +162,11 @@ final class StudentPaymentLifecycleService {
             }
             $dates = $due !== '' ? $dateGenerator->generateInstallmentDueDates($due, $slots, max(1, (int)$assignment['interval_months'])) : [];
             for ($offset = 0; $offset < $slots; $offset++) {
-                $configuredAmount = (float)($nextNo === 1 && $offset === 0
-                    ? $assignment['first_installment_amount'] : $assignment['recurring_amount']);
+                $installmentNo = $nextNo + $offset;
+                $configuredAmount = (float)($installmentNo === 1
+                    ? $assignment['first_installment_amount']
+                    : ($installmentNo === 2 && $assignment['second_installment_amount'] !== null
+                        ? $assignment['second_installment_amount'] : $assignment['recurring_amount']));
                 $amount = $offset === $slots - 1
                     ? $remaining
                     : min($remaining, round($configuredAmount > 0 ? $configuredAmount : $remaining / ($slots - $offset), 2));

@@ -1262,7 +1262,7 @@ class FeePaymentService {
         $arrangementStmt = $this->conn->prepare("SELECT
                     a.id AS assignment_id, a.fee_plan_id, fp.name AS plan_name, fp.plan_type,
                     a.billing_mode, a.installment_count, a.first_installment_amount,
-                    a.recurring_amount, a.interval_months, a.promise_due_date,
+                    a.second_installment_amount, a.recurring_amount, a.interval_months, a.promise_due_date,
                     a.arrangement_notes,
                     a.contract_gross_amount, a.contract_discount_amount, a.contract_net_amount,
                     a.next_installment_no, a.next_due_date,
@@ -1308,7 +1308,9 @@ class FeePaymentService {
                 if ($unbilled > 0 && !empty($row['next_installment_no'])) {
                     $nextAmount = (string)$row['billing_mode'] === 'deferred'
                         ? $unbilled
-                        : round(min($unbilled, max(0.01, (float)($row['recurring_amount'] ?: $unbilled))), 2);
+                        : round(min($unbilled, max(0.01, (float)(
+                            ((int)$row['next_installment_no'] === 2 && $row['second_installment_amount'] !== null
+                                ? $row['second_installment_amount'] : $row['recurring_amount']) ?: $unbilled))), 2);
                 }
                 $row['issued_total'] = $issuedTotal;
                 $row['paid_total'] = $paidTotal;

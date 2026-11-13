@@ -1204,6 +1204,24 @@ try {
         $unevenTuitionSchedule === [2500.0, 9000.0, 9000.0, 9000.0, 9000.0, 1500.0],
         'Custom tuition starts at Rs. 2,500, continues at Rs. 9,000, and balances the final installment'
     );
+    $catchUpSchedule = (new ReflectionClass(StudentFeePlanService::class))
+        ->newInstanceWithoutConstructor()
+        ->buildInstallmentAmounts(40000.0, 8, 2500.0, 5000.0, 7500.0);
+    provisionalAssert(
+        $catchUpSchedule === [2500.0, 7500.0, 5000.0, 5000.0, 5000.0, 5000.0, 5000.0, 5000.0],
+        'A reduced first month is caught up in month two and normal tuition resumes in month three'
+    );
+    $secondTuitionCharge = (new ReflectionMethod(FeeInvoiceService::class, 'projectAssignmentCharge'))->invoke(
+        null,
+        ['contract_net_amount' => 40000, 'billing_mode' => 'installments', 'next_installment_no' => 2,
+         'installment_count' => 8, 'second_installment_amount' => 7500, 'recurring_amount' => 5000],
+        2500.0
+    );
+    provisionalAssert(
+        ($secondTuitionCharge['status'] ?? '') === 'ready'
+        && (float)($secondTuitionCharge['charge_amount'] ?? 0) === 7500.0,
+        'Monthly billing issues Rs. 7,500 for the second tuition installment'
+    );
     $finalTuitionCharge = (new ReflectionMethod(FeeInvoiceService::class, 'projectAssignmentCharge'))->invoke(
         null,
         ['contract_net_amount' => 40000, 'billing_mode' => 'installments',
@@ -1231,6 +1249,14 @@ try {
     provisionalAssert(
         empty($feePlanService->validateAssignments($customTuition, allowCustomTuitionSchedule: true)['valid']),
         'Provisional tuition rejects installments that overrun the package total'
+    );
+    $customTuition[0]['first_installment_amount'] = 1500;
+    $customTuition[0]['recurring_amount'] = 1500;
+    $customTuition[0]['second_installment_amount'] = 3000;
+    $customTuition[0]['installment_count'] = 7;
+    provisionalAssert(
+        !empty($feePlanService->validateAssignments($customTuition, allowCustomTuitionSchedule: true)['valid']),
+        'Provisional validation accepts an explicit second-month catch-up amount'
     );
     provisionalAssert(
         $provisionalJs !== false
@@ -1324,6 +1350,38 @@ try {
     provisionalAssert(($resetRecreated['status'] ?? '') === 'success'
         && (int)($resetRecreated['student_id'] ?? 0) !== $resetStudentId,
         'The same paid form voucher can start a fresh provisional admission');
+    $catchUpVoucher = $makeVoucher("DEV_TEST Catch Up Tuition {$suffix}");
+    $voucherService->markPaid((int)$catchUpVoucher['id'], $email);
+    $catchUpPayload = $payload((string)$catchUpVoucher['voucher_no']);
+    $catchUpPayload['fee_plan_assignments'][1]['installment_count'] = 7;
+    $catchUpPayload['fee_plan_assignments'][1]['first_installment_amount'] = 1500;
+    $catchUpPayload['fee_plan_assignments'][1]['second_installment_amount'] = 3000;
+    $catchUpPayload['fee_plan_assignments'][1]['recurring_amount'] = 1500;
+    $catchUpCreated = $provisionalService->createFromPaidVoucher($catchUpPayload, $email);
+    $catchUpStudentId = (int)($catchUpCreated['student_id'] ?? 0);
+    if ($catchUpStudentId > 0) $studentIds[] = $catchUpStudentId;
+    $catchUpAssignment = $catchUpStudentId > 0 ? $conn->query("SELECT first_installment_amount, second_installment_amount, recurring_amount
+        FROM student_fee_plan_assignments WHERE institution_id = {$institutionId} AND student_id = {$catchUpStudentId}
+          AND financial_purpose = 'tuition' AND status = 'active' LIMIT 1")->fetch_assoc() : null;
+    provisionalAssert(($catchUpCreated['status'] ?? '') === 'success'
+        && (float)($catchUpAssignment['first_installment_amount'] ?? 0) === 1500.0
+        && (float)($catchUpAssignment['second_installment_amount'] ?? 0) === 3000.0
+        && (float)($catchUpAssignment['recurring_amount'] ?? 0) === 1500.0,
+        'Provisional admission stores the month-two catch-up schedule on the tuition contract');
+    if ($catchUpStudentId > 0) {
+        $lifecycle = (new StudentPaymentLifecycleService($conn, $institutionId))->get($catchUpStudentId);
+        $plannedTuition = array_values(array_filter($lifecycle['rows'] ?? [], static fn(array $row): bool =>
+            ($row['kind'] ?? '') === 'planned' && ($row['purpose'] ?? '') === 'tuition'));
+        provisionalAssert(count($plannedTuition) === 6
+            && (float)$plannedTuition[0]['amount'] === 3000.0
+            && (float)$plannedTuition[1]['amount'] === 1500.0,
+            'Payment lifecycle shows the catch-up second month followed by normal tuition');
+        $ledger = (new FeePaymentService($conn, $institutionId, $sessionId))->getStudentLedger($catchUpStudentId, $sessionId);
+        $tuitionArrangement = array_values(array_filter($ledger['package_arrangements'] ?? [], static fn(array $row): bool =>
+            ($row['plan_type'] ?? '') === 'tuition'));
+        provisionalAssert((float)($tuitionArrangement[0]['next_charge_amount'] ?? 0) === 3000.0,
+            'The fee ledger suggests the Rs. 3,000 second installment');
+    }
 } finally {
     if ($admissionUpdateFailureTrigger !== '') {
         $conn->query("DROP TRIGGER IF EXISTS `{$admissionUpdateFailureTrigger}`");

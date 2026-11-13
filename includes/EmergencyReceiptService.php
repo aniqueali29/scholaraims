@@ -199,7 +199,7 @@ final class EmergencyReceiptService {
         $stmt->bind_param('iii',$this->institutionId,$studentId,$this->sessionId); $stmt->execute();
         foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $row) $targets[]=['kind'=>'invoice','id'=>(int)$row['id'],'assignment_id'=>(int)$row['fee_assignment_id'],'label'=>$row['consumer_number'].' — '.$row['title'],'available_amount'=>(float)$row['available_amount']];
         $stmt->close();
-        $stmt=$this->conn->prepare("SELECT a.id,fp.name,a.billing_mode,a.next_installment_no,a.next_due_date,a.first_installment_amount,a.recurring_amount,
+        $stmt=$this->conn->prepare("SELECT a.id,fp.name,a.billing_mode,a.next_installment_no,a.next_due_date,a.first_installment_amount,a.second_installment_amount,a.recurring_amount,
                 GREATEST(0,a.contract_net_amount
                     - COALESCE((SELECT SUM(i.total_amount) FROM fee_invoices i WHERE i.institution_id=a.institution_id AND i.fee_assignment_id=a.id AND i.status NOT IN ('cancelled','exempted')),0)
                     - COALESCE((SELECT SUM(fii.amount-fii.discount_amount)
@@ -218,7 +218,9 @@ final class EmergencyReceiptService {
         foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $row) {
             $unbilled=(float)$row['available_amount'];
             $nextAmount=$row['billing_mode']==='installments'
-                ? (float)((int)$row['next_installment_no']===1 ? $row['first_installment_amount'] : $row['recurring_amount'])
+                ? (float)((int)$row['next_installment_no']===1 ? $row['first_installment_amount']
+                    : ((int)$row['next_installment_no']===2 && $row['second_installment_amount']!==null
+                        ? $row['second_installment_amount'] : $row['recurring_amount']))
                 : $unbilled;
             $targets[]=['kind'=>'assignment','id'=>(int)$row['id'],'label'=>$row['name'],
                 'available_amount'=>round($unbilled+(float)$row['open_amount'],2),
