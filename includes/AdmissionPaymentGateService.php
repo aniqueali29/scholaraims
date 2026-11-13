@@ -203,7 +203,20 @@ class AdmissionPaymentGateService {
             }
         }
 
-        $requirementsConfigured = !empty($admissionPlans) && !empty($tuitionPlans);
+        $tuitionUnpriced = false;
+        foreach ($tuitionPlans as $planRows) {
+            $first = $planRows[0] ?? [];
+            $hasInvoice = count(array_filter($planRows, static fn(array $row): bool => !empty($row['invoice_id']))) > 0;
+            $gross = (float)($first['contract_gross_amount'] ?? 0);
+            $net = (float)($first['contract_net_amount'] ?? 0);
+            $discount = (float)($first['contract_discount_amount'] ?? 0);
+            if (!$hasInvoice && $net <= 0.009
+                && ($gross <= 0.009 || $discount + 0.009 < $gross)) {
+                $tuitionUnpriced = true;
+                break;
+            }
+        }
+        $requirementsConfigured = !empty($admissionPlans) && !empty($tuitionPlans) && !$tuitionUnpriced;
         $eligible = $requirementsConfigured && $admissionPaid && ($admissionInstallments || $tuitionFirstPaid);
         $missing = [];
         if (empty($admissionPlans)) {
@@ -213,6 +226,8 @@ class AdmissionPaymentGateService {
         }
         if (empty($tuitionPlans)) {
             $missing[] = 'tuition fee package';
+        } elseif ($tuitionUnpriced) {
+            $missing[] = 'priced tuition fee package';
         } elseif (!$tuitionFirstPaid && !$admissionInstallments) {
             $missing[] = 'required paid tuition invoice';
         }
@@ -246,6 +261,7 @@ class AdmissionPaymentGateService {
 
         $contractSummary = static function(array $assignments, array $fallbackInvoices) use ($sum): array {
             $total = 0.0;
+            $grossTotal = 0.0;
             $discount = 0.0;
             foreach ($assignments as $assignmentRows) {
                 $first = $assignmentRows[0] ?? [];
@@ -253,6 +269,7 @@ class AdmissionPaymentGateService {
                 $gross = (float)($first['contract_gross_amount'] ?? 0);
                 if ($net > 0 || $gross > 0) {
                     $total += $net;
+                    $grossTotal += $gross > 0 ? $gross : $net;
                     $discount += (float)($first['contract_discount_amount'] ?? 0);
                     continue;
                 }
@@ -263,13 +280,16 @@ class AdmissionPaymentGateService {
                         $assignmentInvoices[(int)$row['invoice_id']] = $row;
                     }
                 }
-                $total += $sum(array_values($assignmentInvoices), 'total_amount');
+                $invoiceTotal = $sum(array_values($assignmentInvoices), 'total_amount');
+                $total += $invoiceTotal;
+                $grossTotal += $invoiceTotal;
             }
 
             if (!$assignments) {
                 $total = $sum($fallbackInvoices, 'total_amount');
+                $grossTotal = $total;
             }
-            return ['total' => round($total, 2), 'discount' => round($discount, 2)];
+            return ['total' => round($total, 2), 'gross' => round($grossTotal, 2), 'discount' => round($discount, 2)];
         };
         $admissionContract = $contractSummary($admissionPlans, $admissionInvoices);
         $tuitionContract = $contractSummary($tuitionPlans, array_values($tuitionInvoices));
@@ -308,6 +328,8 @@ class AdmissionPaymentGateService {
             'fee_summary' => [
                 'admission_total' => $admissionContract['total'],
                 'tuition_total' => $tuitionContract['total'],
+                'tuition_gross' => $tuitionContract['gross'],
+                'tuition_discount' => $tuitionContract['discount'],
                 'total_payable' => $contractTotal,
                 'total_paid' => $contractPaid,
                 'total_outstanding' => round(max(0, $contractTotal - $contractPaid), 2),
@@ -344,6 +366,7 @@ class AdmissionPaymentGateService {
                 WHERE a.institution_id = ? AND a.student_id = ? AND a.session_id = ? AND a.status = 'active'
                   AND a.financial_purpose = 'tuition' AND a.billing_mode = 'installments'
                   AND a.next_installment_no = 1 AND a.next_due_date IS NULL
+                  AND a.contract_net_amount > 0.009
                   AND NOT EXISTS (SELECT 1 FROM fee_invoices i
                       WHERE i.institution_id = a.institution_id AND i.fee_assignment_id = a.id)");
             if (!$startTuition) throw new RuntimeException('Unable to prepare tuition billing activation.');

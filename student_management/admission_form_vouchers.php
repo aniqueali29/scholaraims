@@ -512,6 +512,11 @@ if (empty($_GET['ajax'])):
                             $admissionFeeSummary = $isProvisional && is_array($row['provisional_fee_summary'] ?? null)
                                 ? $row['provisional_fee_summary']
                                 : [];
+                            $tuitionNet = (float)($admissionFeeSummary['tuition_total'] ?? 0);
+                            $tuitionGross = (float)($admissionFeeSummary['tuition_gross'] ?? 0);
+                            $tuitionDiscount = (float)($admissionFeeSummary['tuition_discount'] ?? 0);
+                            $tuitionWaived = $tuitionGross > 0.009 && $tuitionNet <= 0.009 && $tuitionDiscount + 0.009 >= $tuitionGross;
+                            $tuitionNeedsReview = $admissionInstallments && $tuitionNet <= 0.009 && !$tuitionWaived;
                             $capturedAcademicPayment = (float)($admissionFeeSummary['total_paid'] ?? 0) > 0.009;
                             $confirmedFeeSummary = !$isProvisional && is_array($row['confirmed_fee_summary'] ?? null)
                                 ? $row['confirmed_fee_summary']
@@ -639,7 +644,7 @@ if (empty($_GET['ajax'])):
                             <td class="admission-intake-fee-summary" data-mobile-label="Admission &amp; tuition fees">
                                 <?php if ($isProvisional && $admissionFeeSummary): ?>
                                     <div class="small"><span class="text-muted">Admission:</span> <strong><?php echo htmlspecialchars(defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.', ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format((float)($admissionFeeSummary['admission_total'] ?? 0), 2); ?></strong></div>
-                                    <div class="small"><span class="text-muted">Tuition:</span> <strong><?php echo htmlspecialchars(defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.', ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format((float)($admissionFeeSummary['tuition_total'] ?? 0), 2); ?></strong></div>
+                                    <div class="small"><span class="text-muted">Tuition:</span> <strong><?php echo htmlspecialchars(defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.', ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format($tuitionNet, 2); ?></strong><?php if ($tuitionWaived): ?> <span class="text-success">(fully discounted)</span><?php elseif ($tuitionNeedsReview): ?> <span class="text-danger">(needs pricing review)</span><?php endif; ?></div>
                                     <div class="small mt-1 text-primary"><span class="fw-semibold">Due now:</span> <?php echo htmlspecialchars(defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.', ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format((float)($admissionFeeSummary['due_now'] ?? 0), 2); ?></div>
                                     <div class="small text-muted">Total outstanding: <?php echo htmlspecialchars(defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.', ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format((float)($admissionFeeSummary['total_outstanding'] ?? 0), 2); ?></div>
                                 <?php elseif ($confirmedFeeSummary): ?>
@@ -663,8 +668,8 @@ if (empty($_GET['ajax'])):
                                     <span class="<?php echo $admissionFeePaid ? 'text-success' : 'text-danger'; ?>">
                                         <i class="fas <?php echo $admissionFeePaid ? 'fa-check-circle' : 'fa-circle-xmark'; ?>"></i> <?php echo $admissionInstallments ? 'Admission deposit' : 'Admission fee'; ?>
                                     </span>
-                                    <span class="<?php echo $tuitionFirstPaid ? 'text-success' : ($admissionInstallments ? 'text-muted' : 'text-danger'); ?>">
-                                        <i class="fas <?php echo $tuitionFirstPaid ? 'fa-check-circle' : ($admissionInstallments ? 'fa-clock' : 'fa-circle-xmark'); ?>"></i> <?php echo $admissionInstallments && !$tuitionFirstPaid ? 'Tuition after admission fee' : ($nextRequiredInvoice && strtolower((string)($nextRequiredInvoice['billing_mode'] ?? '')) === 'one_time' ? 'Tuition fee' : 'First tuition installment'); ?>
+                                    <span class="<?php echo $tuitionFirstPaid || $tuitionWaived ? 'text-success' : ($admissionInstallments && !$tuitionNeedsReview ? 'text-muted' : 'text-danger'); ?>">
+                                        <i class="fas <?php echo $tuitionFirstPaid || $tuitionWaived ? 'fa-check-circle' : ($admissionInstallments && !$tuitionNeedsReview ? 'fa-clock' : 'fa-circle-xmark'); ?>"></i> <?php echo $tuitionWaived ? 'Tuition fully discounted' : ($tuitionNeedsReview ? 'Tuition pricing needs review' : ($admissionInstallments && !$tuitionFirstPaid ? 'Tuition after admission fee' : ($nextRequiredInvoice && strtolower((string)($nextRequiredInvoice['billing_mode'] ?? '')) === 'one_time' ? 'Tuition fee' : 'First tuition installment'))); ?>
                                     </span>
                                 </div>
                                 <?php if (!$requirementsConfigured): ?>
