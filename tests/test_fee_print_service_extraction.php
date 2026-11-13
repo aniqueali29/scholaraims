@@ -306,6 +306,31 @@ print_test_assert(!str_contains($installmentVoucherHtml, 'Discount: Lump-sum dis
 print_test_assert(!str_contains($installmentVoucherHtml, '60,000'), 'Installment voucher hides the gross amount');
 print_test_assert(str_contains($installmentVoucherHtml, '56,000'), 'Installment voucher renders only the net payable amount');
 
+$data['status'] = 'unpaid';
+$data['title'] = 'Tuition (Installment 2/8)';
+$data['due_date'] = '2026-12-02';
+$data['issue_date'] = '2026-11-12';
+$data['paid_amount'] = 0;
+$data['total_amount'] = 5000;
+$data['print_payable_amount'] = 10000;
+$data['carried_installments'] = [[
+    'title' => 'Tuition (Installment 1/8)',
+    'due_date' => '2026-11-02',
+    'invoice_issue_date' => '2026-10-12',
+    'balance_amount' => 5000,
+]];
+ob_start();
+require __DIR__ . '/../student_management/views/fees/print_challan_template.php';
+$carriedVoucherHtml = ob_get_clean();
+print_test_assert(str_contains($carriedVoucherHtml, 'October 2026')
+    && str_contains($carriedVoucherHtml, 'November 2026')
+    && str_contains($carriedVoucherHtml, 'Installment 1/8')
+    && str_contains($carriedVoucherHtml, 'Installment 2/8')
+    && preg_match('/October 2026[^<]*<\/td>\s*<td[^>]*>[^<]*5,000/s', $carriedVoucherHtml)
+    && preg_match('/November 2026[^<]*<\/td>\s*<td[^>]*>[^<]*5,000/s', $carriedVoucherHtml)
+    && str_contains($carriedVoucherHtml, '10,000'),
+    'Combined voucher identifies each month and installment separately with one payable total');
+
 // =========================================================================
 // SECTION 8: Database Functional & Security Isolation Tests
 // =========================================================================
