@@ -85,6 +85,7 @@ RewriteRule ^student_management/print-fee-report/?$ student_management/print_fee
 RewriteRule ^print_fee_report\.php$ student_management/print_fee_report.php [QSA,L]
 RewriteRule ^fee-concession-case/?$ student_management/fee_concession_case.php [QSA,L]
 RewriteRule ^fee-paid-advance-concession/?$ student_management/fee_paid_advance_concession.php [QSA,L]
+RewriteRule ^student-fee-structure/?$ student_management/student_fee_structure.php [QSA,L]
 RewriteRule ^student_management/fee-concession-case/?$ student_management/fee_concession_case.php [QSA,L]
 RewriteRule ^print-id-cards/?$ student_management/id_card_print.php [QSA,L]
 RewriteRule ^student_management/print-id-cards/?$ student_management/id_card_print.php [QSA,L]

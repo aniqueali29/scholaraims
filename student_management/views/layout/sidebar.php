@@ -64,6 +64,7 @@ $can_see_finance_dashboard = $has_finance_module && checkPermission('dashboard_f
 $can_see_fees = $has_finance_module && (checkPermission('fee_management') || checkPermission('finance'));
 $can_see_expenses = $has_finance_module && (checkPermission('expense_management') || checkPermission('finance'));
 $can_see_invoices = $has_finance_module && checkPermission('fee_invoices');
+$can_see_student_fee_structure = $has_finance_module && checkPermission('student_fee_structure_view');
 $can_see_emergency_receipts = $has_finance_module && checkPermission('emergency_receipts');
 $can_see_fee_reports = $has_finance_module && (checkPermission('fee_reports') || checkPermission('finance'));
 $can_see_bank_reconciliation = $has_finance_module && checkPermission('bank_reconciliation_view');
@@ -71,7 +72,7 @@ $can_see_payroll = $has_finance_module && checkPermission('payroll');
 $can_see_daybook = $has_finance_module && (checkPermission('accounting_daybook') || checkPermission('finance'));
 $can_see_finance_settings = $has_finance_module && (checkPermission('finance_settings') || checkPermission('finance'));
 $can_see_finance_help = $has_finance_module && (checkPermission('finance_help') || checkPermission('dashboard_finance') || checkPermission('finance') || checkPermission('fee_invoices'));
-$show_finance = ($can_see_finance_dashboard || $can_see_fees || $can_see_expenses || $can_see_invoices || $can_see_emergency_receipts || $can_see_fee_reports || $can_see_bank_reconciliation || $can_see_payroll || $can_see_daybook || $can_see_finance_settings || $can_see_finance_help);
+$show_finance = ($can_see_finance_dashboard || $can_see_fees || $can_see_expenses || $can_see_invoices || $can_see_student_fee_structure || $can_see_emergency_receipts || $can_see_fee_reports || $can_see_bank_reconciliation || $can_see_payroll || $can_see_daybook || $can_see_finance_settings || $can_see_finance_help);
 
 // 6. Online Admissions
 $can_see_registration_records = isModuleEnabled('registration', $institution) && checkPermission('registration_records');
@@ -476,6 +477,9 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                         <span class="hide-menu">Invoices</span>
                       </a>
                     </li>
+                  <?php endif; ?>
+                  <?php if ($can_see_student_fee_structure): ?>
+                    <li class="sidebar-item"><a class="sidebar-link" href="<?= htmlspecialchars(getAppBaseUrl() . 'student-fee-structure', ENT_QUOTES, 'UTF-8') ?>"><span><i class="ti ti-file-dollar"></i></span><span class="hide-menu">Student Fee Structure</span></a></li>
                   <?php endif; ?>
                   <?php if ($can_see_emergency_receipts): ?>
                     <li class="sidebar-item">

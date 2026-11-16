@@ -1,0 +1,42 @@
+<?php
+require_once __DIR__ . '/../includes/bootstrap.php';
+requireLogin($_SERVER['REQUEST_URI'] ?? null);
+require_once __DIR__ . '/../includes/StudentService.php';
+
+if (!checkPermission('student_fee_structure_view')) {
+    http_response_code(403);
+    exit('Access denied: Student Fee Structure - View permission is required.');
+}
+$institution = requireInstitutionApproval($conn);
+$institutionId = (int)$institution['id'];
+$sessionId = (int)($institution['active_session_id'] ?? 0);
+$canManage = checkPermission('student_fee_structure_manage');
+$studentService = new StudentService($conn, $institutionId, $sessionId,
+    new DateTimeZone($institution['timezone'] ?? 'Asia/Karachi'));
+if (empty($_SESSION['csrf_token'])) $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+$studentId = (int)($_POST['student_id'] ?? $_GET['student_id'] ?? 0);
+$roll = mb_substr(trim((string)($_GET['roll'] ?? '')), 0, 60);
+$notice = null;
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!$canManage) {
+        http_response_code(403);
+        exit('Access denied: Student Fee Structure - Manage Packages permission is required.');
+    }
+    if (!hash_equals((string)$_SESSION['csrf_token'], (string)($_POST['csrf_token'] ?? ''))) {
+        http_response_code(403);
+        exit('Invalid security token.');
+    }
+    $result = $studentService->changeStudentFeePackage($studentId, (string)($_POST['action'] ?? ''),
+        (int)($_POST['plan_id'] ?? 0), (int)($_POST['assignment_id'] ?? 0),
+        (string)($_POST['billing_mode'] ?? 'annual'), (int)($_POST['installment_count'] ?? 0),
+        (string)($_POST['first_due_date'] ?? ''), (string)($_POST['reason'] ?? ''),
+        (string)($_SESSION['email'] ?? ''), (string)($_POST['expected_assignment_ids'] ?? ''));
+    $notice = [($result['status'] ?? '') === 'success' ? 'success' : 'danger',
+        (string)($result['message'] ?? 'Unable to update fee structure.')];
+}
+
+$account = ($studentId > 0 || $roll !== '')
+    ? $studentService->getStudentFeeStructureData($studentId, $roll)
+    : null;
+require __DIR__ . '/views/fees/student_fee_structure_view.php';

@@ -522,7 +522,7 @@ function checkPermission($module) {
         'student_exit_authorizations_view', 'student_exit_authorizations_create',
         'student_exit_authorizations_revoke', 'student_exit_authorizations_recurring',
         'fee_management', 'expense_management', 'fee_reports', 'fee_report_export', 'bank_reconciliation_view', 'bank_reconciliation_upload', 'bank_reconciliation_post', 'bank_reconciliation_export', 'accounting_daybook', 'finance_settings', 'finance_help', 'approve_fee_exemption',
-        'fee_invoice_view', 'student_payment_lifecycle_view', 'fee_invoice_issue', 'fee_payment_collect', 'fee_payment_reverse', 'fee_payment_date_adjust', 'admission_form_payment_date_adjust', 'fee_invoice_discount',
+        'fee_invoice_view', 'student_payment_lifecycle_view', 'student_fee_structure_view', 'student_fee_structure_manage', 'fee_invoice_issue', 'fee_payment_collect', 'fee_payment_reverse', 'fee_payment_date_adjust', 'admission_form_payment_date_adjust', 'fee_invoice_discount',
         'emergency_receipts', 'emergency_receipt_issue', 'emergency_receipt_reconcile',
         'fee_invoice_adjust', 'fee_invoice_delete', 'fee_plan_configure', 'fee_invoice_notify', 'fee_invoice_export',
         'library_analytics', 'library_books', 'library_transactions', 'library_audit', 'staff_library',

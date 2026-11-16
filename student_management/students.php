@@ -108,6 +108,7 @@ $can_access_admission_form = $students_context === 'admission' && $can_manage_ad
 $can_view_student_finance = checkPermission('finance')
     || checkPermission('fee_invoices');
 $can_view_payment_lifecycle = checkPermission('student_payment_lifecycle_view');
+$can_view_student_fee_structure = checkPermission('student_fee_structure_view');
 $can_edit_student_financial_contract = $students_context === 'admission'
     && checkPermission('fee_plan_configure');
 $can_collect_student_fees = $students_context === 'admission'

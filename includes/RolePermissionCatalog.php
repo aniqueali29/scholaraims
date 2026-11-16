@@ -42,6 +42,8 @@ final class RolePermissionCatalog {
         'fee_invoices'           => 'Fee Invoices',
         'fee_invoice_view'       => 'Fee Invoices - View',
         'student_payment_lifecycle_view' => 'Student Payment Lifecycle - View',
+        'student_fee_structure_view' => 'Student Fee Structure - View',
+        'student_fee_structure_manage' => 'Student Fee Structure - Manage Packages',
         'fee_invoice_issue'      => 'Fee Invoices - Issue',
         'fee_payment_collect'    => 'Fee Invoices - Collect Payments',
         'emergency_receipts'     => 'Emergency Receipt Book - View',
@@ -148,7 +150,7 @@ final class RolePermissionCatalog {
         ],
         'Finance & Payroll' => [
             'finance', 'fee_management', 'expense_management', 'fee_invoices', 'fee_reports', 'fee_report_export',
-            'fee_invoice_view', 'student_payment_lifecycle_view', 'fee_invoice_issue', 'fee_payment_collect', 'fee_payment_reverse', 'fee_payment_date_adjust',
+            'fee_invoice_view', 'student_payment_lifecycle_view', 'student_fee_structure_view', 'student_fee_structure_manage', 'fee_invoice_issue', 'fee_payment_collect', 'fee_payment_reverse', 'fee_payment_date_adjust',
             'emergency_receipts', 'emergency_receipt_issue', 'emergency_receipt_reconcile', 'fee_collection_source_correct',
             'admission_form_payment_date_adjust',
             'fee_invoice_discount', 'fee_invoice_adjust', 'fee_invoice_delete', 'fee_plan_configure',
