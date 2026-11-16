@@ -50,6 +50,8 @@ $prefix = 'DEV_TEST_AFV_CORR_' . bin2hex(random_bytes(4));
 $email = strtolower($prefix) . '@example.invalid';
 $createdIds = [];
 $createdUserId = 0;
+$paperReceiptId = 0;
+$paperBatchId = 0;
 $previousSmtpEnabled = $_ENV['SMTP_ENABLED'] ?? null;
 $sequenceSnapshot = $conn->query("SELECT scope_key, next_seq FROM fee_challan_sequences WHERE institution_id = {$institutionId}")->fetch_all(MYSQLI_ASSOC);
 
@@ -189,6 +191,26 @@ try {
     $accountingStatus = (string)($conn->query("SELECT status FROM accounting_vouchers WHERE id = {$accountingVoucherId} AND institution_id = {$institutionId}")->fetch_assoc()['status'] ?? '');
     afv_assert($accountingStatus === 'void', 'Reverting a paid form voids its accounting voucher');
 
+    $paperForm = $makeVoucher('PAPER_PAYMENT');
+    $paperCode = 'F-9' . random_int(100000, 999999);
+    $batchCode = 'DEV_TEST_PAPER_' . bin2hex(random_bytes(5));
+    $batchStmt = $conn->prepare("INSERT INTO emergency_receipt_batches (institution_id,session_id,batch_code,serial_start,serial_end,quantity) VALUES (?,?,?,1,1,1)");
+    $batchStmt->bind_param('iis', $institutionId, $sessionId, $batchCode);
+    $batchStmt->execute(); $paperBatchId = (int)$conn->insert_id; $batchStmt->close();
+    $paperStmt = $conn->prepare("INSERT INTO emergency_receipts (institution_id,batch_id,receipt_code,verification_code) VALUES (?,?,?,'DEVTEST8')");
+    $paperStmt->bind_param('iis', $institutionId, $paperBatchId, $paperCode);
+    $paperStmt->execute(); $paperReceiptId = (int)$conn->insert_id; $paperStmt->close();
+    afv_assert(($service->lookupPaperFormPayment($paperCode, 'WRONG', (string)$paperForm['voucher_no'])['status'] ?? '') === 'error', 'Paper form lookup rejects an invalid validation code');
+    afv_assert(($service->lookupPaperFormPayment($paperCode, 'DEVTEST8', (string)$paperForm['voucher_no'])['status'] ?? '') === 'success', 'Unpaid pre-admission form matches a controlled paper voucher');
+    $paperAmount = (float)($conn->query('SELECT amount FROM admission_form_vouchers WHERE id=' . (int)$paperForm['id'])->fetch_column());
+    afv_assert(($service->collectPaperFormPayment($paperCode, 'DEVTEST8', (string)$paperForm['voucher_no'], $email, $createdUserId, $paperAmount - 1, date('Y-m-d'))['status'] ?? '') === 'error', 'Paper amount mismatch leaves the form and paper voucher available');
+    $paperPaid = $service->collectPaperFormPayment($paperCode, 'DEVTEST8', (string)$paperForm['voucher_no'], $email, $createdUserId, $paperAmount, date('Y-m-d'));
+    afv_assert(($paperPaid['status'] ?? '') === 'success', 'Paper voucher collects the form fee before student admission');
+    $paperState = $conn->query("SELECT v.status form_status,v.paid_amount,r.status receipt_status,r.target_kind,r.target_id,r.amount FROM admission_form_vouchers v JOIN emergency_receipts r ON r.institution_id=v.institution_id AND r.id={$paperReceiptId} WHERE v.id=" . (int)$paperForm['id'])->fetch_assoc();
+    afv_assert(($paperState['form_status'] ?? '') === 'paid' && ($paperState['receipt_status'] ?? '') === 'reconciled' && ($paperState['target_kind'] ?? '') === 'form_voucher' && (int)($paperState['target_id'] ?? 0) === (int)$paperForm['id'] && abs((float)$paperState['amount'] - (float)$paperState['paid_amount']) < .01, 'Form payment and paper voucher link atomically for the exact fee amount');
+    afv_assert(($service->collectPaperFormPayment($paperCode, 'DEVTEST8', (string)$paperForm['voucher_no'], $email, $createdUserId, $paperAmount)['status'] ?? '') === 'error', 'Used paper voucher cannot pay the form fee twice');
+    afv_assert(($service->revertPaid((int)$paperForm['id'], (string)$paperForm['voucher_no'], 'DEV_TEST correction', $email, $createdUserId)['status'] ?? '') === 'error', 'Paper-backed form payment cannot be reverted without finance reconciliation');
+
     $studentId = (int)($conn->query("SELECT id FROM students WHERE institution_id = {$institutionId} ORDER BY id LIMIT 1")->fetch_assoc()['id'] ?? 0);
     if ($studentId > 0) {
         $linkedUnpaidVoucher = $makeVoucher('LINKED_UNPAID');
@@ -209,6 +231,11 @@ try {
         $_ENV['SMTP_ENABLED'] = $previousSmtpEnabled;
     }
     $ids = array_values(array_filter(array_map('intval', $createdIds)));
+    if ($paperReceiptId > 0) {
+        $conn->query("DELETE FROM audit_events WHERE institution_id={$institutionId} AND target_type='emergency_receipt' AND target_id='{$paperReceiptId}'");
+        $conn->query("DELETE FROM emergency_receipts WHERE institution_id={$institutionId} AND id={$paperReceiptId}");
+    }
+    if ($paperBatchId > 0) $conn->query("DELETE FROM emergency_receipt_batches WHERE institution_id={$institutionId} AND id={$paperBatchId}");
     if ($ids) {
         $idList = implode(',', $ids);
         $accountingIds = $conn->query("SELECT id FROM accounting_vouchers WHERE institution_id = {$institutionId} AND source_module = 'admission_form_voucher' AND source_id IN ({$idList})")->fetch_all(MYSQLI_ASSOC);

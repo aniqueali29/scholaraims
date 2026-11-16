@@ -48,11 +48,12 @@ final class EmergencyReceiptService {
         $stmt->close();
 
         $recent = [];
-        $stmt = $this->conn->prepare("SELECT r.*, s.name student_name, s.roll_no, c.id credit_id,c.available_amount,c.status credit_status,c.allocation_state,c.allocation_message,
+        $stmt = $this->conn->prepare("SELECT r.*, COALESCE(s.name, fv.candidate_name) student_name, COALESCE(s.roll_no, fv.voucher_no) roll_no, c.id credit_id,c.available_amount,c.status credit_status,c.allocation_state,c.allocation_message,
                 EXISTS(SELECT 1 FROM fee_collection_reconciliations fcr WHERE fcr.institution_id=r.institution_id AND fcr.emergency_receipt_id=r.id AND fcr.status='active') has_source_correction,
                 (SELECT a.id FROM student_admissions a WHERE a.institution_id=r.institution_id AND a.student_id=r.student_id AND a.academic_session_id=c.session_id ORDER BY a.id DESC LIMIT 1) admission_id
             FROM emergency_receipts r
             LEFT JOIN students s ON s.id=r.student_id AND s.institution_id=r.institution_id
+            LEFT JOIN admission_form_vouchers fv ON fv.id=r.target_id AND fv.institution_id=r.institution_id AND r.target_kind='form_voucher'
             LEFT JOIN student_fee_credits c ON c.emergency_receipt_id=r.id AND c.institution_id=r.institution_id
             WHERE r.institution_id=? AND r.status='reconciled' ORDER BY r.reconciled_at DESC LIMIT ? OFFSET ?");
         $stmt->bind_param('iii', $this->institutionId, $limit, $recentOffset);

@@ -1113,7 +1113,7 @@ CREATE TABLE `emergency_receipts` (
   `notes` varchar(500) DEFAULT NULL, `reconciled_by` int(11) DEFAULT NULL,
   `fee_purpose` varchar(120) DEFAULT NULL,
   `handwritten_fee_description` varchar(255) DEFAULT NULL,
-  `target_kind` enum('invoice','assignment','unapplied') DEFAULT NULL,
+  `target_kind` enum('invoice','assignment','unapplied','form_voucher') DEFAULT NULL,
   `target_id` int(11) DEFAULT NULL,
   `payer_name` varchar(150) DEFAULT NULL,
   `payer_relationship` varchar(40) DEFAULT NULL,
