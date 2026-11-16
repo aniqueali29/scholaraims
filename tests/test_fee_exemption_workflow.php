@@ -179,6 +179,14 @@ try {
     $stmt->close();
 
     $service = new FeeExemptionService($conn, $institutionId, $sessionId);
+    $preview = $service->previewStandardConcession($studentId, $admissionId, $sessionId, 'Half', 'tuition');
+    exemptionAssert(($preview['status'] ?? '') === 'success' && ($preview['can_request'] ?? false)
+        && (int)$preview['invoice_count'] === 1 && abs((float)$preview['estimated_invoice_discount'] - 30000) < .01,
+        'Concession preview counts only eligible tuition invoices and estimates the discount.');
+    exemptionAssert(($service->previewStandardConcession($studentId, $admissionId, $sessionId, 'Half', 'admission')['scope'] ?? '') === 'tuition',
+        'Non-exempted concession preview is limited to tuition regardless of requested scope.');
+    exemptionAssert(($service->previewStandardConcession($studentId, $admissionId, $sessionId, 'Invalid', 'tuition')['status'] ?? '') === 'error',
+        'Concession preview rejects invalid types.');
 
     // 1. Test eligible approvers filtering
     $eligible = $service->getEligibleApprovers($requesterId);
@@ -211,6 +219,8 @@ try {
     exemptionAssert(($invalidApprover['status'] ?? '') === 'error', 'Unregistered approver ID is rejected server-side.');
 
     $conn->query("UPDATE student_fee_plan_assignments SET discount_policy_id = {$paymentDiscountPolicyId} WHERE id = {$exemptAssignmentId}");
+    exemptionAssert(!($service->previewStandardConcession($studentId, $admissionId, $sessionId, 'Half', 'tuition')['can_request'] ?? true),
+        'Concession preview blocks a contract with an existing payment discount.');
     $stackedRequest = $service->request($studentId, $admissionId, $sessionId, 'Exempted', 'Approved hardship case for full institutional support.', 'VP-' . $suffix, $requesterId, $requesterEmail, true, [$approverId, $approver2Id], 'both');
     exemptionAssert(
         ($stackedRequest['status'] ?? '') === 'error'

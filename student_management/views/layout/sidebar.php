@@ -479,7 +479,7 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                     </li>
                   <?php endif; ?>
                   <?php if ($can_see_student_fee_structure): ?>
-                    <li class="sidebar-item"><a class="sidebar-link" href="student_fee_structure.php" data-module="student_fee_structure.php"><span><i class="ti ti-file-dollar"></i></span><span class="hide-menu">Student Fee Structure</span></a></li>
+                        <li class="sidebar-item"><a class="sidebar-link" href="student_fee_structure.php" data-module="student_fee_structure.php"><span><i class="ti ti-file-dollar"></i></span><span class="hide-menu">Student Fees &amp; Concessions</span></a></li>
                   <?php endif; ?>
                   <?php if ($can_see_emergency_receipts): ?>
                     <li class="sidebar-item">

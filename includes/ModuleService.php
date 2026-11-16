@@ -243,6 +243,7 @@ class ModuleService {
             'fee_invoice_view'     => 'finance',
             'student_fee_structure_view' => 'finance',
             'student_fee_structure_manage' => 'finance',
+            'student_fee_concession_request' => 'finance',
             'fee_invoice_issue'    => 'finance',
             'fee_payment_collect'  => 'finance',
             'fee_payment_reverse'  => 'finance',
