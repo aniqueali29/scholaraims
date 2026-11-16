@@ -65,14 +65,13 @@ $postUrl = $base . 'student_management/student_fee_structure.php';
             <article class="fee-structure-metric"><span class="fee-structure-metric-icon is-success"><i class="fas fa-circle-check" aria-hidden="true"></i></span><span>Received</span><strong>Rs. <?= $money($ledger['paid']) ?></strong></article>
             <article class="fee-structure-metric"><span class="fee-structure-metric-icon is-danger"><i class="fas fa-clock" aria-hidden="true"></i></span><span>Invoice balance</span><strong>Rs. <?= $money(max(0, (float)$ledger['issued'] - (float)$ledger['paid'])) ?></strong></article>
         </div>
-        <?php if (!$account['can_change_packages']): ?><div class="alert alert-info"><?= $h($account['change_block_reason']) ?> Package editing is separate from concession requests below.</div><?php endif; ?>
+        <?php if ($canRequestConcession || !empty($concessionOverview['requests']) || ($concessionOverview['current_type'] ?? 'None') !== 'None'): ?>
         <section class="card shadow-sm border-0 mb-4 fee-structure-concessions">
             <div class="card-header bg-white py-3 px-4 d-flex justify-content-between align-items-center gap-2"><h2 class="h5 fw-bold mb-0"><i class="fas fa-percent text-primary me-2" aria-hidden="true"></i>Student concession</h2><span class="fee-structure-count"><?= $h($concessionOverview['current_type'] ?? 'None') ?></span></div>
             <div class="card-body p-4">
-                <div class="fee-structure-concession-summary mb-4"><div><span class="text-muted small">Admission concession label</span><strong><?= $h($concessionOverview['current_type'] ?? 'None') ?></strong></div><p class="mb-0 small text-muted">The request history below is the approval record. Compare it with the contract amounts and invoices before treating a concession as applied. Recorded payments remain in the ledger.</p></div>
-                <h3 class="h6 fw-bold mb-3">Request history</h3>
                 <?php if (!empty($concessionOverview['requests'])): ?>
-                    <div class="fee-structure-request-list mb-4">
+                    <h3 class="h6 fw-bold mb-3">Request history</h3>
+                    <div class="fee-structure-request-list mb-3">
                         <?php foreach ($concessionOverview['requests'] as $request): ?>
                             <div class="fee-structure-request-row">
                                 <div><strong><?= $h($request['requested_concession_type']) ?><?= $request['requested_concession_type'] === 'Exempted' ? ' · ' . $h(ucfirst((string)($request['requested_fee_scope'] ?: 'both'))) : ' tuition' ?></strong><div class="small text-muted"><?= $h($request['authority_reference']) ?> · <?= $h(date('d M Y', strtotime((string)$request['requested_at']))) ?></div><div class="small text-muted mt-1"><?= $h($request['reason']) ?></div></div>
@@ -80,20 +79,21 @@ $postUrl = $base . 'student_management/student_fee_structure.php';
                             </div>
                         <?php endforeach; ?>
                     </div>
-                <?php else: ?><p class="small text-muted mb-4">No concession requests recorded for this admission.</p><?php endif; ?>
+                <?php endif; ?>
                 <?php if ($canRequestConcession && ($concessionOverview['current_type'] ?? 'None') === 'None' && empty($concessionOverview['has_pending']) && empty($concessionOverview['has_approved'])): ?>
-                    <div class="fee-structure-request-form"><h3 class="h6 fw-bold mb-1">Request a concession</h3><p class="small text-muted mb-3">Quarter is 25%, Half is 50%, Full is 75%, and Exempted is 100%. The approver decides whether it applies.</p>
+                    <div class="fee-structure-request-form"><h3 class="h6 fw-bold mb-3">Request a concession</h3>
                         <form method="get" action="<?= $h($base) ?>student-fee-structure" data-native-submit class="row g-3">
                             <input type="hidden" name="student_id" value="<?= (int)$student['id'] ?>">
                             <div class="col-md-6 col-xl-4"><label class="form-label" for="preview_type">Concession</label><select class="form-select" name="preview_type" id="preview_type" required><option value="">Select</option><?php foreach (['Quarter' => 'Quarter · 25%', 'Half' => 'Half · 50%', 'Full' => 'Full · 75%', 'Exempted' => 'Exempted · 100%'] as $value => $label): ?><option value="<?= $h($value) ?>" <?= $previewType === $value ? 'selected' : '' ?>><?= $h($label) ?></option><?php endforeach; ?></select></div>
-                            <div class="col-md-6 col-xl-4"><label class="form-label" for="preview_scope">Fee scope</label><select class="form-select" name="preview_scope" id="preview_scope"><option value="tuition" <?= $previewScope === 'tuition' ? 'selected' : '' ?>>Tuition only</option><option value="admission" <?= $previewScope === 'admission' ? 'selected' : '' ?>>Admission only</option><option value="both" <?= $previewScope === 'both' ? 'selected' : '' ?>>Admission and tuition</option></select><div class="form-text">Admission and both apply to Exempted only.</div></div>
+                            <div class="col-md-6 col-xl-4"><label class="form-label" for="preview_scope">Scope <span class="fw-normal text-muted">(Exempted only)</span></label><select class="form-select" name="preview_scope" id="preview_scope"><option value="tuition" <?= $previewScope === 'tuition' ? 'selected' : '' ?>>Tuition only</option><option value="admission" <?= $previewScope === 'admission' ? 'selected' : '' ?>>Admission only</option><option value="both" <?= $previewScope === 'both' ? 'selected' : '' ?>>Admission and tuition</option></select></div>
                             <div class="col-md-6 col-xl-4 d-flex align-items-start pt-xl-4"><button class="btn btn-outline-primary" type="submit">Review billing impact</button></div>
                         </form>
                         <?php if ($concessionPreview): ?>
                             <?php if ($concessionPreview['status'] !== 'success'): ?><div class="alert alert-danger mt-3 mb-0"><?= $h($concessionPreview['message']) ?></div>
                             <?php else: ?>
-                                <div class="fee-structure-preview mt-3" role="status"><strong><?= $h($concessionPreview['type']) ?> · <?= $h(ucfirst($concessionPreview['scope'])) ?></strong><div class="small mt-2"><?= (int)$concessionPreview['invoice_count'] ?> eligible unpaid invoices · estimated discount on issued invoices: Rs. <?= $money($concessionPreview['estimated_invoice_discount']) ?></div><div class="small text-muted mt-1">Future installments are reviewed by the approver. This estimate does not change charges or payments.</div>
+                                <div class="fee-structure-preview mt-3" role="status"><strong><?= $h($concessionPreview['type']) ?> · <?= $h(ucfirst($concessionPreview['scope'])) ?></strong><div class="small mt-2"><?= (int)$concessionPreview['invoice_count'] ?> eligible unpaid invoices · estimated discount: Rs. <?= $money($concessionPreview['estimated_invoice_discount']) ?></div>
                                     <?php if (!$concessionPreview['can_request']): ?><div class="small text-danger mt-2">Standard request unavailable: <?= (int)$concessionPreview['paid_invoice_count'] ?> targeted invoices have payment activity; <?= (int)$concessionPreview['late_invoice_count'] ?> have late fees<?= $concessionPreview['has_contract_discount'] ? '; an existing payment discount must be resolved' : '' ?>. Review the authorized finance correction workflow.</div><?php endif; ?>
+                                    <?php if (!$concessionPreview['can_request'] && $canUsePaidCorrection && $concessionPreview['type'] === 'Half' && $concessionPreview['scope'] === 'tuition' && $concessionPreview['paid_invoice_count'] > 0): ?><a class="small d-inline-block mt-2" href="<?= $h($base) ?>fee-paid-advance-concession?roll=<?= rawurlencode((string)$student['roll_no']) ?>">Check paid tuition Half Freeship eligibility</a><?php endif; ?>
                                 </div>
                                 <?php if ($concessionPreview['can_request'] && $concessionApprovers): ?>
                                     <form method="post" action="<?= $h($postUrl) ?>" data-native-submit class="row g-3 mt-1">
@@ -107,15 +107,16 @@ $postUrl = $base . 'student_management/student_fee_structure.php';
                             <?php endif; ?>
                         <?php endif; ?>
                     </div>
-                <?php elseif (!empty($concessionOverview['has_pending'])): ?><div class="alert alert-warning mb-0">A concession request is awaiting approval. Another request cannot be submitted for this admission.</div>
-                <?php elseif (($concessionOverview['current_type'] ?? 'None') !== 'None' || !empty($concessionOverview['has_approved'])): ?><div class="alert alert-light border mb-0">Changing or removing an approved concession needs an audited finance correction. Existing payments cannot be rewritten here.</div>
-                <?php else: ?><p class="small text-muted mb-0">Requesting a concession requires the <strong>Student Fee Structure - Request Concessions</strong> permission.</p><?php endif; ?>
-                <?php if ($canUsePaidCorrection && ($concessionOverview['current_type'] ?? 'None') === 'None'): ?><div class="small mt-3"><a href="<?= $h($base) ?>fee-paid-advance-concession?roll=<?= rawurlencode((string)$student['roll_no']) ?>">Review paid tuition Half Freeship correction</a> <span class="text-muted">(eligible installment schedules only)</span></div><?php endif; ?>
+                <?php elseif (!empty($concessionOverview['has_pending'])): ?><div class="alert alert-warning mb-0">Concession request pending approval.</div>
+                <?php elseif (($concessionOverview['current_type'] ?? 'None') !== 'None' || !empty($concessionOverview['has_approved'])): ?><div class="alert alert-light border mb-0">To change an approved concession, use an audited finance correction.</div>
+                <?php endif; ?>
             </div>
         </section>
+        <?php endif; ?>
         <section class="card shadow-sm border-0 mb-4">
             <div class="card-header bg-white py-3 px-4 d-flex justify-content-between align-items-center"><h2 class="h5 fw-bold mb-0"><i class="fas fa-layer-group text-primary me-2" aria-hidden="true"></i>Assigned packages</h2><span class="fee-structure-count"><?= count($assignments) ?> assigned</span></div>
             <div class="card-body p-4">
+                <?php if (!$account['can_change_packages'] && $canManage): ?><details class="fee-structure-package-note mb-3"><summary>Why package changes are unavailable</summary><p class="small text-muted mt-2 mb-0"><?= $h($account['change_block_reason']) ?></p></details><?php endif; ?>
                 <?php if (!$assignments): ?><p class="text-muted mb-0">No packages are assigned to this admission.</p><?php endif; ?>
                 <?php foreach ($assignments as $assignment): ?>
                     <div class="fee-structure-assignment mb-3">
