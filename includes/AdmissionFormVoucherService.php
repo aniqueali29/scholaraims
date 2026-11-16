@@ -12,6 +12,7 @@ require_once __DIR__ . '/url_helpers.php';
 require_once __DIR__ . '/audit_helpers.php';
 require_once __DIR__ . '/PaymentMethodService.php';
 require_once __DIR__ . '/DaybookService.php';
+require_once __DIR__ . '/AuditEventService.php';
 require_once __DIR__ . '/email_service.php';
 require_once __DIR__ . '/AdmissionPaymentGateService.php';
 require_once __DIR__ . '/FeeSettingsService.php';
@@ -701,7 +702,7 @@ class AdmissionFormVoucherService {
         }
     }
 
-    public function markPaid(int $id, string $userEmail, string $method = 'cash', ?string $paymentNotes = null, ?string $paymentDate = null): array {
+    public function markPaid(int $id, string $userEmail, string $method = 'cash', ?string $paymentNotes = null, ?string $paymentDate = null, ?array $paperVoucher = null): array {
         if ($id <= 0) {
             return ['status' => 'error', 'message' => 'Invalid voucher.'];
         }
@@ -725,6 +726,20 @@ class AdmissionFormVoucherService {
         $accounting = ['success' => false, 'message' => 'Accounting voucher posting failed.'];
         try {
             $this->conn->begin_transaction();
+            $paperReceipt = null;
+            if ($paperVoucher !== null) {
+                $code = strtoupper(trim((string)($paperVoucher['code'] ?? '')));
+                $verification = strtoupper(trim((string)($paperVoucher['verification'] ?? '')));
+                $receiptStmt = $this->conn->prepare("SELECT r.id,r.status,r.created_at,b.session_id,b.created_at batch_created_at
+                    FROM emergency_receipts r JOIN emergency_receipt_batches b ON b.id=r.batch_id AND b.institution_id=r.institution_id
+                    WHERE r.institution_id=? AND r.receipt_code=? AND r.verification_code=? LIMIT 1 FOR UPDATE");
+                $receiptStmt->bind_param('iss', $this->institutionId, $code, $verification);
+                $receiptStmt->execute(); $paperReceipt = $receiptStmt->get_result()->fetch_assoc(); $receiptStmt->close();
+                if (!$paperReceipt || $paperReceipt['status'] !== 'available') throw new DomainException('Paper voucher is invalid or already used.');
+                if (!empty($paperReceipt['session_id']) && (int)$paperReceipt['session_id'] !== (int)$this->activeSessionId) throw new DomainException('Paper voucher belongs to another academic session.');
+                $issuedDate = substr((string)($paperReceipt['created_at'] ?: $paperReceipt['batch_created_at']), 0, 10);
+                if ($issuedDate !== '' && $receivedDate < $issuedDate) throw new DomainException('Received date cannot be earlier than the paper voucher issue date.');
+            }
             $stmt = $this->conn->prepare("UPDATE admission_form_vouchers
                 SET status = 'paid', workflow_status = 'form_paid', paid_amount = amount, payment_method = ?, payment_notes = ?, fee_verified = 1, paid_at = ?, updated_at = CURRENT_TIMESTAMP
                 WHERE id = ? AND institution_id = ? AND status = 'unpaid' AND (student_id IS NULL OR student_id = 0)");
@@ -738,6 +753,21 @@ class AdmissionFormVoucherService {
             if (!$ok) {
                 $this->conn->rollback();
                 return ['status' => 'error', 'message' => 'Voucher not found or already processed.'];
+            }
+
+            if ($paperReceipt !== null) {
+                $voucherStmt = $this->conn->prepare("SELECT voucher_no,amount,session_id FROM admission_form_vouchers WHERE id=? AND institution_id=? LIMIT 1");
+                $voucherStmt->bind_param('ii', $id, $this->institutionId);
+                $voucherStmt->execute(); $formVoucher = $voucherStmt->get_result()->fetch_assoc(); $voucherStmt->close();
+                if (!$formVoucher || (int)$formVoucher['session_id'] !== (int)$this->activeSessionId) throw new DomainException('Form voucher belongs to another academic session.');
+                $receiptId = (int)$paperReceipt['id']; $amount = (float)$formVoucher['amount'];
+                if (abs(round((float)($paperVoucher['amount'] ?? 0), 2) - $amount) > .009) throw new DomainException('Amount written on the paper voucher must match the admission form fee.');
+                $paperNote = 'Admission form ' . $formVoucher['voucher_no'];
+                $receiptStmt = $this->conn->prepare("UPDATE emergency_receipts SET status='reconciled',amount=?,received_date=?,notes=?,fee_purpose='admission',handwritten_fee_description='Admission form fee',target_kind='form_voucher',target_id=?,reconciled_by=?,reconciled_at=NOW() WHERE id=? AND institution_id=? AND status='available'");
+                $receiptStmt->bind_param('dssiiii', $amount, $receivedDate, $paperNote, $id, $paperVoucher['actor_id'], $receiptId, $this->institutionId);
+                $receiptStmt->execute(); $updated = $receiptStmt->affected_rows; $receiptStmt->close();
+                if ($updated !== 1) throw new DomainException('Paper voucher was already used.');
+                if (!(new AuditEventService($this->conn))->record(['institution_id'=>$this->institutionId,'actor_user_id'=>(int)$paperVoucher['actor_id'],'action_code'=>'EMERGENCY_RECEIPT_RECONCILED','module'=>'finance','target_type'=>'emergency_receipt','target_id'=>$receiptId,'summary'=>'Controlled paper voucher collected for admission form '.$formVoucher['voucher_no'],'details'=>'Admission form fee collected using paper voucher.','metadata'=>['form_voucher_id'=>$id,'paper_voucher_code'=>$code,'amount'=>$amount],'severity'=>'warning','retention_class'=>'critical'])) throw new RuntimeException('Unable to record paper voucher audit.');
             }
 
             $methodLabel = PaymentMethodService::label($method);
@@ -1036,6 +1066,10 @@ class AdmissionFormVoucherService {
         if (!empty($voucher['student_id'])) {
             return ['status' => 'error', 'message' => 'This voucher is linked to an admitted student and cannot be reverted here.'];
         }
+        $paperStmt = $this->conn->prepare("SELECT 1 FROM emergency_receipts WHERE institution_id=? AND target_kind='form_voucher' AND target_id=? AND status='reconciled' LIMIT 1");
+        $paperStmt->bind_param('ii', $this->institutionId, $id);
+        $paperStmt->execute(); $hasPaperPayment = (bool)$paperStmt->get_result()->fetch_column(); $paperStmt->close();
+        if ($hasPaperPayment) return ['status'=>'error','message'=>'This form fee was collected on a controlled paper voucher. Reconcile a finance reversal before reverting it.'];
 
         $voucherNo = (string)$voucher['voucher_no'];
         if (!hash_equals($voucherNo, trim($confirmVoucherNo))) {
@@ -1159,6 +1193,29 @@ class AdmissionFormVoucherService {
         }
 
         return $this->markPaid((int)$voucher['id'], $userEmail, $method, $paymentNotes, $paymentDate);
+    }
+
+    public function lookupPaperFormPayment(string $paperCode, string $verificationCode, string $formReference): array {
+        $found = $this->findByRef($formReference);
+        if (($found['status'] ?? '') !== 'success') return $found;
+        $voucher = $found['voucher'];
+        if ($voucher['status'] !== 'unpaid' || !empty($voucher['student_id'])) return ['status'=>'error','message'=>'This form voucher is already paid or no longer available for collection.'];
+        if ((int)$voucher['session_id'] !== (int)$this->activeSessionId) return ['status'=>'error','message'=>'Form voucher belongs to another academic session.'];
+        $paperCode = strtoupper(trim($paperCode)); $verificationCode = strtoupper(trim($verificationCode));
+        $stmt = $this->conn->prepare("SELECT r.id,r.receipt_code,r.status,b.session_id FROM emergency_receipts r JOIN emergency_receipt_batches b ON b.id=r.batch_id AND b.institution_id=r.institution_id WHERE r.institution_id=? AND r.receipt_code=? AND r.verification_code=? LIMIT 1");
+        $stmt->bind_param('iss', $this->institutionId, $paperCode, $verificationCode);
+        $stmt->execute(); $receipt = $stmt->get_result()->fetch_assoc(); $stmt->close();
+        if (!$receipt || $receipt['status'] !== 'available') return ['status'=>'error','message'=>'Paper voucher code is invalid or already used.'];
+        if (!empty($receipt['session_id']) && (int)$receipt['session_id'] !== (int)$this->activeSessionId) return ['status'=>'error','message'=>'Paper voucher belongs to another academic session.'];
+        return ['status'=>'success','type'=>'form_voucher','receipt'=>$receipt,'form_voucher'=>$voucher];
+    }
+
+    public function collectPaperFormPayment(string $paperCode, string $verificationCode, string $formReference, string $userEmail, int $actorUserId, float $writtenAmount, ?string $paymentDate = null): array {
+        $matched = $this->lookupPaperFormPayment($paperCode, $verificationCode, $formReference);
+        if (($matched['status'] ?? '') !== 'success') return $matched;
+        $voucher = $matched['form_voucher'];
+        return $this->markPaid((int)$voucher['id'], $userEmail, 'cash', 'Controlled paper voucher ' . strtoupper(trim($paperCode)), $paymentDate,
+            ['code'=>$paperCode,'verification'=>$verificationCode,'actor_id'=>$actorUserId,'amount'=>$writtenAmount]);
     }
 
     /** Correct only the received date of a paid admission-form voucher and its daybook posting. */
