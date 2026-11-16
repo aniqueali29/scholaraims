@@ -13,6 +13,69 @@ final class FeeExemptionService {
         private ?int $activeSessionId = null
     ) {}
 
+    /** Read-only concession state for one tenant-scoped student admission. */
+    public function getStudentConcessionOverview(int $studentId, int $admissionId, int $sessionId): array {
+        if ($studentId <= 0 || $admissionId <= 0 || $sessionId <= 0) return [];
+        $admission = $this->conn->prepare('SELECT concession_type FROM student_admissions WHERE id = ? AND student_id = ? AND academic_session_id = ? AND institution_id = ? LIMIT 1');
+        $admission->bind_param('iiii', $admissionId, $studentId, $sessionId, $this->institutionId);
+        $admission->execute();
+        $row = $admission->get_result()->fetch_assoc();
+        $admission->close();
+        if (!$row) return [];
+        $stmt = $this->conn->prepare('SELECT id, status, requested_concession_type, requested_fee_scope, adjustment_mode, reason, authority_reference, external_reference, requested_at, approved_at, rejected_at, rejection_reason FROM fee_exemptions WHERE institution_id = ? AND session_id = ? AND student_id = ? AND admission_id = ? ORDER BY id DESC LIMIT 20');
+        $stmt->bind_param('iiii', $this->institutionId, $sessionId, $studentId, $admissionId);
+        $stmt->execute();
+        $requests = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return ['current_type' => trim((string)($row['concession_type'] ?? 'None')) ?: 'None', 'requests' => $requests,
+            'has_pending' => (bool)array_filter($requests, static fn(array $request): bool => $request['status'] === 'pending'),
+            'has_approved' => (bool)array_filter($requests, static fn(array $request): bool => $request['status'] === 'approved')];
+    }
+
+    /** Estimate standard concession impact; request() and approve() remain authoritative. */
+    public function previewStandardConcession(int $studentId, int $admissionId, int $sessionId, string $type, string $scope): array {
+        if (!in_array($type, ['Quarter', 'Half', 'Full', 'Exempted'], true)) return ['status' => 'error', 'message' => 'Select a valid concession.'];
+        if ($type === 'Exempted' && !in_array($scope, ['admission', 'tuition', 'both'], true)) return ['status' => 'error', 'message' => 'Select the exemption scope.'];
+        $overview = $this->getStudentConcessionOverview($studentId, $admissionId, $sessionId);
+        if (!$overview) return ['status' => 'error', 'message' => 'Student admission was not found in the active session.'];
+        $scope = $this->normalizeFeeScope($type, $scope);
+        $rate = match ($type) { 'Quarter' => .25, 'Half' => .5, 'Full' => .75, default => 1.0 };
+        $stmt = $this->conn->prepare("SELECT i.total_amount, i.discount_amount, i.paid_amount, i.status, i.late_fee_applied, i.late_fee_amount,
+                fp.plan_type, a.financial_purpose AS assignment_purpose,
+                EXISTS(SELECT 1 FROM fee_invoice_items fii WHERE fii.institution_id=i.institution_id AND fii.invoice_id=i.id AND fii.category_type IN ('tuition','tuition_academic')) AS has_tuition_items,
+                EXISTS(SELECT 1 FROM fee_invoice_items fii WHERE fii.institution_id=i.institution_id AND fii.invoice_id=i.id AND fii.category_type='admission') AS has_admission_items,
+                (SELECT COUNT(*) FROM fee_payments p WHERE p.invoice_id=i.id AND p.institution_id=i.institution_id) AS payment_count
+            FROM fee_invoices i
+            LEFT JOIN fee_plans fp ON fp.id=i.fee_plan_id AND fp.institution_id=i.institution_id
+            LEFT JOIN student_fee_plan_assignments a ON a.id=i.fee_assignment_id AND a.institution_id=i.institution_id
+            WHERE i.institution_id=? AND i.student_id=? AND i.session_id=? AND i.status<>'cancelled'");
+        $stmt->bind_param('iii', $this->institutionId, $studentId, $sessionId);
+        $stmt->execute();
+        $invoices = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        $count = 0; $discount = 0.0; $paid = 0; $late = 0;
+        foreach ($invoices as $invoice) {
+            $item = $this->concessionInvoiceEligibility($invoice, $type, $scope);
+            if (!$item['targeted']) continue;
+            if ($item['has_payment']) { $paid++; continue; }
+            if ($item['has_late_fee']) { $late++; continue; }
+            if ($item['gross'] > 0) { $count++; $discount += round($item['gross'] * $rate, 2); }
+        }
+        $discountCheck = $this->conn->prepare("SELECT id FROM student_fee_plan_assignments
+            WHERE institution_id=? AND session_id=? AND admission_id=? AND student_id=?
+              AND status='active' AND (discount_policy_id IS NOT NULL OR contract_discount_amount > 0.009)
+              AND " . $this->feeScopeSql($scope) . " LIMIT 1");
+        $discountCheck->bind_param('iiii', $this->institutionId, $sessionId, $admissionId, $studentId);
+        $discountCheck->execute();
+        $hasContractDiscount = (bool)$discountCheck->get_result()->fetch_assoc();
+        $discountCheck->close();
+        return ['status' => 'success', 'type' => $type, 'scope' => $scope, 'rate' => $rate,
+            'invoice_count' => $count, 'estimated_invoice_discount' => round($discount, 2),
+            'paid_invoice_count' => $paid, 'late_invoice_count' => $late, 'has_contract_discount' => $hasContractDiscount,
+            'can_request' => !$paid && !$late && !$hasContractDiscount && empty($overview['has_pending']) && empty($overview['has_approved'])
+                && ($overview['current_type'] ?? 'None') === 'None'];
+    }
+
     /**
      * Resolves active staff members in the same institution who possess approve_fee_exemption,
      * excluding the specified requesting user to enforce separation of duties.

@@ -2137,6 +2137,142 @@ class StudentService {
         ];
     }
 
+    /** Bounded tenant-scoped student picker for the fee structure workspace. */
+    public function listStudentsForFeeStructure(string $query = ''): array {
+        $query = mb_substr(trim($query), 0, 80);
+        $sql = "SELECT s.id, s.name, s.roll_no,
+                (SELECT COUNT(*) FROM student_fee_plan_assignments a
+                 WHERE a.institution_id = s.institution_id AND a.student_id = s.id
+                   AND a.session_id = s.session_id AND a.status = 'active') AS package_count
+            FROM students s WHERE s.institution_id = ? AND s.session_id = ?";
+        if ($query !== '') {
+            $sql .= ' AND (s.name LIKE ? OR s.roll_no LIKE ?)';
+        } else {
+            $sql .= " AND EXISTS (SELECT 1 FROM student_fee_plan_assignments active
+                WHERE active.institution_id = s.institution_id AND active.student_id = s.id
+                  AND active.session_id = s.session_id AND active.status = 'active')";
+        }
+        $sql .= ' ORDER BY s.id DESC LIMIT ' . ($query === '' ? '8' : '30');
+        $stmt = $this->conn->prepare($sql);
+        $sessionId = (int)$this->activeSessionId;
+        if ($query === '') {
+            $stmt->bind_param('ii', $this->institutionId, $sessionId);
+        } else {
+            $term = '%' . $query . '%';
+            $stmt->bind_param('iiss', $this->institutionId, $sessionId, $term, $term);
+        }
+        $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $rows;
+    }
+
+    /** Current-session fee contract and recorded invoices for the official structure page. */
+    public function getStudentFeeStructureData(int $studentId = 0, string $roll = ''): array {
+        $roll = trim($roll);
+        if ($studentId <= 0 && $roll === '') return ['status' => 'error', 'message' => 'Enter a roll number or select a student.'];
+        if ($studentId > 0) {
+            $stmt = $this->conn->prepare('SELECT id, name, roll_no, session_id FROM students WHERE institution_id = ? AND id = ? LIMIT 1');
+            $stmt->bind_param('ii', $this->institutionId, $studentId);
+        } else {
+            $stmt = $this->conn->prepare('SELECT id, name, roll_no, session_id FROM students WHERE institution_id = ? AND session_id = ? AND roll_no = ? LIMIT 1');
+            $sessionId = (int)$this->activeSessionId;
+            $stmt->bind_param('iis', $this->institutionId, $sessionId, $roll);
+        }
+        $stmt->execute();
+        $student = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        if (!$student || (int)$student['session_id'] !== (int)$this->activeSessionId) {
+            return ['status' => 'error', 'message' => 'Student not found in the active session.'];
+        }
+        $editor = $this->getStudentFeePlanEditorData((int)$student['id']);
+        if (($editor['status'] ?? '') !== 'success') return $editor;
+        $stmt = $this->conn->prepare("SELECT COUNT(*) AS invoice_count,
+                COALESCE(SUM(CASE WHEN status NOT IN ('cancelled','exempted') THEN total_amount ELSE 0 END),0) AS issued,
+                COALESCE(SUM(CASE WHEN status NOT IN ('cancelled','exempted') THEN paid_amount ELSE 0 END),0) AS paid
+            FROM fee_invoices WHERE institution_id = ? AND student_id = ? AND (session_id = ? OR session_id IS NULL)");
+        $id = (int)$student['id'];
+        $sessionId = (int)$student['session_id'];
+        $stmt->bind_param('iii', $this->institutionId, $id, $sessionId);
+        $stmt->execute();
+        $ledger = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        $hasContractCorrection = false;
+        foreach ($editor['assignments'] as $assignment) {
+            if ((float)($assignment['contract_discount_amount'] ?? 0) > 0.009
+                || abs((float)($assignment['contract_net_amount'] ?? 0) - (float)($assignment['total_amount'] ?? 0)) > 0.009) {
+                $hasContractCorrection = true;
+                break;
+            }
+        }
+        return ['status' => 'success', 'student' => $student, 'editor' => $editor, 'ledger' => $ledger,
+            'can_change_packages' => (int)$ledger['invoice_count'] === 0 && !$hasContractCorrection,
+            'change_block_reason' => (int)$ledger['invoice_count'] > 0
+                ? 'Issued invoice history exists. Package removal or replacement needs a separate audited finance correction.'
+                : ($hasContractCorrection ? 'An approved concession or adjusted contract exists. Use an audited finance correction.' : '')];
+    }
+
+    /** Add/remove an unbilled package while holding the student row lock. */
+    public function changeStudentFeePackage(int $studentId, string $action, int $planId, int $assignmentId,
+        string $billingMode, int $installmentCount, string $dueDate, string $reason, string $userEmail,
+        string $expectedAssignmentIds): array {
+        $reason = trim($reason);
+        if (!in_array($action, ['add', 'remove'], true) || mb_strlen($reason) < 5 || mb_strlen($reason) > 500) {
+            return ['status' => 'error', 'message' => 'Choose an action and enter a reason of 5–500 characters.'];
+        }
+        if (!in_array($billingMode, ['one_time', 'annual', 'installments'], true)) {
+            return ['status' => 'error', 'message' => 'Invalid billing mode.'];
+        }
+        try {
+            $this->conn->begin_transaction();
+            $lock = $this->conn->prepare('SELECT id FROM students WHERE id = ? AND institution_id = ? AND session_id = ? FOR UPDATE');
+            $sessionId = (int)$this->activeSessionId;
+            $lock->bind_param('iii', $studentId, $this->institutionId, $sessionId);
+            $lock->execute();
+            $found = (bool)$lock->get_result()->fetch_row();
+            $lock->close();
+            if (!$found) throw new DomainException('Student not found in the active session.');
+            $account = $this->getStudentFeeStructureData($studentId);
+            if (($account['status'] ?? '') !== 'success') throw new DomainException($account['message'] ?? 'Unable to load fee structure.');
+            if (!$account['can_change_packages']) throw new DomainException($account['change_block_reason']);
+            $assignments = $account['editor']['assignments'];
+            $ids = array_map(static fn(array $row): int => (int)$row['id'], $assignments);
+            sort($ids);
+            if (implode(',', $ids) !== $expectedAssignmentIds) throw new DomainException('The fee structure changed. Reload and review it before saving.');
+            if ($action === 'add') {
+                $eligible = false;
+                foreach ($account['editor']['plans'] as $plan) {
+                    if ((int)$plan['id'] === $planId && empty($plan['current_only'])) $eligible = true;
+                }
+                if (!$eligible) throw new DomainException('This package is not eligible for the student.');
+                foreach ($assignments as $row) {
+                    if ((int)$row['fee_plan_id'] === $planId) throw new DomainException('This package is already assigned.');
+                }
+                $assignments[] = ['fee_plan_id' => $planId, 'billing_mode' => $billingMode,
+                    'installment_count' => $billingMode === 'installments' ? $installmentCount : null,
+                    'interval_months' => 1, 'first_due_date' => $dueDate];
+            } else {
+                $before = count($assignments);
+                $assignments = array_values(array_filter($assignments,
+                    static fn(array $row): bool => (int)$row['id'] !== $assignmentId));
+                if (count($assignments) === $before) throw new DomainException('Assigned package not found.');
+            }
+            $service = new StudentFeePlanService($this->conn, $this->institutionId, $this->activeSessionId, $this->instTz);
+            $result = $service->updateStudentAssignments($studentId, $service->normalizeAssignments($assignments),
+                $userEmail, $sessionId, true, (int)$account['editor']['context']['admission_id']);
+            if (($result['status'] ?? '') !== 'success') throw new DomainException($result['message'] ?? 'Unable to save fee structure.');
+            if (!logAdminAction($this->conn, $this->institutionId, $userEmail, 'STUDENT_FEE_STRUCTURE_CHANGE',
+                strtoupper($action) . " student {$studentId}; plan {$planId}; assignment {$assignmentId}; reason: {$reason}")) {
+                throw new RuntimeException('Unable to audit the fee structure change.');
+            }
+            if (!$this->conn->commit()) throw new RuntimeException('Unable to commit the fee structure change.');
+            return ['status' => 'success', 'message' => 'Fee structure updated.'];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => $e->getMessage()];
+        }
+    }
+
     /**
      * Delete Student
      */

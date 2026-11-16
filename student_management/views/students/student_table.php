@@ -562,6 +562,9 @@
                                              </button>
                                          </li>
                                          <?php endif; ?>
+                                         <?php if (!empty($can_view_student_fee_structure)): ?>
+                                         <li><a class="dropdown-item" href="<?php echo htmlspecialchars(getAppBaseUrl() . 'student-fee-structure?student_id=' . (int)$student['id'], ENT_QUOTES, 'UTF-8'); ?>"><i class="fas fa-file-invoice-dollar me-2 text-primary"></i>Fee Structure</a></li>
+                                         <?php endif; ?>
                                          <?php if (!empty($can_open_student_profile)): ?>
                                          <li>
                                              <button type="button" class="dropdown-item js-btn-edit-student<?php echo $needsAdmissionDetails ? ' student-action-highlight js-btn-edit-missing-details' : ''; ?>" id="editStudentAction<?php echo (int)$student['id']; ?>"

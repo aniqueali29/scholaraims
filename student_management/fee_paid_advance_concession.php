@@ -92,6 +92,7 @@ $base = getAppBaseUrl();
 <main class="correction-card shadow-sm">
     <h1 class="h3 mb-2">Paid tuition Half Freeship</h1>
     <p class="text-muted">Request a controlled correction for paid tuition under Half Freeship. A separate finance approver must decide the request.</p>
+    <?php if (checkPermission('student_fee_structure_view')): ?><p><a href="<?= $h($base) ?>student-fee-structure<?= $student ? '?student_id=' . (int)$student['student_id'] : '' ?>">Open the official Student Fee Structure page</a></p><?php endif; ?>
     <?php if ($notice): ?><div class="alert alert-<?= $h($notice[0]) ?>"><?= $h($notice[1]) ?><?php if ($caseId): ?> <a href="<?= $h($base) ?>fee-concession-case?id=<?= $caseId ?>">View case</a><?php endif; ?></div><?php endif; ?>
     <form method="get" class="row g-2 mb-4">
         <div class="col"><label for="roll" class="form-label">Student roll number</label><input id="roll" name="roll" class="form-control" maxlength="60" value="<?= $h($roll) ?>" required></div>
