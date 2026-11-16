@@ -2197,6 +2197,15 @@ final class AuditActionRegistry {
             'actor_categories' => ['admin', 'staff'],
             'filter_visible' => true,
         ],
+        'ADMISSION_FORM_VOUCHER_RECOVER' => [
+            'module' => 'admissions',
+            'label' => 'Deleted Admission Form Voucher Recovered',
+            'severity' => 'warning',
+            'retention_class' => 'critical',
+            'target_type' => 'admission_form_voucher',
+            'actor_categories' => ['admin'],
+            'filter_visible' => true,
+        ],
         'ADMISSION_FORM_VOUCHER_REVERT_PAID' => [
             'module' => 'admissions',
             'label' => 'Admission Form Voucher Revert Paid',
