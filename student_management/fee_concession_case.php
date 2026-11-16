@@ -209,7 +209,9 @@ if (isset($_GET['print'])) {
                 </div></div>
                 <div class="col-md-6"><div class="info-card">
                     <h2 class="h6 fw-bold mb-3"><i class="fas fa-file-signature text-primary me-2"></i>Request Evidence</h2>
-                    <div class="mb-3"><div class="label">Requested Concession</div><div class="value fs-5 text-primary"><?= $h($request['requested_concession_type']) ?></div></div>
+                    <div class="mb-3"><div class="label">Requested Concession</div><div class="value fs-5 text-primary"><?= in_array(($request['adjustment_mode'] ?? ''), ['future_amendment', 'settled_reversal'], true) ? $h((string)$request['previous_concession_type']) . ' → ' : '' ?><?= $h($request['requested_concession_type']) ?></div></div>
+                    <?php if (($request['adjustment_mode'] ?? '') === 'future_amendment'): ?><div class="alert alert-info py-2 small">Future tuition amendment. Paid invoices remain unchanged. The approval step checks the current contract and payment ledger again.</div><?php endif; ?>
+                    <?php if (($request['adjustment_mode'] ?? '') === 'settled_reversal'): ?><div class="alert alert-warning py-2 small">Settled tuition concession removal. Approval restores the full tuition contract and issues a separate charge. The original paid invoice and receipt remain unchanged.</div><?php endif; ?>
                     <?php if (($request['adjustment_mode'] ?? 'standard') === 'paid_advance_two_months'): ?>
                     <div class="alert alert-info py-2 small">Paid tuition advance correction: the captured first installment will be itemized as two half-fee months. The still-unpaid second installment will be cancelled. The admission payment remains unchanged. Future tuition installments become half-rate. Approval rechecks every amount and payment before applying these changes.</div>
                     <?php endif; ?>
@@ -227,9 +229,12 @@ if (isset($_GET['print'])) {
             <?php if (!empty($case['held_tuition_contract'])): ?>
                 <div class="alert alert-info py-2 small">Tuition billing is on hold until the admission balance is paid. This decision applies to the full tuition contract of <?= $h($currency) ?> <?= $money($case['held_tuition_contract']['contract_gross_amount']) ?> before its first invoice is issued.</div>
             <?php endif; ?>
+            <?php if (!empty($case['future_amendment_error'])): ?><div class="alert alert-warning py-2 small">This amendment cannot currently be applied: <?= $h($case['future_amendment_error']) ?></div><?php endif; ?>
+            <?php if (!empty($case['future_amendment']['settled_reversal'])): ?><div class="alert alert-warning py-2 small">Additional tuition invoice on approval: <?= $h($currency) ?> <?= $money($case['future_amendment']['additional_due']) ?>. Due 10 days after approval. Paid invoices remain unchanged.</div>
+            <?php elseif (!empty($case['future_amendment'])): ?><div class="alert alert-light border py-2 small">Unpaid invoices: <?= $h($currency) ?> <?= $money($case['future_amendment']['unpaid_before']) ?> → <?= $h($currency) ?> <?= $money($case['future_amendment']['unpaid_after']) ?>. Unissued fees: <?= $h($currency) ?> <?= $money($case['future_amendment']['unissued_before']) ?> → <?= $h($currency) ?> <?= $money($case['future_amendment']['unissued_after']) ?>.</div><?php endif; ?>
             <div class="row g-3 mb-4">
-                <div class="col-6 col-lg-3"><div class="amount-card"><div class="label">Gross Fees</div><div class="value fs-5"><?= $h($currency) ?> <?= $money($summary['gross_amount']) ?></div></div></div>
-                <div class="col-6 col-lg-3"><div class="amount-card"><div class="label"><?= $status === 'approved' ? 'Applied Concession' : 'Requested Concession' ?></div><div class="value fs-5 text-danger">- <?= $h($currency) ?> <?= $money($summary['requested_discount']) ?></div></div></div>
+                <div class="col-6 col-lg-3"><div class="amount-card"><div class="label"><?= in_array(($request['adjustment_mode'] ?? ''), ['future_amendment', 'settled_reversal'], true) ? 'Tuition Gross' : 'Gross Fees' ?></div><div class="value fs-5"><?= $h($currency) ?> <?= $money($summary['gross_amount']) ?></div></div></div>
+                <div class="col-6 col-lg-3"><div class="amount-card"><div class="label"><?= ($request['adjustment_mode'] ?? '') === 'settled_reversal' ? 'Concession Remaining' : (($request['adjustment_mode'] ?? '') === 'future_amendment' ? 'Total Contract Discount' : ($status === 'approved' ? 'Applied Concession' : 'Requested Concession')) ?></div><div class="value fs-5 text-danger">- <?= $h($currency) ?> <?= $money($summary['requested_discount']) ?></div></div></div>
                 <div class="col-6 col-lg-3"><div class="amount-card"><div class="label"><?= $status === 'approved' ? 'Net Payable' : 'Projected Payable' ?></div><div class="value fs-5 text-primary"><?= $h($currency) ?> <?= $money($summary['projected_payable']) ?></div></div></div>
                 <div class="col-6 col-lg-3"><div class="amount-card"><div class="label">Already Paid</div><div class="value fs-5"><?= $h($currency) ?> <?= $money($summary['paid_amount']) ?></div></div></div>
             </div>
@@ -272,13 +277,13 @@ if (isset($_GET['print'])) {
                         <h2 class="h6 fw-bold mb-3">Authority Decision</h2>
                         <div class="decision-actions">
                             <div class="decision-action decision-action-approve">
-                                <div class="fw-bold mb-1">Approve concession</div>
-                                <div class="small text-muted mb-3">Apply this concession to the eligible fees. First decision finalizes the case.</div>
+                                <div class="fw-bold mb-1"><?= ($request['adjustment_mode'] ?? '') === 'settled_reversal' ? 'Approve removal and new charge' : (($request['adjustment_mode'] ?? '') === 'future_amendment' ? 'Approve future amendment' : 'Approve concession') ?></div>
+                                <div class="small text-muted mb-3"><?= ($request['adjustment_mode'] ?? '') === 'settled_reversal' ? 'Issue the additional tuition charge without changing the paid invoice.' : (($request['adjustment_mode'] ?? '') === 'future_amendment' ? 'Change only unpaid and unissued tuition. Paid invoices remain unchanged.' : 'Apply this concession to the eligible fees.') ?> First decision finalizes the case.</div>
                                 <form method="post">
                                 <input type="hidden" name="csrf_token" value="<?= $h($_SESSION['csrf_token']) ?>">
                                 <input type="hidden" name="exemption_id" value="<?= $caseId ?>">
                                 <input type="hidden" name="action" value="approve_fee_exemption">
-                                    <button class="btn btn-success rounded-pill px-4" type="submit"><i class="fas fa-check me-1"></i>Approve and Apply</button>
+                                    <button class="btn btn-success rounded-pill px-4" type="submit" <?= !empty($case['future_amendment_error']) ? 'disabled' : '' ?>><i class="fas fa-check me-1"></i>Approve and Apply</button>
                                 </form>
                             </div>
                             <div class="decision-action decision-action-reject">
