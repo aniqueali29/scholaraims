@@ -20,6 +20,7 @@ $roll = trim((string)($_POST['roll'] ?? $_GET['roll'] ?? ''));
 $roll = mb_substr($roll, 0, 60);
 $student = null;
 $preview = null;
+$adjustmentMode = 'paid_advance_two_months';
 $notice = null;
 $caseId = 0;
 
@@ -39,6 +40,13 @@ if ($roll !== '' && $sessionId > 0) {
     }
     if ($student) {
         $preview = $service->previewPaidAdvanceHalf((int)$student['student_id'], (int)$student['admission_id'], $sessionId);
+        if (($preview['status'] ?? '') !== 'success') {
+            $mixedPreview = $service->previewPaidMixedHalf((int)$student['student_id'], (int)$student['admission_id'], $sessionId);
+            if (($mixedPreview['status'] ?? '') === 'success') {
+                $preview = $mixedPreview;
+                $adjustmentMode = 'paid_mixed_three_months';
+            }
+        }
     }
 }
 
@@ -59,7 +67,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $reference = trim((string)($_POST['evidence_reference'] ?? ''));
             $result = $service->request((int)$student['student_id'], (int)$student['admission_id'],
                 $sessionId, 'Half', $reason, $reference, $userId, $userEmail, true,
-                [$approverId], 'tuition', 'paid_advance_two_months');
+                [$approverId], 'tuition', $adjustmentMode);
             $notice = [($result['status'] ?? '') === 'success' ? 'success' : 'danger',
                 (string)($result['message'] ?? 'Unable to create the concession request.')];
             if (($result['status'] ?? '') === 'success') $caseId = (int)($result['exemption_id'] ?? 0);
@@ -83,7 +91,7 @@ $base = getAppBaseUrl();
 <body>
 <main class="correction-card shadow-sm">
     <h1 class="h3 mb-2">Paid tuition Half Freeship</h1>
-    <p class="text-muted">Request a controlled correction for a paid first installment that covers two half-fee months. A separate finance approver must decide the request.</p>
+    <p class="text-muted">Request a controlled correction for paid tuition under Half Freeship. A separate finance approver must decide the request.</p>
     <?php if ($notice): ?><div class="alert alert-<?= $h($notice[0]) ?>"><?= $h($notice[1]) ?><?php if ($caseId): ?> <a href="<?= $h($base) ?>fee-concession-case?id=<?= $caseId ?>">View case</a><?php endif; ?></div><?php endif; ?>
     <form method="get" class="row g-2 mb-4">
         <div class="col"><label for="roll" class="form-label">Student roll number</label><input id="roll" name="roll" class="form-control" maxlength="60" value="<?= $h($roll) ?>" required></div>
@@ -96,16 +104,16 @@ $base = getAppBaseUrl();
             <div class="alert alert-warning"><?= $h($preview['message'] ?? 'This account needs a separate finance review.') ?></div>
         <?php else: ?>
             <div class="row g-3 my-2">
-                <div class="col-md-6"><div class="border rounded p-3 h-100"><div class="text-muted">Captured tuition, unchanged</div><div class="amount">Rs. <?= $money($preview['captured_tuition']) ?></div><small>Invoice #<?= (int)$preview['paid_invoice_id'] ?></small></div></div>
-                <div class="col-md-6"><div class="border rounded p-3 h-100"><div class="text-muted">Months 1 and 2 after Half Freeship</div><div class="amount">2 × Rs. <?= $money($preview['half_monthly']) ?></div><small>Unpaid duplicate invoice #<?= (int)$preview['unpaid_invoice_id'] ?> will be cancelled</small></div></div>
+                <div class="col-md-6"><div class="border rounded p-3 h-100"><div class="text-muted">Captured tuition, unchanged</div><div class="amount">Rs. <?= $money($preview['captured_tuition']) ?></div><small>Invoice #<?= (int)$preview['paid_invoice_id'] ?><?php if ($adjustmentMode === 'paid_mixed_three_months'): ?> and combined invoice #<?= (int)$preview['mixed_invoice_id'] ?><?php endif; ?></small></div></div>
+                <div class="col-md-6"><div class="border rounded p-3 h-100"><div class="text-muted">Tuition after Half Freeship</div><div class="amount"><?= $adjustmentMode === 'paid_mixed_three_months' ? '3' : '2' ?> × Rs. <?= $money($preview['half_monthly']) ?></div><small>Duplicate unpaid invoice #<?= (int)$preview['unpaid_invoice_id'] ?> will be cancelled</small></div></div>
                 <div class="col-md-6"><div class="border rounded p-3 h-100"><div class="text-muted">Future tuition</div><div class="amount"><?= (int)$preview['future_months'] ?> × Rs. <?= $money($preview['half_monthly']) ?></div><small>Rs. <?= $money($preview['future_tuition']) ?> remaining</small></div></div>
                 <div class="col-md-6"><div class="border rounded p-3 h-100"><div class="text-muted">Half-fee tuition contract</div><div class="amount">Rs. <?= $money($preview['tuition_contract_net']) ?></div><small>Admission fee and captured bank payment stay intact</small></div></div>
             </div>
             <form method="post" class="mt-4">
                 <input type="hidden" name="csrf_token" value="<?= $h($_SESSION['csrf_token']) ?>">
                 <input type="hidden" name="roll" value="<?= $h($roll) ?>">
-                <div class="mb-3"><label for="evidence_reference" class="form-label">Bank voucher / evidence reference</label><input id="evidence_reference" name="evidence_reference" class="form-control" maxlength="150" required></div>
-                <div class="mb-3"><label for="reason" class="form-label">Correction reason</label><textarea id="reason" name="reason" class="form-control" minlength="5" maxlength="500" rows="3" required>Half Freeship approved; captured tuition covers the first two half-fee months.</textarea></div>
+                <div class="mb-3"><label for="evidence_reference" class="form-label">Bank voucher / office order reference<?= $adjustmentMode === 'paid_mixed_three_months' ? ' (if available)' : '' ?></label><input id="evidence_reference" name="evidence_reference" class="form-control" maxlength="150" <?= $adjustmentMode === 'paid_mixed_three_months' ? '' : 'required' ?>></div>
+                <div class="mb-3"><label for="reason" class="form-label">Correction reason</label><textarea id="reason" name="reason" class="form-control" minlength="5" maxlength="500" rows="3" required><?= $adjustmentMode === 'paid_mixed_three_months' ? 'Management approved Half Freeship under Hafiz-e-Quran quota, effective from the first tuition charge.' : 'Half Freeship approved; captured tuition covers the first two half-fee months.' ?></textarea></div>
                 <div class="mb-3"><label for="approver_user_id" class="form-label">Independent finance approver</label><select id="approver_user_id" name="approver_user_id" class="form-select" required><option value="">Select approver</option><?php foreach ($approvers as $approver): ?><option value="<?= (int)$approver['id'] ?>"><?= $h($approver['name']) ?></option><?php endforeach; ?></select></div>
                 <button class="btn btn-primary" type="submit" <?= $approvers ? '' : 'disabled' ?>>Submit for approval</button>
             </form>

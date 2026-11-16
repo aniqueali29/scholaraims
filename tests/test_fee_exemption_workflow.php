@@ -1048,6 +1048,114 @@ try {
         && (int)$assignmentAfter['next_installment_no'] === 3,
         'Tuition contract retains six remaining Rs. 2,500 installments.');
 
+    // A mixed paid admission/tuition receipt and a second paid installment must
+    // remain captured while Half Freeship covers the duplicate third bill.
+    $mixedSessionName = "E2E-EXEMPT-MIXED-{$suffix}";
+    $stmt = $conn->prepare('INSERT INTO academic_sessions (institution_id,name,session_name,is_active) VALUES (?,?,?,0)');
+    $stmt->bind_param('iss', $institutionId, $mixedSessionName, $mixedSessionName);
+    $stmt->execute();
+    $mixedSessionId = (int)$stmt->insert_id;
+    $stmt->close();
+    $mixedKey = "e2e:fee-exemption:mixed:{$suffix}";
+    $stmt = $conn->prepare("INSERT INTO student_admissions (institution_id,student_id,roll_number,academic_session_id,department_id,class_name,section,admission_type,shift,status,admission_date,concession_type,legacy_import_key,created_by_user_id) VALUES (?,?,?,?,?,?,'A','regular','Morning','completed',CURDATE(),'None',?,?)");
+    $stmt->bind_param('iisiissi', $institutionId, $studentId, $roll, $mixedSessionId, $departmentId, $className, $mixedKey, $requesterId);
+    $stmt->execute();
+    $mixedAdmissionId = (int)$stmt->insert_id;
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO fee_plans (institution_id,session_id,name,short_code,plan_type,total_amount,is_active) VALUES (?,?,'E2E_TEST Mixed Tuition','MIX-T','tuition',40000,1)");
+    $stmt->bind_param('ii', $institutionId, $mixedSessionId);
+    $stmt->execute();
+    $mixedPlanId = (int)$stmt->insert_id;
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO student_fee_plan_assignments (institution_id,session_id,admission_id,student_id,fee_plan_id,financial_purpose,billing_mode,installment_count,first_installment_amount,recurring_amount,contract_gross_amount,contract_discount_amount,contract_net_amount,next_installment_no,status) VALUES (?,?,?,?,?,'tuition','installments',8,2500,5000,40000,0,40000,4,'active')");
+    $stmt->bind_param('iiiii', $institutionId, $mixedSessionId, $mixedAdmissionId, $studentId, $mixedPlanId);
+    $stmt->execute();
+    $mixedAssignmentId = (int)$stmt->insert_id;
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO fee_plans (institution_id,session_id,name,short_code,plan_type,total_amount,is_active) VALUES (?,?,'E2E_TEST Mixed Admission','MIX-A','admission',20000,1)");
+    $stmt->bind_param('ii', $institutionId, $mixedSessionId);
+    $stmt->execute();
+    $mixedAdmissionPlanId = (int)$stmt->insert_id;
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO student_fee_plan_assignments (institution_id,session_id,admission_id,student_id,fee_plan_id,financial_purpose,billing_mode,contract_gross_amount,contract_discount_amount,contract_net_amount,status) VALUES (?,?,?,?,?,'admission','annual',20000,0,20000,'active')");
+    $stmt->bind_param('iiiii', $institutionId, $mixedSessionId, $mixedAdmissionId, $studentId, $mixedAdmissionPlanId);
+    $stmt->execute();
+    $mixedAdmissionAssignmentId = (int)$stmt->insert_id;
+    $stmt->close();
+    $token = bin2hex(random_bytes(32));
+    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id,session_id,student_id,charge_scope,title,due_date,total_amount,discount_amount,paid_amount,status,token) VALUES (?,?,?,'standalone','E2E_TEST Combined Fee',CURDATE(),22500,0,22500,'paid',?)");
+    $stmt->bind_param('iiis', $institutionId, $mixedSessionId, $studentId, $token);
+    $stmt->execute();
+    $mixedInvoiceId = (int)$stmt->insert_id;
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id,invoice_id,fee_assignment_id,fee_head_title,category_type,amount,discount_amount,paid_amount,sort_order) VALUES (?,?,?,'E2E_TEST Admission','tuition_academic',20000,0,20000,1)");
+    $stmt->bind_param('iii', $institutionId, $mixedInvoiceId, $mixedAdmissionAssignmentId);
+    $stmt->execute();
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id,invoice_id,fee_assignment_id,fee_head_title,category_type,amount,discount_amount,paid_amount,sort_order) VALUES (?,?,?,'E2E_TEST First Tuition','tuition_academic',2500,0,2500,2)");
+    $stmt->bind_param('iii', $institutionId, $mixedInvoiceId, $mixedAssignmentId);
+    $stmt->execute();
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO fee_payments (institution_id,session_id,invoice_id,student_id,amount,payment_method,payment_date,recorded_by,status) VALUES (?,?,?,?,22500,'cash',CURDATE(),?,'captured')");
+    $stmt->bind_param('iiiii', $institutionId, $mixedSessionId, $mixedInvoiceId, $studentId, $requesterId);
+    $stmt->execute();
+    $stmt->close();
+    $mixedTuitionIds = [];
+    foreach ([2,3] as $number) {
+        $token = bin2hex(random_bytes(32));
+        $period = "installment:{$number}";
+        $title = "E2E_TEST Tuition (Installment {$number}/8)";
+        $paid = $number === 2 ? 5000.0 : 0.0;
+        $status = $number === 2 ? 'paid' : 'unpaid';
+        $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id,session_id,student_id,fee_plan_id,fee_assignment_id,billing_period_key,installment_no,installment_count,charge_scope,title,due_date,total_amount,discount_amount,paid_amount,status,token) VALUES (?,?,?,?,?,?,?,8,'package',?,CURDATE(),5000,0,?,?,?)");
+        $stmt->bind_param('iiiiisisdss', $institutionId, $mixedSessionId, $studentId, $mixedPlanId, $mixedAssignmentId, $period, $number, $title, $paid, $status, $token);
+        $stmt->execute();
+        $id = (int)$stmt->insert_id;
+        $stmt->close();
+        $mixedTuitionIds[] = $id;
+        $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id,invoice_id,fee_assignment_id,fee_head_title,category_type,amount,discount_amount,paid_amount,sort_order) VALUES (?,?,?,'E2E_TEST Tuition','tuition_academic',5000,0,?,0)");
+        $stmt->bind_param('iiid', $institutionId, $id, $mixedAssignmentId, $paid);
+        $stmt->execute();
+        $stmt->close();
+        if ($number === 2) {
+            $stmt = $conn->prepare("INSERT INTO fee_payments (institution_id,session_id,invoice_id,student_id,amount,payment_method,payment_date,recorded_by,status) VALUES (?,?,?,?,5000,'cash',CURDATE(),?,'captured')");
+            $stmt->bind_param('iiiii', $institutionId, $mixedSessionId, $id, $studentId, $requesterId);
+            $stmt->execute();
+            $stmt->close();
+        }
+    }
+    $mixedService = new FeeExemptionService($conn, $institutionId, $mixedSessionId);
+    $mixedPreview = $mixedService->previewPaidMixedHalf($studentId, $mixedAdmissionId, $mixedSessionId);
+    exemptionAssert(($mixedPreview['status'] ?? '') === 'success' && (float)$mixedPreview['captured_tuition'] === 7500.0 && (float)$mixedPreview['future_tuition'] === 12500.0, 'Mixed paid tuition preview preserves Rs. 7,500 and projects five half-fee installments.');
+    $mixedRequest = $mixedService->request($studentId,$mixedAdmissionId,$mixedSessionId,'Half','E2E_TEST Management approved Hafiz quota from first tuition charge.','',$requesterId,$requesterEmail,true,[$approverId],'tuition','paid_mixed_three_months');
+    exemptionAssert(($mixedRequest['status'] ?? '') === 'success', 'Mixed paid tuition concession request is assigned to an independent approver.');
+    $mixedCase = $mixedService->getCaseFile((int)$mixedRequest['exemption_id'], $approverId, false);
+    exemptionAssert((float)($mixedCase['summary']['requested_discount'] ?? 0) === 7500.0 && (float)($mixedCase['summary']['paid_amount'] ?? 0) === 27500.0, 'Approver sees the mixed receipt and tuition discount without erasing admission cash.');
+    $mixedApproval = $mixedService->approve((int)$mixedRequest['exemption_id'], $approverId, $approverEmail, true);
+    exemptionAssert(($mixedApproval['status'] ?? '') === 'success', 'Independent approval applies the mixed paid tuition correction.');
+    $approvedMixedCase = $mixedService->getCaseFile((int)$mixedRequest['exemption_id'], $approverId, false);
+    exemptionAssert((float)($approvedMixedCase['summary']['requested_discount'] ?? 0) === 7500.0
+        && (float)($approvedMixedCase['summary']['projected_payable'] ?? 0) === 27500.0
+        && (float)($approvedMixedCase['summary']['paid_amount'] ?? 0) === 27500.0,
+        'Approved mixed case keeps the paid cash and tuition waiver visible.');
+    $mixedAfter = $conn->query("SELECT id,total_amount,discount_amount,paid_amount,status,billing_period_key FROM fee_invoices WHERE id IN ({$mixedInvoiceId},{$mixedTuitionIds[0]},{$mixedTuitionIds[1]}) ORDER BY id")->fetch_all(MYSQLI_ASSOC);
+    $mixedItemsAfter = $conn->query("SELECT amount,discount_amount,paid_amount FROM fee_invoice_items WHERE invoice_id={$mixedInvoiceId} ORDER BY id")->fetch_all(MYSQLI_ASSOC);
+    $secondItemsAfter = $conn->query("SELECT amount,discount_amount,paid_amount FROM fee_invoice_items WHERE invoice_id={$mixedTuitionIds[0]} ORDER BY id")->fetch_all(MYSQLI_ASSOC);
+    $mixedContractAfter = $conn->query("SELECT contract_net_amount,contract_discount_amount,first_installment_amount,recurring_amount,next_installment_no FROM student_fee_plan_assignments WHERE id={$mixedAssignmentId}")->fetch_assoc();
+    $capturedMixedTotal = (float)$conn->query("SELECT COALESCE(SUM(amount),0) FROM fee_payments WHERE institution_id={$institutionId} AND session_id={$mixedSessionId} AND status='captured'")->fetch_row()[0];
+    exemptionAssert((float)$mixedAfter[0]['total_amount'] === 22500.0 && (float)$mixedAfter[0]['paid_amount'] === 22500.0 && (float)$mixedAfter[0]['discount_amount'] === 2500.0
+        && (float)$mixedAfter[1]['total_amount'] === 5000.0 && (float)$mixedAfter[1]['discount_amount'] === 5000.0 && $mixedAfter[1]['billing_period_key'] === 'installments:2-3'
+        && $mixedAfter[2]['status'] === 'cancelled' && $capturedMixedTotal === 27500.0,
+        'Both paid receipts remain intact and the duplicate November invoice is cancelled.');
+    exemptionAssert((float)$mixedItemsAfter[0]['amount'] === 20000.0 && (float)$mixedItemsAfter[0]['discount_amount'] === 0.0
+        && (float)$mixedItemsAfter[1]['amount'] === 5000.0 && (float)$mixedItemsAfter[1]['discount_amount'] === 2500.0
+        && (float)$secondItemsAfter[0]['amount'] === 10000.0 && (float)$secondItemsAfter[0]['discount_amount'] === 5000.0
+        && (float)$secondItemsAfter[0]['paid_amount'] === 5000.0
+        && (float)$mixedContractAfter['contract_net_amount'] === 20000.0 && (float)$mixedContractAfter['contract_discount_amount'] === 20000.0
+        && (float)$mixedContractAfter['first_installment_amount'] === 2500.0 && (float)$mixedContractAfter['recurring_amount'] === 2500.0
+        && (int)$mixedContractAfter['next_installment_no'] === 4,
+        'The admission charge stays full price and five Rs. 2,500 tuition installments remain.');
+
     // Held tuition has no invoice yet, but its approved concession must reduce the contract.
     $heldRoll = "E2E-HELD-{$suffix}";
     $heldName = "E2E_TEST Held Tuition {$suffix}";
