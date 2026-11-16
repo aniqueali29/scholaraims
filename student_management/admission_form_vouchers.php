@@ -34,6 +34,8 @@ $can_correct_candidate_name = $can_view_intake && $can_manage_admissions;
 $can_revert_paid_vouchers = checkPermission('fee_payment_reverse');
 $can_repair_form_accounting = checkPermission('fee_invoice_adjust');
 $can_restore_expired_admission = $userRole === 'super_admin' && $can_manage_admissions;
+$can_recover_deleted_voucher = $userRole === 'super_admin' && $can_view_intake
+    && $can_issue_form_voucher && $can_delete_form_voucher && checkPermission('fee_invoice_adjust');
 $can_reset_provisional_admission = $userRole === 'super_admin' && $can_manage_admissions && checkPermission('fee_invoice_adjust');
 $can_access_page = $can_view_intake || $can_manage_finance || $can_manage_admissions
     || $can_issue_form_voucher || $can_delete_form_voucher || $can_collect_admission_fees
@@ -76,6 +78,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $notice = ['status' => 'error', 'message' => 'Delete Admission Form Voucher permission is required for this action.'];
         } elseif ($action === 'restore_expired_admission' && !$can_restore_expired_admission) {
             $notice = ['status' => 'error', 'message' => 'Super Admin admission permission is required for this action.'];
+        } elseif ($action === 'recover_deleted_voucher' && !$can_recover_deleted_voucher) {
+            $notice = ['status' => 'error', 'message' => 'Super Admin admission and fee correction permissions are required.'];
         } elseif ($action === 'reset_provisional_admission' && !$can_reset_provisional_admission) {
             $notice = ['status' => 'error', 'message' => 'Super Admin admission and fee adjustment permissions are required for this action.'];
         } elseif ($action === 'retry_form_accounting' && !$can_repair_form_accounting) {
@@ -84,6 +88,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $notice = ['status' => 'error', 'message' => 'Admission Intake and Admission Lifecycle permissions are required to correct a candidate name.'];
         } elseif ($action === 'create_voucher') {
             $notice = $service->create($_POST, $currentUserEmail);
+        } elseif ($action === 'recover_deleted_voucher') {
+            $notice = $service->recoverDeleted($_POST, $currentUserEmail);
         } elseif ($action === 'correct_candidate_name') {
             $notice = $service->correctCandidateName(
                 (int)($_POST['id'] ?? 0),
@@ -279,6 +285,11 @@ if (empty($_GET['ajax'])):
             <?php if ($can_issue_form_voucher): ?>
                 <button type="button" class="btn btn-primary rounded-pill px-4 d-none d-md-inline-flex align-items-center admission-intake-desktop-issue" data-bs-toggle="modal" data-bs-target="#issueFormVoucherModal">
                     <i class="fas fa-file-circle-plus me-1"></i><span>Issue Form Voucher</span>
+                </button>
+            <?php endif; ?>
+            <?php if ($can_recover_deleted_voucher): ?>
+                <button type="button" class="btn btn-outline-secondary rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#recoverDeletedVoucherModal" title="Recover a deleted printed voucher from the audit trail">
+                    <i class="fas fa-clock-rotate-left me-1"></i><span class="d-none d-lg-inline">Recover Deleted</span>
                 </button>
             <?php endif; ?>
             <div class="dropdown">
@@ -561,7 +572,9 @@ if (empty($_GET['ajax'])):
                                 <?php if (!empty($row['legacy_form_no']) && (string)$row['legacy_form_no'] !== (string)$row['voucher_no']): ?>
                                     <div class="small text-muted font-monospace">Orig Form: <?php echo htmlspecialchars((string)$row['legacy_form_no'], ENT_QUOTES, 'UTF-8'); ?></div>
                                 <?php endif; ?>
-                                <?php if (!empty($row['is_historical'])): ?>
+                                <?php if ((string)($row['legacy_source'] ?? '') === 'deleted_voucher_recovery'): ?>
+                                    <span class="badge rounded-pill text-bg-warning small py-0 px-2 mt-1">Recovered record · Payment unverified</span>
+                                <?php elseif (!empty($row['is_historical'])): ?>
                                     <span class="badge rounded-pill text-bg-light border text-secondary small py-0 px-2 mt-1">Historical</span>
                                 <?php endif; ?>
                                 <div class="small text-muted mt-1">Issued <?php echo htmlspecialchars(formatDisplayDate($row['issue_date'] ?? null), ENT_QUOTES, 'UTF-8'); ?></div>
@@ -691,7 +704,7 @@ if (empty($_GET['ajax'])):
                                 <?php else: ?>
                                 <span class="badge rounded-pill <?php echo $isExpired ? 'text-bg-danger' : ($status === 'paid' ? 'text-bg-success' : ($status === 'cancelled' ? 'text-bg-secondary' : 'text-bg-warning')); ?>">
                                     <?php if ($isExpired): ?><i class="fas fa-triangle-exclamation me-1" aria-hidden="true"></i><?php endif; ?>
-                                    <?php echo htmlspecialchars($isExpired ? $workflowLabels['expired'] : ($workflowLabels[$workflowStatus] ?? ucfirst($workflowStatus)), ENT_QUOTES, 'UTF-8'); ?>
+                                    <?php echo htmlspecialchars((string)($row['legacy_source'] ?? '') === 'deleted_voucher_recovery' ? 'Recovered · Locked' : ($isExpired ? $workflowLabels['expired'] : ($workflowLabels[$workflowStatus] ?? ucfirst($workflowStatus))), ENT_QUOTES, 'UTF-8'); ?>
                                 </span>
                                 <?php if ($workflowStatus === 'waitlisted' && !empty($row['waitlisted_at'])): ?>
                                     <div class="small text-warning">Queue #<?php echo (int)($row['waitlist_position'] ?? 0); ?> since <?php echo htmlspecialchars(formatDisplayDateTime($row['waitlisted_at'] ?? null), ENT_QUOTES, 'UTF-8'); ?></div>
@@ -852,6 +865,39 @@ if (empty($_GET['ajax'])):
         </div>
     </div>
 </div>
+
+<?php if ($can_recover_deleted_voucher): ?>
+<div class="modal fade" id="recoverDeletedVoucherModal" tabindex="-1" aria-labelledby="recoverDeletedVoucherModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow">
+            <form method="post" action="admission_form_vouchers.php">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
+                <input type="hidden" name="action" value="recover_deleted_voucher">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold" id="recoverDeletedVoucherModalLabel">Recover Deleted Form Voucher</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-warning small">This restores the original printed number as a locked historical record. It does not restore a payment or accounting entry. Reconcile the stamped receipt with finance before recording any money.</div>
+                    <div class="row g-3">
+                        <div class="col-sm-4"><label class="form-label">Printed voucher number</label><input class="form-control" name="voucher_no" placeholder="V-26378" pattern="V-[0-9]+" required></div>
+                        <div class="col-sm-5"><label class="form-label">Candidate name</label><input class="form-control" name="candidate_name" maxlength="150" required></div>
+                        <div class="col-sm-3"><label class="form-label">Printed amount (Rs.)</label><input class="form-control" type="number" name="amount" min="0.01" step="0.01" required></div>
+                        <div class="col-sm-6"><label class="form-label">Father / guardian (optional)</label><input class="form-control" name="father_name" maxlength="150"></div>
+                        <div class="col-sm-3"><label class="form-label">Issue date</label><input class="form-control" type="date" name="issue_date" required></div>
+                        <div class="col-sm-3"><label class="form-label">Due date</label><input class="form-control" type="date" name="due_date" required></div>
+                        <div class="col-sm-6"><label class="form-label">Session</label><select class="form-select" name="session_id" required><option value="">Select session</option><?php foreach ($options['sessions'] as $session): ?><option value="<?php echo (int)$session['id']; ?>"><?php echo htmlspecialchars($session['session_name'], ENT_QUOTES, 'UTF-8'); ?></option><?php endforeach; ?></select></div>
+                        <div class="col-sm-6"><label class="form-label">Program (only if verified)</label><select class="form-select" name="technology_id"><option value="">Unknown</option><?php foreach ($options['technologies'] as $tech): ?><option value="<?php echo (int)$tech['id']; ?>"><?php echo htmlspecialchars($tech['name'], ENT_QUOTES, 'UTF-8'); ?></option><?php endforeach; ?></select></div>
+                        <div class="col-12"><label class="form-label">Evidence reference</label><input class="form-control" name="evidence_reference" maxlength="100" placeholder="Paper voucher / receipt or bank deposit reference" required></div>
+                        <div class="col-12"><label class="form-label">Reason for recovery</label><textarea class="form-control" name="reason" rows="2" minlength="10" maxlength="500" required></textarea></div>
+                    </div>
+                </div>
+                <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Recover Historical Record</button></div>
+            </form>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
 
 <?php if ($can_issue_form_voucher): ?>
 <div class="modal fade" id="issueFormVoucherModal" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-labelledby="issueFormVoucherModalLabel" aria-hidden="true">

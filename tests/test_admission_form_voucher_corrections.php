@@ -103,13 +103,39 @@ try {
         preg_match('/^V-\d+$/', (string)($deleteVoucher['voucher_no'] ?? '')) === 1,
         'New admission form voucher uses the centralized V-number sequence'
     );
-    $validityRow = $conn->query("SELECT issue_date, due_date FROM admission_form_vouchers WHERE id = " . (int)$deleteVoucher['id'])->fetch_assoc();
+    $validityRow = $conn->query("SELECT issue_date, due_date, amount FROM admission_form_vouchers WHERE id = " . (int)$deleteVoucher['id'])->fetch_assoc();
     $expectedDueDate = (new FeeSettingsService($conn, $institutionId))->getDueDateDefaults($tz)['admission_form_voucher_due_date'];
     afv_assert($validityRow['due_date'] === $expectedDueDate, 'Backend enforces the centralized small-payment due period');
     $deleteRes = $service->deleteUnpaid((int)$deleteVoucher['id'], $email);
     afv_assert(($deleteRes['status'] ?? '') === 'success', 'Unused unpaid voucher can be deleted');
     $gone = (int)($conn->query("SELECT COUNT(*) AS c FROM admission_form_vouchers WHERE id = " . (int)$deleteVoucher['id'])->fetch_assoc()['c'] ?? 1);
     afv_assert($gone === 0, 'Deleted unpaid voucher is removed');
+
+    $recoveryInput = [
+        'voucher_no' => $deleteVoucher['voucher_no'],
+        'candidate_name' => $prefix . '_DELETE',
+        'father_name' => 'Correction Test',
+        'amount' => $validityRow['amount'],
+        'issue_date' => $validityRow['issue_date'],
+        'due_date' => $validityRow['due_date'],
+        'session_id' => $sessionId,
+        'technology_id' => '',
+        'evidence_reference' => $prefix . '_PAPER',
+        'reason' => 'DEV_TEST recover original printed voucher for audit review',
+    ];
+    $wrongName = $service->recoverDeleted(array_replace($recoveryInput, ['candidate_name' => 'DEV_TEST_WRONG']), $email);
+    afv_assert(($wrongName['status'] ?? '') === 'error', 'Recovery rejects a name that differs from the original audit');
+    $recovered = $service->recoverDeleted($recoveryInput, $email);
+    afv_assert(($recovered['status'] ?? '') === 'success', 'Deleted printed voucher number can be recovered from its audit trail');
+    $createdIds[] = (int)$recovered['id'];
+    $recoveredRow = $conn->query('SELECT voucher_no, status, workflow_status, paid_amount, is_historical, legacy_source, technology_id FROM admission_form_vouchers WHERE id = ' . (int)$recovered['id'])->fetch_assoc();
+    afv_assert($recoveredRow['voucher_no'] === $deleteVoucher['voucher_no'] && $recoveredRow['status'] === 'cancelled'
+        && $recoveredRow['workflow_status'] === 'cancelled' && (float)$recoveredRow['paid_amount'] === 0.0
+        && (int)$recoveredRow['is_historical'] === 1 && $recoveredRow['legacy_source'] === 'deleted_voucher_recovery'
+        && $recoveredRow['technology_id'] === null,
+        'Recovery remains a locked historical record without a fabricated payment');
+    afv_assert(($service->recoverDeleted($recoveryInput, $email)['status'] ?? '') === 'error', 'Recovery cannot duplicate an existing voucher number');
+    afv_assert($service->getPrintableByToken((string)$deleteVoucher['token']) === null, 'Deleted voucher token cannot become a payable challan again');
 
     $literalWildcardVoucher = $makeVoucher('LITERAL%_WILDCARD');
     $literalWildcardRows = $service->list([

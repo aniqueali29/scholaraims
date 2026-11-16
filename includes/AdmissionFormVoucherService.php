@@ -647,6 +647,98 @@ class AdmissionFormVoucherService {
         }
     }
 
+    /** Restore the printed identity of a deleted form voucher as a locked historical record. */
+    public function recoverDeleted(array $data, string $actor): array {
+        $number = strtoupper(trim((string)($data['voucher_no'] ?? '')));
+        $name = trim((string)($data['candidate_name'] ?? ''));
+        $father = trim((string)($data['father_name'] ?? ''));
+        $reference = trim((string)($data['evidence_reference'] ?? ''));
+        $reason = trim((string)($data['reason'] ?? ''));
+        $sessionId = (int)($data['session_id'] ?? 0);
+        $technologyId = (int)($data['technology_id'] ?? 0);
+        $technologyId = $technologyId > 0 ? $technologyId : null;
+        $amount = filter_var($data['amount'] ?? null, FILTER_VALIDATE_FLOAT);
+        $issueDate = trim((string)($data['issue_date'] ?? ''));
+        $dueDate = trim((string)($data['due_date'] ?? ''));
+        if (!preg_match('/^V-[0-9]{1,12}$/', $number) || $name === '' || mb_strlen($name) > 150
+            || mb_strlen($father) > 150 || $reference === '' || mb_strlen($reference) > 100
+            || mb_strlen($reason) < 10 || mb_strlen($reason) > 500 || $amount === false || $amount <= 0
+            || !$this->belongsToInstitution('academic_sessions', $sessionId)
+            || ($technologyId !== null && !$this->technologyBelongsToInstitution($technologyId))) {
+            return ['status' => 'error', 'message' => 'Enter the printed voucher, candidate, amount, session, evidence reference and correction reason.'];
+        }
+        foreach ([$issueDate, $dueDate] as $date) {
+            $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $date, $this->instTz);
+            if (!$parsed || $parsed->format('Y-m-d') !== $date) {
+                return ['status' => 'error', 'message' => 'Enter valid issue and due dates from the paper voucher.'];
+            }
+        }
+        if ($dueDate < $issueDate || $issueDate > (new DateTimeImmutable('today', $this->instTz))->format('Y-m-d')) {
+            return ['status' => 'error', 'message' => 'Check the original issue and due dates.'];
+        }
+
+        $this->conn->begin_transaction();
+        try {
+            $check = $this->conn->prepare('SELECT id FROM admission_form_vouchers WHERE institution_id = ? AND voucher_no = ? LIMIT 1 FOR UPDATE');
+            $check->bind_param('is', $this->institutionId, $number);
+            $check->execute();
+            $existing = $check->get_result()->fetch_assoc();
+            $check->close();
+            if ($existing) throw new DomainException('That voucher number already exists. No record was changed.');
+
+            $prefix = 'Created admission form voucher ' . $number . ' for ';
+            $createLike = $prefix . '%';
+            $create = $this->conn->prepare("SELECT id, details, created_at FROM admin_logs WHERE institution_id = ? AND action = 'ADMISSION_FORM_VOUCHER_CREATE' AND details LIKE ? ORDER BY id DESC LIMIT 1");
+            $create->bind_param('is', $this->institutionId, $createLike);
+            $create->execute();
+            $creation = $create->get_result()->fetch_assoc();
+            $create->close();
+            $deletePrefix = 'Deleted unpaid admission form voucher ' . $number . ' for ';
+            $deleteLike = $deletePrefix . '%';
+            $delete = $this->conn->prepare("SELECT id, details, created_at FROM admin_logs WHERE institution_id = ? AND action = 'ADMISSION_FORM_VOUCHER_DELETE' AND details LIKE ? ORDER BY id DESC LIMIT 1");
+            $delete->bind_param('is', $this->institutionId, $deleteLike);
+            $delete->execute();
+            $deletion = $delete->get_result()->fetch_assoc();
+            $delete->close();
+            if (!$creation || !$deletion || (int)$deletion['id'] <= (int)$creation['id']) {
+                throw new DomainException('The original creation and deletion audit trail could not be verified.');
+            }
+            $details = (string)$creation['details'];
+            if (!str_starts_with($details, $prefix) || !preg_match('/^(.+) \(Amount: ([0-9]+(?:\.[0-9]+)?)\)$/', substr($details, strlen($prefix)), $matches)
+                || strcasecmp(trim($matches[1]), $name) !== 0 || abs((float)$matches[2] - (float)$amount) > 0.009) {
+                throw new DomainException('Candidate name or amount does not match the original creation audit.');
+            }
+            if (!str_starts_with((string)$deletion['details'], $deletePrefix)
+                || strcasecmp(trim(rtrim(substr((string)$deletion['details'], strlen($deletePrefix)), '.')), $name) !== 0) {
+                throw new DomainException('Candidate name does not match the deletion audit.');
+            }
+            $token = bin2hex(random_bytes(24));
+            $notes = mb_substr('Recovered historical record; evidence: ' . $reference, 0, 255);
+            $auditId = (int)$deletion['id'];
+            $insert = $this->conn->prepare("INSERT INTO admission_form_vouchers
+                (institution_id, session_id, technology_id, voucher_no, token, candidate_name, candidate_name_at_issue,
+                 father_name, amount, issue_date, due_date, notes, legacy_source, legacy_record_no, is_historical,
+                 status, workflow_status, created_by)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'deleted_voucher_recovery', ?, 1, 'cancelled', 'cancelled', ?)");
+            $insert->bind_param('iiisssssdsssis', $this->institutionId, $sessionId, $technologyId, $number, $token,
+                $name, $name, $father, $amount, $issueDate, $dueDate, $notes, $auditId, $actor);
+            if (!$insert->execute()) throw new RuntimeException($insert->error);
+            $newId = (int)$insert->insert_id;
+            $insert->close();
+            $audit = "Recovered deleted voucher {$number} as locked historical record ID {$newId}; original create log {$creation['id']}, delete log {$auditId}; evidence {$reference}; reason {$reason}. No payment or accounting entry restored.";
+            if (!logAdminAction($this->conn, $this->institutionId, $actor, 'ADMISSION_FORM_VOUCHER_RECOVER', $audit)) {
+                throw new RuntimeException('Recovery audit could not be recorded.');
+            }
+            if (!$this->conn->commit()) throw new RuntimeException('Recovery could not be committed.');
+            return ['status' => 'success', 'message' => "Voucher {$number} is visible as a locked historical record. Payment still needs separate reconciliation.", 'id' => $newId];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            if ($e instanceof DomainException) return ['status' => 'error', 'message' => $e->getMessage()];
+            error_log('Deleted form voucher recovery failed: ' . $e->getMessage());
+            return ['status' => 'error', 'message' => 'Unable to recover this voucher. Check its number and audit trail.'];
+        }
+    }
+
     public function correctCandidateName(int $id, string $name, string $verifiedAgainst, string $reason, string $userEmail): array {
         $name = trim(strip_tags($name));
         $reason = trim(strip_tags($reason));
