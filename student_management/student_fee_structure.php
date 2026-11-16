@@ -34,7 +34,7 @@ unset($_SESSION['fee_structure_notice']);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string)($_POST['action'] ?? '');
-    if ($action === 'request_concession' ? !$canRequestConcession : !$canManage) {
+    if (in_array($action, ['request_concession', 'amend_concession', 'remove_settled_concession', 'cancel_concession_request'], true) ? !$canRequestConcession : !$canManage) {
         http_response_code(403);
         exit('Access denied: the required fee structure permission is missing.');
     }
@@ -42,7 +42,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         http_response_code(403);
         exit('Invalid security token.');
     }
-    if ($action === 'request_concession') {
+    if ($action === 'cancel_concession_request') {
+        $result = $concessionService->cancelPendingRequest((int)($_POST['request_id'] ?? 0), $studentId,
+            $sessionId, (int)($_SESSION['user_id'] ?? 0), (string)($_SESSION['email'] ?? ''),
+            (string)($_POST['reason'] ?? ''));
+    } elseif (in_array($action, ['request_concession', 'amend_concession', 'remove_settled_concession'], true)) {
         $studentAccount = $studentService->getStudentFeeStructureData($studentId);
         $admissionId = ($studentAccount['status'] ?? '') === 'success'
             ? (int)($studentAccount['editor']['context']['admission_id'] ?? 0) : 0;
@@ -51,7 +55,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 (string)($_POST['concession_type'] ?? ''), (string)($_POST['reason'] ?? ''),
                 (string)($_POST['external_reference'] ?? ''), (int)($_SESSION['user_id'] ?? 0),
                 (string)($_SESSION['email'] ?? ''), true, [(int)($_POST['approver_user_id'] ?? 0)],
-                (string)($_POST['fee_scope'] ?? 'tuition'))
+                (string)($_POST['fee_scope'] ?? 'tuition'),
+                $action === 'amend_concession' ? 'future_amendment'
+                    : ($action === 'remove_settled_concession' ? 'settled_reversal' : 'standard'))
             : ['status' => 'error', 'message' => 'Student admission was not found in the active session.'];
     } else {
         $result = $studentService->changeStudentFeePackage($studentId, $action,
@@ -81,6 +87,15 @@ if ($canRequestConcession && $concessionOverview && $previewType !== '') {
         (int)$account['student']['id'], (int)$account['editor']['context']['admission_id'],
         $sessionId, $previewType, $previewScope);
 }
+$amendType = (string)($_GET['amend_type'] ?? '');
+$concessionAmendment = $canRequestConcession && $concessionOverview
+    && (($concessionOverview['current_type'] ?? 'None') !== 'None' || !empty($concessionOverview['has_approved']))
+    ? $concessionService->previewFutureAmendment((int)$account['student']['id'],
+        (int)$account['editor']['context']['admission_id'], $sessionId,
+        $amendType !== '' ? $amendType : (($concessionOverview['current_type'] ?? 'None') === 'None' ? 'Half' : 'None')) : null;
+$settledRemoval = $canRequestConcession && $concessionOverview && ($concessionOverview['current_type'] ?? 'None') !== 'None'
+    ? $concessionService->previewSettledRemoval((int)$account['student']['id'],
+        (int)$account['editor']['context']['admission_id'], $sessionId) : null;
 $concessionApprovers = $canRequestConcession && $concessionOverview
     ? $concessionService->getEligibleApprovers((int)($_SESSION['user_id'] ?? 0)) : [];
 require __DIR__ . '/views/fees/student_fee_structure_view.php';

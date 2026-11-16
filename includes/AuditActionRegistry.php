@@ -957,6 +957,15 @@ final class AuditActionRegistry {
             'actor_categories' => ['admin', 'staff'],
             'filter_visible' => true,
         ],
+        'FEE_EXEMPTION_CANCELLED' => [
+            'module' => 'fee',
+            'label' => 'Fee Concession Request Cancelled',
+            'severity' => 'notice',
+            'retention_class' => 'critical',
+            'target_type' => 'exemption',
+            'actor_categories' => ['admin', 'staff'],
+            'filter_visible' => true,
+        ],
         'FEE_EXEMPTION_APPROVERS_ASSIGNED' => [
             'module' => 'fee',
             'label' => 'Fee Concession Approvers Assigned',

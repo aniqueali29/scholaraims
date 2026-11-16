@@ -506,9 +506,17 @@ class FeeInvoiceService {
             $remainingDiscount = round(max(0, (float)$assignmentRow['contract_discount_amount'] - (float)$assignmentRow['issued_discount']), 2);
             $discountAmount = 0.0;
             if ($remainingDiscount > 0) {
-                $discountAmount = $chargeAmount + 0.009 >= $remainingUnbilled
-                    ? $remainingDiscount
-                    : round(((float)$assignmentRow['contract_discount_amount'] * $chargeAmount) / max(0.01, (float)$assignmentRow['contract_net_amount']), 2);
+                $snapshot = json_decode((string)($assignmentRow['discount_policy_snapshot'] ?? ''), true);
+                if (($snapshot['adjustment_mode'] ?? '') === 'future_amendment' && isset($snapshot['rate']) && (float)$snapshot['rate'] < 1) {
+                    $rate = max(0.0, (float)$snapshot['rate']);
+                    $discountAmount = $chargeAmount + 0.009 >= $remainingUnbilled
+                        ? $remainingDiscount
+                        : round($chargeAmount * $rate / max(.01, 1 - $rate), 2);
+                } else {
+                    $discountAmount = $chargeAmount + 0.009 >= $remainingUnbilled
+                        ? $remainingDiscount
+                        : round(((float)$assignmentRow['contract_discount_amount'] * $chargeAmount) / max(0.01, (float)$assignmentRow['contract_net_amount']), 2);
+                }
                 $discountAmount = min($remainingDiscount, max(0.0, $discountAmount));
             }
             $grossAmount = round($chargeAmount + $discountAmount, 2);

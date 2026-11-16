@@ -1208,6 +1208,154 @@ try {
         && empty($heldAfter['next_due_date']),
         'Independent approval halves held tuition without releasing its billing date.');
 
+    // An existing Half concession can change or be removed only for unpaid and unissued tuition.
+    $firstToken = bin2hex(random_bytes(32));
+    $secondToken = bin2hex(random_bytes(32));
+    $insert = $conn->prepare("INSERT INTO fee_invoices (institution_id,session_id,student_id,fee_plan_id,fee_assignment_id,billing_period_key,charge_scope,title,due_date,total_amount,discount_amount,paid_amount,status,token)
+        VALUES (?,?,?,?,?,'installment:1','package','E2E_TEST Paid Half Tuition',CURDATE(),2500,2500,2500,'paid',?)");
+    $insert->bind_param('iiiiis', $institutionId, $sessionId, $heldStudentId, $mixedPlanId, $heldAssignmentId, $firstToken);
+    $insert->execute(); $firstTuitionId = (int)$insert->insert_id; $insert->close();
+    $insert = $conn->prepare("INSERT INTO fee_invoices (institution_id,session_id,student_id,fee_plan_id,fee_assignment_id,billing_period_key,charge_scope,title,due_date,total_amount,discount_amount,paid_amount,status,token)
+        VALUES (?,?,?,?,?,'installment:2','package','E2E_TEST Unpaid Half Tuition',CURDATE(),2500,2500,0,'unpaid',?)");
+    $insert->bind_param('iiiiis', $institutionId, $sessionId, $heldStudentId, $mixedPlanId, $heldAssignmentId, $secondToken);
+    $insert->execute(); $secondTuitionId = (int)$insert->insert_id; $insert->close();
+    foreach ([$firstTuitionId, $secondTuitionId] as $invoiceId) {
+        $paid = $invoiceId === $firstTuitionId ? 2500.0 : 0.0;
+        $item = $conn->prepare("INSERT INTO fee_invoice_items (institution_id,invoice_id,fee_assignment_id,fee_head_title,category_type,amount,discount_amount,paid_amount,sort_order)
+            VALUES (?,?,?,'E2E_TEST Tuition','tuition_academic',5000,2500,?,0)");
+        $item->bind_param('iiid', $institutionId, $invoiceId, $heldAssignmentId, $paid);
+        $item->execute(); $item->close();
+    }
+    $conn->query("UPDATE student_fee_plan_assignments SET next_installment_no=3,next_due_date=CURDATE() WHERE id={$heldAssignmentId}");
+    $quarterPreview = $heldService->previewFutureAmendment($heldStudentId, $heldAdmissionId, $sessionId, 'Quarter');
+    exemptionAssert(($quarterPreview['status'] ?? '') === 'success'
+        && (float)$quarterPreview['paid_kept'] === 2500.0
+        && (float)$quarterPreview['unpaid_after'] === 3750.0
+        && (float)$quarterPreview['unissued_after'] === 22500.0
+        && (float)$quarterPreview['contract_after'] === 28750.0,
+        'Future amendment preview preserves paid tuition and reprices only unpaid and unissued fees.');
+    $quarterRequest = $heldService->request($heldStudentId, $heldAdmissionId, $sessionId, 'Quarter',
+        'E2E_TEST approved change for remaining tuition.', '', $requesterId, $requesterEmail, true,
+        [$approverId], 'tuition', 'future_amendment');
+    exemptionAssert(($quarterRequest['status'] ?? '') === 'success', 'Future amendment enters independent approval.');
+    $quarterCase = $heldService->getCaseFile((int)$quarterRequest['exemption_id'], $approverId, false);
+    exemptionAssert((float)($quarterCase['summary']['projected_payable'] ?? 0) === 28750.0,
+        'Approver sees the future-only contract amount.');
+    $quarterApproval = $heldService->approve((int)$quarterRequest['exemption_id'], $approverId, $approverEmail, true);
+    $paidInvoice = $conn->query("SELECT total_amount,discount_amount,paid_amount,status FROM fee_invoices WHERE id={$firstTuitionId}")->fetch_assoc();
+    $unpaidInvoice = $conn->query("SELECT total_amount,discount_amount,paid_amount,status FROM fee_invoices WHERE id={$secondTuitionId}")->fetch_assoc();
+    $amendedContract = $conn->query("SELECT contract_net_amount,contract_discount_amount,recurring_amount FROM student_fee_plan_assignments WHERE id={$heldAssignmentId}")->fetch_assoc();
+    exemptionAssert(($quarterApproval['status'] ?? '') === 'success'
+        && (float)$paidInvoice['total_amount'] === 2500.0 && (float)$paidInvoice['paid_amount'] === 2500.0
+        && (float)$paidInvoice['discount_amount'] === 2500.0 && $paidInvoice['status'] === 'paid'
+        && (float)$unpaidInvoice['total_amount'] === 3750.0 && (float)$unpaidInvoice['discount_amount'] === 1250.0
+        && (float)$amendedContract['contract_net_amount'] === 28750.0
+        && (float)$amendedContract['recurring_amount'] === 3750.0,
+        'Approval preserves the paid invoice and updates only future tuition.');
+    // A scheduled charge reads the package's fee items; provide one for this fixture.
+    $planItem = $conn->prepare("INSERT INTO fee_plan_items (plan_id,label,amount) VALUES (?,'E2E_TEST Tuition',40000)");
+    $planItem->bind_param('i', $mixedPlanId);
+    $planItem->execute(); $planItem->close();
+    $nextCharge = (new FeeInvoiceService($conn, $institutionId, $sessionId))->createAssignmentCharge(
+        $heldStudentId, $heldAssignmentId, 'scheduled', 0.0, date('Y-m-d'), $requesterId,
+        $requesterEmail, ['institution_name' => 'E2E_TEST Exemption Institution']);
+    exemptionAssert(($nextCharge['status'] ?? '') === 'success',
+        'The next scheduled installment can be issued after the amendment: ' . ($nextCharge['message'] ?? ''));
+    $nextInvoiceId = (int)$nextCharge['invoice_id'];
+    $nextInvoice = $conn->query("SELECT total_amount,discount_amount FROM fee_invoices WHERE id={$nextInvoiceId}")->fetch_assoc();
+    exemptionAssert((float)$nextInvoice['total_amount'] === 3750.0 && (float)$nextInvoice['discount_amount'] === 1250.0,
+        'The next installment uses the new Quarter rate without averaging historic Half discounts.');
+    $removeRequest = $heldService->request($heldStudentId, $heldAdmissionId, $sessionId, 'None',
+        'E2E_TEST approved removal for remaining tuition.', '', $requesterId, $requesterEmail, true,
+        [$approverId], 'tuition', 'future_amendment');
+    exemptionAssert(($removeRequest['status'] ?? '') === 'success', 'Future-only concession removal can be requested.');
+    $removeApproval = $heldService->approve((int)$removeRequest['exemption_id'], $approverId, $approverEmail, true);
+    $removedContract = $conn->query("SELECT contract_net_amount,contract_discount_amount FROM student_fee_plan_assignments WHERE id={$heldAssignmentId}")->fetch_assoc();
+    exemptionAssert(($removeApproval['status'] ?? '') === 'success'
+        && (float)$removedContract['contract_net_amount'] === 37500.0
+        && (float)$removedContract['contract_discount_amount'] === 2500.0
+        && (float)$conn->query("SELECT total_amount FROM fee_invoices WHERE id={$firstTuitionId}")->fetch_assoc()['total_amount'] === 2500.0,
+        'Removing future concession retains the historic paid discount and payment.');
+    $historicCase = $heldService->getCaseFile((int)$quarterRequest['exemption_id'], $approverId, false);
+    exemptionAssert((float)($historicCase['summary']['projected_payable'] ?? 0) === 28750.0,
+        'Earlier approved amendment retains its original contract result after a later change.');
+    $conn->query("UPDATE fee_invoices SET status='paid',paid_amount=total_amount WHERE id IN ({$secondTuitionId},{$nextInvoiceId})");
+    $conn->query("UPDATE student_fee_plan_assignments SET contract_gross_amount=15000,contract_discount_amount=2500,contract_net_amount=12500,next_installment_no=9 WHERE id={$heldAssignmentId}");
+    $settledPreview = $heldService->previewFutureAmendment($heldStudentId, $heldAdmissionId, $sessionId, 'Half');
+    exemptionAssert(($settledPreview['status'] ?? '') === 'error'
+        && str_contains((string)($settledPreview['message'] ?? ''), 'no future fees to change'),
+        'A fully settled account cannot open a future-only amendment.');
+
+    // A settled one-time Half contract needs a separate receivable, never a paid-invoice edit.
+    $settledRoll = "E2E-SETTLED-{$suffix}";
+    $settledName = "E2E_TEST Settled Tuition {$suffix}";
+    $stmt = $conn->prepare("INSERT INTO students (institution_id,session_id,roll_no,name,gender,class_name,status) VALUES (?,?,?,?, 'Other',?, 'active')");
+    $stmt->bind_param('iisss', $institutionId, $sessionId, $settledRoll, $settledName, $className);
+    $stmt->execute(); $settledStudentId = (int)$stmt->insert_id; $stmt->close();
+    $settledKey = "e2e:settled-tuition:{$suffix}";
+    $stmt = $conn->prepare("INSERT INTO student_admissions (institution_id,student_id,roll_number,academic_session_id,department_id,class_name,section,admission_type,shift,status,admission_date,concession_type,legacy_import_key,created_by_user_id)
+        VALUES (?,?,?,?,?,?,'A','regular','Morning','active',CURDATE(),'Half',?,?)");
+    $stmt->bind_param('iisiissi', $institutionId, $settledStudentId, $settledRoll, $sessionId, $departmentId, $className, $settledKey, $requesterId);
+    $stmt->execute(); $settledAdmissionId = (int)$stmt->insert_id; $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO student_fee_plan_assignments (institution_id,session_id,admission_id,student_id,fee_plan_id,financial_purpose,billing_mode,installment_count,contract_gross_amount,contract_discount_amount,contract_net_amount,status)
+        VALUES (?,?,?,?,?,'tuition','one_time',1,40000,20000,20000,'active')");
+    $stmt->bind_param('iiiii', $institutionId, $sessionId, $settledAdmissionId, $settledStudentId, $mixedPlanId);
+    $stmt->execute(); $settledAssignmentId = (int)$stmt->insert_id; $stmt->close();
+    $settledToken = bin2hex(random_bytes(32));
+    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id,session_id,student_id,fee_plan_id,charge_scope,title,due_date,total_amount,discount_amount,paid_amount,status,token)
+        VALUES (?,?,?,?,'package','E2E_TEST Paid Admission and Half Tuition',CURDATE(),40000,20000,40000,'paid',?)");
+    $stmt->bind_param('iiiis', $institutionId, $sessionId, $settledStudentId, $mixedPlanId, $settledToken);
+    $stmt->execute(); $settledPaidInvoiceId = (int)$stmt->insert_id; $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id,invoice_id,fee_assignment_id,fee_head_title,category_type,amount,discount_amount,paid_amount,sort_order)
+        VALUES (?,?,?,'E2E_TEST Tuition','tuition_academic',40000,20000,20000,0)");
+    $stmt->bind_param('iii', $institutionId, $settledPaidInvoiceId, $settledAssignmentId);
+    $stmt->execute(); $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id,invoice_id,fee_head_title,category_type,amount,discount_amount,paid_amount,sort_order)
+        VALUES (?,?,'E2E_TEST Admission','admission',20000,0,20000,1)");
+    $stmt->bind_param('ii', $institutionId, $settledPaidInvoiceId);
+    $stmt->execute(); $stmt->close();
+    $settledPreview = $heldService->previewSettledRemoval($settledStudentId, $settledAdmissionId, $sessionId);
+    exemptionAssert(($settledPreview['status'] ?? '') === 'success' && (float)$settledPreview['additional_due'] === 20000.0,
+        'Settled Half concession removal previews a separate Rs. 20,000 receivable.');
+    $cancelRequest = $heldService->request($settledStudentId, $settledAdmissionId, $sessionId, 'None',
+        'E2E_TEST tentative settled removal.', '', $requesterId, $requesterEmail, true,
+        [$approverId], 'tuition', 'settled_reversal');
+    exemptionAssert(($cancelRequest['status'] ?? '') === 'success', 'A settled removal request can enter the pending queue.');
+    $cancelId = (int)$cancelRequest['exemption_id'];
+    $wrongActor = $heldService->cancelPendingRequest($cancelId, $settledStudentId, $sessionId, $approverId, $approverEmail, 'E2E_TEST requester changed mind.');
+    exemptionAssert(($wrongActor['status'] ?? '') === 'error', 'Another staff member cannot cancel the requester’s pending case.');
+    $cancelled = $heldService->cancelPendingRequest($cancelId, $settledStudentId, $sessionId, $requesterId, $requesterEmail, 'E2E_TEST requester changed mind.');
+    $cancelRow = $conn->query("SELECT status,cancellation_reason FROM fee_exemptions WHERE id={$cancelId}")->fetch_assoc();
+    $cancelAssignee = $conn->query("SELECT assignment_status,closure_reason FROM fee_exemption_assignees WHERE exemption_id={$cancelId}")->fetch_assoc();
+    exemptionAssert(($cancelled['status'] ?? '') === 'success' && $cancelRow['status'] === 'cancelled'
+        && $cancelAssignee['assignment_status'] === 'closed' && $cancelAssignee['closure_reason'] === 'request_cancelled'
+        && (float)$conn->query("SELECT contract_net_amount FROM student_fee_plan_assignments WHERE id={$settledAssignmentId}")->fetch_row()[0] === 20000.0,
+        'Requester cancellation closes approval and leaves the tuition contract unchanged.');
+    exemptionAssert(($heldService->approve($cancelId, $approverId, $approverEmail, true)['status'] ?? '') === 'error',
+        'A cancelled request cannot be approved later.');
+    $settledRequest = $heldService->request($settledStudentId, $settledAdmissionId, $sessionId, 'None',
+        'E2E_TEST approved removal after full payment.', '', $requesterId, $requesterEmail, true,
+        [$approverId], 'tuition', 'settled_reversal');
+    exemptionAssert(($settledRequest['status'] ?? '') === 'success', 'Settled removal requires independent approval.');
+    $settledCase = $heldService->getCaseFile((int)$settledRequest['exemption_id'], $approverId, false);
+    exemptionAssert((float)($settledCase['future_amendment']['additional_due'] ?? 0) === 20000.0,
+        'Approver sees the additional charge before deciding.');
+    $settledApproval = $heldService->approve((int)$settledRequest['exemption_id'], $approverId, $approverEmail, true);
+    $settledPaid = $conn->query("SELECT total_amount,discount_amount,paid_amount,status FROM fee_invoices WHERE id={$settledPaidInvoiceId}")->fetch_assoc();
+    $supplement = ($settledApproval['status'] ?? '') === 'success' ? $conn->query('SELECT fee_assignment_id,title,due_date,total_amount,discount_amount,paid_amount,status,billing_period_key FROM fee_invoices WHERE id=' . (int)$settledApproval['invoice_id'])->fetch_assoc() : null;
+    $settledContract = $conn->query("SELECT contract_net_amount,contract_discount_amount FROM student_fee_plan_assignments WHERE id={$settledAssignmentId}")->fetch_assoc();
+    exemptionAssert(($settledApproval['status'] ?? '') === 'success' && (float)$settledPaid['total_amount'] === 40000.0
+        && (float)$settledPaid['discount_amount'] === 20000.0 && (float)$settledPaid['paid_amount'] === 40000.0
+        && $settledPaid['status'] === 'paid' && (float)$supplement['total_amount'] === 20000.0
+        && (float)$supplement['discount_amount'] === 0.0 && (float)$supplement['paid_amount'] === 0.0
+        && (int)$supplement['fee_assignment_id'] === $settledAssignmentId
+        && str_contains((string)$supplement['title'], (string)$settledRequest['request_number'])
+        && (float)$settledContract['contract_net_amount'] === 40000.0
+        && (float)$settledContract['contract_discount_amount'] === 0.0,
+        'Approved removal preserves the paid invoice and issues one linked Rs. 20,000 tuition charge: ' . ($settledApproval['message'] ?? 'unknown'));
+    exemptionAssert(($heldService->previewSettledRemoval($settledStudentId, $settledAdmissionId, $sessionId)['status'] ?? '') === 'error',
+        'The same settled concession cannot be removed twice.');
+
     // 10. Inspect View and Controller sources for required patterns
     $requestView = file_get_contents(__DIR__ . '/../student_management/views/admissions/provisional_admission_layout.php');
     $requestJs = file_get_contents(__DIR__ . '/../student_management/assets/js/provisional_admission.js');
@@ -1218,6 +1366,8 @@ try {
     $paymentGate = file_get_contents(__DIR__ . '/../includes/AdmissionPaymentGateService.php');
     $intakeView = file_get_contents(__DIR__ . '/../student_management/admission_form_vouchers.php');
     $myApprovalsPage = file_get_contents(__DIR__ . '/../student_management/my_approvals.php');
+    $rewriteRules = file_get_contents(__DIR__ . '/../.htaccess');
+    $exemptionServiceSource = file_get_contents(__DIR__ . '/../includes/FeeExemptionService.php');
     $sidebarView = file_get_contents(__DIR__ . '/../student_management/views/layout/sidebar.php');
     $sidebarCss = file_get_contents(__DIR__ . '/../student_management/assets/css/app_shell.css');
 
@@ -1235,6 +1385,10 @@ try {
     exemptionAssert(strpos($caseFileView, 'Export / Print PDF') !== false, 'Case file retains Export / Print PDF action.');
     exemptionAssert(strpos($caseFileView, 'assign_approvers') !== false && strpos($caseFileView, 'Assign Approvers') !== false, 'Case file presents compact Assign Approvers interface.');
     exemptionAssert(strpos($myApprovalsPage, "checkPermission('approve_fee_exemption')") !== false && strpos($myApprovalsPage, 'My Approvals') !== false, 'My Approvals inbox enforces explicit approve_fee_exemption permission.');
+    exemptionAssert(strpos($rewriteRules, '^my-approvals/?$ student_management/index.php?module=my_approvals.php') !== false
+        && strpos($rewriteRules, '^my_approvals\\.php$ student_management/index.php?module=my_approvals.php') !== false
+        && strpos($exemptionServiceSource, "getAppBaseUrl('my-approvals?tab=pending')") !== false,
+        'Approval emails use the routed inbox and previously sent links remain valid.');
     exemptionAssert(strpos($sidebarView, 'my_approvals.php') !== false && strpos($sidebarView, 'approve_fee_exemption') !== false, 'Sidebar provides My Approvals link outside Finance.');
     exemptionAssert(strpos($approvalView, 'Concession Approval Queue') === false && strpos($approvalView, 'Exemption Approvals') === false, 'Finance tab_plans.php no longer exposes the old concession approval queue.');
     exemptionAssert(strpos($myApprovalsPage, 'Assignment Required') !== false, 'My Approvals contains Assignment Required management tab.');
