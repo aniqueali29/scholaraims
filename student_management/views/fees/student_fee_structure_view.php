@@ -15,39 +15,43 @@ $contractTotal = array_sum(array_map(static fn(array $row): float => (float)($ro
 $canEdit = $ready && $canManage && $account['can_change_packages'];
 $postUrl = $base . 'student_management/student_fee_structure.php';
 ?>
-<div class="container-fluid py-4">
+<div class="container-fluid py-4 fee-structure-page">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
             <div class="small text-primary fw-semibold text-uppercase mb-1">Finance / Student accounts</div>
-            <h1 class="h3 fw-bold mb-1">Student Fee Structure</h1>
-            <p class="text-muted mb-0">Review each student’s contract, invoices, and eligible package changes.</p>
+            <h1 class="h3 fw-bold mb-1"><i class="fas fa-layer-group text-primary me-2" aria-hidden="true"></i>Student Fee Structure</h1>
+            <p class="text-muted mb-0">Review assigned packages and each student’s fee position.</p>
         </div>
-        <span class="badge text-bg-light border px-3 py-2">Active session</span>
+        <span class="badge text-bg-light border px-3 py-2"><i class="fas fa-calendar-check text-primary me-1" aria-hidden="true"></i> Active session</span>
     </div>
 
     <?php if ($notice): ?><div class="alert alert-<?= $h($notice[0]) ?>" role="status"><?= $h($notice[1]) ?></div><?php endif; ?>
 
-    <section class="card shadow-sm border-0 mb-4"><div class="card-body p-4">
-        <form method="get" action="<?= $h($base) ?>student-fee-structure" data-native-submit class="row g-3 align-items-end">
-            <div class="col-md-9"><label class="form-label fw-semibold" for="structureSearch">Find a student</label><input class="form-control" id="structureSearch" name="q" maxlength="80" value="<?= $h($query) ?>" placeholder="Search name or roll number"></div>
-            <div class="col-md-3"><button class="btn btn-primary w-100" type="submit">Search students</button></div>
+    <section class="card shadow-sm border-0 mb-4 fee-structure-search"><div class="card-body p-4">
+        <div class="d-flex align-items-start gap-3 mb-3"><span class="fee-structure-search-icon"><i class="fas fa-magnifying-glass" aria-hidden="true"></i></span><div><h2 class="h5 fw-bold mb-1">Find a student account</h2><p class="small text-muted mb-0">Search the active session by student name or roll number.</p></div></div>
+        <form method="get" action="<?= $h($base) ?>student-fee-structure" data-native-submit class="row g-2 align-items-end">
+            <div class="col-md"><label class="visually-hidden" for="structureSearch">Student name or roll number</label><input class="form-control" id="structureSearch" name="q" maxlength="80" value="<?= $h($query) ?>" placeholder="Enter name or roll number"></div>
+            <div class="col-md-auto"><button class="btn btn-primary px-4 w-100" type="submit"><i class="fas fa-magnifying-glass me-2" aria-hidden="true"></i>Search</button></div>
+            <?php if ($query !== ''): ?><div class="col-md-auto"><a class="btn btn-outline-secondary w-100" href="<?= $h($base) ?>student-fee-structure">Clear</a></div><?php endif; ?>
         </form>
     </div></section>
 
     <?php if ($account && !$ready): ?><div class="alert alert-warning"><?= $h($account['message'] ?? 'Unable to load this student account.') ?></div><?php endif; ?>
 
     <?php if (!$ready): ?>
-        <section class="card shadow-sm border-0">
-            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center"><h2 class="h5 mb-0 fw-bold"><?= $query !== '' ? 'Search results' : 'Recent students with packages' ?></h2><span class="text-muted small">Up to 30 current-session records</span></div>
-            <div class="table-responsive"><table class="table table-hover align-middle mb-0">
-                <thead class="table-light"><tr><th scope="col">Student</th><th scope="col">Roll number</th><th scope="col">Packages</th><th scope="col" class="text-end">Account</th></tr></thead>
-                <tbody>
-                <?php foreach ($candidates as $candidate): ?>
-                    <tr><td class="fw-semibold"><?= $h($candidate['name']) ?></td><td><?= $h($candidate['roll_no']) ?></td><td><?= (int)$candidate['package_count'] ?> assigned</td><td class="text-end"><a class="btn btn-sm btn-outline-primary" href="<?= $h($base) ?>student-fee-structure?student_id=<?= (int)$candidate['id'] ?>">View structure</a></td></tr>
-                <?php endforeach; ?>
-                <?php if (!$candidates): ?><tr><td colspan="4" class="text-center text-muted py-4">No students found in the active session.</td></tr><?php endif; ?>
-                </tbody>
-            </table></div>
+        <section class="card shadow-sm border-0 fee-structure-results">
+            <div class="card-header bg-white py-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-2"><div><h2 class="h5 mb-1 fw-bold"><?= $query !== '' ? 'Search results' : 'Recent assigned accounts' ?></h2><span class="text-muted small"><?= $query !== '' ? 'Matching students in the active session' : 'Showing up to 8 recently created accounts with fee packages' ?></span></div><span class="badge text-bg-light border"><?= count($candidates) ?> students</span></div>
+            <div class="card-body p-4">
+                <?php if ($candidates): ?><div class="fee-structure-student-grid">
+                    <?php foreach ($candidates as $candidate): ?>
+                        <a class="fee-structure-student" href="<?= $h($base) ?>student-fee-structure?student_id=<?= (int)$candidate['id'] ?>">
+                            <span class="fee-structure-avatar" aria-hidden="true"><i class="fas fa-user-graduate"></i></span>
+                            <span class="fee-structure-student-details"><strong><?= $h($candidate['name']) ?></strong><small><?= $h($candidate['roll_no']) ?> <span aria-hidden="true">·</span> <?= (int)$candidate['package_count'] ?> <?= (int)$candidate['package_count'] === 1 ? 'package' : 'packages' ?></small></span>
+                            <i class="fas fa-arrow-right text-primary" aria-hidden="true"></i><span class="visually-hidden">View fee structure</span>
+                        </a>
+                    <?php endforeach; ?>
+                </div><?php else: ?><div class="text-center py-4"><i class="fas fa-user-magnifying-glass text-primary fs-3 mb-3" aria-hidden="true"></i><h3 class="h6 fw-bold">No student accounts found</h3><p class="text-muted small mb-0"><?= $query !== '' ? 'Try a different name or roll number.' : 'Search for a student to review their fee structure.' ?></p></div><?php endif; ?>
+            </div>
         </section>
     <?php else: ?>
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">

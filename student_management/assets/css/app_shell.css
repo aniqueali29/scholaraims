@@ -5497,3 +5497,17 @@ html, body {
 @media (prefers-reduced-motion: reduce) {
     .sa-operational-loader-block::after { animation: none; }
 }
+
+/* Student fee structure workspace */
+.fee-structure-page { max-width: 1500px; margin-inline: auto; }
+.fee-structure-page .card { border: 1px solid #e0e8f3 !important; border-radius: 14px; }
+.fee-structure-page .card-header { border-bottom-color: #e9eef6; border-radius: 14px 14px 0 0 !important; }
+.fee-structure-search-icon, .fee-structure-avatar { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 11px; color: #0b63e5; background: #eaf2ff; }
+.fee-structure-student-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.fee-structure-student { display: flex; align-items: center; gap: 13px; min-width: 0; padding: 14px; color: #15233d; text-decoration: none; border: 1px solid #e0e8f3; border-radius: 11px; background: #fff; transition: border-color .15s, background-color .15s; }
+.fee-structure-student:hover, .fee-structure-student:focus-visible { color: #15233d; border-color: #83b5ff; background: #f7faff; }
+.fee-structure-student-details { display: grid; min-width: 0; flex: 1; gap: 3px; }
+.fee-structure-student-details strong, .fee-structure-student-details small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fee-structure-student-details strong { font-size: .92rem; }
+.fee-structure-student-details small { color: #62758f; }
+@media (max-width: 767px) { .fee-structure-student-grid { grid-template-columns: 1fr; } }

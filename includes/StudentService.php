@@ -2152,7 +2152,7 @@ class StudentService {
                 WHERE active.institution_id = s.institution_id AND active.student_id = s.id
                   AND active.session_id = s.session_id AND active.status = 'active')";
         }
-        $sql .= ' ORDER BY s.id DESC LIMIT 30';
+        $sql .= ' ORDER BY s.id DESC LIMIT ' . ($query === '' ? '8' : '30');
         $stmt = $this->conn->prepare($sql);
         $sessionId = (int)$this->activeSessionId;
         if ($query === '') {
