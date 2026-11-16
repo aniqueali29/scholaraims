@@ -41,6 +41,7 @@
     'finance_dashboard.php': 'finance-dashboard',
     'expense_management': 'expense-management',
     'fee_invoices': 'invoices',
+    'student_fee_structure': 'student-fee-structure',
     'admission_form_vouchers': 'admission-form-vouchers',
     'admission_form_vouchers.php': 'admission-form-vouchers',
     'provisional_admission': 'admissions/provisional',

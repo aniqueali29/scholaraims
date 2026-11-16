@@ -2137,6 +2137,36 @@ class StudentService {
         ];
     }
 
+    /** Bounded tenant-scoped student picker for the fee structure workspace. */
+    public function listStudentsForFeeStructure(string $query = ''): array {
+        $query = mb_substr(trim($query), 0, 80);
+        $sql = "SELECT s.id, s.name, s.roll_no,
+                (SELECT COUNT(*) FROM student_fee_plan_assignments a
+                 WHERE a.institution_id = s.institution_id AND a.student_id = s.id
+                   AND a.session_id = s.session_id AND a.status = 'active') AS package_count
+            FROM students s WHERE s.institution_id = ? AND s.session_id = ?";
+        if ($query !== '') {
+            $sql .= ' AND (s.name LIKE ? OR s.roll_no LIKE ?)';
+        } else {
+            $sql .= " AND EXISTS (SELECT 1 FROM student_fee_plan_assignments active
+                WHERE active.institution_id = s.institution_id AND active.student_id = s.id
+                  AND active.session_id = s.session_id AND active.status = 'active')";
+        }
+        $sql .= ' ORDER BY s.id DESC LIMIT 30';
+        $stmt = $this->conn->prepare($sql);
+        $sessionId = (int)$this->activeSessionId;
+        if ($query === '') {
+            $stmt->bind_param('ii', $this->institutionId, $sessionId);
+        } else {
+            $term = '%' . $query . '%';
+            $stmt->bind_param('iiss', $this->institutionId, $sessionId, $term, $term);
+        }
+        $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $rows;
+    }
+
     /** Current-session fee contract and recorded invoices for the official structure page. */
     public function getStudentFeeStructureData(int $studentId = 0, string $roll = ''): array {
         $roll = trim($roll);
