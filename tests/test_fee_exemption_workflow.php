@@ -256,6 +256,10 @@ try {
     );
     $pendingAfterStackedApproval = $conn->query("SELECT status FROM fee_exemptions WHERE id = {$exemptionId}")->fetch_assoc();
     exemptionAssert(($pendingAfterStackedApproval['status'] ?? '') === 'pending', 'Rejected stacked approval rolls back and leaves the concession pending.');
+    $printService = new FeePrintService($conn, $institutionId);
+    exemptionAssert(FeePrintService::hasPendingConcession($conn, $institutionId, $invoiceId), 'Pending concession marks its unpaid invoice as unprintable.');
+    exemptionAssert($printService->getPrintChallanData($token, null, false, ['id' => $institutionId]) === null, 'Single challan cannot be printed while concession approval is pending.');
+    exemptionAssert(FeePrintService::getBulkVoucherData($conn, $institutionId, [$token], ['id' => $institutionId]) === [], 'Bulk challan cannot bypass pending concession hold.');
     $conn->query("UPDATE student_fee_plan_assignments SET discount_policy_id = NULL WHERE id = {$exemptAssignmentId}");
 
     // Verify assignees in database
@@ -834,6 +838,8 @@ try {
     $mixedService = new FeeExemptionService($conn, $institutionId, $mixedSessionId);
     $mixedRequest = $mixedService->request($studentId, $mixedAdmissionId, $mixedSessionId, 'Half', 'Tuition-only concession with paid admission fee.', '', $requesterId, $requesterEmail, true, [$approverId]);
     exemptionAssert(($mixedRequest['status'] ?? '') === 'success', 'Tuition-only concession request is accepted when the separate admission invoice is paid.');
+    exemptionAssert(FeePrintService::hasPendingConcession($conn, $institutionId, $unpaidTuitionInvoiceId), 'Pending Half concession holds the unpaid tuition challan.');
+    exemptionAssert(!FeePrintService::hasPendingConcession($conn, $institutionId, $paidAdmissionInvoiceId), 'Pending Half concession leaves the admission challan available.');
     $mixedExemptionId = (int)$mixedRequest['exemption_id'];
     $mixedCase = $mixedService->getCaseFile($mixedExemptionId, $approverId, false);
     $mixedPreviewById = [];
@@ -846,6 +852,7 @@ try {
         'Preview targets only the unpaid tuition invoice at the requested concession rate.');
     $mixedApproved = $mixedService->approve($mixedExemptionId, $approverId, $approverEmail, true);
     exemptionAssert(($mixedApproved['status'] ?? '') === 'success', 'Paid non-tuition invoice does not block approval of an eligible tuition concession.');
+    exemptionAssert(!FeePrintService::hasPendingConcession($conn, $institutionId, $unpaidTuitionInvoiceId), 'Approved Half concession releases the repriced tuition challan.');
     $paidAdmissionAfter = $conn->query("SELECT total_amount, discount_amount, paid_amount, status FROM fee_invoices WHERE id = {$paidAdmissionInvoiceId}")->fetch_assoc();
     $tuitionAfter = $conn->query("SELECT total_amount, discount_amount, paid_amount, status FROM fee_invoices WHERE id = {$unpaidTuitionInvoiceId}")->fetch_assoc();
     exemptionAssert((float)$paidAdmissionAfter['total_amount'] === 20000.0

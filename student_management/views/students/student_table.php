@@ -553,6 +553,9 @@
                                              </a>
                                          </li>
                                          <?php endif; ?>
+                                         <?php if (!empty($paymentProgress['concession_pending'])): ?>
+                                         <li><span class="dropdown-item-text small text-warning-emphasis">Tuition challan on hold: concession approval pending</span></li>
+                                         <?php endif; ?>
                                          <?php if (!empty($can_view_payment_lifecycle)): ?>
                                          <li>
                                              <button type="button" class="dropdown-item js-btn-payment-lifecycle"

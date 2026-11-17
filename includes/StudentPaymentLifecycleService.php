@@ -27,6 +27,12 @@ final class StudentPaymentLifecycleService {
         if (!$student) return ['status' => 'error', 'message' => 'Student not found.'];
 
         $today = (new DateTimeImmutable('today', $this->timezone))->format('Y-m-d');
+        $pendingTuition = [];
+        $pendingStmt = $this->conn->prepare("SELECT session_id FROM fee_exemptions WHERE institution_id = ? AND student_id = ? AND status = 'pending' AND requested_concession_type <> 'Exempted'");
+        $pendingStmt->bind_param('ii', $this->institutionId, $studentId);
+        $pendingStmt->execute();
+        foreach ($pendingStmt->get_result()->fetch_all(MYSQLI_ASSOC) as $request) $pendingTuition[(int)$request['session_id']] = true;
+        $pendingStmt->close();
         $rows = [];
         $billedByAssignment = [];
         $paymentMap = [];
@@ -45,7 +51,7 @@ final class StudentPaymentLifecycleService {
         }
         $paymentsStmt->close();
 
-        $invoiceStmt = $this->conn->prepare("SELECT i.id, i.title, i.due_date, i.total_amount, i.paid_amount, i.status,
+        $invoiceStmt = $this->conn->prepare("SELECT i.id, i.title, i.due_date, i.total_amount, i.paid_amount, i.status, i.session_id,
                 i.fee_assignment_id, i.billing_period_key, i.installment_no,
                 COALESCE(a.financial_purpose, fp.plan_type, 'other') AS purpose,
                 COALESCE(sess.name, '') AS session_name
@@ -74,6 +80,7 @@ final class StudentPaymentLifecycleService {
                 'due_date' => (string)$invoice['due_date'], 'amount' => $amount, 'paid' => $paid,
                 'balance' => in_array($state, ['cancelled', 'waived'], true) ? 0 : round(max(0, $amount - $paid), 2),
                 'state' => $state, 'payments' => $payments,
+                'concession_pending' => $paid + 0.009 < $amount && (string)$invoice['purpose'] === 'tuition' && !empty($pendingTuition[(int)$invoice['session_id']]),
                 'reference' => (string)($invoice['billing_period_key'] ?: ($invoice['installment_no'] ? 'Installment ' . $invoice['installment_no'] : '')),
             ];
         }
@@ -179,6 +186,7 @@ final class StudentPaymentLifecycleService {
                     'due_date' => $dates[$offset] ?? null, 'estimated' => $estimated, 'amount' => $amount, 'paid' => 0.0,
                     'balance' => $amount, 'state' => empty($assignment['next_due_date']) ? 'held' : (($dates[$offset] ?? '') < $today ? 'billing_pending' : 'upcoming'),
                     'payments' => [], 'reference' => 'Projected, not yet invoiced',
+                    'concession_pending' => $assignment['financial_purpose'] === 'tuition' && !empty($pendingTuition[(int)$assignment['session_id']]),
                 ];
             }
         }

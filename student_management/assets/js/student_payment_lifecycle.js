@@ -55,7 +55,7 @@
       const heading = text('div', '', 'payment-lifecycle-item-heading');
       const identity = text('div', '', 'payment-lifecycle-item-identity');
       identity.append(text('strong', row.title), text('div', [row.purpose, row.session, row.reference].filter(Boolean).join(' · '), 'payment-lifecycle-item-meta'));
-      const badge = text('span', stateText[row.state] || row.state, 'payment-lifecycle-status text-bg-' + (stateColor[row.state] || 'secondary'));
+      const badge = text('span', row.concession_pending ? 'Concession approval pending' : (stateText[row.state] || row.state), 'payment-lifecycle-status text-bg-' + (row.concession_pending ? 'warning' : (stateColor[row.state] || 'secondary')));
       heading.append(identity, badge);
       card.append(heading);
       const figures = text('div', '', 'payment-lifecycle-figures');
@@ -68,6 +68,9 @@
         figures.append(cell);
       }
       card.append(figures);
+      if (row.concession_pending) {
+        card.append(text('div', 'Shown at the current invoiced rate. Tuition payment and challan printing are on hold until the concession is decided.', 'payment-lifecycle-item-note'));
+      }
       if (row.payments && row.payments.length) {
         card.append(text('div', 'Received: ' + row.payments.map(payment => dateLabel(payment.date) + ' (' + money(payment.amount) + ')').join(' · '), 'payment-lifecycle-item-note is-received'));
       } else if (row.kind === 'planned') {
