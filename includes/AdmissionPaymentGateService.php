@@ -8,6 +8,7 @@
 
 require_once __DIR__ . '/audit_helpers.php';
 require_once __DIR__ . '/RollNumberService.php';
+require_once __DIR__ . '/FeePrintService.php';
 
 class AdmissionPaymentGateService {
     private mysqli $conn;
@@ -306,12 +307,17 @@ class AdmissionPaymentGateService {
             }
         }
         $challanTokens = [];
+        $concessionPending = false;
         foreach (array_merge($admissionRequiredInvoices, $admissionInstallments ? [] : $tuitionFirstInvoices) as $row) {
             if (in_array(strtolower((string)($row['invoice_status'] ?? '')), ['cancelled', 'exempted'], true)) {
                 continue;
             }
             $token = trim((string)($row['token'] ?? ''));
             if ($token !== '') {
+                if (FeePrintService::hasPendingConcession($this->conn, $this->institutionId, (int)$row['invoice_id'])) {
+                    $concessionPending = true;
+                    continue;
+                }
                 $challanTokens[$token] = true;
             }
         }
@@ -337,6 +343,7 @@ class AdmissionPaymentGateService {
             ],
             'next_invoice' => $nextInvoice,
             'challan_tokens' => array_keys($challanTokens),
+            'concession_pending' => $concessionPending,
             'missing' => $missing,
             'message' => $eligible
                 ? ($admissionInstallments ? 'Initial admission installment is paid; later admission and tuition charges remain payable.' : 'Required admission fees are paid or authority-exempted.')

@@ -26,6 +26,29 @@ class FeePrintService {
         $this->instTz = $instTz ?? new DateTimeZone('Asia/Karachi');
     }
 
+    public static function hasPendingConcession(mysqli $conn, int $institutionId, int $invoiceId): bool {
+        $stmt = $conn->prepare("SELECT EXISTS(
+            SELECT 1 FROM fee_invoices i
+            LEFT JOIN student_fee_plan_assignments a ON a.id = i.fee_assignment_id AND a.institution_id = i.institution_id
+            LEFT JOIN fee_plans fp ON fp.id = i.fee_plan_id AND fp.institution_id = i.institution_id
+            JOIN fee_exemptions e ON e.institution_id = i.institution_id AND e.student_id = i.student_id
+                AND e.session_id = i.session_id AND e.status = 'pending'
+            WHERE i.institution_id = ? AND i.id = ? AND i.total_amount - i.paid_amount > 0.009
+              AND ((e.requested_concession_type <> 'Exempted' AND
+                    (a.financial_purpose = 'tuition' OR (a.id IS NULL AND (fp.plan_type = 'tuition' OR EXISTS
+                        (SELECT 1 FROM fee_invoice_items item WHERE item.institution_id = i.institution_id AND item.invoice_id = i.id AND item.category_type IN ('tuition','tuition_academic'))))))
+                OR (e.requested_concession_type = 'Exempted' AND
+                    (e.requested_fee_scope = 'both' OR e.requested_fee_scope = a.financial_purpose OR
+                     (a.id IS NULL AND e.requested_fee_scope = fp.plan_type))))
+        ) AS pending_concession");
+        if (!$stmt) throw new RuntimeException('Unable to verify pending concession for printing.');
+        $stmt->bind_param('ii', $institutionId, $invoiceId);
+        $stmt->execute();
+        $pending = (bool)$stmt->get_result()->fetch_column();
+        $stmt->close();
+        return $pending;
+    }
+
     /**
      * Format a challan serial according to pattern tokens
      */
@@ -224,6 +247,7 @@ class FeePrintService {
         $stmt->close();
 
         if (!$data) return null;
+        if (self::hasPendingConcession($this->conn, $this->institutionId, (int)$data['invoice_id'])) return null;
 
         require_once __DIR__ . '/FeeCarryForwardService.php';
         $priorOpen = FeeCarryForwardService::priorOpen($this->conn, $this->institutionId, $data);
@@ -393,6 +417,9 @@ class FeePrintService {
         // a token is foreign, cross-student, or invalid. Fail closed to prevent partial leaks.
         if (count($invoices) !== count($uniqueTokens)) {
             return [];
+        }
+        foreach ($invoices as $invoice) {
+            if (self::hasPendingConcession($conn, $instId, (int)$invoice['invoice_id'])) return [];
         }
 
         $emergencyReferences = self::getEmergencyVoucherReferences($conn, $instId, array_map('intval', array_column($invoices, 'invoice_id')));
