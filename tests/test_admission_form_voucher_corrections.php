@@ -151,6 +151,10 @@ try {
     ], 25);
     afv_assert(count($recoveredExport) === 1 && (float)$recoveredExport[0]['balance_amount'] === 0.0,
         'Recovered cancelled voucher stays visible in exact-number finance export across sessions without a payable balance');
+    $recoveredCollection = $service->collectByRef((string)$deleteVoucher['voucher_no'], $email);
+    afv_assert(($recoveredCollection['status'] ?? '') === 'error'
+        && str_contains((string)($recoveredCollection['message'] ?? ''), 'cancelled'),
+        'Ordinary fee collection cannot post money to a locked recovered voucher');
     afv_assert(($service->recoverDeleted($recoveryInput, $email)['status'] ?? '') === 'error', 'Recovery cannot duplicate an existing voucher number');
     afv_assert($service->getPrintableByToken((string)$deleteVoucher['token']) === null, 'Deleted voucher token cannot become a payable challan again');
 

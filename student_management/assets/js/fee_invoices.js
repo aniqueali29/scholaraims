@@ -1371,9 +1371,10 @@ window.FinanceModule = window.FinanceModule || {};
         if (amount) amount.textContent = window.INST_CURRENCY_SYMBOL + ' ' + parseFloat(voucher.amount || 0).toFixed(2);
         if (btn) {
             btn.dataset.ref = voucher.voucher_no || '';
-            btn.disabled = (voucher.status_text || '').toLowerCase() === 'paid';
+            const voucherStatus = (voucher.status_text || '').toLowerCase();
+            btn.disabled = voucherStatus !== 'unpaid';
             btn.innerHTML = btn.disabled
-                ? '<i class="fas fa-check-circle me-1"></i> Already Paid'
+                ? (voucherStatus === 'paid' ? '<i class="fas fa-check-circle me-1"></i> Already Paid' : '<i class="fas fa-lock me-1"></i> Voucher Locked')
                 : '<i class="fas fa-check-circle me-1"></i> Collect Form Fee';
         }
         box.classList.remove('d-none');
@@ -1426,6 +1427,7 @@ window.FinanceModule = window.FinanceModule || {};
             e.stopPropagation();
         }
         const ref = document.getElementById('voucherRefInput').value.trim();
+        document.getElementById('admissionVoucherCollectBox')?.classList.add('d-none');
         const btn = document.getElementById('findVoucherBtn');
         const msg = document.getElementById('voucherLookupMsg');
         btn.disabled = true; btn.innerText = 'Searching...';

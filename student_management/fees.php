@@ -592,6 +592,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $afvResponse = $admissionFormVoucherService->findByRef($lookupRef);
                 if (($afvResponse['status'] ?? '') === 'success') {
                     $voucher = $afvResponse['voucher'];
+                    if ((string)$voucher['status'] === 'cancelled') {
+                        $response = ['status' => 'error', 'message' => (string)($voucher['legacy_source'] ?? '') === 'deleted_voucher_recovery'
+                            ? 'This is a locked recovered voucher. Its stamped payment must be reconciled with the original cash or bank record before finance can restore it; no new fee can be collected on this number.'
+                            : 'This admission form voucher is cancelled and cannot receive a payment.'];
+                        break;
+                    }
                     $response = [
                         'status' => 'success',
                         'type' => 'admission_form_voucher',
