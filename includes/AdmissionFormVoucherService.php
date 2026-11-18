@@ -146,15 +146,26 @@ class AdmissionFormVoucherService {
         $q = trim((string)($filters['q'] ?? ''));
         if ($q !== '') {
             $like = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $q) . '%';
+            $similarNamePattern = null;
+            if (preg_match('/^[A-Za-z ]{5,60}$/D', $q) && preg_match('/[A-Za-z]{5}/', $q)) {
+                $collapsed = preg_replace('/([a-z])\1+/i', '$1', strtolower($q));
+                $similarNamePattern = str_replace(' ', '[[:space:]]+', preg_replace('/[a-z]/', '$0+', preg_replace('/ +/', ' ', $collapsed)));
+            }
             $where[] = '(v.voucher_no LIKE ? OR v.legacy_form_no LIKE ? OR v.candidate_name LIKE ? OR v.candidate_name_at_issue LIKE ? OR v.father_name LIKE ? OR v.phone LIKE ?
                 OR EXISTS (
                     SELECT 1 FROM students search_student
                     WHERE search_student.id = v.student_id
                       AND search_student.institution_id = v.institution_id
                       AND (search_student.name LIKE ? OR search_student.roll_no LIKE ?)
-                ))';
+                )' . ($similarNamePattern !== null ? ' OR LOWER(v.candidate_name) REGEXP ? OR LOWER(v.candidate_name_at_issue) REGEXP ?
+                OR EXISTS (SELECT 1 FROM students similar_student WHERE similar_student.id = v.student_id
+                    AND similar_student.institution_id = v.institution_id AND LOWER(similar_student.name) REGEXP ?)' : '') . ')';
             $types .= 'ssssssss';
             array_push($params, $like, $like, $like, $like, $like, $like, $like, $like);
+            if ($similarNamePattern !== null) {
+                $types .= 'sss';
+                array_push($params, $similarNamePattern, $similarNamePattern, $similarNamePattern);
+            }
         }
 
         return $where;

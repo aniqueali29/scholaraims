@@ -157,6 +157,15 @@ try {
         count($literalWildcardRows) === 1 && (int)$literalWildcardRows[0]['id'] === (int)$literalWildcardVoucher['id'],
         'Admission-voucher search treats percent and underscore as literal characters'
     );
+    $hannanVoucher = $makeVoucher('ABdul Hannan');
+    $hananVoucher = $makeVoucher('ABDUL HANAN');
+    foreach (['Abdul Hannan', 'ABDUL HANAN'] as $nameQuery) {
+        $similarRows = $service->list(['q' => $nameQuery, 'session_id' => $sessionId], 1, 200);
+        $similarIds = array_map(static fn(array $row): int => (int)$row['id'], $similarRows);
+        afv_assert(in_array((int)$hannanVoucher['id'], $similarIds, true)
+            && in_array((int)$hananVoucher['id'], $similarIds, true),
+            'Name search includes Hannan and Hanan spellings regardless of letter case');
+    }
 
     $cancelVoucher = $makeVoucher('CANCEL_PRINT');
     afv_assert($service->getPrintableByToken((string)$cancelVoucher['token']) !== null, 'Unpaid active voucher is printable');
