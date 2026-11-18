@@ -18,10 +18,18 @@ try {
     $filters = ['session_id' => $sessionId, 'slip_status' => 'unmarked'];
     $unmarked = $service->getSlipRoster($filters);
     if (!in_array($id, array_map('intval', array_column($unmarked, 'id')), true)) throw new RuntimeException('New student missing from Unmarked.');
+    $card = $conn->prepare("INSERT INTO student_id_card_status (institution_id, student_id, session_id, status, updated_by) VALUES (?, ?, ?, 'printed', 'DEV_TEST_SLIP')");
+    $card->bind_param('iii', $instId, $id, $sessionId);
+    $card->execute();
+    $card->close();
+    $preview = $service->copyIdCardStatus(['session_id' => $sessionId, 'student_id' => $id], 'DEV_TEST_SLIP', true);
+    if ($preview['status'] !== 'success' || $preview['count'] < 1) throw new RuntimeException('ID card copy preview missed an unmarked slip.');
     $mark = $conn->prepare("INSERT INTO student_credential_slip_status (institution_id, student_id, session_id, status, updated_by) VALUES (?, ?, ?, 'printed', 'DEV_TEST_SLIP')");
     $mark->bind_param('iii', $instId, $id, $sessionId);
     $mark->execute();
     $mark->close();
+    $afterCopyPreview = $service->copyIdCardStatus(['session_id' => $sessionId, 'student_id' => $id], 'DEV_TEST_SLIP', true);
+    if ($afterCopyPreview['status'] !== 'success' || $afterCopyPreview['count'] !== 0) throw new RuntimeException('ID card copy would overwrite an existing slip status.');
     $filters['slip_status'] = 'printed';
     $printed = $service->getSlipRoster($filters);
     if (!in_array($id, array_map('intval', array_column($printed, 'id')), true)) throw new RuntimeException('Marked student missing from Printed.');
