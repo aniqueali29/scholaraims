@@ -61,6 +61,15 @@ class AdmissionFormVoucherService {
             $params[] = $exactVoucher;
             return $where;
         }
+        if (preg_match('/^F-[0-9]{5,}$/', $exactVoucher)) {
+            $where[] = "EXISTS (SELECT 1 FROM emergency_receipts paper_search
+                WHERE paper_search.institution_id = v.institution_id
+                  AND paper_search.target_kind = 'form_voucher' AND paper_search.target_id = v.id
+                  AND paper_search.status = 'reconciled' AND paper_search.receipt_code = ?)";
+            $types .= 's';
+            $params[] = $exactVoucher;
+            return $where;
+        }
 
         $status = trim((string)($filters['status'] ?? 'all'));
         if ($status !== '' && $status !== 'all' && in_array($status, ['unpaid', 'paid', 'cancelled'], true)) {
@@ -250,6 +259,10 @@ class AdmissionFormVoucherService {
         $offset = $offsetOverride === null ? (($page - 1) * $limit) : max(0, $offsetOverride);
 
         $sql = "SELECT v.*, s.session_name, CASE WHEN td.id IS NULL THEN NULL ELSE t.name END AS technology_name,
+                        (SELECT paper.receipt_code FROM emergency_receipts paper
+                         WHERE paper.institution_id = v.institution_id AND paper.target_kind = 'form_voucher'
+                           AND paper.target_id = v.id AND paper.status = 'reconciled'
+                         ORDER BY paper.id DESC LIMIT 1) AS paper_receipt_code,
                         EXISTS (SELECT 1 FROM accounting_vouchers av
                                 WHERE av.institution_id = v.institution_id
                                   AND av.source_module = 'admission_form_voucher'
@@ -840,10 +853,15 @@ class AdmissionFormVoucherService {
             }
             $number = (string)$voucher['voucher_no'];
             $revertLike = 'Reverted paid admission form voucher ' . $number . ' to unpaid.%';
+            $createLike = 'Created admission form voucher ' . $number . ' for %';
             $audit = $this->conn->prepare("SELECT id FROM admin_logs WHERE institution_id = ?
                 AND action = 'ADMISSION_FORM_VOUCHER_REVERT_PAID' AND details LIKE ? AND id < ?
+                AND id > COALESCE((SELECT MAX(created.id) FROM admin_logs created
+                    WHERE created.institution_id = admin_logs.institution_id
+                      AND created.action = 'ADMISSION_FORM_VOUCHER_CREATE'
+                      AND created.details LIKE ? AND created.id < ?), 0)
                 ORDER BY id DESC LIMIT 1");
-            $audit->bind_param('isi', $this->institutionId, $revertLike, $voucher['legacy_record_no']);
+            $audit->bind_param('isisi', $this->institutionId, $revertLike, $voucher['legacy_record_no'], $createLike, $voucher['legacy_record_no']);
             $audit->execute();
             $reversal = $audit->get_result()->fetch_assoc();
             $audit->close();
@@ -1623,6 +1641,10 @@ class AdmissionFormVoucherService {
         }
 
         $sql = "SELECT v.id AS invoice_id, v.session_id, v.candidate_name AS student_name, v.father_name,
+                       (SELECT paper.receipt_code FROM emergency_receipts paper
+                        WHERE paper.institution_id = v.institution_id AND paper.target_kind = 'form_voucher'
+                          AND paper.target_id = v.id AND paper.status = 'reconciled'
+                        ORDER BY paper.id DESC LIMIT 1) AS paper_receipt_code,
                        '' AS roll_no, 'Admission Form Fee' AS title, v.amount AS total_amount,
                        v.paid_amount, v.payment_method, v.payment_notes, v.paid_at, v.status,
                        v.due_date, v.issue_date, v.voucher_no AS consumer_number,

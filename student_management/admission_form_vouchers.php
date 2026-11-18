@@ -578,6 +578,9 @@ if (empty($_GET['ajax'])):
                         <tr class="admission-intake-record-card<?php echo $isExpired ? ' admission-intake-record-expired' : ''; ?>">
                             <td class="admission-intake-voucher-column" data-mobile-label="Form voucher">
                                 <div class="fw-bold font-monospace admission-intake-voucher-no"><?php echo htmlspecialchars((string)$row['voucher_no'], ENT_QUOTES, 'UTF-8'); ?></div>
+                                <?php if (!empty($row['paper_receipt_code'])): ?>
+                                    <div class="small text-success font-monospace">Paid via paper <?php echo htmlspecialchars((string)$row['paper_receipt_code'], ENT_QUOTES, 'UTF-8'); ?></div>
+                                <?php endif; ?>
                                 <?php if (!empty($row['legacy_form_no']) && (string)$row['legacy_form_no'] !== (string)$row['voucher_no']): ?>
                                     <div class="small text-muted font-monospace">Orig Form: <?php echo htmlspecialchars((string)$row['legacy_form_no'], ENT_QUOTES, 'UTF-8'); ?></div>
                                 <?php endif; ?>
