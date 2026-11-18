@@ -81,6 +81,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $notice = ['status' => 'error', 'message' => 'Super Admin admission permission is required for this action.'];
         } elseif ($action === 'recover_deleted_voucher' && !$can_recover_deleted_voucher) {
             $notice = ['status' => 'error', 'message' => 'Super Admin admission and fee correction permissions are required.'];
+        } elseif ($action === 'recover_deleted_voucher' && (string)($_POST['payment_state'] ?? 'unverified') === 'paid' && !$can_reconcile_recovered_payment) {
+            $notice = ['status' => 'error', 'message' => 'Fee reversal permission is required to reconcile a historical paid receipt.'];
         } elseif ($action === 'reconcile_recovered_payment' && !$can_reconcile_recovered_payment) {
             $notice = ['status' => 'error', 'message' => 'Super Admin and fee reversal permissions are required.'];
         } elseif ($action === 'reset_provisional_admission' && !$can_reset_provisional_admission) {
@@ -92,7 +94,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'create_voucher') {
             $notice = $service->create($_POST, $currentUserEmail);
         } elseif ($action === 'recover_deleted_voucher') {
-            $notice = $service->recoverDeleted($_POST, $currentUserEmail);
+            $notice = $service->recoverDeletedWithPayment($_POST, $currentUserEmail, (int)($_SESSION['user_id'] ?? 0));
         } elseif ($action === 'reconcile_recovered_payment') {
             $notice = $service->reconcileRecoveredPayment((int)($_POST['id'] ?? 0), $_POST,
                 $currentUserEmail, (int)($_SESSION['user_id'] ?? 0));
@@ -895,7 +897,7 @@ if (empty($_GET['ajax'])):
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
-                    <div class="alert alert-warning small">This restores the original printed number as a locked historical record. It does not restore a payment or accounting entry. Reconcile the stamped receipt with finance before recording any money.</div>
+                    <div class="alert alert-warning small">The recovered voucher remains locked from collection and admission. Mark it paid only after Finance verifies the original receipt and retained money.</div>
                     <div class="row g-3">
                         <div class="col-sm-4"><label class="form-label">Printed voucher number</label><input class="form-control" name="voucher_no" placeholder="V-26378" pattern="V-[0-9]+" required></div>
                         <div class="col-sm-5"><label class="form-label">Candidate name</label><input class="form-control" name="candidate_name" maxlength="150" required></div>
@@ -907,6 +909,18 @@ if (empty($_GET['ajax'])):
                         <div class="col-sm-6"><label class="form-label">Program (only if verified)</label><select class="form-select" name="technology_id"><option value="">Unknown</option><?php foreach ($options['technologies'] as $tech): ?><option value="<?php echo (int)$tech['id']; ?>"><?php echo htmlspecialchars($tech['name'], ENT_QUOTES, 'UTF-8'); ?></option><?php endforeach; ?></select></div>
                         <div class="col-12"><label class="form-label">Evidence reference</label><input class="form-control" name="evidence_reference" maxlength="100" placeholder="Paper voucher / receipt or bank deposit reference" required></div>
                         <div class="col-12"><label class="form-label">Reason for recovery</label><textarea class="form-control" name="reason" rows="2" minlength="10" maxlength="500" required></textarea></div>
+                        <div class="col-12"><label class="form-label">Original payment</label><select class="form-select js-recover-payment-state" name="payment_state"><option value="unverified">Unpaid / payment not verified</option><?php if ($can_reconcile_recovered_payment): ?><option value="paid">Paid — verify retained receipt</option><?php endif; ?></select></div>
+                        <?php if ($can_reconcile_recovered_payment): ?>
+                        <div class="col-12 js-recover-payment-evidence d-none">
+                            <div class="row g-3">
+                                <div class="col-12"><label class="form-label">Cashbook / bank deposit reference</label><input class="form-control" name="deposit_reference" minlength="5" maxlength="100" disabled></div>
+                                <div class="col-sm-6"><label class="form-label">Original received date</label><input class="form-control" type="date" name="received_date" disabled></div>
+                                <div class="col-sm-6"><label class="form-label">Original payment method</label><select class="form-select" name="payment_method" disabled><option value="">Select method</option><option value="voucher">Bank deposit slip</option><option value="bank_transfer">Bank / online transfer</option><option value="cash">Cash</option></select></div>
+                                <div class="col-12"><label class="form-label">Reason for payment correction</label><textarea class="form-control" name="payment_reason" minlength="10" maxlength="500" rows="2" disabled></textarea></div>
+                                <div class="col-12"><label class="form-check"><input class="form-check-input" type="checkbox" name="retained_confirmed" value="1" disabled><span class="form-check-label">Finance verified that the original amount was received and retained, and is not already posted to accounting.</span></label></div>
+                            </div>
+                        </div>
+                        <?php endif; ?>
                     </div>
                 </div>
                 <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Recover Historical Record</button></div>
