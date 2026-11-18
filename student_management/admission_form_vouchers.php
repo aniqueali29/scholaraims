@@ -525,6 +525,7 @@ if (empty($_GET['ajax'])):
                             $requirementsConfigured = $isProvisional && !empty($row['provisional_requirements_configured']);
                             $admissionFeePaid = $isProvisional && !empty($row['provisional_admission_paid']);
                             $admissionInstallments = $isProvisional && !empty($row['provisional_admission_installments']);
+                            $tuitionDeferred = $admissionInstallments || ($isProvisional && !empty($row['provisional_tuition_held']));
                             $tuitionFirstPaid = $isProvisional && !empty($row['provisional_tuition_first_paid']);
                             $admissionFeeSummary = $isProvisional && is_array($row['provisional_fee_summary'] ?? null)
                                 ? $row['provisional_fee_summary']
@@ -693,8 +694,8 @@ if (empty($_GET['ajax'])):
                                     <span class="<?php echo $admissionFeePaid ? 'text-success' : 'text-danger'; ?>">
                                         <i class="fas <?php echo $admissionFeePaid ? 'fa-check-circle' : 'fa-circle-xmark'; ?>"></i> <?php echo $admissionInstallments ? 'Admission deposit' : 'Admission fee'; ?>
                                     </span>
-                                    <span class="<?php echo $tuitionFirstPaid || $tuitionWaived ? 'text-success' : ($admissionInstallments && !$tuitionNeedsReview ? 'text-muted' : 'text-danger'); ?>">
-                                        <i class="fas <?php echo $tuitionFirstPaid || $tuitionWaived ? 'fa-check-circle' : ($admissionInstallments && !$tuitionNeedsReview ? 'fa-clock' : 'fa-circle-xmark'); ?>"></i> <?php echo $tuitionWaived ? 'Tuition fully discounted' : ($tuitionNeedsReview ? 'Tuition pricing needs review' : ($admissionInstallments && !$tuitionFirstPaid ? 'Tuition after admission fee' : ($nextRequiredInvoice && strtolower((string)($nextRequiredInvoice['billing_mode'] ?? '')) === 'one_time' ? 'Tuition fee' : 'First tuition installment'))); ?>
+                                    <span class="<?php echo $tuitionFirstPaid || $tuitionWaived ? 'text-success' : ($tuitionDeferred && !$tuitionNeedsReview ? 'text-muted' : 'text-danger'); ?>">
+                                        <i class="fas <?php echo $tuitionFirstPaid || $tuitionWaived ? 'fa-check-circle' : ($tuitionDeferred && !$tuitionNeedsReview ? 'fa-clock' : 'fa-circle-xmark'); ?>"></i> <?php echo $tuitionWaived ? 'Tuition fully discounted' : ($tuitionNeedsReview ? 'Tuition pricing needs review' : ($tuitionDeferred && !$tuitionFirstPaid ? 'Tuition after admission fee' : ($nextRequiredInvoice && strtolower((string)($nextRequiredInvoice['billing_mode'] ?? '')) === 'one_time' ? 'Tuition fee' : 'First tuition installment'))); ?>
                                     </span>
                                 </div>
                                 <?php if (!$requirementsConfigured): ?>

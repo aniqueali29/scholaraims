@@ -3554,6 +3554,7 @@ CREATE TABLE `student_fee_plan_assignments` (
   `financial_purpose` enum('admission','tuition','other') NOT NULL DEFAULT 'other',
   `billing_mode` varchar(20) NOT NULL DEFAULT 'annual',
   `installment_count` tinyint(3) unsigned DEFAULT NULL,
+  `defer_tuition_until_admission_paid` tinyint(1) NOT NULL DEFAULT 0,
   `first_installment_amount` decimal(12,2) DEFAULT NULL,
   `second_installment_amount` decimal(12,2) DEFAULT NULL,
   `recurring_amount` decimal(12,2) DEFAULT NULL,

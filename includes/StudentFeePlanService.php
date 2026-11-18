@@ -524,8 +524,9 @@ class StudentFeePlanService {
                     }
                 }
                 $initialInstallmentCount = (int)($a['initial_installment_count'] ?? 1);
-                if ($initialInstallmentCount < 1 || $initialInstallmentCount >= $instCount) {
-                    return ['valid' => false, 'message' => "Installments due now must be between 1 and " . ($instCount - 1) . "."];
+                $minimumDueNow = $allowCustomTuitionSchedule && !$isAdmissionInstallment ? 0 : 1;
+                if ($initialInstallmentCount < $minimumDueNow || $initialInstallmentCount >= $instCount) {
+                    return ['valid' => false, 'message' => "Installments due now must be between {$minimumDueNow} and " . ($instCount - 1) . "."];
                 }
                 $submittedFirst = isset($a['first_installment_amount']) && $a['first_installment_amount'] !== ''
                     ? round((float)$a['first_installment_amount'], 2)
@@ -553,7 +554,7 @@ class StudentFeePlanService {
                     try {
                         $this->buildInstallmentAmounts(
                             $planTotal,
-                            $instCount - $initialInstallmentCount + 1,
+                            $initialInstallmentCount === 0 ? $instCount : $instCount - $initialInstallmentCount + 1,
                             $submittedFirst,
                             $submittedRecurring,
                             $submittedSecond
@@ -569,7 +570,7 @@ class StudentFeePlanService {
                     try {
                         $this->buildInstallmentAmounts(
                             $planTotal,
-                            $instCount - $initialInstallmentCount + 1,
+                            $initialInstallmentCount === 0 ? $instCount : $instCount - $initialInstallmentCount + 1,
                             $submittedFirst,
                             $submittedRecurring,
                             $submittedSecond
@@ -585,7 +586,7 @@ class StudentFeePlanService {
                     // Existing custom schedules are preserved only by the trusted edit path.
                     $grossInstallmentAmount = round((float)$foundPlans[$pid]['total_amount'] / $instCount, 2);
                     $recurringAmount = $grossInstallmentAmount;
-                    $firstInstallmentAmount = round($grossInstallmentAmount * $initialInstallmentCount, 2);
+                    $firstInstallmentAmount = round($grossInstallmentAmount * max(1, $initialInstallmentCount), 2);
                 }
                 $intervalMonths = (int)($a['interval_months'] ?? 1);
                 if ($intervalMonths < 1 || $intervalMonths > 12) {
@@ -919,8 +920,8 @@ class StudentFeePlanService {
             $dupChk->close();
 
             $insStmt = $this->conn->prepare("INSERT INTO student_fee_plan_assignments
-                (institution_id, session_id, admission_id, student_id, fee_plan_id, financial_purpose, billing_mode, installment_count, first_installment_amount, second_installment_amount, recurring_amount, interval_months, academic_year_no, start_date, first_due_date, promise_due_date, arrangement_notes, discount_policy_id, discount_policy_snapshot, contract_gross_amount, contract_discount_amount, contract_net_amount, next_installment_no, next_due_date, status)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')");
+                (institution_id, session_id, admission_id, student_id, fee_plan_id, financial_purpose, billing_mode, installment_count, first_installment_amount, second_installment_amount, recurring_amount, interval_months, academic_year_no, start_date, first_due_date, promise_due_date, arrangement_notes, discount_policy_id, discount_policy_snapshot, contract_gross_amount, contract_discount_amount, contract_net_amount, next_installment_no, next_due_date, defer_tuition_until_admission_paid, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')");
 
             if (!$insStmt) {
                 throw new Exception('Failed to prepare student fee package assignment insertion: ' . $this->conn->error);
@@ -941,7 +942,8 @@ class StudentFeePlanService {
                     'tuition', 'monthly', 'scholarship' => 'tuition',
                     default => 'other',
                 };
-                $holdTuition = $admissionFirst && $financialPurpose === 'tuition';
+                $holdTuition = $financialPurpose === 'tuition'
+                    && ($admissionFirst || (int)($a['initial_installment_count'] ?? 1) === 0);
                 if ($holdTuition && ($a['billing_mode'] ?? '') !== 'installments') {
                     throw new DomainException('Tuition must use installments when billing starts after admission is paid.');
                 }
@@ -970,7 +972,7 @@ class StudentFeePlanService {
                     $firstInstallmentAmount ??= round($recurringAmount * $initialInstallmentCount, 2);
                 }
                 $paymentCount = $mode === 'installments'
-                    ? max(2, (int)$count - $initialInstallmentCount + 1)
+                    ? ($initialInstallmentCount === 0 ? (int)$count : max(2, (int)$count - $initialInstallmentCount + 1))
                     : (int)$count;
                 $scheduleAmounts = $contractNet <= 0.009
                     ? [0.0]
@@ -985,9 +987,10 @@ class StudentFeePlanService {
                 $initialCharge = $scheduleAmounts[0];
                 $nextInstallmentNo = 1;
                 $nextDueDate = $holdTuition ? null : $firstDue;
+                $deferTuition = $holdTuition ? 1 : 0;
 
                 $insStmt->bind_param(
-                    "iiiiissidddiissssisdddis",
+                    "iiiiissidddiissssisdddisi",
                     $this->institutionId,
                     $effectiveSessionId,
                     $admissionId,
@@ -1011,7 +1014,8 @@ class StudentFeePlanService {
                     $contractDiscount,
                     $contractNet,
                     $nextInstallmentNo,
-                    $nextDueDate
+                    $nextDueDate,
+                    $deferTuition
                 );
                 if (!$insStmt->execute() || $insStmt->affected_rows !== 1) {
                     if ($this->conn->errno === 1062 || str_contains($insStmt->error, 'Duplicate entry') || str_contains($insStmt->error, 'uniq_sfpa_active_student_plan')) {
