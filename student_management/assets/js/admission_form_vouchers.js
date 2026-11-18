@@ -4,6 +4,18 @@
   if (window.__admissionFormVouchersInitialized) return;
   window.__admissionFormVouchersInitialized = true;
 
+  document.addEventListener('change', function (event) {
+    if (!event.target.matches('.js-recover-payment-state')) return;
+    var evidence = event.target.closest('form').querySelector('.js-recover-payment-evidence');
+    if (!evidence) return;
+    var paid = event.target.value === 'paid';
+    evidence.classList.toggle('d-none', !paid);
+    evidence.querySelectorAll('input, select, textarea').forEach(function (field) {
+      field.disabled = !paid;
+      field.required = paid;
+    });
+  });
+
   function currentVoucherModule() {
     return window.currentModule || 'admission_form_vouchers.php';
   }

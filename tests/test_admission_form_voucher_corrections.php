@@ -125,6 +125,9 @@ try {
     ];
     $wrongName = $service->recoverDeleted(array_replace($recoveryInput, ['candidate_name' => 'DEV_TEST_WRONG']), $email);
     afv_assert(($wrongName['status'] ?? '') === 'error', 'Recovery rejects a name that differs from the original audit');
+    $missingPaidDetails = $service->recoverDeletedWithPayment($recoveryInput + ['payment_state' => 'paid'], $email, $createdUserId);
+    afv_assert(($missingPaidDetails['status'] ?? '') === 'error',
+        'Paid recovery requires receipt evidence before restoring the voucher identity');
     $recovered = $service->recoverDeleted($recoveryInput, $email);
     afv_assert(($recovered['status'] ?? '') === 'success', 'Deleted printed voucher number can be recovered from its audit trail');
     $createdIds[] = (int)$recovered['id'];
@@ -173,20 +176,20 @@ try {
     afv_assert(($service->markPaid((int)$paidThenDeleted['id'], $email)['status'] ?? '') === 'success', 'Original form payment can be recorded for reconciliation fixture');
     afv_assert(($service->revertPaid((int)$paidThenDeleted['id'], (string)$paidThenDeleted['voucher_no'], 'DEV_TEST mistaken reversal', $email, $createdUserId)['status'] ?? '') === 'success', 'Original payment reversal is audited');
     afv_assert(($service->deleteUnpaid((int)$paidThenDeleted['id'], $email)['status'] ?? '') === 'success', 'Reversed original voucher can be deleted');
-    $recoveredPaid = $service->recoverDeleted([
+    $receiptEvidence = [
+        'deposit_reference' => $prefix . '_CASHBOOK', 'payment_reason' => 'DEV_TEST finance verified retained payment',
+        'received_date' => date('Y-m-d'), 'payment_method' => 'cash', 'retained_confirmed' => '1',
+    ];
+    $recoveredPaid = $service->recoverDeletedWithPayment([
         'voucher_no' => $paidThenDeleted['voucher_no'], 'candidate_name' => $prefix . '_PAID_THEN_DELETED',
         'amount' => $paidThenDeletedRow['amount'], 'issue_date' => $paidThenDeletedRow['issue_date'],
         'due_date' => $paidThenDeletedRow['due_date'], 'session_id' => $sessionId,
         'evidence_reference' => $prefix . '_PAPER', 'reason' => 'DEV_TEST restore the original paid voucher identity',
-    ], $email);
-    afv_assert(($recoveredPaid['status'] ?? '') === 'success', 'Paid-then-reversed voucher identity can be recovered');
+        'payment_state' => 'paid',
+    ] + $receiptEvidence, $email, $createdUserId);
+    afv_assert(($recoveredPaid['status'] ?? '') === 'success', 'Paid-then-reversed voucher is recovered with its verified original receipt');
     $createdIds[] = (int)$recoveredPaid['id'];
-    $receiptEvidence = [
-        'deposit_reference' => $prefix . '_CASHBOOK', 'reason' => 'DEV_TEST finance verified retained payment',
-        'received_date' => date('Y-m-d'), 'payment_method' => 'cash', 'retained_confirmed' => '1',
-    ];
-    $reconciled = $service->reconcileRecoveredPayment((int)$recoveredPaid['id'], $receiptEvidence, $email, $createdUserId);
-    afv_assert(($reconciled['status'] ?? '') === 'success', 'Retained historical receipt posts through controlled reconciliation');
+    $receiptEvidence['reason'] = $receiptEvidence['payment_reason'];
     $reconciledRow = $conn->query('SELECT status, workflow_status, paid_amount, fee_verified, amount, token FROM admission_form_vouchers WHERE id = ' . (int)$recoveredPaid['id'])->fetch_assoc();
     afv_assert($reconciledRow['status'] === 'paid' && $reconciledRow['workflow_status'] === 'cancelled'
         && (int)$reconciledRow['fee_verified'] === 1 && abs((float)$reconciledRow['paid_amount'] - (float)$reconciledRow['amount']) < .01,

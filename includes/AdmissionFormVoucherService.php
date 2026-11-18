@@ -761,6 +761,45 @@ class AdmissionFormVoucherService {
         }
     }
 
+    /** Recover the printed identity, then verify a retained receipt only when requested. */
+    public function recoverDeletedWithPayment(array $data, string $actor, int $actorId): array {
+        $paymentState = (string)($data['payment_state'] ?? 'unverified');
+        if (!in_array($paymentState, ['unverified', 'paid'], true)) {
+            return ['status' => 'error', 'message' => 'Choose whether the original payment is verified.'];
+        }
+        if ($paymentState === 'paid') {
+            $reference = trim((string)($data['deposit_reference'] ?? ''));
+            $reason = trim((string)($data['payment_reason'] ?? ''));
+            if (mb_strlen($reference) < 5 || mb_strlen($reference) > 100
+                || mb_strlen($reason) < 10 || mb_strlen($reason) > 500
+                || !PaymentMethodService::isAllowed(PaymentMethodService::normalize((string)($data['payment_method'] ?? '')))
+                || ($data['retained_confirmed'] ?? '') !== '1') {
+                return ['status' => 'error', 'message' => 'Enter the original payment details and confirm Finance verified the retained money.'];
+            }
+            try {
+                $this->validatePaymentDate((string)($data['received_date'] ?? ''));
+            } catch (DomainException $error) {
+                return ['status' => 'error', 'message' => $error->getMessage()];
+            }
+        }
+        $recovered = $this->recoverDeleted($data, $actor);
+        if (($recovered['status'] ?? '') !== 'success' || $paymentState !== 'paid') return $recovered;
+
+        $result = $this->reconcileRecoveredPayment((int)$recovered['id'], [
+            'deposit_reference' => $data['deposit_reference'] ?? '',
+            'received_date' => $data['received_date'] ?? '',
+            'payment_method' => $data['payment_method'] ?? '',
+            'reason' => $data['payment_reason'] ?? '',
+            'retained_confirmed' => $data['retained_confirmed'] ?? '',
+        ], $actor, $actorId);
+        if (($result['status'] ?? '') !== 'success') {
+            return ['status' => 'error', 'id' => $recovered['id'], 'message' =>
+                'Voucher recovered as a locked record, but payment remains unverified: ' . ($result['message'] ?? 'Finance review is required.')];
+        }
+        return ['status' => 'success', 'id' => $recovered['id'], 'message' =>
+            "Voucher {$data['voucher_no']} recovered and its original receipt reconciled. It remains locked from collection and admission."];
+    }
+
     /** Record a retained historical receipt without reopening a recovered voucher for collection or admission. */
     public function reconcileRecoveredPayment(int $id, array $data, string $actor, int $actorId): array {
         $reference = trim((string)($data['deposit_reference'] ?? ''));
