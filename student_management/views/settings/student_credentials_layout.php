@@ -33,9 +33,9 @@ if (empty($csrf_token)) {
     <input type="hidden" id="scCsrfToken" value="<?= htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
 
     <?php
-    $activeTab = $_GET['tab'] ?? 'policy';
+    $activeTab = $_GET['tab'] ?? 'batch';
     if (!in_array($activeTab, ['policy', 'security', 'batch', 'lookup'], true)) {
-        $activeTab = 'policy';
+        $activeTab = 'batch';
     }
     ?>
 
@@ -43,9 +43,9 @@ if (empty($csrf_token)) {
     <div class="sc-nav-wrapper">
         <ul class="nav sc-nav-pills payroll-tabbar finance-tabbar sa-pill-tabbar" id="scTabs" role="tablist">
             <li class="nav-item" role="presentation">
-                <button class="nav-link <?= $activeTab === 'policy' ? 'active' : ''; ?>" id="policy-tab" data-bs-toggle="pill" data-toggle="pill" data-bs-target="#policy-pane" data-target="#policy-pane" type="button" role="tab" aria-controls="policy-pane" aria-selected="<?= $activeTab === 'policy' ? 'true' : 'false'; ?>">
-                    <i class="ti ti-wand"></i>
-                    <span>Password &amp; Username Structure</span>
+                <button class="nav-link <?= $activeTab === 'batch' ? 'active' : ''; ?>" id="batch-tab" data-bs-toggle="pill" data-toggle="pill" data-bs-target="#batch-pane" data-target="#batch-pane" type="button" role="tab" aria-controls="batch-pane" aria-selected="<?= $activeTab === 'batch' ? 'true' : 'false'; ?>">
+                    <i class="ti ti-users-group"></i>
+                    <span>Batch Reset &amp; Printable Slips</span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
@@ -55,9 +55,9 @@ if (empty($csrf_token)) {
                 </button>
             </li>
             <li class="nav-item" role="presentation">
-                <button class="nav-link <?= $activeTab === 'batch' ? 'active' : ''; ?>" id="batch-tab" data-bs-toggle="pill" data-toggle="pill" data-bs-target="#batch-pane" data-target="#batch-pane" type="button" role="tab" aria-controls="batch-pane" aria-selected="<?= $activeTab === 'batch' ? 'true' : 'false'; ?>">
-                    <i class="ti ti-users-group"></i>
-                    <span>Batch Reset &amp; Printable Slips</span>
+                <button class="nav-link <?= $activeTab === 'policy' ? 'active' : ''; ?>" id="policy-tab" data-bs-toggle="pill" data-toggle="pill" data-bs-target="#policy-pane" data-target="#policy-pane" type="button" role="tab" aria-controls="policy-pane" aria-selected="<?= $activeTab === 'policy' ? 'true' : 'false'; ?>">
+                    <i class="ti ti-wand"></i>
+                    <span>Password &amp; Username Structure</span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
@@ -71,9 +71,9 @@ if (empty($csrf_token)) {
 
     <!-- Tab Contents -->
     <div class="tab-content" id="scTabContent">
-        <!-- Tab 1: Password & Username Policy -->
-        <div class="tab-pane fade <?= $activeTab === 'policy' ? 'show active' : ''; ?>" id="policy-pane" role="tabpanel" aria-labelledby="policy-tab">
-            <?php require __DIR__ . '/student_credentials/tab_policy.php'; ?>
+        <!-- Tab 1: Batch Operations & Printable Slips -->
+        <div class="tab-pane fade <?= $activeTab === 'batch' ? 'show active' : ''; ?>" id="batch-pane" role="tabpanel" aria-labelledby="batch-tab">
+            <?php require __DIR__ . '/student_credentials/tab_batch.php'; ?>
         </div>
 
         <!-- Tab 2: Portal Login & Security Rules -->
@@ -81,9 +81,9 @@ if (empty($csrf_token)) {
             <?php require __DIR__ . '/student_credentials/tab_security.php'; ?>
         </div>
 
-        <!-- Tab 3: Batch Operations & Printable Slips -->
-        <div class="tab-pane fade <?= $activeTab === 'batch' ? 'show active' : ''; ?>" id="batch-pane" role="tabpanel" aria-labelledby="batch-tab">
-            <?php require __DIR__ . '/student_credentials/tab_batch.php'; ?>
+        <!-- Tab 3: Password & Username Structure -->
+        <div class="tab-pane fade <?= $activeTab === 'policy' ? 'show active' : ''; ?>" id="policy-pane" role="tabpanel" aria-labelledby="policy-tab">
+            <?php require __DIR__ . '/student_credentials/tab_policy.php'; ?>
         </div>
 
         <!-- Tab 4: Student Lookup & Fast Reset -->
