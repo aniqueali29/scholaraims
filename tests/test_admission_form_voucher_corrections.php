@@ -134,6 +134,17 @@ try {
         && (int)$recoveredRow['is_historical'] === 1 && $recoveredRow['legacy_source'] === 'deleted_voucher_recovery'
         && $recoveredRow['technology_id'] === null,
         'Recovery remains a locked historical record without a fabricated payment');
+    $recoveredFilters = ['q' => (string)$deleteVoucher['voucher_no'], 'session_id' => $sessionId,
+        'status' => 'all', 'admission_stage' => 'all', 'lifecycle_status' => 'all', 'origin' => 'all'];
+    $recoveredResults = $service->list($recoveredFilters, 1, 25);
+    afv_assert($service->count($recoveredFilters) === 1 && count($recoveredResults) === 1
+        && (int)$recoveredResults[0]['id'] === (int)$recovered['id'],
+        'Recovered voucher is found by Admission Intake search with the active session and All filters');
+    $wrongSessionFilters = array_replace($recoveredFilters, ['session_id' => $sessionId + 1, 'status' => 'paid', 'origin' => 'current']);
+    $exactResults = $service->list($wrongSessionFilters, 1, 25);
+    afv_assert($service->count($wrongSessionFilters) === 1 && count($exactResults) === 1
+        && (int)$exactResults[0]['id'] === (int)$recovered['id'],
+        'Exact voucher lookup finds the recovered record regardless of session or status filters');
     afv_assert(($service->recoverDeleted($recoveryInput, $email)['status'] ?? '') === 'error', 'Recovery cannot duplicate an existing voucher number');
     afv_assert($service->getPrintableByToken((string)$deleteVoucher['token']) === null, 'Deleted voucher token cannot become a payable challan again');
 
