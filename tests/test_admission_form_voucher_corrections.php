@@ -318,6 +318,14 @@ try {
     afv_assert(($paperPaid['status'] ?? '') === 'success', 'Paper voucher collects the form fee before student admission');
     $paperState = $conn->query("SELECT v.status form_status,v.paid_amount,r.status receipt_status,r.target_kind,r.target_id,r.amount FROM admission_form_vouchers v JOIN emergency_receipts r ON r.institution_id=v.institution_id AND r.id={$paperReceiptId} WHERE v.id=" . (int)$paperForm['id'])->fetch_assoc();
     afv_assert(($paperState['form_status'] ?? '') === 'paid' && ($paperState['receipt_status'] ?? '') === 'reconciled' && ($paperState['target_kind'] ?? '') === 'form_voucher' && (int)($paperState['target_id'] ?? 0) === (int)$paperForm['id'] && abs((float)$paperState['amount'] - (float)$paperState['paid_amount']) < .01, 'Form payment and paper voucher link atomically for the exact fee amount');
+    $paperResults = $service->list(['q' => $paperCode, 'session_id' => $sessionId + 1, 'status' => 'unpaid'], 1, 10);
+    afv_assert($service->count(['q' => $paperCode]) === 1 && count($paperResults) === 1
+        && (int)$paperResults[0]['id'] === (int)$paperForm['id']
+        && ($paperResults[0]['paper_receipt_code'] ?? '') === $paperCode,
+        'Paper F-number finds the paid admission form and displays both voucher references');
+    $paperPrint = $service->getPrintableByToken((string)$paperForm['token']);
+    afv_assert(($paperPrint['data']['paper_receipt_code'] ?? '') === $paperCode,
+        'Official form payment receipt includes the paper F-number');
     afv_assert(($service->collectPaperFormPayment($paperCode, 'DEVTEST8', (string)$paperForm['voucher_no'], $email, $createdUserId, $paperAmount)['status'] ?? '') === 'error', 'Used paper voucher cannot pay the form fee twice');
     afv_assert(($service->revertPaid((int)$paperForm['id'], (string)$paperForm['voucher_no'], 'DEV_TEST correction', $email, $createdUserId)['status'] ?? '') === 'error', 'Paper-backed form payment cannot be reverted without finance reconciliation');
 
