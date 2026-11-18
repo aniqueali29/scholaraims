@@ -271,6 +271,7 @@ function initStudentCredentials() {
         data.set('action', action);
         data.set('csrf_token', csrfToken);
         data.set('slip_status', extra.status || document.getElementById('slipStatusFilter').value);
+        if (extra.preview) data.set('preview', '1');
         (extra.ids || []).forEach(id => data.append('student_ids[]', id));
         return fetch('student_credential_settings.php', { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' }, body: data }).then(res => res.json());
     };
@@ -287,6 +288,18 @@ function initStudentCredentials() {
         }).catch(error => { slipRoster.textContent = error.message; safeToast(error.message, 'danger'); });
     };
     document.getElementById('loadSlipRoster')?.addEventListener('click', loadSlipRoster);
+    document.getElementById('copyIdCardSlipStatus')?.addEventListener('click', () => {
+        slipRequest('copy_id_card_status', { preview: true }).then(data => {
+            if (data.status !== 'success') throw new Error(data.message);
+            if (!data.count) return safeToast('No unmarked slips have an ID card status in this cohort.', 'info');
+            safeConfirm('Same as ID Card', `Copy ${data.count} ID card statuses to unmarked credential slips? Confirm those slips have the same physical print or delivery status.`, () => {
+                slipRequest('copy_id_card_status').then(result => {
+                    safeToast(result.message, result.status === 'success' ? 'success' : 'danger');
+                    if (result.status === 'success' && slipRoster?.textContent) loadSlipRoster();
+                }).catch(() => safeToast('Could not copy statuses.', 'danger'));
+            });
+        }).catch(error => safeToast(error.message || 'Could not preview statuses.', 'danger'));
+    });
     document.getElementById('slipStatusFilter')?.addEventListener('change', loadSlipRoster);
     slipRoster?.addEventListener('change', event => {
         if (event.target.id === 'selectAllSlips') slipRoster.querySelectorAll('.slip-student').forEach(input => { input.checked = event.target.checked; });

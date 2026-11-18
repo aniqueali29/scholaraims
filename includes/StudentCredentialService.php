@@ -898,6 +898,43 @@ class StudentCredentialService {
         }
     }
 
+    public function copyIdCardStatus(array $filters, string $actor, bool $preview = false): array {
+        if ((int)($filters['session_id'] ?? 0) <= 0) {
+            return ['status' => 'error', 'message' => 'Select an academic session first.'];
+        }
+        unset($filters['uninitialized_only'], $filters['selected_ids']);
+        $filter = self::buildCredentialFilterConditions($this->institutionId, $filters);
+        $from = "FROM students s JOIN student_id_card_status ic
+            ON ic.institution_id = s.institution_id AND ic.student_id = s.id AND ic.session_id = s.session_id
+            LEFT JOIN student_credential_slip_status css
+            ON css.institution_id = s.institution_id AND css.student_id = s.id AND css.session_id = s.session_id
+            WHERE {$filter['where_sql']} AND css.id IS NULL";
+        try {
+            if (!$preview) $this->conn->begin_transaction();
+            $count = $this->conn->prepare("SELECT COUNT(*) AS total $from");
+            $count->bind_param($filter['types'], ...$filter['params']);
+            $count->execute();
+            $total = (int)$count->get_result()->fetch_assoc()['total'];
+            $count->close();
+            if ($total > 500) throw new DomainException('More than 500 matches. Narrow the program or class filter.');
+            if ($preview) return ['status' => 'success', 'count' => $total];
+            $insert = $this->conn->prepare("INSERT IGNORE INTO student_credential_slip_status (institution_id, student_id, session_id, status, updated_by)
+                SELECT s.institution_id, s.id, s.session_id, ic.status, ? $from");
+            $types = 's' . $filter['types'];
+            $params = array_merge([$actor], $filter['params']);
+            $insert->bind_param($types, ...$params);
+            $insert->execute();
+            $copied = $insert->affected_rows;
+            $insert->close();
+            $this->conn->commit();
+            if ($copied) logAdminAction($this->conn, $this->institutionId, $actor, 'CREDENTIAL_SLIP_STATUS_UPDATE', 'Copied ID card status to ' . $copied . ' previously unmarked credential slips.');
+            return ['status' => 'success', 'count' => $copied, 'message' => $copied . ' slip statuses copied from ID cards.'];
+        } catch (Throwable $e) {
+            if (!$preview) $this->conn->rollback();
+            return ['status' => 'error', 'message' => $e instanceof DomainException ? $e->getMessage() : 'Could not copy ID card statuses.'];
+        }
+    }
+
     /**
      * Batch reset student credentials by class/section/technology and export CSV + printable slips
      */

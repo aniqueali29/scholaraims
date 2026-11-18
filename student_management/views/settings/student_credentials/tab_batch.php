@@ -11,9 +11,9 @@
                     <i class="ti ti-users-group"></i>
                     <span>Batch Credential Generation &amp; Distribution</span>
                 </h5>
-                <span class="badge rounded-pill bg-purple-subtle text-purple fw-semibold px-3 py-1">
-                    Cohort Distribution
-                </span>
+                <button type="button" class="btn btn-outline-primary btn-sm rounded-pill" id="copyIdCardSlipStatus">
+                    <i class="ti ti-copy me-1"></i> Same as ID Card
+                </button>
             </div>
             <div class="sc-card-body">
                 <p class="text-secondary small mb-4">
