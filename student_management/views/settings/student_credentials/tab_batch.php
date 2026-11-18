@@ -11,9 +11,7 @@
                     <i class="ti ti-users-group"></i>
                     <span>Batch Credential Generation &amp; Distribution</span>
                 </h5>
-                <button type="button" class="btn btn-outline-primary btn-sm rounded-pill" id="copyIdCardSlipStatus">
-                    <i class="ti ti-copy me-1"></i> Same as ID Card
-                </button>
+                <span class="badge rounded-pill bg-purple-subtle text-purple fw-semibold px-3 py-1">Cohort Distribution</span>
             </div>
             <div class="sc-card-body">
                 <p class="text-secondary small mb-4">
@@ -177,25 +175,6 @@
                         </div>
                     </div>
                 </form>
-                <div class="border-top pt-4 mt-4" id="slipTrackingPanel">
-                    <h6 class="fw-bold">Credential slip distribution</h6>
-                    <p class="small text-secondary">Older slips start Unmarked. Verify your paper records, then mark students Printed or Delivered. This does not reset passwords.</p>
-                    <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
-                        <label for="slipStatusFilter" class="small fw-semibold">Slip status</label>
-                        <select id="slipStatusFilter" class="sc-select" style="max-width: 220px">
-                            <option value="">All students</option><option value="unmarked">Unmarked</option>
-                            <option value="printed">Printed or delivered</option><option value="delivered">Delivered</option>
-                        </select>
-                        <button type="button" class="btn btn-outline-primary btn-sm" id="loadSlipRoster">Load students</button>
-                    </div>
-                    <div id="slipRoster" class="border rounded-3 overflow-auto" style="max-height: 420px"></div>
-                    <div id="slipRosterActions" class="d-none d-flex flex-wrap gap-2 mt-2">
-                        <button type="button" class="btn btn-outline-secondary btn-sm slip-mark" data-status="unmarked">Mark unmarked</button>
-                        <button type="button" class="btn btn-outline-primary btn-sm slip-mark" data-status="printed">Mark printed</button>
-                        <button type="button" class="btn btn-outline-success btn-sm slip-mark" data-status="delivered">Mark delivered</button>
-                        <button type="button" class="btn btn-primary btn-sm" id="printSelectedSlips">Print selected slips</button>
-                    </div>
-                </div>
             </div>
         </div>
     </div>
@@ -227,6 +206,36 @@
                 <div class="alert alert-warning py-2 px-3 small mb-0 rounded-3">
                     <i class="ti ti-alert-triangle me-1"></i>
                     <strong>Important:</strong> Performing a batch reset updates the hashed password for all matched students immediately.
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-12" id="slipTrackingPanel">
+        <div class="sc-card">
+            <div class="sc-card-header flex-wrap gap-2">
+                <h5 class="sc-card-title"><i class="ti ti-printer"></i> Credential Slip Distribution</h5>
+                <button type="button" class="btn btn-outline-primary btn-sm rounded-pill" id="copyIdCardSlipStatus">
+                    <i class="ti ti-copy me-1"></i> Same as ID Card
+                </button>
+            </div>
+            <div class="sc-card-body">
+                <p class="small text-secondary mb-3">Uses the session, program, class, section, and enrollment filters above. Older slips start Unmarked; check your paper records before marking them.</p>
+                <div class="d-flex flex-wrap gap-2 align-items-end mb-3">
+                    <div class="flex-grow-1" style="max-width: 280px">
+                        <label for="slipStatusFilter" class="sc-form-label">Slip status</label>
+                        <select id="slipStatusFilter" class="sc-select">
+                            <option value="">All students</option><option value="unmarked">Unmarked</option>
+                            <option value="printed">Printed or delivered</option><option value="delivered">Delivered</option>
+                        </select>
+                    </div>
+                    <button type="button" class="btn btn-primary" id="loadSlipRoster">Load students</button>
+                </div>
+                <div id="slipRoster" class="border rounded-3 overflow-auto d-none" style="max-height: 420px"></div>
+                <div id="slipRosterActions" class="d-none flex-wrap gap-2 mt-3">
+                    <button type="button" class="btn btn-outline-secondary btn-sm slip-mark" data-status="unmarked">Mark unmarked</button>
+                    <button type="button" class="btn btn-outline-primary btn-sm slip-mark" data-status="printed">Mark printed</button>
+                    <button type="button" class="btn btn-outline-success btn-sm slip-mark" data-status="delivered">Mark delivered</button>
+                    <button type="button" class="btn btn-primary btn-sm" id="printSelectedSlips">Print selected slips</button>
                 </div>
             </div>
         </div>

@@ -277,11 +277,13 @@ function initStudentCredentials() {
     };
     const loadSlipRoster = () => {
         if (!slipRoster) return;
+        slipRoster.classList.remove('d-none');
         slipRoster.textContent = 'Loading students...';
         slipRequest('slip_roster').then(data => {
             if (data.status !== 'success') throw new Error(data.message || 'Could not load students.');
             const students = data.students || [];
             slipActions.classList.toggle('d-none', students.length === 0);
+            slipActions.classList.toggle('d-flex', students.length > 0);
             slipRoster.innerHTML = students.length ? `<div class="p-2 bg-light border-bottom sticky-top"><label><input type="checkbox" id="selectAllSlips"> Select all</label> <span class="small text-muted">${students.length === 500 ? 'First 500 students; narrow the filters for more' : students.length + ' students'}</span></div>`
                 + students.map(stu => `<label class="d-flex align-items-center gap-2 p-2 border-bottom"><input type="checkbox" class="slip-student" value="${Number(stu.id)}"><span class="flex-grow-1"><strong>${escapeHtml(stu.name)}</strong><br><small>${escapeHtml(stu.roll_no)}</small></span><span class="badge text-bg-secondary">${escapeHtml(stu.slip_status)}</span></label>`).join('')
                 : '<p class="p-3 small text-muted mb-0">No matching students.</p>';
