@@ -5637,7 +5637,8 @@ class FeeInvoiceService {
             $voucherParams = [$this->institutionId];
             $voucherTypes = "i";
 
-            if (!empty($f_sess) && $f_sess !== 'all') {
+            $exactFormVoucher = preg_match('/^V-[0-9]{1,12}$/i', $q_inv) === 1;
+            if (!$exactFormVoucher && !empty($f_sess) && $f_sess !== 'all') {
                 $voucherWhere[] = "v.session_id = ?";
                 $voucherParams[] = intval($f_sess);
                 $voucherTypes .= "i";
@@ -5696,7 +5697,9 @@ class FeeInvoiceService {
         }
 
         foreach ($invoices as &$invoice) {
-            $invoice['balance_amount'] = round(max(0, (float)($invoice['total_amount'] ?? 0) - (float)($invoice['paid_amount'] ?? 0)), 2);
+            $invoice['balance_amount'] = ($invoice['status'] ?? '') === 'cancelled'
+                ? 0.0
+                : round(max(0, (float)($invoice['total_amount'] ?? 0) - (float)($invoice['paid_amount'] ?? 0)), 2);
             $invoice['account_status'] = $invoice['account_status'] ?? $invoice['status'] ?? 'unpaid';
         }
         unset($invoice);
