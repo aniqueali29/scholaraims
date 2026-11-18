@@ -77,7 +77,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $sess_id    = (int)($_POST['sess_id'] ?? 0);
         $class_name = trim($_POST['class_name'] ?? '');
         $section    = trim($_POST['section'] ?? '');
-        echo json_encode(IdCardService::countStudents($conn, $inst_id, $dept_id, $tech_id, $sess_id, $class_name, $section));
+        $cardStatus = (string)($_POST['card_status'] ?? '');
+        echo json_encode(IdCardService::countStudents($conn, $inst_id, $dept_id, $tech_id, $sess_id, $class_name, $section, $cardStatus));
         exit;
     }
 
@@ -88,7 +89,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $fee_filter = $_POST['fee_filter'] ?? '';
         $class_name = trim($_POST['class_name'] ?? '');
         $section    = trim($_POST['section'] ?? '');
-        echo json_encode(IdCardService::loadStudents($conn, $inst_id, $institution, $dept_id, $tech_id, $sess_id, $fee_filter, $class_name, $section));
+        $cardStatus = (string)($_POST['card_status'] ?? '');
+        echo json_encode(IdCardService::loadStudents($conn, $inst_id, $institution, $dept_id, $tech_id, $sess_id, $fee_filter, $class_name, $section, $cardStatus));
+        exit;
+    }
+
+    if ($_POST['action'] === 'mark_card_status') {
+        echo json_encode(IdCardService::markCardStatus($conn, $inst_id, (array)($_POST['student_ids'] ?? []), (string)($_POST['card_status'] ?? ''), $userEmail));
         exit;
     }
 }

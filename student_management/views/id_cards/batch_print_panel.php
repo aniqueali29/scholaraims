@@ -86,7 +86,18 @@ $sections = $sections ?? [];
                         <?php endforeach; ?>
                     </select>
                 </div>
+                <div class="col-lg-4 col-md-4 col-sm-6">
+                    <label class="small fw-bold text-muted mb-1" for="printCardStatus">ID Card Status</label>
+                    <select id="printCardStatus" class="id-input">
+                        <option value="">All students</option>
+                        <option value="unmarked">Unmarked (check old cards)</option>
+                        <option value="printed">Printed or delivered</option>
+                        <option value="delivered">Delivered</option>
+                    </select>
+                </div>
             </div>
+
+            <p class="text-muted small mb-3">Older cards start as Unmarked. Check your previous print list or physical cards, then select students and mark their status. Opening a print batch does not change status.</p>
 
             <!-- Action Controls: Count Badge & Button Side by Side -->
             <div class="d-flex flex-wrap align-items-center gap-3 mb-3">

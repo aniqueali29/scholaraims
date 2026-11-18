@@ -497,6 +497,7 @@
         const sessId    = $('#printSess').val() || 0;
         const className = $('#printClass').val() || '';
         const section   = $('#printSection').val() || '';
+        const cardStatus = $('#printCardStatus').val() || '';
 
         $.ajax({
             url: getEndpoint('id_card_builder.php?ajax=1'),
@@ -508,6 +509,7 @@
                 sess_id: sessId,
                 class_name: className,
                 section: section,
+                card_status: cardStatus,
                 csrf_token: getCsrfToken()
             },
             dataType: 'json',
@@ -593,6 +595,7 @@
         const sessId    = $('#printSess').val() || 0;
         const className = $('#printClass').val() || '';
         const section   = $('#printSection').val() || '';
+        const cardStatus = $('#printCardStatus').val() || '';
         const feeFilt   = $('#feeFilter').val() || '';
 
         $('#studentListing').removeClass('is-hidden').html('<div class="p-4 text-center text-muted"><i class="ti ti-loader ti-spin ti-lg"></i> Getting students...</div>');
@@ -607,6 +610,7 @@
                 sess_id: sessId,
                 class_name: className,
                 section: section,
+                card_status: cardStatus,
                 fee_filter: feeFilt,
                 csrf_token: getCsrfToken()
             },
@@ -687,7 +691,30 @@
 
     // Filter and Action Event Listeners
     $(document).on('change.idCardBuilder', '#printDept', filterTechsByDept);
-    $(document).on('change.idCardBuilder', '#printTech, #printSess, #printClass, #printSection, #feeFilter', resetIdCalculateState);
+    $(document).on('change.idCardBuilder', '#printTech, #printSess, #printClass, #printSection, #printCardStatus, #feeFilter', resetIdCalculateState);
+    $(document).on('click.idCardBuilder', '.id-card-mark', function() {
+        const ids = $('.student-checkbox:checked').map(function() { return $(this).val(); }).get();
+        const status = $(this).data('status');
+        if (!ids.length) {
+            if (typeof showToast === 'function') showToast('Select students first.', 'warning');
+            return;
+        }
+        const message = `Mark ${ids.length} selected student card${ids.length === 1 ? '' : 's'} as ${status}? Verify printed cards before confirming.`;
+        const submit = function() {
+            $.ajax({
+                url: getEndpoint('id_card_builder.php?ajax=1'),
+                type: 'POST',
+                dataType: 'json',
+                data: { action: 'mark_card_status', student_ids: ids, card_status: status, csrf_token: getCsrfToken() },
+                success: function(resp) {
+                    if (typeof showToast === 'function') showToast(resp.message || 'Card status updated.', resp.success ? 'success' : 'error');
+                    if (resp.success) { calculateIdStudents(); loadStudents(); }
+                },
+                error: function() { if (typeof showToast === 'function') showToast('Could not update card status.', 'error'); }
+            });
+        };
+        if (typeof smartConfirm === 'function') smartConfirm('Update ID Card Status', message, submit);
+    });
     $(document).on('click.idCardBuilder', '#btnCalculateIdStudents', calculateIdStudents);
     $(document).on('click.idCardBuilder', '#btnLoadIdStudents', fetchIdStudentsWithConfirm);
     $(document).on('change.idCardBuilder', '#selectAllStudents', function() {
