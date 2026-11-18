@@ -586,8 +586,14 @@ if (empty($_GET['ajax'])):
                                     $originalName = (string)($row['candidate_name_at_issue'] ?: $formName);
                                     $linkedName = trim((string)($row['linked_student_name'] ?? ''));
                                     $displayName = $linkedName !== '' ? $linkedName : $formName;
+                                    $searchName = trim((string)($filters['q'] ?? ''));
+                                    $similarSpelling = preg_match('/^[A-Za-z ]{5,60}$/D', $searchName)
+                                        && mb_stripos($displayName, $searchName) === false
+                                        && mb_stripos($formName, $searchName) === false
+                                        && mb_stripos($originalName, $searchName) === false;
                                 ?>
                                 <div class="fw-semibold text-dark"><?php echo htmlspecialchars($displayName, ENT_QUOTES, 'UTF-8'); ?></div>
+                                <?php if ($similarSpelling): ?><span class="badge rounded-pill text-bg-light border text-secondary">Possible spelling match</span><?php endif; ?>
                                 <?php if ($linkedName !== '' && $linkedName !== $formName): ?>
                                     <div class="small text-muted">Form name: <?php echo htmlspecialchars($formName, ENT_QUOTES, 'UTF-8'); ?></div>
                                 <?php endif; ?>
