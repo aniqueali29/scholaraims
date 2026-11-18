@@ -1,9 +1,6 @@
 (function () {
   'use strict';
 
-  if (window.__admissionFormVouchersInitialized) return;
-  window.__admissionFormVouchersInitialized = true;
-
   function syncRecoveredPaymentFields(form) {
     var state = form.querySelector('.js-recover-payment-state');
     if (!state) return;
@@ -17,10 +14,26 @@
     });
   }
 
-  document.addEventListener('change', function (event) {
-    if (!event.target.matches('.js-recover-payment-state')) return;
-    syncRecoveredPaymentFields(event.target.closest('form'));
-  });
+  if (!window.__recoveredPaymentFormsInitialized) {
+    window.__recoveredPaymentFormsInitialized = true;
+    document.addEventListener('change', function (event) {
+      if (!event.target.matches('.js-recover-payment-state')) return;
+      syncRecoveredPaymentFields(event.target.closest('form'));
+    });
+    document.addEventListener('submit', function (event) {
+      var form = event.target;
+      if (!form || !form.classList || !form.classList.contains('js-recovered-payment-form')) return;
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      syncRecoveredPaymentFields(form);
+      if (!form.reportValidity()) return;
+      submitVoucherAction(form);
+    }, true);
+  }
+
+  if (window.__admissionFormVouchersInitialized) return;
+  window.__admissionFormVouchersInitialized = true;
 
   function currentVoucherModule() {
     return window.currentModule || 'admission_form_vouchers.php';
@@ -172,16 +185,6 @@
         body.innerHTML = '<div class="alert alert-danger mb-0">Unable to load provisional admission. Please close this window and try again.</div>';
       });
   }
-
-  document.addEventListener('submit', function (event) {
-    var form = event.target;
-    if (!form || !form.classList || !form.classList.contains('js-recovered-payment-form')) return;
-    event.preventDefault();
-    event.stopPropagation();
-    syncRecoveredPaymentFields(form);
-    if (!form.reportValidity()) return;
-    submitVoucherAction(form);
-  }, true);
 
   document.addEventListener('submit', function (event) {
     var form = event.target;

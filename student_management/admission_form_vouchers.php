@@ -889,7 +889,7 @@ if (empty($_GET['ajax'])):
 <div class="modal fade" id="recoverDeletedVoucherModal" tabindex="-1" aria-labelledby="recoverDeletedVoucherModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content border-0 shadow">
-            <form class="js-recovered-payment-form" method="post" action="admission_form_vouchers.php">
+            <form class="js-recovered-payment-form" method="post" action="admission_form_vouchers.php" data-ajax-self>
                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
                 <input type="hidden" name="action" value="recover_deleted_voucher">
                 <div class="modal-header">
@@ -934,7 +934,7 @@ if (empty($_GET['ajax'])):
 <div class="modal fade" id="reconcileRecoveredPaymentModal" tabindex="-1" aria-labelledby="reconcileRecoveredPaymentModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content border-0 shadow">
-            <form class="js-recovered-payment-form" method="post" action="admission_form_vouchers.php">
+            <form class="js-recovered-payment-form" method="post" action="admission_form_vouchers.php" data-ajax-self>
                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
                 <input type="hidden" name="action" value="reconcile_recovered_payment">
                 <input type="hidden" name="id" id="reconcileRecoveredPaymentId">
