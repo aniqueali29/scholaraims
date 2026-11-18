@@ -433,7 +433,7 @@ class IdCardService {
         if ($res->num_rows === 0) {
             $html .= '<div class="text-center py-4 text-muted small"><i class="ti ti-users-minus fs-4 d-block mb-1 text-secondary"></i>No active students found matching criteria.</div>';
         } else {
-            $html .= '<div class="p-3 bg-light border-bottom d-flex flex-wrap align-items-center justify-content-between gap-3">
+            $html .= '<div class="id-card-roster-header p-3 bg-light border-bottom d-flex flex-wrap align-items-center justify-content-between gap-3">
                         <div class="d-flex align-items-center gap-2">
                             <div class="form-check mb-0">
                                 <input class="form-check-input" type="checkbox" id="selectAllStudents">

@@ -964,6 +964,12 @@ body:has(.id-builder-wrap),
     background: #ffffff;
 }
 
+.id-card-roster-header {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+}
+
 .student-listing #studentSearchInput {
     border: 1px solid var(--sa-control-border) !important;
     background: #ffffff !important;
