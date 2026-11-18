@@ -760,6 +760,91 @@ class AdmissionFormVoucherService {
         }
     }
 
+    /** Record a retained historical receipt without reopening a recovered voucher for collection or admission. */
+    public function reconcileRecoveredPayment(int $id, array $data, string $actor, int $actorId): array {
+        $reference = trim((string)($data['deposit_reference'] ?? ''));
+        $reason = trim((string)($data['reason'] ?? ''));
+        $method = PaymentMethodService::normalize((string)($data['payment_method'] ?? ''));
+        try {
+            $receivedDate = $this->validatePaymentDate((string)($data['received_date'] ?? ''));
+        } catch (DomainException $e) {
+            return ['status' => 'error', 'message' => $e->getMessage()];
+        }
+        if ($id <= 0 || mb_strlen($reference) < 5 || mb_strlen($reference) > 100
+            || mb_strlen($reason) < 10 || mb_strlen($reason) > 500
+            || !PaymentMethodService::isAllowed($method)
+            || ($data['retained_confirmed'] ?? '') !== '1') {
+            return ['status' => 'error', 'message' => 'Enter the cashbook or bank deposit reference, original receipt date, method and correction reason, then confirm the money is retained.'];
+        }
+        $this->conn->begin_transaction();
+        try {
+            $stmt = $this->conn->prepare("SELECT id, voucher_no, amount, status, workflow_status, issue_date, legacy_record_no
+                FROM admission_form_vouchers WHERE institution_id = ? AND id = ? AND legacy_source = 'deleted_voucher_recovery'
+                AND is_historical = 1 AND student_id IS NULL LIMIT 1 FOR UPDATE");
+            $stmt->bind_param('ii', $this->institutionId, $id);
+            $stmt->execute();
+            $voucher = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            if (!$voucher || $voucher['status'] !== 'cancelled' || $voucher['workflow_status'] !== 'cancelled') {
+                throw new DomainException('Only a locked, unreconciled recovered voucher can be verified.');
+            }
+            if ($receivedDate < $voucher['issue_date']) {
+                throw new DomainException('Receipt date cannot precede the original voucher issue date.');
+            }
+            $number = (string)$voucher['voucher_no'];
+            $revertLike = 'Reverted paid admission form voucher ' . $number . ' to unpaid.%';
+            $audit = $this->conn->prepare("SELECT id FROM admin_logs WHERE institution_id = ?
+                AND action = 'ADMISSION_FORM_VOUCHER_REVERT_PAID' AND details LIKE ? AND id < ?
+                ORDER BY id DESC LIMIT 1");
+            $audit->bind_param('isi', $this->institutionId, $revertLike, $voucher['legacy_record_no']);
+            $audit->execute();
+            $reversal = $audit->get_result()->fetch_assoc();
+            $audit->close();
+            if (!$reversal) throw new DomainException('The original payment reversal audit is missing. Finance must investigate before reconciling.');
+
+            // A posted entry bearing this printed voucher number must be investigated, never duplicated.
+            $entrySuffix = '% - ' . $number;
+            $duplicate = $this->conn->prepare("SELECT av.id FROM accounting_ledger_entries ale
+                JOIN accounting_vouchers av ON av.id = ale.voucher_id AND av.institution_id = ale.institution_id
+                WHERE ale.institution_id = ? AND av.status = 'posted' AND av.source_module = 'admission_form_voucher'
+                AND ale.description LIKE ? LIMIT 1 FOR UPDATE");
+            $duplicate->bind_param('is', $this->institutionId, $entrySuffix);
+            $duplicate->execute();
+            $hasPosting = (bool)$duplicate->get_result()->fetch_assoc();
+            $duplicate->close();
+            if ($hasPosting) throw new DomainException('A posted accounting entry already references this voucher. Resolve it before reconciliation.');
+
+            $paidAt = $receivedDate . ' 12:00:00';
+            $notes = mb_substr('Historical receipt reconciliation; ' . $reference . '; ' . $reason, 0, 500);
+            $update = $this->conn->prepare("UPDATE admission_form_vouchers SET status = 'paid', paid_amount = amount,
+                payment_method = ?, payment_notes = ?, paid_at = ?, fee_verified = 1, updated_at = CURRENT_TIMESTAMP
+                WHERE institution_id = ? AND id = ? AND status = 'cancelled' AND workflow_status = 'cancelled'
+                AND legacy_source = 'deleted_voucher_recovery' AND is_historical = 1");
+            $update->bind_param('sssii', $method, $notes, $paidAt, $this->institutionId, $id);
+            $update->execute();
+            $changed = $update->affected_rows;
+            $update->close();
+            if ($changed !== 1) throw new DomainException('The recovered voucher was changed by another user. Refresh and review it.');
+
+            $posting = (new DaybookService($this->conn, $this->institutionId, $actorId))
+                ->postAdmissionFormCollectionVoucher($id, $actorId, false, (new DateTimeImmutable('today', $this->instTz))->format('Y-m-d'));
+            if (empty($posting['success'])) throw new DomainException($posting['message'] ?? 'Accounting posting failed.');
+            $auditText = "Reconciled retained historical receipt for {$number}; original received {$receivedDate}; "
+                . "method {$method}; evidence {$reference}; reason {$reason}; reversal log {$reversal['id']}; "
+                . "accounting voucher {$posting['voucher_no']}. Record remains locked from collection and admission.";
+            if (!logAdminAction($this->conn, $this->institutionId, $actor, 'ADMISSION_FORM_VOUCHER_RECONCILE', $auditText)) {
+                throw new RuntimeException('Unable to record reconciliation audit.');
+            }
+            if (!$this->conn->commit()) throw new RuntimeException('Unable to commit reconciliation.');
+            return ['status' => 'success', 'message' => "Original receipt for {$number} verified and posted to accounting. The recovered voucher remains locked."];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            if ($e instanceof DomainException) return ['status' => 'error', 'message' => $e->getMessage()];
+            error_log('Historical form receipt reconciliation failed: ' . $e->getMessage());
+            return ['status' => 'error', 'message' => 'Unable to reconcile this recovered voucher. No payment was recorded.'];
+        }
+    }
+
     public function correctCandidateName(int $id, string $name, string $verifiedAgainst, string $reason, string $userEmail): array {
         $name = trim(strip_tags($name));
         $reason = trim(strip_tags($reason));
@@ -1160,7 +1245,7 @@ class AdmissionFormVoucherService {
         }
 
         $stmt = $this->conn->prepare("
-            SELECT id, voucher_no, candidate_name, student_id, status
+            SELECT id, voucher_no, candidate_name, student_id, status, is_historical
             FROM admission_form_vouchers
             WHERE id = ? AND institution_id = ?
             LIMIT 1
@@ -1175,6 +1260,9 @@ class AdmissionFormVoucherService {
 
         if (!$voucher || strtolower((string)$voucher['status']) !== 'paid') {
             return ['status' => 'error', 'message' => 'Only paid vouchers can be reverted.'];
+        }
+        if ((int)$voucher['is_historical'] === 1) {
+            return ['status' => 'error', 'message' => 'A reconciled historical receipt requires a separate audited finance correction.'];
         }
         if (!empty($voucher['student_id'])) {
             return ['status' => 'error', 'message' => 'This voucher is linked to an admitted student and cannot be reverted here.'];
@@ -1346,7 +1434,7 @@ class AdmissionFormVoucherService {
 
         $this->conn->begin_transaction();
         try {
-            $stmt = $this->conn->prepare("SELECT voucher_no, candidate_name, paid_amount, paid_at, status
+            $stmt = $this->conn->prepare("SELECT voucher_no, candidate_name, paid_amount, paid_at, status, is_historical
                 FROM admission_form_vouchers
                 WHERE id = ? AND institution_id = ? FOR UPDATE");
             if (!$stmt) throw new RuntimeException('Unable to prepare the admission-form date correction.');
@@ -1356,6 +1444,7 @@ class AdmissionFormVoucherService {
             $stmt->close();
 
             if (!$voucher) throw new DomainException('Admission form voucher not found or access denied.');
+            if ((int)$voucher['is_historical'] === 1) throw new DomainException('Historical receipt corrections require finance review.');
             if (($voucher['status'] ?? '') !== 'paid' || empty($voucher['paid_at'])) {
                 throw new DomainException('Only a paid admission form received date can be corrected.');
             }
@@ -1503,6 +1592,7 @@ class AdmissionFormVoucherService {
                 LEFT JOIN academic_sessions sess ON sess.id = v.session_id AND sess.institution_id = v.institution_id
                 JOIN institutions inst ON inst.id = v.institution_id
                 WHERE v.token = ? AND v.institution_id = ? AND v.status != 'cancelled'
+                  AND (v.legacy_source IS NULL OR v.legacy_source != 'deleted_voucher_recovery')
                 LIMIT 1";
         $stmt = $this->conn->prepare($sql);
         if (!$stmt) {

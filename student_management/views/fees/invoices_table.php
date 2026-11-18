@@ -260,14 +260,14 @@ $renderAdmissionVoucherRow = function(array $row) use ($renderDatesCell, $can_ma
                 </td>
                 <td class="<?php echo $isRecovered ? 'text-warning' : 'text-success'; ?> small fw-bold invoice-cell-paid" data-label="Paid">
                     <span class="invoice-field-label"><?php echo $isRecovered ? 'Payment' : 'Paid Amount'; ?></span>
-                    <span class="invoice-field-value invoice-val-paid"><?php if ($isRecovered): ?>Unverified<?php else: ?><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo htmlspecialchars(number_format((float)$row['paid_amount'], 2), ENT_QUOTES, 'UTF-8'); ?><?php endif; ?></span>
+                    <span class="invoice-field-value invoice-val-paid"><?php if ($isRecovered && $status !== 'paid'): ?>Unverified<?php else: ?><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo htmlspecialchars(number_format((float)$row['paid_amount'], 2), ENT_QUOTES, 'UTF-8'); ?><?php endif; ?></span>
                 </td>
                 <td class="<?php echo $balanceClass; ?> small fw-bold invoice-cell-balance" data-label="Balance">
                     <span class="invoice-field-label"><?php echo $isRecovered ? 'Payable balance' : 'Balance'; ?></span>
                     <span class="invoice-field-value invoice-val-balance"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo htmlspecialchars(number_format($balance, 2), ENT_QUOTES, 'UTF-8'); ?></span>
                 </td>
                 <td class="text-center invoice-cell-status" data-label="Status">
-                    <span class="inv-status <?php echo $statusClass; ?>"><?php echo $isRecovered ? 'Recovered · Locked' : htmlspecialchars($status, ENT_QUOTES, 'UTF-8'); ?></span>
+                    <span class="inv-status <?php echo $statusClass; ?>"><?php echo $isRecovered ? ($status === 'paid' ? 'Reconciled · Locked' : 'Recovered · Locked') : htmlspecialchars($status, ENT_QUOTES, 'UTF-8'); ?></span>
                 </td>
                 <td class="text-center text-nowrap invoice-cell-action" data-label="Action">
                     <div class="d-flex justify-content-center align-items-center gap-1 invoice-action-buttons">
@@ -275,12 +275,12 @@ $renderAdmissionVoucherRow = function(array $row) use ($renderDatesCell, $can_ma
                             <button type="button" class="btn btn-sm btn-white text-success border rounded-circle shadow-sm btn-action-sm invoice-btn-pay" data-fee-action="collect-admission-voucher" data-ref="<?php echo htmlspecialchars((string)$row['voucher_no'], ENT_QUOTES, 'UTF-8'); ?>" title="Collect Form Fee">
                                 <i class="fas fa-hand-holding-usd"></i><span class="invoice-btn-label">Collect</span>
                             </button>
-                        <?php elseif ($status === 'paid' && !$isLinked && $can_manage_admissions): ?>
+                        <?php elseif ($status === 'paid' && !$isRecovered && !$isLinked && $can_manage_admissions): ?>
                             <a class="btn btn-sm btn-white text-primary border rounded-circle shadow-sm btn-action-sm" href="<?php echo htmlspecialchars('admissions/provisional?voucher_ref=' . rawurlencode((string)$row['voucher_no']), ENT_QUOTES, 'UTF-8'); ?>" data-module="<?php echo htmlspecialchars('provisional_admission.php?voucher_ref=' . rawurlencode((string)$row['voucher_no']), ENT_QUOTES, 'UTF-8'); ?>" title="Start Provisional Admission">
                                 <i class="fas fa-user-plus"></i><span class="invoice-btn-label">Use</span>
                             </a>
                         <?php endif; ?>
-                        <?php if ($status === 'paid' && $can_adjust_admission_form_payment_dates): ?>
+                        <?php if ($status === 'paid' && !$isRecovered && $can_adjust_admission_form_payment_dates): ?>
                             <button type="button" class="btn btn-sm btn-white text-primary border rounded-circle shadow-sm btn-action-sm" data-fee-action="open-admission-form-payment-date-correction" data-id="<?php echo (int)$row['id']; ?>" data-date="<?php echo htmlspecialchars(substr((string)($row['paid_at'] ?? ''), 0, 10), ENT_QUOTES, 'UTF-8'); ?>" data-voucher="<?php echo htmlspecialchars((string)$row['voucher_no'], ENT_QUOTES, 'UTF-8'); ?>" title="Correct Payment Received Date">
                                 <i class="fas fa-calendar-check"></i><span class="invoice-btn-label">Received Date</span>
                             </button>

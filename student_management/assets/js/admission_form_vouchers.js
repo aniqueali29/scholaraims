@@ -234,6 +234,16 @@
   }, true);
 
   document.addEventListener('click', function (event) {
+    var reconcileButton = event.target.closest('.js-reconcile-recovered');
+    if (reconcileButton) {
+      var reconcileModal = document.getElementById('reconcileRecoveredPaymentModal');
+      if (!reconcileModal) return;
+      reconcileModal.querySelector('#reconcileRecoveredPaymentId').value = reconcileButton.dataset.id || '';
+      reconcileModal.querySelector('#reconcileRecoveredPaymentSummary').textContent =
+        (reconcileButton.dataset.voucher || '') + ' · Original printed amount Rs. ' + (reconcileButton.dataset.amount || '');
+      reconcileModal.querySelector('form').reset();
+      return;
+    }
     var correctionButton = event.target.closest('.js-open-candidate-name-correction');
     if (correctionButton) {
       event.preventDefault();
