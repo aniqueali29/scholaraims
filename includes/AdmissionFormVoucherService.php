@@ -52,6 +52,16 @@ class AdmissionFormVoucherService {
         $types = 'i';
         $params = [$this->institutionId];
 
+        // Voucher numbers identify a record across sessions. An exact lookup must
+        // also find a recovered record filed under a different session or status.
+        $exactVoucher = strtoupper(trim((string)($filters['q'] ?? '')));
+        if (preg_match('/^V-[0-9]{1,12}$/', $exactVoucher)) {
+            $where[] = 'v.voucher_no = ?';
+            $types .= 's';
+            $params[] = $exactVoucher;
+            return $where;
+        }
+
         $status = trim((string)($filters['status'] ?? 'all'));
         if ($status !== '' && $status !== 'all' && in_array($status, ['unpaid', 'paid', 'cancelled'], true)) {
             $where[] = 'v.status = ?';
@@ -730,7 +740,7 @@ class AdmissionFormVoucherService {
                 throw new RuntimeException('Recovery audit could not be recorded.');
             }
             if (!$this->conn->commit()) throw new RuntimeException('Recovery could not be committed.');
-            return ['status' => 'success', 'message' => "Voucher {$number} is visible as a locked historical record. Payment still needs separate reconciliation.", 'id' => $newId];
+            return ['status' => 'success', 'message' => "Voucher {$number} was recovered as a cancelled historical record in the selected session. Search its exact number to find it. Payment still needs separate reconciliation.", 'id' => $newId];
         } catch (Throwable $e) {
             $this->conn->rollback();
             if ($e instanceof DomainException) return ['status' => 'error', 'message' => $e->getMessage()];
