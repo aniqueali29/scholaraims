@@ -418,7 +418,9 @@ class IdCardService {
         $sql = "SELECT s.id, s.roll_no, s.name, COALESCE(cs.status, 'unmarked') AS card_status
             FROM students s LEFT JOIN student_id_card_status cs
             ON cs.institution_id = s.institution_id AND cs.student_id = s.id AND cs.session_id = s.session_id
-            $where AND s.status = 'active' ORDER BY s.roll_no";
+            $where AND s.status = 'active'
+            ORDER BY LEFT(s.roll_no, LENGTH(s.roll_no) - LENGTH(SUBSTRING_INDEX(s.roll_no, '-', -1))),
+                     CAST(SUBSTRING_INDEX(s.roll_no, '-', -1) AS UNSIGNED), s.roll_no, s.id";
         $stmt = $conn->prepare($sql);
         if (!$stmt) {
             return ['success' => false, 'message' => 'Database query failed: ' . $conn->error];
@@ -572,7 +574,9 @@ class IdCardService {
             LEFT JOIN departments d ON s.department_id = d.id AND d.institution_id = s.institution_id
             LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)
             LEFT JOIN academic_sessions asess ON s.session_id = asess.id AND asess.institution_id = s.institution_id
-            WHERE s.id IN ($placeholders) AND s.institution_id = ?";
+            WHERE s.id IN ($placeholders) AND s.institution_id = ?
+            ORDER BY LEFT(s.roll_no, LENGTH(s.roll_no) - LENGTH(SUBSTRING_INDEX(s.roll_no, '-', -1))),
+                     CAST(SUBSTRING_INDEX(s.roll_no, '-', -1) AS UNSIGNED), s.roll_no, s.id";
         $stmt = $conn->prepare($sql);
         if (!$stmt) return [];
 

@@ -47,7 +47,26 @@ try {
     if (!$otherTenant['success'] || $otherTenant['count'] !== 0) {
         throw new RuntimeException('ID card status leaked across tenants.');
     }
-    echo "PASS: unmarked, printed and delivered roster, tenant scope\n";
+    $prefix = 'DEV_TEST_ID_CARD_' . bin2hex(random_bytes(5)) . '-';
+    $ids = [];
+    $add = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, status) VALUES (?, ?, ?, 'DEV_TEST_ID_CARD', 'active')");
+    foreach ([10, 2, 1] as $number) {
+        $numberedRoll = $prefix . $number;
+        $add->bind_param('iis', $instId, $sessionId, $numberedRoll);
+        $add->execute();
+        $ids[] = (int)$conn->insert_id;
+    }
+    $add->close();
+    $orderedRoster = IdCardService::loadStudents($conn, $instId, [], 0, 0, $sessionId, '', '', '', 'unmarked');
+    $html = $orderedRoster['html'] ?? '';
+    if (!($orderedRoster['success'] ?? false) || !(strpos($html, $prefix . '1') < strpos($html, $prefix . '2') && strpos($html, $prefix . '2') < strpos($html, $prefix . '10'))) {
+        throw new RuntimeException('ID card roster is not ordered 1, 2, 10.');
+    }
+    $printRows = IdCardService::getStudentsForIdCardPrint($conn, $instId, $ids, false);
+    if (array_map(fn($s) => $s['roll_no'], $printRows) !== [$prefix . '1', $prefix . '2', $prefix . '10']) {
+        throw new RuntimeException('ID card print batch is not ordered 1, 2, 10.');
+    }
+    echo "PASS: card status, tenant scope, roster and print order 1, 2, 10\n";
 } finally {
     $conn->rollback();
 }
