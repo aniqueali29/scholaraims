@@ -4,16 +4,22 @@
   if (window.__admissionFormVouchersInitialized) return;
   window.__admissionFormVouchersInitialized = true;
 
-  document.addEventListener('change', function (event) {
-    if (!event.target.matches('.js-recover-payment-state')) return;
-    var evidence = event.target.closest('form').querySelector('.js-recover-payment-evidence');
+  function syncRecoveredPaymentFields(form) {
+    var state = form.querySelector('.js-recover-payment-state');
+    if (!state) return;
+    var evidence = form.querySelector('.js-recover-payment-evidence');
     if (!evidence) return;
-    var paid = event.target.value === 'paid';
+    var paid = state.value === 'paid';
     evidence.classList.toggle('d-none', !paid);
     evidence.querySelectorAll('input, select, textarea').forEach(function (field) {
       field.disabled = !paid;
       field.required = paid;
     });
+  }
+
+  document.addEventListener('change', function (event) {
+    if (!event.target.matches('.js-recover-payment-state')) return;
+    syncRecoveredPaymentFields(event.target.closest('form'));
   });
 
   function currentVoucherModule() {
@@ -166,6 +172,16 @@
         body.innerHTML = '<div class="alert alert-danger mb-0">Unable to load provisional admission. Please close this window and try again.</div>';
       });
   }
+
+  document.addEventListener('submit', function (event) {
+    var form = event.target;
+    if (!form || !form.classList || !form.classList.contains('js-recovered-payment-form')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    syncRecoveredPaymentFields(form);
+    if (!form.reportValidity()) return;
+    submitVoucherAction(form);
+  }, true);
 
   document.addEventListener('submit', function (event) {
     var form = event.target;
