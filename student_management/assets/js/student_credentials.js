@@ -263,6 +263,55 @@ function initStudentCredentials() {
         btnBatchSuccessPrint.addEventListener('click', openBatchPrintSlips);
     }
 
+    const slipRoster = document.getElementById('slipRoster');
+    const slipActions = document.getElementById('slipRosterActions');
+    const selectedSlipIds = () => Array.from(slipRoster?.querySelectorAll('.slip-student:checked') || []).map(input => input.value);
+    const slipRequest = (action, extra = {}) => {
+        const data = new FormData(document.getElementById('scBatchForm'));
+        data.set('action', action);
+        data.set('csrf_token', csrfToken);
+        data.set('slip_status', extra.status || document.getElementById('slipStatusFilter').value);
+        (extra.ids || []).forEach(id => data.append('student_ids[]', id));
+        return fetch('student_credential_settings.php', { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' }, body: data }).then(res => res.json());
+    };
+    const loadSlipRoster = () => {
+        if (!slipRoster) return;
+        slipRoster.textContent = 'Loading students...';
+        slipRequest('slip_roster').then(data => {
+            if (data.status !== 'success') throw new Error(data.message || 'Could not load students.');
+            const students = data.students || [];
+            slipActions.classList.toggle('d-none', students.length === 0);
+            slipRoster.innerHTML = students.length ? `<div class="p-2 bg-light border-bottom sticky-top"><label><input type="checkbox" id="selectAllSlips"> Select all</label> <span class="small text-muted">${students.length === 500 ? 'First 500 students; narrow the filters for more' : students.length + ' students'}</span></div>`
+                + students.map(stu => `<label class="d-flex align-items-center gap-2 p-2 border-bottom"><input type="checkbox" class="slip-student" value="${Number(stu.id)}"><span class="flex-grow-1"><strong>${escapeHtml(stu.name)}</strong><br><small>${escapeHtml(stu.roll_no)}</small></span><span class="badge text-bg-secondary">${escapeHtml(stu.slip_status)}</span></label>`).join('')
+                : '<p class="p-3 small text-muted mb-0">No matching students.</p>';
+        }).catch(error => { slipRoster.textContent = error.message; safeToast(error.message, 'danger'); });
+    };
+    document.getElementById('loadSlipRoster')?.addEventListener('click', loadSlipRoster);
+    document.getElementById('slipStatusFilter')?.addEventListener('change', loadSlipRoster);
+    slipRoster?.addEventListener('change', event => {
+        if (event.target.id === 'selectAllSlips') slipRoster.querySelectorAll('.slip-student').forEach(input => { input.checked = event.target.checked; });
+    });
+    slipActions?.addEventListener('click', event => {
+        const mark = event.target.closest('.slip-mark');
+        if (mark) {
+            const ids = selectedSlipIds();
+            if (!ids.length) return safeToast('Select students first.', 'warning');
+            safeConfirm('Update slip status', `Mark ${ids.length} selected slips as ${mark.dataset.status}?`, () => {
+                slipRequest('mark_slip_status', { status: mark.dataset.status, ids }).then(data => {
+                    safeToast(data.message, data.status === 'success' ? 'success' : 'danger');
+                    if (data.status === 'success') loadSlipRoster();
+                }).catch(() => safeToast('Could not update slip status.', 'danger'));
+            });
+        }
+        if (event.target.closest('#printSelectedSlips')) {
+            const ids = selectedSlipIds();
+            if (!ids.length) return safeToast('Select students first.', 'warning');
+            const params = new URLSearchParams();
+            ids.forEach(id => params.append('selected_ids[]', id));
+            window.open((window.SAUrls ? window.SAUrls.appPath('print-credential-slips') : 'print-credential-slips') + '?' + params.toString(), '_blank');
+        }
+    });
+
     // Live Cohort Count Preview & Large Cohort Warning
     let cohortCountTimer = null;
     let lastCohortCounts = null;

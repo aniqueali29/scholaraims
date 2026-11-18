@@ -2737,6 +2737,15 @@ final class AuditActionRegistry {
             'actor_categories' => ['admin', 'staff'],
             'filter_visible' => true,
         ],
+        'CREDENTIAL_SLIP_STATUS_UPDATE' => [
+            'module' => 'students',
+            'label' => 'Credential Slip Status Update',
+            'severity' => 'notice',
+            'retention_class' => 'critical',
+            'target_type' => 'student',
+            'actor_categories' => ['admin', 'staff'],
+            'filter_visible' => true,
+        ],
         'INSTITUTION_PROFILE_UPDATE' => [
             'module' => 'settings',
             'label' => 'Institution Profile Update',

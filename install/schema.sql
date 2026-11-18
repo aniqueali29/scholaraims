@@ -1677,6 +1677,19 @@ CREATE TABLE `student_id_card_status` (
   KEY `idx_id_card_status` (`institution_id`,`session_id`,`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE `student_credential_slip_status` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL,
+  `student_id` int(11) NOT NULL,
+  `session_id` int(11) NOT NULL,
+  `status` enum('printed','delivered') NOT NULL,
+  `updated_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `updated_by` varchar(255) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_credential_slip_student_session` (`institution_id`,`student_id`,`session_id`),
+  KEY `idx_credential_slip_status` (`institution_id`,`session_id`,`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE `id_card_configs` (
   `id` int(11) NOT NULL,
   `institution_id` int(11) NOT NULL,
@@ -5476,6 +5489,9 @@ ALTER TABLE `users`
 
 ALTER TABLE `student_id_card_status`
   ADD CONSTRAINT `fk_id_card_status_student` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE CASCADE;
+
+ALTER TABLE `student_credential_slip_status`
+  ADD CONSTRAINT `fk_credential_slip_student` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE CASCADE;
 
 ALTER TABLE `users`
   ADD CONSTRAINT `fk_users_staff_department` FOREIGN KEY (`staff_department_id`) REFERENCES `staff_departments` (`id`) ON DELETE SET NULL;
