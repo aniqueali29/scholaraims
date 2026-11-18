@@ -897,6 +897,7 @@ if (empty($_GET['ajax'])):
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
+                    <div class="alert alert-danger d-none js-recovered-form-error" role="alert"></div>
                     <div class="alert alert-warning small">The recovered voucher remains locked from collection and admission. Mark it paid only after Finance verifies the original receipt and retained money.</div>
                     <div class="row g-3">
                         <div class="col-sm-4"><label class="form-label">Printed voucher number</label><input class="form-control" name="voucher_no" placeholder="V-26378" pattern="V-[0-9]+" required></div>
@@ -940,6 +941,7 @@ if (empty($_GET['ajax'])):
                 <input type="hidden" name="id" id="reconcileRecoveredPaymentId">
                 <div class="modal-header"><h5 class="modal-title" id="reconcileRecoveredPaymentModalLabel">Reconcile original receipt</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
                 <div class="modal-body">
+                    <div class="alert alert-danger d-none js-recovered-form-error" role="alert"></div>
                     <p id="reconcileRecoveredPaymentSummary" class="fw-semibold mb-2"></p>
                     <p class="small text-muted">Use this only after Finance matches the stamped paper voucher with retained cash or a bank deposit. This records the original receipt and posts a current accounting correction. It does not collect new money or reopen admission.</p>
                     <div class="mb-3"><label class="form-label" for="reconcileRecoveredReference">Cashbook / bank deposit reference</label><input class="form-control" id="reconcileRecoveredReference" name="deposit_reference" minlength="5" maxlength="100" required></div>

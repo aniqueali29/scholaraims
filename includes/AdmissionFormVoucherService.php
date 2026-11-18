@@ -810,11 +810,18 @@ class AdmissionFormVoucherService {
         } catch (DomainException $e) {
             return ['status' => 'error', 'message' => $e->getMessage()];
         }
-        if ($id <= 0 || mb_strlen($reference) < 5 || mb_strlen($reference) > 100
-            || mb_strlen($reason) < 10 || mb_strlen($reason) > 500
-            || !PaymentMethodService::isAllowed($method)
-            || ($data['retained_confirmed'] ?? '') !== '1') {
-            return ['status' => 'error', 'message' => 'Enter the cashbook or bank deposit reference, original receipt date, method and correction reason, then confirm the money is retained.'];
+        if ($id <= 0) return ['status' => 'error', 'message' => 'Select a recovered voucher and try again.'];
+        if (mb_strlen($reference) < 5 || mb_strlen($reference) > 100) {
+            return ['status' => 'error', 'message' => 'Enter the real cashbook or bank deposit reference (5–100 characters).'];
+        }
+        if (!PaymentMethodService::isAllowed($method)) {
+            return ['status' => 'error', 'message' => 'Select the original payment method.'];
+        }
+        if (mb_strlen($reason) < 10 || mb_strlen($reason) > 500) {
+            return ['status' => 'error', 'message' => 'Enter a correction reason of 10–500 characters.'];
+        }
+        if (($data['retained_confirmed'] ?? '') !== '1') {
+            return ['status' => 'error', 'message' => 'Finance must confirm the original money was retained and has no existing accounting posting.'];
         }
         $this->conn->begin_transaction();
         try {

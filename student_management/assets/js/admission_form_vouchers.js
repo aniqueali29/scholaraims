@@ -74,6 +74,11 @@
   }
 
   function submitVoucherAction(form) {
+    var inlineError = form.querySelector('.js-recovered-form-error');
+    if (inlineError) {
+      inlineError.textContent = '';
+      inlineError.classList.add('d-none');
+    }
     var submitButton = form.querySelector('button[type="submit"]');
     if (submitButton && submitButton.disabled) return;
     var submitButtonHtml = submitButton ? submitButton.innerHTML : '';
@@ -97,6 +102,10 @@
       .then(function (response) { return response.json(); })
       .then(function (result) {
         var ok = result && result.status === 'success';
+        if (!ok && inlineError) {
+          inlineError.textContent = (result && result.message) || 'Unable to update voucher.';
+          inlineError.classList.remove('d-none');
+        }
         if (typeof window.showToast === 'function') {
           window.showToast((result && result.message) || (ok ? 'Voucher updated.' : 'Unable to update voucher.'), ok ? 'success' : 'danger');
         }
@@ -109,6 +118,10 @@
         }
       })
       .catch(function () {
+        if (inlineError) {
+          inlineError.textContent = 'Unable to submit this form. Please try again.';
+          inlineError.classList.remove('d-none');
+        }
         if (typeof window.showToast === 'function') {
           window.showToast('Unable to update voucher. Please try again.', 'danger');
         }
