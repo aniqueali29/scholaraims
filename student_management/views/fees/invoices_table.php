@@ -206,9 +206,10 @@ $renderInvoiceRow = function(array $inv, bool $isChild = false, $parentGroupId =
 };
 $renderAdmissionVoucherRow = function(array $row) use ($renderDatesCell, $can_manage_admissions, $can_collect_payments, $can_adjust_admission_form_payment_dates) {
     $status = strtolower((string)($row['status'] ?? 'unpaid'));
+    $isRecovered = (string)($row['legacy_source'] ?? '') === 'deleted_voucher_recovery';
     $statusClass = $status === 'paid' ? 'st-paid' : ($status === 'cancelled' ? 'st-cancelled' : 'st-unpaid');
     $isLinked = !empty($row['student_id']);
-    $balance = max(0, (float)($row['amount'] ?? 0) - (float)($row['paid_amount'] ?? 0));
+    $balance = $status === 'cancelled' ? 0.0 : max(0, (float)($row['amount'] ?? 0) - (float)($row['paid_amount'] ?? 0));
     $balanceClass = $balance > 0 ? 'text-danger' : 'text-success';
     ?>
             <tr class="invoice-row" data-admission-voucher-id="<?php echo (int)$row['id']; ?>">
@@ -226,7 +227,9 @@ $renderAdmissionVoucherRow = function(array $row) use ($renderDatesCell, $can_ma
                         <?php echo htmlspecialchars((string)$row['candidate_name'], ENT_QUOTES, 'UTF-8'); ?>
                     </div>
                     <div class="small text-muted invoice-student-meta">
-                        <?php if ($isLinked && !empty($row['linked_roll_no'])): ?>
+                        <?php if ($isRecovered): ?>
+                            <span class="badge bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25">Recovered historical record</span>
+                        <?php elseif ($isLinked && !empty($row['linked_roll_no'])): ?>
                             <span class="badge bg-light text-dark border font-monospace"><?php echo htmlspecialchars((string)$row['linked_roll_no'], ENT_QUOTES, 'UTF-8'); ?></span>
                         <?php else: ?>
                             <span class="badge bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25">Pending Verification</span>
@@ -252,19 +255,19 @@ $renderAdmissionVoucherRow = function(array $row) use ($renderDatesCell, $can_ma
                 </td>
                 <?php $renderDatesCell($row['issue_date'] ?? null, $row['due_date'] ?? null, $row['paid_at'] ?? null); ?>
                 <td class="fw-bold invoice-cell-amount" data-label="Amount">
-                    <span class="invoice-field-label">Total Amount</span>
+                    <span class="invoice-field-label"><?php echo $isRecovered ? 'Original printed amount' : 'Total Amount'; ?></span>
                     <span class="invoice-field-value invoice-val-amount"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo htmlspecialchars(number_format((float)$row['amount'], 2), ENT_QUOTES, 'UTF-8'); ?></span>
                 </td>
-                <td class="text-success small fw-bold invoice-cell-paid" data-label="Paid">
-                    <span class="invoice-field-label">Paid Amount</span>
-                    <span class="invoice-field-value invoice-val-paid"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo htmlspecialchars(number_format((float)$row['paid_amount'], 2), ENT_QUOTES, 'UTF-8'); ?></span>
+                <td class="<?php echo $isRecovered ? 'text-warning' : 'text-success'; ?> small fw-bold invoice-cell-paid" data-label="Paid">
+                    <span class="invoice-field-label"><?php echo $isRecovered ? 'Payment' : 'Paid Amount'; ?></span>
+                    <span class="invoice-field-value invoice-val-paid"><?php if ($isRecovered): ?>Unverified<?php else: ?><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo htmlspecialchars(number_format((float)$row['paid_amount'], 2), ENT_QUOTES, 'UTF-8'); ?><?php endif; ?></span>
                 </td>
                 <td class="<?php echo $balanceClass; ?> small fw-bold invoice-cell-balance" data-label="Balance">
-                    <span class="invoice-field-label">Balance</span>
+                    <span class="invoice-field-label"><?php echo $isRecovered ? 'Payable balance' : 'Balance'; ?></span>
                     <span class="invoice-field-value invoice-val-balance"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo htmlspecialchars(number_format($balance, 2), ENT_QUOTES, 'UTF-8'); ?></span>
                 </td>
                 <td class="text-center invoice-cell-status" data-label="Status">
-                    <span class="inv-status <?php echo $statusClass; ?>"><?php echo htmlspecialchars($status, ENT_QUOTES, 'UTF-8'); ?></span>
+                    <span class="inv-status <?php echo $statusClass; ?>"><?php echo $isRecovered ? 'Recovered · Locked' : htmlspecialchars($status, ENT_QUOTES, 'UTF-8'); ?></span>
                 </td>
                 <td class="text-center text-nowrap invoice-cell-action" data-label="Action">
                     <div class="d-flex justify-content-center align-items-center gap-1 invoice-action-buttons">
@@ -282,9 +285,10 @@ $renderAdmissionVoucherRow = function(array $row) use ($renderDatesCell, $can_ma
                                 <i class="fas fa-calendar-check"></i><span class="invoice-btn-label">Received Date</span>
                             </button>
                         <?php endif; ?>
-                        <a class="btn btn-sm btn-white text-dark border rounded-circle shadow-sm btn-action-sm invoice-btn-print" href="<?php echo htmlspecialchars(getAppBaseUrl() . 'print-admission-form-voucher?token=' . rawurlencode((string)$row['token']), ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener" title="Print Challan">
+                        <?php if ($status !== 'cancelled' && !$isRecovered): ?><a class="btn btn-sm btn-white text-dark border rounded-circle shadow-sm btn-action-sm invoice-btn-print" href="<?php echo htmlspecialchars(getAppBaseUrl() . 'print-admission-form-voucher?token=' . rawurlencode((string)$row['token']), ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener" title="Print Challan">
                             <i class="fas fa-print"></i><span class="invoice-btn-label">Challan</span>
-                        </a>
+                        </a><?php endif; ?>
+                        <?php if ($isRecovered): ?><span class="small text-muted">Locked</span><?php endif; ?>
                     </div>
                 </td>
             </tr>

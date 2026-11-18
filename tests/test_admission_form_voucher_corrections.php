@@ -145,6 +145,12 @@ try {
     afv_assert($service->count($wrongSessionFilters) === 1 && count($exactResults) === 1
         && (int)$exactResults[0]['id'] === (int)$recovered['id'],
         'Exact voucher lookup finds the recovered record regardless of session or status filters');
+    $recoveredExport = (new FeeInvoiceService($conn, $institutionId, $sessionId))->getInvoicesForExport([
+        'q_inv' => (string)$deleteVoucher['voucher_no'], 'f_sess' => $sessionId + 1,
+        'f_type' => 'admission_forms', 'f_status' => 'cancelled',
+    ], 25);
+    afv_assert(count($recoveredExport) === 1 && (float)$recoveredExport[0]['balance_amount'] === 0.0,
+        'Recovered cancelled voucher stays visible in exact-number finance export across sessions without a payable balance');
     afv_assert(($service->recoverDeleted($recoveryInput, $email)['status'] ?? '') === 'error', 'Recovery cannot duplicate an existing voucher number');
     afv_assert($service->getPrintableByToken((string)$deleteVoucher['token']) === null, 'Deleted voucher token cannot become a payable challan again');
 

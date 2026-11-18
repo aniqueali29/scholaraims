@@ -1547,7 +1547,8 @@ try {
     invoice_test_assert(
         count($cancelledVoucherExport) === 1
             && ($cancelledVoucherExport[0]['id'] ?? '') === 'F-' . $cancelledVoucherId
-            && ($cancelledVoucherExport[0]['status'] ?? '') === 'cancelled',
+            && ($cancelledVoucherExport[0]['status'] ?? '') === 'cancelled'
+            && (float)($cancelledVoucherExport[0]['balance_amount'] ?? -1) === 0.0,
         'Cancelled admission-form voucher is included in the matching export record type and status'
     );
     $paidVoucherExport = $invoiceServiceA->getInvoicesForExport([
@@ -1563,7 +1564,8 @@ try {
     $exportRows = $invoiceServiceA->getInvoicesForExport(['f_status' => 'all'], 50);
     invoice_test_assert(count($exportRows) >= 2, "getInvoicesForExport returns exported rows");
     foreach ($exportRows as $exportRow) {
-        $expectedBalance = round(max(0, (float)$exportRow['total_amount'] - (float)$exportRow['paid_amount']), 2);
+        $expectedBalance = ($exportRow['status'] ?? '') === 'cancelled'
+            ? 0.0 : round(max(0, (float)$exportRow['total_amount'] - (float)$exportRow['paid_amount']), 2);
         invoice_test_assert((float)$exportRow['balance_amount'] === $expectedBalance, "Export balance matches total minus paid for invoice {$exportRow['id']}");
     }
     $exportFaçade = $feeServiceA->getInvoicesForExport(['f_status' => 'all'], 50);
