@@ -339,7 +339,7 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                                         </div>
                                         <div class="fee-plan-col-installments" data-monthly-field>
                                             <div class="fee-plan-label" id="provisionalTuitionCountLabel">Due Now</div>
-                                            <input type="number" class="form-control fee-plan-control text-center" name="initial_installment_count" id="provisionalInitialInstallments" min="1" max="13" value="1" required>
+                                            <input type="number" class="form-control fee-plan-control text-center" name="initial_installment_count" id="provisionalInitialInstallments" min="0" max="13" value="1" required title="Set 0 to collect admission only now and start tuition next month">
                                         </div>
                                         <div class="fee-plan-col-installments" data-installment-field>
                                             <div class="fee-plan-label" id="provisionalTuitionFirstLabel">First Tuition Amount</div>

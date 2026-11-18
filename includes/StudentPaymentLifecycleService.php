@@ -126,7 +126,7 @@ final class StudentPaymentLifecycleService {
 
         $assignmentStmt = $this->conn->prepare("SELECT a.id, a.session_id, a.financial_purpose, a.billing_mode, a.installment_count,
                 a.first_installment_amount, a.second_installment_amount, a.recurring_amount, a.interval_months, a.contract_net_amount,
-                a.next_installment_no, a.next_due_date, a.first_due_date, a.promise_due_date,
+                a.next_installment_no, a.next_due_date, a.first_due_date, a.promise_due_date, a.defer_tuition_until_admission_paid,
                 fp.name AS plan_name, COALESCE(sess.name, '') AS session_name
             FROM student_fee_plan_assignments a
             JOIN fee_plans fp ON fp.id = a.fee_plan_id AND fp.institution_id = a.institution_id
@@ -165,6 +165,11 @@ final class StudentPaymentLifecycleService {
             if ($due === '' && $assignment['financial_purpose'] === 'tuition'
                 && isset($estimatedTuitionStart[(int)$assignment['session_id']])) {
                 $due = max($estimatedTuitionStart[(int)$assignment['session_id']], (string)($assignment['first_due_date'] ?? ''));
+                $estimated = true;
+            } elseif ($due === '' && $assignment['financial_purpose'] === 'tuition'
+                && !empty($assignment['defer_tuition_until_admission_paid'])) {
+                $due = max((new DateTimeImmutable('first day of next month', $this->timezone))->format('Y-m-d'),
+                    (string)($assignment['first_due_date'] ?? ''));
                 $estimated = true;
             }
             $dates = $due !== '' ? $dateGenerator->generateInstallmentDueDates($due, $slots, max(1, (int)$assignment['interval_months'])) : [];

@@ -44,6 +44,8 @@ class AdmissionPaymentGateService {
                 a.fee_plan_id,
                 a.financial_purpose,
                 a.billing_mode,
+                a.next_due_date,
+                a.defer_tuition_until_admission_paid,
                 a.contract_gross_amount,
                 a.contract_discount_amount,
                 a.contract_net_amount,
@@ -173,7 +175,11 @@ class AdmissionPaymentGateService {
 
         $tuitionFirstPaid = !empty($tuitionPlans);
         $tuitionRequiredInvoices = [];
+        $tuitionHeld = false;
+        $tuitionDeferredAtAdmission = false;
         foreach ($tuitionPlans as $planRows) {
+            $tuitionDeferredAtAdmission = $tuitionDeferredAtAdmission
+                || (int)($planRows[0]['defer_tuition_until_admission_paid'] ?? 0) === 1;
             $billingMode = strtolower((string)($planRows[0]['billing_mode'] ?? 'installments'));
             $requiredInvoices = array_values(array_filter(
                 $planRows,
@@ -193,6 +199,7 @@ class AdmissionPaymentGateService {
             }
             if (empty($requiredInvoices)) {
                 $tuitionFirstPaid = false;
+                if ((int)($planRows[0]['defer_tuition_until_admission_paid'] ?? 0) === 1) $tuitionHeld = true;
                 break;
             }
             array_push($tuitionRequiredInvoices, ...$requiredInvoices);
@@ -203,7 +210,6 @@ class AdmissionPaymentGateService {
                 }
             }
         }
-
         $tuitionUnpriced = false;
         foreach ($tuitionPlans as $planRows) {
             $first = $planRows[0] ?? [];
@@ -218,7 +224,7 @@ class AdmissionPaymentGateService {
             }
         }
         $requirementsConfigured = !empty($admissionPlans) && !empty($tuitionPlans) && !$tuitionUnpriced;
-        $eligible = $requirementsConfigured && $admissionPaid && ($admissionInstallments || $tuitionFirstPaid);
+        $eligible = $requirementsConfigured && $admissionPaid && ($admissionInstallments || $tuitionDeferredAtAdmission || $tuitionFirstPaid);
         $missing = [];
         if (empty($admissionPlans)) {
             $missing[] = 'admission fee package';
@@ -229,7 +235,7 @@ class AdmissionPaymentGateService {
             $missing[] = 'tuition fee package';
         } elseif ($tuitionUnpriced) {
             $missing[] = 'priced tuition fee package';
-        } elseif (!$tuitionFirstPaid && !$admissionInstallments) {
+        } elseif (!$tuitionFirstPaid && !$admissionInstallments && !$tuitionDeferredAtAdmission) {
             $missing[] = 'required paid tuition invoice';
         }
 
@@ -245,7 +251,7 @@ class AdmissionPaymentGateService {
             }
         }
         $requiredNow = [];
-        foreach (array_merge($admissionRequiredInvoices, $admissionInstallments ? [] : $tuitionFirstInvoices) as $row) {
+        foreach (array_merge($admissionRequiredInvoices, ($admissionInstallments || $tuitionDeferredAtAdmission) ? [] : $tuitionFirstInvoices) as $row) {
             $requiredNow[(int)$row['assignment_id'] . ':' . (int)$row['invoice_id']] = $row;
         }
         $sum = static function(array $invoices, string $field): float {
@@ -327,6 +333,7 @@ class AdmissionPaymentGateService {
             'requirements_configured' => $requirementsConfigured,
             'admission_paid' => $admissionPaid,
             'admission_installments' => $admissionInstallments,
+            'tuition_held' => $tuitionHeld,
             'admission_fully_paid' => $admissionFullyPaid,
             'tuition_first_paid' => $tuitionFirstPaid,
             'admission_invoices' => $admissionInvoices,
@@ -346,7 +353,7 @@ class AdmissionPaymentGateService {
             'concession_pending' => $concessionPending,
             'missing' => $missing,
             'message' => $eligible
-                ? ($admissionInstallments ? 'Initial admission installment is paid; later admission and tuition charges remain payable.' : 'Required admission fees are paid or authority-exempted.')
+                ? (($admissionInstallments || $tuitionDeferredAtAdmission) ? 'Admission payment received; tuition follows its separate billing schedule.' : 'Required admission fees are paid or authority-exempted.')
                 : 'Admission requires ' . implode(' and ', $missing) . '.',
         ];
     }
@@ -366,7 +373,7 @@ class AdmissionPaymentGateService {
             return ['status' => 'noop'] + $eligibility;
         }
 
-        if (!empty($eligibility['admission_installments']) && !empty($eligibility['admission_fully_paid'])) {
+        if (!empty($eligibility['admission_fully_paid'])) {
             $nextMonth = (new DateTimeImmutable('first day of next month', $this->instTz))->format('Y-m-d');
             $startTuition = $this->conn->prepare("UPDATE student_fee_plan_assignments a
                 SET a.next_due_date = CASE WHEN a.first_due_date > ? THEN a.first_due_date ELSE ? END
@@ -558,6 +565,7 @@ class AdmissionPaymentGateService {
             'requirements_configured' => false,
             'admission_paid' => false,
             'admission_installments' => false,
+            'tuition_held' => false,
             'admission_fully_paid' => false,
             'tuition_first_paid' => false,
             'admission_invoices' => [],

@@ -1382,6 +1382,82 @@ try {
         provisionalAssert((float)($tuitionArrangement[0]['next_charge_amount'] ?? 0) === 3000.0,
             'The fee ledger suggests the Rs. 3,000 second installment');
     }
+
+    // Admission-only collection: Rs. 20,000 now, eight Rs. 5,000 tuition months later.
+    $conn->query("UPDATE technologies SET seat_capacity = 100 WHERE id = {$technologyId}");
+    $monthlyPlanName = "DEV_TEST_Monthly_Tuition_{$suffix}";
+    $monthlyPlanAmount = 40000.00;
+    $monthlyPlanStmt = $conn->prepare("INSERT INTO fee_plans (institution_id, name, plan_type, total_amount, is_active) VALUES (?, ?, 'tuition', ?, 1)");
+    $monthlyPlanStmt->bind_param('isd', $institutionId, $monthlyPlanName, $monthlyPlanAmount);
+    $monthlyPlanStmt->execute();
+    $monthlyPlanId = (int)$monthlyPlanStmt->insert_id;
+    $planIds[] = $monthlyPlanId;
+    $monthlyPlanStmt->close();
+    $monthlyItem = $conn->prepare("INSERT INTO fee_plan_items (plan_id, label, amount, sort_order) VALUES (?, 'Tuition Fee', ?, 1)");
+    $monthlyItem->bind_param('id', $monthlyPlanId, $monthlyPlanAmount);
+    $monthlyItem->execute();
+    $monthlyItem->close();
+    $admissionOnlyVoucher = $makeVoucher("DEV_TEST Admission Only {$suffix}");
+    provisionalAssert(($voucherService->markPaid((int)$admissionOnlyVoucher['id'], $email)['status'] ?? '') === 'success',
+        'Admission-only fixture has a paid form voucher');
+    $admissionOnlyPayload = $payload((string)$admissionOnlyVoucher['voucher_no']);
+    $admissionOnlyPayload['fee_plan_assignments'][0] = [
+        'fee_plan_id' => $depositPlanId, 'billing_mode' => 'one_time', 'first_due_date' => $businessDate,
+    ];
+    $admissionOnlyPayload['fee_plan_assignments'][1] = [
+        'fee_plan_id' => $monthlyPlanId, 'billing_mode' => 'installments', 'installment_count' => 8,
+        'initial_installment_count' => 0, 'first_installment_amount' => 5000,
+        'recurring_amount' => 5000, 'interval_months' => 1, 'first_due_date' => $businessDate,
+    ];
+    $admissionOnlyCreated = $provisionalService->createFromPaidVoucher($admissionOnlyPayload, $email);
+    provisionalAssert(($admissionOnlyCreated['status'] ?? '') === 'success', 'Admission-only plan creates a provisional admission');
+    $admissionOnlyStudentId = (int)($admissionOnlyCreated['student_id'] ?? 0);
+    if ($admissionOnlyStudentId > 0) $studentIds[] = $admissionOnlyStudentId;
+    $admissionOnlyInvoices = $conn->query("SELECT a.financial_purpose, i.id, i.total_amount FROM fee_invoices i
+        JOIN student_fee_plan_assignments a ON a.id = i.fee_assignment_id AND a.institution_id = i.institution_id
+        WHERE i.institution_id = {$institutionId} AND i.student_id = {$admissionOnlyStudentId}")->fetch_all(MYSQLI_ASSOC);
+    provisionalAssert(count($admissionOnlyInvoices) === 1 && $admissionOnlyInvoices[0]['financial_purpose'] === 'admission'
+        && (float)$admissionOnlyInvoices[0]['total_amount'] === 20000.0,
+        'Initial challans contain only the Rs. 20,000 admission fee');
+    $admissionOnlyTuition = $conn->query("SELECT id, next_due_date, next_installment_no, contract_net_amount FROM student_fee_plan_assignments
+        WHERE institution_id = {$institutionId} AND student_id = {$admissionOnlyStudentId} AND financial_purpose = 'tuition' LIMIT 1")->fetch_assoc() ?: [];
+    provisionalAssert(array_key_exists('next_due_date', $admissionOnlyTuition) && $admissionOnlyTuition['next_due_date'] === null
+        && (int)($admissionOnlyTuition['next_installment_no'] ?? 0) === 1
+        && (float)($admissionOnlyTuition['contract_net_amount'] ?? 0) === 40000.0,
+        'Eight-month tuition contract is held without an immediate charge');
+    $admissionOnlyLifecycle = (new StudentPaymentLifecycleService($conn, $institutionId))->get($admissionOnlyStudentId);
+    $admissionOnlyPlanned = array_values(array_filter($admissionOnlyLifecycle['rows'] ?? [], static fn(array $row): bool =>
+        ($row['kind'] ?? '') === 'planned' && ($row['purpose'] ?? '') === 'tuition'));
+    provisionalAssert(count($admissionOnlyPlanned) === 8
+        && (float)($admissionOnlyPlanned[0]['amount'] ?? 0) === 5000.0
+        && (string)($admissionOnlyPlanned[0]['due_date'] ?? '') >= (new DateTimeImmutable('first day of next month', new DateTimeZone('Asia/Karachi')))->format('Y-m-d'),
+        'Payment lifecycle shows eight Rs. 5,000 tuition months starting next month');
+    $admissionOnlyGate = new AdmissionPaymentGateService($conn, $institutionId);
+    provisionalAssert(empty($admissionOnlyGate->getEligibility($admissionOnlyStudentId)['eligible']),
+        'Admission remains blocked until Rs. 20,000 is paid');
+    $admissionOnlyInvoiceId = (int)$admissionOnlyInvoices[0]['id'];
+    $conn->query("UPDATE fee_invoices SET status = 'paid', paid_amount = total_amount WHERE id = {$admissionOnlyInvoiceId} AND institution_id = {$institutionId}");
+    $admissionOnlyEligibility = $admissionOnlyGate->getEligibility($admissionOnlyStudentId);
+    provisionalAssert(!empty($admissionOnlyEligibility['eligible']) && !empty($admissionOnlyEligibility['tuition_held'])
+        && empty($admissionOnlyEligibility['tuition_first_paid'])
+        && (float)($admissionOnlyEligibility['fee_summary']['due_now'] ?? -1) === 0.0,
+        'Paid admission fee permits confirmation without a tuition payment');
+    $admissionOnlyGate->reconcile($admissionOnlyStudentId, $restoreActorId, $email);
+    $openedTuitionDate = (string)($conn->query("SELECT next_due_date FROM student_fee_plan_assignments WHERE id = "
+        . (int)$admissionOnlyTuition['id'] . " AND institution_id = {$institutionId}")->fetch_assoc()['next_due_date'] ?? '');
+    provisionalAssert($openedTuitionDate >= (new DateTimeImmutable('first day of next month', new DateTimeZone('Asia/Karachi')))->format('Y-m-d'),
+        'First tuition installment opens no earlier than next month');
+    provisionalAssert(!empty($admissionOnlyGate->getEligibility($admissionOnlyStudentId)['eligible']),
+        'Releasing next-month tuition does not revoke admission eligibility');
+    $conn->query("UPDATE students SET status = 'active' WHERE id = {$admissionOnlyStudentId} AND institution_id = {$institutionId}");
+    $admissionOnlyPreview = (new FeeInvoiceService($conn, $institutionId, $sessionId))
+        ->getScheduledBillingRunPreview(substr($openedTuitionDate, 0, 7), 'All', null, null,
+            'monthly_installments', $admissionOnlyStudentId);
+    $firstTuitionRows = array_values(array_filter($admissionOnlyPreview['rows'] ?? [], static fn(array $row): bool =>
+        (int)($row['assignment_id'] ?? 0) === (int)$admissionOnlyTuition['id']));
+    provisionalAssert(($admissionOnlyPreview['status'] ?? '') === 'success' && count($firstTuitionRows) === 1
+        && (float)($firstTuitionRows[0]['balance_amount'] ?? 0) === 5000.0,
+        'Next-month billing previews the first Rs. 5,000 tuition installment');
 } finally {
     if ($admissionUpdateFailureTrigger !== '') {
         $conn->query("DROP TRIGGER IF EXISTS `{$admissionUpdateFailureTrigger}`");
