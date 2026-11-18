@@ -840,6 +840,64 @@ class StudentCredentialService {
         return $ids;
     }
 
+    public function getSlipRoster(array $filters): array {
+        unset($filters['uninitialized_only']);
+        $filter = self::buildCredentialFilterConditions($this->institutionId, $filters);
+        $status = (string)($filters['slip_status'] ?? '');
+        $where = $filter['where_sql'];
+        if ($status === 'unmarked') $where .= ' AND css.id IS NULL';
+        elseif ($status === 'printed') $where .= " AND css.status IN ('printed','delivered')";
+        elseif ($status === 'delivered') $where .= " AND css.status = 'delivered'";
+        $sql = "SELECT s.id, s.name, s.roll_no, COALESCE(css.status, 'unmarked') AS slip_status
+            FROM students s LEFT JOIN student_credential_slip_status css
+              ON css.institution_id = s.institution_id AND css.student_id = s.id AND css.session_id = s.session_id
+            WHERE $where
+            ORDER BY LEFT(s.roll_no, LENGTH(s.roll_no) - LENGTH(SUBSTRING_INDEX(s.roll_no, '-', -1))),
+                     CAST(SUBSTRING_INDEX(s.roll_no, '-', -1) AS UNSIGNED), s.roll_no, s.id LIMIT 500";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->bind_param($filter['types'], ...$filter['params']);
+        $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $rows;
+    }
+
+    public function markSlipStatus(array $ids, string $status, string $actor): array {
+        if (!$ids || count($ids) > 500 || array_filter($ids, fn($id) => !is_scalar($id) || !ctype_digit((string)$id))
+            || !in_array($status, ['unmarked', 'printed', 'delivered'], true)) {
+            return ['status' => 'error', 'message' => 'Select 1–500 students and a valid slip status.'];
+        }
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        try {
+            $this->conn->begin_transaction();
+            $find = $this->conn->prepare('SELECT session_id FROM students WHERE institution_id = ? AND id = ? FOR UPDATE');
+            $save = $this->conn->prepare("INSERT INTO student_credential_slip_status (institution_id, student_id, session_id, status, updated_by)
+                VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE status=VALUES(status), updated_at=CURRENT_TIMESTAMP, updated_by=VALUES(updated_by)");
+            $clear = $this->conn->prepare('DELETE FROM student_credential_slip_status WHERE institution_id = ? AND student_id = ? AND session_id = ?');
+            foreach ($ids as $id) {
+                if ($id <= 0) throw new DomainException('Invalid student selection.');
+                $find->bind_param('ii', $this->institutionId, $id);
+                $find->execute();
+                $student = $find->get_result()->fetch_assoc();
+                if (!$student || (int)$student['session_id'] <= 0) throw new DomainException('A selected student is unavailable or has no session.');
+                $session = (int)$student['session_id'];
+                if ($status === 'unmarked') {
+                    $clear->bind_param('iii', $this->institutionId, $id, $session);
+                    $clear->execute();
+                } else {
+                    $save->bind_param('iiiss', $this->institutionId, $id, $session, $status, $actor);
+                    $save->execute();
+                }
+            }
+            $this->conn->commit();
+            logAdminAction($this->conn, $this->institutionId, $actor, 'CREDENTIAL_SLIP_STATUS_UPDATE', 'Marked credential slip status ' . $status . ' for student IDs ' . implode(',', $ids) . '.');
+            return ['status' => 'success', 'message' => count($ids) . ' slip statuses updated.'];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => $e instanceof DomainException ? $e->getMessage() : 'Could not update slip status.'];
+        }
+    }
+
     /**
      * Batch reset student credentials by class/section/technology and export CSV + printable slips
      */

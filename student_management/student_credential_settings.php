@@ -59,7 +59,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     }
 
     // CSRF verification for mutating operations
-    if (in_array($action, ['save_settings', 'single_reset', 'batch_reset', 'batch_init', 'batch_chunk', 'batch_finalize'], true)) {
+    if (in_array($action, ['save_settings', 'single_reset', 'batch_reset', 'batch_init', 'batch_chunk', 'batch_finalize', 'mark_slip_status'], true)) {
         $token = $_POST['csrf_token'] ?? '';
         if (empty($token) || !hash_equals($_SESSION['csrf_token'] ?? '', $token)) {
             while (ob_get_level()) ob_end_clean();
@@ -68,6 +68,19 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             echo json_encode(['status' => 'error', 'message' => 'Invalid or expired security token. Please refresh the page.']);
             exit;
         }
+    }
+
+    if ($action === 'slip_roster') {
+        while (ob_get_level()) ob_end_clean();
+        header('Content-Type: application/json');
+        echo json_encode(['status' => 'success', 'students' => $credService->getSlipRoster($_POST)]);
+        exit;
+    }
+    if ($action === 'mark_slip_status') {
+        while (ob_get_level()) ob_end_clean();
+        header('Content-Type: application/json');
+        echo json_encode($credService->markSlipStatus((array)($_POST['student_ids'] ?? []), (string)($_POST['slip_status'] ?? ''), $admin_email));
+        exit;
     }
 
     // 2. Save Policy Settings
@@ -506,6 +519,11 @@ if (($_GET['action'] ?? '') === 'print_slips') {
 
     // 3. Filter-based Read-Only Batch Slips (Without mutating any student passwords)
     if (empty($slips) && empty($singleId) && empty($batchKey)) {
+        if (isset($_GET['selected_ids']) && (!is_array($_GET['selected_ids']) || !$_GET['selected_ids'] || count($_GET['selected_ids']) > 500
+            || array_filter($_GET['selected_ids'], fn($id) => !is_scalar($id) || !ctype_digit((string)$id) || (int)$id <= 0))) {
+            http_response_code(400);
+            exit('Select no more than 500 students.');
+        }
         $filterRows = $credService->getFilterSlipData($_GET, 500);
         foreach ($filterRows as $row) {
             $sid = (int)$row['id'];
