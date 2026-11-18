@@ -318,38 +318,47 @@ class IdCardService {
     /**
      * Count active students matching filters for pre-generation calculation.
      */
-    public static function countStudents(mysqli $conn, int $inst_id, int $dept_id, int $tech_id, int $sess_id, string $class_name = '', string $section = ''): array {
-        $where = "WHERE institution_id = ?";
+    public static function countStudents(mysqli $conn, int $inst_id, int $dept_id, int $tech_id, int $sess_id, string $class_name = '', string $section = '', string $cardStatus = ''): array {
+        $where = "WHERE s.institution_id = ?";
         $params = [$inst_id];
         $types = "i";
 
         if ($dept_id > 0) {
-            $where .= " AND department_id = ?";
+            $where .= " AND s.department_id = ?";
             $params[] = $dept_id;
             $types .= "i";
         }
         if ($tech_id > 0) {
-            $where .= " AND technology_id = ?";
+            $where .= " AND s.technology_id = ?";
             $params[] = $tech_id;
             $types .= "i";
         }
         if ($sess_id > 0) {
-            $where .= " AND session_id = ?";
+            $where .= " AND s.session_id = ?";
             $params[] = $sess_id;
             $types .= "i";
         }
         if ($class_name !== '') {
-            $where .= " AND class_name = ?";
+            $where .= " AND s.class_name = ?";
             $params[] = $class_name;
             $types .= "s";
         }
         if ($section !== '') {
-            $where .= " AND section = ?";
+            $where .= " AND s.section = ?";
             $params[] = $section;
             $types .= "s";
         }
 
-        $sql = "SELECT COUNT(*) as total FROM students $where AND status = 'active'";
+        if ($cardStatus === 'unmarked') $where .= ' AND cs.id IS NULL';
+        elseif ($cardStatus === 'printed') $where .= " AND cs.status IN ('printed', 'delivered')";
+        elseif ($cardStatus === 'delivered') {
+            $where .= ' AND cs.status = ?';
+            $params[] = $cardStatus;
+            $types .= 's';
+        }
+        $sql = "SELECT COUNT(*) as total FROM students s LEFT JOIN student_id_card_status cs
+            ON cs.institution_id = s.institution_id AND cs.student_id = s.id AND cs.session_id = s.session_id
+            $where AND s.status = 'active'";
         $stmt = $conn->prepare($sql);
         if (!$stmt) {
             return ['success' => false, 'count' => 0, 'message' => $conn->error];
@@ -368,38 +377,48 @@ class IdCardService {
     /**
      * Query students for batch printing with filters including class and section.
      */
-    public static function loadStudents(mysqli $conn, int $inst_id, array $institution, int $dept_id, int $tech_id, int $sess_id, string $fee_filter, string $class_name = '', string $section = ''): array {
-        $where = "WHERE institution_id = ?";
+    public static function loadStudents(mysqli $conn, int $inst_id, array $institution, int $dept_id, int $tech_id, int $sess_id, string $fee_filter, string $class_name = '', string $section = '', string $cardStatus = ''): array {
+        $where = "WHERE s.institution_id = ?";
         $params = [$inst_id];
         $types = "i";
 
         if ($dept_id > 0) {
-            $where .= " AND department_id = ?";
+            $where .= " AND s.department_id = ?";
             $params[] = $dept_id;
             $types .= "i";
         }
         if ($tech_id > 0) {
-            $where .= " AND technology_id = ?";
+            $where .= " AND s.technology_id = ?";
             $params[] = $tech_id;
             $types .= "i";
         }
         if ($sess_id > 0) {
-            $where .= " AND session_id = ?";
+            $where .= " AND s.session_id = ?";
             $params[] = $sess_id;
             $types .= "i";
         }
         if ($class_name !== '') {
-            $where .= " AND class_name = ?";
+            $where .= " AND s.class_name = ?";
             $params[] = $class_name;
             $types .= "s";
         }
         if ($section !== '') {
-            $where .= " AND section = ?";
+            $where .= " AND s.section = ?";
             $params[] = $section;
             $types .= "s";
         }
 
-        $sql = "SELECT id, roll_no, name FROM students $where AND status = 'active' ORDER BY roll_no";
+        if ($cardStatus === 'unmarked') $where .= ' AND cs.id IS NULL';
+        elseif ($cardStatus === 'printed') $where .= " AND cs.status IN ('printed', 'delivered')";
+        elseif ($cardStatus === 'delivered') {
+            $where .= ' AND cs.status = ?';
+            $params[] = $cardStatus;
+            $types .= 's';
+        }
+        $sql = "SELECT s.id, s.roll_no, s.name, COALESCE(cs.status, 'unmarked') AS card_status
+            FROM students s LEFT JOIN student_id_card_status cs
+            ON cs.institution_id = s.institution_id AND cs.student_id = s.id AND cs.session_id = s.session_id
+            $where AND s.status = 'active' ORDER BY s.roll_no";
         $stmt = $conn->prepare($sql);
         if (!$stmt) {
             return ['success' => false, 'message' => 'Database query failed: ' . $conn->error];
@@ -428,15 +447,23 @@ class IdCardService {
             while ($s = $res->fetch_assoc()) {
                 $searchStr = htmlspecialchars(strtolower($s['name'] . ' ' . $s['roll_no']), ENT_QUOTES, 'UTF-8');
                 $checkboxId = 'studentSelect' . (int)$s['id'];
+                $cardLabel = ucfirst((string)$s['card_status']);
+                $cardClass = $s['card_status'] === 'delivered' ? 'text-bg-success' : ($s['card_status'] === 'printed' ? 'text-bg-primary' : 'text-bg-secondary');
                 $html .= '<label class="list-group-item student-row-item align-items-center gap-3 py-2.5 px-3" for="' . $checkboxId . '" data-search="' . $searchStr . '" style="display: flex;">
                             <input type="checkbox" class="form-check-input student-checkbox mt-0" id="' . $checkboxId . '" name="student_ids[]" value="' . (int)$s['id'] . '">
                             <div class="flex-grow-1">
                                 <div class="fw-bold small text-dark">' . htmlspecialchars($s['name']) . '</div>
                                 <div class="text-muted small" style="font-size: 0.78rem;">Roll No: ' . htmlspecialchars($s['roll_no']) . '</div>
                             </div>
+                            <span class="badge ' . $cardClass . '">' . $cardLabel . '</span>
                           </label>';
             }
             $html .= '<div class="p-3 sticky-bottom bg-white border-top shadow-sm">
+                        <div class="d-flex flex-wrap gap-2 mb-2">
+                            <button type="button" class="btn btn-outline-secondary btn-sm id-card-mark" data-status="unmarked">Mark unmarked</button>
+                            <button type="button" class="btn btn-outline-primary btn-sm id-card-mark" data-status="printed">Mark printed</button>
+                            <button type="button" class="btn btn-outline-success btn-sm id-card-mark" data-status="delivered">Mark delivered</button>
+                        </div>
                         <button type="button" id="printSelectedBtn" class="btn btn-primary w-100 fw-bold rounded-pill py-2.5 d-flex align-items-center justify-content-center gap-2">
                             <i class="ti ti-printer"></i> Generate Print Batch
                         </button>
@@ -444,6 +471,46 @@ class IdCardService {
         }
         $stmt->close();
         return ['success' => true, 'html' => $html];
+    }
+
+    public static function markCardStatus(mysqli $conn, int $instId, array $ids, string $status, string $actor): array {
+        if (count($ids) > 200 || array_filter($ids, fn($id) => !is_scalar($id) || !ctype_digit((string)$id))) {
+            return ['success' => false, 'message' => 'Select 1–200 valid students.'];
+        }
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ids), fn($id) => $id > 0)));
+        if (!$ids || count($ids) > 200 || !in_array($status, ['unmarked', 'printed', 'delivered'], true)) {
+            return ['success' => false, 'message' => 'Select 1–200 students and a valid card status.'];
+        }
+        try {
+            $conn->begin_transaction();
+            $find = $conn->prepare("SELECT session_id FROM students WHERE institution_id = ? AND id = ? AND status = 'active' FOR UPDATE");
+            $save = $conn->prepare("INSERT INTO student_id_card_status (institution_id, student_id, session_id, status, updated_by)
+                VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE status = VALUES(status), updated_at = CURRENT_TIMESTAMP, updated_by = VALUES(updated_by)");
+            $clear = $conn->prepare('DELETE FROM student_id_card_status WHERE institution_id = ? AND student_id = ? AND session_id = ?');
+            foreach ($ids as $id) {
+                $find->bind_param('ii', $instId, $id);
+                $find->execute();
+                $student = $find->get_result()->fetch_assoc();
+                if (!$student || (int)$student['session_id'] <= 0) throw new DomainException('One selected student is unavailable or has no session.');
+                $sessionId = (int)$student['session_id'];
+                if ($status === 'unmarked') {
+                    $clear->bind_param('iii', $instId, $id, $sessionId);
+                    $clear->execute();
+                } else {
+                    $save->bind_param('iiiss', $instId, $id, $sessionId, $status, $actor);
+                    $save->execute();
+                }
+            }
+            $find->close();
+            $save->close();
+            $clear->close();
+            $conn->commit();
+            logAdminAction($conn, $instId, $actor, 'ID_CARD_STATUS_UPDATE', 'Marked ID card status ' . $status . ' for student IDs ' . implode(',', $ids) . '.');
+            return ['success' => true, 'message' => count($ids) . ' student card status' . (count($ids) === 1 ? '' : 'es') . ' updated.'];
+        } catch (Throwable $e) {
+            $conn->rollback();
+            return ['success' => false, 'message' => $e instanceof DomainException ? $e->getMessage() : 'Could not update card status.'];
+        }
     }
 
     /**
