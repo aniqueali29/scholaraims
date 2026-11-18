@@ -1134,7 +1134,7 @@ class DaybookService {
         return $this->postVoucher($typeCode, $paymentDate, $entries, $narration, $createdBy, 'fee_payment', $paymentId, $manageTransaction);
     }
 
-    public function postAdmissionFormCollectionVoucher(int $formVoucherId, ?int $createdBy = null, bool $manageTransaction = true): array {
+    public function postAdmissionFormCollectionVoucher(int $formVoucherId, ?int $createdBy = null, bool $manageTransaction = true, ?string $postingDate = null): array {
         if ($formVoucherId <= 0) {
             return ['success' => false, 'message' => 'Invalid admission form voucher ID.'];
         }
@@ -1183,7 +1183,7 @@ class DaybookService {
         $voucherNo = (string)$formVoucher['voucher_no'];
         $candidate = trim((string)$formVoucher['candidate_name']);
         $paidAt = substr((string)($formVoucher['paid_at'] ?? ''), 0, 10);
-        $paymentDate = DateTime::createFromFormat('Y-m-d', $paidAt) ? $paidAt : date('Y-m-d');
+        $paymentDate = $postingDate ?? (DateTime::createFromFormat('Y-m-d', $paidAt) ? $paidAt : date('Y-m-d'));
         $entries = [
             [
                 'account_id' => (int)$debitAccount['id'],
