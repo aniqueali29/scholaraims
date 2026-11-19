@@ -63,6 +63,7 @@ $cases = [
     ['GET',  '/print-final-settlements'],
     ['GET',  '/student_management/print_timetable.php'],
     ['GET',  '/print-timetable'],
+    ['GET',  '/print-staff-access-handover?id=1'],
     ['GET',  '/student_management/print_student_dossier.php'],
     ['GET',  '/student_management/print_student_dossier.php?student_id=1'],
     ['GET',  '/print-dossier'],

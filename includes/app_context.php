@@ -33,6 +33,7 @@ if (PHP_SAPI !== 'cli' && !defined('APP_SHELL_LOADED')) {
                 'print_timetable.php',
                 'print_student_dossier.php',
                 'print_uniform_form.php',
+                'print_staff_access_handover.php',
                 'id_card_print.php'
             ];
             $isAjaxOrWorker = str_contains(strtolower($scriptBase), 'ajax') || str_ends_with(strtolower($scriptBase), '_worker.php');

@@ -2735,12 +2735,18 @@ class TimetableService {
     /**
      * Get full overview of registered classes, sections, and counters for Manage Classes view.
      */
-    public function getClassManagementOverview(): array {
+    public function getClassManagementOverview(?array $allowedTechnologyIds = null): array {
         require_once __DIR__ . '/LifecycleFeature.php';
+
+        $restricted = $allowedTechnologyIds !== null;
+        $allowedTechnologyIds = array_values(array_unique(array_filter(array_map('intval', $allowedTechnologyIds ?? []), static fn(int $id): bool => $id > 0)));
+        $scopeSql = $restricted
+            ? ($allowedTechnologyIds ? ' AND technology_id IN (' . implode(',', array_fill(0, count($allowedTechnologyIds), '?')) . ')' : ' AND 1 = 0')
+            : '';
 
         if (LifecycleFeature::isAvailable($this->conn) && $this->active_session_id > 0) {
             $activeRosterSql = "
-                SELECT sa.student_id AS id, sa.class_name, sa.section
+                SELECT sa.student_id AS id, sa.class_name, sa.section, sa.technology_id
                 FROM student_admissions sa
                 JOIN students s
                   ON s.id = sa.student_id
@@ -2749,7 +2755,7 @@ class TimetableService {
                   AND sa.academic_session_id = ?
                   AND sa.status = 'active'
                 UNION ALL
-                SELECT s.id, s.class_name, s.section
+                SELECT s.id, s.class_name, s.section, s.technology_id
                 FROM students s
                 LEFT JOIN student_admissions sa
                   ON sa.student_id = s.id
@@ -2770,13 +2776,19 @@ class TimetableService {
             ];
         } else {
             $activeRosterSql = "
-                SELECT id, class_name, section
+                SELECT id, class_name, section, technology_id
                 FROM students
                 WHERE institution_id = ?
                   AND status = 'active'
             ";
             $activeRosterTypes = 'i';
             $activeRosterParams = [$this->institution_id];
+        }
+
+        $activeRosterSql = 'SELECT * FROM (' . $activeRosterSql . ') roster WHERE 1 = 1' . $scopeSql;
+        if ($restricted && $allowedTechnologyIds) {
+            $activeRosterTypes .= str_repeat('i', count($allowedTechnologyIds));
+            array_push($activeRosterParams, ...$allowedTechnologyIds);
         }
 
         $class_meta = [];
@@ -2873,9 +2885,10 @@ class TimetableService {
         }
 
         $total_subjects = 0;
-        $stmt_sub = $this->conn->prepare("SELECT COUNT(*) as cnt FROM subjects WHERE institution_id = ? AND COALESCE(is_archived, 0) = 0");
+        $stmt_sub = $this->conn->prepare("SELECT COUNT(*) as cnt FROM subjects WHERE institution_id = ? AND COALESCE(is_archived, 0) = 0{$scopeSql}");
         if ($stmt_sub) {
-            $stmt_sub->bind_param("i", $this->institution_id);
+            $subjectParams = [$this->institution_id, ...($restricted && $allowedTechnologyIds ? $allowedTechnologyIds : [])];
+            $stmt_sub->bind_param('i' . ($restricted ? str_repeat('i', count($allowedTechnologyIds)) : ''), ...$subjectParams);
             $stmt_sub->execute();
             $total_subjects = (int)($stmt_sub->get_result()->fetch_assoc()['cnt'] ?? 0);
             $stmt_sub->close();

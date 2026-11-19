@@ -100,6 +100,7 @@ RewriteRule ^student_management/print-dossier/?$ student_management/print_studen
 RewriteRule ^print-uniform-form/?$ student_management/print_uniform_form.php [QSA,L]
 RewriteRule ^student_management/print-uniform-form/?$ student_management/print_uniform_form.php [QSA,L]
 RewriteRule ^print_uniform_form\.php$ student_management/print_uniform_form.php [QSA,L]
+RewriteRule ^print-staff-access-handover/?$ student_management/settings/print_staff_access_handover.php [QSA,L]
 RewriteRule ^print-student-dossier/?$ student_management/print_student_dossier.php [QSA,L]
 RewriteRule ^student_management/print-student-dossier/?$ student_management/print_student_dossier.php [QSA,L]
 RewriteRule ^student-dossier/print/?$ student_management/print_student_dossier.php [QSA,L]

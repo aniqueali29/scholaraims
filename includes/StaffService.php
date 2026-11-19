@@ -843,6 +843,72 @@ class StaffService {
         return ['success' => true, 'data' => $staff];
     }
 
+    /** Read-only, tenant-scoped facts for a staff access handover preview. */
+    public function getAccessHandoverData(int $institutionId, int $staffId, string $callerRole): ?array {
+        if ($institutionId <= 0 || $staffId <= 0) return null;
+
+        $stmt = $this->conn->prepare(
+            "SELECT u.id, u.name, u.email, u.role, u.designation, u.permissions,
+                    u.staff_status, u.blocked, u.profile_lock_level,
+                    sd.name AS staff_department_name, d.name AS academic_department_name,
+                    r.role_name
+             FROM users u
+             LEFT JOIN staff_departments sd ON sd.id = u.staff_department_id AND sd.institution_id = u.institution_id
+             LEFT JOIN departments d ON d.id = u.department_id AND d.institution_id = u.institution_id
+             LEFT JOIN roles r ON r.role_slug = u.role AND r.institution_id = u.institution_id
+             WHERE u.id = ? AND u.institution_id = ? LIMIT 1"
+        );
+        if (!$stmt) return null;
+        $stmt->bind_param('ii', $staffId, $institutionId);
+        $stmt->execute();
+        $staff = $stmt->get_result()->fetch_assoc() ?: null;
+        $stmt->close();
+        if (!$staff || !self::canManageProfile($callerRole, (string)$staff['role'], (string)($staff['profile_lock_level'] ?? 'none'))
+            || strtolower((string)($staff['staff_status'] ?? 'active')) !== 'active' || (int)($staff['blocked'] ?? 0) !== 0) {
+            return null;
+        }
+
+        $permissions = RolePermissionCatalog::resolveEffectivePermissions(
+            $this->conn, $institutionId, (string)$staff['role'],
+            $staff['permissions'] !== null ? (string)$staff['permissions'] : null
+        );
+        $all = in_array('all', $permissions, true);
+        $has = static fn(string $permission): bool => $all || in_array($permission, $permissions, true);
+        $billing = [];
+        foreach ([
+            'fee_invoice_view' => 'View fee invoices',
+            'fee_invoice_issue' => 'Issue fee invoices and challans',
+            'fee_payment_collect' => 'Record student fee payments',
+            'admission_collect_fees' => 'Collect admission fees',
+            'bank_reconciliation_post' => 'Post bank reconciliations',
+            'fee_payment_reverse' => 'Reverse payments',
+            'fee_invoice_discount' => 'Apply invoice discounts',
+            'approve_fee_exemption' => 'Approve fee concessions',
+        ] as $slug => $label) {
+            if ($has($slug)) $billing[] = $label;
+        }
+        $canCollect = $has('fee_payment_collect') || $has('admission_collect_fees') || $has('bank_reconciliation_post');
+        $department = trim((string)($staff['staff_department_name'] ?? ''));
+        if ($department === '') $department = trim((string)($staff['academic_department_name'] ?? ''));
+        if ($department === '') $department = 'Department not assigned';
+        $position = trim((string)($staff['designation'] ?? ''));
+        if ($position === '') $position = trim((string)($staff['role_name'] ?? ''));
+        if ($position === '') $position = ucwords(str_replace('_', ' ', (string)$staff['role']));
+
+        return [
+            'id' => (int)$staff['id'],
+            'name' => (string)$staff['name'],
+            'username' => (string)$staff['email'],
+            'position' => $position,
+            'department' => $department,
+            'main_responsibility' => $position . ' in ' . $department . '; perform assigned work using approved ScholarAIMS access.',
+            'billing_workflow' => $billing ? implode('; ', $billing) . '.' : 'No specific billing or payment action is assigned to this account.',
+            'scope_limit' => $canCollect
+                ? 'Record money only through the authorized workflow. Refunds, reversals and corrections require separate approval.'
+                : 'Payment collection is not assigned to this account. Refer payments to authorized Finance staff.',
+        ];
+    }
+
     /**
      * Update granular module permissions for staff
      */
