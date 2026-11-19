@@ -28,6 +28,10 @@ try {
     coreAccessAssert(hasInstitutionWideAcademicScopeForRole('principal'), 'Principal retains institution-wide academic scope.');
 
     coreAccessAssert(in_array('exam_results', ModuleService::getAllowedModuleSlugs(), true), 'Exam Results can be persisted by module settings.');
+    $_SESSION = ['role' => 'staff', 'permissions' => ['admission_lifecycle', 'admission_installment_terms']];
+    coreAccessAssert(checkPermission('admission_installment_terms'), 'Assigned admission installment terms permission works without a separate module toggle.');
+    $_SESSION = ['role' => 'staff', 'permissions' => ['admission_lifecycle']];
+    coreAccessAssert(!checkPermission('admission_installment_terms'), 'Admission installment terms remain unavailable without the explicit grant.');
     $_SESSION = ['role' => 'staff', 'permissions' => ['exam_results']];
     coreAccessAssert(!checkPermission('exam_results'), 'A disabled Exam Results module blocks its assigned permission.');
 
