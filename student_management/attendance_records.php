@@ -46,7 +46,7 @@ if (empty($_SESSION['csrf_token'])) {
 $csrf_token = $_SESSION['csrf_token'];
 
 // 6. Initialize Attendance Service Layer & Fetch Filter Options
-$attendanceService = new AttendanceService($conn, $institution_id, $active_session_id, $user_id);
+$attendanceService = new AttendanceService($conn, $institution_id, $active_session_id, $user_id, (string)($_SESSION['role'] ?? ''));
 $classes = $attendanceService->getClasses();
 $sections = $attendanceService->getSections();
 $technologies = $attendanceService->getTechnologies();

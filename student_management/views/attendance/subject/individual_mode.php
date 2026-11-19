@@ -14,7 +14,7 @@
             <div class="row g-3 mb-3">
                 <div class="col-md-4">
                     <select class="form-select individual-mode-select" id="indvTech" data-attendance-change="individual-filter">
-                        <option value="0">All Technologies</option>
+                        <?php if (!$attendanceService->hasRestrictedTechnologyScope() || count($all_technologies) > 1): ?><option value="0"><?= $attendanceService->hasRestrictedTechnologyScope() ? 'All Assigned Technologies' : 'All Technologies' ?></option><?php endif; ?>
                         <?php foreach ($all_technologies as $tech): ?>
                             <option value="<?php echo $tech['id']; ?>"><?php echo htmlspecialchars($tech['dept_name'] . ' - ' . $tech['tech_name']); ?></option>
                         <?php endforeach; ?>

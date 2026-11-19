@@ -14,12 +14,56 @@ class AttendanceService {
     private $institution_id;
     private $session_id;
     private $user_id;
+    private ?array $allowedTechnologyIds = null;
 
-    public function __construct(mysqli $conn, int $institution_id, int $session_id = -1, int $user_id = 0) {
+    public function __construct(mysqli $conn, int $institution_id, int $session_id = -1, int $user_id = 0, string $actorRole = '') {
         $this->conn = $conn;
         $this->institution_id = $institution_id;
         $this->session_id = $session_id;
         $this->user_id = $user_id;
+        if ($actorRole !== '' && !hasInstitutionWideAcademicScopeForRole($actorRole)) {
+            $this->allowedTechnologyIds = [];
+            if ($user_id > 0) {
+                $stmt = $conn->prepare('SELECT DISTINCT t.id FROM user_technologies ut JOIN users u ON u.id = ut.user_id AND u.institution_id = ? AND u.blocked = 0 JOIN technologies t ON t.id = ut.technology_id JOIN departments d ON d.id = t.dept_id AND d.institution_id = u.institution_id WHERE ut.user_id = ?');
+                $stmt->bind_param('ii', $institution_id, $user_id);
+                $stmt->execute();
+                $this->allowedTechnologyIds = array_map('intval', array_column($stmt->get_result()->fetch_all(MYSQLI_ASSOC), 'id'));
+                $stmt->close();
+            }
+        }
+    }
+
+    public function isTechnologyAllowed(int $technologyId): bool {
+        return $this->allowedTechnologyIds === null || ($technologyId > 0 && in_array($technologyId, $this->allowedTechnologyIds, true));
+    }
+
+    public function hasRestrictedTechnologyScope(): bool { return $this->allowedTechnologyIds !== null; }
+
+    private function technologyScope(string $column, array &$params, string &$types): string {
+        if ($this->allowedTechnologyIds === null) return '';
+        if (!$this->allowedTechnologyIds) return ' AND 1 = 0';
+        array_push($params, ...$this->allowedTechnologyIds);
+        $types .= str_repeat('i', count($this->allowedTechnologyIds));
+        return ' AND ' . $column . ' IN (' . implode(',', array_fill(0, count($this->allowedTechnologyIds), '?')) . ')';
+    }
+
+    private function scopedCohortOptions(string $column): array {
+        if (!$this->allowedTechnologyIds) return [];
+        $placeholder = implode(',', array_fill(0, count($this->allowedTechnologyIds), '?'));
+        $sessionSql = $this->session_id > 0 ? ' AND session_id = ?' : '';
+        $admissionSessionSql = $this->session_id > 0 ? ' AND academic_session_id = ?' : '';
+        $sql = "SELECT DISTINCT {$column} AS value FROM students WHERE institution_id = ? AND status = 'active'{$sessionSql} AND technology_id IN ({$placeholder}) AND {$column} IS NOT NULL AND {$column} != ''
+                UNION SELECT DISTINCT {$column} AS value FROM student_admissions WHERE institution_id = ? AND status = 'active'{$admissionSessionSql} AND technology_id IN ({$placeholder}) AND {$column} IS NOT NULL AND {$column} != ''";
+        $params = [$this->institution_id, ...($this->session_id > 0 ? [$this->session_id] : []), ...$this->allowedTechnologyIds,
+                   $this->institution_id, ...($this->session_id > 0 ? [$this->session_id] : []), ...$this->allowedTechnologyIds];
+        $types = 'i' . ($this->session_id > 0 ? 'i' : '') . str_repeat('i', count($this->allowedTechnologyIds));
+        $stmt = $this->conn->prepare($sql);
+        $stmt->bind_param($types . $types, ...$params);
+        $stmt->execute();
+        $values = array_column($stmt->get_result()->fetch_all(MYSQLI_ASSOC), 'value');
+        $stmt->close();
+        natcasesort($values);
+        return array_values($values);
     }
 
     private function resolveActorEmail(): string {
@@ -51,7 +95,7 @@ class AttendanceService {
         $stmt->execute();
         $scope = $stmt->get_result()->fetch_assoc() ?: null;
         $stmt->close();
-        return $scope;
+        return $scope && $this->isTechnologyAllowed((int)$scope['technology_id']) ? $scope : null;
     }
 
     private function resolveRequestedSubjectScope(array $subject, string $className, string $section, int $technologyId): array {
@@ -226,16 +270,16 @@ class AttendanceService {
      */
     public function getTechnologies(): array {
         static $techCache = [];
-        if (isset($techCache[$this->institution_id])) return $techCache[$this->institution_id];
+        if (isset($techCache[$this->institution_id])) return array_values(array_filter($techCache[$this->institution_id], fn(array $tech): bool => $this->isTechnologyAllowed((int)$tech['id'])));
         if (session_status() !== PHP_SESSION_NONE && isset($_SESSION['att_tech_cache'][$this->institution_id]) && ($_SESSION['att_tech_cache'][$this->institution_id]['expires'] ?? 0) > time()) {
             $techCache[$this->institution_id] = $_SESSION['att_tech_cache'][$this->institution_id]['data'];
-            return $techCache[$this->institution_id];
+            return array_values(array_filter($techCache[$this->institution_id], fn(array $tech): bool => $this->isTechnologyAllowed((int)$tech['id'])));
         }
 
         $technologies = [];
         $query = "SELECT t.id, t.name as tech_name, d.name as dept_name 
                   FROM technologies t 
-                  JOIN departments d ON t.dept_id = d.id AND t.institution_id = d.institution_id
+                  JOIN departments d ON t.dept_id = d.id
                   WHERE d.institution_id = ? 
                   ORDER BY d.name, t.name";
         $stmt = $this->conn->prepare($query);
@@ -256,13 +300,14 @@ class AttendanceService {
                 'expires' => time() + 60
             ];
         }
-        return $technologies;
+        return array_values(array_filter($technologies, fn(array $tech): bool => $this->isTechnologyAllowed((int)$tech['id'])));
     }
 
     /**
      * Fetch distinct classes for active students
      */
     public function getClasses(): array {
+        if ($this->allowedTechnologyIds !== null) return $this->scopedCohortOptions('class_name');
         static $classCache = [];
         $key = 'v2_' . $this->institution_id . '_' . $this->session_id;
         if (isset($classCache[$key])) return $classCache[$key];
@@ -289,6 +334,7 @@ class AttendanceService {
      * Fetch distinct sections for active students
      */
     public function getSections(): array {
+        if ($this->allowedTechnologyIds !== null) return $this->scopedCohortOptions('section');
         static $secCache = [];
         $key = $this->institution_id . '_' . $this->session_id;
         if (isset($secCache[$key])) return $secCache[$key];
@@ -335,7 +381,7 @@ class AttendanceService {
      */
     public function getSubjectsForClass(string $class_name, string $section = '', int $tech_id = 0, string $day_of_week = ''): array {
         $subjects = [];
-        if (empty($class_name)) return $subjects;
+        if (empty($class_name) || ($tech_id > 0 && !$this->isTechnologyAllowed($tech_id))) return $subjects;
 
         if ($section === 'All Sections' || $section === 'All') {
             $section = '';
@@ -358,6 +404,7 @@ class AttendanceService {
             $params[] = $tech_id;
             $types .= "i";
         }
+        $sql .= $this->technologyScope('s.technology_id', $params, $types);
 
         if (!empty($day_of_week)) {
             $sql .= " AND EXISTS (
@@ -403,7 +450,7 @@ class AttendanceService {
      */
     public function getStudentsForAttendance(string $date, int $subject_id, string $class_name, string $section = '', int $tech_id = 0): array {
         $students = [];
-        if (empty($class_name)) return $students;
+        if (empty($class_name) || ($tech_id > 0 && !$this->isTechnologyAllowed($tech_id))) return $students;
 
         require_once __DIR__ . '/LifecycleFeature.php';
         $hasLifecycle = LifecycleFeature::isAvailable($this->conn);
@@ -466,6 +513,8 @@ class AttendanceService {
                 $types .= 'i';
             }
 
+            $query .= $this->technologyScope('COALESCE(sa.technology_id, s.technology_id)', $params, $types);
+
             $query .= " ORDER BY COALESCE(sa.class_name, s.class_name), COALESCE(sa.section, s.section), COALESCE(sa.roll_number, s.roll_no)";
         } else {
             // Legacy schema fallback
@@ -509,6 +558,8 @@ class AttendanceService {
                 $types .= 'i';
             }
 
+            $query .= $this->technologyScope('s.technology_id', $params, $types);
+
             $query .= " ORDER BY s.class_name, s.section, s.roll_no";
         }
 
@@ -529,6 +580,7 @@ class AttendanceService {
      * Compute summary statistics (total, present, absent, late, excused, remaining)
      */
     public function getAttendanceStats(string $date, int $subject_id, string $class_name = '', string $section = '', int $tech_id = 0): array {
+        if ($tech_id > 0 && !$this->isTechnologyAllowed($tech_id)) return ['total' => 0, 'present' => 0, 'absent' => 0, 'late' => 0, 'excused' => 0, 'remaining' => 0];
         require_once __DIR__ . '/LifecycleFeature.php';
         $hasLifecycle = LifecycleFeature::isAvailable($this->conn);
 
@@ -569,6 +621,7 @@ class AttendanceService {
                 $st_params[] = $tech_id;
                 $st_types .= "i";
             }
+            $stats_query .= $this->technologyScope('COALESCE(sa.technology_id, s.technology_id)', $st_params, $st_types);
 
             if (!empty($class_name)) {
                 $stats_query .= " AND COALESCE(sa.class_name, s.class_name) = ?";
@@ -612,6 +665,7 @@ class AttendanceService {
                 $st_params[] = $tech_id;
                 $st_types .= "i";
             }
+            $stats_query .= $this->technologyScope('s.technology_id', $st_params, $st_types);
 
             if (!empty($class_name)) {
                 $stats_query .= " AND s.class_name = ?";
@@ -689,7 +743,7 @@ class AttendanceService {
         $subjectStmt->execute();
         $subject = $subjectStmt->get_result()->fetch_assoc();
         $subjectStmt->close();
-        if (!$subject) {
+        if (!$subject || !$this->isTechnologyAllowed((int)($subject['technology_id'] ?? 0))) {
             $this->conn->rollback();
             return ['success' => false, 'marked' => 0, 'message' => 'Selected subject is unavailable.'];
         }
@@ -1569,6 +1623,7 @@ class AttendanceService {
             $params[] = $tech_id;
             $types .= "i";
         }
+        $query .= $this->technologyScope('technology_id', $params, $types);
 
         $query .= " GROUP BY class_name, IFNULL(section, '')";
 
@@ -1652,6 +1707,8 @@ class AttendanceService {
             $params[] = $tech_id;
             $types .= "i";
         }
+        $scope = $this->technologyScope('a.technology_id', $params, $types);
+        if ($scope !== '') $where[] = substr($scope, 5);
 
         $where_clause = implode(" AND ", $where);
 
@@ -1826,6 +1883,8 @@ class AttendanceService {
             $stu_params[] = $section;
             $stu_types .= "s";
         }
+        $scope = $this->technologyScope('s.technology_id', $stu_params, $stu_types);
+        if ($scope !== '') $stu_where[] = substr($scope, 5);
 
         $stu_sql = "SELECT 
                         s.id as student_id,
@@ -1876,6 +1935,8 @@ class AttendanceService {
             $att_params[] = $subject_id;
             $att_types .= "i";
         }
+        $scope = $this->technologyScope('a.technology_id', $att_params, $att_types);
+        if ($scope !== '') $att_where[] = substr($scope, 5);
 
         $att_sql = "SELECT 
                         a.id as attendance_id,
@@ -2546,7 +2607,7 @@ class AttendanceService {
         $res = $stmt->get_result()->fetch_assoc();
         $stmt->close();
 
-        if ($res) {
+        if ($res && $this->isTechnologyAllowed((int)$res['technology_id'])) {
             $protocol = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? "https" : "http";
             $qr_url = "$protocol://" . $host . $phpSelfDir . "/mark_attendance_qr.php?token=" . $res['token'];
 
@@ -2655,6 +2716,7 @@ class AttendanceService {
             $params[] = $techId;
             $types .= "i";
         }
+        $sql .= $this->technologyScope('COALESCE(sa.technology_id, s.technology_id)', $params, $types);
 
         $sql .= " ORDER BY COALESCE(sa.class_name, s.class_name), COALESCE(sa.roll_number, s.roll_no), s.name ASC LIMIT 1000";
 
@@ -2722,7 +2784,7 @@ class AttendanceService {
         $sess = $stmt->get_result()->fetch_assoc();
         $stmt->close();
 
-        if (!$sess) {
+        if (!$sess || !$this->isTechnologyAllowed((int)$sess['technology_id'])) {
             return ['success' => false, 'message' => 'Invalid or Expired Session'];
         }
 
@@ -2801,6 +2863,7 @@ class AttendanceService {
      * Get Attendance Details for a Specific Date, Class, Section
      */
     public function getAttendanceDetails(string $date, string $className, string $section, int $techId): array {
+        if ($techId > 0 && !$this->isTechnologyAllowed($techId)) return [];
         $query = "SELECT s.name, s.roll_no, s.technology_id, a.status, TIME_FORMAT(a.check_in_time, '%h:%i %p') as check_in_time,
                          COALESCE(sub.subject_name, 'General Attendance') as subject_name
                   FROM attendance a
@@ -2825,6 +2888,7 @@ class AttendanceService {
             $params[] = $techId;
             $types .= 'i';
         }
+        $query .= $this->technologyScope('s.technology_id', $params, $types);
 
         if ($this->session_id > 0) {
             $query .= " AND (a.session_id = ? OR a.session_id IS NULL OR a.session_id = 0)";
@@ -2921,6 +2985,7 @@ class AttendanceService {
                 $params[] = $this->session_id;
                 $types .= "i";
             }
+            $q .= $this->technologyScope('technology_id', $params, $types);
 
             $stmt = $this->conn->prepare($q);
             if ($stmt) {
@@ -3029,7 +3094,7 @@ class AttendanceService {
     public function getTimetableSuggestion(string $className, string $section, string $currentDay, string $currentTime, int $technologyId = 0): array {
         $valid_days = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
         if (empty($className) || !in_array($currentDay, $valid_days, true) || empty($currentTime)
-            || $this->session_id <= 0 || $technologyId <= 0) {
+            || $this->session_id <= 0 || $technologyId <= 0 || !$this->isTechnologyAllowed($technologyId)) {
             return ['success' => false, 'message' => 'Invalid parameters.'];
         }
 
@@ -3154,6 +3219,7 @@ class AttendanceService {
         $className = trim($filters['class_name'] ?? '');
         $section   = trim($filters['section'] ?? '');
         $studentId = intval($filters['student_id'] ?? 0);
+        $technologyId = intval($filters['technology_id'] ?? $filters['tech_id'] ?? 0);
         $sessionId = intval($filters['session_id'] ?? ($this->session_id != -1 ? $this->session_id : 0));
 
         $where = "a.institution_id = ? AND a.date BETWEEN ? AND ?";
@@ -3185,6 +3251,12 @@ class AttendanceService {
             $params[] = $studentId;
             $types .= "i";
         }
+        if ($technologyId > 0) {
+            $where .= " AND a.technology_id = ?";
+            $params[] = $technologyId;
+            $types .= 'i';
+        }
+        $where .= $this->technologyScope('a.technology_id', $params, $types);
 
         $query = "SELECT 
                     a.date,
@@ -3219,9 +3291,11 @@ class AttendanceService {
         if ($studentId > 0) {
             $studentSql = "SELECT name, roll_no FROM students WHERE id = ? AND institution_id = ?";
             if ($sessionId > 0) $studentSql .= " AND session_id = ?";
+            $studentParams = [$studentId, $this->institution_id, ...($sessionId > 0 ? [$sessionId] : [])];
+            $studentTypes = $sessionId > 0 ? 'iii' : 'ii';
+            $studentSql .= $this->technologyScope('technology_id', $studentParams, $studentTypes);
             if ($stStmt = $this->conn->prepare($studentSql)) {
-                if ($sessionId > 0) $stStmt->bind_param("iii", $studentId, $this->institution_id, $sessionId);
-                else $stStmt->bind_param("ii", $studentId, $this->institution_id);
+                $stStmt->bind_param($studentTypes, ...$studentParams);
                 $stStmt->execute();
                 $studentInfo = $stStmt->get_result()->fetch_assoc();
                 $stStmt->close();
@@ -3464,9 +3538,11 @@ class AttendanceService {
      */
     public function getAllSubjects(): array {
         $subjects = [];
-        $stmt = $this->conn->prepare("SELECT id, subject_name, code FROM subjects WHERE institution_id = ? AND COALESCE(is_archived, 0) = 0 ORDER BY subject_name ASC");
+        $params = [$this->institution_id]; $types = 'i';
+        $scope = $this->technologyScope('technology_id', $params, $types);
+        $stmt = $this->conn->prepare("SELECT id, subject_name, code FROM subjects WHERE institution_id = ? AND COALESCE(is_archived, 0) = 0{$scope} ORDER BY subject_name ASC");
         if ($stmt) {
-            $stmt->bind_param("i", $this->institution_id);
+            $stmt->bind_param($types, ...$params);
             $stmt->execute();
             $result = $stmt->get_result();
             while ($row = $result->fetch_assoc()) {
@@ -3490,6 +3566,7 @@ class AttendanceService {
             $params[] = $this->session_id;
             $types .= "i";
         }
+        $sql .= $this->technologyScope('technology_id', $params, $types);
         $sql .= " ORDER BY name ASC";
         $stmt = $this->conn->prepare($sql);
         if ($stmt) {

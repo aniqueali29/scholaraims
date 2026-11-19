@@ -47,6 +47,10 @@ class PreviewService {
         if (!in_array($docType, ['pdf', 'csv', 'workbook'], true)) {
             return null;
         }
+        if (in_array($source, ['global_attendance', 'global_session_details'], true)
+            && !hasInstitutionWideAcademicScopeForRole((string)($_SESSION['role'] ?? ''))) {
+            return null;
+        }
 
         switch ($source) {
             case 'invoices':
@@ -1358,7 +1362,7 @@ class PreviewService {
      */
     private function resolveAttendanceRecordsData(string $docType, array $params, string $institutionName): array {
         require_once(__DIR__ . '/AttendanceService.php');
-        $attendanceService = new AttendanceService($this->conn, $this->institutionId, $params['session_id'] ?? -1, $_SESSION['user_id'] ?? null);
+        $attendanceService = new AttendanceService($this->conn, $this->institutionId, $params['session_id'] ?? -1, (int)($_SESSION['user_id'] ?? 0), (string)($_SESSION['role'] ?? ''));
         $export = $attendanceService->getAttendanceExportData($params);
         $rows = $export['rows'] ?? [];
 

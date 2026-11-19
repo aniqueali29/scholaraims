@@ -45,8 +45,8 @@ $show_academic = ($can_see_students || $can_see_departments || $can_see_manage_c
 $has_attendance_module = isModuleEnabled('attendance', $institution);
 $can_see_attendance = $has_attendance_module && checkPermission('attendance');
 $can_see_attendance_records = $has_attendance_module && (checkPermission('attendance_records') || checkPermission('attendance'));
-$can_see_attendance_scanning = $has_attendance_module && (checkPermission('attendance_scanning') || checkPermission('attendance'));
-$can_see_attendance_scan_records = $has_attendance_module && (checkPermission('attendance_scan_records') || checkPermission('attendance'));
+$can_see_attendance_scanning = $has_attendance_module && hasInstitutionWideAcademicScope() && (checkPermission('attendance_scanning') || checkPermission('attendance'));
+$can_see_attendance_scan_records = $has_attendance_module && hasInstitutionWideAcademicScope() && (checkPermission('attendance_scan_records') || checkPermission('attendance'));
 $can_see_exit_authorizations = $has_attendance_module && (checkPermission('student_exit_authorizations_view') || checkPermission('student_exit_authorizations_create') || checkPermission('student_exit_authorizations_revoke'));
 $show_attendance = $can_see_attendance || $can_see_attendance_records || $can_see_attendance_scanning || $can_see_attendance_scan_records || $can_see_exit_authorizations;
 

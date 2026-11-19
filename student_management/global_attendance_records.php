@@ -31,6 +31,11 @@ if (!checkPermission('attendance_scan_records') && !checkPermission('attendance'
     echo "<div class='alert alert-danger m-4'>You do not have permission to access this module.</div>";
     exit;
 }
+if (!hasInstitutionWideAcademicScope()) {
+    http_response_code(403);
+    echo 'Gate scanner records require institution-wide academic scope.';
+    exit;
+}
 
 // 4. Standard SPA Redirect
 if (!$isAjax && $_SERVER['REQUEST_METHOD'] === 'GET') {
@@ -46,7 +51,7 @@ if (empty($_SESSION['csrf_token'])) {
 $csrf_token = $_SESSION['csrf_token'];
 
 // 6. Initialize Attendance Service Layer & Fetch Filter Options
-$attendanceService = new AttendanceService($conn, $institution_id, $active_session_id, $user_id);
+$attendanceService = new AttendanceService($conn, $institution_id, $active_session_id, $user_id, (string)($_SESSION['role'] ?? ''));
 $classes = $attendanceService->getClasses();
 $sections = $attendanceService->getSections();
 $technologies = $attendanceService->getTechnologies();

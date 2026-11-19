@@ -10,7 +10,7 @@
         <!-- Technology Filter -->
         <div class="attendance-filter-group">
             <select id="manualTech" class="attendance-filter-select" data-attendance-change="filter-attendance" title="Program / Group">
-                <option value="0">All Technologies</option>
+                <?php if (!$attendanceService->hasRestrictedTechnologyScope() || count($all_technologies) > 1): ?><option value="0"><?= $attendanceService->hasRestrictedTechnologyScope() ? 'All Assigned Technologies' : 'All Technologies' ?></option><?php endif; ?>
                 <?php foreach ($all_technologies as $tech): ?>
                     <option value="<?php echo $tech['id']; ?>" <?php echo $technology_filter == $tech['id'] ? 'selected' : ''; ?>>
                         <?php echo htmlspecialchars($tech['dept_name'] . ' - ' . $tech['tech_name']); ?>
