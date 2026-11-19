@@ -45,7 +45,7 @@ if (!in_array($format, ['csv', 'pdf'], true)) {
 $session_id = (int)($institution['active_session_id'] ?? 0);
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 
-$attendanceService = new AttendanceService($conn, $institution_id, $session_id, $user_id);
+$attendanceService = new AttendanceService($conn, $institution_id, $session_id, $user_id, (string)($_SESSION['role'] ?? ''));
 $exportData = $attendanceService->getAttendanceExportData($_POST);
 
 $rows         = $exportData['rows'];

@@ -69,7 +69,7 @@
                             <option value="leave">Leave</option>
                         </select>
                         <select id="global-modal-filter-technology" class="form-select session-filter-select js-filter-global-modal-table">
-                            <option value="0">All Technologies</option>
+                            <?php if (!$attendanceService->hasRestrictedTechnologyScope() || count($technologies) > 1): ?><option value="0"><?= $attendanceService->hasRestrictedTechnologyScope() ? 'All Assigned Technologies' : 'All Technologies' ?></option><?php endif; ?>
                             <?php if (!empty($technologies)): foreach($technologies as $tech): ?>
                                 <option value="<?php echo $tech['id']; ?>">
                                     <?php echo htmlspecialchars($tech['tech_name'] ?? $tech['name'] ?? ''); ?>

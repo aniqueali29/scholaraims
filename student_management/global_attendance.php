@@ -38,13 +38,19 @@ if (!checkPermission('attendance_scanning') && !checkPermission('attendance_scan
 $canScanAttendance = checkPermission('attendance_scanning') || checkPermission('attendance');
 $canViewScanRecords = checkPermission('attendance_scan_records') || checkPermission('attendance');
 $canConfigureAttendance = checkPermission('attendance');
+if (!hasInstitutionWideAcademicScope()) {
+    http_response_code(403);
+    if ($isAjax) { header('Content-Type: application/json'); echo json_encode(['success' => false, 'message' => 'Gate scanner access requires institution-wide academic scope.']); }
+    else echo 'Gate scanner access requires institution-wide academic scope.';
+    exit;
+}
 
 // 4. CSRF Token Initialization
 generateCSRFToken();
 $csrf_token = $_SESSION['csrf_token'];
 
 // 5. Initialize Service Layer
-$attendanceService = new AttendanceService($conn, $institution_id, $active_session_id, $user_id);
+$attendanceService = new AttendanceService($conn, $institution_id, $active_session_id, $user_id, (string)($_SESSION['role'] ?? ''));
 $settings = $attendanceService->getGlobalAttendanceSettings();
 
 // Pro Addon Safety Check & WhatsApp Mode Enforcement

@@ -19,7 +19,7 @@
             <div class="mb-3">
                 <label class="form-label fw-bold small text-uppercase text-muted">Program / Group</label>
                 <select class="form-select rounded-pill" id="qrTech" data-attendance-change="qr-filter">
-                    <option value="0">All Technologies</option>
+                    <?php if (!$attendanceService->hasRestrictedTechnologyScope() || count($all_technologies) > 1): ?><option value="0"><?= $attendanceService->hasRestrictedTechnologyScope() ? 'All Assigned Technologies' : 'All Technologies' ?></option><?php endif; ?>
                     <?php foreach ($all_technologies as $tech): ?>
                         <option value="<?php echo $tech['id']; ?>"><?php echo htmlspecialchars($tech['dept_name'] . ' - ' . $tech['tech_name']); ?></option>
                     <?php endforeach; ?>

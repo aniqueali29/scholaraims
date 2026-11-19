@@ -45,7 +45,7 @@ if (empty($_SESSION['csrf_token'])) {
 $csrf_token = $_SESSION['csrf_token'];
 
 // 6. Initialize Attendance Service
-$attendanceService = new AttendanceService($conn, $institution_id, $active_session_id, $user_id);
+$attendanceService = new AttendanceService($conn, $institution_id, $active_session_id, $user_id, (string)($_SESSION['role'] ?? ''));
 
 // 7. Handle POST Actions (Manual Attendance Submission)
 $message = '';

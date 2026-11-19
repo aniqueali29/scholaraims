@@ -234,6 +234,18 @@ try {
     attendance_assert((int)($historyPage['history'][0]['technology_id'] ?? 0) === $technologyId, 'A later technology transfer reclassified historical attendance.');
     attendance_assert((int)($historyPage['history'][0]['eligible_count'] ?? 0) === 2, 'Historical attendance lost its attendance-time denominator.');
 
+    $assignTechnology = $conn->prepare('INSERT INTO user_technologies (user_id, technology_id) VALUES (?, ?)');
+    $assignTechnology->bind_param('ii', $actorUserId, $technologyId);
+    $assignTechnology->execute();
+    $assignTechnology->close();
+    $scopedService = new AttendanceService($conn, $institutionId, $sessionId, $actorUserId, 'teacher');
+    attendance_assert(array_column($scopedService->getTechnologies(), 'id') === [$technologyId], 'Scoped attendance listed another technology.');
+    attendance_assert(!$scopedService->isTechnologyAllowed($otherTechnologyId), 'Scoped attendance allowed another technology.');
+    attendance_assert($scopedService->getStudentsForAttendance($date, $subjectId, 'E2E Test', 'A', $otherTechnologyId) === [], 'Scoped attendance exposed another technology cohort.');
+    attendance_assert((int)$scopedService->getAttendanceStats($date, $subjectId, 'E2E Test', 'A', $otherTechnologyId)['total'] === 0, 'Scoped attendance exposed another technology total.');
+    attendance_assert(($scopedService->getAttendanceHistory(['technology_id' => $otherTechnologyId])['history'] ?? []) === [], 'Scoped attendance exposed another technology history.');
+    attendance_assert(($scopedService->getAttendanceExportData(['technology_id' => $otherTechnologyId])['rows'] ?? []) === [], 'Scoped attendance exported another technology records.');
+
     $globalHistoryPage = $service->getGlobalAttendanceHistory(['page' => 1, 'limit' => 25]);
     attendance_assert(($globalHistoryPage['history'] ?? null) === [], 'Empty gate history returned unexpected rows.');
     attendance_assert((int)($globalHistoryPage['pagination']['total'] ?? -1) === 0, 'Empty gate history total is incorrect.');
@@ -257,6 +269,7 @@ try {
     }
     foreach ([$institutionId, $otherInstitutionId] as $instId) {
         if ($instId > 0) {
+            $conn->query("DELETE ut FROM user_technologies ut JOIN users u ON u.id = ut.user_id WHERE u.institution_id = {$instId}");
             $conn->query("DELETE FROM admin_logs WHERE institution_id = {$instId}");
             $conn->query("DELETE FROM audit_events WHERE institution_id = {$instId}");
             $conn->query("DELETE FROM academic_class_sections WHERE institution_id = {$instId}");

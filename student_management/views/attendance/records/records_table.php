@@ -40,7 +40,7 @@ if (isset($institution['active_session_id']) && $institution['active_session_id'
                 <div class="mb-3">
                     <label class="form-label small fw-bold text-dark">Technology / Program</label>
                     <select id="filter-technology" class="filter-select-input" data-attendance-filter-default="0">
-                        <option value="0">All Technologies</option>
+                        <?php if (!$attendanceService->hasRestrictedTechnologyScope() || count($technologies) > 1): ?><option value="0"><?= $attendanceService->hasRestrictedTechnologyScope() ? 'All Assigned Technologies' : 'All Technologies' ?></option><?php endif; ?>
                         <?php foreach($technologies as $tech): ?>
                             <option value="<?php echo $tech['id']; ?>">
                                 <?php echo htmlspecialchars($tech['dept_name'] . ' - ' . $tech['tech_name']); ?>

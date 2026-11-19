@@ -47,7 +47,7 @@ try {
     $institution_id = (int)$institution['id'];
     $active_session_id = (int)$institution['active_session_id'];
     $user_id = (int)$_SESSION['user_id'];
-    $attendanceService = new AttendanceService($conn, $institution_id, $active_session_id, $user_id);
+    $attendanceService = new AttendanceService($conn, $institution_id, $active_session_id, $user_id, (string)($_SESSION['role'] ?? ''));
     $action = $_POST['action'] ?? '';
 
     $writeActions = ['create_session', 'stop_qr_session', 'mark_individual', 'mark_remaining_absent', 'mark_multi_roll'];
