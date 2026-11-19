@@ -62,10 +62,12 @@ if (!defined('SCHOLARAIMS_ROOT')) {
                             </button>
                             <ul class="dropdown-menu dropdown-menu-end class-action-dropdown shadow-sm">
                                 <li><button type="button" class="dropdown-item js-btn-manage-sections" data-class-name="<?php echo htmlspecialchars($c, ENT_QUOTES, 'UTF-8'); ?>"><i class="fas fa-users"></i>Manage Student Sections</button></li>
+                                <?php if ($can_manage_global_classes): ?>
                                 <li><button type="button" class="dropdown-item js-btn-add-section" data-class-name="<?php echo htmlspecialchars($c, ENT_QUOTES, 'UTF-8'); ?>" data-academic-year="<?php echo (int)($yearNo ?? 0); ?>"><i class="fas fa-plus"></i>Add Section</button></li>
                                 <li><button type="button" class="dropdown-item js-btn-rename-class" data-class-name="<?php echo htmlspecialchars($c, ENT_QUOTES, 'UTF-8'); ?>"><i class="fas fa-pencil-alt"></i>Rename Class</button></li>
                                 <li><hr class="dropdown-divider"></li>
                                 <li><button type="button" class="dropdown-item text-danger js-btn-remove-class" data-class-name="<?php echo htmlspecialchars($c, ENT_QUOTES, 'UTF-8'); ?>"><i class="fas fa-trash-alt"></i>Remove Class</button></li>
+                                <?php endif; ?>
                             </ul>
                         </div>
                     </div>
@@ -89,7 +91,7 @@ if (!defined('SCHOLARAIMS_ROOT')) {
                                             <span><?php echo (int)($sectionInfo['student_count'] ?? 0); ?> Students</span>
                                         </div>
                                     </div>
-                                    <div class="dropdown class-action-menu">
+                                    <?php if ($can_manage_global_classes): ?><div class="dropdown class-action-menu">
                                         <button type="button" class="btn-action-dim" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-expanded="false" title="Section actions" aria-label="Actions for <?php echo htmlspecialchars($sectionLabel, ENT_QUOTES, 'UTF-8'); ?>">
                                             <i class="fas fa-ellipsis-h"></i>
                                         </button>
@@ -99,6 +101,7 @@ if (!defined('SCHOLARAIMS_ROOT')) {
                                             <li><button type="button" class="dropdown-item text-danger js-btn-remove-section" data-class-name="<?php echo htmlspecialchars($c, ENT_QUOTES, 'UTF-8'); ?>" data-section-name="<?php echo htmlspecialchars($sectionName, ENT_QUOTES, 'UTF-8'); ?>"><i class="fas fa-trash-alt"></i>Remove Section</button></li>
                                         </ul>
                                     </div>
+                                    <?php endif; ?>
                                 </div>
                             <?php endforeach; ?>
                         </div>

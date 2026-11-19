@@ -23,6 +23,7 @@ $offset = ($page - 1) * $limit;
 $sortBy = $filters['sort'];
 $sortOrder = $filters['order'];
 $staffTableInstitutionId = (int)($institution_id ?? ($_SESSION['institution_id'] ?? 0));
+$staffHandoverBase = getAppBaseUrl() . 'print-staff-access-handover?id=';
 $paginationPages = array_values(array_unique(array_filter([
     1,
     $page - 2,
@@ -236,6 +237,9 @@ if (!function_exists('getStaffSortIcon')) {
                                         <?php if ($targetRole !== 'admin'): ?>
                                             <li><button type="button" class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="load-profile" data-id="<?= (int)$staff['id'] ?>" data-profile-token="<?= htmlspecialchars(StaffService::getStaffProfileToken((int)$staff['id'], $staffTableInstitutionId), ENT_QUOTES, 'UTF-8') ?>"><i class="ti ti-user-circle text-primary fs-5"></i>View HR Dossier</button></li>
                                         <?php endif; ?>
+                                        <?php if ($curStatus === 'active' && empty($staff['blocked'])): ?>
+                                            <li><a class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" href="<?= htmlspecialchars($staffHandoverBase . (int)$staff['id'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer"><i class="ti ti-file-text text-primary fs-5"></i>Access Handover Form</a></li>
+                                        <?php endif; ?>
                                         <li><button type="button" class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="edit-staff" data-id="<?= (int)$staff['id'] ?>"><i class="ti ti-edit text-primary fs-5"></i>Edit Profile</button></li>
                                         <li><button type="button" class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="manage-access" data-id="<?= (int)$staff['id'] ?>"><i class="ti ti-shield-lock text-primary fs-5"></i>Module Permissions</button></li>
                                         <?php if (StaffService::roleRank((string)($currentStaffActorRole ?? '')) >= 2): ?>
@@ -334,6 +338,9 @@ if (!function_exists('getStaffSortIcon')) {
                                 <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg p-2 staff-dropdown">
                                     <?php if ($mobileRoleSlug !== 'admin'): ?>
                                         <li><button type="button" class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="load-profile" data-id="<?= (int)$staff['id'] ?>" data-profile-token="<?= htmlspecialchars($mobileProfileToken, ENT_QUOTES, 'UTF-8') ?>"><i class="ti ti-user-circle text-primary fs-5"></i>View HR Dossier</button></li>
+                                    <?php endif; ?>
+                                    <?php if ($mobileStatus === 'active' && empty($staff['blocked'])): ?>
+                                        <li><a class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" href="<?= htmlspecialchars($staffHandoverBase . (int)$staff['id'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer"><i class="ti ti-file-text text-primary fs-5"></i>Access Handover Form</a></li>
                                     <?php endif; ?>
                                     <li><button type="button" class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="reset-password" data-id="<?= (int)$staff['id'] ?>"><i class="ti ti-key text-warning fs-5"></i>Reset Password</button></li>
                                     <?php if (StaffService::roleRank((string)($currentStaffActorRole ?? '')) >= 2): ?>

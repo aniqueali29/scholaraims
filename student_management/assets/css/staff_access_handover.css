@@ -1,0 +1,58 @@
+* { box-sizing: border-box; }
+body { margin: 0; background: #eef3f8; color: #081237; font-family: Georgia, 'Times New Roman', serif; }
+.handover-toolbar { max-width: 210mm; margin: 12px auto; padding: 8px 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #fff; border-radius: 8px; font: 13px Arial, sans-serif; color: #475569; }
+.handover-toolbar button { border: 0; border-radius: 6px; background: #106bb8; color: #fff; padding: 9px 15px; font: 700 13px Arial, sans-serif; cursor: pointer; white-space: nowrap; }
+.handover-toolbar button:focus-visible, [contenteditable="true"]:focus-visible { outline: 2px solid #0b83c5; outline-offset: 2px; }
+.handover-sheet { width: 210mm; min-height: 297mm; margin: 0 auto 18px; padding: 9mm 9mm 6mm; background: #fff; box-shadow: 0 10px 32px #15223824; display: flex; flex-direction: column; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.handover-header { display: flex; align-items: center; gap: 6mm; min-height: 31mm; border-bottom: 1.1mm solid #148bcb; padding: 0 3mm 3mm; }
+.handover-header img { width: 28mm; height: 28mm; object-fit: contain; flex: 0 0 28mm; }
+.handover-heading { border-left: .5mm solid #168fd0; padding-left: 6mm; min-width: 0; }
+.handover-heading h1 { margin: 0 0 3mm; font-size: 20pt; line-height: 1; text-transform: uppercase; letter-spacing: -.4px; }
+.handover-heading h2 { margin: 0; font-size: 16pt; line-height: 1.1; }
+.handover-identity { margin: 4mm 0 3mm; }
+.handover-identity > div { display: grid; grid-template-columns: 63mm 5mm 1fr; align-items: end; min-height: 8mm; gap: 2mm; font-size: 10.4pt; }
+.handover-identity strong { display: block; padding: 1.3mm 2.5mm; background: #d7ecf7; }
+.handover-identity .colon { text-align: center; font-weight: 700; align-self: center; }
+.handover-identity .line { display: block; padding: 0 1mm 1mm; min-height: 6.5mm; border-bottom: .3mm solid #1d2a47; overflow-wrap: anywhere; }
+.date-lines { display: flex !important; align-items: end; gap: 2mm; }
+.date-lines i { flex: 1; }
+.date-lines b { font-style: normal; }
+.handover-section { margin-top: 3mm; }
+.handover-section h3 { margin: 0 0 1.5mm; padding: .8mm 2mm; background: linear-gradient(90deg, #d9edf8, #a9d7ed); color: #0a1747; font-size: 14pt; line-height: 1.1; }
+.work-rows { border: .3mm solid #283b58; }
+.work-rows > div { display: grid; grid-template-columns: 38mm 4mm 1fr; align-items: start; min-height: 9mm; padding: 1.2mm 2mm; border-bottom: .2mm solid #8c9baa; gap: 1mm; font-size: 9.7pt; }
+.work-rows > div:last-child { border-bottom: 0; }
+.work-rows strong { white-space: nowrap; }
+.work-rows p { margin: 0; border-bottom: .2mm solid #26344f; min-height: 6mm; line-height: 1.15; overflow-wrap: anywhere; }
+.rules { margin: 1mm 0 0; padding-left: 8mm; font-size: 9.6pt; }
+.rules li { padding: .7mm 0 .7mm 1.5mm; border-bottom: .2mm solid #8c9baa; line-height: 1.12; }
+.guidance-row { display: flex; align-items: end; gap: 2mm; min-height: 8mm; padding: 1mm 2mm; border-bottom: .2mm solid #9cb0bf; font-size: 9.4pt; }
+.guidance-row > strong:first-child { white-space: nowrap; }
+.guidance-row p { flex: 1; min-height: 5mm; margin: 0; border-bottom: .2mm solid #26344f; }
+.guidance-row label { white-space: nowrap; }
+.guidance-row input { margin: 0 1mm 0 0; vertical-align: middle; accent-color: #127bb9; }
+.details-label { white-space: nowrap; }
+.acknowledgement p { margin: 1mm 2mm 5mm; font-size: 10pt; line-height: 1.25; }
+.signatures { width: 100%; margin-top: auto; border-collapse: collapse; font-size: 9.4pt; }
+.signatures th, .signatures td { height: 8.3mm; border: .25mm solid #26344f; padding: 1mm 2mm; }
+.signatures thead { background: #b4dced; }
+.signatures thead th { text-align: center; font-size: 10pt; }
+.signatures tbody th { text-align: left; width: 37%; }
+.signatures tbody td:nth-child(2) { width: 24%; }
+.signatures tbody td:nth-child(3) { width: 21%; }
+.handover-footer { display: flex; align-items: end; gap: 5mm; margin-top: 8mm; padding-top: 2mm; border-top: .4mm solid #148bcb; font-size: 9pt; white-space: nowrap; }
+.handover-footer span { height: 1.5mm; flex: 1; background: #53b2df; }
+.handover-footer strong { flex: 0 0 auto; }
+[contenteditable="true"] { cursor: text; }
+[contenteditable="true"]:hover { background: #eaf6fd; }
+@media screen and (max-width: 850px) {
+    body { overflow-x: auto; }
+    .handover-toolbar { min-width: 210mm; }
+}
+@page { size: A4 portrait; margin: 0; }
+@media print {
+    body { background: #fff; }
+    .handover-toolbar { display: none; }
+    .handover-sheet { margin: 0; box-shadow: none; width: 210mm; min-height: 297mm; height: 297mm; }
+    [contenteditable="true"]:hover { background: transparent; }
+}

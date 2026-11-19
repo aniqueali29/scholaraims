@@ -44,6 +44,7 @@ $sectionManagementService = new SectionManagementService($conn, $institution_id,
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 $user_role = (string)($_SESSION['role'] ?? '');
 $user_email = $_SESSION['email'] ?? '';
+$can_manage_global_classes = hasInstitutionWideAcademicScopeForRole($user_role);
 
 $message = '';
 $messageType = '';
@@ -58,8 +59,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $resp = ['status' => 'error', 'message' => 'Invalid CSRF token.'];
     } else {
         $action = $_POST['action'];
-
-        if ($action === 'rename_class') {
+        if (!$can_manage_global_classes && in_array($action, ['rename_class', 'create_class_section', 'remove_class_setup', 'remove_class_section_setup', 'rename_section'], true)) {
+            http_response_code(403);
+            $resp = ['status' => 'error', 'message' => 'Global class setup requires institution-wide academic access.'];
+        } elseif ($action === 'rename_class') {
             $old_name = trim($_POST['old_class_name'] ?? '');
             $new_name = trim($_POST['new_class_name'] ?? '');
             $resp = $timetableService->renameClass($old_name, $new_name, $user_email);
@@ -125,7 +128,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 }
 
 // Fetch Overview Data via Service Layer
-$overviewData           = $timetableService->getClassManagementOverview();
+$overviewData           = $timetableService->getClassManagementOverview(
+    $can_manage_global_classes ? null : $timetableService->getUserTechnologyIds($user_id)
+);
 $classes                = $overviewData['classes'];
 $sections               = $overviewData['sections'];
 $class_student_counts   = $overviewData['class_student_counts'] ?? [];
