@@ -295,15 +295,15 @@ $renderAdmissionVoucherRow = function(array $row) use ($renderDatesCell, $can_ma
     <?php
 };
 $renderGroupTotalsRow = function(array $inv, $groupId) {
-    $total = (float)($inv['total_amount'] ?? 0);
-    $paid = (float)($inv['paid_amount'] ?? 0);
-    $balance = (float)($inv['balance_amount'] ?? max(0, $total - $paid));
+    $total = (float)($inv['listed_total_amount'] ?? $inv['total_amount'] ?? 0);
+    $paid = (float)($inv['listed_paid_amount'] ?? $inv['paid_amount'] ?? 0);
+    $balance = (float)($inv['listed_balance_amount'] ?? max(0, $total - $paid));
     $balanceClass = $balance > 0 ? 'text-danger' : 'text-success';
     ?>
             <tr class="invoice-row invoice-installment-child invoice-installment-child-last invoice-group-total-row d-none" data-parent-group="<?php echo htmlspecialchars((string)$groupId, ENT_QUOTES, 'UTF-8'); ?>">
                 <td colspan="6" class="invoice-group-total-label"></td>
                 <td class="fw-bold invoice-cell-amount" data-label="Total">
-                    <span class="invoice-total-head">Total</span>
+                    <span class="invoice-total-head">Listed total</span>
                     <span class="invoice-field-value invoice-val-amount"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo htmlspecialchars(number_format($total, 2), ENT_QUOTES, 'UTF-8'); ?></span>
                 </td>
                 <td class="text-success fw-bold invoice-cell-paid" data-label="Paid">
