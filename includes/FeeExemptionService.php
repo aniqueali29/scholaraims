@@ -85,6 +85,163 @@ final class FeeExemptionService {
         }
     }
 
+    /** Preview the controlled correction for a missed 10% lump-sum tuition discount. */
+    public function previewPaidLumpSum10(int $studentId, int $admissionId, int $sessionId): array {
+        try {
+            return $this->paidLumpSum10State($studentId, $admissionId, $sessionId, false);
+        } catch (Throwable $e) {
+            return ['status' => 'error', 'message' => $e->getMessage()];
+        }
+    }
+
+    private function paidLumpSum10State(int $studentId, int $admissionId, int $sessionId, bool $lock, bool $ignorePending = false): array {
+        $overview = $this->getStudentConcessionOverview($studentId, $admissionId, $sessionId);
+        if (!$overview || ($overview['current_type'] ?? 'None') !== 'None' || !empty($overview['has_approved'])) {
+            throw new DomainException('The 10% lump-sum correction is only available when no concession is already approved.');
+        }
+        if (!$ignorePending && !empty($overview['has_pending'])) {
+            throw new DomainException('A concession request is already awaiting approval.');
+        }
+        $stmt = $this->conn->prepare("SELECT * FROM student_fee_plan_assignments
+            WHERE institution_id=? AND session_id=? AND admission_id=? AND student_id=?
+              AND financial_purpose='tuition' AND status='active'" . ($lock ? ' FOR UPDATE' : ''));
+        $stmt->bind_param('iiii', $this->institutionId, $sessionId, $admissionId, $studentId);
+        $stmt->execute();
+        $assignments = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        if (count($assignments) !== 1 || $assignments[0]['contract_gross_amount'] === null) {
+            throw new DomainException('This tuition contract needs individual finance review.');
+        }
+        $assignment = $assignments[0];
+        if (($assignment['billing_mode'] ?? '') !== 'installments') {
+            throw new DomainException('The 10% paid correction currently requires an installment tuition contract.');
+        }
+        if ($assignment['discount_policy_id'] !== null || (float)$assignment['contract_discount_amount'] > .009) {
+            throw new DomainException('This tuition contract already has a discount.');
+        }
+
+        $assignmentId = (int)$assignment['id'];
+        $invoiceStmt = $this->conn->prepare("SELECT i.id,i.fee_assignment_id,i.total_amount,i.discount_amount,i.paid_amount,i.status,
+                (SELECT COUNT(*) FROM fee_payments p WHERE p.institution_id=i.institution_id AND p.invoice_id=i.id) payment_count
+            FROM fee_invoices i
+            WHERE i.institution_id=? AND i.student_id=? AND i.session_id=? AND i.status<>'cancelled'" . ($lock ? ' FOR UPDATE' : ''));
+        $invoiceStmt->bind_param('iii', $this->institutionId, $studentId, $sessionId);
+        $invoiceStmt->execute();
+        $invoices = $invoiceStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $invoiceStmt->close();
+        $paidKept = 0.0;
+        $paidInvoiceIds = [];
+        foreach ($invoices as $invoice) {
+            if ($invoice['fee_assignment_id'] === null) {
+                $items = $this->conn->prepare('SELECT 1 FROM fee_invoice_items WHERE institution_id=? AND invoice_id=? AND fee_assignment_id=? LIMIT 1');
+                $items->bind_param('iii', $this->institutionId, $invoice['id'], $assignmentId);
+                $items->execute();
+                $hasItems = (bool)$items->get_result()->fetch_assoc();
+                $items->close();
+                if ($hasItems) throw new DomainException('A mixed tuition invoice needs individual finance review.');
+                continue;
+            }
+            if ((int)$invoice['fee_assignment_id'] !== $assignmentId) continue;
+            if ((float)$invoice['discount_amount'] > .009) {
+                throw new DomainException('An issued tuition invoice already has a discount.');
+            }
+            $hasPayment = (float)$invoice['paid_amount'] > .009 || (int)$invoice['payment_count'] > 0
+                || in_array($invoice['status'], ['paid', 'partial'], true);
+            if (!$hasPayment) {
+                throw new DomainException('An unpaid tuition invoice is already issued and needs individual finance review.');
+            }
+            if (abs((float)$invoice['paid_amount'] - (float)$invoice['total_amount']) > .02 || $invoice['status'] !== 'paid') {
+                throw new DomainException('A partially paid tuition invoice needs individual finance review.');
+            }
+            $paidKept += (float)$invoice['total_amount'];
+            $paidInvoiceIds[] = (int)$invoice['id'];
+        }
+        if (!$paidInvoiceIds) throw new DomainException('No settled tuition payment was found for this correction.');
+
+        $gross = round((float)$assignment['contract_gross_amount'], 2);
+        $contractAfter = round($gross * .90, 2);
+        if ($paidKept > $contractAfter + .009) {
+            throw new DomainException('Payments exceed the corrected tuition contract; use the refund or credit workflow.');
+        }
+        $unissuedBefore = round((float)$assignment['contract_net_amount'] - $paidKept, 2);
+        $unissuedAfter = round($contractAfter - $paidKept, 2);
+        if ($unissuedBefore < -.009 || $unissuedAfter < -.009) throw new DomainException('The tuition contract does not reconcile with its payments.');
+        $nextNo = (int)$assignment['next_installment_no'];
+        $remainingCount = max(0, (int)$assignment['installment_count'] - $nextNo + 1);
+        if ($unissuedAfter > .009 && $remainingCount === 0) throw new DomainException('The installment schedule is exhausted while tuition remains due.');
+        return ['status'=>'success', 'assignment'=>$assignment, 'paid_kept'=>round($paidKept, 2),
+            'paid_invoice_ids'=>$paidInvoiceIds, 'contract_before'=>(float)$assignment['contract_net_amount'],
+            'contract_after'=>$contractAfter, 'discount'=>round($gross - $contractAfter, 2),
+            'unissued_before'=>$unissuedBefore, 'unissued_after'=>$unissuedAfter,
+            'future_count'=>$remainingCount, 'future_installment'=>$remainingCount ? round($unissuedAfter / $remainingCount, 2) : 0.0];
+    }
+
+    /** Apply the approved 10% correction without rewriting captured invoices or payments. */
+    private function approvePaidLumpSum10(array $request, int $actorUserId, string $actorEmail): array {
+        $studentId = (int)$request['student_id'];
+        $sessionId = (int)$request['session_id'];
+        $admissionId = (int)$request['admission_id'];
+        $exemptionId = (int)$request['id'];
+        $state = $this->paidLumpSum10State($studentId, $admissionId, $sessionId, true, true);
+        $assignment = $state['assignment'];
+        $snapshot = json_encode([
+            'source'=>'fee_exemption', 'exemption_id'=>$exemptionId,
+            'authority_reference'=>(string)$request['authority_reference'],
+            'concession_type'=>'LumpSum10', 'fee_scope'=>'tuition', 'rate'=>.10,
+            'adjustment_mode'=>'paid_lump_sum_10', 'paid_invoices_preserved'=>true,
+            'paid_invoice_ids'=>$state['paid_invoice_ids'], 'approved_by_user_id'=>$actorUserId,
+            'approved_at'=>(new DateTimeImmutable())->format(DateTimeInterface::ATOM),
+        ], JSON_UNESCAPED_SLASHES);
+        if ($snapshot === false) throw new RuntimeException('Unable to save the lump-sum correction snapshot.');
+
+        $nextNo = (int)$assignment['next_installment_no'];
+        $scheduled = (float)$state['future_installment'];
+        $first = $nextNo <= 1 && $state['future_count'] > 0 ? $scheduled : $assignment['first_installment_amount'];
+        $second = $nextNo <= 2 && $state['future_count'] > 0 ? $scheduled : $assignment['second_installment_amount'];
+        $recurring = $state['future_count'] > 0 ? $scheduled : $assignment['recurring_amount'];
+        $assignmentId = (int)$assignment['id'];
+        $update = $this->conn->prepare("UPDATE student_fee_plan_assignments
+            SET contract_discount_amount=?,contract_net_amount=?,discount_policy_id=NULL,discount_policy_snapshot=?,
+                first_installment_amount=?,second_installment_amount=?,recurring_amount=?
+            WHERE id=? AND institution_id=? AND student_id=? AND session_id=? AND admission_id=?
+              AND financial_purpose='tuition' AND status='active'");
+        $update->bind_param('ddsdddiiiii', $state['discount'], $state['contract_after'], $snapshot,
+            $first, $second, $recurring, $assignmentId, $this->institutionId, $studentId, $sessionId, $admissionId);
+        if (!$update->execute() || $update->affected_rows !== 1) throw new RuntimeException('Unable to update the tuition contract.');
+        $update->close();
+
+        $admission = $this->conn->prepare("UPDATE student_admissions SET concession_type='LumpSum10',updated_by_user_id=?
+            WHERE id=? AND institution_id=? AND student_id=? AND academic_session_id=?");
+        $admission->bind_param('iiiii', $actorUserId, $admissionId, $this->institutionId, $studentId, $sessionId);
+        if (!$admission->execute() || $admission->affected_rows !== 1) throw new RuntimeException('Unable to update the admission discount label.');
+        $admission->close();
+
+        $resultSnapshot = json_encode([
+            'contract_gross'=>$assignment['contract_gross_amount'], 'contract_before'=>$state['contract_before'], 'contract_after'=>$state['contract_after'],
+            'contract_discount'=>$state['discount'], 'paid_kept'=>$state['paid_kept'],
+            'unissued_before'=>$state['unissued_before'], 'unissued_after'=>$state['unissued_after'],
+            'paid_invoice_ids'=>$state['paid_invoice_ids'],
+        ], JSON_UNESCAPED_SLASHES);
+        if ($resultSnapshot === false) throw new RuntimeException('Unable to preserve the lump-sum correction result.');
+        $done = $this->conn->prepare("UPDATE fee_exemptions SET status='approved',approved_by_user_id=?,approved_at=NOW(),amendment_snapshot=?
+            WHERE id=? AND institution_id=? AND status='pending'");
+        $done->bind_param('isii', $actorUserId, $resultSnapshot, $exemptionId, $this->institutionId);
+        if (!$done->execute() || $done->affected_rows !== 1) throw new RuntimeException('The correction request changed during approval.');
+        $done->close();
+        (new AdmissionPaymentGateService($this->conn, $this->institutionId))->reconcile($studentId, $actorUserId, $actorEmail);
+        $this->recordAudit('FEE_EXEMPTION_APPROVED', $exemptionId, $studentId, $actorUserId, $actorEmail,
+            'Approved 10% lump-sum tuition correction; captured invoices and payments preserved.', [
+                'adjustment_mode'=>'paid_lump_sum_10', 'discount_applied'=>$state['discount'],
+                'contract_before'=>$state['contract_before'], 'contract_after'=>$state['contract_after'],
+                'paid_invoice_ids'=>$state['paid_invoice_ids'], 'request_number'=>$request['authority_reference'],
+            ]);
+        $emails = $this->stageDecisionEmails($request, 'approved');
+        if (!$this->conn->commit()) throw new RuntimeException('Unable to commit the lump-sum correction.');
+        foreach ($emails as $index => $delivery) $emails[$index] = EmailService::dispatchStagedResult($this->institutionId, $delivery);
+        return ['status'=>'success', 'message'=>'10% lump-sum tuition correction approved. Paid records were preserved and the remaining tuition is Rs. ' . number_format((float)$state['unissued_after'], 2) . '.',
+            'email_delivery'=>$emails[0] ?? null, 'email_deliveries'=>$emails];
+    }
+
     /** A paid one-time tuition contract can only be reversed by a new receivable. */
     public function previewSettledRemoval(int $studentId, int $admissionId, int $sessionId): array {
         try {
@@ -503,6 +660,7 @@ final class FeeExemptionService {
 
     private function concessionLabel(string $concessionType, ?string $feeScope): string {
         if ($concessionType === 'None') return 'Tuition concession removal';
+        if ($concessionType === 'LumpSum10') return 'Lump-sum tuition discount · 10%';
         if ($concessionType !== 'Exempted') return $concessionType . ' tuition concession';
         return 'Exempted — ' . match ($this->normalizeFeeScope($concessionType, $feeScope)) {
             'admission' => 'admission fee only',
@@ -1070,14 +1228,16 @@ final class FeeExemptionService {
     ): array {
         $reason = trim($reason);
         $externalReference = trim($externalReference);
-        if (!in_array($concessionType, ['Quarter', 'Half', 'Full', 'Exempted'], true) && !(in_array($adjustmentMode, ['future_amendment', 'settled_reversal'], true) && $concessionType === 'None')) {
+        if (!in_array($concessionType, ['Quarter', 'Half', 'Full', 'Exempted'], true)
+            && !(in_array($adjustmentMode, ['future_amendment', 'settled_reversal'], true) && $concessionType === 'None')
+            && !($adjustmentMode === 'paid_lump_sum_10' && $concessionType === 'LumpSum10')) {
             return ['status' => 'error', 'message' => 'Select a valid concession requiring approval.'];
         }
         if ($concessionType === 'Exempted' && !in_array($feeScope, ['admission', 'tuition', 'both'], true)) {
             return ['status' => 'error', 'message' => 'Select whether the admission fee, tuition fee, or both fee packages are being exempted.'];
         }
         $feeScope = $this->normalizeFeeScope($concessionType, $feeScope);
-        if (!in_array($adjustmentMode, ['standard', 'paid_advance_two_months', 'paid_mixed_three_months', 'future_amendment', 'settled_reversal'], true)) {
+        if (!in_array($adjustmentMode, ['standard', 'paid_advance_two_months', 'paid_mixed_three_months', 'future_amendment', 'settled_reversal', 'paid_lump_sum_10'], true)) {
             return ['status' => 'error', 'message' => 'Invalid concession adjustment mode.'];
         }
         if ($adjustmentMode === 'paid_advance_two_months' && ($concessionType !== 'Half' || $feeScope !== 'tuition')) {
@@ -1088,6 +1248,9 @@ final class FeeExemptionService {
         }
         if ($adjustmentMode === 'future_amendment' && $feeScope !== 'tuition') {
             return ['status' => 'error', 'message' => 'Future concession amendments currently apply to tuition only.'];
+        }
+        if ($adjustmentMode === 'paid_lump_sum_10' && ($concessionType !== 'LumpSum10' || $feeScope !== 'tuition')) {
+            return ['status' => 'error', 'message' => 'The paid lump-sum correction requires the fixed 10% tuition discount.'];
         }
         if ($adjustmentMode === 'settled_reversal' && ($concessionType !== 'None' || $feeScope !== 'tuition')) {
             return ['status' => 'error', 'message' => 'Settled concession removal applies to tuition only.'];
@@ -1100,6 +1263,9 @@ final class FeeExemptionService {
         }
         if (mb_strlen($externalReference) > 150) {
             return ['status' => 'error', 'message' => 'External office-order reference cannot exceed 150 characters.'];
+        }
+        if ($adjustmentMode === 'paid_lump_sum_10' && $externalReference === '') {
+            return ['status' => 'error', 'message' => 'An office-order or management authorization reference is required for this correction.'];
         }
 
         try {
@@ -1128,9 +1294,12 @@ final class FeeExemptionService {
             } elseif ($adjustmentMode === 'settled_reversal') {
                 $amendment = $this->settledRemovalState($studentId, $admissionId, $sessionId, true);
                 $previousType = $amendment['previous_type'];
+            } elseif ($adjustmentMode === 'paid_lump_sum_10') {
+                $this->paidLumpSum10State($studentId, $admissionId, $sessionId, true);
+                $previousType = 'None';
             }
 
-            if (!in_array($adjustmentMode, ['future_amendment', 'settled_reversal'], true)) {
+            if (!in_array($adjustmentMode, ['future_amendment', 'settled_reversal', 'paid_lump_sum_10'], true)) {
                 $discountPolicy = $this->conn->prepare("SELECT id
                 FROM student_fee_plan_assignments
                 WHERE institution_id = ? AND session_id = ? AND admission_id = ? AND student_id = ?
@@ -1708,6 +1877,7 @@ final class FeeExemptionService {
             'Half' => 0.50,
             'Full' => 0.75,
             'Exempted' => 1.0,
+            'LumpSum10' => 0.10,
             default => 0.0,
         };
         $summary = ['gross_amount' => 0.0, 'requested_discount' => 0.0, 'projected_payable' => 0.0, 'paid_amount' => 0.0];
@@ -1834,6 +2004,33 @@ final class FeeExemptionService {
                     'projected_payable'=>(float)($saved['contract_after'] ?? 0),
                     'paid_amount'=>(float)($saved['paid_kept'] ?? 0)];
                 $futureAmendment = $saved;
+            }
+            foreach ($invoices as &$invoice) {
+                $invoice['eligible'] = false;
+                $invoice['requested_discount'] = (float)$invoice['discount_amount'];
+                $invoice['projected_payable'] = (float)$invoice['total_amount'];
+            }
+            unset($invoice);
+        }
+        if (($request['adjustment_mode'] ?? '') === 'paid_lump_sum_10') {
+            try {
+                $lumpSum = $request['status'] === 'pending'
+                    ? $this->paidLumpSum10State((int)$request['student_id'], (int)$request['admission_id'],
+                        (int)$request['session_id'], false, true)
+                    : json_decode((string)($request['amendment_snapshot'] ?? ''), true);
+                if (is_array($lumpSum)) {
+                    $summary = ['gross_amount'=>(float)($lumpSum['contract_gross'] ?? $lumpSum['assignment']['contract_gross_amount'] ?? 0),
+                        'requested_discount'=>(float)($lumpSum['contract_discount'] ?? $lumpSum['discount'] ?? 0),
+                        'projected_payable'=>(float)($lumpSum['contract_after'] ?? 0),
+                        'paid_amount'=>(float)($lumpSum['paid_kept'] ?? 0)];
+                    $futureAmendment = ['paid_lump_sum_10'=>true,
+                        'unpaid_before'=>0.0, 'unpaid_after'=>0.0,
+                        'unissued_before'=>(float)($lumpSum['unissued_before'] ?? 0),
+                        'unissued_after'=>(float)($lumpSum['unissued_after'] ?? 0),
+                        'paid_invoice_ids'=>$lumpSum['paid_invoice_ids'] ?? []];
+                }
+            } catch (Throwable $e) {
+                $futureAmendmentError = $e->getMessage();
             }
             foreach ($invoices as &$invoice) {
                 $invoice['eligible'] = false;
@@ -2215,9 +2412,10 @@ final class FeeExemptionService {
             $concessionType = (string)$request['requested_concession_type'];
             $feeScope = $this->normalizeFeeScope($concessionType, $request['requested_fee_scope'] ?? null);
             $adjustmentMode = (string)($request['adjustment_mode'] ?? 'standard');
-            if (!in_array($adjustmentMode, ['standard', 'paid_advance_two_months', 'paid_mixed_three_months', 'future_amendment', 'settled_reversal'], true)
+            if (!in_array($adjustmentMode, ['standard', 'paid_advance_two_months', 'paid_mixed_three_months', 'future_amendment', 'settled_reversal', 'paid_lump_sum_10'], true)
                 || (in_array($adjustmentMode, ['paid_advance_two_months', 'paid_mixed_three_months'], true) && ($concessionType !== 'Half' || $feeScope !== 'tuition'))
                 || ($adjustmentMode === 'future_amendment' && $feeScope !== 'tuition')
+                || ($adjustmentMode === 'paid_lump_sum_10' && ($concessionType !== 'LumpSum10' || $feeScope !== 'tuition'))
                 || ($adjustmentMode === 'settled_reversal' && ($concessionType !== 'None' || $feeScope !== 'tuition'))) {
                 throw new DomainException('The concession adjustment mode is invalid.');
             }
@@ -2226,6 +2424,9 @@ final class FeeExemptionService {
             }
             if ($adjustmentMode === 'settled_reversal') {
                 return $this->approveSettledRemoval($request, $actorUserId, $actorEmail);
+            }
+            if ($adjustmentMode === 'paid_lump_sum_10') {
+                return $this->approvePaidLumpSum10($request, $actorUserId, $actorEmail);
             }
             $discountPolicy = $this->conn->prepare("SELECT id
                 FROM student_fee_plan_assignments

@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../layout/page_header.php';
 $h = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
 $money = static fn($value): string => number_format((float)$value, 2);
+$concessionName = static fn($value): string => (string)$value === 'LumpSum10' ? 'Lump-sum 10%' : (string)$value;
 $base = getAppBaseUrl();
 $ready = ($account['status'] ?? '') === 'success';
 $student = $ready ? $account['student'] : null;
@@ -67,7 +68,7 @@ $postUrl = $base . 'student_management/student_fee_structure.php';
         </div>
         <?php if ($canRequestConcession || !empty($concessionOverview['requests']) || ($concessionOverview['current_type'] ?? 'None') !== 'None'): ?>
         <section class="card shadow-sm border-0 mb-4 fee-structure-concessions">
-            <div class="card-header bg-white py-3 px-4 d-flex justify-content-between align-items-center gap-2"><h2 class="h5 fw-bold mb-0"><i class="fas fa-percent text-primary me-2" aria-hidden="true"></i>Student concession</h2><span class="fee-structure-count"><?= $h($concessionOverview['current_type'] ?? 'None') ?></span></div>
+            <div class="card-header bg-white py-3 px-4 d-flex justify-content-between align-items-center gap-2"><h2 class="h5 fw-bold mb-0"><i class="fas fa-percent text-primary me-2" aria-hidden="true"></i>Student concession</h2><span class="fee-structure-count"><?= $h($concessionName($concessionOverview['current_type'] ?? 'None')) ?></span></div>
             <div class="card-body p-4">
                 <?php if (!empty($concessionOverview['requests'])): ?>
                     <details class="fee-structure-history mb-3" <?= in_array('pending', array_column($concessionOverview['requests'], 'status'), true) ? 'open' : '' ?>>
@@ -75,7 +76,7 @@ $postUrl = $base . 'student_management/student_fee_structure.php';
                     <div class="fee-structure-request-list mt-3">
                         <?php foreach ($concessionOverview['requests'] as $request): ?>
                             <div class="fee-structure-request-row">
-                                <div><strong><?= in_array($request['adjustment_mode'], ['future_amendment', 'settled_reversal'], true) ? $h((string)$request['previous_concession_type']) . ' → ' : '' ?><?= $h($request['requested_concession_type']) ?><?= $request['requested_concession_type'] === 'Exempted' ? ' · ' . $h(ucfirst((string)($request['requested_fee_scope'] ?: 'both'))) : ' tuition' ?></strong><div class="small text-muted"><?= $h($request['authority_reference']) ?> · <?= $h(date('d M Y', strtotime((string)$request['requested_at']))) ?></div><div class="small text-muted mt-1"><?= $h($request['reason']) ?></div>
+                                <div><strong><?= in_array($request['adjustment_mode'], ['future_amendment', 'settled_reversal'], true) ? $h($concessionName((string)$request['previous_concession_type'])) . ' → ' : '' ?><?= $h($concessionName($request['requested_concession_type'])) ?><?= $request['requested_concession_type'] === 'Exempted' ? ' · ' . $h(ucfirst((string)($request['requested_fee_scope'] ?: 'both'))) : ' tuition' ?></strong><div class="small text-muted"><?= $h($request['authority_reference']) ?> · <?= $h(date('d M Y', strtotime((string)$request['requested_at']))) ?></div><div class="small text-muted mt-1"><?= $h($request['reason']) ?></div>
                                     <?php if ($request['status'] === 'cancelled'): ?><div class="small text-muted mt-1">Cancelled: <?= $h($request['cancellation_reason'] ?? '') ?></div><?php endif; ?>
                                     <?php if ($request['status'] === 'pending' && $canRequestConcession && (int)$request['requested_by_user_id'] === (int)($_SESSION['user_id'] ?? 0)): ?>
                                         <details class="fee-structure-package-note mt-2"><summary>Cancel this request</summary><form method="post" action="<?= $h($postUrl) ?>" data-native-submit class="mt-2"><input type="hidden" name="csrf_token" value="<?= $h($_SESSION['csrf_token']) ?>"><input type="hidden" name="student_id" value="<?= (int)$student['id'] ?>"><input type="hidden" name="request_id" value="<?= (int)$request['id'] ?>"><input type="hidden" name="action" value="cancel_concession_request"><label class="form-label small" for="cancel-reason-<?= (int)$request['id'] ?>">Cancellation reason</label><input class="form-control form-control-sm mb-2" id="cancel-reason-<?= (int)$request['id'] ?>" name="reason" minlength="5" maxlength="500" required><button class="btn btn-sm btn-outline-danger" type="submit">Cancel pending request</button></form></details>
@@ -113,8 +114,29 @@ $postUrl = $base . 'student_management/student_fee_structure.php';
                                 <?php elseif ($concessionPreview['can_request']): ?><div class="alert alert-warning mt-3 mb-0">No independent concession approver is available. Grant “Approve Fee Concessions” to another authorized staff member first.</div><?php endif; ?>
                             <?php endif; ?>
                         <?php endif; ?>
+                        <?php if (($paidLumpSum10['status'] ?? '') === 'success'): ?>
+                            <details class="fee-structure-manage mt-3">
+                                <summary class="btn btn-outline-primary btn-sm">Correct a missed 10% lump-sum discount</summary>
+                                <div class="fee-structure-preview mt-3">
+                                    <strong>Tuition contract: Rs. <?= $money($paidLumpSum10['contract_before']) ?> → Rs. <?= $money($paidLumpSum10['contract_after']) ?></strong>
+                                    <div class="small mt-2">Discount: Rs. <?= $money($paidLumpSum10['discount']) ?> · Paid tuition preserved: Rs. <?= $money($paidLumpSum10['paid_kept']) ?> · Remaining tuition: Rs. <?= $money($paidLumpSum10['unissued_after']) ?>.</div>
+                                    <div class="small text-muted mt-1">Captured invoices and payments will not be edited. A different authorized user must approve this correction.</div>
+                                </div>
+                                <?php if ($concessionApprovers): ?>
+                                    <form method="post" action="<?= $h($postUrl) ?>" data-native-submit class="row g-3 mt-1">
+                                        <input type="hidden" name="csrf_token" value="<?= $h($_SESSION['csrf_token']) ?>"><input type="hidden" name="student_id" value="<?= (int)$student['id'] ?>"><input type="hidden" name="action" value="request_lump_sum_10"><input type="hidden" name="concession_type" value="LumpSum10"><input type="hidden" name="fee_scope" value="tuition">
+                                        <div class="col-md-6"><label class="form-label" for="lump_sum_approver">Independent approver</label><select class="form-select" name="approver_user_id" id="lump_sum_approver" required><option value="">Select approver</option><?php foreach ($concessionApprovers as $approver): ?><option value="<?= (int)$approver['id'] ?>"><?= $h($approver['name']) ?></option><?php endforeach; ?></select></div>
+                                        <div class="col-md-6"><label class="form-label" for="lump_sum_reference">Office order / management reference</label><input class="form-control" id="lump_sum_reference" name="external_reference" maxlength="150" required></div>
+                                        <div class="col-12"><label class="form-label" for="lump_sum_reason">Reason for correction</label><textarea class="form-control" id="lump_sum_reason" name="reason" minlength="5" maxlength="500" rows="2" required placeholder="Explain when and by whom the Rs. 36,000 tuition was authorized"></textarea></div>
+                                        <div class="col-12"><button class="btn btn-primary" type="submit">Submit 10% correction for approval</button></div>
+                                    </form>
+                                <?php else: ?><div class="alert alert-warning mt-3 mb-0">An independent concession approver is required.</div><?php endif; ?>
+                            </details>
+                        <?php endif; ?>
                     </div>
                 <?php elseif (!empty($concessionOverview['has_pending'])): ?><div class="alert alert-warning mb-0">Concession request pending approval.</div>
+                <?php elseif (($concessionOverview['current_type'] ?? 'None') === 'LumpSum10'): ?>
+                    <p class="small text-muted mb-0">The approved 10% lump-sum tuition discount is recorded in the contract. Paid invoices and captured payments remain unchanged.</p>
                 <?php elseif ($canRequestConcession && (($concessionOverview['current_type'] ?? 'None') !== 'None' || !empty($concessionOverview['has_approved']))): ?>
                     <?php if (($concessionAmendment['status'] ?? '') === 'error' && str_contains((string)$concessionAmendment['message'], 'no future fees to change')): ?>
                         <p class="small text-muted mb-0">Tuition is fully billed and paid. There are no future fees to change.</p>
