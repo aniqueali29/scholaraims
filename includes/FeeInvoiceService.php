@@ -1861,7 +1861,7 @@ class FeeInvoiceService {
             // child totals for the expandable ledger, while presenting the
             // active contract plus genuine standalone charges on the parent.
             $useAccountContract = $contractSummary !== null
-                && in_array($f_type, ['all', 'student_invoices'], true)
+                && (in_array($f_type, ['all', 'student_invoices'], true) || $readmissionSourceSessionId > 0)
                 && !in_array($f_status, ['cancelled', 'exempted'], true);
             if ($useAccountContract) {
                 $contractTotal = round((float)$contractSummary['package_total'], 2);
