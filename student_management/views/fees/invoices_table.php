@@ -404,6 +404,9 @@ $renderLedgerSectionRow = function(array $section, string $sectionKey, $groupId)
                 </td>
                 <td class="invoice-student-cell invoice-cell-student" data-label="Student">
                     <div class="fw-bold text-dark text-truncate invoice-student-name" title="<?php echo htmlspecialchars($inv['student_name']); ?>"><?php echo htmlspecialchars($inv['student_name']); ?></div>
+                    <?php if (!empty($inv['father_name'])): ?>
+                        <div class="small text-muted invoice-student-meta"><span>Father: <?php echo htmlspecialchars((string)$inv['father_name'], ENT_QUOTES, 'UTF-8'); ?></span></div>
+                    <?php endif; ?>
                     <div class="small text-muted invoice-student-meta">
                         <?php if ($rollRef !== ''): ?>
                             <span class="badge bg-light text-dark border font-monospace"><?php echo htmlspecialchars($rollRef, ENT_QUOTES, 'UTF-8'); ?></span>
@@ -420,6 +423,13 @@ $renderLedgerSectionRow = function(array $section, string $sectionKey, $groupId)
                             <span class="invoice-meta-dot">&bull;</span> <span class="text-info"><?php echo htmlspecialchars($inv['dept_name']); ?></span>
                         <?php endif; ?>
                     </div>
+                    <?php if (!empty($inv['technology_transfer_from_roll'])): ?>
+                        <div class="small invoice-student-meta">
+                            <span class="badge bg-warning bg-opacity-10 text-warning-emphasis border border-warning-subtle" title="Change of Technology">
+                                <i class="fas fa-exchange-alt me-1" aria-hidden="true"></i>COT: <?php echo htmlspecialchars((string)$inv['technology_transfer_from_roll'], ENT_QUOTES, 'UTF-8'); ?>
+                            </span>
+                        </div>
+                    <?php endif; ?>
                 </td>
                 <td class="invoice-title-cell invoice-cell-title" data-label="Title">
                     <div class="invoice-title-text invoice-installment-title"><i class="fas fa-layer-group invoice-title-icon me-1 text-primary"></i><span><?php echo htmlspecialchars(formatDisplayPeriodText($inv['title'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></span></div>

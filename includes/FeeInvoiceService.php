@@ -1449,7 +1449,16 @@ class FeeInvoiceService {
                                     AND older.status IN ('unpaid','partial','overdue')
                                     AND older.total_amount > older.paid_amount
                               ), 0) ELSE 0 END AS carried_balance,
-                         s.name as student_name, s.class_name, s.roll_no, s.section,
+                         s.name as student_name, s.father_name, s.class_name, s.roll_no, s.section,
+                         COALESCE((
+                             SELECT sh_transfer.old_roll_number
+                             FROM student_admission_status_history sh_transfer
+                             WHERE sh_transfer.student_id = s.id
+                               AND sh_transfer.institution_id = s.institution_id
+                               AND sh_transfer.action_type = 'transfer_technology'
+                             ORDER BY sh_transfer.id DESC
+                             LIMIT 1
+                         ), '') AS technology_transfer_from_roll,
                          CASE
                              WHEN NULLIF(TRIM(i.consumer_number), '') IS NULL OR BINARY TRIM(i.consumer_number) = BINARY TRIM(s.roll_no)
                              THEN COALESCE((
@@ -1933,6 +1942,8 @@ class FeeInvoiceService {
                             : (count($rows) . ' vouchers'))),
                 'student_id'           => $studentId,
                 'student_name'         => $first['student_name'] ?? '',
+                 'father_name'          => $first['father_name'] ?? '',
+                 'technology_transfer_from_roll' => $first['technology_transfer_from_roll'] ?? '',
                 'class_name'           => $first['class_name'] ?? '',
                 'roll_no'              => $first['roll_no'] ?? '',
                 'student_session_name' => $first['student_session_name'] ?? '',
