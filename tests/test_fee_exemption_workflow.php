@@ -1173,6 +1173,67 @@ try {
         && (int)$mixedContractAfter['next_installment_no'] === 4,
         'The admission charge stays full price and five Rs. 2,500 tuition installments remain.');
 
+    // A missed 10% lump-sum discount reduces the tuition contract without rewriting paid records.
+    $lumpRoll = "E2E-LUMP-{$suffix}";
+    $lumpName = "E2E_TEST Lump Sum {$suffix}";
+    $stmt = $conn->prepare("INSERT INTO students (institution_id,session_id,roll_no,name,gender,class_name,status) VALUES (?,?,?,?,'Other',?,'active')");
+    $stmt->bind_param('iisss', $institutionId, $mixedSessionId, $lumpRoll, $lumpName, $className);
+    $stmt->execute(); $lumpStudentId = (int)$stmt->insert_id; $stmt->close();
+    $lumpKey = "e2e:lump-sum:{$suffix}";
+    $stmt = $conn->prepare("INSERT INTO student_admissions (institution_id,student_id,roll_number,academic_session_id,department_id,class_name,section,admission_type,shift,status,admission_date,concession_type,legacy_import_key,created_by_user_id)
+        VALUES (?,?,?,?,?,?,'A','regular','Morning','active',CURDATE(),'None',?,?)");
+    $stmt->bind_param('iisiissi', $institutionId, $lumpStudentId, $lumpRoll, $mixedSessionId, $departmentId, $className, $lumpKey, $requesterId);
+    $stmt->execute(); $lumpAdmissionId = (int)$stmt->insert_id; $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO student_fee_plan_assignments (institution_id,session_id,admission_id,student_id,fee_plan_id,financial_purpose,billing_mode,installment_count,first_installment_amount,second_installment_amount,recurring_amount,contract_gross_amount,contract_discount_amount,contract_net_amount,next_installment_no,status)
+        VALUES (?,?,?,?,?,'tuition','installments',8,5000,5000,5000,40000,0,40000,3,'active')");
+    $stmt->bind_param('iiiii', $institutionId, $mixedSessionId, $lumpAdmissionId, $lumpStudentId, $mixedPlanId);
+    $stmt->execute(); $lumpAssignmentId = (int)$stmt->insert_id; $stmt->close();
+    $lumpToken = bin2hex(random_bytes(32));
+    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id,session_id,student_id,fee_plan_id,fee_assignment_id,billing_period_key,charge_scope,title,due_date,total_amount,discount_amount,paid_amount,status,token)
+        VALUES (?,?,?,?,?,'installments:1-2','package','E2E_TEST Paid Lump Sum Tuition',CURDATE(),10000,0,10000,'paid',?)");
+    $stmt->bind_param('iiiiis', $institutionId, $mixedSessionId, $lumpStudentId, $mixedPlanId, $lumpAssignmentId, $lumpToken);
+    $stmt->execute(); $lumpInvoiceId = (int)$stmt->insert_id; $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id,invoice_id,fee_assignment_id,fee_head_title,category_type,amount,discount_amount,paid_amount,sort_order) VALUES (?,?,?,'E2E_TEST Tuition','tuition_academic',10000,0,10000,0)");
+    $stmt->bind_param('iii', $institutionId, $lumpInvoiceId, $lumpAssignmentId);
+    $stmt->execute(); $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO fee_payments (institution_id,session_id,invoice_id,student_id,amount,payment_method,payment_date,recorded_by,status) VALUES (?,?,?,?,10000,'cash',CURDATE(),?,'captured')");
+    $stmt->bind_param('iiiii', $institutionId, $mixedSessionId, $lumpInvoiceId, $lumpStudentId, $requesterId);
+    $stmt->execute(); $lumpPaymentId = (int)$stmt->insert_id; $stmt->close();
+    $lumpService = new FeeExemptionService($conn, $institutionId, $mixedSessionId);
+    $lumpPreview = $lumpService->previewPaidLumpSum10($lumpStudentId, $lumpAdmissionId, $mixedSessionId);
+    exemptionAssert(($lumpPreview['status'] ?? '') === 'success'
+        && (float)$lumpPreview['discount'] === 4000.0 && (float)$lumpPreview['paid_kept'] === 10000.0
+        && (float)$lumpPreview['unissued_after'] === 26000.0,
+        'Paid lump-sum preview shows Rs. 4,000 discount, preserves Rs. 10,000 paid, and leaves Rs. 26,000 tuition.');
+    $missingReference = $lumpService->request($lumpStudentId,$lumpAdmissionId,$mixedSessionId,'LumpSum10','E2E_TEST missed discount correction.','',$requesterId,$requesterEmail,true,[$approverId],'tuition','paid_lump_sum_10');
+    exemptionAssert(($missingReference['status'] ?? '') === 'error', 'Paid lump-sum correction requires a management authorization reference.');
+    $lumpRequest = $lumpService->request($lumpStudentId,$lumpAdmissionId,$mixedSessionId,'LumpSum10','E2E_TEST missed discount correction.','E2E_TEST-MGMT-10',$requesterId,$requesterEmail,true,[$approverId],'tuition','paid_lump_sum_10');
+    exemptionAssert(($lumpRequest['status'] ?? '') === 'success', 'Paid lump-sum correction enters independent approval.');
+    $lumpCase = $lumpService->getCaseFile((int)$lumpRequest['exemption_id'], $approverId, false);
+    exemptionAssert((float)($lumpCase['summary']['gross_amount'] ?? 0) === 40000.0
+        && (float)($lumpCase['summary']['requested_discount'] ?? 0) === 4000.0
+        && (float)($lumpCase['summary']['projected_payable'] ?? 0) === 36000.0
+        && (float)($lumpCase['summary']['paid_amount'] ?? 0) === 10000.0,
+        'Independent approver sees the full 10% correction before deciding.');
+    $lumpApproval = $lumpService->approve((int)$lumpRequest['exemption_id'], $approverId, $approverEmail, true);
+    $lumpContract = $conn->query("SELECT contract_gross_amount,contract_discount_amount,contract_net_amount FROM student_fee_plan_assignments WHERE id={$lumpAssignmentId}")->fetch_assoc();
+    $lumpInvoice = $conn->query("SELECT total_amount,discount_amount,paid_amount,status FROM fee_invoices WHERE id={$lumpInvoiceId}")->fetch_assoc();
+    $lumpPayment = $conn->query("SELECT amount,status FROM fee_payments WHERE id={$lumpPaymentId}")->fetch_assoc();
+    $lumpAdmission = $conn->query("SELECT concession_type FROM student_admissions WHERE id={$lumpAdmissionId}")->fetch_assoc();
+    exemptionAssert(($lumpApproval['status'] ?? '') === 'success'
+        && (float)$lumpContract['contract_gross_amount'] === 40000.0
+        && (float)$lumpContract['contract_discount_amount'] === 4000.0
+        && (float)$lumpContract['contract_net_amount'] === 36000.0
+        && (float)$lumpInvoice['total_amount'] === 10000.0 && (float)$lumpInvoice['discount_amount'] === 0.0
+        && (float)$lumpInvoice['paid_amount'] === 10000.0 && $lumpInvoice['status'] === 'paid'
+        && (float)$lumpPayment['amount'] === 10000.0 && $lumpPayment['status'] === 'captured'
+        && $lumpAdmission['concession_type'] === 'LumpSum10',
+        'Approval records a Rs. 36,000 tuition contract while preserving the paid invoice and captured payment.');
+    $approvedLumpCase = $lumpService->getCaseFile((int)$lumpRequest['exemption_id'], $approverId, false);
+    exemptionAssert((float)($approvedLumpCase['summary']['requested_discount'] ?? 0) === 4000.0
+        && (float)($approvedLumpCase['summary']['projected_payable'] ?? 0) === 36000.0,
+        'Approved case preserves the Rs. 4,000 discount and Rs. 36,000 tuition result.');
+
     // Held tuition has no invoice yet, but its approved concession must reduce the contract.
     $heldRoll = "E2E-HELD-{$suffix}";
     $heldName = "E2E_TEST Held Tuition {$suffix}";

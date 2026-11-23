@@ -28,6 +28,7 @@ if (!$case) {
     exit('Concession case file not found.');
 }
 $request = $case['request'];
+$concessionName = static fn($value): string => (string)$value === 'LumpSum10' ? 'Lump-sum 10%' : (string)$value;
 $feeScopeLabel = match ((string)($request['requested_fee_scope'] ?? '')) {
     'admission' => 'Admission fee only',
     'tuition' => 'Tuition fee package only',
@@ -209,8 +210,9 @@ if (isset($_GET['print'])) {
                 </div></div>
                 <div class="col-md-6"><div class="info-card">
                     <h2 class="h6 fw-bold mb-3"><i class="fas fa-file-signature text-primary me-2"></i>Request Evidence</h2>
-                    <div class="mb-3"><div class="label">Requested Concession</div><div class="value fs-5 text-primary"><?= in_array(($request['adjustment_mode'] ?? ''), ['future_amendment', 'settled_reversal'], true) ? $h((string)$request['previous_concession_type']) . ' → ' : '' ?><?= $h($request['requested_concession_type']) ?></div></div>
+                    <div class="mb-3"><div class="label">Requested Concession</div><div class="value fs-5 text-primary"><?= in_array(($request['adjustment_mode'] ?? ''), ['future_amendment', 'settled_reversal'], true) ? $h($concessionName((string)$request['previous_concession_type'])) . ' → ' : '' ?><?= $h($concessionName($request['requested_concession_type'])) ?></div></div>
                     <?php if (($request['adjustment_mode'] ?? '') === 'future_amendment'): ?><div class="alert alert-info py-2 small">Future tuition amendment. Paid invoices remain unchanged. The approval step checks the current contract and payment ledger again.</div><?php endif; ?>
+                    <?php if (($request['adjustment_mode'] ?? '') === 'paid_lump_sum_10'): ?><div class="alert alert-info py-2 small">10% lump-sum tuition correction. The paid invoice and captured payment remain unchanged; approval reduces only the tuition contract balance.</div><?php endif; ?>
                     <?php if (($request['adjustment_mode'] ?? '') === 'settled_reversal'): ?><div class="alert alert-warning py-2 small">Settled tuition concession removal. Approval restores the full tuition contract and issues a separate charge. The original paid invoice and receipt remain unchanged.</div><?php endif; ?>
                     <?php if (($request['adjustment_mode'] ?? 'standard') === 'paid_advance_two_months'): ?>
                     <div class="alert alert-info py-2 small">Paid tuition advance correction: the captured first installment will be itemized as two half-fee months. The still-unpaid second installment will be cancelled. The admission payment remains unchanged. Future tuition installments become half-rate. Approval rechecks every amount and payment before applying these changes.</div>
