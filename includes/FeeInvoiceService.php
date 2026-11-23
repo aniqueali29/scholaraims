@@ -1854,6 +1854,9 @@ class FeeInvoiceService {
                 }
             }
 
+            $listedTotalAmount = round($totalAmount, 2);
+            $listedPaidAmount = round($paidAmount, 2);
+
             // The parent row is an account summary, not merely a sum of issued
             // vouchers.  Incremental billing deliberately leaves part of the
             // active package contract unbilled; omitting that amount made a
@@ -1958,6 +1961,9 @@ class FeeInvoiceService {
                 'issue_date'           => $latestIssueDate ?? ($first['issue_date'] ?? null),
                 'due_date'             => $nextDue ?? ($first['due_date'] ?? $today),
                 'last_received_date'   => $lastReceivedDate,
+                'listed_total_amount'  => $listedTotalAmount,
+                'listed_paid_amount'   => $listedPaidAmount,
+                'listed_balance_amount' => round(max(0, $listedTotalAmount - $listedPaidAmount), 2),
                 'total_amount'         => round($totalAmount, 2),
                 'paid_amount'          => round($paidAmount, 2),
                 'balance_amount'       => round(max(0, $totalAmount - $paidAmount), 2),
