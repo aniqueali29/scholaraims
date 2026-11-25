@@ -79,7 +79,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $result = $attendanceService->markAttendanceBatch($attendance_date, $subject_id, $attendance_data, $remarks_data);
                 
                 if ($result['success']) {
-                    logAdminAction($conn, $institution_id, $_SESSION['email'] ?? '', "ATTENDANCE_MARK", "Marked attendance for {$result['marked']} student(s) on $attendance_date (Subject ID: $subject_id)");
                     $message = $result['message'];
                     $messageType = 'success';
                 } else {

@@ -303,9 +303,11 @@ final class StudentExitAuthorizationService {
         $stmt->close();
         if ($authorization['authorization_type'] !== 'recurring') {
             $stmt = $this->conn->prepare("UPDATE student_exit_authorizations SET status = 'used' WHERE id = ? AND institution_id = ?");
+            if (!$stmt) return ['success' => false, 'message' => 'Exit authorization status could not be updated.'];
             $stmt->bind_param('ii', $authorizationId, $this->institutionId);
-            $stmt->execute();
+            $updated = $stmt->execute() && $stmt->affected_rows === 1;
             $stmt->close();
+            if (!$updated) return ['success' => false, 'message' => 'Exit authorization status could not be updated.'];
         }
         return ['success' => true, 'authorization' => $authorization];
     }
