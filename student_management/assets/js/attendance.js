@@ -14,6 +14,10 @@
                document.querySelector('input[name="csrf_token"]')?.value || '';
     }
 
+    function escapeHtml(val) {
+        return String(val ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
     function loadScript(src) {
         return new Promise((resolve) => {
             const existing = document.querySelector(`script[src="${src}"]`);
@@ -605,14 +609,14 @@
                             html += `<div class="list-group-item d-flex justify-content-between align-items-center border-0 border-bottom">
                                         <div class="d-flex align-items-center">
                                             <div class="avatar-small me-2" style="width:32px;height:32px;font-size:0.8rem;">
-                                                ${s.name.charAt(0)}
+                                                ${escapeHtml(String(s.name || '').charAt(0))}
                                             </div>
                                             <div>
-                                                <span class="fw-bold text-dark d-block" style="font-size:0.9rem;">${s.name}</span>
-                                                <small class="text-muted" style="font-size:0.75rem;">Roll: ${s.roll_no}</small>
+                                                <span class="fw-bold text-dark d-block" style="font-size:0.9rem;">${escapeHtml(s.name)}</span>
+                                                <small class="text-muted" style="font-size:0.75rem;">Roll: ${escapeHtml(s.roll_no)}</small>
                                             </div>
                                         </div>
-                                                <small class="badge bg-light ${s.status === 'late' ? 'text-warning border border-warning' : 'text-success border border-success'}"><i class="fas ${s.status === 'late' ? 'fa-clock' : 'fa-check'} me-1"></i>${s.status === 'late' ? 'Late · ' : ''}${s.check_in_time}</small>
+                                                <small class="badge bg-light ${s.status === 'late' ? 'text-warning border border-warning' : 'text-success border border-success'}"><i class="fas ${s.status === 'late' ? 'fa-clock' : 'fa-check'} me-1"></i>${s.status === 'late' ? 'Late · ' : ''}${escapeHtml(s.check_in_time)}</small>
                                      </div>`;
                         });
                     } else {
@@ -674,7 +678,6 @@
                     if (!resultsDiv) return;
                     if (data.success && data.students.length > 0) {
                         let html = '<div class="list-group list-group-flush">';
-                        const escapeHtml = (val) => String(val || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
                         data.students.forEach(s => {
                             let badge = '<span class="badge bg-light text-muted">Not Marked</span>';
                             if (s.current_status === 'present') badge = '<span class="badge bg-success-subtle text-success">Present</span>';
@@ -773,12 +776,12 @@
                     data.results.forEach(res => {
                         if (res.found) {
                             html += `<div class="list-group-item d-flex justify-content-between align-items-center py-2">
-                                        <div><div class="fw-bold small">${res.name}</div><div class="text-muted" style="font-size: 0.7rem;">Roll: ${res.roll_no} &bull; Class: ${res.class_name}</div></div>
+                                        <div><div class="fw-bold small">${escapeHtml(res.name)}</div><div class="text-muted" style="font-size: 0.7rem;">Roll: ${escapeHtml(res.roll_no)} &bull; Class: ${escapeHtml(res.class_name)}</div></div>
                                         <span class="badge bg-success-subtle text-success rounded-pill"><i class="fas fa-check"></i></span>
                                      </div>`;
                         } else {
                             html += `<div class="list-group-item d-flex justify-content-between align-items-center py-2 opacity-75 bg-light">
-                                        <div><div class="fw-bold small text-danger">Roll: ${res.roll_no}</div><div class="text-muted" style="font-size: 0.7rem;">No Match Found</div></div>
+                                        <div><div class="fw-bold small text-danger">Roll: ${escapeHtml(res.roll_no)}</div><div class="text-muted" style="font-size: 0.7rem;">No Match Found</div></div>
                                         <span class="badge bg-danger-subtle text-danger rounded-pill"><i class="fas fa-times"></i></span>
                                      </div>`;
                         }

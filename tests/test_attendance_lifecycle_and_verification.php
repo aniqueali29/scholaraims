@@ -84,6 +84,18 @@ try {
     // Subjects
     $className = 'Class-10';
     $sectionA = 'A';
+    $stmt = $conn->prepare('INSERT INTO academic_classes (institution_id, class_name, is_active) VALUES (?, ?, 1)');
+    foreach ([$tenantA, $tenantB] as $classTenant) {
+        $stmt->bind_param('is', $classTenant, $className);
+        att_test_assert($stmt->execute(), 'Could not create the attendance class fixture.');
+    }
+    $stmt->close();
+    $stmt = $conn->prepare('INSERT INTO academic_class_sections (institution_id, class_name, section, is_active) VALUES (?, ?, ?, 1)');
+    foreach ([[$tenantA, 'A'], [$tenantA, 'B'], [$tenantB, 'A']] as [$sectionTenant, $configuredSection]) {
+        $stmt->bind_param('iss', $sectionTenant, $className, $configuredSection);
+        att_test_assert($stmt->execute(), 'Could not create the attendance section fixture.');
+    }
+    $stmt->close();
     $subjNameA = 'Mathematics ' . $suffix;
     $stmt = $conn->prepare("INSERT INTO subjects (institution_id, subject_name, class_name, section) VALUES (?, ?, ?, ?)");
     $stmt->bind_param('isss', $tenantA, $subjNameA, $className, $sectionA);
@@ -380,7 +392,7 @@ try {
     }
     att_test_assert($forgedQrRejected, 'QR creation accepted a class unrelated to the subject mapping.');
 
-    $qrSession = $serviceA->createQrSession($className, $sectionA, $qrSubjId, 0, 'localhost', '/student_management');
+    $qrSession = $serviceA->createQrSession($className, $sectionA, $qrSubjId, 0, 'localhost', '/student_management', true, 'Automated attendance lifecycle verification');
     att_test_assert(($qrSession['success'] ?? false) === true, "createQrSession failed");
     $qrToken = $qrSession['token'] ?? '';
     att_test_assert(strlen($qrToken) === 32, "QR token format invalid (expected 32 hex chars)");
@@ -471,6 +483,8 @@ try {
         $conn->query("DELETE FROM sms_queue WHERE institution_id = {$tenantA}");
         $conn->query("DELETE FROM students WHERE institution_id = {$tenantA}");
         $conn->query("DELETE FROM subjects WHERE institution_id = {$tenantA}");
+        $conn->query("DELETE FROM academic_class_sections WHERE institution_id = {$tenantA}");
+        $conn->query("DELETE FROM academic_classes WHERE institution_id = {$tenantA}");
         $conn->query("DELETE FROM users WHERE institution_id = {$tenantA}");
         $conn->query("DELETE FROM academic_sessions WHERE institution_id = {$tenantA}");
         $conn->query("DELETE FROM institutions WHERE id = {$tenantA}");
@@ -481,6 +495,8 @@ try {
         $conn->query("DELETE FROM attendance_sessions WHERE institution_id = {$tenantB}");
         $conn->query("DELETE FROM students WHERE institution_id = {$tenantB}");
         $conn->query("DELETE FROM subjects WHERE institution_id = {$tenantB}");
+        $conn->query("DELETE FROM academic_class_sections WHERE institution_id = {$tenantB}");
+        $conn->query("DELETE FROM academic_classes WHERE institution_id = {$tenantB}");
         $conn->query("DELETE FROM academic_sessions WHERE institution_id = {$tenantB}");
         $conn->query("DELETE FROM institutions WHERE id = {$tenantB}");
     }

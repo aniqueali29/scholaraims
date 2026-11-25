@@ -82,11 +82,15 @@
     }
 
     // Auto-focus maintainer for RFID hardware barcode readers
-    document.body.addEventListener('click', function (e) {
-        if (!e.target.closest('input') && !e.target.closest('textarea') && !e.target.closest('.modal')) {
-            if (qrInput && scannerWrapper) qrInput.focus();
-        }
-    });
+    if (!window.globalAttendanceAutofocusBound) {
+        window.globalAttendanceAutofocusBound = true;
+        document.body.addEventListener('click', function (e) {
+            if (!e.target.closest('input') && !e.target.closest('textarea') && !e.target.closest('.modal')) {
+                const currentInput = document.getElementById('qrInput');
+                if (currentInput && document.getElementById('scannerWrapper')) currentInput.focus();
+            }
+        });
+    }
 
     if (qrInput) {
         qrInput.addEventListener('focus', () => scannerWrapper?.classList.add('focus-active'));

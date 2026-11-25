@@ -11,6 +11,8 @@ function kiosk_fast_assert(bool $condition, string $message): void {
 
 $institutionId = 0;
 $sessionId = 0;
+$otherSessionId = 0;
+$departmentId = 0;
 $userId = 0;
 $studentIds = [];
 
@@ -47,6 +49,31 @@ try {
         $stmt->execute();
         $studentIds[$label] = (int)$stmt->insert_id;
     }
+    $stmt->close();
+
+    $otherSessionName = "DEV_TEST_KIOSK_OTHER_SESSION_{$suffix}";
+    $stmt = $conn->prepare('INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 0)');
+    $stmt->bind_param('iss', $institutionId, $otherSessionName, $otherSessionName);
+    $stmt->execute();
+    $otherSessionId = (int)$conn->insert_id;
+    $stmt->close();
+    $departmentName = "DEV_TEST_KIOSK_DEPARTMENT_{$suffix}";
+    $stmt = $conn->prepare('INSERT INTO departments (institution_id, name) VALUES (?, ?)');
+    $stmt->bind_param('is', $institutionId, $departmentName);
+    $stmt->execute();
+    $departmentId = (int)$conn->insert_id;
+    $stmt->close();
+    $unscannedRoll = "DEV-UNSCANNED-{$suffix}";
+    $admissionKey = "DEV_TEST_KIOSK_ADMISSION_{$suffix}";
+    $stmt = $conn->prepare("INSERT INTO student_admissions
+        (institution_id, student_id, roll_number, academic_session_id, department_id, class_name, admission_type, shift, status, admission_date, legacy_import_key)
+        VALUES (?, ?, ?, ?, ?, '', 'regular', 'Morning', 'active', CURDATE(), ?)");
+    $stmt->bind_param('iisiis', $institutionId, $studentIds['UNSCANNED'], $unscannedRoll, $sessionId, $departmentId, $admissionKey);
+    $stmt->execute();
+    $stmt->close();
+    $stmt = $conn->prepare('UPDATE students SET session_id = ? WHERE id = ? AND institution_id = ?');
+    $stmt->bind_param('iii', $otherSessionId, $studentIds['UNSCANNED'], $institutionId);
+    $stmt->execute();
     $stmt->close();
 
     $settings = [
@@ -86,6 +113,16 @@ try {
     $secondScannerConn->close();
     kiosk_fast_assert(($duplicate['already'] ?? false) === true && array_sum($duplicate['stats_delta'] ?? []) === 0, 'Duplicate scan returns a zero-delta response');
 
+    $historicalDate = date('Y-m-d', strtotime('-1 day'));
+    $historical = $service->processKioskScan($roll, $historicalDate, $settings, 'super_admin');
+    kiosk_fast_assert(!empty($historical['success']) && !empty($historical['historical']), 'Historical scan records an explicit date correction');
+    $historicalStmt = $conn->prepare('SELECT checkin_time, checkout_time, status FROM global_attendance WHERE institution_id = ? AND student_id = ? AND att_date = ?');
+    $historicalStmt->bind_param('iis', $institutionId, $studentIds['SCAN'], $historicalDate);
+    $historicalStmt->execute();
+    $historicalRow = $historicalStmt->get_result()->fetch_assoc() ?: [];
+    $historicalStmt->close();
+    kiosk_fast_assert(($historicalRow['status'] ?? '') === 'present' && $historicalRow['checkin_time'] === null && $historicalRow['checkout_time'] === null, 'Historical correction does not invent presence times');
+
     $stats = $service->getKioskDashboardStats(date('Y-m-d'), $settings);
     kiosk_fast_assert(
         (int)($stats['total'] ?? 0) === 2
@@ -94,12 +131,26 @@ try {
         && (int)($stats['absent'] ?? 0) === 0,
         'Single-pass kiosk statistics return accurate totals'
     );
+    kiosk_fast_assert((int)($stats['total'] ?? 0) === 2, 'Gate totals honor the active admission roster when canonical placement differs');
     $stmt = $conn->prepare('SELECT COUNT(*) AS total FROM global_attendance WHERE institution_id = ? AND student_id = ?');
     $stmt->bind_param('ii', $institutionId, $studentIds['UNSCANNED']);
     $stmt->execute();
     $unscannedRows = (int)($stmt->get_result()->fetch_assoc()['total'] ?? 0);
     $stmt->close();
     kiosk_fast_assert($unscannedRows === 0, 'Statistics refresh does not run absentee automation');
+
+    $automatedCount = $service->triggerAutomatedAbsents($settings, $today, true);
+    kiosk_fast_assert($automatedCount === 1, 'Automated absence uses the lifecycle-aware gate roster');
+    $stmt = $conn->prepare('SELECT session_id, status FROM global_attendance WHERE institution_id = ? AND student_id = ? AND att_date = ?');
+    $stmt->bind_param('iis', $institutionId, $studentIds['UNSCANNED'], $today);
+    $stmt->execute();
+    $automatedAbsent = $stmt->get_result()->fetch_assoc() ?: [];
+    $stmt->close();
+    kiosk_fast_assert((int)($automatedAbsent['session_id'] ?? 0) === $sessionId && ($automatedAbsent['status'] ?? '') === 'absent', 'Automated absence stores the active admission session identity');
+    $stmt = $conn->prepare('DELETE FROM global_attendance WHERE institution_id = ? AND student_id = ? AND att_date = ?');
+    $stmt->bind_param('iis', $institutionId, $studentIds['UNSCANNED'], $today);
+    $stmt->execute();
+    $stmt->close();
 
     $burstRolls = [];
     $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, gender, status) VALUES (?, ?, ?, ?, 'Other', 'active')");
@@ -173,21 +224,68 @@ try {
     kiosk_fast_assert(($friday['checkout_start'] ?? '') === '11:30:00' && !empty($friday['has_day_override']), 'Friday resolves its custom attendance timing');
     kiosk_fast_assert(($thursday['checkout_start'] ?? '') === '13:00:00' && empty($thursday['has_day_override']), 'Days without overrides retain institution defaults');
 
+    $invalidSettings = $service->saveGlobalAttendanceSettings([
+        'enable_scanning' => '1',
+        'checkin_start' => '07:00',
+        'checkin_end' => '10:00',
+        'late_starts_at' => '08:00',
+        'checkout_start' => '13:00',
+        'checkout_end' => '18:00',
+        'absent_process_time' => '18:00',
+        'working_days' => ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+        'day_overrides' => [
+            'Fri' => [
+                'enabled' => '1',
+                'checkin_start' => '09:30',
+                'checkin_end' => '07:30',
+                'late_starts_at' => '08:15',
+                'checkout_start' => '11:30',
+                'checkout_end' => '14:00',
+                'absent_process_time' => '14:30',
+            ],
+        ],
+    ], $actorEmail);
+    kiosk_fast_assert(empty($invalidSettings['success']) && str_contains((string)($invalidSettings['message'] ?? ''), 'Fri custom timing has an invalid time order'), 'Invalid weekday timing returns an actionable error');
+    $settingsAfterRejectedSave = $service->getGlobalAttendanceSettings();
+    kiosk_fast_assert(($settingsAfterRejectedSave['day_schedules']['Fri']['checkin_start'] ?? '') === '07:30:00', 'Rejected weekday timing leaves the saved schedule unchanged');
+
+    $bulkResult = $service->bulkMarkAbsentsForDate($today, $actorEmail, $reloadedSettings);
+    kiosk_fast_assert(!empty($bulkResult['success']), 'Bulk absence uses the lifecycle-aware gate roster');
+    $stmt = $conn->prepare('SELECT session_id, status FROM global_attendance WHERE institution_id = ? AND student_id = ? AND att_date = ?');
+    $stmt->bind_param('iis', $institutionId, $studentIds['UNSCANNED'], $today);
+    $stmt->execute();
+    $lifecycleAbsent = $stmt->get_result()->fetch_assoc() ?: [];
+    $stmt->close();
+    kiosk_fast_assert((int)($lifecycleAbsent['session_id'] ?? 0) === $sessionId && ($lifecycleAbsent['status'] ?? '') === 'absent', 'Bulk absence stores the active admission session identity');
+    $pastBulk = $service->bulkMarkAbsentsForDate($historicalDate, $actorEmail, $reloadedSettings);
+    kiosk_fast_assert(empty($pastBulk['success']) && str_contains((string)($pastBulk['message'] ?? ''), 'cannot be reconstructed safely'), 'Past bulk absence fails closed when its roster cannot be reconstructed');
+
     $closedDaySettings = $reloadedSettings;
     $closedDaySettings['working_days'] = '';
     $closedDayScan = $service->processKioskScan($roll, date('Y-m-d'), $closedDaySettings, 'super_admin');
     kiosk_fast_assert(empty($closedDayScan['success']) && str_contains((string)($closedDayScan['message'] ?? ''), 'not scheduled'), 'Non-working days reject kiosk scans');
+
+    $moveHistoricalStudent = $conn->prepare("UPDATE students SET class_name = 'DEV_TEST_MOVED' WHERE id = ? AND institution_id = ?");
+    $moveHistoricalStudent->bind_param('ii', $studentIds['SCAN'], $institutionId);
+    $moveHistoricalStudent->execute();
+    $moveHistoricalStudent->close();
+    $historicalDetails = $service->getGlobalAttendanceDetails($historicalDate, '');
+    kiosk_fast_assert(count($historicalDetails['students'] ?? []) === 1 && ($historicalDetails['students'][0]['name'] ?? '') === "DEV_TEST SCAN Student", 'Historical gate details use attendance snapshots after a class transfer');
+    kiosk_fast_assert((int)($historicalDetails['summary']['eligible_total'] ?? 0) === 2 && (int)($historicalDetails['summary']['unmarked'] ?? 0) === 1, 'Historical gate details preserve the saved denominator');
 
     echo "All fast kiosk scan checks passed.\n";
 } finally {
     if ($institutionId > 0) {
         $conn->query('DELETE FROM global_attendance WHERE institution_id = ' . $institutionId);
         $conn->query('DELETE FROM sms_queue WHERE institution_id = ' . $institutionId);
+        $conn->query('DELETE FROM student_admissions WHERE institution_id = ' . $institutionId);
     }
     if ($studentIds) {
         $conn->query('DELETE FROM students WHERE id IN (' . implode(',', array_map('intval', array_values($studentIds))) . ')');
     }
     if ($userId > 0) $conn->query('DELETE FROM users WHERE id = ' . $userId);
+    if ($departmentId > 0) $conn->query('DELETE FROM departments WHERE id = ' . $departmentId);
+    if ($otherSessionId > 0) $conn->query('DELETE FROM academic_sessions WHERE id = ' . $otherSessionId);
     if ($sessionId > 0) $conn->query('DELETE FROM academic_sessions WHERE id = ' . $sessionId);
     if ($institutionId > 0) $conn->query('DELETE FROM institutions WHERE id = ' . $institutionId);
 }

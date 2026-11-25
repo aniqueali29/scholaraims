@@ -6,6 +6,7 @@ $attendanceAjax = $subjectController;
 $attendanceController = file_get_contents($root . '/student_management/attendance.php');
 $gateController = file_get_contents($root . '/student_management/global_attendance.php');
 $kioskScript = file_get_contents($root . '/student_management/assets/js/kiosk.js');
+$attendanceScript = file_get_contents($root . '/student_management/assets/js/attendance.js');
 $attendanceService = file_get_contents($root . '/includes/AttendanceService.php');
 $exportController = file_get_contents($root . '/student_management/attendance_export.php');
 $directQrController = file_get_contents($root . '/student_management/mark_attendance_qr.php');
@@ -27,14 +28,32 @@ $checks = [
     'manual absence action reports queued and skipped alerts' => str_contains($attendanceService, "'queued_count' => \$queued_count")
         && str_contains($attendanceService, "'skipped_count' => \$skipped_count"),
     'attendance history keeps subjects separate' => substr_count($attendanceService, "IFNULL(a.section, ''), a.subject_id") >= 2,
+    'attendance averages use the complete filtered dataset' => str_contains($attendanceService, ') attendance_sessions')
+        && str_contains($attendanceService, ') gate_sessions')
+        && substr_count($attendanceService, '$filteredEligible') >= 4,
+    'historical details use attendance snapshots rather than current cohorts' => substr_count($attendanceService, "\$historical = \$date < date('Y-m-d')") >= 2
+        && str_contains($attendanceService, '$historical ? max($snapshotEligible')
+        && str_contains($attendanceService, '$ga_where = ["ga.institution_id = ?", "ga.att_date = ?", "COALESCE(ga.class_name, \'\') = ?"]'),
     'selected student export header is tenant scoped' => str_contains($attendanceService, 'WHERE id = ? AND institution_id = ?'),
     'attendance CSV emits all declared columns' => substr_count($attendanceService, 'self::sanitizeExportCell(') >= 10,
     'all attendance export formats are audited' => strpos($exportController, '$auditRecorded =') < strpos($exportController, "if (\$format === 'csv')"),
     'attendance export fails closed on audit failure' => str_contains($exportController, 'if (!$auditRecorded)'),
+    'attendance export validates dates and caps rows' => str_contains($attendanceService, "throw new InvalidArgumentException('Select a valid attendance export date range.')")
+        && str_contains($attendanceService, 'LIMIT 10001')
+        && str_contains($attendanceService, "throw new LengthException('Attendance export exceeds 10,000 rows."),
     'batch attendance rejects invalid statuses' => str_contains($attendanceService, 'Attendance contains an invalid status.'),
+    'past subject attendance requires its dedicated permission' => str_contains($attendanceService, "checkPermission('edit_past_attendance')")
+        && str_contains($attendanceService, 'You do not have permission to edit past attendance.'),
+    'current subject joins include academic session identity' => substr_count($attendanceService, 'AND (? = -1 OR a.session_id = ?)') >= 4,
+    'attendance result renderers escape student-controlled values' => str_contains($attendanceScript, '${escapeHtml(s.name)}')
+        && str_contains($attendanceScript, '${escapeHtml(res.name)}')
+        && str_contains($attendanceScript, '${escapeHtml(res.roll_no)}')
+        && !str_contains($attendanceScript, '${res.name}</div>'),
     'batch attendance writes the validated cohort snapshot' => str_contains($attendanceService, 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
     'batch attendance counts changed rows only' => str_contains($attendanceService, 'if ($stmt->affected_rows > 0) $marked++;'),
     'gate scans reject future attendance dates' => str_contains($attendanceService, "\$targetDate > new DateTime('today')"),
+    'historical gate corrections do not invent scan times' => str_contains($attendanceService, 'Historical attendance recorded without inventing check-in or check-out times.')
+        && !str_contains($attendanceService, "\$now = '09:00:00'"),
     'repeat checkout is idempotent' => substr_count($attendanceService, 'Already Checked Out at') >= 2,
     'global history aggregates leave' => str_contains($attendanceService, "ga.status = 'leave'"),
     'global risk uses supported statuses only' => !str_contains($attendanceService, "ga.status IN ('present', 'late', 'excused')"),
@@ -55,6 +74,31 @@ $checks = [
     'absence automation runs from a tenant-safe CLI worker' => str_contains($attendanceWorker, "require_once __DIR__ . '/cli_only.php'")
         && str_contains($attendanceWorker, "approval_status = 'approved'")
         && !str_contains($gateController, 'force_cron'),
+    'attendance worker uses institution timezone' => str_contains($attendanceWorker, 'active_session_id, timezone FROM institutions')
+        && str_contains($attendanceWorker, "\$institution['timezone']")
+        && !str_contains($attendanceWorker, "\$settings['sms_timezone']"),
+    'automatic absence run state fails closed on prepare failure' => str_contains($attendanceService, 'if (!$update_stmt) {')
+        && str_contains($attendanceService, '$this->conn->rollback();'),
+    'gate and automatic attendance mutations are transactionally audited' => str_contains($attendanceService, "'ATTENDANCE_GATE_CHECKIN'")
+        && str_contains($attendanceService, "'ATTENDANCE_GATE_CHECKOUT'")
+        && str_contains($attendanceService, "'ATTENDANCE_GATE_CORRECTION'")
+        && str_contains($attendanceService, "'ATTENDANCE_AUTOMATED_ABSENCE'")
+        && str_contains($attendanceService, 'Attendance audit event could not be recorded.'),
+    'QR live statistics use the saved session denominator' => str_contains($attendanceService, 'technology_id, eligible_count')
+        && str_contains($attendanceService, "\$sess['eligible_count'] !== null"),
+    'one-time exit usage verifies the authorization status update' => str_contains($exitService, '$stmt->execute() && $stmt->affected_rows === 1'),
+    'batch attendance treats an unchanged retry as success' => str_contains($attendanceService, "'unchanged' => count(\$attendance_data) - \$marked")
+        && str_contains($attendanceService, 'Attendance was already up to date.'),
+    'batch attendance has a single service-owned audit write' => !str_contains($attendanceController, 'logAdminAction($conn')
+        && str_contains($attendanceService, "'ATTENDANCE_MARK'"),
+    'kiosk autofocus listener is SPA guarded' => str_contains($kioskScript, 'globalAttendanceAutofocusBound')
+        && str_contains($kioskScript, "document.getElementById('qrInput')"),
+    'global attendance timings are service validated' => str_contains($attendanceService, 'Select at least one valid attendance working day.')
+        && str_contains($attendanceService, 'Attendance timings must use a valid 24-hour time.')
+        && str_contains($attendanceService, 'Attendance timings have an invalid time order.'),
+    'attendance clients do not receive raw database errors' => !str_contains($attendanceService, 'Prepare failed:')
+        && !str_contains($attendanceService, 'Database error saving attendance:')
+        && str_contains($attendanceService, '} catch (Throwable $e) {'),
     'student attendance summaries are active-session scoped' => substr_count($attendanceService, 'student_id = ? AND institution_id = ? AND session_id = ?') >= 4,
     'weekday overrides reject impossible time ordering' => str_contains($attendanceService, "\$values['checkin_start'] >= \$values['checkin_end']")
         && str_contains($attendanceService, "\$values['checkout_start'] >= \$values['checkout_end']"),
@@ -65,6 +109,8 @@ $checks = [
     'attendance joins enforce tenant equality' => !preg_match('/JOIN students s ON (?:a|ga)\.student_id = s\.id(?! AND s\.institution_id)/', $attendanceService),
     'lifecycle roster selects one deterministic active admission' => substr_count($attendanceService, "AND sa2.status = 'active'") >= 2
         && substr_count($attendanceService, 'ORDER BY sa2.id DESC') >= 4,
+    'gate totals and absence workflows share the lifecycle roster' => substr_count($attendanceService, '$this->getActiveGateRoster(') >= 3
+        && str_contains($attendanceService, 'a past unmarked roster cannot be reconstructed safely'),
     'kiosk lookup uses effective lifecycle identity' => str_contains($attendanceService, 'COALESCE(sa.roll_number, s.roll_no) = ?')
         && str_contains($attendanceService, 'COALESCE(sa.technology_id, s.technology_id) AS technology_id'),
     'subject attendance audit occurs before commit' => strpos($attendanceService, "'ATTENDANCE_MARK'") < strpos($attendanceService, '$this->conn->commit();', strpos($attendanceService, "'ATTENDANCE_MARK'")),

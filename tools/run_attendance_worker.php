@@ -18,7 +18,7 @@ function runAttendanceAutomation(mysqli $conn): array
     $marked = 0;
     $errors = [];
     try {
-        $result = $conn->query("SELECT id, active_session_id FROM institutions WHERE approval_status = 'approved' AND active_session_id > 0 ORDER BY id");
+        $result = $conn->query("SELECT id, active_session_id, timezone FROM institutions WHERE approval_status = 'approved' AND active_session_id > 0 ORDER BY id");
         if (!$result) throw new RuntimeException('Unable to load institutions for attendance automation.');
         while ($institution = $result->fetch_assoc()) {
             $institutionId = (int)$institution['id'];
@@ -26,7 +26,7 @@ function runAttendanceAutomation(mysqli $conn): array
             try {
                 $service = new AttendanceService($conn, $institutionId, $sessionId, 0);
                 $settings = $service->getGlobalAttendanceSettings();
-                $service->syncTimezone((string)($settings['sms_timezone'] ?? 'Asia/Karachi'));
+                $service->syncTimezone((string)($institution['timezone'] ?? 'Asia/Karachi'));
                 $processed = $service->triggerAutomatedAbsents($settings, date('Y-m-d'));
                 $marked += is_int($processed) ? $processed : 0;
                 $tenants++;

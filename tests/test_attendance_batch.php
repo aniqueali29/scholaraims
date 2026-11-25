@@ -156,7 +156,7 @@ try {
     $remainingStudentId = (int)$conn->insert_id;
     $cohortStudent->close();
 
-    $service = new AttendanceService($conn, $institutionId, $sessionId, $actorUserId);
+    $service = new AttendanceService($conn, $institutionId, $sessionId, $actorUserId, 'super_admin');
     $date = date('Y-m-d');
     $first = $service->markAttendanceBatch($date, $subjectId, [$studentId => 'present'], [$studentId => 'E2E test']);
     attendance_assert(($first['success'] ?? false) === true && (int)($first['marked'] ?? 0) === 1, 'Initial attendance mark failed.');
@@ -172,6 +172,17 @@ try {
     attendance_assert((int)($storedAttendance['technology_id'] ?? 0) === $technologyId, 'Attendance did not preserve the technology snapshot.');
     attendance_assert((int)($storedAttendance['eligible_count'] ?? 0) === 2, 'Attendance did not preserve the eligible cohort size.');
     attendance_assert(($storedAttendance['class_name'] ?? '') === 'E2E Test' && ($storedAttendance['section'] ?? '') === 'A', 'Attendance did not preserve the class and section snapshot.');
+    $unchanged = $service->markAttendanceBatch($date, $subjectId, [$studentId => 'late']);
+    attendance_assert(($unchanged['success'] ?? false) === true && (int)($unchanged['marked'] ?? -1) === 0 && (int)($unchanged['unchanged'] ?? 0) === 1, 'Idempotent attendance retry was reported as a failure.');
+
+    $crossSession = $conn->prepare("INSERT INTO attendance (institution_id, session_id, student_id, date, subject_id, class_name, section, technology_id, status, marked_by) VALUES (?, ?, ?, ?, ?, 'E2E Test', 'A', ?, 'absent', ?)");
+    $crossSession->bind_param('iiisiii', $institutionId, $otherSessionId, $studentId, $date, $subjectId, $technologyId, $actorUserId);
+    attendance_assert($crossSession->execute(), 'Could not create the cross-session attendance fixture.');
+    $crossSession->close();
+    $currentRoster = $service->getStudentsForAttendance($date, $subjectId, 'E2E Test', 'A', $technologyId);
+    attendance_assert(count(array_filter($currentRoster, static fn(array $row): bool => (int)$row['id'] === $studentId)) === 1, 'Current attendance register joined another session.');
+    $currentStats = $service->getAttendanceStats($date, $subjectId, 'E2E Test', 'A', $technologyId);
+    attendance_assert((int)$currentStats['late'] === 1 && (int)$currentStats['absent'] === 0, 'Current attendance statistics counted another session.');
 
     $foreignSubject = $service->markAttendanceBatch($date, $foreignSubjectId, [$studentId => 'present']);
     attendance_assert(($foreignSubject['success'] ?? true) === false, 'A foreign institution subject was accepted.');
@@ -234,6 +245,21 @@ try {
     attendance_assert((int)($historyPage['history'][0]['technology_id'] ?? 0) === $technologyId, 'A later technology transfer reclassified historical attendance.');
     attendance_assert((int)($historyPage['history'][0]['eligible_count'] ?? 0) === 2, 'Historical attendance lost its attendance-time denominator.');
 
+    $pastDate = date('Y-m-d', strtotime('-1 day'));
+    $restrictedService = new AttendanceService($conn, $institutionId, $sessionId, $actorUserId, 'teacher');
+    $pastDenied = $restrictedService->markAttendanceBatch($pastDate, $subjectId, [$remainingStudentId => 'present']);
+    attendance_assert(($pastDenied['success'] ?? true) === false && str_contains((string)($pastDenied['message'] ?? ''), 'permission'), 'Past attendance was accepted without the dedicated permission.');
+    $pastAllowed = $service->markAttendanceBatch($pastDate, $subjectId, [$remainingStudentId => 'present']);
+    attendance_assert(($pastAllowed['success'] ?? false) === true, 'Super admin could not edit past attendance.');
+    $moveHistoricalStudent = $conn->prepare("UPDATE students SET class_name = 'Other Class', section = 'A' WHERE id = ? AND institution_id = ?");
+    $moveHistoricalStudent->bind_param('ii', $remainingStudentId, $institutionId);
+    $moveHistoricalStudent->execute();
+    $moveHistoricalStudent->close();
+    $historicalDetails = $service->getAttendanceSessionDetails($pastDate, 'E2E Test', 'A', $subjectId);
+    attendance_assert(count($historicalDetails['students'] ?? []) === 1, 'Historical subject details were rebuilt from the current roster.');
+    attendance_assert(($historicalDetails['students'][0]['student_name'] ?? '') === $remainingName, 'Historical subject details lost the recorded student identity.');
+    attendance_assert((int)($historicalDetails['summary']['eligible_total'] ?? 0) === 1, 'Historical subject details ignored the saved denominator.');
+
     $assignTechnology = $conn->prepare('INSERT INTO user_technologies (user_id, technology_id) VALUES (?, ?)');
     $assignTechnology->bind_param('ii', $actorUserId, $technologyId);
     $assignTechnology->execute();
@@ -249,6 +275,19 @@ try {
     $globalHistoryPage = $service->getGlobalAttendanceHistory(['page' => 1, 'limit' => 25]);
     attendance_assert(($globalHistoryPage['history'] ?? null) === [], 'Empty gate history returned unexpected rows.');
     attendance_assert((int)($globalHistoryPage['pagination']['total'] ?? -1) === 0, 'Empty gate history total is incorrect.');
+
+    foreach ([
+        ['start_date' => 'not-a-date', 'end_date' => $date],
+        ['start_date' => $date, 'end_date' => date('Y-m-d', strtotime('-1 day'))],
+    ] as $invalidExport) {
+        $exportRejected = false;
+        try {
+            $service->getAttendanceExportData($invalidExport);
+        } catch (InvalidArgumentException) {
+            $exportRejected = true;
+        }
+        attendance_assert($exportRejected, 'Attendance export accepted an invalid date range.');
+    }
 
     echo "Attendance batch check passed.\n";
 } catch (Throwable $e) {
