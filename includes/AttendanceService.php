@@ -3821,6 +3821,10 @@ class AttendanceService {
             if (strlen($value) === 5) $value .= ':00';
         }
         unset($value);
+        // Older installs stored the final check-in boundary and late threshold in the opposite fields.
+        if ($ce && $ls && $ls > $ce) {
+            [$ce, $ls] = [$ls, $ce];
+        }
         if ($en && (!$cs || !$ce || !$ls || !$os || !$oe)) {
             return ['success' => false, 'message' => 'Scanning requires complete check-in, late, and check-out timings.'];
         }
@@ -3914,6 +3918,10 @@ class AttendanceService {
                     return ['success' => false, 'message' => "{$day} custom timing requires all time fields."];
                 }
                 $values[$field] = strlen($value) === 5 ? $value . ':00' : $value;
+            }
+            // Preserve the effective legacy window while persisting the canonical field order.
+            if ($values['late_starts_at'] > $values['checkin_end']) {
+                [$values['checkin_end'], $values['late_starts_at']] = [$values['late_starts_at'], $values['checkin_end']];
             }
             if ($values['checkin_start'] >= $values['checkin_end']
                 || $values['late_starts_at'] < $values['checkin_start']
