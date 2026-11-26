@@ -5,7 +5,10 @@
  */
 $instName = htmlspecialchars($institution['institution_name'] ?? ($institution['name'] ?? 'ScholarAIMS'), ENT_QUOTES, 'UTF-8');
 $appBase = getAppBaseUrl();
-$portalUrl = getAbsoluteAppBaseUrl('auth/login.php');
+$requestHost = strtolower((string)(parse_url('https://' . trim((string)($_SERVER['HTTP_HOST'] ?? '')), PHP_URL_HOST) ?: ''));
+$portalUrl = $requestHost !== '' && filter_var($requestHost, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)
+    ? 'https://' . $requestHost . rtrim($appBase, '/') . '/auth/login.php'
+    : getAbsoluteAppBaseUrl('auth/login.php');
 $studentManagementBase = rtrim($appBase, '/') . '/student_management/';
 $totalSlips = count($slips);
 $cspNonce = defined('CSP_NONCE') ? CSP_NONCE : '';
