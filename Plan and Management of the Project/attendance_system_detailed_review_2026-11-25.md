@@ -3,8 +3,8 @@
 **Review date:** 2026-11-25  
 **Review target:** Current live development folder at `C:\xampp\htdocs\scholaraims`  
 **Release context:** `v4.4.0-rc4` working tree (including uncommitted attendance changes)  
-**Remediation update:** 2026-11-25  
-**Verdict:** **All 20 confirmed review findings are remediated in the working tree. Focused PHP/JS verification passes; browser attendance specs remain blocked before reaching the module by the shared disabled login-submit fixture.**
+**Remediation update:** 2026-11-26
+**Verdict:** **All 21 confirmed review findings are remediated in the working tree. Focused PHP/JS verification passes; browser attendance specs remain blocked before reaching the module by the shared disabled login-submit fixture.**
 
 ## Remediation Progress
 
@@ -30,6 +30,7 @@
 | ATT-REV-018 | **Resolved 2026-11-25** | Duplicate controller audit was removed; the transactional service audit is authoritative. |
 | ATT-REV-019 | **Resolved 2026-11-25** | Valid unchanged retries return success with changed/unchanged counts and an up-to-date message. |
 | ATT-REV-020 | **Resolved 2026-11-25** | Kiosk autofocus delegation has a stable SPA guard and resolves the current input dynamically. |
+| ATT-REV-021 | **Resolved 2026-11-26** | Global and weekday saves normalize the legacy reversed `checkin_end`/`late_starts_at` representation before validation; the focused kiosk regression proves the effective timing window is preserved. |
 
 ## 1. Executive Summary
 
@@ -37,7 +38,7 @@ This review covered subject attendance, Smart QR, card/barcode gate scanning, da
 
 The module has good foundations: tenant predicates are present in most core queries, state-changing web routes generally enforce CSRF, QR marking is transactionally audited, kiosk scans are serialized, attendance-time cohort sizes are stored, and the focused batch, permission, kiosk, and exit-authorization tests pass.
 
-The review originally confirmed serious correctness and security defects. The remediation goal has now addressed all 20 findings, including:
+The review originally confirmed serious correctness and security defects. The remediation goal has now addressed all 21 findings, including:
 
 1. Users with ordinary attendance-write permission can edit past **subject attendance** without the dedicated `edit_past_attendance` permission.
 2. Two attendance UI renderers insert student-controlled database values into `innerHTML` without escaping, creating stored-XSS paths.
@@ -54,9 +55,9 @@ The review originally confirmed serious correctness and security defects. The re
 |---|---:|
 | Critical | 2 |
 | High | 10 |
-| Medium | 7 |
+| Medium | 8 |
 | Low | 1 |
-| **Total** | **20** |
+| **Total** | **21** |
 
 Severity reflects likely impact, reach, and ease of triggering. Findings are based on direct source evidence; environment-only test blockers are reported separately from product bugs.
 
@@ -298,7 +299,7 @@ The evidence and required-repair text below preserves the original review record
 
 ### ATT-REV-013 — Global attendance settings accept invalid global schedules
 
-**Severity:** Medium  
+**Severity:** Medium
 **Category:** Validation
 
 **Evidence**
@@ -425,6 +426,26 @@ The evidence and required-repair text below preserves the original review record
 
 **Required repair:** Guard the listener with a stable initialization flag, or use the module's teardown/AbortController lifecycle.
 
+---
+
+### ATT-REV-021 — Legacy timing order blocks every settings save
+
+**Severity:** Medium
+
+**Category:** Validation / backward compatibility
+
+**Evidence**
+
+- The scanner runtime already interprets legacy rows where `late_starts_at` is later than `checkin_end` by treating `checkin_end` as the punctuality threshold and `late_starts_at` as the effective final check-in boundary.
+- The strict validator added for ATT-REV-013 rejected that same stored representation before saving global or weekday settings.
+- Because the settings form submits the global defaults with every weekday override, an existing legacy row prevented an otherwise valid day-specific update and returned the generic invalid-order toast.
+
+**Impact:** Upgraded installations could not save attendance settings or day-specific timing overrides even though their existing timing values continued to work in the scanner.
+
+**Required repair:** Normalize the legacy pair to the canonical representation before validation and persistence: the later value becomes `checkin_end`, and the earlier value becomes `late_starts_at`. Apply the same normalization to global defaults and weekday overrides, preserving the effective attendance window.
+
+**Resolution:** Implemented and regression-tested on 2026-11-26. Invalid schedules such as a check-in start after both normalized boundaries still fail closed.
+
 ## 4. Additional Hardening Observations
 
 These did not receive separate severity counts but should be addressed with nearby repairs:
@@ -450,7 +471,7 @@ These did not receive separate severity counts but should be addressed with near
 |---|---|---|
 | `tests/test_attendance_batch.php` | PASS | Batch save and history snapshot checks passed. |
 | `tests/test_attendance_permission_boundaries.php` | PASS | Covers historical permission, session joins, lifecycle roster reuse, auditing, safe errors, export limits, settings validation, and SPA guards. |
-| `tests/test_kiosk_fast_scan_response.php` | PASS | Covers historical correction/snapshots, lifecycle roster mismatch, bulk absence identity, past-date fail-closed behavior, settings, and scan performance. |
+| `tests/test_kiosk_fast_scan_response.php` | PASS | Covers historical correction/snapshots, lifecycle roster mismatch, bulk absence identity, past-date fail-closed behavior, legacy timing normalization, settings, and scan performance. |
 | `tests/test_student_exit_authorizations.php` | PASS | Exit authorization flow passed its existing checks. |
 | `tests/test_attendance_lifecycle_and_verification.php` | PASS | Fixture now creates valid class/section configuration and uses an explicit QR timetable override; all eight lifecycle cases pass. |
 | `tests/test_attendance_retention_integrity.php` | PASS | Fresh-install DDL, upgrade migration, and live FK rules preserve subject-attendance history. |
@@ -479,6 +500,7 @@ Focused PHP/static regressions now cover the confirmed findings, including:
 10. Export caps, malformed dates, and reversed dates.
 11. Failure of the exit-pass status update after a successful use insert.
 12. Idempotent batch retry returning success/no-op.
+13. Legacy reversed global and weekday timing fields normalizing without changing the effective check-in and late window.
 
 Still recommended: restore the shared Playwright login fixture, then add browser payload assertions for XSS and UI-level historical-permission denial. The server-side and renderer trust boundaries are already covered by the focused suites.
 
@@ -508,6 +530,6 @@ Still recommended: restore the shared Playwright login fixture, then add browser
 
 ## 8. Final Assessment
 
-All 20 confirmed findings are remediated in the current working tree. Shared trust boundaries now enforce historical authorization, escaping, effective roster resolution, session identity, institution timezone, transaction-coupled audit, snapshot-based reporting, validated schedules, bounded exports, and retention-safe foreign keys.
+All 21 confirmed findings are remediated in the current working tree. Shared trust boundaries now enforce historical authorization, escaping, effective roster resolution, session identity, institution timezone, transaction-coupled audit, snapshot-based reporting, backward-compatible validated schedules, bounded exports, and retention-safe foreign keys.
 
 The focused attendance PHP suites and syntax checks pass. Attendance should not yet receive a final browser-E2E release sign-off because the shared Playwright login helper still cannot submit the login form; that blocker occurs before any attendance page is loaded and is documented separately from the resolved attendance findings.

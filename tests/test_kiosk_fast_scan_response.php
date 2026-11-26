@@ -249,6 +249,32 @@ try {
     $settingsAfterRejectedSave = $service->getGlobalAttendanceSettings();
     kiosk_fast_assert(($settingsAfterRejectedSave['day_schedules']['Fri']['checkin_start'] ?? '') === '07:30:00', 'Rejected weekday timing leaves the saved schedule unchanged');
 
+    $legacyOrderedSettings = $service->saveGlobalAttendanceSettings([
+        'enable_scanning' => '1',
+        'checkin_start' => '07:00',
+        'checkin_end' => '08:00',
+        'late_starts_at' => '10:00',
+        'checkout_start' => '13:00',
+        'checkout_end' => '18:00',
+        'absent_process_time' => '18:00',
+        'working_days' => ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+        'day_overrides' => [
+            'Fri' => [
+                'enabled' => '1',
+                'checkin_start' => '07:30',
+                'checkin_end' => '08:15',
+                'late_starts_at' => '09:30',
+                'checkout_start' => '11:30',
+                'checkout_end' => '14:00',
+                'absent_process_time' => '14:30',
+            ],
+        ],
+    ], $actorEmail);
+    kiosk_fast_assert(!empty($legacyOrderedSettings['success']), 'Legacy reversed late and check-in end values are normalized during save');
+    $normalizedSettings = $service->getGlobalAttendanceSettings();
+    kiosk_fast_assert(($normalizedSettings['checkin_end'] ?? '') === '10:00:00' && ($normalizedSettings['late_starts_at'] ?? '') === '08:00:00', 'Global legacy timing order is normalized without changing its effective window');
+    kiosk_fast_assert(($normalizedSettings['day_schedules']['Fri']['checkin_end'] ?? '') === '09:30:00' && ($normalizedSettings['day_schedules']['Fri']['late_starts_at'] ?? '') === '08:15:00', 'Weekday legacy timing order is normalized without changing its effective window');
+
     $bulkResult = $service->bulkMarkAbsentsForDate($today, $actorEmail, $reloadedSettings);
     kiosk_fast_assert(!empty($bulkResult['success']), 'Bulk absence uses the lifecycle-aware gate roster');
     $stmt = $conn->prepare('SELECT session_id, status FROM global_attendance WHERE institution_id = ? AND student_id = ? AND att_date = ?');
