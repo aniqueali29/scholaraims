@@ -5,7 +5,7 @@
  */
 $instName = htmlspecialchars($institution['institution_name'] ?? ($institution['name'] ?? 'ScholarAIMS'), ENT_QUOTES, 'UTF-8');
 $appBase = getAppBaseUrl();
-$portalUrl = rtrim($appBase, '/') . '/auth/login.php';
+$portalUrl = getAbsoluteAppBaseUrl('auth/login.php');
 $studentManagementBase = rtrim($appBase, '/') . '/student_management/';
 $totalSlips = count($slips);
 $cspNonce = defined('CSP_NONCE') ? CSP_NONCE : '';
