@@ -912,7 +912,7 @@ class FeeInvoiceService {
                                     FROM student_admissions sa2
                                     WHERE sa2.institution_id = s.institution_id
                                       AND sa2.student_id = s.id
-                                      AND sa2.status = 'active'
+                                      AND sa2.status IN ('active', 'pending_payment', 'pending_confirmation')
                                     ORDER BY sa2.id DESC
                                     LIMIT 1
                                 )
