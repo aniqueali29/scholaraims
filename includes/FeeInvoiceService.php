@@ -901,15 +901,43 @@ class FeeInvoiceService {
         $q = substr(trim($query), 0, 100);
         if (strlen($q) < 1) return [];
 
-        $stmt = $this->conn->prepare("SELECT s.id, s.name, s.class_name, s.roll_no as roll_number, t.name as tech_name
+        $sessionId = $this->activeSessionId ?? -1;
+        $stmt = $this->conn->prepare("SELECT s.id, s.name,
+                                       COALESCE(sa.class_name, s.class_name) AS class_name,
+                                       COALESCE(sa.roll_number, s.roll_no) AS roll_number,
+                                       t.name AS tech_name
                                 FROM students s
-                                LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (
+                                LEFT JOIN student_admissions sa ON sa.id = (
+                                    SELECT sa2.id
+                                    FROM student_admissions sa2
+                                    WHERE sa2.institution_id = s.institution_id
+                                      AND sa2.student_id = s.id
+                                      AND sa2.status = 'active'
+                                    ORDER BY sa2.id DESC
+                                    LIMIT 1
+                                )
+                                LEFT JOIN technologies t ON COALESCE(sa.technology_id, s.technology_id) = t.id AND EXISTS (
                                     SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id
                                 )
-                                WHERE s.institution_id = ? AND (s.session_id = ? OR ? = -1) AND s.status = 'active'
-                                AND (s.name LIKE ? OR s.roll_no LIKE ?) LIMIT 15");
+                                WHERE s.institution_id = ?
+                                  AND (
+                                      (sa.id IS NOT NULL AND (? <= 0 OR sa.academic_session_id = ?))
+                                      OR (
+                                          sa.id IS NULL
+                                          AND s.status = 'active'
+                                          AND NOT EXISTS (
+                                              SELECT 1 FROM student_admissions sa_check
+                                              WHERE sa_check.institution_id = s.institution_id
+                                                AND sa_check.student_id = s.id
+                                          )
+                                          AND (? <= 0 OR s.session_id = ?)
+                                      )
+                                  )
+                                  AND (s.name LIKE ? OR COALESCE(sa.roll_number, s.roll_no) LIKE ? OR s.roll_no LIKE ?)
+                                ORDER BY s.name, roll_number
+                                LIMIT 15");
         $search = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $q) . '%';
-        $stmt->bind_param("iiiss", $this->institutionId, $this->activeSessionId, $this->activeSessionId, $search, $search);
+        $stmt->bind_param("iiiiisss", $this->institutionId, $sessionId, $sessionId, $sessionId, $sessionId, $search, $search, $search);
         $stmt->execute();
         $res = $stmt->get_result();
         $results = [];
