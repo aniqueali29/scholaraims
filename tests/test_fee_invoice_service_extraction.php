@@ -472,6 +472,13 @@ try {
         && ($resCanonical[0]['roll_number'] ?? '') === $canonicalRollA1,
         "searchStudents finds and returns the lifecycle-authoritative admission roll number"
     );
+    $conn->query("UPDATE student_admissions SET status = 'pending_confirmation' WHERE institution_id = {$tenantA} AND student_id = {$studentA1} AND academic_session_id = {$sessionA}");
+    $resUnconfirmed = $invoiceServiceA->searchStudents($canonicalRollA1);
+    invoice_test_assert(
+        count($resUnconfirmed) === 1 && (int)$resUnconfirmed[0]['id'] === $studentA1,
+        "searchStudents includes students whose admission is awaiting confirmation"
+    );
+    $conn->query("UPDATE student_admissions SET status = 'active' WHERE institution_id = {$tenantA} AND student_id = {$studentA1} AND academic_session_id = {$sessionA}");
     $resB = $invoiceServiceB->searchStudents('INV-A1');
     invoice_test_assert(count($resB) === 0, "Tenant B cannot find Student A1 (tenant isolation)");
     invoice_test_assert($invoiceServiceA->searchStudents('%') === [], "searchStudents treats SQL wildcard % literally");
