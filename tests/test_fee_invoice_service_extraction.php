@@ -460,6 +460,18 @@ try {
     invoice_test_assert(count($resA) === 1 && (int)$resA[0]['id'] === $studentA1, "searchStudents finds Student A1 in Tenant A");
     $resFaçade = $feeServiceA->searchStudents('INV-A1');
     invoice_test_assert(count($resFaçade) === 1 && (int)$resFaçade[0]['id'] === $studentA1, "FeeService façade searchStudents returns identical result");
+    $canonicalRollA1 = "CANON-A1-{$suffix}";
+    $stmt = $conn->prepare("UPDATE student_admissions SET roll_number = ? WHERE institution_id = ? AND student_id = ? AND academic_session_id = ?");
+    $stmt->bind_param('siii', $canonicalRollA1, $tenantA, $studentA1, $sessionA);
+    $stmt->execute();
+    $stmt->close();
+    $resCanonical = $invoiceServiceA->searchStudents($canonicalRollA1);
+    invoice_test_assert(
+        count($resCanonical) === 1
+        && (int)$resCanonical[0]['id'] === $studentA1
+        && ($resCanonical[0]['roll_number'] ?? '') === $canonicalRollA1,
+        "searchStudents finds and returns the lifecycle-authoritative admission roll number"
+    );
     $resB = $invoiceServiceB->searchStudents('INV-A1');
     invoice_test_assert(count($resB) === 0, "Tenant B cannot find Student A1 (tenant isolation)");
     invoice_test_assert($invoiceServiceA->searchStudents('%') === [], "searchStudents treats SQL wildcard % literally");
