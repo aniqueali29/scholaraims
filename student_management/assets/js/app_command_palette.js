@@ -77,12 +77,23 @@
 
     const selectors = [
       '[data-search]', '[data-search-text]', '[data-search-content]',
-      'tbody tr', '.list-group-item', '.card', 'h1', 'h2', 'h3', 'h4', 'label', '.alert'
+      'tbody tr', '.list-group-item', '.card', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'label', '.alert'
     ];
     const candidates = selectors.flatMap(selector => Array.from(root.querySelectorAll(selector)));
+    const textWalker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let textNode;
+    while ((textNode = textWalker.nextNode())) {
+      const parent = textNode.parentElement;
+      const text = String(textNode.nodeValue || '').replace(/\s+/g, ' ').trim();
+      if (!parent || !text || ['SCRIPT', 'STYLE', 'NOSCRIPT', 'OPTION'].includes(parent.tagName)) continue;
+      const target = parent.closest('tr, [data-search], [data-search-text], [data-search-content], .list-group-item, .card, h1, h2, h3, h4, h5, h6, label, button, a, p, [role="heading"]') || parent;
+      if (target.getClientRects().length && !target.closest('[hidden], [aria-hidden="true"], .d-none, .tab-pane:not(.active), .modal:not(.show)')) {
+        candidates.push(target);
+      }
+    }
 
-    for (const element of candidates) {
-      if (results.length >= limit + (pageSearch ? 1 : 0) || element.offsetParent === null) continue;
+    for (const element of [...new Set(candidates)]) {
+      if (results.length >= limit + (pageSearch ? 1 : 0) || !element.getClientRects().length) continue;
       const text = String(element.dataset.search || element.dataset.searchText || element.dataset.searchContent || element.innerText || element.textContent || '').replace(/\s+/g, ' ').trim();
       const normalized = text.toLowerCase();
       if (!text || text.length > 1500 || !normalized.includes(needle) || seenText.has(normalized)) continue;
