@@ -91,7 +91,7 @@
   <!-- Global Command Palette Modal -->
   <?php include __DIR__ . '/modals/command_palette.php'; ?>
 
-  <script src="assets/js/app_command_palette.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
+  <script src="assets/js/app_command_palette.js?v=<?php echo getAssetVersion() . '_' . filemtime(__DIR__ . '/../../assets/js/app_command_palette.js'); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
 
   <?php if (checkPermission('announcements')): ?>
     <!-- Global communication composer -->
