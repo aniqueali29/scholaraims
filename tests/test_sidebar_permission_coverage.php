@@ -18,6 +18,10 @@ permissionCoverageAssert(
         && !isset(ModuleService::getParentModuleMap()['exam_students_manage']),
     'Registration students access is independent of the Exam & Sessional Marks module'
 );
+permissionCoverageAssert(
+    (ModuleService::getParentModuleMap()['roll_number_settings'] ?? null) === 'admit_cards',
+    'Roll Number Settings follows the Admit Card Designer module'
+);
 $pagePermissions = [
     'attendance_records', 'attendance_scanning', 'attendance_scan_records',
     'student_exit_authorizations_view',

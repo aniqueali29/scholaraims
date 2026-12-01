@@ -291,7 +291,7 @@ class ModuleService {
             'library_audit'        => 'library',
             'student_library'      => 'library',
             'staff_library'        => 'library',
-            'roll_number_settings' => 'exam_results',
+            'roll_number_settings' => 'admit_cards',
             'dashboard_examinations' => 'exam_results',
         ];
     }
