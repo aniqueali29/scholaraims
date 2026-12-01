@@ -9,6 +9,7 @@ $footer = (string)file_get_contents($root . '/student_management/views/layout/ap
 $checks = [
     'Page search is sourced from the permission-filtered sidebar' => str_contains($js, ".left-sidebar a.sidebar-link[data-module]"),
     'Current-page searchable rows and cards are indexed' => str_contains($js, "'tbody tr', '.list-group-item', '.card'"),
+    'Arbitrary visible page text is indexed' => str_contains($js, 'document.createTreeWalker(root, NodeFilter.SHOW_TEXT)'),
     'Existing page filters can receive the global query' => str_contains($js, "dispatchEvent(new Event('input', { bubbles: true }))"),
     'Content results scroll to their source element' => str_contains($js, "scrollIntoView({ block: 'center', behavior: 'smooth' })"),
     'Content hits have visible temporary highlighting' => str_contains($css, '.sa-global-search-hit'),

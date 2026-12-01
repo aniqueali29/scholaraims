@@ -12,6 +12,7 @@ test('global palette finds permitted pages and current-page content', async ({ p
     </aside>
     <main id="module-content">
       <input placeholder="Search students">
+      <div class="custom-panel"><span id="pattern-heading">Institutional Pattern Configuration</span></div>
       <table><tbody><tr id="hadi-row"><td>Hadi Khan</td><td>DAE-1042</td></tr></tbody></table>
     </main>
     <div id="searchOverlay" class="search-modal-overlay"><input id="globalSearchInput"><button id="globalSearchClearBtn"></button><div id="searchResults"></div></div>
@@ -36,4 +37,14 @@ test('global palette finds permitted pages and current-page content', async ({ p
   await expect(page.locator('#searchResults').getByText('Hadi Khan', { exact: true })).toBeVisible();
   await page.locator('#searchResults').getByText('Hadi Khan', { exact: true }).click();
   await expect(page.locator('#hadi-row')).toHaveClass(/sa-global-search-hit/);
+
+  await page.evaluate(() => window.toggleSearchModal());
+  await page.locator('#globalSearchInput').fill('Institutional Pattern Configuration');
+  await page.locator('#globalSearchInput').press('Enter');
+  const patternResult = page.locator('#searchResults .search-item')
+    .filter({ has: page.locator('.search-item-type', { hasText: 'this page' }) })
+    .filter({ hasText: 'Institutional Pattern Configuration' });
+  await expect(patternResult).toBeVisible();
+  await patternResult.click();
+  await expect(page.locator('#pattern-heading')).toHaveClass(/sa-global-search-hit/);
 });
