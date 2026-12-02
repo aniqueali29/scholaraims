@@ -87,16 +87,24 @@ test.describe('Phase 4.4 Track 4.4.1 — Attendance Engines & Verification', () 
     const auth = new AuthHelper(page);
     await auth.login(credentials.admin.email, credentials.admin.password);
     await page.goto('student_management/index.php?module=global_attendance.php', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#scannerWrapper #offlineAttendanceStatus')).toHaveCount(0);
+    await page.locator('[data-bs-target="#settingsModal"]').click();
+    await page.locator('#cg-tab-hardware-btn').click();
     await expect(page.locator('#offlineAttendanceStatus')).toBeVisible({ timeout: 15000 });
     await expect(page.locator('#offlineAttendanceStatus')).toContainText('Online', { timeout: 15000 });
+    await expect(page.locator('#offlineDeviceName')).toBeVisible();
+    await page.locator('#settingsModal .cg-absolute-close').click();
+    await expect(page.locator('#settingsModal')).not.toBeVisible();
 
     await context.setOffline(true);
     const input = page.locator('#qrInput');
     await input.fill(fixture.rollNo);
     await input.press('Enter');
 
-    await expect(page.locator('#offlineAttendanceStatus')).toContainText('Offline • 1 saved', { timeout: 10000 });
     await expect(page.locator('#scanResultMsg')).toContainText('Saved safely on this device', { timeout: 10000 });
+    await page.locator('[data-bs-target="#settingsModal"]').click();
+    await page.locator('#cg-tab-hardware-btn').click();
+    await expect(page.locator('#offlineAttendanceStatus')).toContainText('Offline • 1 saved', { timeout: 10000 });
     const queued = await page.evaluate(async () => {
       const contextData = window.kioskOfflineContext;
       const dbName = `scholaraims-attendance-${Number(contextData.institutionId)}-${Number(contextData.sessionId)}`;

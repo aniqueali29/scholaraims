@@ -57,6 +57,7 @@
             method: 'POST',
             headers: {
                 'Authorization': `Bearer ${context.deviceToken}`,
+                'X-Kiosk-Token': context.deviceToken,
                 'Content-Type': 'application/json'
             },
             body: JSON.stringify({ action, ...payload }),
