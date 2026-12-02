@@ -15,7 +15,10 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
-$authorization = trim((string)($_SERVER['HTTP_AUTHORIZATION'] ?? ''));
+$authorization = trim((string)($_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? ''));
+if ($authorization === '' && !empty($_SERVER['HTTP_X_KIOSK_TOKEN'])) {
+    $authorization = 'Bearer ' . trim((string)$_SERVER['HTTP_X_KIOSK_TOKEN']);
+}
 if (!preg_match('/^Bearer\s+([A-Za-z0-9_-]{43})$/', $authorization, $matches)) {
     http_response_code(401);
     echo json_encode(['success' => false, 'message' => 'Kiosk device authentication is required.']);

@@ -263,7 +263,42 @@
                     <!-- TAB 5: HARDWARE & API -->
                     <div class="tab-pane fade" id="cg-tab-hardware" role="tabpanel">
                         <div class="cg-pane-title">Hardware & API</div>
-                        <div class="cg-pane-subtitle">Configure RFID/Barcode scanner debounce, prefix stripping, auditory feedback, and camera sources.</div>
+                        <div class="cg-pane-subtitle">Configure scanner hardware, offline attendance devices, feedback, and camera sources.</div>
+
+                        <!-- Offline Attendance App -->
+                        <div class="cg-setting-row">
+                            <div class="cg-setting-info">
+                                <div class="cg-setting-label">Offline Attendance App</div>
+                                <div class="cg-setting-desc">Open the installed scanner app or manually retry attendance waiting to synchronize.</div>
+                            </div>
+                            <div class="cg-setting-control flex-wrap justify-content-end">
+                                <button type="button" id="offlineAttendanceStatus" class="btn btn-sm btn-outline-secondary" data-global-attendance-action="sync-offline" title="Synchronize attendance saved on this device">
+                                    <i class="fas fa-cloud-upload-alt me-1"></i><span>Offline ready</span>
+                                </button>
+                                <a id="offlineAttendanceApp" class="btn btn-sm btn-outline-primary" href="offline-attendance/" hidden>
+                                    <i class="fas fa-external-link-alt me-1"></i>Open App
+                                </a>
+                            </div>
+                        </div>
+
+                        <!-- Reusable Offline Device Setup -->
+                        <div class="cg-setting-row align-items-start">
+                            <div class="cg-setting-info">
+                                <div class="cg-setting-label">Set Up Another Attendance PC</div>
+                                <div class="cg-setting-desc">Generate a one-time private key for pairing the standalone offline app on a new computer.</div>
+                            </div>
+                            <div class="cg-setting-control flex-column align-items-stretch" style="width: min(100%, 290px);">
+                                <input id="offlineDeviceName" class="form-control form-control-sm" maxlength="120" value="Main Gate Attendance PC" aria-label="Offline attendance device name">
+                                <button type="button" class="btn btn-sm btn-primary" data-global-attendance-action="generate-offline-device-key">Generate setup key</button>
+                                <div id="offlineDeviceKeyPanel" hidden>
+                                    <div class="input-group input-group-sm">
+                                        <input id="offlineDeviceKey" class="form-control font-monospace" readonly aria-label="Private offline device setup key">
+                                        <button type="button" class="btn btn-outline-primary" data-global-attendance-action="copy-offline-device-key">Copy</button>
+                                    </div>
+                                    <div class="cg-setting-desc mt-2">Paste this key into the Offline Attendance app on the new PC.</div>
+                                </div>
+                            </div>
+                        </div>
 
                         <!-- Physical Reader Status -->
                         <div class="cg-setting-row">

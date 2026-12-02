@@ -42,7 +42,7 @@
     const apiUrl = new URL('../attendance_kiosk_api.php', window.location.href).href;
     const response = await fetch(apiUrl, {
       method: 'POST',
-      headers: { 'Authorization': `Bearer ${deviceToken}`, 'Content-Type': 'application/json' },
+      headers: { 'Authorization': `Bearer ${deviceToken}`, 'X-Kiosk-Token': deviceToken, 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'bootstrap' })
     });
     const data = await response.json();

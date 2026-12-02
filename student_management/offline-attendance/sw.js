@@ -1,4 +1,4 @@
-const CACHE_NAME = 'scholaraims-offline-attendance-v4';
+const CACHE_NAME = 'scholaraims-offline-attendance-v5';
 const APP_SHELL = [
   './',
   './index.html',
