@@ -93,6 +93,14 @@ test.describe('Phase 4.4 Track 4.4.1 — Attendance Engines & Verification', () 
     await expect(page.locator('#offlineAttendanceStatus')).toBeVisible({ timeout: 15000 });
     await expect(page.locator('#offlineAttendanceStatus')).toContainText('Online', { timeout: 15000 });
     await expect(page.locator('#offlineDeviceName')).toBeVisible();
+    await page.evaluate(() => {
+      document.getElementById('offlineAttendanceApp')?.addEventListener('click', event => event.preventDefault(), { once: true });
+      window.dispatchEvent(new CustomEvent('attendance-offline-status', { detail: { online: true, pending: 0, failed: 1 } }));
+    });
+    await expect(page.locator('#offlineAttendanceStatus')).toContainText('1 need review');
+    await page.locator('#offlineAttendanceStatus').click();
+    await expect(page.locator('#offlineAttendanceApp')).toHaveAttribute('href', /#needs-review$/);
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('attendance-offline-status', { detail: { online: true, pending: 0, failed: 0 } })));
     await page.locator('#settingsModal .cg-absolute-close').click();
     await expect(page.locator('#settingsModal')).not.toBeVisible();
 

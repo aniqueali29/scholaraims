@@ -95,6 +95,12 @@
     result.className = `result ${type || ''}`.trim();
   }
 
+  function focusReviewPanel() {
+    if (window.location.hash !== '#needs-review' || failedScans.hidden) return;
+    failedScans.focus({ preventScroll: true });
+    failedScans.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
   async function renderFailedScans() {
     if (!window.SAOfflineAttendance?.getFailedScans) return;
     const scans = await window.SAOfflineAttendance.getFailedScans();
@@ -123,7 +129,10 @@
       failedScanList.append(row);
     });
     failedScans.hidden = scans.length === 0;
+    focusReviewPanel();
   }
+
+  window.addEventListener('hashchange', focusReviewPanel);
 
   window.addEventListener('attendance-offline-status', event => {
     const detail = event.detail || {};
