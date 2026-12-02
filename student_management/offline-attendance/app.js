@@ -9,6 +9,23 @@
   const retrySync = document.getElementById('retrySync');
   const failedScans = document.getElementById('failedScans');
   const failedScanList = document.getElementById('failedScanList');
+  let wakeLock = null;
+
+  async function keepScreenAwake() {
+    if (!('wakeLock' in navigator) || document.hidden || wakeLock) return;
+    try {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    } catch (error) {
+      console.warn('Screen wake lock is unavailable:', error);
+    }
+  }
+
+  function restoreScannerFocus() {
+    if (scanner.hidden || document.hidden) return;
+    const tag = document.activeElement?.tagName || '';
+    if (!['INPUT', 'BUTTON', 'TEXTAREA', 'SELECT'].includes(tag)) input.focus();
+  }
 
   function registryConfig() {
     return new Promise((resolve, reject) => {
@@ -55,7 +72,7 @@
       sessionId: Number(data.session_id),
       deviceId: Number(data.device_id),
       deviceName: data.device_name,
-      deviceToken,
+      deviceToken: data.device_token || deviceToken,
       apiUrl: data.api_url || apiUrl,
       appUrl: data.app_url || window.location.href,
       timeZone: data.time_zone || 'Asia/Karachi'
@@ -94,8 +111,15 @@
       dismiss.type = 'button';
       dismiss.textContent = 'Dismiss';
       dismiss.dataset.dismissEvent = scan.event_id;
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.textContent = 'Retry after correction';
+      retry.dataset.retryEvent = scan.event_id;
+      const actions = document.createElement('div');
+      actions.className = 'failed-scan-actions';
+      actions.append(retry, dismiss);
       detail.append(identity, reason);
-      row.append(detail, dismiss);
+      row.append(detail, actions);
       failedScanList.append(row);
     });
     failedScans.hidden = scans.length === 0;
@@ -107,6 +131,12 @@
     if ((detail.failed || 0) > 0) {
       status.classList.add('failed');
       status.textContent = `${detail.failed} scan(s) need review`;
+    } else if (detail.storageWarning) {
+      status.classList.add('failed');
+      status.textContent = 'Local storage is nearly full — synchronize and review this device';
+    } else if (detail.rosterStale) {
+      status.classList.add('offline');
+      status.textContent = `Roster refresh overdue • ${detail.pending || 0} saved`;
     } else if (!detail.online) {
       status.classList.add('offline');
       status.textContent = `Offline • ${detail.pending || 0} saved`;
@@ -118,6 +148,10 @@
   });
 
   window.addEventListener('attendance-offline-synced', event => {
+    if (event.detail?.device_health?.clock_warning) {
+      setResult('This computer clock differs from the server by more than five minutes. Correct the Windows date and time.', 'error');
+      return;
+    }
     const results = event.detail?.results || [];
     const latest = results[results.length - 1];
     if (!latest) return;
@@ -142,10 +176,26 @@
     window.SAOfflineAttendance.syncPending().catch(error => setResult(error.message, 'error'));
   });
 
+  window.addEventListener('focus', restoreScannerFocus);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      keepScreenAwake();
+      restoreScannerFocus();
+    }
+  });
+  setInterval(restoreScannerFocus, 2000);
+
   failedScanList.addEventListener('click', async event => {
-    const button = event.target.closest('[data-dismiss-event]');
-    if (!button) return;
-    await window.SAOfflineAttendance.dismissFailed(button.dataset.dismissEvent);
+    const retry = event.target.closest('[data-retry-event]');
+    if (retry) {
+      retry.disabled = true;
+      await window.SAOfflineAttendance.retryFailed(retry.dataset.retryEvent);
+      setResult('Corrected scan queued for server verification.', 'success');
+      return;
+    }
+    const dismiss = event.target.closest('[data-dismiss-event]');
+    if (!dismiss) return;
+    await window.SAOfflineAttendance.dismissFailed(dismiss.dataset.dismissEvent);
     setResult('Rejected scan dismissed after review.', 'success');
   });
 
@@ -177,6 +227,11 @@
         if (!updatingInstalledApp || refreshing) return;
         refreshing = true;
         window.location.reload();
+      });
+      navigator.serviceWorker.addEventListener('message', event => {
+        if (event.data?.type !== 'attendance-background-synced') return;
+        window.SAOfflineAttendance.syncPending().catch(console.error);
+        window.dispatchEvent(new CustomEvent('attendance-offline-synced', { detail: event.data.detail || {} }));
       });
       navigator.serviceWorker.register('sw.js').then(registration => registration.update()).catch(console.error);
     }
@@ -213,6 +268,7 @@
     await loadEngine();
     await window.SAOfflineAttendance.initialize();
     scanner.hidden = false;
+    await keepScreenAwake();
     input.focus();
   })().catch(error => {
     setup.hidden = false;

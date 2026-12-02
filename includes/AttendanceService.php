@@ -1158,7 +1158,8 @@ class AttendanceService {
         string $user_role = '',
         string $actorEmail = '',
         ?string $capturedAt = null,
-        bool $checkinOnly = false
+        bool $checkinOnly = false,
+        ?array $eventLedger = null
     ): array {
         $targetDate = DateTime::createFromFormat('!Y-m-d', $target_date);
         if (!$targetDate || $targetDate->format('Y-m-d') !== $target_date || $targetDate > new DateTime('today')) {
@@ -1282,7 +1283,7 @@ class AttendanceService {
 
         $scanLock = $this->acquireKioskScanLock((int)$student['id'], $target_date);
         if ($scanLock === null) {
-            return ['success' => false, 'message' => 'This student scan is already being processed. Please scan again.', 'roll' => $roll_no];
+            return ['success' => false, 'retryable' => true, 'message' => 'This student scan is already being processed and will retry automatically.', 'roll' => $roll_no];
         }
 
         try {
@@ -1294,7 +1295,18 @@ class AttendanceService {
             $stmt->close();
 
             $debounceSeconds = max(1, min(30, (int)($settings['scan_debounce_seconds'] ?? 3)));
-            if ($target_date === date('Y-m-d') && $att && (int)($att['seconds_since_update'] ?? $debounceSeconds) < $debounceSeconds) {
+            $withinDebounce = false;
+            if ($att && $capturedDateTime) {
+                $lastEventTime = !empty($att['checkout_time']) ? (string)$att['checkout_time'] : (string)($att['checkin_time'] ?? '');
+                $lastEventAt = $lastEventTime !== ''
+                    ? DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $target_date . ' ' . $lastEventTime)
+                    : false;
+                $withinDebounce = $lastEventAt
+                    && abs($capturedDateTime->getTimestamp() - $lastEventAt->getTimestamp()) < $debounceSeconds;
+            } elseif ($target_date === date('Y-m-d') && $att) {
+                $withinDebounce = (int)($att['seconds_since_update'] ?? $debounceSeconds) < $debounceSeconds;
+            }
+            if ($withinDebounce) {
                 return $this->buildKioskScanResponse(
                     [
                         'success' => true,
@@ -1323,7 +1335,7 @@ class AttendanceService {
                     $ok = $stmt->execute();
                     $stmt->close();
                     return $ok;
-                }, null, $student, $settings, $now, $target_date, 'ATTENDANCE_GATE_CORRECTION');
+                }, null, $student, $settings, $now, $target_date, 'ATTENDANCE_GATE_CORRECTION', $eventLedger);
                 if (empty($saved['success'])) return $saved;
                 return $this->buildKioskScanResponse(
                     ['success' => true, 'historical' => true, 'name' => (string)$student['name'], 'class' => (string)$student['class_name'], 'message' => 'Historical attendance recorded without inventing check-in or check-out times.'],
@@ -1378,7 +1390,7 @@ class AttendanceService {
                     $ok = $stmt->execute();
                     $stmt->close();
                     return $ok;
-                }, 'checkin', $student, $settings, $now, $target_date, 'ATTENDANCE_GATE_CHECKIN');
+                }, 'checkin', $student, $settings, $now, $target_date, 'ATTENDANCE_GATE_CHECKIN', $eventLedger);
                 if (empty($saved['success'])) return $saved;
             }
             $response = $this->buildKioskScanResponse(
@@ -1436,7 +1448,7 @@ class AttendanceService {
                     }
                 }
                 return $ok;
-            }, (!$att || empty($att['checkout_time'])) ? 'checkout' : null, $student, $settings, $now, $target_date, 'ATTENDANCE_GATE_CHECKOUT');
+            }, (!$att || empty($att['checkout_time'])) ? 'checkout' : null, $student, $settings, $now, $target_date, 'ATTENDANCE_GATE_CHECKOUT', $eventLedger);
             if (empty($saved['success'])) return $saved;
             $msg = $exitAuthorization
                 ? strtoupper((string)$exitAuthorization['authorization_type']) . ($att ? ' EXIT AUTHORIZED — CHECKED OUT successfully!' : ' EXIT AUTHORIZED — EXIT RECORDED successfully!')
@@ -1467,7 +1479,7 @@ class AttendanceService {
                     $ok = $stmt->execute();
                     $stmt->close();
                     return $ok;
-                }, 'checkout', $student, $settings, $now, $target_date, 'ATTENDANCE_GATE_CHECKOUT');
+                }, 'checkout', $student, $settings, $now, $target_date, 'ATTENDANCE_GATE_CHECKOUT', $eventLedger);
                 if (empty($saved['success'])) return $saved;
                 return $this->buildKioskScanResponse(
                     ['success' => true, 'checkout' => true, 'name' => $sName, 'class' => $sClass, 'time' => $now, 'message' => "CHECKED OUT successfully!"],
@@ -1487,7 +1499,7 @@ class AttendanceService {
                     $ok = $stmt->execute();
                     $stmt->close();
                     return $ok;
-                }, 'checkin', $student, $settings, $now, $target_date, 'ATTENDANCE_GATE_CHECKIN');
+                }, 'checkin', $student, $settings, $now, $target_date, 'ATTENDANCE_GATE_CHECKIN', $eventLedger);
                 if (empty($saved['success'])) return $saved;
                 return $this->buildKioskScanResponse(
                     ['success' => true, 'checkin' => true, 'name' => $sName, 'class' => $sClass, 'time' => $now, 'message' => "CHECKED IN successfully!"],
@@ -1585,18 +1597,18 @@ class AttendanceService {
     ): array {
         $lockName = 'sa_att_event_' . substr(hash('sha256', $this->institution_id . ':' . $eventId), 0, 36);
         $lock = $this->conn->prepare('SELECT GET_LOCK(?, 2) AS acquired');
-        if (!$lock) return ['event_id' => $eventId, 'success' => false, 'message' => 'Attendance event lock is unavailable.'];
+        if (!$lock) return ['event_id' => $eventId, 'success' => false, 'retryable' => true, 'message' => 'Attendance event lock is temporarily unavailable.'];
         $lock->bind_param('s', $lockName);
         $lock->execute();
         $acquired = (int)($lock->get_result()->fetch_assoc()['acquired'] ?? 0) === 1;
         $lock->close();
-        if (!$acquired) return ['event_id' => $eventId, 'success' => false, 'message' => 'Attendance event is already being synchronized.'];
+        if (!$acquired) return ['event_id' => $eventId, 'success' => false, 'retryable' => true, 'message' => 'Attendance event is already being synchronized.'];
 
         try {
             $existing = $this->conn->prepare(
                 'SELECT status, result_json FROM attendance_kiosk_events WHERE institution_id = ? AND event_uuid = ? LIMIT 1'
             );
-            if (!$existing) return ['event_id' => $eventId, 'success' => false, 'message' => 'Attendance event ledger is unavailable.'];
+            if (!$existing) return ['event_id' => $eventId, 'success' => false, 'retryable' => true, 'message' => 'Attendance event ledger is temporarily unavailable.'];
             $existing->bind_param('is', $this->institution_id, $eventId);
             $existing->execute();
             $stored = $existing->get_result()->fetch_assoc() ?: null;
@@ -1616,12 +1628,12 @@ class AttendanceService {
                      (institution_id, session_id, device_id, event_uuid, roll_no, captured_at, status)
                      VALUES (?, NULLIF(?, 0), NULLIF(?, 0), ?, ?, ?, 'pending')"
                 );
-                if (!$insert) return ['event_id' => $eventId, 'success' => false, 'message' => 'Attendance event could not be staged.'];
+                if (!$insert) return ['event_id' => $eventId, 'success' => false, 'retryable' => true, 'message' => 'Attendance event could not be staged and will retry automatically.'];
                 $resolvedDeviceId = (int)($deviceId ?? 0);
                 $insert->bind_param('iiisss', $this->institution_id, $this->session_id, $resolvedDeviceId, $eventId, $rollNo, $capturedAt);
                 $inserted = $insert->execute();
                 $insert->close();
-                if (!$inserted) return ['event_id' => $eventId, 'success' => false, 'message' => 'Attendance event could not be staged.'];
+                if (!$inserted) return ['event_id' => $eventId, 'success' => false, 'retryable' => true, 'message' => 'Attendance event could not be staged and will retry automatically.'];
             }
 
             $result = $this->processKioskScan(
@@ -1631,10 +1643,12 @@ class AttendanceService {
                 $userRole,
                 $actorEmail,
                 $capturedAt,
-                false
+                false,
+                ['event_id' => $eventId]
             );
             $result['event_id'] = $eventId;
             $result['offline_sync'] = true;
+            if (!empty($result['retryable'])) return $result;
             $status = !empty($result['success']) ? 'processed' : 'rejected';
             $resultJson = json_encode($result, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
             if ($resultJson === false) $resultJson = json_encode(['event_id' => $eventId, 'success' => false, 'message' => 'Attendance result could not be encoded.']);
@@ -1643,11 +1657,11 @@ class AttendanceService {
                  SET status = ?, result_json = ?, processed_at = NOW()
                  WHERE institution_id = ? AND event_uuid = ?'
             );
-            if (!$update) return ['event_id' => $eventId, 'success' => false, 'message' => 'Attendance event result could not be saved.'];
+            if (!$update) return ['event_id' => $eventId, 'success' => false, 'retryable' => true, 'message' => 'Attendance event result could not be saved and will retry automatically.'];
             $update->bind_param('ssis', $status, $resultJson, $this->institution_id, $eventId);
             $updated = $update->execute();
             $update->close();
-            if (!$updated) return ['event_id' => $eventId, 'success' => false, 'message' => 'Attendance event result could not be saved.'];
+            if (!$updated) return ['event_id' => $eventId, 'success' => false, 'retryable' => true, 'message' => 'Attendance event result could not be saved and will retry automatically.'];
             return $result;
         } finally {
             $release = $this->conn->prepare('SELECT RELEASE_LOCK(?)');
@@ -1731,7 +1745,7 @@ class AttendanceService {
     /**
      * Dispatch SMS into queue
      */
-    private function persistKioskMutation(callable $mutation, ?string $notificationType, array $student, array $settings, string $time, string $eventDate, string $auditAction): array {
+    private function persistKioskMutation(callable $mutation, ?string $notificationType, array $student, array $settings, string $time, string $eventDate, string $auditAction, ?array $eventLedger = null): array {
         $this->conn->begin_transaction();
         try {
             if (!$mutation()) throw new RuntimeException('Attendance record could not be saved.');
@@ -1757,11 +1771,30 @@ class AttendanceService {
                 'system_identity' => $this->systemIdentity,
             ]);
             if (!$audited) throw new RuntimeException('Attendance audit event could not be recorded.');
+            if ($eventLedger !== null) {
+                $eventId = (string)($eventLedger['event_id'] ?? '');
+                $ledgerResult = json_encode([
+                    'success' => true,
+                    'event_id' => $eventId,
+                    'offline_sync' => true,
+                    'message' => 'Attendance event was processed successfully.',
+                ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+                $ledger = $this->conn->prepare(
+                    "UPDATE attendance_kiosk_events
+                     SET status = 'processed', result_json = ?, processed_at = NOW()
+                     WHERE institution_id = ? AND event_uuid = ? AND status = 'pending'"
+                );
+                if (!$ledger) throw new RuntimeException('Attendance event ledger could not be finalized.');
+                $ledger->bind_param('sis', $ledgerResult, $this->institution_id, $eventId);
+                $ledgerSaved = $ledger->execute() && $ledger->affected_rows === 1;
+                $ledger->close();
+                if (!$ledgerSaved) throw new RuntimeException('Attendance event ledger could not be finalized.');
+            }
             $this->conn->commit();
             return ['success' => true];
         } catch (Throwable $e) {
             $this->conn->rollback();
-            return ['success' => false, 'message' => $e->getMessage()];
+            return ['success' => false, 'retryable' => true, 'message' => $e->getMessage()];
         }
     }
 

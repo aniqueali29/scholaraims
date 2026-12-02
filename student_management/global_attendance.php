@@ -118,7 +118,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         exit;
     }
 
-    // 6.1b Synchronize durable offline events. Offline events can only check in.
+    // 6.1b Synchronize durable offline events through the normal captured-time gate lifecycle.
     if ($action === 'sync_offline_scans') {
         header('Content-Type: application/json');
         if (!$canScanAttendance) {
@@ -171,7 +171,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $device['app_url'] = getAppBaseUrl() . 'student_management/offline-attendance/';
             $device['institution_id'] = $institution_id;
             $device['session_id'] = $active_session_id;
-            $device['time_zone'] = date_default_timezone_get();
+            $device['time_zone'] = (string)($institution['timezone'] ?? date_default_timezone_get());
         }
         echo json_encode($device);
         exit;

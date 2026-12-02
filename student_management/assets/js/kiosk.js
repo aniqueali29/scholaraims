@@ -76,6 +76,10 @@
                 generateOfflineDeviceKey(el);
             } else if (action === 'copy-offline-device-key') {
                 copyOfflineDeviceKey();
+            } else if (action === 'load-offline-devices') {
+                loadOfflineDevices();
+            } else if (action === 'revoke-offline-device') {
+                revokeOfflineDevice(parseInt(el.dataset.deviceId || '0', 10));
             }
         });
 
@@ -121,14 +125,92 @@
             const response = await fetch('global_attendance.php', { method: 'POST', body });
             const data = await response.json();
             if (!response.ok || !data.success) throw new Error(data.message || 'Device setup key could not be generated.');
-            document.getElementById('offlineDeviceKey').value = data.device_token;
+            document.getElementById('offlineDeviceKey').value = data.setup_key;
             document.getElementById('offlineDeviceKeyPanel').hidden = false;
+            loadOfflineDevices();
             if (typeof window.showToast === 'function') window.showToast('Private device setup key generated.', 'success');
         } catch (error) {
             if (typeof window.showToast === 'function') window.showToast(error.message || 'Device setup key could not be generated.', 'danger');
         } finally {
             button.disabled = false;
             button.innerHTML = original;
+        }
+    }
+
+    async function offlineDeviceRequest(action, extra = {}) {
+        const body = new FormData();
+        body.append('action', action);
+        body.append('csrf_token', getCsrfToken());
+        body.append('ajax', '1');
+        Object.entries(extra).forEach(([key, value]) => body.append(key, String(value)));
+        const response = await fetch('global_attendance.php', { method: 'POST', body });
+        const data = await response.json();
+        if (!response.ok || !data.success) throw new Error(data.message || 'Attendance device request failed.');
+        return data;
+    }
+
+    async function loadOfflineDevices() {
+        const registry = document.getElementById('offlineDeviceRegistry');
+        if (!registry) return;
+        registry.textContent = 'Loading registered devices…';
+        try {
+            const data = await offlineDeviceRequest('list_offline_devices');
+            registry.replaceChildren();
+            if (!data.devices?.length) {
+                registry.textContent = 'No attendance devices are registered.';
+                return;
+            }
+            data.devices.forEach(device => {
+                const row = document.createElement('div');
+                row.className = 'border rounded p-2 mb-2 bg-body';
+                const heading = document.createElement('div');
+                heading.className = 'd-flex justify-content-between gap-2';
+                const name = document.createElement('strong');
+                name.textContent = device.device_name;
+                const badge = document.createElement('span');
+                const failures = Number(device.consecutive_sync_failures || 0);
+                const skew = Math.abs(Number(device.last_clock_skew_seconds || 0));
+                const stale = !device.last_seen_at || Date.now() - Date.parse(String(device.last_seen_at).replace(' ', 'T')) > 15 * 60 * 1000;
+                const pairingExpired = !device.paired_at && device.pairing_expires_at && Date.now() > Date.parse(String(device.pairing_expires_at).replace(' ', 'T'));
+                const unhealthy = device.status !== 'active' || !device.paired_at || failures > 0 || skew > 300 || stale;
+                badge.className = `badge ${unhealthy ? 'text-bg-warning' : 'text-bg-success'}`;
+                badge.textContent = device.status !== 'active' ? 'Revoked' : pairingExpired ? 'Setup key expired' : !device.paired_at ? 'Waiting to pair' : unhealthy ? 'Needs attention' : 'Healthy';
+                heading.append(name, badge);
+                const detail = document.createElement('small');
+                detail.className = 'd-block text-muted mt-1';
+                detail.textContent = !device.paired_at
+                    ? `Setup key expires: ${device.pairing_expires_at || 'Unknown'}`
+                    : `Last contact: ${device.last_seen_at || 'Never'} · Last sync: ${device.last_successful_sync_at || 'No scans yet'} · Failures: ${failures} · Clock drift: ${device.last_clock_skew_seconds ?? 'Unknown'}s · Credential expires: ${device.credential_expires_at || 'Legacy / rotating on next start'}`;
+                row.append(heading, detail);
+                if (device.status === 'active') {
+                    const revoke = document.createElement('button');
+                    revoke.type = 'button';
+                    revoke.className = 'btn btn-sm btn-outline-danger mt-2';
+                    revoke.dataset.globalAttendanceAction = 'revoke-offline-device';
+                    revoke.dataset.deviceId = device.id;
+                    revoke.textContent = 'Revoke device';
+                    row.append(revoke);
+                }
+                registry.append(row);
+            });
+        } catch (error) {
+            registry.textContent = error.message || 'Attendance device health could not be loaded.';
+        }
+    }
+
+    function revokeOfflineDevice(deviceId) {
+        if (deviceId <= 0) return;
+        const run = async () => {
+            try {
+                await offlineDeviceRequest('revoke_offline_device', { device_id: deviceId });
+                if (typeof window.showToast === 'function') window.showToast('Attendance device revoked.', 'success');
+                loadOfflineDevices();
+            } catch (error) {
+                if (typeof window.showToast === 'function') window.showToast(error.message || 'Attendance device could not be revoked.', 'danger');
+            }
+        };
+        if (typeof window.smartConfirm === 'function') {
+            window.smartConfirm('Revoke Attendance Device', 'This computer will stop synchronizing attendance until it is paired again.', run);
         }
     }
 
@@ -864,5 +946,7 @@
         }
     };
     document.addEventListener('visibilitychange', window.globalScannerVisibilityHandler);
+
+    loadOfflineDevices();
 
 })();

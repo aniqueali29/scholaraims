@@ -26,7 +26,7 @@
                 </div>
                 
                 <h6 class="fw-bolder text-dark mb-1 position-relative z-2">Awaiting Card Scan</h6>
-                <p class="text-secondary small mb-2 px-3 position-relative z-2" style="font-size: 0.75rem;">Tap student RFID card or scan barcode.</p>
+                <p class="text-secondary small mb-2 px-3 position-relative z-2" style="font-size: 0.75rem;">Scan a card or barcode encoded with the student's roll number.</p>
                 
                 <input type="text" id="qrInput" class="scanner-input" autocomplete="off" autofocus>
                 

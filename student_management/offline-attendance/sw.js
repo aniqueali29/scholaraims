@@ -1,4 +1,5 @@
-const CACHE_NAME = 'scholaraims-offline-attendance-v8';
+const CACHE_NAME = 'scholaraims-offline-attendance-v10';
+const SYNC_TAG = 'scholaraims-attendance-sync';
 const APP_SHELL = [
   './',
   './index.html',
@@ -27,4 +28,119 @@ self.addEventListener('fetch', event => {
     }
     return response;
   })));
+});
+
+function requestResult(request) {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+function openDatabase(name) {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(name, 1);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function loadDeviceConfig() {
+  const db = await openDatabase('scholaraims-attendance-registry');
+  if (!db.objectStoreNames.contains('config')) {
+    db.close();
+    return null;
+  }
+  const config = await requestResult(db.transaction('config', 'readonly').objectStore('config').get('current'));
+  db.close();
+  return config || null;
+}
+
+function transactionComplete(transaction) {
+  return new Promise((resolve, reject) => {
+    transaction.oncomplete = resolve;
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(transaction.error);
+  });
+}
+
+function deviceTimestamp(timeZone) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+    timeZone: timeZone || 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+  }).formatToParts(new Date()).map(part => [part.type, part.value]));
+  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`;
+}
+
+async function synchronizePendingScans() {
+  const config = await loadDeviceConfig();
+  if (!config?.deviceToken || !config?.apiUrl || !config.institutionId || !config.sessionId) return;
+
+  const storageIdentity = Number(config.deviceId || 0) > 0
+    ? `device-${Number(config.deviceId)}`
+    : String(Number(config.sessionId));
+  const db = await openDatabase(`scholaraims-attendance-${Number(config.institutionId)}-${storageIdentity}`);
+  if (!db.objectStoreNames.contains('scans')) {
+    db.close();
+    return;
+  }
+
+  try {
+    while (true) {
+      const pending = (await requestResult(db.transaction('scans', 'readonly').objectStore('scans').index('status').getAll('pending')))
+        .sort((left, right) => String(left.captured_at).localeCompare(String(right.captured_at))
+          || String(left.event_id).localeCompare(String(right.event_id)));
+      if (pending.length === 0) return;
+
+      const events = pending.slice(0, 100).map(event => ({
+        event_id: event.event_id,
+        roll_no: event.roll_no,
+        captured_at: event.captured_at
+      }));
+      const response = await fetch(config.apiUrl, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${config.deviceToken}`,
+          'X-Kiosk-Token': config.deviceToken,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ action: 'sync', events, device_now: deviceTimestamp(config.timeZone) })
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.message || 'Background attendance synchronization failed.');
+
+      const transaction = db.transaction('scans', 'readwrite');
+      const store = transaction.objectStore('scans');
+      for (const result of data.results || []) {
+        if (result.success) {
+          store.delete(result.event_id);
+          continue;
+        }
+        const original = pending.find(event => event.event_id === result.event_id);
+        if (original) store.put({
+          ...original,
+          status: result.retryable ? 'pending' : 'failed',
+          attempts: original.attempts + 1,
+          error: result.message || (result.retryable ? 'Synchronization will retry automatically.' : 'Rejected by server.')
+        });
+      }
+      await transactionComplete(transaction);
+      const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      clients.forEach(client => client.postMessage({ type: 'attendance-background-synced', detail: data }));
+
+      const progressed = (data.results || []).some(result => result.success || !result.retryable);
+      const retryable = (data.results || []).some(result => result.retryable);
+      if (retryable || !progressed) throw new Error('Attendance synchronization will retry automatically.');
+      if (pending.length <= 100) return;
+    }
+  } finally {
+    db.close();
+  }
+}
+
+self.addEventListener('sync', event => {
+  if (event.tag !== SYNC_TAG) return;
+  event.waitUntil(self.navigator.locks
+    ? self.navigator.locks.request('scholaraims-attendance-sync-lock', { mode: 'exclusive' }, synchronizePendingScans)
+    : synchronizePendingScans());
 });

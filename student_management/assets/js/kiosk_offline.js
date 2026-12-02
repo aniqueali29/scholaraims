@@ -6,7 +6,11 @@
     'use strict';
 
     const context = window.kioskOfflineContext || {};
-    const dbName = `scholaraims-attendance-${Number(context.institutionId || 0)}-${Number(context.sessionId || 0)}`;
+    const legacyDbPrefix = `scholaraims-attendance-${Number(context.institutionId || 0)}-`;
+    const storageIdentity = Number(context.deviceId || 0) > 0
+        ? `device-${Number(context.deviceId)}`
+        : String(Number(context.sessionId || 0));
+    const dbName = `${legacyDbPrefix}${storageIdentity}`;
     let dbPromise = null;
     let syncPromise = null;
     let serverReachable = navigator.onLine;
@@ -115,15 +119,28 @@
         const response = await fetch('global_attendance.php', { method: 'POST', body });
         const data = await response.json();
         if (!response.ok || !data.success) throw new Error(data.message || 'Offline kiosk registration failed.');
+        const pairingResponse = await fetch(data.api_url, {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${data.setup_key}`,
+                'X-Kiosk-Token': data.setup_key,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ action: 'bootstrap' })
+        });
+        const paired = await pairingResponse.json();
+        if (!pairingResponse.ok || !paired.success || !paired.device_token) {
+            throw new Error(paired.message || 'Offline kiosk pairing failed.');
+        }
         Object.assign(context, {
-            institutionId: Number(data.institution_id),
-            sessionId: Number(data.session_id),
-            deviceId: Number(data.device_id),
-            deviceName: data.device_name,
-            deviceToken: data.device_token,
-            apiUrl: data.api_url,
-            appUrl: data.app_url,
-            timeZone: data.time_zone || context.timeZone
+            institutionId: Number(paired.institution_id),
+            sessionId: Number(paired.session_id),
+            deviceId: Number(paired.device_id),
+            deviceName: paired.device_name,
+            deviceToken: paired.device_token,
+            apiUrl: paired.api_url || data.api_url,
+            appUrl: paired.app_url || data.app_url,
+            timeZone: paired.time_zone || data.time_zone || context.timeZone
         });
         await saveRegistryConfig(context);
         return context;
@@ -173,6 +190,38 @@
         });
     }
 
+    async function migrateLegacySessionQueues() {
+        if (typeof indexedDB.databases !== 'function' || Number(context.deviceId || 0) <= 0) return;
+        const databases = await indexedDB.databases();
+        const legacyNames = databases
+            .map(database => String(database.name || ''))
+            .filter(name => name.startsWith(legacyDbPrefix) && name !== dbName && /^scholaraims-attendance-\d+-\d+$/.test(name));
+        for (const legacyName of legacyNames) {
+            const targetDb = await openDatabase();
+            const markerKey = `migrated:${legacyName}`;
+            const migrated = await requestResult(targetDb.transaction('meta', 'readonly').objectStore('meta').get(markerKey));
+            if (migrated) continue;
+
+            const legacyDb = await new Promise((resolve, reject) => {
+                const request = indexedDB.open(legacyName);
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error || new Error('Legacy attendance storage could not be opened.'));
+            });
+            try {
+                const scans = legacyDb.objectStoreNames.contains('scans')
+                    ? await requestResult(legacyDb.transaction('scans', 'readonly').objectStore('scans').getAll())
+                    : [];
+                await transaction(['scans', 'meta'], 'readwrite', tx => {
+                    const targetScans = tx.objectStore('scans');
+                    scans.forEach(scan => targetScans.put(scan));
+                    tx.objectStore('meta').put({ key: markerKey, migrated_at: new Date().toISOString(), scan_count: scans.length });
+                });
+            } finally {
+                legacyDb.close();
+            }
+        }
+    }
+
     function formatCapturedAt(date) {
         const formatter = new Intl.DateTimeFormat('en-CA', {
             timeZone: context.timeZone || 'Asia/Karachi',
@@ -205,9 +254,27 @@
     }
 
     async function publishStatus() {
-        const [pending, failed] = await Promise.all([getScansByStatus('pending'), getScansByStatus('failed')]);
+        const db = await openDatabase();
+        const [pending, failed, rosterMeta, storage] = await Promise.all([
+            getScansByStatus('pending'),
+            getScansByStatus('failed'),
+            requestResult(db.transaction('meta', 'readonly').objectStore('meta').get('roster')),
+            navigator.storage?.estimate ? navigator.storage.estimate().catch(() => ({})) : Promise.resolve({})
+        ]);
+        const oldestPendingAt = pending.reduce((oldest, scan) => !oldest || scan.captured_at < oldest ? scan.captured_at : oldest, '');
+        const rosterGeneratedAt = rosterMeta?.generated_at || '';
+        const rosterAge = rosterGeneratedAt ? Date.now() - Date.parse(rosterGeneratedAt) : Number.POSITIVE_INFINITY;
+        const storageRatio = storage.quota ? Number(storage.usage || 0) / Number(storage.quota) : 0;
         window.dispatchEvent(new CustomEvent('attendance-offline-status', {
-            detail: { online: navigator.onLine && serverReachable, pending: pending.length, failed: failed.length }
+            detail: {
+                online: navigator.onLine && serverReachable,
+                pending: pending.length,
+                failed: failed.length,
+                oldestPendingAt,
+                rosterGeneratedAt,
+                rosterStale: rosterAge > 24 * 60 * 60 * 1000,
+                storageWarning: storageRatio >= 0.8 || pending.length + failed.length >= 5000
+            }
         }));
     }
 
@@ -260,11 +327,22 @@
             error: ''
         };
         await transaction('scans', 'readwrite', tx => tx.objectStore('scans').put(event));
+        await scheduleBackgroundSync();
         await publishStatus();
         return { event, student: student || null };
     }
 
-    async function syncPending() {
+    async function scheduleBackgroundSync() {
+        if (!('serviceWorker' in navigator) || !context.appUrl) return;
+        try {
+            const registration = await navigator.serviceWorker.getRegistration(context.appUrl);
+            if (registration?.sync) await registration.sync.register('scholaraims-attendance-sync');
+        } catch (error) {
+            console.error(error);
+        }
+    }
+
+    async function syncPendingUnlocked() {
         if (syncPromise) return syncPromise;
         syncPromise = (async () => {
             if (!navigator.onLine) return { success: false, offline: true };
@@ -274,6 +352,10 @@
                 return { success: true, results: [] };
             }
 
+            pending.sort((left, right) =>
+                String(left.captured_at).localeCompare(String(right.captured_at))
+                || String(left.event_id).localeCompare(String(right.event_id))
+            );
             const events = pending.slice(0, 100).map(event => ({
                 event_id: event.event_id,
                 roll_no: event.roll_no,
@@ -284,7 +366,7 @@
             let data;
             try {
                 if (context.deviceToken && context.apiUrl) {
-                    data = await deviceRequest('sync', { events }, controller.signal);
+                    data = await deviceRequest('sync', { events, device_now: formatCapturedAt(new Date()) }, controller.signal);
                 } else {
                     const body = new FormData();
                     body.append('action', 'sync_offline_scans');
@@ -313,16 +395,27 @@
                         store.delete(result.event_id);
                     } else {
                         const original = pending.find(event => event.event_id === result.event_id);
-                        if (original) store.put({ ...original, status: 'failed', attempts: original.attempts + 1, error: result.message || 'Rejected by server.' });
+                        if (original) store.put({
+                            ...original,
+                            status: result.retryable ? 'pending' : 'failed',
+                            attempts: original.attempts + 1,
+                            error: result.message || (result.retryable ? 'Synchronization will retry automatically.' : 'Rejected by server.')
+                        });
                     }
                 });
             });
             await publishStatus();
             window.dispatchEvent(new CustomEvent('attendance-offline-synced', { detail: data }));
-            if (pending.length > 100) setTimeout(() => syncPending().catch(console.error), 0);
+            const progressed = (data.results || []).some(result => result.success || !result.retryable);
+            if (pending.length > 100 && progressed) setTimeout(() => syncPending().catch(console.error), 0);
             return data;
         })().finally(() => { syncPromise = null; });
         return syncPromise;
+    }
+
+    async function syncPending() {
+        if (!navigator.locks) return syncPendingUnlocked();
+        return navigator.locks.request('scholaraims-attendance-sync-lock', { mode: 'exclusive' }, syncPendingUnlocked);
     }
 
     async function dismissFailed(eventId) {
@@ -331,9 +424,52 @@
         await publishStatus();
     }
 
+    async function retryFailed(eventId) {
+        if (!eventId) return;
+        const db = await openDatabase();
+        const original = await requestResult(db.transaction('scans', 'readonly').objectStore('scans').get(eventId));
+        if (!original || original.status !== 'failed') return;
+        const replacement = {
+            ...original,
+            event_id: createEventId(),
+            status: 'pending',
+            attempts: 0,
+            error: '',
+            retried_from: eventId
+        };
+        await transaction('scans', 'readwrite', tx => {
+            const store = tx.objectStore('scans');
+            store.delete(eventId);
+            store.put(replacement);
+        });
+        await scheduleBackgroundSync();
+        await publishStatus();
+        if (navigator.onLine) await syncPending();
+    }
+
+    async function classifyExpiredPending() {
+        const pending = await getScansByStatus('pending');
+        const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+        const expired = pending.filter(scan => {
+            const captured = Date.parse(String(scan.captured_at || '').replace(' ', 'T'));
+            return Number.isFinite(captured) && captured < cutoff;
+        });
+        if (expired.length === 0) return;
+        await transaction('scans', 'readwrite', tx => {
+            const store = tx.objectStore('scans');
+            expired.forEach(scan => store.put({
+                ...scan,
+                status: 'failed',
+                error: 'This scan exceeded the 30-day synchronization window and requires administrator review.'
+            }));
+        });
+    }
+
     async function initialize() {
         if (!('indexedDB' in window)) return;
         await openDatabase();
+        await migrateLegacySessionQueues();
+        await classifyExpiredPending();
         await publishStatus();
         if (navigator.onLine) {
             refreshRoster().catch(console.error);
@@ -375,6 +511,7 @@
         refreshRoster,
         syncPending,
         getFailedScans: () => getScansByStatus('failed'),
+        retryFailed,
         dismissFailed
     };
 })();
