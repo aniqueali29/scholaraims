@@ -300,11 +300,32 @@
                             </div>
                         </div>
 
+                        <div class="cg-setting-row align-items-start">
+                            <div class="cg-setting-info">
+                                <div class="cg-setting-label">Unattended Windows Startup</div>
+                                <div class="cg-setting-desc">Install the PWA, then add its installed-app shortcut to Windows Startup or your managed kiosk policy. Browsers cannot launch themselves after a PC restart; once launched, the app keeps the screen awake, stores scans locally, and synchronizes automatically.</div>
+                            </div>
+                            <div class="cg-setting-control" style="width: min(100%, 420px);">
+                                <div class="small text-muted">Use a dedicated Windows account. The rotating device credential is protected by that browser profile; revoke the device immediately if the PC or profile is lost.</div>
+                            </div>
+                        </div>
+
+                        <div class="cg-setting-row align-items-start">
+                            <div class="cg-setting-info">
+                                <div class="cg-setting-label">Attendance Device Health</div>
+                                <div class="cg-setting-desc">Last contact, synchronization failures, clock drift, credential expiry, and revocation controls.</div>
+                            </div>
+                            <div class="cg-setting-control flex-column align-items-stretch" style="width: min(100%, 420px);">
+                                <button type="button" class="btn btn-sm btn-outline-primary align-self-end" data-global-attendance-action="load-offline-devices">Refresh devices</button>
+                                <div id="offlineDeviceRegistry" class="mt-2" aria-live="polite">Loading registered devices…</div>
+                            </div>
+                        </div>
+
                         <!-- Physical Reader Status -->
                         <div class="cg-setting-row">
                             <div class="cg-setting-info">
-                                <div class="cg-setting-label">USB Laser / RFID Scanner</div>
-                                <div class="cg-setting-desc">Physical hardware input buffer is active and listening for keystrokes.</div>
+                                <div class="cg-setting-label">USB Card / Barcode Scanner</div>
+                                <div class="cg-setting-desc">The reader must behave like a keyboard and send the student's roll number followed by Enter.</div>
                             </div>
                             <div class="cg-setting-control">
                                 <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1" style="font-size: 0.78rem;">

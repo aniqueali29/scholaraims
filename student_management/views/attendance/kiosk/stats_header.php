@@ -32,7 +32,7 @@ $kioskHeaderActions = ob_get_clean();
 renderPageHeader([
     'icon' => 'fas fa-id-card',
     'title' => 'Global Attendance Scanning',
-    'subtitle' => 'Automated gate check-in and check-out via RFID cards, barcodes, and camera scanner.',
+    'subtitle' => 'Automated gate check-in and check-out using roll-number cards, barcodes, and camera scanning.',
     'actions' => $kioskHeaderActions,
 ]);
 ?>
