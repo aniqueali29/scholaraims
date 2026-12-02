@@ -143,6 +143,7 @@ try {
     offline_attendance_assert(empty($future['results'][0]['success']), 'Server rejects an implausible future device timestamp');
 
     $client = file_get_contents(__DIR__ . '/../student_management/assets/js/kiosk_offline.js') ?: '';
+    $scannerClient = file_get_contents(__DIR__ . '/../student_management/assets/js/kiosk.js') ?: '';
     offline_attendance_assert(str_contains($client, "indexedDB.open(dbName, 1)") && str_contains($client, "createObjectStore('scans'"), 'Client uses a durable IndexedDB scan queue');
     offline_attendance_assert(str_contains($client, "window.addEventListener('online'") && str_contains($client, 'syncPending()'), 'Client automatically retries when connectivity returns');
     offline_attendance_assert(str_contains($client, 'context.dynamicDate') && str_contains($client, 'saOfflineAttendanceRefreshTimer'), 'Reusable kiosk rolls dates and refreshes its roster without a page restart');
@@ -157,6 +158,7 @@ try {
     offline_attendance_assert(!str_contains($deviceApi, "getAbsoluteAppBaseUrl('student_management/offline-attendance/')") && str_contains($deviceApi, "getAppBaseUrl() . 'student_management/offline-attendance/'"), 'Offline app links stay on the current ScholarAIMS installation');
     offline_attendance_assert(str_contains($apacheConfig, 'attendance_kiosk_api\\.php') && str_contains($deviceApi, 'HTTP_X_KIOSK_TOKEN') && str_contains($standaloneClient, 'X-Kiosk-Token') && str_contains($client, 'X-Kiosk-Token'), 'Kiosk authentication survives Apache and LiteSpeed bearer-header stripping');
     offline_attendance_assert(!str_contains($scannerPanel, 'offlineAttendanceStatus') && str_contains($settingsModal, 'offlineAttendanceStatus') && str_contains($settingsModal, 'offlineDeviceName'), 'Offline controls stay inside Hardware & API instead of the scanner target');
+    offline_attendance_assert(!str_contains($scannerClient, 'appLink.href = device.appUrl') && str_contains($scannerClient, 'if (appLink) appLink.hidden = false;'), 'Open App keeps the current installation-relative URL instead of a stale cached host');
 
     $revoked = $deviceService->revoke($institutionId, $deviceId, $userId);
     offline_attendance_assert(!empty($revoked['success']) && $deviceService->authenticate($deviceToken) === null, 'Revoked kiosk token can no longer authenticate');

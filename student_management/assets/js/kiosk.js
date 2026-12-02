@@ -830,10 +830,7 @@
         window.SAOfflineAttendance.provisionDevice()
             .then(device => {
                 const appLink = document.getElementById('offlineAttendanceApp');
-                if (appLink && device?.appUrl) {
-                    appLink.href = device.appUrl;
-                    appLink.hidden = false;
-                }
+                if (appLink) appLink.hidden = false;
                 return window.SAOfflineAttendance.initialize();
             })
             .catch(error => {
