@@ -15,14 +15,16 @@ class AttendanceService {
     private $session_id;
     private $user_id;
     private string $actorRole;
+    private ?string $systemIdentity;
     private ?array $allowedTechnologyIds = null;
 
-    public function __construct(mysqli $conn, int $institution_id, int $session_id = -1, int $user_id = 0, string $actorRole = '') {
+    public function __construct(mysqli $conn, int $institution_id, int $session_id = -1, int $user_id = 0, string $actorRole = '', ?string $systemIdentity = null) {
         $this->conn = $conn;
         $this->institution_id = $institution_id;
         $this->session_id = $session_id;
         $this->user_id = $user_id;
         $this->actorRole = $actorRole;
+        $this->systemIdentity = $systemIdentity;
         if ($actorRole !== '' && !hasInstitutionWideAcademicScopeForRole($actorRole)) {
             $this->allowedTechnologyIds = [];
             if ($user_id > 0) {
@@ -1149,10 +1151,33 @@ class AttendanceService {
     /**
      * Process RFID/Barcode Kiosk Scan with duplicate throttle and SMS trigger
      */
-    public function processKioskScan(string $roll_no, string $target_date, array $settings, string $user_role = '', string $actorEmail = ''): array {
+    public function processKioskScan(
+        string $roll_no,
+        string $target_date,
+        array $settings,
+        string $user_role = '',
+        string $actorEmail = '',
+        ?string $capturedAt = null,
+        bool $checkinOnly = false
+    ): array {
         $targetDate = DateTime::createFromFormat('!Y-m-d', $target_date);
         if (!$targetDate || $targetDate->format('Y-m-d') !== $target_date || $targetDate > new DateTime('today')) {
             return ['success' => false, 'message' => 'Attendance date is invalid.'];
+        }
+
+        $capturedDateTime = null;
+        if ($capturedAt !== null) {
+            $capturedDateTime = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $capturedAt) ?: null;
+            $errors = DateTimeImmutable::getLastErrors();
+            if (!$capturedDateTime || ($errors !== false && (($errors['warning_count'] ?? 0) > 0 || ($errors['error_count'] ?? 0) > 0))
+                || $capturedDateTime->format('Y-m-d H:i:s') !== $capturedAt
+                || $capturedDateTime->format('Y-m-d') !== $target_date) {
+                return ['success' => false, 'message' => 'Offline scan timestamp is invalid.'];
+            }
+            $serverNow = new DateTimeImmutable('now');
+            if ($capturedDateTime > $serverNow->modify('+5 minutes') || $capturedDateTime < $serverNow->modify('-30 days')) {
+                return ['success' => false, 'message' => 'Offline scan is outside the permitted 30-day synchronization window.'];
+            }
         }
         $settings = $this->resolveAttendanceSchedule($settings, $target_date);
         if (!$settings['enable_scanning']) {
@@ -1169,12 +1194,12 @@ class AttendanceService {
             return ['success' => false, 'message' => 'Empty roll number'];
         }
 
-        $now = date('H:i:s');
+        $now = $capturedDateTime ? $capturedDateTime->format('H:i:s') : date('H:i:s');
         $is_checkin = false;
         $is_checkout = false;
         $att_status = 'present';
 
-        if ($target_date !== date('Y-m-d')) {
+        if ($target_date !== date('Y-m-d') && !$capturedDateTime) {
             if ($user_role !== 'super_admin' && !checkPermission('edit_past_attendance')) {
                 return ['success' => false, 'message' => 'Unauthorized: Higher privileges required to mark historical attendance.'];
             }
@@ -1202,6 +1227,10 @@ class AttendanceService {
                 $att_status = 'late';
             }
 
+        }
+
+        if ($checkinOnly) {
+            $is_checkout = false;
         }
 
         // Student lookup
@@ -1279,7 +1308,7 @@ class AttendanceService {
                 );
             }
 
-            if ($target_date !== date('Y-m-d')) {
+            if ($target_date !== date('Y-m-d') && !$capturedDateTime) {
                 if ($att) {
                     return $this->buildKioskScanResponse(
                         ['success' => true, 'already' => true, 'historical' => true, 'name' => (string)$student['name'], 'message' => 'Historical attendance is already recorded.'],
@@ -1352,12 +1381,14 @@ class AttendanceService {
                 }, 'checkin', $student, $settings, $now, $target_date, 'ATTENDANCE_GATE_CHECKIN');
                 if (empty($saved['success'])) return $saved;
             }
-            return $this->buildKioskScanResponse(
+            $response = $this->buildKioskScanResponse(
                 ['success' => true, 'checkin' => true, 'name' => $sName, 'class' => $sClass, 'time' => $now, 'message' => "CHECKED IN successfully!"],
                 $student,
                 $att,
                 $target_date
             );
+            if ($capturedDateTime) $response['offline_sync'] = true;
+            return $response;
         }
 
         // Handle Check-out Only
@@ -1480,6 +1511,154 @@ class AttendanceService {
         }
     }
 
+    /**
+     * Minimal active roster cached by a gate device for offline identification.
+     * Contact fields and other student profile data are intentionally excluded.
+     */
+    public function getOfflineKioskRoster(string $targetDate): array {
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d', $targetDate) ?: null;
+        if (!$date || $date->format('Y-m-d') !== $targetDate || $date > new DateTimeImmutable('today')) {
+            return ['success' => false, 'message' => 'Attendance date is invalid.'];
+        }
+
+        $students = array_map(static function (array $student): array {
+            return [
+                'roll_no' => (string)$student['roll_no'],
+                'name' => (string)$student['name'],
+                'class_name' => (string)($student['class_name'] ?? ''),
+                'section' => (string)($student['section'] ?? ''),
+            ];
+        }, $this->getActiveGateRoster($targetDate));
+
+        $versionRows = array_map(
+            static fn(array $student): string => $student['roll_no'],
+            $students
+        );
+
+        return [
+            'success' => true,
+            'date' => $targetDate,
+            'roster_version' => hash('sha256', implode('|', $versionRows)),
+            'students' => $students,
+            'generated_at' => date(DATE_ATOM),
+        ];
+    }
+
+    /** Replay locally committed scans once, in captured order, through the normal gate rules. */
+    public function syncOfflineKioskScans(array $events, array $settings, string $userRole = '', string $actorEmail = '', ?int $deviceId = null): array {
+        if (count($events) > 100) {
+            return ['success' => false, 'message' => 'A maximum of 100 offline scans can be synchronized at once.'];
+        }
+
+        usort($events, static function (array $left, array $right): int {
+            return [(string)($left['captured_at'] ?? ''), (string)($left['event_id'] ?? '')]
+                <=> [(string)($right['captured_at'] ?? ''), (string)($right['event_id'] ?? '')];
+        });
+        $results = [];
+        foreach ($events as $event) {
+            $eventId = trim((string)($event['event_id'] ?? ''));
+            $rollNo = trim((string)($event['roll_no'] ?? ''));
+            $capturedAt = trim((string)($event['captured_at'] ?? ''));
+            if (!preg_match('/^[a-f0-9-]{16,64}$/i', $eventId)) {
+                $results[] = ['event_id' => $eventId, 'success' => false, 'message' => 'Offline event identifier is invalid.'];
+                continue;
+            }
+            if ($rollNo === '' || strlen($rollNo) > 100 || strlen($capturedAt) !== 19) {
+                $results[] = ['event_id' => $eventId, 'success' => false, 'message' => 'Offline scan payload is invalid.'];
+                continue;
+            }
+
+            $results[] = $this->syncOfflineKioskEvent($eventId, $rollNo, $capturedAt, $settings, $userRole, $actorEmail, $deviceId);
+        }
+
+        return ['success' => true, 'results' => $results];
+    }
+
+    private function syncOfflineKioskEvent(
+        string $eventId,
+        string $rollNo,
+        string $capturedAt,
+        array $settings,
+        string $userRole,
+        string $actorEmail,
+        ?int $deviceId
+    ): array {
+        $lockName = 'sa_att_event_' . substr(hash('sha256', $this->institution_id . ':' . $eventId), 0, 36);
+        $lock = $this->conn->prepare('SELECT GET_LOCK(?, 2) AS acquired');
+        if (!$lock) return ['event_id' => $eventId, 'success' => false, 'message' => 'Attendance event lock is unavailable.'];
+        $lock->bind_param('s', $lockName);
+        $lock->execute();
+        $acquired = (int)($lock->get_result()->fetch_assoc()['acquired'] ?? 0) === 1;
+        $lock->close();
+        if (!$acquired) return ['event_id' => $eventId, 'success' => false, 'message' => 'Attendance event is already being synchronized.'];
+
+        try {
+            $existing = $this->conn->prepare(
+                'SELECT status, result_json FROM attendance_kiosk_events WHERE institution_id = ? AND event_uuid = ? LIMIT 1'
+            );
+            if (!$existing) return ['event_id' => $eventId, 'success' => false, 'message' => 'Attendance event ledger is unavailable.'];
+            $existing->bind_param('is', $this->institution_id, $eventId);
+            $existing->execute();
+            $stored = $existing->get_result()->fetch_assoc() ?: null;
+            $existing->close();
+            if ($stored && in_array((string)$stored['status'], ['processed', 'rejected'], true)) {
+                $storedResult = json_decode((string)$stored['result_json'], true);
+                if (is_array($storedResult)) {
+                    $storedResult['event_id'] = $eventId;
+                    $storedResult['replayed'] = true;
+                    return $storedResult;
+                }
+            }
+
+            if (!$stored) {
+                $insert = $this->conn->prepare(
+                    "INSERT INTO attendance_kiosk_events
+                     (institution_id, session_id, device_id, event_uuid, roll_no, captured_at, status)
+                     VALUES (?, NULLIF(?, 0), NULLIF(?, 0), ?, ?, ?, 'pending')"
+                );
+                if (!$insert) return ['event_id' => $eventId, 'success' => false, 'message' => 'Attendance event could not be staged.'];
+                $resolvedDeviceId = (int)($deviceId ?? 0);
+                $insert->bind_param('iiisss', $this->institution_id, $this->session_id, $resolvedDeviceId, $eventId, $rollNo, $capturedAt);
+                $inserted = $insert->execute();
+                $insert->close();
+                if (!$inserted) return ['event_id' => $eventId, 'success' => false, 'message' => 'Attendance event could not be staged.'];
+            }
+
+            $result = $this->processKioskScan(
+                $rollNo,
+                substr($capturedAt, 0, 10),
+                $settings,
+                $userRole,
+                $actorEmail,
+                $capturedAt,
+                false
+            );
+            $result['event_id'] = $eventId;
+            $result['offline_sync'] = true;
+            $status = !empty($result['success']) ? 'processed' : 'rejected';
+            $resultJson = json_encode($result, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            if ($resultJson === false) $resultJson = json_encode(['event_id' => $eventId, 'success' => false, 'message' => 'Attendance result could not be encoded.']);
+            $update = $this->conn->prepare(
+                'UPDATE attendance_kiosk_events
+                 SET status = ?, result_json = ?, processed_at = NOW()
+                 WHERE institution_id = ? AND event_uuid = ?'
+            );
+            if (!$update) return ['event_id' => $eventId, 'success' => false, 'message' => 'Attendance event result could not be saved.'];
+            $update->bind_param('ssis', $status, $resultJson, $this->institution_id, $eventId);
+            $updated = $update->execute();
+            $update->close();
+            if (!$updated) return ['event_id' => $eventId, 'success' => false, 'message' => 'Attendance event result could not be saved.'];
+            return $result;
+        } finally {
+            $release = $this->conn->prepare('SELECT RELEASE_LOCK(?)');
+            if ($release) {
+                $release->bind_param('s', $lockName);
+                $release->execute();
+                $release->close();
+            }
+        }
+    }
+
     private function acquireKioskScanLock(int $studentId, string $targetDate): ?string {
         $lockName = 'sa_att_' . substr(hash('sha256', $this->institution_id . ':' . $studentId . ':' . $targetDate), 0, 40);
         $stmt = $this->conn->prepare('SELECT GET_LOCK(?, 2) AS acquired');
@@ -1575,6 +1754,7 @@ class AttendanceService {
                 'summary' => 'Gate attendance updated for ' . (string)$student['name'] . '.',
                 'metadata' => ['student_id' => (int)$student['id'], 'attendance_date' => $eventDate, 'event_time' => $time],
                 'idempotency_key' => strtolower($auditAction) . ':' . $this->institution_id . ':' . (int)$student['id'] . ':' . $eventDate,
+                'system_identity' => $this->systemIdentity,
             ]);
             if (!$audited) throw new RuntimeException('Attendance audit event could not be recorded.');
             $this->conn->commit();

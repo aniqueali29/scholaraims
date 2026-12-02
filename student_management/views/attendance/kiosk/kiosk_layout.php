@@ -14,6 +14,14 @@
 <script nonce="<?= CSP_NONCE; ?>">
     window.kioskSettings = <?php echo json_encode($settings); ?>;
     window.kioskCanDeleteLogs = <?php echo !empty($canConfigureAttendance) ? 'true' : 'false'; ?>;
+    window.kioskOfflineContext = <?php echo json_encode([
+        'institutionId' => (int)$institution_id,
+        'sessionId' => (int)$active_session_id,
+        'selectedDate' => (string)$selected_date,
+        'csrfToken' => (string)$csrf_token,
+        'timeZone' => date_default_timezone_get(),
+        'canConfigure' => !empty($canConfigureAttendance),
+    ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
 </script>
 
 <div class="sa-module-page kiosk-page-wrap">
@@ -33,4 +41,5 @@
 <?php if (!empty($canConfigureAttendance)) require __DIR__ . '/settings_modal.php'; ?>
 <?php require __DIR__ . '/scanner_modals.php'; ?>
 
+<script src="assets/js/kiosk_offline.js?v=<?php echo file_exists('assets/js/kiosk_offline.js') ? filemtime('assets/js/kiosk_offline.js') : time(); ?>"></script>
 <script src="assets/js/kiosk.js?v=<?php echo file_exists('assets/js/kiosk.js') ? filemtime('assets/js/kiosk.js') : time(); ?>"></script>
