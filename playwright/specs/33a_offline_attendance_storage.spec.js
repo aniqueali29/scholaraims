@@ -197,4 +197,53 @@ test.describe('Offline attendance browser storage', () => {
     await expect(page.locator('#deviceName')).toContainText('E2E_TEST Newly Paired Gate');
     expect(bootstrapRequests).toBeGreaterThan(0);
   });
+
+  test('a rejected scan shows its server reason and can be dismissed after review', async ({ page }) => {
+    const deviceToken = 'C'.repeat(43);
+    const rollNo = 'E2E_TEST_REJECTED_001';
+    const rejection = 'Attendance is outside the configured check-in and check-out windows.';
+    await page.route('**/attendance_kiosk_api.php', async route => {
+      const payload = JSON.parse(route.request().postData() || '{}');
+      const response = payload.action === 'roster' ? {
+        success: true,
+        date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi' }).format(new Date()),
+        roster_version: 'E2E_TEST_REJECTION',
+        generated_at: new Date().toISOString(),
+        students: [{ roll_no: rollNo, name: 'E2E TEST REJECTED STUDENT' }]
+      } : payload.action === 'sync' ? {
+        success: true,
+        results: [{
+          success: false,
+          event_id: payload.events[0].event_id,
+          message: rejection
+        }]
+      } : {
+        success: true,
+        institution_id: 930001,
+        session_id: 930002,
+        device_id: 930003,
+        device_name: 'E2E_TEST Review Gate',
+        api_url: route.request().url(),
+        app_url: new URL('student_management/offline-attendance/', test.info().project.use.baseURL).href,
+        time_zone: 'Asia/Karachi'
+      };
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(response)
+      });
+    });
+
+    await page.goto('student_management/offline-attendance/', { waitUntil: 'domcontentloaded' });
+    await page.locator('#setupKey').fill(deviceToken);
+    await page.getByRole('button', { name: 'Connect device' }).click();
+    await expect(page.locator('#scanner')).toBeVisible({ timeout: 10000 });
+    await page.locator('#cardInput').fill(rollNo);
+    await page.locator('#cardInput').press('Enter');
+
+    await expect(page.locator('#failedScans')).toBeVisible();
+    await expect(page.locator('#failedScanList')).toContainText(rejection);
+    await page.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(page.locator('#failedScans')).toBeHidden();
+  });
 });

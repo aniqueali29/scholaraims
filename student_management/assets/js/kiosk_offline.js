@@ -9,6 +9,11 @@
     const dbName = `scholaraims-attendance-${Number(context.institutionId || 0)}-${Number(context.sessionId || 0)}`;
     let dbPromise = null;
     let syncPromise = null;
+    let serverReachable = navigator.onLine;
+
+    function isNetworkError(error) {
+        return error?.name === 'TypeError' || error?.name === 'AbortError';
+    }
 
     function openRegistry() {
         return new Promise((resolve, reject) => {
@@ -53,16 +58,23 @@
     }
 
     async function deviceRequest(action, payload, signal) {
-        const response = await fetch(context.apiUrl, {
-            method: 'POST',
-            headers: {
-                'Authorization': `Bearer ${context.deviceToken}`,
-                'X-Kiosk-Token': context.deviceToken,
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({ action, ...payload }),
-            signal
-        });
+        let response;
+        try {
+            response = await fetch(context.apiUrl, {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${context.deviceToken}`,
+                    'X-Kiosk-Token': context.deviceToken,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ action, ...payload }),
+                signal
+            });
+            serverReachable = true;
+        } catch (error) {
+            if (isNetworkError(error)) serverReachable = false;
+            throw error;
+        }
         const data = await response.json();
         if (!response.ok || !data.success) {
             const error = new Error(data.message || 'Kiosk device request failed.');
@@ -195,7 +207,7 @@
     async function publishStatus() {
         const [pending, failed] = await Promise.all([getScansByStatus('pending'), getScansByStatus('failed')]);
         window.dispatchEvent(new CustomEvent('attendance-offline-status', {
-            detail: { online: navigator.onLine, pending: pending.length, failed: failed.length }
+            detail: { online: navigator.onLine && serverReachable, pending: pending.length, failed: failed.length }
         }));
     }
 
@@ -283,6 +295,13 @@
                     data = await response.json();
                     if (!response.ok || !data.success) throw new Error(data.message || 'Offline attendance synchronization failed.');
                 }
+            } catch (error) {
+                if (isNetworkError(error)) {
+                    serverReachable = false;
+                    await publishStatus();
+                    return { success: false, offline: true };
+                }
+                throw error;
             } finally {
                 clearTimeout(timeoutId);
             }
@@ -306,14 +325,10 @@
         return syncPromise;
     }
 
-    async function retryFailed() {
-        const failed = await getScansByStatus('failed');
-        await transaction('scans', 'readwrite', tx => {
-            const store = tx.objectStore('scans');
-            failed.forEach(event => store.put({ ...event, status: 'pending', error: '' }));
-        });
+    async function dismissFailed(eventId) {
+        if (!eventId) return;
+        await transaction('scans', 'readwrite', tx => tx.objectStore('scans').delete(eventId));
         await publishStatus();
-        return syncPending();
     }
 
     async function initialize() {
@@ -330,6 +345,7 @@
     if (window.saOfflineAttendanceOfflineHandler) window.removeEventListener('offline', window.saOfflineAttendanceOfflineHandler);
     if (window.saOfflineAttendanceVisibilityHandler) document.removeEventListener('visibilitychange', window.saOfflineAttendanceVisibilityHandler);
     window.saOfflineAttendanceOnlineHandler = () => {
+        serverReachable = true;
         publishStatus().catch(console.error);
         refreshRoster().catch(console.error);
         syncPending().catch(console.error);
@@ -358,6 +374,7 @@
         queueScan,
         refreshRoster,
         syncPending,
-        retryFailed
+        getFailedScans: () => getScansByStatus('failed'),
+        dismissFailed
     };
 })();

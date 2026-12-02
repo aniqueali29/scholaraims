@@ -59,6 +59,16 @@ button:disabled { cursor:wait; opacity:.65; }
 .result.success .result-dot { background:#22a56a; }
 .result.error { color:#9c2731; background:#fff0f1; border-color:#ffd1d5; }
 .result.error .result-dot { background:#d8404c; }
+.failed-scans { margin:14px 0; padding:14px; background:#fff7f7; border:1px solid #ffd9dc; border-radius:12px; }
+.failed-scans-head strong,.failed-scans-head small { display:block; }
+.failed-scans-head strong { color:#8f2029; font-size:.82rem; }
+.failed-scans-head small { margin-top:3px; color:#8b6670; font-size:.66rem; }
+.failed-scan-list { display:grid; gap:8px; margin-top:11px; }
+.failed-scan { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:10px 11px; background:#fff; border:1px solid #f1d9dc; border-radius:9px; }
+.failed-scan strong,.failed-scan small { display:block; }
+.failed-scan strong { color:#3a4658; font-size:.73rem; }
+.failed-scan small { margin-top:3px; color:#a03842; font-size:.66rem; }
+.failed-scan button { flex:0 0 auto; padding:7px 10px; color:#8f2029; background:#fff; border:1px solid #e6afb5; border-radius:7px; font-size:.67rem; font-weight:750; cursor:pointer; }
 .scanner-actions { display:flex; align-items:center; gap:14px; }
 .scanner-actions button { height:42px; }
 .scanner-actions>span { color:#8290a3; font-size:.68rem; }

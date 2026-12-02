@@ -144,11 +144,16 @@ try {
 
     $client = file_get_contents(__DIR__ . '/../student_management/assets/js/kiosk_offline.js') ?: '';
     $scannerClient = file_get_contents(__DIR__ . '/../student_management/assets/js/kiosk.js') ?: '';
+    $standaloneClient = file_get_contents(__DIR__ . '/../student_management/offline-attendance/app.js') ?: '';
+    $standaloneHtml = file_get_contents(__DIR__ . '/../student_management/offline-attendance/index.html') ?: '';
     offline_attendance_assert(str_contains($client, "indexedDB.open(dbName, 1)") && str_contains($client, "createObjectStore('scans'"), 'Client uses a durable IndexedDB scan queue');
     offline_attendance_assert(str_contains($client, "window.addEventListener('online'") && str_contains($client, 'syncPending()'), 'Client automatically retries when connectivity returns');
+    offline_attendance_assert(str_contains($client, 'serverReachable = false') && str_contains($client, "return { success: false, offline: true }"), 'Network fetch failures remain queued and display as offline');
+    offline_attendance_assert(str_contains($client, 'getFailedScans') && str_contains($client, 'dismissFailed') && str_contains($standaloneClient, 'dismissEvent') && str_contains($standaloneHtml, 'failedScanList'), 'Rejected scans expose their reason and can be dismissed after review');
+    offline_attendance_assert(!str_contains($client, 'retryFailed'), 'Permanent server rejections cannot be placed back into the automatic sync queue');
+    offline_attendance_assert(str_contains($standaloneClient, "registration.update()") && str_contains($standaloneClient, "controllerchange"), 'Installed app activates deployed service-worker updates automatically');
     offline_attendance_assert(str_contains($client, 'context.dynamicDate') && str_contains($client, 'saOfflineAttendanceRefreshTimer'), 'Reusable kiosk rolls dates and refreshes its roster without a page restart');
     offline_attendance_assert(!str_contains($client, 'parent_phone') && !str_contains($client, 'email'), 'Offline client does not request or persist student contact fields');
-    $standaloneClient = file_get_contents(__DIR__ . '/../student_management/offline-attendance/app.js') ?: '';
     $deviceApi = file_get_contents(__DIR__ . '/../student_management/attendance_kiosk_api.php') ?: '';
     $apacheConfig = file_get_contents(__DIR__ . '/../.htaccess') ?: '';
     $scannerPanel = file_get_contents(__DIR__ . '/../student_management/views/attendance/kiosk/scanner_panel.php') ?: '';

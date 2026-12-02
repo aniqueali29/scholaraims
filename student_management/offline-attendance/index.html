@@ -67,8 +67,14 @@
           <small>RFID and barcode readers are supported</small>
         </div>
         <div id="result" class="result" aria-live="polite"><span class="result-dot"></span><span>Terminal ready</span></div>
+        <section id="failedScans" class="failed-scans" aria-labelledby="failedScansTitle" hidden>
+          <div class="failed-scans-head">
+            <div><strong id="failedScansTitle">Needs review</strong><small>Rejected scans are preserved in the server audit ledger.</small></div>
+          </div>
+          <div id="failedScanList" class="failed-scan-list"></div>
+        </section>
         <div class="scanner-actions">
-          <button id="retrySync" type="button">Sync pending scans</button>
+          <button id="retrySync" type="button" hidden>Sync pending scans</button>
           <span>Every scan is saved locally first</span>
         </div>
       </section>
