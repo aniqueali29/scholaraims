@@ -42,3 +42,29 @@
         </div>
     </div>
 </div>
+
+<?php if (!empty($canConfigureAttendance)): ?>
+<div class="modal fade" id="offlineDeviceSetupModal" tabindex="-1" aria-labelledby="offlineDeviceSetupTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow rounded-4">
+            <div class="modal-header border-0 pb-0">
+                <h6 class="fw-bold mb-0" id="offlineDeviceSetupTitle">Set Up Another Attendance PC</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <label for="offlineDeviceName" class="form-label fw-bold small">Device name</label>
+                <input id="offlineDeviceName" class="form-control mb-3" maxlength="120" value="Main Gate Attendance PC">
+                <button type="button" class="btn btn-primary w-100" data-global-attendance-action="generate-offline-device-key">Generate private setup key</button>
+                <div id="offlineDeviceKeyPanel" class="mt-3" hidden>
+                    <label for="offlineDeviceKey" class="form-label fw-bold small">Setup key — show only on the intended PC</label>
+                    <div class="input-group">
+                        <input id="offlineDeviceKey" class="form-control font-monospace" readonly>
+                        <button type="button" class="btn btn-outline-primary" data-global-attendance-action="copy-offline-device-key">Copy</button>
+                    </div>
+                    <p class="small text-muted mt-2 mb-0">On the new PC, open the Offline Attendance app, paste this key, then install the app.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<?php endif; ?>

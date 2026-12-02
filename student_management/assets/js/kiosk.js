@@ -19,6 +19,23 @@
                document.querySelector('input[name="csrf_token"]')?.value || '';
     }
 
+    async function commitScanLocally(scan) {
+        if (!window.SAOfflineAttendance) throw new Error('Offline attendance storage is unavailable in this browser.');
+        const queued = await window.SAOfflineAttendance.queueScan(scan.rollNo, scan.capturedAt);
+        showScanResult({
+            success: true,
+            pending: true,
+            name: queued.student?.name || scan.rollNo,
+            roll: scan.rollNo,
+            message: navigator.onLine
+                ? 'Saved on this device. Synchronizing with ScholarAIMS...'
+                : (queued.student
+                    ? 'Saved safely on this device. It will synchronize automatically when internet returns.'
+                    : 'Saved pending server verification. It will synchronize when internet returns.')
+        });
+        if (navigator.onLine) window.SAOfflineAttendance.syncPending().catch(console.error);
+    }
+
     // Delegated Event Listeners
     if (!window.globalAttendanceDelegatedEventsBound) {
         window.globalAttendanceDelegatedEventsBound = true;
@@ -51,6 +68,14 @@
                 refreshLogs(parseInt(el.dataset.page || '1', 10));
             } else if (action === 'stop-camera') {
                 stopCamera();
+            } else if (action === 'sync-offline') {
+                window.SAOfflineAttendance?.retryFailed().catch(error => {
+                    showScanResult({ success: false, message: error.message || 'Offline synchronization failed.' });
+                });
+            } else if (action === 'generate-offline-device-key') {
+                generateOfflineDeviceKey(el);
+            } else if (action === 'copy-offline-device-key') {
+                copyOfflineDeviceKey();
             }
         });
 
@@ -79,6 +104,44 @@
                 if (rollNo && typeof processScan === 'function') processScan(rollNo);
             }
         });
+    }
+
+    async function generateOfflineDeviceKey(button) {
+        const name = document.getElementById('offlineDeviceName')?.value.trim() || '';
+        if (!name) return;
+        const original = button.innerHTML;
+        button.disabled = true;
+        button.textContent = 'Generating…';
+        try {
+            const body = new FormData();
+            body.append('action', 'register_offline_device');
+            body.append('csrf_token', getCsrfToken());
+            body.append('device_name', name);
+            body.append('ajax', '1');
+            const response = await fetch('global_attendance.php', { method: 'POST', body });
+            const data = await response.json();
+            if (!response.ok || !data.success) throw new Error(data.message || 'Device setup key could not be generated.');
+            document.getElementById('offlineDeviceKey').value = data.device_token;
+            document.getElementById('offlineDeviceKeyPanel').hidden = false;
+            if (typeof window.showToast === 'function') window.showToast('Private device setup key generated.', 'success');
+        } catch (error) {
+            if (typeof window.showToast === 'function') window.showToast(error.message || 'Device setup key could not be generated.', 'danger');
+        } finally {
+            button.disabled = false;
+            button.innerHTML = original;
+        }
+    }
+
+    async function copyOfflineDeviceKey() {
+        const key = document.getElementById('offlineDeviceKey')?.value || '';
+        if (!key) return;
+        try {
+            await navigator.clipboard.writeText(key);
+            if (typeof window.showToast === 'function') window.showToast('Setup key copied.', 'success');
+        } catch (error) {
+            document.getElementById('offlineDeviceKey')?.select();
+            if (typeof window.showToast === 'function') window.showToast('Select and copy the setup key manually.', 'warning');
+        }
     }
 
     // Auto-focus maintainer for RFID hardware barcode readers
@@ -121,7 +184,10 @@
         }
         window.lastProcessedRoll = rollNo;
         window.lastProcessedTime = Date.now();
-        scanQueue.push({ rollNo, retries: 0 });
+        scanQueue.push({
+            rollNo,
+            capturedAt: window.SAOfflineAttendance?.formatCapturedAt(new Date()) || null
+        });
         drainScanQueue();
     };
 
@@ -130,10 +196,6 @@
         const scan = scanQueue.shift();
         const rollNo = scan.rollNo;
         isProcessing = true;
-        const startedAt = performance.now();
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 8000);
-        let retryQueued = false;
 
         var msModal = document.getElementById('manualSearchModal');
         if (msModal && typeof bootstrap !== 'undefined') {
@@ -141,53 +203,13 @@
             if (inst) inst.hide();
         }
 
-        const fd = new FormData();
-        fd.append('action', 'process_scan');
-        fd.append('csrf_token', getCsrfToken());
-        fd.append('roll_no', rollNo);
-        fd.append('date', selectedDate);
-        fd.append('ajax', '1');
-
-        fetch('global_attendance.php', {
-            method: 'POST',
-            body: fd,
-            signal: controller.signal
-        })
-        .then(async res => {
-            const text = await res.text();
-            let data;
-            try {
-                data = JSON.parse(text);
-            } catch (e) {
-                throw new Error('Server returned an invalid response.');
-            }
-            if (!res.ok && res.status >= 500) throw new Error(`Server error ${res.status}`);
-            return data;
-        })
-        .then(data => {
-            data.elapsed_ms = Math.max(1, Math.round(performance.now() - startedAt));
-            showScanResult(data);
-            if (data.success) {
-                if (data.log) upsertScanLog(data.log);
-                if (data.stats_delta) applyStatsDelta(data.stats_delta);
-                if (scan.retries > 0 && data.already) window.refreshStats();
-            }
-        })
-        .catch(err => {
-            console.error(err);
-            if (scan.retries < 1) {
-                scan.retries++;
-                scanQueue.unshift(scan);
-                retryQueued = true;
-            } else {
-                showScanResult({ success: false, roll: rollNo, message: 'Connection failed after retry. Please scan again.' });
-            }
+        commitScanLocally(scan)
+        .catch(error => {
+            showScanResult({ success: false, roll: rollNo, message: error.message || 'The scan could not be saved on this device.' });
         })
         .finally(() => {
-            clearTimeout(timeoutId);
             isProcessing = false;
-            if (retryQueued) setTimeout(drainScanQueue, 250);
-            else drainScanQueue();
+            drainScanQueue();
         });
     }
 
@@ -757,12 +779,76 @@
         });
     }
 
+    if (window.globalAttendanceOfflineStatusHandler) {
+        window.removeEventListener('attendance-offline-status', window.globalAttendanceOfflineStatusHandler);
+    }
+    window.globalAttendanceOfflineStatusHandler = function (event) {
+        const status = document.getElementById('offlineAttendanceStatus');
+        if (!status) return;
+        const detail = event.detail || {};
+        const label = status.querySelector('span');
+        status.classList.remove('btn-outline-secondary', 'btn-outline-success', 'btn-outline-warning', 'btn-outline-danger');
+        if ((detail.failed || 0) > 0) {
+            status.classList.add('btn-outline-danger');
+            if (label) label.textContent = `${detail.failed} failed • retry`;
+        } else if (!detail.online) {
+            status.classList.add('btn-outline-warning');
+            if (label) label.textContent = `Offline • ${detail.pending || 0} saved`;
+        } else {
+            status.classList.add('btn-outline-success');
+            if (label) label.textContent = detail.pending ? `Online • ${detail.pending} pending` : 'Online • synced';
+        }
+    };
+    window.addEventListener('attendance-offline-status', window.globalAttendanceOfflineStatusHandler);
+
+    if (window.globalAttendanceOfflineSyncedHandler) {
+        window.removeEventListener('attendance-offline-synced', window.globalAttendanceOfflineSyncedHandler);
+    }
+    window.globalAttendanceOfflineSyncedHandler = function (event) {
+        const results = event.detail?.results || [];
+        let accepted = 0;
+        let rejected = 0;
+        results.forEach(result => {
+            if (result.success) {
+                accepted++;
+                showScanResult(result);
+                if (result.log) upsertScanLog(result.log);
+                if (result.stats_delta) applyStatsDelta(result.stats_delta);
+            } else {
+                rejected++;
+            }
+        });
+        if (results.length && typeof window.showToast === 'function') {
+            window.showToast(
+                rejected ? `${accepted} offline scan(s) synchronized; ${rejected} need review.` : `${accepted} offline scan(s) synchronized.`,
+                rejected ? 'warning' : 'success'
+            );
+        }
+    };
+    window.addEventListener('attendance-offline-synced', window.globalAttendanceOfflineSyncedHandler);
+    if (window.SAOfflineAttendance) {
+        window.SAOfflineAttendance.provisionDevice()
+            .then(device => {
+                const appLink = document.getElementById('offlineAttendanceApp');
+                if (appLink && device?.appUrl) {
+                    appLink.href = device.appUrl;
+                    appLink.hidden = false;
+                }
+                return window.SAOfflineAttendance.initialize();
+            })
+            .catch(error => {
+                console.error('Offline attendance provisioning failed:', error);
+                window.SAOfflineAttendance.initialize().catch(console.error);
+            });
+    }
+
     // Auto-polling interval
     if (window.globalScannerLogInterval) clearInterval(window.globalScannerLogInterval);
     window.globalScannerLogInterval = setInterval(() => {
         if (document.getElementById('logsTableBody') && !document.hidden) {
             window.refreshLogs();
             window.refreshStats();
+            window.SAOfflineAttendance?.syncPending().catch(console.error);
         } else if (!document.getElementById('logsTableBody')) {
             clearInterval(window.globalScannerLogInterval);
         }

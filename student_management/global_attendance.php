@@ -11,6 +11,8 @@ require_once('../includes/session_config.php');
 include('../connection/db_config.php');
 require_once('../includes/app_context.php');
 require_once('../includes/AttendanceService.php');
+require_once('../includes/AttendanceKioskDeviceService.php');
+require_once('../includes/url_helpers.php');
 require_once('../includes/sms_helper.php');
 require_once('../includes/SecurityHelper.php');
 require_once('../includes/security.php');
@@ -90,6 +92,109 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $user_role = $_SESSION['role'] ?? '';
         $res = $attendanceService->processKioskScan($roll_no, $selected_date, $settings, $user_role, (string)($_SESSION['email'] ?? ''));
         echo json_encode($res);
+        exit;
+    }
+
+    // 6.1a Refresh the minimal roster snapshot used by an offline gate device.
+    if ($action === 'offline_roster') {
+        header('Content-Type: application/json');
+        if (!$canScanAttendance) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'You do not have permission to scan attendance.']);
+            exit;
+        }
+        if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Security token invalid']);
+            exit;
+        }
+        try {
+            echo json_encode($attendanceService->getOfflineKioskRoster($selected_date));
+        } catch (Throwable $e) {
+            error_log('Offline attendance roster failed: ' . $e->getMessage());
+            http_response_code(500);
+            echo json_encode(['success' => false, 'message' => 'The offline roster could not be prepared.']);
+        }
+        exit;
+    }
+
+    // 6.1b Synchronize durable offline events. Offline events can only check in.
+    if ($action === 'sync_offline_scans') {
+        header('Content-Type: application/json');
+        if (!$canScanAttendance) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'You do not have permission to scan attendance.']);
+            exit;
+        }
+        if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Security token invalid']);
+            exit;
+        }
+        $events = json_decode((string)($_POST['events'] ?? ''), true);
+        if (!is_array($events)) {
+            http_response_code(422);
+            echo json_encode(['success' => false, 'message' => 'Offline scan payload is invalid.']);
+            exit;
+        }
+        $res = $attendanceService->syncOfflineKioskScans(
+            $events,
+            $settings,
+            (string)($_SESSION['role'] ?? ''),
+            (string)($_SESSION['email'] ?? '')
+        );
+        echo json_encode($res);
+        exit;
+    }
+
+    // 6.1c Provision this browser as a reusable standalone offline kiosk.
+    if ($action === 'register_offline_device') {
+        header('Content-Type: application/json');
+        if (!$canConfigureAttendance) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Attendance configuration permission is required to register a kiosk device.']);
+            exit;
+        }
+        if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Security token invalid']);
+            exit;
+        }
+        $device = (new AttendanceKioskDeviceService($conn))->register(
+            $institution_id,
+            $active_session_id,
+            $user_id,
+            (string)($_POST['device_name'] ?? 'Attendance Kiosk')
+        );
+        if (!empty($device['success'])) {
+            $device['api_url'] = getAbsoluteAppBaseUrl('student_management/attendance_kiosk_api.php');
+            $device['app_url'] = getAbsoluteAppBaseUrl('student_management/offline-attendance/');
+            $device['institution_id'] = $institution_id;
+            $device['session_id'] = $active_session_id;
+            $device['time_zone'] = date_default_timezone_get();
+        }
+        echo json_encode($device);
+        exit;
+    }
+
+    if ($action === 'list_offline_devices' || $action === 'revoke_offline_device') {
+        header('Content-Type: application/json');
+        if (!$canConfigureAttendance) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Attendance configuration permission is required.']);
+            exit;
+        }
+        if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Security token invalid']);
+            exit;
+        }
+        $deviceService = new AttendanceKioskDeviceService($conn);
+        if ($action === 'list_offline_devices') {
+            echo json_encode(['success' => true, 'devices' => $deviceService->listForInstitution($institution_id)]);
+        } else {
+            echo json_encode($deviceService->revoke($institution_id, (int)($_POST['device_id'] ?? 0), $user_id));
+        }
         exit;
     }
 

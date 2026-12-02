@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <title>ScholarAIMS Attendance</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="../assets/img/scholaraims_favicon.png">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <main class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-icon"><img src="../assets/img/scholaraims_favicon.png" alt=""></span>
+        <div><strong>ScholarAIMS</strong><small>Offline Attendance</small></div>
+      </div>
+      <div class="device-meta">
+        <span class="secure-dot"></span>
+        <div><small>DEVICE</small><strong id="deviceName">Checking registration…</strong></div>
+      </div>
+    </header>
+
+    <section class="content">
+      <section id="setupRequired" class="setup" hidden>
+        <div class="section-heading">
+          <span class="section-icon">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H4V5Zm2 2v7h12V7H6Zm3 11h6v2H9v-2Z"/></svg>
+          </span>
+          <div>
+            <p>ONE-TIME SETUP</p>
+            <h1>Connect this device</h1>
+            <span>Enter the private setup key created by your ScholarAIMS administrator.</span>
+          </div>
+        </div>
+
+        <div class="steps" aria-label="Setup steps">
+          <div class="step active"><b>1</b><span><strong>Generate key</strong><small>From Card Scanning Attendance</small></span></div>
+          <i></i>
+          <div class="step"><b>2</b><span><strong>Connect</strong><small>Pair this computer</small></span></div>
+          <i></i>
+          <div class="step"><b>3</b><span><strong>Install</strong><small>Add the app to Windows</small></span></div>
+        </div>
+
+        <form id="setupForm" class="setup-form">
+          <label for="setupKey">Device setup key</label>
+          <input id="setupKey" type="password" minlength="43" maxlength="43" pattern="[A-Za-z0-9_-]{43}" autocomplete="off" placeholder="Paste your 43-character key" required>
+          <button type="submit"><span>Connect device</span><span aria-hidden="true">→</span></button>
+        </form>
+        <div id="setupError" class="notice danger" role="alert" hidden></div>
+        <p class="privacy"><span>✓</span> No server software is installed. Student contact details are never stored here.</p>
+      </section>
+
+      <section id="scanner" class="scanner" hidden>
+        <div class="scanner-top">
+          <div><p>ATTENDANCE SCANNER</p><h1>Ready to scan</h1></div>
+          <div id="networkStatus" class="status">Preparing local storage…</div>
+        </div>
+        <div class="scan-box">
+          <span class="scan-icon">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h5v2H6v3H4V3Zm11 0h5v5h-2V5h-3V3ZM4 16h2v3h3v2H4v-5Zm14 0h2v5h-5v-2h3v-3ZM7 8h10v8H7V8Zm2 2v4h6v-4H9Z"/></svg>
+          </span>
+          <label for="cardInput">Scan card or enter roll number</label>
+          <input id="cardInput" type="text" inputmode="none" autocomplete="off" autofocus placeholder="Waiting for card…">
+          <small>RFID and barcode readers are supported</small>
+        </div>
+        <div id="result" class="result" aria-live="polite"><span class="result-dot"></span><span>Terminal ready</span></div>
+        <div class="scanner-actions">
+          <button id="retrySync" type="button">Sync pending scans</button>
+          <span>Every scan is saved locally first</span>
+        </div>
+      </section>
+    </section>
+
+    <footer><span>Independent PWA</span><span>Automatic offline queue &amp; synchronization</span></footer>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

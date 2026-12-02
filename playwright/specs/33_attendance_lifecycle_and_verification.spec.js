@@ -80,7 +80,40 @@ test.describe('Phase 4.4 Track 4.4.1 — Attendance Engines & Verification', () 
     errorMonitor.assertNoErrors('33.02 Daily Kiosk Scanner Dashboard');
   });
 
-  test('33.03: Smart QR attendance tab switches cleanly and exposes session controls', async ({ page }) => {
+  test('33.03: Daily kiosk keeps a card scan in durable storage while the network is offline', async ({ page, context }) => {
+    test.skip(!credentials.admin?.email || !credentials.admin?.password, 'Admin test credentials not configured');
+    expect(fixture?.rollNo).toBeTruthy();
+
+    const auth = new AuthHelper(page);
+    await auth.login(credentials.admin.email, credentials.admin.password);
+    await page.goto('student_management/index.php?module=global_attendance.php', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#offlineAttendanceStatus')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('#offlineAttendanceStatus')).toContainText('Online', { timeout: 15000 });
+
+    await context.setOffline(true);
+    const input = page.locator('#qrInput');
+    await input.fill(fixture.rollNo);
+    await input.press('Enter');
+
+    await expect(page.locator('#offlineAttendanceStatus')).toContainText('Offline • 1 saved', { timeout: 10000 });
+    await expect(page.locator('#scanResultMsg')).toContainText('Saved safely on this device', { timeout: 10000 });
+    const queued = await page.evaluate(async () => {
+      const contextData = window.kioskOfflineContext;
+      const dbName = `scholaraims-attendance-${Number(contextData.institutionId)}-${Number(contextData.sessionId)}`;
+      return new Promise((resolve, reject) => {
+        const open = indexedDB.open(dbName, 1);
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const count = open.result.transaction('scans', 'readonly').objectStore('scans').count();
+          count.onerror = () => reject(count.error);
+          count.onsuccess = () => resolve(count.result);
+        };
+      });
+    });
+    expect(queued).toBe(1);
+  });
+
+  test('33.04: Smart QR attendance tab switches cleanly and exposes session controls', async ({ page }) => {
     test.skip(!credentials.admin?.email || !credentials.admin?.password, 'Admin test credentials not configured');
     expect(fixture?.studentId).toBeGreaterThan(0);
 

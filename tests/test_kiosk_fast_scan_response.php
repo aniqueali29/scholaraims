@@ -179,9 +179,9 @@ try {
     kiosk_fast_assert($p95Ms < 500, sprintf('Burst scan service p95 stays below 500 ms (%.2f ms)', $p95Ms));
 
     $js = file_get_contents(__DIR__ . '/../student_management/assets/js/kiosk.js') ?: '';
-    kiosk_fast_assert(str_contains($js, 'if (data.log) upsertScanLog(data.log);'), 'Client updates the live log from the scan response');
-    kiosk_fast_assert(str_contains($js, 'scanQueue.push({ rollNo, retries: 0 });') && str_contains($js, 'drainScanQueue();'), 'Client queues rapid hardware and camera scans instead of dropping them');
-    kiosk_fast_assert(str_contains($js, 'controller.abort()') && str_contains($js, 'scan.retries < 1'), 'Client times out and retries one interrupted scan');
+    kiosk_fast_assert(str_contains($js, 'if (result.log) upsertScanLog(result.log);'), 'Client updates the live log from the synchronized scan response');
+    kiosk_fast_assert(str_contains($js, 'scanQueue.push({') && str_contains($js, 'rollNo,') && str_contains($js, 'capturedAt:') && str_contains($js, 'drainScanQueue();'), 'Client queues rapid hardware and camera scans instead of dropping them');
+    kiosk_fast_assert(str_contains($js, 'commitScanLocally(scan)') && !str_contains($js, "fd.append('action', 'process_scan')"), 'Every kiosk scan commits locally before server synchronization');
     kiosk_fast_assert(str_contains($js, "document.getElementById('logsTableBody') && !document.hidden"), 'Hidden scanner tabs pause database reconciliation polling');
     kiosk_fast_assert(
         preg_match('/Statistics are already rendered server-side;[^\n]*\n\s*window\.refreshLogs\(\);\s*\n\s*\/\/ Modal/', $js) === 1,
