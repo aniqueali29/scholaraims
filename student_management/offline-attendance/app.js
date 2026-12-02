@@ -6,6 +6,9 @@
   const input = document.getElementById('cardInput');
   const result = document.getElementById('result');
   const status = document.getElementById('networkStatus');
+  const retrySync = document.getElementById('retrySync');
+  const failedScans = document.getElementById('failedScans');
+  const failedScanList = document.getElementById('failedScanList');
 
   function registryConfig() {
     return new Promise((resolve, reject) => {
@@ -75,6 +78,29 @@
     result.className = `result ${type || ''}`.trim();
   }
 
+  async function renderFailedScans() {
+    if (!window.SAOfflineAttendance?.getFailedScans) return;
+    const scans = await window.SAOfflineAttendance.getFailedScans();
+    failedScanList.replaceChildren();
+    scans.forEach(scan => {
+      const row = document.createElement('div');
+      row.className = 'failed-scan';
+      const detail = document.createElement('div');
+      const identity = document.createElement('strong');
+      identity.textContent = `${scan.roll_no} · ${scan.captured_at}`;
+      const reason = document.createElement('small');
+      reason.textContent = scan.error || 'Rejected by the attendance server.';
+      const dismiss = document.createElement('button');
+      dismiss.type = 'button';
+      dismiss.textContent = 'Dismiss';
+      dismiss.dataset.dismissEvent = scan.event_id;
+      detail.append(identity, reason);
+      row.append(detail, dismiss);
+      failedScanList.append(row);
+    });
+    failedScans.hidden = scans.length === 0;
+  }
+
   window.addEventListener('attendance-offline-status', event => {
     const detail = event.detail || {};
     status.className = 'status';
@@ -87,6 +113,8 @@
     } else {
       status.textContent = detail.pending ? `Online • ${detail.pending} synchronizing` : 'Online • synchronized';
     }
+    retrySync.hidden = (detail.pending || 0) === 0;
+    renderFailedScans().catch(console.error);
   });
 
   window.addEventListener('attendance-offline-synced', event => {
@@ -110,8 +138,15 @@
     }
   });
 
-  document.getElementById('retrySync').addEventListener('click', () => {
-    window.SAOfflineAttendance.retryFailed().catch(error => setResult(error.message, 'error'));
+  retrySync.addEventListener('click', () => {
+    window.SAOfflineAttendance.syncPending().catch(error => setResult(error.message, 'error'));
+  });
+
+  failedScanList.addEventListener('click', async event => {
+    const button = event.target.closest('[data-dismiss-event]');
+    if (!button) return;
+    await window.SAOfflineAttendance.dismissFailed(button.dataset.dismissEvent);
+    setResult('Rejected scan dismissed after review.', 'success');
   });
 
   document.getElementById('setupForm').addEventListener('submit', async event => {
@@ -135,7 +170,16 @@
   });
 
   (async () => {
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.error);
+    if ('serviceWorker' in navigator) {
+      const updatingInstalledApp = Boolean(navigator.serviceWorker.controller);
+      let refreshing = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!updatingInstalledApp || refreshing) return;
+        refreshing = true;
+        window.location.reload();
+      });
+      navigator.serviceWorker.register('sw.js').then(registration => registration.update()).catch(console.error);
+    }
     let config = await registryConfig();
     if (!config?.deviceToken || !config?.apiUrl) {
       document.getElementById('deviceName').textContent = 'New attendance terminal';

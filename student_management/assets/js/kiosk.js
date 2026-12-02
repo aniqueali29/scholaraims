@@ -69,7 +69,7 @@
             } else if (action === 'stop-camera') {
                 stopCamera();
             } else if (action === 'sync-offline') {
-                window.SAOfflineAttendance?.retryFailed().catch(error => {
+                window.SAOfflineAttendance?.syncPending().catch(error => {
                     showScanResult({ success: false, message: error.message || 'Offline synchronization failed.' });
                 });
             } else if (action === 'generate-offline-device-key') {
@@ -790,7 +790,7 @@
         status.classList.remove('btn-outline-secondary', 'btn-outline-success', 'btn-outline-warning', 'btn-outline-danger');
         if ((detail.failed || 0) > 0) {
             status.classList.add('btn-outline-danger');
-            if (label) label.textContent = `${detail.failed} failed • retry`;
+            if (label) label.textContent = `${detail.failed} need review`;
         } else if (!detail.online) {
             status.classList.add('btn-outline-warning');
             if (label) label.textContent = `Offline • ${detail.pending || 0} saved`;
@@ -819,8 +819,11 @@
             }
         });
         if (results.length && typeof window.showToast === 'function') {
+            const rejectedResult = results.find(result => !result.success);
             window.showToast(
-                rejected ? `${accepted} offline scan(s) synchronized; ${rejected} need review.` : `${accepted} offline scan(s) synchronized.`,
+                rejectedResult
+                    ? `${accepted} offline scan(s) synchronized. ${rejectedResult.message || `${rejected} need review.`}`
+                    : `${accepted} offline scan(s) synchronized.`,
                 rejected ? 'warning' : 'success'
             );
         }
