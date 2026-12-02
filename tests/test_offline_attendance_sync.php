@@ -154,6 +154,7 @@ try {
     $settingsModal = file_get_contents(__DIR__ . '/../student_management/views/attendance/kiosk/settings_modal.php') ?: '';
     offline_attendance_assert(str_contains($standaloneClient, 'bootstrapDevice') && str_contains($standaloneClient, 'setupForm'), 'Independent app supports first-time setup without copying the main project');
     offline_attendance_assert(str_contains($deviceApi, "\$action === 'bootstrap'") && str_contains($deviceApi, 'device_name'), 'Device API exposes a token-authenticated bootstrap handshake');
+    offline_attendance_assert(!str_contains($deviceApi, "getAbsoluteAppBaseUrl('student_management/offline-attendance/')") && str_contains($deviceApi, "getAppBaseUrl() . 'student_management/offline-attendance/'"), 'Offline app links stay on the current ScholarAIMS installation');
     offline_attendance_assert(str_contains($apacheConfig, 'attendance_kiosk_api\\.php') && str_contains($deviceApi, 'HTTP_X_KIOSK_TOKEN') && str_contains($standaloneClient, 'X-Kiosk-Token') && str_contains($client, 'X-Kiosk-Token'), 'Kiosk authentication survives Apache and LiteSpeed bearer-header stripping');
     offline_attendance_assert(!str_contains($scannerPanel, 'offlineAttendanceStatus') && str_contains($settingsModal, 'offlineAttendanceStatus') && str_contains($settingsModal, 'offlineDeviceName'), 'Offline controls stay inside Hardware & API instead of the scanner target');
 

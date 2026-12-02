@@ -167,8 +167,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             (string)($_POST['device_name'] ?? 'Attendance Kiosk')
         );
         if (!empty($device['success'])) {
-            $device['api_url'] = getAbsoluteAppBaseUrl('student_management/attendance_kiosk_api.php');
-            $device['app_url'] = getAbsoluteAppBaseUrl('student_management/offline-attendance/');
+            $device['api_url'] = getAppBaseUrl() . 'student_management/attendance_kiosk_api.php';
+            $device['app_url'] = getAppBaseUrl() . 'student_management/offline-attendance/';
             $device['institution_id'] = $institution_id;
             $device['session_id'] = $active_session_id;
             $device['time_zone'] = date_default_timezone_get();
