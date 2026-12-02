@@ -68,10 +68,18 @@
                 refreshLogs(parseInt(el.dataset.page || '1', 10));
             } else if (action === 'stop-camera') {
                 stopCamera();
-            } else if (action === 'sync-offline') {
-                window.SAOfflineAttendance?.syncPending().catch(error => {
-                    showScanResult({ success: false, message: error.message || 'Offline synchronization failed.' });
-                });
+            } else if (action === 'offline-status') {
+                if (el.dataset.needsReview === '1') {
+                    const appLink = document.getElementById('offlineAttendanceApp');
+                    if (appLink) {
+                        appLink.href = `${appLink.href.split('#')[0]}#needs-review`;
+                        appLink.click();
+                    }
+                } else {
+                    window.SAOfflineAttendance?.syncPending().catch(error => {
+                        showScanResult({ success: false, message: error.message || 'Offline synchronization failed.' });
+                    });
+                }
             } else if (action === 'generate-offline-device-key') {
                 generateOfflineDeviceKey(el);
             } else if (action === 'copy-offline-device-key') {
@@ -872,12 +880,18 @@
         status.classList.remove('btn-outline-secondary', 'btn-outline-success', 'btn-outline-warning', 'btn-outline-danger');
         if ((detail.failed || 0) > 0) {
             status.classList.add('btn-outline-danger');
+            status.dataset.needsReview = '1';
+            status.title = 'Open the Offline Attendance app to review rejected scans';
             if (label) label.textContent = `${detail.failed} need review`;
         } else if (!detail.online) {
             status.classList.add('btn-outline-warning');
+            status.dataset.needsReview = '0';
+            status.title = 'Synchronize attendance saved on this device';
             if (label) label.textContent = `Offline • ${detail.pending || 0} saved`;
         } else {
             status.classList.add('btn-outline-success');
+            status.dataset.needsReview = '0';
+            status.title = 'Synchronize attendance saved on this device';
             if (label) label.textContent = detail.pending ? `Online • ${detail.pending} pending` : 'Online • synced';
         }
     };

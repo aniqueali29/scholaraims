@@ -272,7 +272,7 @@
                                 <div class="cg-setting-desc">Open the installed scanner app or manually retry attendance waiting to synchronize.</div>
                             </div>
                             <div class="cg-setting-control flex-wrap justify-content-end">
-                                <button type="button" id="offlineAttendanceStatus" class="btn btn-sm btn-outline-secondary" data-global-attendance-action="sync-offline" title="Synchronize attendance saved on this device">
+                                <button type="button" id="offlineAttendanceStatus" class="btn btn-sm btn-outline-secondary" data-global-attendance-action="offline-status" title="Synchronize attendance saved on this device">
                                     <i class="fas fa-cloud-upload-alt me-1"></i><span>Offline ready</span>
                                 </button>
                                 <a id="offlineAttendanceApp" class="btn btn-sm btn-outline-primary" href="offline-attendance/" hidden>

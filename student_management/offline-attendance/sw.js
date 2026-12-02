@@ -1,4 +1,4 @@
-const CACHE_NAME = 'scholaraims-offline-attendance-v10';
+const CACHE_NAME = 'scholaraims-offline-attendance-v11';
 const SYNC_TAG = 'scholaraims-attendance-sync';
 const APP_SHELL = [
   './',
