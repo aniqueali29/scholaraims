@@ -25,6 +25,7 @@ require_once __DIR__ . '/FeeConcessionService.php';
 require_once __DIR__ . '/AdmissionPaymentGateService.php';
 require_once __DIR__ . '/PaymentMethodService.php';
 require_once __DIR__ . '/FeePaymentService.php';
+require_once __DIR__ . '/FeeCarryForwardService.php';
 require_once __DIR__ . '/FeeCollectionReconciliationService.php';
 require_once __DIR__ . '/FeeSettingsService.php';
 
@@ -1465,18 +1466,7 @@ class FeeInvoiceService {
         if (!empty($studentIds)) {
             $studentPlaceholders = implode(',', array_fill(0, count($studentIds), '?'));
             $query = "SELECT i.*, COALESCE(i.issued_at, i.created_at) AS issue_date,
-                         CASE WHEN i.billing_run_key IS NOT NULL AND i.billing_period_key LIKE 'installment%'
-                                   AND i.installment_no > 1 AND i.status IN ('unpaid','partial','overdue')
-                              THEN COALESCE((
-                                  SELECT SUM(older.total_amount - older.paid_amount)
-                                  FROM fee_invoices older
-                                  WHERE older.institution_id = i.institution_id
-                                    AND older.student_id = i.student_id AND older.session_id = i.session_id
-                                    AND older.fee_assignment_id = i.fee_assignment_id
-                                    AND older.id < i.id AND older.installment_no < i.installment_no
-                                    AND older.status IN ('unpaid','partial','overdue')
-                                    AND older.total_amount > older.paid_amount
-                              ), 0) ELSE 0 END AS carried_balance,
+                         0 AS carried_balance,
                          s.name as student_name, s.father_name, s.class_name, s.roll_no, s.section,
                          COALESCE((
                              SELECT sh_transfer.old_roll_number
@@ -1629,6 +1619,19 @@ class FeeInvoiceService {
             }
             $inv_stmt->close();
         }
+
+        $carriedByInvoice = FeeCarryForwardService::priorOpenMany(
+            $this->conn,
+            $inst_id,
+            array_column($invoices, 'id')
+        );
+        foreach ($invoices as &$invoice) {
+            $invoice['carried_balance'] = round(array_sum(array_column(
+                $carriedByInvoice[(int)$invoice['id']] ?? [],
+                'balance_amount'
+            )), 2);
+        }
+        unset($invoice);
 
         // 7. Group invoice rows by student into one expandable row.
         $studentRows = [];
