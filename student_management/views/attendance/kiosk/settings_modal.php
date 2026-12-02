@@ -304,9 +304,7 @@
                             <div class="cg-setting-info">
                                 <div class="cg-setting-label">Unattended Windows Startup</div>
                                 <div class="cg-setting-desc">Install the PWA, then add its installed-app shortcut to Windows Startup or your managed kiosk policy. Browsers cannot launch themselves after a PC restart; once launched, the app keeps the screen awake, stores scans locally, and synchronizes automatically.</div>
-                            </div>
-                            <div class="cg-setting-control" style="width: min(100%, 420px);">
-                                <div class="small text-muted">Use a dedicated Windows account. The rotating device credential is protected by that browser profile; revoke the device immediately if the PC or profile is lost.</div>
+                                <div class="cg-setting-desc mt-2">Use a dedicated Windows account. The rotating device credential is protected by that browser profile; revoke the device immediately if the PC or profile is lost.</div>
                             </div>
                         </div>
 
