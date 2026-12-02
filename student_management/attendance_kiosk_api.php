@@ -57,8 +57,8 @@ try {
             'session_id' => (int)$device['session_id'],
             'device_id' => (int)$device['id'],
             'device_name' => (string)$device['device_name'],
-            'api_url' => getAbsoluteAppBaseUrl('student_management/attendance_kiosk_api.php'),
-            'app_url' => getAbsoluteAppBaseUrl('student_management/offline-attendance/'),
+            'api_url' => getAppBaseUrl() . 'student_management/attendance_kiosk_api.php',
+            'app_url' => getAppBaseUrl() . 'student_management/offline-attendance/',
             'time_zone' => date_default_timezone_get(),
         ]);
         exit;
