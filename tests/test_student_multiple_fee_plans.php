@@ -383,7 +383,7 @@ try {
     $retry = $invoiceService->issueScheduledBillingRun($billingMonth, 'All', null, null, $adminUserId, $emailA, ['institution_name' => $nameA], null, false, false, (string)($retryPreview['preview_key'] ?? ''));
     assertCondition(($retry['status'] ?? '') === 'success' && ($retry['count'] ?? -1) === 0, "Retrying the same billing month is idempotent");
 
-    $issuedStmt = $conn->prepare("SELECT installment_no, installment_count, total_amount FROM fee_invoices WHERE student_id = ? AND fee_plan_id = ? AND institution_id = ? ORDER BY installment_no, id");
+    $issuedStmt = $conn->prepare("SELECT id, token, installment_no, installment_count, total_amount FROM fee_invoices WHERE student_id = ? AND fee_plan_id = ? AND institution_id = ? ORDER BY installment_no, id");
     $issuedStmt->bind_param('iii', $studentId, $planIdA_Tuition, $instIdA);
     $issuedStmt->execute();
     $issuedTuition = $issuedStmt->get_result()->fetch_all(MYSQLI_ASSOC);
@@ -391,27 +391,59 @@ try {
     assertCondition(array_map(fn($row) => (int)$row['installment_no'], $issuedTuition) === [1, 2], "Gradual billing persists installments 1 and 2 only");
     assertCondition(abs(array_sum(array_map(fn($row) => (float)$row['total_amount'], $issuedTuition)) - 6000.00) < 0.01, "Two issued installments conserve the expected Rs. 6,000 subtotal");
 
+    $firstInstallmentId = (int)$issuedTuition[0]['id'];
     $carryInvoice = $conn->query("SELECT * FROM fee_invoices WHERE institution_id = {$instIdA} AND student_id = {$studentId} AND fee_plan_id = {$planIdA_Tuition} AND installment_no = 2 ORDER BY id DESC LIMIT 1")->fetch_assoc();
+    $conn->begin_transaction();
+    $admissionCarryId = (int)($conn->query("SELECT id FROM fee_invoices WHERE institution_id = {$instIdA} AND student_id = {$studentId} AND fee_plan_id = {$planIdA_Admission} ORDER BY id LIMIT 1")->fetch_row()[0] ?? 0);
+    $conn->query("UPDATE fee_invoices SET paid_amount=1000.00,status='partial' WHERE id={$admissionCarryId} AND institution_id={$instIdA}");
+    $crossPackageCarry = FeeCarryForwardService::priorOpen($conn, $instIdA, $carryInvoice ?: []);
+    assertCondition(count($crossPackageCarry) === 2 && abs(array_sum(array_column($crossPackageCarry, 'balance_amount')) - 7000.00) < 0.01,
+        'A later tuition voucher carries both the earlier tuition balance and the admission-package balance');
+    $crossPackageOverview = $invoiceService->getInvoicesOverview(['q_inv' => $rollMulti, 'f_sess' => (string)$sessIdA, 'f_status' => 'all', 'f_type' => 'all'], 1, 25);
+    $crossPackageChildren = $crossPackageOverview['invoices'][0]['invoice_children'] ?? [];
+    $overviewCarry = current(array_filter($crossPackageChildren, static fn(array $row): bool => (int)$row['id'] === (int)$carryInvoice['id'])) ?: [];
+    assertCondition(abs((float)($overviewCarry['carried_balance'] ?? 0) - 7000.00) < 0.01
+        && abs((float)($overviewCarry['payable_with_carry'] ?? 0) - 10000.00) < 0.01,
+        'Invoice overview payable-together total includes every earlier open package invoice');
+    $conn->rollback();
+
+    $conn->begin_transaction();
+    $firstInstallmentId = (int)$issuedTuition[0]['id'];
+    $conn->query("UPDATE fee_invoices SET paid_amount = 1000.00, status = 'partial' WHERE id = {$firstInstallmentId} AND institution_id = {$instIdA}");
+    $partialSinglePrint = (new FeePrintService($conn, $instIdA))->getPrintChallanData((string)$issuedTuition[0]['token'], null, false, ['id' => $instIdA]);
+    $partialBulkPrint = FeePrintService::getBulkVoucherData($conn, $instIdA, [(string)$issuedTuition[0]['token']], ['id' => $instIdA]);
+    assertCondition(abs((float)($partialSinglePrint['data']['print_payable_amount'] ?? -1) - 2000.00) < 0.01,
+        'Individual print shows only the Rs. 2,000 balance of a partially paid Rs. 3,000 invoice');
+    assertCondition(abs((float)($partialBulkPrint[0]['print_payable_amount'] ?? -1) - 2000.00) < 0.01,
+        'Bulk print shows only the Rs. 2,000 balance of a partially paid Rs. 3,000 invoice');
+    $conn->rollback();
+
     $carried = FeeCarryForwardService::priorOpen($conn, $instIdA, $carryInvoice ?: []);
-    assertCondition(count($carried) === 1 && abs((float)($carried[0]['balance_amount'] ?? 0) - 3000.00) < 0.01,
-        'New monthly voucher carries the earlier unpaid installment without creating a duplicate charge');
+    assertCondition(count($carried) === 2 && abs(array_sum(array_column($carried, 'balance_amount')) - 8000.00) < 0.01,
+        'New monthly voucher carries all earlier open package balances without creating a duplicate charge');
     $singlePrint = (new FeePrintService($conn, $instIdA))->getPrintChallanData((string)$carryInvoice['token'], null, false, ['id' => $instIdA]);
-    assertCondition(abs((float)($singlePrint['data']['print_payable_amount'] ?? 0) - 6000.00) < 0.01,
-        'New monthly printable challan shows one combined Rs. 6,000 payable balance');
+    assertCondition(abs((float)($singlePrint['data']['print_payable_amount'] ?? 0) - 11000.00) < 0.01,
+        'New monthly printable challan shows the full Rs. 11,000 package-wide payable balance');
     $bulkPrint = FeePrintService::getBulkVoucherData($conn, $instIdA, [(string)$carryInvoice['token']], ['id' => $instIdA]);
-    assertCondition(abs((float)($bulkPrint[0]['print_payable_amount'] ?? 0) - 6000.00) < 0.01,
+    assertCondition(abs((float)($bulkPrint[0]['print_payable_amount'] ?? 0) - 11000.00) < 0.01,
         'Bulk print shows the same carried balance as individual print');
     $conn->begin_transaction();
-    $conn->query("UPDATE fee_invoices SET paid_amount = 1000, status = 'partial' WHERE id = " . (int)$carried[0]['id'] . " AND institution_id = {$instIdA}");
+    $conn->query("UPDATE fee_invoices SET paid_amount=total_amount,status='paid' WHERE id=" . (int)$carryInvoice['id'] . " AND institution_id={$instIdA}");
+    $paidCurrentPrint = (new FeePrintService($conn, $instIdA))->getPrintChallanData((string)$carryInvoice['token'], null, false, ['id' => $instIdA]);
+    assertCondition(abs((float)($paidCurrentPrint['data']['print_payable_amount'] ?? 0) - 8000.00) < 0.01,
+        'A paid current installment is not stamped as settled while earlier package balances remain payable');
+    $conn->rollback();
+    $conn->begin_transaction();
+    $conn->query("UPDATE fee_invoices SET paid_amount = 1000, status = 'partial' WHERE id = {$firstInstallmentId} AND institution_id = {$instIdA}");
     $partialCarry = FeeCarryForwardService::priorOpen($conn, $instIdA, $carryInvoice);
-    assertCondition(abs((float)($partialCarry[0]['balance_amount'] ?? 0) - 2000.00) < 0.01,
-        'Partial prior payment carries only its Rs. 2,000 remaining balance');
+    assertCondition(abs(array_sum(array_column($partialCarry, 'balance_amount')) - 7000.00) < 0.01,
+        'Partial prior payment reduces only the affected earlier package balance');
     $conn->rollback();
     assertCondition(FeeCarryForwardService::priorOpen($conn, $instIdB, $carryInvoice) === [],
         'Foreign institution cannot read a carried installment');
     $bankCarry = (new BankReconciliationService($conn, $instIdA, $sessIdA))->stageManual([
         'reference' => (string)$carryInvoice['consumer_number'],
-        'amount' => '6000.00',
+        'amount' => '11000.00',
         'date' => $businessDate,
         'notes' => 'DEV_TEST combined monthly installment',
     ], $adminUserId, $emailA, 'DEV_TEST_BANK');
@@ -420,21 +452,36 @@ try {
         ? (new BankReconciliationService($conn, $instIdA, $sessIdA))->getRows($bankCarryBatch) : [];
     assertCondition(($bankCarryRows[0]['match_status'] ?? '') === 'matched',
         'Bank statement recognizes the combined monthly voucher amount');
-    $carryAuthorization = (new FeePaymentOverrideService($conn, $instIdA))->authorize((int)$carryInvoice['id'], $adminUserId, 6000.00, '', 'cash');
+    $conn->query("UPDATE fee_invoices SET challan_sequence_no = NULL WHERE id = " . (int)$carryInvoice['id'] . " AND institution_id = {$instIdA}");
+    $unsafeInternalId = (new BankReconciliationService($conn, $instIdA, $sessIdA))->stageManual([
+        'reference' => (string)$carryInvoice['id'],
+        'amount' => '100.00',
+        'date' => $businessDate,
+        'notes' => 'DEV_TEST internal database IDs are not payment references',
+    ], $adminUserId, $emailA, 'DEV_TEST_BANK');
+    $unsafeInternalIdBatch = (int)($unsafeInternalId['batch_id'] ?? 0);
+    $unsafeInternalIdRows = $unsafeInternalIdBatch > 0
+        ? (new BankReconciliationService($conn, $instIdA, $sessIdA))->getRows($unsafeInternalIdBatch) : [];
+    $unsafeInternalIdRow = $unsafeInternalIdRows[array_key_last($unsafeInternalIdRows)] ?? [];
+    assertCondition(($unsafeInternalIdRow['match_status'] ?? '') === 'unmatched',
+        'An internal invoice database ID is never accepted as a bank payment reference');
+    $carryAuthorization = (new FeePaymentOverrideService($conn, $instIdA))->authorize((int)$carryInvoice['id'], $adminUserId, 11000.00, '', 'cash');
     assertCondition(($carryAuthorization['authorization_source'] ?? '') === 'scheduled_carry_forward',
         'Collecting the exact combined balance needs no exceptional-payment OTP');
     $conn->begin_transaction();
     $carryPayment = (new FeePaymentService($conn, $instIdA, $sessIdA))->recordPayment(
-        (int)$carryInvoice['id'], 4500.00, 'cash', $adminUserId, $emailA,
+        (int)$carryInvoice['id'], 9500.00, 'cash', $adminUserId, $emailA,
         ['id' => $instIdA, 'institution_name' => $nameA], $businessDate, null, false,
         null, null, [], ['outer_transaction' => true]
     );
     assertCondition(($carryPayment['status'] ?? '') === 'success'
-        && (int)($carryPayment['allocations'][0]['invoice_id'] ?? 0) === (int)$carried[0]['id']
-        && abs((float)($carryPayment['allocations'][0]['amount'] ?? 0) - 3000.00) < 0.01
-        && (int)($carryPayment['allocations'][1]['invoice_id'] ?? 0) === (int)$carryInvoice['id']
-        && abs((float)($carryPayment['allocations'][1]['amount'] ?? 0) - 1500.00) < 0.01,
-        'One combined collection settles the oldest invoice first, then the new month: ' . ($carryPayment['message'] ?? ''));
+        && (int)($carryPayment['allocations'][0]['invoice_id'] ?? 0) === $admissionCarryId
+        && abs((float)($carryPayment['allocations'][0]['amount'] ?? 0) - 5000.00) < 0.01
+        && (int)($carryPayment['allocations'][1]['invoice_id'] ?? 0) === $firstInstallmentId
+        && abs((float)($carryPayment['allocations'][1]['amount'] ?? 0) - 3000.00) < 0.01
+        && (int)($carryPayment['allocations'][2]['invoice_id'] ?? 0) === (int)$carryInvoice['id']
+        && abs((float)($carryPayment['allocations'][2]['amount'] ?? 0) - 1500.00) < 0.01,
+        'One combined collection settles earlier package invoices first, then the new month: ' . ($carryPayment['message'] ?? ''));
     $conn->rollback();
 
     $conn->begin_transaction();
@@ -450,7 +497,7 @@ try {
         null, null, [], $carryRequest
     );
     assertCondition(($priorOnlyPayment['status'] ?? '') === 'success'
-        && (int)($priorOnlyPayment['allocations'][0]['invoice_id'] ?? 0) === (int)$carried[0]['id']
+        && (int)($priorOnlyPayment['allocations'][0]['invoice_id'] ?? 0) === $admissionCarryId
         && !empty($priorOnlyReplay['idempotent_replay'])
         && ($priorOnlyPayment['payment_id'] ?? 0) === ($priorOnlyReplay['payment_id'] ?? -1),
         'A payment wholly allocated to the old month replays safely without a duplicate receipt');
@@ -1104,6 +1151,8 @@ try {
 } finally {
     // Teardown
     echo "\nCleaning up test records...\n";
+    $conn->query("DELETE FROM fee_bank_scroll_rows WHERE institution_id IN ($instIdA, $instIdB)");
+    $conn->query("DELETE FROM fee_bank_scroll_batches WHERE institution_id IN ($instIdA, $instIdB)");
     if (!empty($createdStudentIds)) {
         $sidList = implode(',', $createdStudentIds);
         $conn->query("DELETE FROM fee_invoice_items WHERE invoice_id IN (SELECT id FROM fee_invoices WHERE student_id IN ($sidList))");
