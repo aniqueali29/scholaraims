@@ -199,11 +199,11 @@
                         <div class="cg-pane-title">Timing Windows</div>
                         <div class="cg-pane-subtitle">Define valid gate entry, check-out, and late threshold boundaries.</div>
 
-                        <!-- Check-in Window -->
+                        <!-- On-time Check-in Window -->
                         <div class="cg-setting-row">
                             <div class="cg-setting-info">
-                                <div class="cg-setting-label">Check-in Window</div>
-                                <div class="cg-setting-desc">Active morning entry window for arriving students.</div>
+                                <div class="cg-setting-label">On-time Check-in Window</div>
+                                <div class="cg-setting-desc">Arrivals after this window and before check-out starts are marked <b>Late</b>.</div>
                             </div>
                             <div class="cg-setting-control">
                                 <span class="small text-muted me-1">From</span>
@@ -217,7 +217,7 @@
                         <div class="cg-setting-row">
                             <div class="cg-setting-info">
                                 <div class="cg-setting-label">Late Threshold</div>
-                                <div class="cg-setting-desc">Check-ins after this time are automatically marked as <b>Late</b>.</div>
+                                <div class="cg-setting-desc">Check-ins after this time and before check-out starts are automatically marked <b>Late</b>.</div>
                             </div>
                             <div class="cg-setting-control">
                                 <input type="time" name="late_starts_at" class="cg-input-time" value="<?php echo htmlspecialchars($settings['late_starts_at'] ?? '08:30:00'); ?>">

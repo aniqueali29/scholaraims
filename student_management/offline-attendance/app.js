@@ -236,7 +236,7 @@
   function loadEngine() {
     return new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = '../assets/js/kiosk_offline.js?v=45';
+      script.src = '../assets/js/kiosk_offline.js?v=46';
       script.onload = resolve;
       script.onerror = () => reject(new Error('The offline attendance engine could not be loaded.'));
       document.head.appendChild(script);
@@ -375,9 +375,10 @@
     const latestLog = latest.log || {};
     setResult(latestMessage, latest.success ? 'success' : 'error');
     const outOfTime = !latest.success && /outside|out of time|time window/i.test(latestMessage);
+    const lateArrival = latest.success && latestLog.status === 'late' && latest.checkin;
     showScanResult({
-      type: latest.success ? 'success' : 'error',
-      state: latest.success ? (latest.already ? 'ALREADY RECORDED' : 'ATTENDANCE MARKED') : (outOfTime ? 'OUT OF TIME' : 'SCAN REJECTED'),
+      type: lateArrival ? 'warning' : (latest.success ? 'success' : 'error'),
+      state: latest.success ? (latest.already ? 'ALREADY RECORDED' : (lateArrival ? 'LATE ARRIVAL' : 'ATTENDANCE MARKED')) : (outOfTime ? 'OUT OF TIME' : 'SCAN REJECTED'),
       name: latest.name || (latest.success ? 'Attendance synchronized' : 'Scan failed'),
       rollNo: latestLog.roll_no || latest.roll_no || '',
       className: latestLog.class_name || latest.class_name || '',
@@ -511,7 +512,7 @@
         window.SAOfflineAttendance.syncPending().catch(console.error);
         window.dispatchEvent(new CustomEvent('attendance-offline-synced', { detail: event.data.detail || {} }));
       });
-      navigator.serviceWorker.register('sw.js?v=45', { updateViaCache: 'none' }).then(registration => registration.update()).catch(console.error);
+      navigator.serviceWorker.register('sw.js?v=46', { updateViaCache: 'none' }).then(registration => registration.update()).catch(console.error);
     }
     let config = await registryConfig();
     if (!config?.deviceToken || !config?.apiUrl) {
