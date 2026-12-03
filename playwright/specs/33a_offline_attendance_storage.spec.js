@@ -518,6 +518,15 @@ test.describe('Offline attendance browser storage', () => {
     await page.evaluate(() => navigator.serviceWorker.ready);
 
     await page.unroute('**/attendance_kiosk_api.php');
+    await page.route('**/attendance_kiosk_api.php', async route => {
+      await new Promise(resolve => setTimeout(resolve, 6000));
+      await route.abort('internetdisconnected').catch(() => {});
+    });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#startupState')).toBeVisible();
+    await expect(page.locator('#scanner')).toBeVisible({ timeout: 7000 });
+    await expect(page.locator('#deviceState')).toContainText('OFFLINE');
+    await page.unrouteAll({ behavior: 'wait' });
     await context.setOffline(true);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.locator('#scanner')).toBeVisible({ timeout: 10000 });
