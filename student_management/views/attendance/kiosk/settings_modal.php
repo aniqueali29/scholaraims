@@ -81,7 +81,7 @@
                                 <div class="cg-setting-label">Attendance Classes</div>
                                 <div class="cg-setting-desc">Choose any combination. Select All Classes to remove class restrictions.</div>
                             </div>
-                            <div class="cg-setting-control">
+                            <div class="cg-setting-control cg-class-picker">
                                 <div class="cg-day-pills" id="scannerClassChoices">
                                     <div class="cg-day-pill">
                                         <input type="checkbox" id="scanner_class_all" <?php echo !$selectedScannerClasses ? 'checked' : ''; ?>>
