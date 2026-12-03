@@ -13,6 +13,7 @@
     const dbName = `${legacyDbPrefix}${storageIdentity}`;
     let dbPromise = null;
     let syncPromise = null;
+    let connectivityProbe = null;
     let serverReachable = navigator.onLine && context.serverReachable !== false;
     let authenticationFailed = false;
     let storagePersistenceWarning = false;
@@ -120,7 +121,14 @@
         body.append('csrf_token', context.csrfToken);
         body.append('device_name', `Attendance Kiosk - ${navigator.platform || 'Browser'}`);
         body.append('ajax', '1');
-        const response = await fetch('global_attendance.php', { method: 'POST', body });
+        let response;
+        try {
+            response = await fetch('global_attendance.php', { method: 'POST', body });
+            serverReachable = true;
+        } catch (error) {
+            if (isNetworkError(error)) serverReachable = false;
+            throw error;
+        }
         const data = await response.json();
         if (!response.ok || !data.success) throw new Error(data.message || 'Offline kiosk registration failed.');
         const pairingResponse = await fetch(data.api_url, {
@@ -259,6 +267,62 @@
             : 'Outside the configured attendance window; the server will verify this scan.';
     }
 
+    function displayTime(value) {
+        if (!value) return 'the configured time';
+        const [hourText, minute = '00'] = String(value).split(':');
+        const hour = Number(hourText);
+        if (!Number.isFinite(hour)) return String(value);
+        return `${hour % 12 || 12}:${minute} ${hour >= 12 ? 'PM' : 'AM'}`;
+    }
+
+    function localScanDecision(student, policy, capturedAt) {
+        if (!policy) {
+            return { action: 'verification', warning: 'Today’s timing scheme is not cached; the server will verify this scan.' };
+        }
+        if (!policy.enabled) throw new Error('Attendance scanning is disabled in the current settings.');
+        if (!policy.working_day) throw new Error('Attendance scanning is not scheduled for today.');
+
+        const time = String(capturedAt || '').slice(11, 19);
+        const checkinEnd = policy.checkout_start && policy.checkout_start > policy.checkin_start
+            ? policy.checkout_start
+            : policy.checkin_end;
+        const inCheckin = Boolean(policy.checkin_start && checkinEnd
+            && time >= policy.checkin_start && time < checkinEnd);
+        const inCheckout = Boolean(policy.checkout_start && policy.checkout_end
+            && time >= policy.checkout_start && time <= policy.checkout_end);
+
+        if (student?.checkout_time) {
+            throw new Error(`Attendance is already complete; checked out at ${displayTime(student.checkout_time)}.`);
+        }
+        if (student?.checkin_time) {
+            if (inCheckout) {
+                return { action: 'checkout', message: `Checkout saved locally at ${displayTime(time)}.` };
+            }
+            if (policy.checkout_start && time < policy.checkout_start) {
+                throw new Error(`Checkout opens at ${displayTime(policy.checkout_start)}.`);
+            }
+            throw new Error(`Checkout closed at ${displayTime(policy.checkout_end)}.`);
+        }
+        if (inCheckin) {
+            const late = Boolean(policy.late_starts_at && time >= policy.late_starts_at);
+            return {
+                action: 'checkin',
+                late,
+                message: `${late ? 'Late check-in' : 'Check-in'} saved locally at ${displayTime(time)}.`
+            };
+        }
+        if (inCheckout) {
+            return {
+                action: 'checkout',
+                warning: student
+                    ? 'No cached check-in is available; checkout is saved and will reconcile automatically.'
+                    : 'Student details are not cached; checkout is saved for server verification.',
+                message: `Checkout saved locally at ${displayTime(time)}.`
+            };
+        }
+        throw new Error(`Outside today’s attendance windows. Check-in is ${displayTime(policy.checkin_start)}–${displayTime(checkinEnd)} and checkout is ${displayTime(policy.checkout_start)}–${displayTime(policy.checkout_end)}.`);
+    }
+
     function createEventId() {
         if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
         return `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}-${Math.random().toString(16).slice(2)}`;
@@ -327,7 +391,14 @@
         body.append('csrf_token', context.csrfToken || '');
         body.append('date', attendanceDate());
         body.append('ajax', '1');
-        const response = await fetch('global_attendance.php', { method: 'POST', body });
+        let response;
+        try {
+            response = await fetch('global_attendance.php', { method: 'POST', body });
+            serverReachable = true;
+        } catch (error) {
+            if (isNetworkError(error)) serverReachable = false;
+            throw error;
+        }
         const data = await response.json();
         if (!response.ok || !data.success) throw new Error(data.message || 'Offline roster refresh failed.');
 
@@ -336,11 +407,14 @@
         return true;
     }
 
-    function refreshRosterSafely() {
-        refreshRoster().catch(error => {
+    async function refreshRosterSafely() {
+        try {
+            return await refreshRoster();
+        } catch (error) {
             console.error(error);
-            publishStatus().catch(console.error);
-        });
+            await publishStatus().catch(console.error);
+            return false;
+        }
     }
 
     async function storeRoster(data) {
@@ -378,7 +452,7 @@
                 ? `${student.name} belongs to ${student.class_name || 'an unassigned class'}, not ${requiredClassLabel}.`
                 : `This card is not in the cached roster for ${requiredClassLabel}.`);
         }
-        const policyWarning = attendancePolicyWarning(rosterMeta?.attendance_policy, timestamp);
+        const decision = localScanDecision(student || null, rosterMeta?.attendance_policy || null, timestamp);
         const event = {
             event_id: createEventId(),
             roll_no: rollNo,
@@ -386,12 +460,30 @@
             status: 'pending',
             attempts: 0,
             queued_at_ms: Date.now(),
+            action_hint: decision.action,
             error: ''
         };
-        await transaction('scans', 'readwrite', tx => tx.objectStore('scans').put(event));
+        await transaction(['scans', 'roster'], 'readwrite', tx => {
+            tx.objectStore('scans').put(event);
+            if (!student || !['checkin', 'checkout'].includes(decision.action)) return;
+            const localStudent = { ...student };
+            if (decision.action === 'checkin') {
+                localStudent.checkin_time = timestamp.slice(11, 19);
+                localStudent.attendance_status = decision.late ? 'late' : 'present';
+            } else {
+                localStudent.checkout_time = timestamp.slice(11, 19);
+            }
+            tx.objectStore('roster').put(localStudent);
+        });
         await scheduleBackgroundSync();
         await publishStatus();
-        return { event, student: student || null, policyWarning };
+        return {
+            event,
+            student: student || null,
+            policyWarning: decision.warning || '',
+            localAction: decision.action,
+            localMessage: decision.message || decision.warning || 'Saved locally for server verification.'
+        };
     }
 
     async function scheduleBackgroundSync() {
@@ -470,6 +562,7 @@
             await publishStatus();
             window.dispatchEvent(new CustomEvent('attendance-offline-synced', { detail: data }));
             const progressed = (data.results || []).some(result => result.success || !result.retryable);
+            if (progressed && navigator.onLine) refreshRosterSafely();
             if (pending.length > 100 && progressed) setTimeout(() => syncPending().catch(console.error), 0);
             return data;
         })().finally(() => { syncPromise = null; });
@@ -479,6 +572,21 @@
     async function syncPending() {
         if (!navigator.locks) return syncPendingUnlocked();
         return navigator.locks.request('scholaraims-attendance-sync-lock', { mode: 'exclusive' }, syncPendingUnlocked);
+    }
+
+    async function recoverConnection() {
+        if (!navigator.onLine || authenticationFailed) {
+            await publishStatus();
+            return false;
+        }
+        if (connectivityProbe) return connectivityProbe;
+        connectivityProbe = (async () => {
+            const refreshed = await refreshRosterSafely();
+            if (!refreshed) return false;
+            await syncPending();
+            return true;
+        })().finally(() => { connectivityProbe = null; });
+        return connectivityProbe;
     }
 
     async function purgeLegacyFailedScans() {
@@ -501,37 +609,38 @@
         await migrateLegacySessionQueues();
         await purgeLegacyFailedScans();
         await publishStatus();
-        if (navigator.onLine && serverReachable) {
-            refreshRosterSafely();
-            syncPending().catch(console.error);
-        }
+        if (navigator.onLine && serverReachable) await recoverConnection().catch(console.error);
     }
 
     if (window.saOfflineAttendanceOnlineHandler) window.removeEventListener('online', window.saOfflineAttendanceOnlineHandler);
     if (window.saOfflineAttendanceOfflineHandler) window.removeEventListener('offline', window.saOfflineAttendanceOfflineHandler);
     if (window.saOfflineAttendanceVisibilityHandler) document.removeEventListener('visibilitychange', window.saOfflineAttendanceVisibilityHandler);
+    if (window.saOfflineAttendanceFocusHandler) window.removeEventListener('focus', window.saOfflineAttendanceFocusHandler);
     window.saOfflineAttendanceOnlineHandler = () => {
-        serverReachable = true;
-        publishStatus().catch(console.error);
-        refreshRosterSafely();
-        syncPending().catch(console.error);
+        recoverConnection().catch(console.error);
     };
     window.saOfflineAttendanceOfflineHandler = () => publishStatus().catch(console.error);
     window.saOfflineAttendanceVisibilityHandler = () => {
         if (!document.hidden && navigator.onLine) {
-            refreshRosterSafely();
-            syncPending().catch(console.error);
+            recoverConnection().catch(console.error);
         }
+    };
+    window.saOfflineAttendanceFocusHandler = () => {
+        if (navigator.onLine) recoverConnection().catch(console.error);
     };
     window.addEventListener('online', window.saOfflineAttendanceOnlineHandler);
     window.addEventListener('offline', window.saOfflineAttendanceOfflineHandler);
     document.addEventListener('visibilitychange', window.saOfflineAttendanceVisibilityHandler);
+    window.addEventListener('focus', window.saOfflineAttendanceFocusHandler);
     if (window.saOfflineAttendanceRefreshTimer) clearInterval(window.saOfflineAttendanceRefreshTimer);
     window.saOfflineAttendanceRefreshTimer = setInterval(() => {
         if (!navigator.onLine) return;
-        refreshRosterSafely();
-        syncPending().catch(console.error);
+        recoverConnection().catch(console.error);
     }, 5 * 60 * 1000);
+    if (window.saOfflineAttendanceConnectivityTimer) clearInterval(window.saOfflineAttendanceConnectivityTimer);
+    window.saOfflineAttendanceConnectivityTimer = setInterval(() => {
+        if (navigator.onLine && !serverReachable) recoverConnection().catch(console.error);
+    }, 15 * 1000);
 
     window.SAOfflineAttendance = {
         initialize,
@@ -539,6 +648,7 @@
         formatCapturedAt,
         queueScan,
         refreshRoster,
+        recoverConnection,
         refreshStatus: publishStatus,
         syncPending
     };

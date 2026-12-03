@@ -1418,7 +1418,13 @@ class AttendanceService {
         // Handle Check-out Only
         if ($is_checkout && !$is_checkin) {
             if ((!$att || empty($att['checkin_time'])) && !$exitAuthorization) {
-                return ['success' => false, 'message' => "Checkout DENIED: No Check-in record found for today.", 'roll' => $roll_no];
+                return [
+                    'success' => false,
+                    'retryable' => true,
+                    'reason_code' => 'missing_checkin',
+                    'message' => "Checkout is waiting for today's check-in record and will retry automatically.",
+                    'roll' => $roll_no,
+                ];
             }
             if ($att && !empty($att['checkout_time'])) {
                 return $this->buildKioskScanResponse(
@@ -1557,6 +1563,9 @@ class AttendanceService {
                 'name' => (string)$student['name'],
                 'class_name' => (string)($student['class_name'] ?? ''),
                 'section' => (string)($student['section'] ?? ''),
+                'attendance_status' => (string)($student['attendance_status'] ?? ''),
+                'checkin_time' => (string)($student['checkin_time'] ?? ''),
+                'checkout_time' => (string)($student['checkout_time'] ?? ''),
             ];
         }, $roster);
         $classCounts = array_fill_keys($scannerClasses, 0);
@@ -1566,7 +1575,12 @@ class AttendanceService {
         }
 
         $versionRows = array_map(
-            static fn(array $student): string => $student['roll_no'],
+            static fn(array $student): string => implode(':', [
+                $student['roll_no'],
+                $student['attendance_status'],
+                $student['checkin_time'],
+                $student['checkout_time'],
+            ]),
             $students
         );
         $settings = $this->resolveAttendanceSchedule($settings, $targetDate);
