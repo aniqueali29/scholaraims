@@ -17,9 +17,40 @@
     let serverReachable = navigator.onLine && context.serverReachable !== false;
     let authenticationFailed = false;
     let storagePersistenceWarning = false;
+    const trustedClockAnchorMs = context.clockAnchorValid ? Date.parse(String(context.serverTime || '')) : NaN;
+    const trustedClockAnchorTick = performance.now();
 
     function isNetworkError(error) {
         return error?.name === 'TypeError' || error?.name === 'AbortError';
+    }
+
+    async function parseJsonResponse(response, fallbackMessage) {
+        const raw = await response.text();
+        let data;
+        try {
+            data = JSON.parse(raw);
+        } catch (error) {
+            const invalid = new Error(response.redirected
+                ? 'Your session has expired. Sign in again.'
+                : (fallbackMessage || 'The attendance server returned an invalid response.'));
+            invalid.status = response.status;
+            throw invalid;
+        }
+        if (!response.ok || !data.success) {
+            const failure = new Error(data.message || fallbackMessage || 'The attendance request failed.');
+            failure.status = response.status;
+            failure.data = data;
+            throw failure;
+        }
+        return data;
+    }
+
+    function assertTrustedClock() {
+        if (!Number.isFinite(trustedClockAnchorMs)) return;
+        const expected = trustedClockAnchorMs + (performance.now() - trustedClockAnchorTick);
+        if (Math.abs(Date.now() - expected) > 5 * 60 * 1000) {
+            throw new Error('The computer clock changed by more than five minutes. Correct the Windows date and time before scanning.');
+        }
     }
 
     function openRegistry() {
@@ -82,10 +113,10 @@
             if (isNetworkError(error)) serverReachable = false;
             throw error;
         }
-        const data = await response.json();
-        if (!response.ok || !data.success) {
-            const error = new Error(data.message || 'Kiosk device request failed.');
-            error.status = response.status;
+        let data;
+        try {
+            data = await parseJsonResponse(response, 'Kiosk device request failed.');
+        } catch (error) {
             if (response.status === 401) authenticationFailed = true;
             throw error;
         }
@@ -129,8 +160,7 @@
             if (isNetworkError(error)) serverReachable = false;
             throw error;
         }
-        const data = await response.json();
-        if (!response.ok || !data.success) throw new Error(data.message || 'Offline kiosk registration failed.');
+        const data = await parseJsonResponse(response, 'Offline kiosk registration failed.');
         const pairingResponse = await fetch(data.api_url, {
             method: 'POST',
             headers: {
@@ -140,10 +170,8 @@
             },
             body: JSON.stringify({ action: 'bootstrap' })
         });
-        const paired = await pairingResponse.json();
-        if (!pairingResponse.ok || !paired.success || !paired.device_token) {
-            throw new Error(paired.message || 'Offline kiosk pairing failed.');
-        }
+        const paired = await parseJsonResponse(pairingResponse, 'Offline kiosk pairing failed.');
+        if (!paired.device_token) throw new Error('Offline kiosk pairing failed.');
         Object.assign(context, {
             institutionId: Number(paired.institution_id),
             sessionId: Number(paired.session_id),
@@ -338,6 +366,13 @@
         return requestResult(db.transaction('scans', 'readonly').objectStore('scans').index('status').getAll(status));
     }
 
+    async function getPendingScans() {
+        return (await getScansByStatus('pending')).sort((left, right) =>
+            String(left.captured_at).localeCompare(String(right.captured_at))
+            || String(left.event_id).localeCompare(String(right.event_id))
+        );
+    }
+
     async function publishStatus() {
         const db = await openDatabase();
         const [pending, rosterMeta, rosterCount, storage] = await Promise.all([
@@ -378,7 +413,7 @@
         }));
     }
 
-    async function refreshRoster() {
+    async function refreshRosterUnlocked() {
         if (!navigator.onLine) return false;
         if (context.deviceToken && context.apiUrl) {
             const data = await deviceRequest('roster', { date: attendanceDate() });
@@ -399,12 +434,16 @@
             if (isNetworkError(error)) serverReachable = false;
             throw error;
         }
-        const data = await response.json();
-        if (!response.ok || !data.success) throw new Error(data.message || 'Offline roster refresh failed.');
+        const data = await parseJsonResponse(response, 'Offline roster refresh failed.');
 
         await storeRoster(data);
         await publishStatus();
         return true;
+    }
+
+    async function refreshRoster() {
+        if (!navigator.locks) return refreshRosterUnlocked();
+        return navigator.locks.request('scholaraims-attendance-roster-lock', { mode: 'exclusive' }, refreshRosterUnlocked);
     }
 
     async function refreshRosterSafely() {
@@ -418,10 +457,27 @@
     }
 
     async function storeRoster(data) {
+        const pending = (await getScansByStatus('pending')).sort((left, right) =>
+            String(left.captured_at).localeCompare(String(right.captured_at))
+            || String(left.event_id).localeCompare(String(right.event_id))
+        );
+        const policy = data.attendance_policy || null;
+        const students = new Map((data.students || []).map(student => [String(student.roll_no), { ...student }]));
+        pending.forEach(event => {
+            const student = students.get(String(event.roll_no));
+            if (!student) return;
+            const time = String(event.captured_at || '').slice(11, 19);
+            if (event.action_hint === 'checkin') {
+                student.checkin_time = time;
+                student.attendance_status = policy?.late_starts_at && time >= policy.late_starts_at ? 'late' : 'present';
+            } else if (event.action_hint === 'checkout') {
+                student.checkout_time = time;
+            }
+        });
         await transaction(['roster', 'meta'], 'readwrite', tx => {
             const roster = tx.objectStore('roster');
             roster.clear();
-            (data.students || []).forEach(student => roster.put(student));
+            students.forEach(student => roster.put(student));
             tx.objectStore('meta').put({
                 key: 'roster',
                 version: data.roster_version,
@@ -435,8 +491,9 @@
         });
     }
 
-    async function queueScan(rollNo, capturedAt, selectedClasses = null) {
+    async function queueScanUnlocked(rollNo, capturedAt, selectedClasses = null) {
         const timestamp = capturedAt || formatCapturedAt(new Date());
+        assertTrustedClock();
         if (attendanceDate() !== timestamp.slice(0, 10)) {
             throw new Error('Offline scanning is available only for the current attendance date.');
         }
@@ -486,6 +543,15 @@
         };
     }
 
+    async function queueScan(rollNo, capturedAt, selectedClasses = null) {
+        if (!navigator.locks) return queueScanUnlocked(rollNo, capturedAt, selectedClasses);
+        return navigator.locks.request(
+            'scholaraims-attendance-roster-lock',
+            { mode: 'exclusive' },
+            () => queueScanUnlocked(rollNo, capturedAt, selectedClasses)
+        );
+    }
+
     async function scheduleBackgroundSync() {
         if (!('serviceWorker' in navigator) || !context.appUrl) return;
         try {
@@ -528,8 +594,7 @@
                     body.append('events', JSON.stringify(events));
                     body.append('ajax', '1');
                     const response = await fetch('global_attendance.php', { method: 'POST', body, signal: controller.signal });
-                    data = await response.json();
-                    if (!response.ok || !data.success) throw new Error(data.message || 'Offline attendance synchronization failed.');
+                    data = await parseJsonResponse(response, 'Offline attendance synchronization failed.');
                 }
             } catch (error) {
                 if (isNetworkError(error)) {
@@ -650,6 +715,7 @@
         refreshRoster,
         recoverConnection,
         refreshStatus: publishStatus,
+        getPendingScans,
         syncPending
     };
 })();

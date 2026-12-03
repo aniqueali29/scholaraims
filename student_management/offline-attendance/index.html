@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#ffffff">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
   <title>ScholarAIMS Attendance</title>
-  <link rel="manifest" href="manifest.webmanifest?v=49">
+  <link rel="manifest" href="manifest.webmanifest?v=53">
   <link id="institutionFavicon" rel="icon" href="../assets/img/scholaraims_favicon.png">
   <link rel="stylesheet" href="../assets/vendors/font-awesome-6/css/all.min.css?v=6">
-  <link rel="stylesheet" href="app.css?v=49">
+  <link rel="stylesheet" href="app.css?v=53">
 </head>
 <body>
   <main class="app-shell">
@@ -77,6 +77,17 @@
         <div class="scan-result-timer" aria-hidden="true"><span></span></div>
       </dialog>
 
+      <dialog id="queueModal" class="queue-modal" aria-labelledby="queueModalTitle">
+        <div class="queue-modal-head">
+          <div><span>Terminal storage</span><h2 id="queueModalTitle">Pending attendance queue</h2></div>
+          <button id="queueModalClose" type="button" aria-label="Close pending queue"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        </div>
+        <p>These scans are stored only on this terminal until ScholarAIMS accepts or rejects them.</p>
+        <div class="queue-table-wrap">
+          <table><thead><tr><th>Student</th><th>Captured</th><th>Action</th><th>Attempts / status</th></tr></thead><tbody id="queueRows"></tbody></table>
+        </div>
+      </dialog>
+
       <section id="timeScheme" class="time-scheme" aria-label="Today's attendance time scheme" hidden>
         <strong class="time-scheme-title"><i class="fa-solid fa-clock" aria-hidden="true"></i> Today’s Time Scheme</strong>
         <div class="time-slot on-time"><span>On time</span><b id="onTimeRange">--</b></div>
@@ -101,6 +112,7 @@
 
       <div class="scanner-actions">
         <button id="retrySync" type="button" hidden>Sync pending scans</button>
+        <button id="viewQueue" type="button" class="records-link"><i class="fa-solid fa-list-check" aria-hidden="true"></i> Pending queue</button>
         <a class="records-link" href="../index.php?module=global_attendance_records.php" target="_blank" rel="noopener"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Attendance records</a>
         <strong id="queueSummary" class="sr-only">0 pending</strong>
       </div>
@@ -108,6 +120,6 @@
 
     <footer><span>Works without internet</span><span>Pending scans synchronize automatically</span></footer>
   </main>
-  <script src="app.js?v=49"></script>
+  <script src="app.js?v=53"></script>
 </body>
 </html>

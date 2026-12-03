@@ -17,15 +17,19 @@ require_once('../includes/sms_helper.php');
 require_once('../includes/SecurityHelper.php');
 require_once('../includes/security.php');
 
-// 1. Require Authentication
-requireLogin($_SERVER['REQUEST_URI'] ?? null);
+// 1. Require Authentication. AJAX callers must never receive an HTML login page.
+$isAjax = isset($_GET['ajax']) || isset($_POST['ajax']);
+requireLogin(
+    $_SERVER['REQUEST_URI'] ?? null,
+    $isAjax,
+    ['success' => false, 'code' => 'session_expired', 'message' => 'Your session has expired. Sign in again.']
+);
 
 // 2. Require Approved Institution
 $institution = requireInstitutionApproval($conn, 'institution_register.php');
 $institution_id = (int)$institution['id'];
 $active_session_id = (int)($institution['active_session_id'] ?? -1);
 $user_id = (int)($_SESSION['user_id'] ?? 0);
-$isAjax = isset($_GET['ajax']) || isset($_POST['ajax']);
 
 // 3. Permission Check
 if (!checkPermission('attendance_scanning') && !checkPermission('attendance_scan_records') && !checkPermission('attendance')) {
@@ -211,7 +215,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             exit;
         }
 
-        $res = $attendanceService->saveGlobalAttendanceSettings($_POST, $_SESSION['email'] ?? '');
+        try {
+            $res = $attendanceService->saveGlobalAttendanceSettings($_POST, $_SESSION['email'] ?? '');
+        } catch (Throwable $e) {
+            error_log('Attendance settings save failed: ' . $e->getMessage());
+            http_response_code(500);
+            $res = ['success' => false, 'message' => 'Attendance settings could not be saved. No changes were applied.'];
+        }
         if ($isAjax) {
             echo json_encode($res);
         } else {

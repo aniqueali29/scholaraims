@@ -1231,7 +1231,7 @@ class AttendanceService {
 
             $punctuality_threshold = (!empty($settings['late_starts_at'])) ? $settings['late_starts_at'] : $limit_in;
 
-            if ($is_checkin && $now > $punctuality_threshold) {
+            if ($is_checkin && $now >= $punctuality_threshold) {
                 $att_status = 'late';
             }
 
@@ -1418,11 +1418,15 @@ class AttendanceService {
         // Handle Check-out Only
         if ($is_checkout && !$is_checkin) {
             if ((!$att || empty($att['checkin_time'])) && !$exitAuthorization) {
+                $expiredReconciliation = $capturedDateTime
+                    && $capturedDateTime < (new DateTimeImmutable('now'))->modify('-24 hours');
                 return [
                     'success' => false,
-                    'retryable' => true,
+                    'retryable' => !$expiredReconciliation,
                     'reason_code' => 'missing_checkin',
-                    'message' => "Checkout is waiting for today's check-in record and will retry automatically.",
+                    'message' => $expiredReconciliation
+                        ? "Checkout was not recorded because no check-in was found within 24 hours."
+                        : "Checkout is waiting for today's check-in record and will retry automatically.",
                     'roll' => $roll_no,
                 ];
             }

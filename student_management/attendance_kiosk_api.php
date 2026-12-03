@@ -160,6 +160,40 @@ try {
             echo json_encode(['success' => false, 'message' => 'Offline scan events are required.']);
             exit;
         }
+        if (count($events) > 100) {
+            http_response_code(422);
+            echo json_encode(['success' => false, 'message' => 'A maximum of 100 offline scans can be synchronized at once.']);
+            exit;
+        }
+        $deviceNow = trim((string)($payload['device_now'] ?? ''));
+        $deviceTime = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $deviceNow, new DateTimeZone($timeZone));
+        $clockErrors = DateTimeImmutable::getLastErrors();
+        $clockInvalid = !$deviceTime
+            || ($clockErrors !== false && (($clockErrors['warning_count'] ?? 0) > 0 || ($clockErrors['error_count'] ?? 0) > 0))
+            || $deviceTime->format('Y-m-d H:i:s') !== $deviceNow;
+        $clockSkew = $clockInvalid ? null : $deviceTime->getTimestamp() - (new DateTimeImmutable('now', new DateTimeZone($timeZone)))->getTimestamp();
+        if ($clockInvalid || abs((int)$clockSkew) > 300) {
+            $message = $clockInvalid
+                ? 'The attendance terminal clock could not be verified. Correct the Windows date and time.'
+                : 'The attendance terminal clock differs from the server by more than five minutes. Correct the Windows date and time.';
+            $clockResults = array_map(static fn(array $event): array => [
+                'event_id' => (string)($event['event_id'] ?? ''),
+                'success' => false,
+                'retryable' => true,
+                'reason_code' => 'clock_drift',
+                'message' => $message,
+            ], $events);
+            $health = $deviceService->recordSyncHealth(
+                (int)$device['institution_id'],
+                (int)$device['id'],
+                $clockResults,
+                $deviceNow,
+                $timeZone
+            );
+            $health['clock_warning'] = true;
+            echo json_encode(['success' => true, 'results' => $clockResults, 'device_health' => $health]);
+            exit;
+        }
         $settings = $service->getGlobalAttendanceSettings();
         $syncResult = $service->syncOfflineKioskScans(
             $events,
@@ -172,7 +206,7 @@ try {
             (int)$device['institution_id'],
             (int)$device['id'],
             is_array($syncResult['results'] ?? null) ? $syncResult['results'] : [],
-            isset($payload['device_now']) ? (string)$payload['device_now'] : null,
+            $deviceNow,
             $timeZone
         );
         echo json_encode($syncResult);

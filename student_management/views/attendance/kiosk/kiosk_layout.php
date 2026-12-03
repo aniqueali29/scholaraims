@@ -20,6 +20,8 @@
         'selectedDate' => (string)$selected_date,
         'csrfToken' => (string)$csrf_token,
         'timeZone' => date_default_timezone_get(),
+        'serverTime' => date(DATE_ATOM),
+        'clockAnchorValid' => true,
         'canConfigure' => !empty($canConfigureAttendance),
         'attendanceClass' => implode(', ', (array)($settings['scanner_class_names'] ?? [])),
         'attendanceClasses' => (array)($settings['scanner_class_names'] ?? []),
