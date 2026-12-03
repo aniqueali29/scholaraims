@@ -13,15 +13,37 @@
     var scanQueue = [];
     var currentLogPage = 1;
     var selectedDate = document.getElementById('selectedDate')?.value || new Date().toISOString().slice(0, 10);
+    var foregroundEventIds = new Set();
 
     function getCsrfToken() {
         return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ||
                document.querySelector('input[name="csrf_token"]')?.value || '';
     }
 
+    async function parseAttendanceJson(response, fallbackMessage) {
+        const raw = await response.text();
+        let data;
+        try {
+            data = JSON.parse(raw);
+        } catch (error) {
+            if (response.status === 401 || response.redirected) {
+                throw new Error('Your session has expired. Sign in again.');
+            }
+            throw new Error(fallbackMessage || 'The attendance server returned an invalid response.');
+        }
+        if (!response.ok) {
+            const error = new Error(data.message || fallbackMessage || 'The attendance request failed.');
+            error.status = response.status;
+            throw error;
+        }
+        return data;
+    }
+
     async function commitScanLocally(scan) {
         if (!window.SAOfflineAttendance) throw new Error('Offline attendance storage is unavailable in this browser.');
         const queued = await window.SAOfflineAttendance.queueScan(scan.rollNo, scan.capturedAt);
+        const eventId = String(queued.event?.event_id || '');
+        if (navigator.onLine && eventId) foregroundEventIds.add(eventId);
         showScanResult({
             success: true,
             pending: true,
@@ -33,7 +55,21 @@
                     ? 'Saved safely on this device. It will synchronize automatically when internet returns.'
                     : 'Saved pending server verification. It will synchronize when internet returns.')
         });
-        if (navigator.onLine) window.SAOfflineAttendance.syncPending().catch(console.error);
+        if (navigator.onLine) {
+            window.SAOfflineAttendance.syncPending()
+                .then(data => { if (data?.offline) foregroundEventIds.delete(eventId); })
+                .catch(error => {
+                    foregroundEventIds.delete(eventId);
+                    console.error(error);
+                    showScanResult({
+                        success: true,
+                        pending: true,
+                        name: queued.student?.name || scan.rollNo,
+                        roll: scan.rollNo,
+                        message: `Saved on this device. Synchronization is delayed: ${error.message || 'the attendance server is unavailable.'}`
+                    });
+                });
+        }
     }
 
     // Delegated Event Listeners
@@ -123,7 +159,7 @@
             body.append('device_name', name);
             body.append('ajax', '1');
             const response = await fetch('global_attendance.php', { method: 'POST', body });
-            const data = await response.json();
+            const data = await parseAttendanceJson(response, 'Device setup key could not be generated.');
             if (!response.ok || !data.success) throw new Error(data.message || 'Device setup key could not be generated.');
             document.getElementById('offlineDeviceKey').value = data.setup_key;
             document.getElementById('offlineDeviceKeyPanel').hidden = false;
@@ -144,7 +180,7 @@
         body.append('ajax', '1');
         Object.entries(extra).forEach(([key, value]) => body.append(key, String(value)));
         const response = await fetch('global_attendance.php', { method: 'POST', body });
-        const data = await response.json();
+        const data = await parseAttendanceJson(response, 'Attendance device request failed.');
         if (!response.ok || !data.success) throw new Error(data.message || 'Attendance device request failed.');
         return data;
     }
@@ -544,7 +580,7 @@
             method: 'GET',
             headers: { 'X-CSRF-Token': csrfToken }
         })
-        .then(res => res.json())
+        .then(res => parseAttendanceJson(res, 'Unable to load live attendance scans.'))
         .then(res => {
             if (initialLoad && tbody) {
                 if (window.SAOperationalLoaders) window.SAOperationalLoaders.hideTableRows(tbody);
@@ -670,7 +706,7 @@
             method: 'POST',
             body: fd
         })
-        .then(res => res.json())
+        .then(res => parseAttendanceJson(res, 'Attendance record could not be deleted.'))
         .then(data => {
             if (data.success) {
                 if (typeof window.showToast === 'function') window.showToast('Record deleted successfully.', 'success');
@@ -687,7 +723,7 @@
         fetch(`global_attendance.php?ajax=1&action=fetch_stats&date=${selectedDate}`, {
             headers: { 'X-CSRF-Token': csrfToken }
         })
-        .then(res => res.json())
+        .then(res => parseAttendanceJson(res, 'Attendance statistics could not be refreshed.'))
         .then(data => {
             if (data.total !== undefined) {
                 ['total', 'present', 'inprem', 'absent'].forEach(k => {
@@ -751,7 +787,7 @@
         fd.append('date', selectedDate);
 
         fetch('global_attendance.php', { method: 'POST', body: fd })
-        .then(r => r.json())
+        .then(response => parseAttendanceJson(response, 'Absence processing failed.'))
         .then(data => {
             if (data.success && typeof window.showToast === 'function') {
                 window.showToast(data.message, 'success');
@@ -759,6 +795,11 @@
                 window.refreshLogs();
             } else if (typeof window.showToast === 'function') {
                 window.showToast(data.message || 'Error executing action', 'danger');
+            }
+        })
+        .catch(error => {
+            if (typeof window.showToast === 'function') {
+                window.showToast(error.message || 'Absence processing failed.', 'danger');
             }
         });
     }
@@ -845,7 +886,7 @@
                 method: 'POST',
                 body: fd
             })
-            .then(res => res.json())
+            .then(res => parseAttendanceJson(res, 'Attendance settings could not be saved.'))
             .then(data => {
                 if (data.success) {
                     if (typeof window.showToast === 'function') {
@@ -915,23 +956,35 @@
         const results = event.detail?.results || [];
         let accepted = 0;
         let rejected = 0;
+        let delayed = 0;
         results.forEach(result => {
             if (result.success) {
                 accepted++;
-                showScanResult(result);
+                if (foregroundEventIds.has(String(result.event_id || ''))) showScanResult(result);
                 if (result.log) upsertScanLog(result.log);
                 if (result.stats_delta) applyStatsDelta(result.stats_delta);
+            } else if (result.retryable) {
+                delayed++;
+                if (foregroundEventIds.has(String(result.event_id || ''))) {
+                    showScanResult({
+                        success: true,
+                        pending: true,
+                        roll: result.roll_no || '',
+                        message: `Saved on this device. Synchronization is delayed: ${result.message || 'the attendance server is temporarily unavailable.'}`
+                    });
+                }
             } else {
                 rejected++;
             }
+            foregroundEventIds.delete(String(result.event_id || ''));
         });
         if (results.length && typeof window.showToast === 'function') {
-            const rejectedResult = results.find(result => !result.success);
+            const rejectedResult = results.find(result => !result.success && !result.retryable);
             window.showToast(
-                rejectedResult
-                    ? `${accepted} offline scan(s) synchronized. ${rejectedResult.message || `${rejected} rejected.`}`
-                    : `${accepted} offline scan(s) synchronized.`,
-                rejected ? 'warning' : 'success'
+                rejected
+                    ? `${accepted} offline scan(s) synchronized. ${rejectedResult?.message || `${rejected} rejected.`}`
+                    : (delayed ? `${delayed} offline scan(s) remain saved locally and will retry.` : `${accepted} offline scan(s) synchronized.`),
+                rejected ? 'danger' : (delayed ? 'warning' : 'success')
             );
         }
     };

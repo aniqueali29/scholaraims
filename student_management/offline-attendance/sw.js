@@ -1,14 +1,14 @@
-const CACHE_NAME = 'scholaraims-offline-attendance-v49';
+const CACHE_NAME = 'scholaraims-offline-attendance-v53';
 const SYNC_TAG = 'scholaraims-attendance-sync';
 const APP_SHELL = [
   './',
   './index.html',
-  './app.css?v=49',
+  './app.css?v=53',
   '../assets/vendors/font-awesome-6/css/all.min.css?v=6',
   '../assets/vendors/font-awesome-6/webfonts/fa-solid-900.woff2',
-  './app.js?v=49',
-  './manifest.webmanifest?v=49',
-  '../assets/js/kiosk_offline.js?v=49',
+  './app.js?v=53',
+  './manifest.webmanifest?v=53',
+  '../assets/js/kiosk_offline.js?v=53',
   '../assets/img/scholaraims_logo.png',
   '../assets/img/scholaraims_favicon.png'
 ];
@@ -116,7 +116,13 @@ async function synchronizePendingScans() {
       } finally {
         clearTimeout(timeoutId);
       }
-      const data = await response.json();
+      const raw = await response.text();
+      let data;
+      try {
+        data = JSON.parse(raw);
+      } catch (error) {
+        throw new Error('The attendance server returned an invalid response.');
+      }
       if (!response.ok || !data.success) throw new Error(data.message || 'Background attendance synchronization failed.');
 
       const transaction = db.transaction('scans', 'readwrite');

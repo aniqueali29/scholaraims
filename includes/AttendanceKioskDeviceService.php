@@ -268,7 +268,7 @@ final class AttendanceKioskDeviceService {
     }
 
     public function recordSyncHealth(int $institutionId, int $deviceId, array $results, ?string $deviceNow, string $timeZone): array {
-        $successful = count(array_filter($results, static fn(array $result): bool => !empty($result['success']))) > 0;
+        $successful = $results !== [] && count(array_filter($results, static fn(array $result): bool => !empty($result['success']))) === count($results);
         $failure = current(array_filter($results, static fn(array $result): bool => empty($result['success']))) ?: null;
         $errorCode = null;
         if ($failure) {

@@ -37,6 +37,10 @@
   const timeSchemeStatus = document.getElementById('timeSchemeStatus');
   const rosterStatus = document.getElementById('rosterStatus');
   const retrySync = document.getElementById('retrySync');
+  const viewQueue = document.getElementById('viewQueue');
+  const queueModal = document.getElementById('queueModal');
+  const queueModalClose = document.getElementById('queueModalClose');
+  const queueRows = document.getElementById('queueRows');
   const submitScan = scanForm.querySelector('button[type="submit"]');
   let wakeLock = null;
   let terminalTimeZone = 'Asia/Karachi';
@@ -216,7 +220,13 @@
     } finally {
       clearTimeout(timeoutId);
     }
-    const data = await response.json();
+    const raw = await response.text();
+    let data;
+    try {
+      data = JSON.parse(raw);
+    } catch (error) {
+      throw new Error('The attendance server returned an invalid response.');
+    }
     if (!response.ok || !data.success) throw new Error(data.message || 'This setup key is invalid or has been revoked.');
     return {
       institutionId: Number(data.institution_id),
@@ -275,7 +285,7 @@
   function loadEngine() {
     return new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = '../assets/js/kiosk_offline.js?v=49';
+      script.src = '../assets/js/kiosk_offline.js?v=53';
       script.onload = resolve;
       script.onerror = () => reject(new Error('The offline attendance engine could not be loaded.'));
       document.head.appendChild(script);
@@ -418,19 +428,20 @@
     activeForegroundEventId = '';
     const latestMessage = foregroundResult.message || (foregroundResult.success ? 'Attendance synchronized.' : 'Attendance rejected.');
     const latestLog = foregroundResult.log || {};
-    setResult(latestMessage, foregroundResult.success ? 'success' : 'error');
+    const retryable = !foregroundResult.success && Boolean(foregroundResult.retryable);
+    setResult(latestMessage, foregroundResult.success ? 'success' : (retryable ? 'warning' : 'error'));
     const outOfTime = !foregroundResult.success && /outside|out of time|time window/i.test(latestMessage);
     const lateArrival = foregroundResult.success && latestLog.status === 'late' && foregroundResult.checkin;
     showScanResult({
-      type: lateArrival ? 'warning' : (foregroundResult.success ? 'success' : 'error'),
-      state: foregroundResult.success ? (foregroundResult.already ? 'ALREADY RECORDED' : (lateArrival ? 'LATE ARRIVAL' : 'ATTENDANCE MARKED')) : (outOfTime ? 'OUT OF TIME' : 'SCAN REJECTED'),
+      type: lateArrival || retryable ? 'warning' : (foregroundResult.success ? 'success' : 'error'),
+      state: foregroundResult.success ? (foregroundResult.already ? 'ALREADY RECORDED' : (lateArrival ? 'LATE ARRIVAL' : 'ATTENDANCE MARKED')) : (retryable ? 'SYNC DELAYED' : (outOfTime ? 'OUT OF TIME' : 'SCAN REJECTED')),
       name: foregroundResult.name || (foregroundResult.success ? 'Attendance synchronized' : 'Scan failed'),
       rollNo: latestLog.roll_no || foregroundResult.roll_no || '',
       className: latestLog.class_name || foregroundResult.class_name || '',
       section: latestLog.section || foregroundResult.section || '',
       message: latestMessage
     });
-    playFeedback(foregroundResult.success ? 'success' : 'error', foregroundResult.name || '');
+    playFeedback(foregroundResult.success ? 'success' : (retryable ? 'warning' : 'error'), foregroundResult.name || '');
   });
 
   scanForm.addEventListener('submit', async event => {
@@ -487,9 +498,16 @@
           });
         }).catch(error => {
           activeForegroundEventId = '';
-          setResult(error.message, 'error');
-          showScanResult({ type: 'error', name: student?.name || 'Synchronization failed', rollNo, message: error.message });
-          playFeedback('error');
+          if (error.status === 401) {
+            setResult(error.message, 'error');
+            showScanResult({ type: 'error', name: student?.name || 'Authorization required', rollNo, message: error.message });
+            playFeedback('error');
+            return;
+          }
+          const delayedMessage = `Saved locally. Synchronization is delayed: ${error.message || 'the attendance server is unavailable.'}`;
+          setResult(delayedMessage, 'warning');
+          showScanResult({ type: 'warning', state: 'SYNC DELAYED', name: student?.name || rollNo, rollNo, message: delayedMessage });
+          playFeedback('warning');
         });
       } else {
         showScanResult({
@@ -516,6 +534,36 @@
   retrySync.addEventListener('click', () => {
     window.SAOfflineAttendance.recoverConnection().catch(error => setResult(error.message, 'error'));
   });
+
+  async function openPendingQueue() {
+    const pending = await window.SAOfflineAttendance.getPendingScans();
+    queueRows.replaceChildren();
+    if (!pending.length) {
+      const row = queueRows.insertRow();
+      const cell = row.insertCell();
+      cell.colSpan = 4;
+      cell.className = 'queue-empty';
+      cell.textContent = 'No attendance scans are waiting to synchronize.';
+    } else {
+      pending.forEach(item => {
+        const row = queueRows.insertRow();
+        row.insertCell().textContent = item.roll_no || 'Unknown card';
+        row.insertCell().textContent = item.captured_at || 'Unknown';
+        row.insertCell().textContent = item.action_hint || 'Server verification';
+        const state = row.insertCell();
+        state.textContent = `${Number(item.attempts || 0)} attempt(s)`;
+        if (item.error) {
+          const error = document.createElement('small');
+          error.textContent = item.error;
+          state.append(error);
+        }
+      });
+    }
+    queueModal.showModal();
+  }
+
+  viewQueue.addEventListener('click', () => openPendingQueue().catch(error => setResult(error.message, 'error')));
+  queueModalClose.addEventListener('click', () => queueModal.close());
 
   window.addEventListener('focus', restoreScannerFocus);
   window.addEventListener('online', () => refreshDeviceRegistration().catch(error => {
@@ -571,7 +619,7 @@
         window.SAOfflineAttendance.syncPending().catch(console.error);
         window.dispatchEvent(new CustomEvent('attendance-offline-synced', { detail: event.data.detail || {} }));
       });
-      navigator.serviceWorker.register('sw.js?v=49', { updateViaCache: 'none' }).then(registration => registration.update()).catch(console.error);
+      navigator.serviceWorker.register('sw.js?v=53', { updateViaCache: 'none' }).then(registration => registration.update()).catch(console.error);
     }
     let config = await registryConfig();
     if (!config?.deviceToken || !config?.apiUrl) {
@@ -612,7 +660,8 @@
       selectedDate: formatter.format(new Date()),
       dynamicDate: true,
       canConfigure: false,
-      serverReachable: startupServerReachable
+      serverReachable: startupServerReachable,
+      clockAnchorValid: freshServerTime !== ''
     };
     document.getElementById('deviceName').textContent = config.deviceName || 'Registered attendance kiosk';
     document.body.classList.add('is-scanner');

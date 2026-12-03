@@ -314,8 +314,8 @@ try {
         'checkout_start' => '12:45:00',
         'checkout_end' => '14:00:00',
     ]);
-    $lateScan = $service->processKioskScan($lateRoll, $lateDate, $lateSettings, 'super_admin', '', $lateDate . ' 11:14:00');
-    kiosk_fast_assert(!empty($lateScan['success']) && !empty($lateScan['checkin']) && ($lateScan['log']['status'] ?? '') === 'late', 'Timing windows automatically mark a pre-checkout arrival after the late threshold as late');
+    $lateScan = $service->processKioskScan($lateRoll, $lateDate, $lateSettings, 'super_admin', '', $lateDate . ' 09:30:00');
+    kiosk_fast_assert(!empty($lateScan['success']) && !empty($lateScan['checkin']) && ($lateScan['log']['status'] ?? '') === 'late', 'Timing windows mark an arrival exactly at the late threshold as late');
     kiosk_fast_assert(($lateScan['message'] ?? '') === 'LATE CHECK-IN recorded successfully!', 'Late kiosk result explicitly identifies the late arrival');
 
     echo "All fast kiosk scan checks passed.\n";
