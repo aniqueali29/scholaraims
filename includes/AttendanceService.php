@@ -972,7 +972,7 @@ class AttendanceService {
         }
 
         if (!$settings || empty($settings)) {
-            $insert_stmt = $this->conn->prepare("INSERT IGNORE INTO global_attendance_settings (institution_id, enable_scanning, checkin_start, checkin_end, late_starts_at, checkout_start, checkout_end, auto_send_sms, working_days) VALUES (?, 1, '07:00:00', '10:00:00', '08:00:00', '13:00:00', '18:00:00', 0, 'Mon,Tue,Wed,Thu,Fri,Sat')");
+            $insert_stmt = $this->conn->prepare("INSERT IGNORE INTO global_attendance_settings (institution_id, enable_scanning, scanner_class_name, checkin_start, checkin_end, late_starts_at, checkout_start, checkout_end, auto_send_sms, working_days) VALUES (?, 1, '[]', '07:00:00', '10:00:00', '08:00:00', '13:00:00', '18:00:00', 0, 'Mon,Tue,Wed,Thu,Fri,Sat')");
             if ($insert_stmt) {
                 $insert_stmt->bind_param("i", $this->institution_id);
                 $insert_stmt->execute();
@@ -982,6 +982,7 @@ class AttendanceService {
             $settings = [
                 'institution_id' => $this->institution_id,
                 'enable_scanning' => 1,
+                'scanner_class_name' => '',
                 'checkin_start' => '07:00:00',
                 'checkin_end' => '10:00:00',
                 'late_starts_at' => '08:00:00',
@@ -997,8 +998,18 @@ class AttendanceService {
             ];
         }
 
+        $settings['scanner_class_names'] = $this->normalizeScannerClasses($settings['scanner_class_name'] ?? '');
         $settings['day_schedules'] = $this->getAttendanceDaySchedules();
         return $settings;
+    }
+
+    /** Accept legacy single values and the current JSON-backed class list. */
+    private function normalizeScannerClasses($value): array {
+        if (!is_array($value)) {
+            $decoded = json_decode((string)$value, true);
+            $value = is_array($decoded) ? $decoded : (trim((string)$value) !== '' ? [(string)$value] : []);
+        }
+        return array_values(array_unique(array_filter(array_map(static fn($class): string => trim((string)$class), $value))));
     }
 
     /** Return explicitly configured weekday overrides, keyed by three-letter weekday. */
@@ -1275,6 +1286,11 @@ class AttendanceService {
             return ['success' => false, 'message' => "Restricted: Student belongs to another academic session.", 'roll' => $roll_no];
         }
 
+        $scannerClasses = $this->normalizeScannerClasses($settings['scanner_class_names'] ?? $settings['scanner_class_name'] ?? '');
+        if ($scannerClasses && !in_array(trim((string)$student['class_name']), $scannerClasses, true)) {
+            return ['success' => false, 'message' => 'Attendance DENIED: This scanner is configured for ' . implode(', ', $scannerClasses) . '.', 'roll' => $roll_no];
+        }
+
         $eligibleCount = $this->countActiveCohort([
             'class_name' => (string)$student['class_name'],
             'section' => (string)($student['section'] ?? ''),
@@ -1533,6 +1549,12 @@ class AttendanceService {
             return ['success' => false, 'message' => 'Attendance date is invalid.'];
         }
 
+        $settings = $this->getGlobalAttendanceSettings();
+        $scannerClasses = $this->normalizeScannerClasses($settings['scanner_class_names'] ?? $settings['scanner_class_name'] ?? '');
+        $roster = $this->getActiveGateRoster($targetDate);
+        if ($scannerClasses) {
+            $roster = array_values(array_filter($roster, static fn(array $student): bool => in_array(trim((string)($student['class_name'] ?? '')), $scannerClasses, true)));
+        }
         $students = array_map(static function (array $student): array {
             return [
                 'roll_no' => (string)$student['roll_no'],
@@ -1540,12 +1562,19 @@ class AttendanceService {
                 'class_name' => (string)($student['class_name'] ?? ''),
                 'section' => (string)($student['section'] ?? ''),
             ];
-        }, $this->getActiveGateRoster($targetDate));
+        }, $roster);
+        $classCounts = array_fill_keys($scannerClasses, 0);
+        foreach ($students as $student) {
+            $className = trim((string)$student['class_name']);
+            if ($className !== '') $classCounts[$className] = ($classCounts[$className] ?? 0) + 1;
+        }
 
         $versionRows = array_map(
             static fn(array $student): string => $student['roll_no'],
             $students
         );
+        $settings = $this->resolveAttendanceSchedule($settings, $targetDate);
+        $workingDays = array_filter(array_map('trim', explode(',', (string)($settings['working_days'] ?? ''))));
 
         return [
             'success' => true,
@@ -1553,6 +1582,18 @@ class AttendanceService {
             'roster_version' => hash('sha256', implode('|', $versionRows)),
             'students' => $students,
             'generated_at' => date(DATE_ATOM),
+            'attendance_class' => implode(', ', $scannerClasses),
+            'attendance_classes' => $scannerClasses,
+            'class_counts' => $classCounts,
+            'attendance_policy' => [
+                'enabled' => !empty($settings['enable_scanning']),
+                'working_day' => in_array((string)($settings['resolved_weekday'] ?? ''), $workingDays, true),
+                'checkin_start' => (string)($settings['checkin_start'] ?? ''),
+                'checkin_end' => (string)($settings['checkin_end'] ?? ''),
+                'late_starts_at' => (string)($settings['late_starts_at'] ?? ''),
+                'checkout_start' => (string)($settings['checkout_start'] ?? ''),
+                'checkout_end' => (string)($settings['checkout_end'] ?? ''),
+            ],
         ];
     }
 
@@ -4014,9 +4055,15 @@ class AttendanceService {
         $ap_time = !empty($p['absent_process_time']) ? $p['absent_process_time'] : '18:00:00';
         $wd = isset($p['working_days']) && is_array($p['working_days']) ? implode(',', $p['working_days']) : (is_string($p['working_days'] ?? '') ? $p['working_days'] : '');
         $debounce = max(1, min(30, intval($p['scan_debounce_seconds'] ?? 3)));
+        $popup_seconds = max(1, min(30, intval($p['scan_result_popup_seconds'] ?? 3)));
         $strip_zeros = isset($p['usb_strip_leading_zeros']) ? 1 : 0;
         $sound_tone = in_array($p['sound_tone'] ?? '', ['crystal_beep', 'pleasant_chime', 'voice_alert', 'muted']) ? $p['sound_tone'] : 'crystal_beep';
         $camera_mode = in_array($p['camera_facing_mode'] ?? '', ['user', 'environment', 'external']) ? $p['camera_facing_mode'] : 'user';
+        $scanner_classes = $this->normalizeScannerClasses($p['scanner_class_names'] ?? $p['scanner_class_name'] ?? []);
+        if (array_diff($scanner_classes, $this->getClasses())) {
+            return ['success' => false, 'message' => 'Select only valid active attendance classes.'];
+        }
+        $scanner_class = json_encode($scanner_classes, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
         $validDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
         $workingDays = array_values(array_unique(array_filter(array_map('trim', explode(',', $wd)))));
@@ -4049,17 +4096,17 @@ class AttendanceService {
         }
 
         $this->conn->begin_transaction();
-        $stmt = $this->conn->prepare("INSERT INTO global_attendance_settings (institution_id, enable_scanning, checkin_start, checkin_end, late_starts_at, checkout_start, checkout_end, auto_send_sms, auto_mark_absent, absent_process_time, working_days, scan_debounce_seconds, usb_strip_leading_zeros, sound_tone, camera_facing_mode) 
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        $stmt = $this->conn->prepare("INSERT INTO global_attendance_settings (institution_id, enable_scanning, checkin_start, checkin_end, late_starts_at, checkout_start, checkout_end, auto_send_sms, auto_mark_absent, absent_process_time, working_days, scan_debounce_seconds, scan_result_popup_seconds, usb_strip_leading_zeros, sound_tone, camera_facing_mode, scanner_class_name)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON DUPLICATE KEY UPDATE 
-            enable_scanning=VALUES(enable_scanning), checkin_start=VALUES(checkin_start), checkin_end=VALUES(checkin_end), late_starts_at=VALUES(late_starts_at), checkout_start=VALUES(checkout_start), checkout_end=VALUES(checkout_end), auto_send_sms=VALUES(auto_send_sms), auto_mark_absent=VALUES(auto_mark_absent), absent_process_time=VALUES(absent_process_time), working_days=VALUES(working_days), scan_debounce_seconds=VALUES(scan_debounce_seconds), usb_strip_leading_zeros=VALUES(usb_strip_leading_zeros), sound_tone=VALUES(sound_tone), camera_facing_mode=VALUES(camera_facing_mode)");
+            enable_scanning=VALUES(enable_scanning), checkin_start=VALUES(checkin_start), checkin_end=VALUES(checkin_end), late_starts_at=VALUES(late_starts_at), checkout_start=VALUES(checkout_start), checkout_end=VALUES(checkout_end), auto_send_sms=VALUES(auto_send_sms), auto_mark_absent=VALUES(auto_mark_absent), absent_process_time=VALUES(absent_process_time), working_days=VALUES(working_days), scan_debounce_seconds=VALUES(scan_debounce_seconds), scan_result_popup_seconds=VALUES(scan_result_popup_seconds), usb_strip_leading_zeros=VALUES(usb_strip_leading_zeros), sound_tone=VALUES(sound_tone), camera_facing_mode=VALUES(camera_facing_mode), scanner_class_name=VALUES(scanner_class_name)");
         
         if (!$stmt) {
             $this->conn->rollback();
             return ['success' => false, 'message' => 'Database error preparing settings.'];
         }
 
-        $stmt->bind_param("iisssssiississs", $this->institution_id, $en, $cs, $ce, $ls, $os, $oe, $auto, $am_absent, $ap_time, $wd, $debounce, $strip_zeros, $sound_tone, $camera_mode);
+        $stmt->bind_param("iisssssiissiiisss", $this->institution_id, $en, $cs, $ce, $ls, $os, $oe, $auto, $am_absent, $ap_time, $wd, $debounce, $popup_seconds, $strip_zeros, $sound_tone, $camera_mode, $scanner_class);
         $saved = $stmt->execute();
         $stmt->close();
 

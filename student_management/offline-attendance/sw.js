@@ -1,12 +1,14 @@
-const CACHE_NAME = 'scholaraims-offline-attendance-v11';
+const CACHE_NAME = 'scholaraims-offline-attendance-v41';
 const SYNC_TAG = 'scholaraims-attendance-sync';
 const APP_SHELL = [
   './',
   './index.html',
   './app.css',
+  '../assets/vendors/font-awesome-6/css/all.min.css',
+  '../assets/vendors/font-awesome-6/webfonts/fa-solid-900.woff2',
   './app.js',
   './manifest.webmanifest',
-  '../assets/js/kiosk_offline.js',
+  '../assets/js/kiosk_offline.js?v=41',
   '../assets/img/scholaraims_logo.png',
   '../assets/img/scholaraims_favicon.png'
 ];
@@ -97,15 +99,23 @@ async function synchronizePendingScans() {
         roll_no: event.roll_no,
         captured_at: event.captured_at
       }));
-      const response = await fetch(config.apiUrl, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${config.deviceToken}`,
-          'X-Kiosk-Token': config.deviceToken,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ action: 'sync', events, device_now: deviceTimestamp(config.timeZone) })
-      });
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 12000);
+      let response;
+      try {
+        response = await fetch(config.apiUrl, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${config.deviceToken}`,
+            'X-Kiosk-Token': config.deviceToken,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ action: 'sync', events, device_now: deviceTimestamp(config.timeZone) }),
+          signal: controller.signal
+        });
+      } finally {
+        clearTimeout(timeoutId);
+      }
       const data = await response.json();
       if (!response.ok || !data.success) throw new Error(data.message || 'Background attendance synchronization failed.');
 

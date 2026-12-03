@@ -14,6 +14,8 @@
     let dbPromise = null;
     let syncPromise = null;
     let serverReachable = navigator.onLine;
+    let authenticationFailed = false;
+    let storagePersistenceWarning = false;
 
     function isNetworkError(error) {
         return error?.name === 'TypeError' || error?.name === 'AbortError';
@@ -83,8 +85,10 @@
         if (!response.ok || !data.success) {
             const error = new Error(data.message || 'Kiosk device request failed.');
             error.status = response.status;
+            if (response.status === 401) authenticationFailed = true;
             throw error;
         }
+        authenticationFailed = false;
         return data;
     }
 
@@ -238,6 +242,26 @@
             : (context.selectedDate || formatCapturedAt(new Date()).slice(0, 10));
     }
 
+    function attendancePolicyWarning(policy, capturedAt) {
+        if (!policy) return '';
+        if (!policy.enabled) return 'Attendance scanning is disabled in the current server settings.';
+        if (!policy.working_day) return 'Attendance scanning is not scheduled for this day.';
+        const time = String(capturedAt || '').slice(11, 19);
+        const checkinEnd = policy.checkin_end && policy.checkin_end !== '00:00:00'
+            ? policy.checkin_end
+            : policy.checkout_start;
+        const effectiveCheckinEnd = policy.late_starts_at && policy.late_starts_at > checkinEnd
+            ? policy.late_starts_at
+            : checkinEnd;
+        const inCheckin = policy.checkin_start && effectiveCheckinEnd
+            && time >= policy.checkin_start && time < effectiveCheckinEnd;
+        const inCheckout = policy.checkout_start && policy.checkout_end
+            && time >= policy.checkout_start && time <= policy.checkout_end;
+        return inCheckin || inCheckout
+            ? ''
+            : 'Outside the configured attendance window; the server will verify this scan.';
+    }
+
     function createEventId() {
         if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
         return `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}-${Math.random().toString(16).slice(2)}`;
@@ -255,24 +279,39 @@
 
     async function publishStatus() {
         const db = await openDatabase();
-        const [pending, failed, rosterMeta, storage] = await Promise.all([
+        const [pending, failed, rosterMeta, rosterCount, storage] = await Promise.all([
             getScansByStatus('pending'),
             getScansByStatus('failed'),
             requestResult(db.transaction('meta', 'readonly').objectStore('meta').get('roster')),
+            requestResult(db.transaction('roster', 'readonly').objectStore('roster').count()),
             navigator.storage?.estimate ? navigator.storage.estimate().catch(() => ({})) : Promise.resolve({})
         ]);
         const oldestPendingAt = pending.reduce((oldest, scan) => !oldest || scan.captured_at < oldest ? scan.captured_at : oldest, '');
+        const oldestQueuedAt = pending.reduce((oldest, scan) => {
+            const queuedAt = Number(scan.queued_at_ms || 0);
+            return queuedAt > 0 && (!oldest || queuedAt < oldest) ? queuedAt : oldest;
+        }, 0);
         const rosterGeneratedAt = rosterMeta?.generated_at || '';
+        const rosterDate = rosterMeta?.date || '';
         const rosterAge = rosterGeneratedAt ? Date.now() - Date.parse(rosterGeneratedAt) : Number.POSITIVE_INFINITY;
         const storageRatio = storage.quota ? Number(storage.usage || 0) / Number(storage.quota) : 0;
         window.dispatchEvent(new CustomEvent('attendance-offline-status', {
             detail: {
                 online: navigator.onLine && serverReachable,
+                authenticationFailed,
                 pending: pending.length,
                 failed: failed.length,
+                rosterCount,
                 oldestPendingAt,
+                oldestPendingAgeMs: oldestQueuedAt ? Math.max(0, Date.now() - oldestQueuedAt) : 0,
                 rosterGeneratedAt,
-                rosterStale: rosterAge > 24 * 60 * 60 * 1000,
+                rosterDate,
+                attendanceClass: rosterMeta?.attendance_class || context.attendanceClass || '',
+                attendanceClasses: rosterMeta?.attendance_classes || context.attendanceClasses || [],
+                classCounts: rosterMeta?.class_counts || {},
+                rosterStale: rosterDate !== attendanceDate() || rosterAge > 24 * 60 * 60 * 1000,
+                policyWarning: attendancePolicyWarning(rosterMeta?.attendance_policy, formatCapturedAt(new Date())),
+                storagePersistenceWarning,
                 storageWarning: storageRatio >= 0.8 || pending.length + failed.length >= 5000
             }
         }));
@@ -283,6 +322,7 @@
         if (context.deviceToken && context.apiUrl) {
             const data = await deviceRequest('roster', { date: attendanceDate() });
             await storeRoster(data);
+            await publishStatus();
             return true;
         }
         const body = new FormData();
@@ -295,7 +335,15 @@
         if (!response.ok || !data.success) throw new Error(data.message || 'Offline roster refresh failed.');
 
         await storeRoster(data);
+        await publishStatus();
         return true;
+    }
+
+    function refreshRosterSafely() {
+        refreshRoster().catch(error => {
+            console.error(error);
+            publishStatus().catch(console.error);
+        });
     }
 
     async function storeRoster(data) {
@@ -307,29 +355,46 @@
                 key: 'roster',
                 version: data.roster_version,
                 generated_at: data.generated_at,
-                date: data.date
+                date: data.date,
+                attendance_class: data.attendance_class || '',
+                attendance_classes: data.attendance_classes || [],
+                class_counts: data.class_counts || {},
+                attendance_policy: data.attendance_policy || null
             });
         });
     }
 
-    async function queueScan(rollNo, capturedAt) {
+    async function queueScan(rollNo, capturedAt, selectedClasses = null) {
         const timestamp = capturedAt || formatCapturedAt(new Date());
         if (attendanceDate() !== timestamp.slice(0, 10)) {
             throw new Error('Offline scanning is available only for the current attendance date.');
         }
+        const db = await openDatabase();
+        const rosterMeta = await requestResult(db.transaction('meta', 'readonly').objectStore('meta').get('roster'));
         const student = await getStudent(rollNo);
+        const requiredClasses = Array.isArray(selectedClasses)
+            ? selectedClasses
+            : (rosterMeta?.attendance_classes || context.attendanceClasses || []);
+        const requiredClassLabel = requiredClasses.join(', ');
+        if (requiredClasses.length && (!student || !requiredClasses.includes(String(student.class_name || '').trim()))) {
+            throw new Error(student
+                ? `${student.name} belongs to ${student.class_name || 'an unassigned class'}, not ${requiredClassLabel}.`
+                : `This card is not in the cached roster for ${requiredClassLabel}.`);
+        }
+        const policyWarning = attendancePolicyWarning(rosterMeta?.attendance_policy, timestamp);
         const event = {
             event_id: createEventId(),
             roll_no: rollNo,
             captured_at: timestamp,
             status: 'pending',
             attempts: 0,
+            queued_at_ms: Date.now(),
             error: ''
         };
         await transaction('scans', 'readwrite', tx => tx.objectStore('scans').put(event));
         await scheduleBackgroundSync();
         await publishStatus();
-        return { event, student: student || null };
+        return { event, student: student || null, policyWarning };
     }
 
     async function scheduleBackgroundSync() {
@@ -383,6 +448,7 @@
                     await publishStatus();
                     return { success: false, offline: true };
                 }
+                if (error.status === 401) await publishStatus();
                 throw error;
             } finally {
                 clearTimeout(timeoutId);
@@ -466,13 +532,18 @@
     }
 
     async function initialize() {
-        if (!('indexedDB' in window)) return;
+        if (!window.indexedDB) throw new Error('Durable local storage is unavailable. Enable browser storage before using this attendance terminal.');
+        if (navigator.storage?.persisted) {
+            let persisted = await navigator.storage.persisted().catch(() => false);
+            if (!persisted && navigator.storage.persist) persisted = await navigator.storage.persist().catch(() => false);
+            storagePersistenceWarning = !persisted;
+        }
         await openDatabase();
         await migrateLegacySessionQueues();
         await classifyExpiredPending();
         await publishStatus();
         if (navigator.onLine) {
-            refreshRoster().catch(console.error);
+            refreshRosterSafely();
             syncPending().catch(console.error);
         }
     }
@@ -483,13 +554,13 @@
     window.saOfflineAttendanceOnlineHandler = () => {
         serverReachable = true;
         publishStatus().catch(console.error);
-        refreshRoster().catch(console.error);
+        refreshRosterSafely();
         syncPending().catch(console.error);
     };
     window.saOfflineAttendanceOfflineHandler = () => publishStatus().catch(console.error);
     window.saOfflineAttendanceVisibilityHandler = () => {
         if (!document.hidden && navigator.onLine) {
-            refreshRoster().catch(console.error);
+            refreshRosterSafely();
             syncPending().catch(console.error);
         }
     };
@@ -499,7 +570,7 @@
     if (window.saOfflineAttendanceRefreshTimer) clearInterval(window.saOfflineAttendanceRefreshTimer);
     window.saOfflineAttendanceRefreshTimer = setInterval(() => {
         if (!navigator.onLine) return;
-        refreshRoster().catch(console.error);
+        refreshRosterSafely();
         syncPending().catch(console.error);
     }, 5 * 60 * 1000);
 
@@ -509,6 +580,7 @@
         formatCapturedAt,
         queueScan,
         refreshRoster,
+        refreshStatus: publishStatus,
         syncPending,
         getFailedScans: () => getScansByStatus('failed'),
         retryFailed,

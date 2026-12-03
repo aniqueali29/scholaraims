@@ -84,8 +84,8 @@
                 generateOfflineDeviceKey(el);
             } else if (action === 'copy-offline-device-key') {
                 copyOfflineDeviceKey();
-            } else if (action === 'load-offline-devices') {
-                loadOfflineDevices();
+            } else if (action === 'toggle-offline-devices') {
+                toggleOfflineDevices(el);
             } else if (action === 'revoke-offline-device') {
                 revokeOfflineDevice(parseInt(el.dataset.deviceId || '0', 10));
             }
@@ -164,46 +164,56 @@
         try {
             const data = await offlineDeviceRequest('list_offline_devices');
             registry.replaceChildren();
-            if (!data.devices?.length) {
-                registry.textContent = 'No attendance devices are registered.';
+            const devices = (Array.isArray(data.devices) ? data.devices : []).filter(device => device.status === 'active');
+            if (!devices.length) {
+                registry.textContent = 'No active attendance devices.';
                 return;
             }
-            data.devices.forEach(device => {
+            devices.forEach(device => {
                 const row = document.createElement('div');
-                row.className = 'border rounded p-2 mb-2 bg-body';
+                row.className = 'border rounded px-2 py-1 mb-1 bg-body';
                 const heading = document.createElement('div');
                 heading.className = 'd-flex justify-content-between gap-2';
                 const name = document.createElement('strong');
+                name.className = 'small';
                 name.textContent = device.device_name;
                 const badge = document.createElement('span');
                 const failures = Number(device.consecutive_sync_failures || 0);
+                const rejected = Number(device.rejected_event_count || 0);
                 const skew = Math.abs(Number(device.last_clock_skew_seconds || 0));
                 const stale = !device.last_seen_at || Date.now() - Date.parse(String(device.last_seen_at).replace(' ', 'T')) > 15 * 60 * 1000;
                 const pairingExpired = !device.paired_at && device.pairing_expires_at && Date.now() > Date.parse(String(device.pairing_expires_at).replace(' ', 'T'));
-                const unhealthy = device.status !== 'active' || !device.paired_at || failures > 0 || skew > 300 || stale;
+                const unhealthy = !device.paired_at || failures > 0 || rejected > 0 || skew > 300 || stale;
                 badge.className = `badge ${unhealthy ? 'text-bg-warning' : 'text-bg-success'}`;
-                badge.textContent = device.status !== 'active' ? 'Revoked' : pairingExpired ? 'Setup key expired' : !device.paired_at ? 'Waiting to pair' : unhealthy ? 'Needs attention' : 'Healthy';
+                badge.textContent = pairingExpired ? 'Setup key expired' : !device.paired_at ? 'Waiting to pair' : rejected ? `${rejected} rejected` : unhealthy ? 'Needs attention' : 'Healthy';
                 heading.append(name, badge);
                 const detail = document.createElement('small');
-                detail.className = 'd-block text-muted mt-1';
+                detail.className = 'd-block text-muted lh-sm';
                 detail.textContent = !device.paired_at
                     ? `Setup key expires: ${device.pairing_expires_at || 'Unknown'}`
-                    : `Last contact: ${device.last_seen_at || 'Never'} · Last sync: ${device.last_successful_sync_at || 'No scans yet'} · Failures: ${failures} · Clock drift: ${device.last_clock_skew_seconds ?? 'Unknown'}s · Credential expires: ${device.credential_expires_at || 'Legacy / rotating on next start'}`;
+                    : `Last contact: ${device.last_seen_at || 'Never'} · Last sync: ${device.last_successful_sync_at || 'No scans yet'} · Failures: ${failures} · Rejected (24h): ${rejected}${device.last_rejected_at ? ` at ${device.last_rejected_at}` : ''} · Last error: ${device.last_error_code || 'None'} · Clock drift: ${device.last_clock_skew_seconds ?? 'Unknown'}s · Credential expires: ${device.credential_expires_at || 'Legacy / rotating on next start'}`;
                 row.append(heading, detail);
-                if (device.status === 'active') {
-                    const revoke = document.createElement('button');
-                    revoke.type = 'button';
-                    revoke.className = 'btn btn-sm btn-outline-danger mt-2';
-                    revoke.dataset.globalAttendanceAction = 'revoke-offline-device';
-                    revoke.dataset.deviceId = device.id;
-                    revoke.textContent = 'Revoke device';
-                    row.append(revoke);
-                }
+                const revoke = document.createElement('button');
+                revoke.type = 'button';
+                revoke.className = 'btn btn-sm btn-outline-danger px-2 py-0 mt-1';
+                revoke.dataset.globalAttendanceAction = 'revoke-offline-device';
+                revoke.dataset.deviceId = device.id;
+                revoke.textContent = 'Revoke device';
+                row.append(revoke);
                 registry.append(row);
             });
         } catch (error) {
             registry.textContent = error.message || 'Attendance device health could not be loaded.';
         }
+    }
+
+    function toggleOfflineDevices(button) {
+        const registry = document.getElementById('offlineDeviceRegistry');
+        if (!registry) return;
+        registry.hidden = !registry.hidden;
+        button.textContent = registry.hidden ? 'Show devices' : 'Hide devices';
+        button.setAttribute('aria-expanded', registry.hidden ? 'false' : 'true');
+        if (!registry.hidden) loadOfflineDevices();
     }
 
     function revokeOfflineDevice(deviceId) {
@@ -430,10 +440,11 @@
         }
         if (overlay) overlay.classList.add('show');
 
+        const popupSeconds = Math.max(1, Math.min(30, parseInt(window.kioskSettings?.scan_result_popup_seconds, 10) || 3));
         clearTimeout(scanTimeout);
         scanTimeout = setTimeout(() => {
             if (overlay) overlay.classList.remove('show');
-        }, 2000);
+        }, popupSeconds * 1000);
     }
 
     window.changeDate = function (newDate) {
@@ -816,6 +827,16 @@
     // Modal Settings AJAX Submission
     var kioskSettingsForm = document.getElementById('kioskSettingsForm');
     if (kioskSettingsForm) {
+        const allClasses = kioskSettingsForm.querySelector('#scanner_class_all');
+        const classChoices = Array.from(kioskSettingsForm.querySelectorAll('.js-scanner-class'));
+        allClasses?.addEventListener('change', () => {
+            if (allClasses.checked) classChoices.forEach(choice => { choice.checked = false; });
+        });
+        classChoices.forEach(choice => choice.addEventListener('change', () => {
+            if (choice.checked && allClasses) allClasses.checked = false;
+            if (allClasses && !classChoices.some(item => item.checked)) allClasses.checked = true;
+        }));
+
         kioskSettingsForm.addEventListener('submit', function (e) {
             e.preventDefault();
             const submitBtn = this.querySelector('.cg-btn-save');
@@ -877,6 +898,7 @@
         if (!status) return;
         const detail = event.detail || {};
         const label = status.querySelector('span');
+        const syncDelayed = Number(detail.pending || 0) > 0 && Number(detail.oldestPendingAgeMs || 0) >= 10 * 60 * 1000;
         status.classList.remove('btn-outline-secondary', 'btn-outline-success', 'btn-outline-warning', 'btn-outline-danger');
         if ((detail.failed || 0) > 0) {
             status.classList.add('btn-outline-danger');
@@ -888,6 +910,11 @@
             status.dataset.needsReview = '0';
             status.title = 'Synchronize attendance saved on this device';
             if (label) label.textContent = `Offline • ${detail.pending || 0} saved`;
+        } else if (syncDelayed) {
+            status.classList.add('btn-outline-warning');
+            status.dataset.needsReview = '0';
+            status.title = 'Pending attendance has not synchronized for over 10 minutes';
+            if (label) label.textContent = `${detail.pending} sync delayed`;
         } else {
             status.classList.add('btn-outline-success');
             status.dataset.needsReview = '0';
@@ -960,7 +987,5 @@
         }
     };
     document.addEventListener('visibilitychange', window.globalScannerVisibilityHandler);
-
-    loadOfflineDevices();
 
 })();

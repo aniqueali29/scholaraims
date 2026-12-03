@@ -3,13 +3,111 @@
 
   const setup = document.getElementById('setupRequired');
   const scanner = document.getElementById('scanner');
+  const scanForm = document.getElementById('scanForm');
   const input = document.getElementById('cardInput');
   const result = document.getElementById('result');
+  const scanResultModal = document.getElementById('scanResultModal');
+  const scanResultClose = document.getElementById('scanResultClose');
+  const scanResultVisual = document.getElementById('scanResultVisual');
+  const scanResultIcon = document.getElementById('scanResultIcon');
+  const scanResultState = document.getElementById('scanResultState');
+  const scanResultName = document.getElementById('scanResultName');
+  const scanResultMeta = document.getElementById('scanResultMeta');
+  const scanResultMessage = document.getElementById('scanResultMessage');
   const status = document.getElementById('networkStatus');
+  const deviceMeta = document.getElementById('deviceMeta');
+  const deviceState = document.getElementById('deviceState');
+  const institutionName = document.getElementById('institutionName');
+  const institutionLogo = document.getElementById('institutionLogo');
+  const institutionFavicon = document.getElementById('institutionFavicon');
+  const terminalClock = document.getElementById('terminalClock');
+  const terminalDate = document.getElementById('terminalDate');
+  const queueSummary = document.getElementById('queueSummary');
+  const lastSync = document.getElementById('lastSync');
+  const lastSyncTime = document.getElementById('lastSyncTime');
+  const totalStudentCount = document.getElementById('totalStudentCount');
+  const studentCountScope = document.getElementById('studentCountScope');
+  const markedCount = document.getElementById('markedCount');
+  const reviewCount = document.getElementById('reviewCount');
+  const rosterStatus = document.getElementById('rosterStatus');
   const retrySync = document.getElementById('retrySync');
   const failedScans = document.getElementById('failedScans');
   const failedScanList = document.getElementById('failedScanList');
+  const submitScan = scanForm.querySelector('button[type="submit"]');
   let wakeLock = null;
+  let terminalTimeZone = 'Asia/Karachi';
+  let startupClockWarning = false;
+  let scanDebounceMs = 3000;
+  let stripLeadingZeros = false;
+  let soundTone = 'crystal_beep';
+  let scanResultDurationMs = 3000;
+  let terminalOnline = navigator.onLine;
+  let audioContext = null;
+  let runtimeConfig = null;
+  let selectedClass = '';
+  let lastQueuedRoll = '';
+  let lastQueuedAt = 0;
+  let scanResultTimer = 0;
+  const markedEventIds = new Set();
+
+  function formatTerminalTime(date, includeDate = false) {
+    return new Intl.DateTimeFormat('en-PK', {
+      timeZone: terminalTimeZone,
+      ...(includeDate ? { weekday: 'short', day: '2-digit', month: 'short' } : {}),
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true
+    }).format(date);
+  }
+
+  function updateClock() {
+    const now = new Date();
+    terminalClock.dateTime = now.toISOString();
+    terminalDate.textContent = new Intl.DateTimeFormat('en-PK', {
+      timeZone: terminalTimeZone, weekday: 'short', day: '2-digit', month: 'short', year: 'numeric'
+    }).format(now);
+    terminalClock.textContent = `${formatTerminalTime(now)} (${terminalTimeZone})`;
+  }
+
+  function setDeviceHealth(state, label) {
+    deviceMeta.className = `device-meta ${state || ''}`.trim();
+    deviceState.textContent = label;
+  }
+
+  function unlockAudio() {
+    if (soundTone === 'muted' || soundTone === 'voice_alert') return;
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContext) return;
+    audioContext ||= new AudioContext();
+    if (audioContext.state === 'suspended') audioContext.resume().catch(() => {});
+  }
+
+  function playFeedback(type, studentName = '') {
+    if (soundTone === 'muted') return;
+    if (soundTone === 'voice_alert' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window) {
+      const message = type === 'success'
+        ? `${studentName || 'Student'}, attendance saved`
+        : (type === 'warning' ? 'Scan saved for review' : 'Scan needs attention');
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(new SpeechSynthesisUtterance(message));
+      return;
+    }
+    unlockAudio();
+    if (!audioContext) return;
+    const frequencies = type === 'success'
+      ? (soundTone === 'pleasant_chime' ? [523, 659, 784] : [880])
+      : (type === 'warning' ? [440, 330] : [220, 180]);
+    frequencies.forEach((frequency, index) => {
+      const oscillator = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      const startsAt = audioContext.currentTime + index * 0.11;
+      oscillator.frequency.value = frequency;
+      gain.gain.setValueAtTime(0.0001, startsAt);
+      gain.gain.exponentialRampToValueAtTime(0.12, startsAt + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startsAt + 0.1);
+      oscillator.connect(gain).connect(audioContext.destination);
+      oscillator.start(startsAt);
+      oscillator.stop(startsAt + 0.11);
+    });
+  }
 
   async function keepScreenAwake() {
     if (!('wakeLock' in navigator) || document.hidden || wakeLock) return;
@@ -24,7 +122,7 @@
   function restoreScannerFocus() {
     if (scanner.hidden || document.hidden) return;
     const tag = document.activeElement?.tagName || '';
-    if (!['INPUT', 'BUTTON', 'TEXTAREA', 'SELECT'].includes(tag)) input.focus();
+    if (!['INPUT', 'BUTTON', 'TEXTAREA', 'SELECT'].includes(tag)) input.focus({ preventScroll: true });
   }
 
   function registryConfig() {
@@ -58,6 +156,22 @@
     });
   }
 
+  function clearRegistryConfig() {
+    return new Promise((resolve, reject) => {
+      const open = indexedDB.open('scholaraims-attendance-registry', 1);
+      open.onupgradeneeded = () => {
+        if (!open.result.objectStoreNames.contains('config')) open.result.createObjectStore('config', { keyPath: 'key' });
+      };
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const tx = open.result.transaction('config', 'readwrite');
+        tx.objectStore('config').delete('current');
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+      };
+    });
+  }
+
   async function bootstrapDevice(deviceToken) {
     const apiUrl = new URL('../attendance_kiosk_api.php', window.location.href).href;
     const response = await fetch(apiUrl, {
@@ -72,17 +186,59 @@
       sessionId: Number(data.session_id),
       deviceId: Number(data.device_id),
       deviceName: data.device_name,
+      institutionName: data.institution_name || 'ScholarAIMS',
+      institutionLogoUrl: data.institution_logo_url || '',
+      institutionFaviconUrl: data.institution_favicon_url || '',
       deviceToken: data.device_token || deviceToken,
       apiUrl: data.api_url || apiUrl,
       appUrl: data.app_url || window.location.href,
-      timeZone: data.time_zone || 'Asia/Karachi'
+      timeZone: data.time_zone || 'Asia/Karachi',
+      serverTime: data.server_time || '',
+      scanDebounceSeconds: Number(data.scanner_settings?.scan_debounce_seconds || 3),
+      scanResultPopupSeconds: Number(data.scanner_settings?.scan_result_popup_seconds || 3),
+      stripLeadingZeros: Boolean(data.scanner_settings?.usb_strip_leading_zeros),
+      soundTone: data.scanner_settings?.sound_tone || 'crystal_beep',
+      attendanceClass: data.scanner_settings?.attendance_class || '',
+      attendanceClasses: data.scanner_settings?.attendance_classes || []
     };
+  }
+
+  function applyRuntimeConfig(config, freshServerTime = '') {
+    institutionName.textContent = config.institutionName || 'ScholarAIMS';
+    institutionLogo.alt = config.institutionName ? `${config.institutionName} logo` : '';
+    institutionLogo.src = config.institutionLogoUrl || '../assets/img/scholaraims_favicon.png';
+    institutionFavicon.href = config.institutionFaviconUrl || '../assets/img/scholaraims_favicon.png';
+    institutionLogo.onerror = () => {
+      institutionLogo.onerror = null;
+      institutionLogo.src = '../assets/img/scholaraims_favicon.png';
+    };
+    terminalTimeZone = config.timeZone || 'Asia/Karachi';
+    scanDebounceMs = Math.max(1000, Math.min(10000, Number(config.scanDebounceSeconds || 3) * 1000));
+    scanResultDurationMs = Math.max(1000, Math.min(30000, Number(config.scanResultPopupSeconds || 3) * 1000));
+    scanResultModal.style.setProperty('--scan-result-duration', `${scanResultDurationMs}ms`);
+    stripLeadingZeros = Boolean(config.stripLeadingZeros);
+    soundTone = config.soundTone || 'crystal_beep';
+    selectedClass = config.attendanceClass || '';
+    studentCountScope.textContent = selectedClass || 'All classes';
+    const serverTime = Date.parse(freshServerTime);
+    startupClockWarning = Number.isFinite(serverTime) && Math.abs(Date.now() - serverTime) > 5 * 60 * 1000;
+    updateClock();
+  }
+
+  async function refreshDeviceRegistration() {
+    if (!navigator.onLine || !runtimeConfig?.deviceToken) return;
+    const refreshed = await bootstrapDevice(runtimeConfig.deviceToken);
+    Object.assign(runtimeConfig, refreshed);
+    if (window.kioskOfflineContext) Object.assign(window.kioskOfflineContext, refreshed);
+    await saveRegistryConfig(runtimeConfig);
+    applyRuntimeConfig(runtimeConfig, refreshed.serverTime);
+    await window.SAOfflineAttendance?.refreshStatus?.();
   }
 
   function loadEngine() {
     return new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = '../assets/js/kiosk_offline.js';
+      script.src = '../assets/js/kiosk_offline.js?v=40';
       script.onload = resolve;
       script.onerror = () => reject(new Error('The offline attendance engine could not be loaded.'));
       document.head.appendChild(script);
@@ -92,8 +248,41 @@
   function setResult(message, type) {
     result.innerHTML = '<span class="result-dot"></span><span></span>';
     result.lastElementChild.textContent = message;
-    result.className = `result ${type || ''}`.trim();
+    result.className = `result sr-only ${type || ''}`.trim();
+    result.hidden = false;
   }
+
+  function closeScanResult() {
+    window.clearTimeout(scanResultTimer);
+    scanResultModal.classList.remove('is-timing');
+    if (scanResultModal.open) scanResultModal.close();
+  }
+
+  function showScanResult({ type = 'success', state, name, rollNo, className, section, message, autoClose = true }) {
+    const safeType = ['pending', 'success', 'warning', 'error'].includes(type) ? type : 'success';
+    const icon = safeType === 'pending' ? 'fa-spinner fa-spin' : (safeType === 'success' ? 'fa-check' : (safeType === 'warning' ? 'fa-hourglass-half' : 'fa-xmark'));
+    scanResultVisual.className = `scan-result-visual ${safeType}`;
+    scanResultIcon.className = `fa-solid ${icon}`;
+    scanResultState.textContent = state || (safeType === 'success' ? 'SAVED ON THIS DEVICE' : (safeType === 'warning' ? 'SAVED FOR REVIEW' : 'SCAN NEEDS REVIEW'));
+    scanResultName.textContent = name || (safeType === 'error' ? 'Scan failed' : 'Scan saved');
+    scanResultMeta.textContent = [rollNo, className, section].filter(Boolean).join(' · ');
+    scanResultMessage.textContent = message || (safeType === 'success' ? 'Pending synchronization' : 'This scan needs attention.');
+    if (!scanResultModal.open) scanResultModal.showModal();
+    scanResultModal.classList.remove('is-closing');
+    scanResultModal.classList.remove('is-timing');
+    window.clearTimeout(scanResultTimer);
+    if (autoClose) {
+      void scanResultModal.offsetWidth;
+      scanResultModal.classList.add('is-timing');
+      scanResultTimer = window.setTimeout(closeScanResult, scanResultDurationMs);
+    }
+  }
+
+  scanResultClose.addEventListener('click', closeScanResult);
+  scanResultModal.addEventListener('close', () => {
+    window.clearTimeout(scanResultTimer);
+    if (!input.disabled) input.focus({ preventScroll: true });
+  });
 
   function focusReviewPanel() {
     if (window.location.hash !== '#needs-review' || failedScans.hidden) return;
@@ -136,48 +325,177 @@
 
   window.addEventListener('attendance-offline-status', event => {
     const detail = event.detail || {};
+    if (typeof detail.attendanceClass === 'string') {
+      selectedClass = detail.attendanceClass;
+      const classCounts = Object.entries(detail.classCounts || {});
+      studentCountScope.textContent = classCounts.length
+        ? classCounts.map(([name, count]) => `${name}: ${count}`).join(' · ')
+        : (selectedClass || 'All classes');
+    }
+    terminalOnline = Boolean(detail.online);
+    const pending = Number(detail.pending || 0);
+    const failed = Number(detail.failed || 0);
+    const syncDelayed = pending > 0 && Number(detail.oldestPendingAgeMs || 0) >= 10 * 60 * 1000;
     status.className = 'status';
-    if ((detail.failed || 0) > 0) {
+    queueSummary.textContent = `${pending} pending · ${failed} need review`;
+    totalStudentCount.textContent = String(Number(detail.rosterCount || 0));
+    reviewCount.textContent = String(failed);
+    input.disabled = Boolean(detail.authenticationFailed || startupClockWarning);
+    submitScan.disabled = Boolean(detail.authenticationFailed || startupClockWarning);
+    if (detail.rosterGeneratedAt && lastSync.textContent === 'Waiting for first server sync') {
+      lastSync.textContent = `Roster refreshed: ${formatTerminalTime(new Date(detail.rosterGeneratedAt))}`;
+    }
+    if (detail.rosterGeneratedAt) {
+      rosterStatus.textContent = formatTerminalTime(new Date(detail.rosterGeneratedAt));
+    }
+    if (detail.authenticationFailed) {
       status.classList.add('failed');
-      status.textContent = `${detail.failed} scan(s) need review`;
+      status.textContent = `Device authorization required • ${pending} saved`;
+      setDeviceHealth('danger', 'AUTHORIZATION REQUIRED');
+      setResult('This device credential has expired or been revoked. Reconnect it with a new setup key before scanning.', 'error');
+    } else if (startupClockWarning) {
+      status.classList.add('failed');
+      status.textContent = 'Computer clock needs correction';
+      setDeviceHealth('danger', 'CLOCK NEEDS CORRECTION');
+    } else if (failed > 0) {
+      status.classList.add('failed');
+      status.textContent = `${failed} scan(s) need review`;
+      setDeviceHealth('danger', 'REVIEW REQUIRED');
     } else if (detail.storageWarning) {
       status.classList.add('failed');
       status.textContent = 'Local storage is nearly full — synchronize and review this device';
-    } else if (detail.rosterStale) {
-      status.classList.add('offline');
-      status.textContent = `Roster refresh overdue • ${detail.pending || 0} saved`;
+      setDeviceHealth('danger', 'STORAGE WARNING');
     } else if (!detail.online) {
       status.classList.add('offline');
-      status.textContent = `Offline • ${detail.pending || 0} saved`;
+      status.textContent = `Offline • ${pending} saved`;
+      setDeviceHealth('warning', detail.rosterStale
+        ? 'OFFLINE · ROSTER OVERDUE'
+        : (detail.storagePersistenceWarning ? 'OFFLINE · STORAGE RISK' : 'OFFLINE · SAVING LOCALLY'));
+    } else if (detail.rosterStale) {
+      status.classList.add('offline');
+      status.textContent = `Roster refresh overdue • ${pending} saved`;
+      setDeviceHealth('warning', 'ROSTER OVERDUE');
+    } else if (detail.policyWarning) {
+      status.classList.add('offline');
+      status.textContent = `${detail.online ? 'Online' : 'Offline'} • ${detail.policyWarning}`;
+      setDeviceHealth('warning', 'SCHEDULE WARNING');
+    } else if (syncDelayed) {
+      status.classList.add('offline');
+      status.textContent = `Online • ${pending} scan(s) have not synchronized for over 10 minutes`;
+      setDeviceHealth('warning', 'SYNC DELAYED');
+    } else if (detail.storagePersistenceWarning) {
+      status.classList.add('offline');
+      status.textContent = 'Local storage is not protected from browser cleanup';
+      setDeviceHealth('warning', 'STORAGE NOT PROTECTED');
     } else {
-      status.textContent = detail.pending ? `Online • ${detail.pending} synchronizing` : 'Online • synchronized';
+      status.textContent = pending ? `Online • ${pending} synchronizing` : 'Online • synchronized';
+      setDeviceHealth('', pending ? 'ONLINE · SYNCING' : 'DEVICE HEALTHY');
     }
-    retrySync.hidden = (detail.pending || 0) === 0;
+    retrySync.hidden = pending === 0 || Boolean(detail.authenticationFailed);
     renderFailedScans().catch(console.error);
   });
 
   window.addEventListener('attendance-offline-synced', event => {
     if (event.detail?.device_health?.clock_warning) {
+      startupClockWarning = true;
+      input.disabled = true;
+      submitScan.disabled = true;
+      status.className = 'status failed';
+      status.textContent = 'Computer clock needs correction';
+      setDeviceHealth('danger', 'CLOCK NEEDS CORRECTION');
       setResult('This computer clock differs from the server by more than five minutes. Correct the Windows date and time.', 'error');
+      playFeedback('error');
       return;
     }
+    const syncedAt = new Date();
+    lastSyncTime.textContent = formatTerminalTime(syncedAt);
+    lastSync.textContent = 'Attendance synchronized';
     const results = event.detail?.results || [];
+    results.forEach(item => {
+      const eventId = String(item?.event_id || '');
+      if (item?.success && eventId) markedEventIds.add(eventId);
+    });
+    markedCount.textContent = String(markedEventIds.size);
     const latest = results[results.length - 1];
     if (!latest) return;
-    setResult(latest.message || (latest.success ? 'Attendance synchronized.' : 'Attendance rejected.'), latest.success ? 'success' : 'error');
+    const latestMessage = latest.message || (latest.success ? 'Attendance synchronized.' : 'Attendance rejected.');
+    const latestLog = latest.log || {};
+    setResult(latestMessage, latest.success ? 'success' : 'error');
+    showScanResult({
+      type: latest.success ? 'success' : 'error',
+      state: latest.success ? (latest.already ? 'ALREADY RECORDED' : 'ATTENDANCE MARKED') : 'SCAN NEEDS REVIEW',
+      name: latest.name || (latest.success ? 'Attendance synchronized' : 'Scan failed'),
+      rollNo: latestLog.roll_no || latest.roll_no || '',
+      className: latestLog.class_name || latest.class_name || '',
+      section: latestLog.section || latest.section || '',
+      message: latestMessage
+    });
+    playFeedback(latest.success ? 'success' : 'error', latest.name || '');
   });
 
-  input.addEventListener('keyup', async event => {
-    if (event.key !== 'Enter') return;
-    const rollNo = input.value.trim();
+  scanForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    unlockAudio();
+    let rollNo = input.value.trim();
     input.value = '';
     if (!rollNo) return;
+    if (stripLeadingZeros) rollNo = rollNo.replace(/^0+/, '') || '0';
+    if (rollNo === lastQueuedRoll && Date.now() - lastQueuedAt < scanDebounceMs) {
+      const duplicateMessage = `${rollNo}: duplicate scan ignored.`;
+      setResult(duplicateMessage, 'success');
+      showScanResult({ type: 'warning', state: 'DUPLICATE IGNORED', name: 'Already scanned', rollNo, message: duplicateMessage });
+      playFeedback('warning');
+      input.focus({ preventScroll: true });
+      return;
+    }
     try {
       const queued = await window.SAOfflineAttendance.queueScan(rollNo);
-      setResult(`${queued.student?.name || rollNo}: saved on this device.`, 'success');
-      if (navigator.onLine) window.SAOfflineAttendance.syncPending().catch(error => setResult(error.message, 'error'));
+      lastQueuedRoll = rollNo;
+      lastQueuedAt = Date.now();
+      const student = queued.student || null;
+      const studentMeta = [student?.name, student?.class_name, student?.section].filter(Boolean).join(' · ');
+      const outcomeType = student && !queued.policyWarning ? 'success' : 'warning';
+      const outcomeMessage = queued.policyWarning
+        ? `${rollNo}: ${queued.policyWarning}`
+        : (student
+          ? `${studentMeta}: saved on this device.`
+          : `${rollNo}: saved, but not found in the cached roster. The server will verify it.`);
+      setResult(outcomeMessage, outcomeType);
+      if (terminalOnline) {
+        showScanResult({
+          type: 'pending',
+          state: 'VERIFYING ATTENDANCE',
+          name: student?.name || rollNo,
+          rollNo,
+          className: student?.class_name || '',
+          section: student?.section || '',
+          message: 'Checking this scan with the attendance server…',
+          autoClose: false
+        });
+        window.SAOfflineAttendance.syncPending().catch(error => {
+          setResult(error.message, 'error');
+          showScanResult({ type: 'error', name: student?.name || 'Synchronization failed', rollNo, message: error.message });
+          playFeedback('error');
+        });
+      } else {
+        showScanResult({
+          type: outcomeType,
+          state: queued.policyWarning ? 'SAVED FOR REVIEW' : 'SAVED ON THIS DEVICE',
+          name: student?.name || 'Unknown card',
+          rollNo,
+          className: student?.class_name || '',
+          section: student?.section || '',
+          message: queued.policyWarning || (student ? 'Pending synchronization' : 'The server will verify this scan when online.')
+        });
+        playFeedback(student && !queued.policyWarning ? 'success' : 'warning', student?.name || '');
+      }
     } catch (error) {
-      setResult(error.message || 'The scan could not be saved.', 'error');
+      const errorMessage = error.message || 'The scan could not be saved.';
+      setResult(errorMessage, 'error');
+      showScanResult({ type: 'error', name: 'Scan failed', rollNo, message: errorMessage });
+      playFeedback('error');
+    } finally {
+      input.focus({ preventScroll: true });
     }
   });
 
@@ -186,6 +504,14 @@
   });
 
   window.addEventListener('focus', restoreScannerFocus);
+  window.addEventListener('online', () => refreshDeviceRegistration().catch(error => {
+    if (/invalid|expired|revoked/i.test(error.message || '')) {
+      input.disabled = true;
+      submitScan.disabled = true;
+      setDeviceHealth('danger', 'AUTHORIZATION REQUIRED');
+      setResult(error.message, 'error');
+    }
+  }));
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
       keepScreenAwake();
@@ -198,14 +524,37 @@
     const retry = event.target.closest('[data-retry-event]');
     if (retry) {
       retry.disabled = true;
-      await window.SAOfflineAttendance.retryFailed(retry.dataset.retryEvent);
-      setResult('Corrected scan queued for server verification.', 'success');
+      try {
+        await window.SAOfflineAttendance.retryFailed(retry.dataset.retryEvent);
+        setResult('Corrected scan queued for server verification.', 'success');
+      } catch (error) {
+        retry.disabled = false;
+        setResult(error.message || 'The rejected scan could not be retried.', 'error');
+      }
       return;
     }
     const dismiss = event.target.closest('[data-dismiss-event]');
     if (!dismiss) return;
-    await window.SAOfflineAttendance.dismissFailed(dismiss.dataset.dismissEvent);
-    setResult('Rejected scan dismissed after review.', 'success');
+    if (dismiss.dataset.confirmDismiss !== '1') {
+      dismiss.dataset.confirmDismiss = '1';
+      dismiss.classList.add('confirm');
+      dismiss.textContent = 'Confirm dismiss';
+      window.setTimeout(() => {
+        if (!dismiss.isConnected) return;
+        delete dismiss.dataset.confirmDismiss;
+        dismiss.classList.remove('confirm');
+        dismiss.textContent = 'Dismiss';
+      }, 5000);
+      return;
+    }
+    dismiss.disabled = true;
+    try {
+      await window.SAOfflineAttendance.dismissFailed(dismiss.dataset.dismissEvent);
+      setResult('Rejected scan dismissed after review.', 'success');
+    } catch (error) {
+      dismiss.disabled = false;
+      setResult(error.message || 'The rejected scan could not be dismissed.', 'error');
+    }
   });
 
   document.getElementById('setupForm').addEventListener('submit', async event => {
@@ -229,6 +578,9 @@
   });
 
   (async () => {
+    if (!window.indexedDB) {
+      throw new Error('Durable local storage is unavailable. Enable browser storage before using this attendance terminal.');
+    }
     if ('serviceWorker' in navigator) {
       const updatingInstalledApp = Boolean(navigator.serviceWorker.controller);
       let refreshing = false;
@@ -247,22 +599,30 @@
     let config = await registryConfig();
     if (!config?.deviceToken || !config?.apiUrl) {
       document.getElementById('deviceName').textContent = 'New attendance terminal';
+      setDeviceHealth('warning', 'SETUP REQUIRED');
       setup.hidden = false;
       return;
     }
+    let freshServerTime = '';
     if (navigator.onLine) {
       try {
         config = await bootstrapDevice(config.deviceToken);
+        freshServerTime = config.serverTime;
         await saveRegistryConfig(config);
       } catch (error) {
         if (/invalid|revoked/i.test(error.message || '')) {
+          await clearRegistryConfig();
+          document.getElementById('deviceName').textContent = 'Reconnect attendance terminal';
+          setDeviceHealth('warning', 'SETUP REQUIRED');
           setup.hidden = false;
-          document.getElementById('setupError').textContent = error.message;
+          document.getElementById('setupError').textContent = 'This saved registration is no longer valid. Generate a new setup key and connect this device again.';
           document.getElementById('setupError').hidden = false;
           return;
         }
       }
     }
+    runtimeConfig = config;
+    applyRuntimeConfig(config, freshServerTime);
     const formatter = new Intl.DateTimeFormat('en-CA', {
       timeZone: config.timeZone || 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit'
     });
@@ -278,9 +638,14 @@
     await window.SAOfflineAttendance.initialize();
     scanner.hidden = false;
     await keepScreenAwake();
-    input.focus();
+    input.focus({ preventScroll: true });
   })().catch(error => {
+    setDeviceHealth('danger', 'STARTUP FAILED');
     setup.hidden = false;
     setup.textContent = error.message || 'The offline kiosk could not start.';
   });
+
+  updateClock();
+  setInterval(updateClock, 1000);
+  setInterval(() => refreshDeviceRegistration().catch(console.error), 12 * 60 * 60 * 1000);
 })();

@@ -1411,6 +1411,8 @@ CREATE TABLE `global_attendance` (
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+-- --------------------------------------------------------
+
 --
 -- Provisioned offline attendance kiosk devices
 --
@@ -1420,14 +1422,27 @@ CREATE TABLE `attendance_kiosk_devices` (
   `institution_id` int NOT NULL,
   `session_id` int DEFAULT NULL,
   `device_name` varchar(120) NOT NULL,
-  `token_hash` char(64) NOT NULL,
+  `token_hash` char(64) DEFAULT NULL,
+  `pairing_token_hash` char(64) DEFAULT NULL,
+  `pairing_expires_at` datetime DEFAULT NULL,
+  `paired_at` datetime DEFAULT NULL,
+  `credential_expires_at` datetime DEFAULT NULL,
+  `credential_rotated_at` datetime DEFAULT NULL,
+  `previous_token_hash` char(64) DEFAULT NULL,
+  `previous_token_expires_at` datetime DEFAULT NULL,
   `status` enum('active','revoked') NOT NULL DEFAULT 'active',
   `created_by` int DEFAULT NULL,
   `last_seen_at` datetime DEFAULT NULL,
+  `last_sync_attempt_at` datetime DEFAULT NULL,
+  `last_successful_sync_at` datetime DEFAULT NULL,
+  `last_error_code` varchar(64) DEFAULT NULL,
+  `consecutive_sync_failures` int unsigned NOT NULL DEFAULT 0,
+  `last_clock_skew_seconds` int DEFAULT NULL,
   `revoked_at` datetime DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_attendance_kiosk_token` (`token_hash`),
+  UNIQUE KEY `uq_attendance_kiosk_pairing_token` (`pairing_token_hash`),
   KEY `idx_attendance_kiosk_devices` (`institution_id`,`status`,`session_id`),
   CONSTRAINT `fk_attendance_kiosk_device_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_attendance_kiosk_device_session` FOREIGN KEY (`session_id`) REFERENCES `academic_sessions` (`id`) ON DELETE SET NULL,
@@ -1469,6 +1484,7 @@ CREATE TABLE `global_attendance_settings` (
   `id` int(11) NOT NULL,
   `institution_id` int(11) NOT NULL,
   `enable_scanning` tinyint(1) DEFAULT 1,
+  `scanner_class_name` text NOT NULL,
   `checkin_start` time DEFAULT NULL,
   `checkin_end` time DEFAULT NULL,
   `late_starts_at` time DEFAULT '08:00:00',
@@ -1547,6 +1563,7 @@ CREATE TABLE `global_attendance_settings` (
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   `scan_debounce_seconds` int(11) DEFAULT 3,
+  `scan_result_popup_seconds` int(11) NOT NULL DEFAULT 3,
   `usb_strip_leading_zeros` tinyint(1) DEFAULT 1,
   `sound_tone` varchar(50) DEFAULT 'crystal_beep',
   `camera_facing_mode` varchar(50) DEFAULT 'user'

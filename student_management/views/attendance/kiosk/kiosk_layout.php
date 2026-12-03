@@ -21,6 +21,8 @@
         'csrfToken' => (string)$csrf_token,
         'timeZone' => date_default_timezone_get(),
         'canConfigure' => !empty($canConfigureAttendance),
+        'attendanceClass' => implode(', ', (array)($settings['scanner_class_names'] ?? [])),
+        'attendanceClasses' => (array)($settings['scanner_class_names'] ?? []),
     ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
 </script>
 
