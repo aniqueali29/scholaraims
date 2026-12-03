@@ -594,7 +594,7 @@
         window.SAOfflineAttendance.syncPending().catch(console.error);
         window.dispatchEvent(new CustomEvent('attendance-offline-synced', { detail: event.data.detail || {} }));
       });
-      navigator.serviceWorker.register('sw.js?v=43', { updateViaCache: 'none' }).then(registration => registration.update()).catch(console.error);
+      navigator.serviceWorker.register('sw.js?v=44', { updateViaCache: 'none' }).then(registration => registration.update()).catch(console.error);
     }
     let config = await registryConfig();
     if (!config?.deviceToken || !config?.apiUrl) {
