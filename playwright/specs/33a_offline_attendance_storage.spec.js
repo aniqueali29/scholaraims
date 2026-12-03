@@ -299,7 +299,7 @@ test.describe('Offline attendance browser storage', () => {
     expect(status.rosterStale).toBe(true);
   });
 
-  test('warns immediately outside cached attendance windows while preserving the scan', async ({ page }) => {
+  test('treats the pre-checkout gap as a late-arrival window and warns only after checkout closes', async ({ page }) => {
     await page.route('http://offline-attendance.test/**', async route => {
       if (route.request().url() === 'http://offline-attendance.test/') {
         await route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><html><body></body></html>' });
@@ -345,8 +345,10 @@ test.describe('Offline attendance browser storage', () => {
       const currentNow = Date.now;
       Date.now = () => currentNow() - 11 * 60 * 1000;
       let queued;
+      let closed;
       try {
         queued = await window.SAOfflineAttendance.queueScan('E2E_TEST_POLICY_001', '2026-12-03 11:00:00');
+        closed = await window.SAOfflineAttendance.queueScan('E2E_TEST_POLICY_001', '2026-12-03 15:00:00');
       } finally {
         Date.now = currentNow;
       }
@@ -358,9 +360,10 @@ test.describe('Offline attendance browser storage', () => {
         }, { once: true });
       });
       await window.SAOfflineAttendance.refreshStatus();
-      return { queued, status: await published };
+      return { queued, closed, status: await published };
     });
-    expect(queueResult.queued.policyWarning).toContain('Outside the configured attendance window');
+    expect(queueResult.queued.policyWarning).toBe('');
+    expect(queueResult.closed.policyWarning).toContain('Outside the configured attendance window');
     expect(queueResult.status.oldestPendingAgeMs).toBeGreaterThanOrEqual(10 * 60 * 1000);
     await expect.poll(() => page.evaluate(async () => {
       return new Promise((resolve, reject) => {
@@ -372,7 +375,7 @@ test.describe('Offline attendance browser storage', () => {
           request.onsuccess = () => resolve(request.result.length);
         };
       });
-    })).toBe(1);
+    })).toBe(2);
   });
 
   test('standalone kiosk shell cold-starts after the network is disconnected', async ({ page, context }) => {
@@ -406,10 +409,11 @@ test.describe('Offline attendance browser storage', () => {
             success: true,
             results: (payload.events || []).map(event => ({
               success: true,
+              checkin: true,
               event_id: event.event_id,
               name: event.roll_no === '54321' ? 'E2E TEST ONLINE STUDENT' : 'E2E TEST COLD START STUDENT',
-              message: 'Checked In at 09:33:00',
-              log: { roll_no: event.roll_no, class_name: '1st Year' }
+              message: 'LATE CHECK-IN recorded successfully!',
+              log: { roll_no: event.roll_no, class_name: '1st Year', status: 'late' }
             }))
           })
         });
@@ -487,7 +491,8 @@ test.describe('Offline attendance browser storage', () => {
     await expect(page.locator('#scanResultModal')).toBeVisible();
     await expect(page.locator('#scanResultState')).toHaveText('VERIFYING ATTENDANCE');
     await expect(page.locator('#scanResultVisual')).toHaveClass(/pending/);
-    await expect(page.locator('#scanResultState')).toHaveText('ATTENDANCE MARKED');
+    await expect(page.locator('#scanResultState')).toHaveText('LATE ARRIVAL');
+    await expect(page.locator('#scanResultMessage')).toHaveText('LATE CHECK-IN recorded successfully!');
     await expect(page.locator('#scanResultName')).toHaveText('E2E TEST ONLINE STUDENT');
     const onlineStates = await page.evaluate(() => window.__scanResultStates);
     expect(onlineStates).toContain('VERIFYING ATTENDANCE');

@@ -67,7 +67,7 @@
              
              <div class="active-windows-container">
                  <div class="active-window-pill entry">
-                     <span class="pill-label"><i class="fas fa-sign-in-alt me-1 text-success"></i> Entry Window</span>
+                     <span class="pill-label"><i class="fas fa-sign-in-alt me-1 text-success"></i> On-time Window</span>
                      <span class="pill-time">
                          <?php echo !empty($settings['checkin_start']) ? date('h:i A', strtotime($settings['checkin_start'])) . ' - ' . date('h:i A', strtotime($settings['checkin_end'])) : 'Disabled'; ?>
                      </span>

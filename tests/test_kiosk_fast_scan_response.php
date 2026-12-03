@@ -299,6 +299,25 @@ try {
     kiosk_fast_assert(count($historicalDetails['students'] ?? []) === 1 && ($historicalDetails['students'][0]['name'] ?? '') === "DEV_TEST SCAN Student", 'Historical gate details use attendance snapshots after a class transfer');
     kiosk_fast_assert((int)($historicalDetails['summary']['eligible_total'] ?? 0) === 2 && (int)($historicalDetails['summary']['unmarked'] ?? 0) === 1, 'Historical gate details preserve the saved denominator');
 
+    $lateRoll = "DEV-LATE-{$suffix}";
+    $lateName = 'DEV_TEST Late Student';
+    $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, gender, status) VALUES (?, ?, ?, ?, 'Other', 'active')");
+    $stmt->bind_param('iiss', $institutionId, $sessionId, $lateRoll, $lateName);
+    $stmt->execute();
+    $studentIds['LATE'] = (int)$stmt->insert_id;
+    $stmt->close();
+    $lateDate = date('Y-m-d', strtotime('-1 day'));
+    $lateSettings = array_merge($settings, [
+        'checkin_start' => '09:00:00',
+        'checkin_end' => '09:31:00',
+        'late_starts_at' => '09:30:00',
+        'checkout_start' => '12:45:00',
+        'checkout_end' => '14:00:00',
+    ]);
+    $lateScan = $service->processKioskScan($lateRoll, $lateDate, $lateSettings, 'super_admin', '', $lateDate . ' 11:14:00');
+    kiosk_fast_assert(!empty($lateScan['success']) && !empty($lateScan['checkin']) && ($lateScan['log']['status'] ?? '') === 'late', 'Timing windows automatically mark a pre-checkout arrival after the late threshold as late');
+    kiosk_fast_assert(($lateScan['message'] ?? '') === 'LATE CHECK-IN recorded successfully!', 'Late kiosk result explicitly identifies the late arrival');
+
     echo "All fast kiosk scan checks passed.\n";
 } finally {
     if ($institutionId > 0) {

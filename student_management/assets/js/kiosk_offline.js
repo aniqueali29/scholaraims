@@ -247,14 +247,11 @@
         if (!policy.enabled) return 'Attendance scanning is disabled in the current server settings.';
         if (!policy.working_day) return 'Attendance scanning is not scheduled for this day.';
         const time = String(capturedAt || '').slice(11, 19);
-        const checkinEnd = policy.checkin_end && policy.checkin_end !== '00:00:00'
-            ? policy.checkin_end
-            : policy.checkout_start;
-        const effectiveCheckinEnd = policy.late_starts_at && policy.late_starts_at > checkinEnd
-            ? policy.late_starts_at
-            : checkinEnd;
-        const inCheckin = policy.checkin_start && effectiveCheckinEnd
-            && time >= policy.checkin_start && time < effectiveCheckinEnd;
+        const checkinEnd = policy.checkout_start && policy.checkout_start > policy.checkin_start
+            ? policy.checkout_start
+            : policy.checkin_end;
+        const inCheckin = policy.checkin_start && checkinEnd
+            && time >= policy.checkin_start && time < checkinEnd;
         const inCheckout = policy.checkout_start && policy.checkout_end
             && time >= policy.checkout_start && time <= policy.checkout_end;
         return inCheckin || inCheckout
