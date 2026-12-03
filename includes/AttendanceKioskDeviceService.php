@@ -242,16 +242,25 @@ final class AttendanceKioskDeviceService {
 
     public function listForInstitution(int $institutionId): array {
         $stmt = $this->conn->prepare(
-            'SELECT id, session_id, device_name, status, last_seen_at, last_sync_attempt_at,
-                    last_successful_sync_at, last_error_code, consecutive_sync_failures,
-                    last_clock_skew_seconds, credential_expires_at, credential_rotated_at,
-                    pairing_expires_at, paired_at, revoked_at, created_at
-             FROM attendance_kiosk_devices
-             WHERE institution_id = ?
-             ORDER BY status = \'active\' DESC, id DESC'
+            "SELECT d.id, d.session_id, d.device_name, d.status, d.last_seen_at, d.last_sync_attempt_at,
+                    d.last_successful_sync_at, d.last_error_code, d.consecutive_sync_failures,
+                    d.last_clock_skew_seconds, d.credential_expires_at, d.credential_rotated_at,
+                    d.pairing_expires_at, d.paired_at, d.revoked_at, d.created_at,
+                    COALESCE(r.rejected_count, 0) AS rejected_event_count,
+                    r.last_rejected_at
+             FROM attendance_kiosk_devices d
+             LEFT JOIN (
+                 SELECT device_id, COUNT(*) AS rejected_count, MAX(processed_at) AS last_rejected_at
+                 FROM attendance_kiosk_events
+                 WHERE institution_id = ? AND status = 'rejected'
+                   AND processed_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)
+                 GROUP BY device_id
+             ) r ON r.device_id = d.id
+             WHERE d.institution_id = ?
+             ORDER BY d.status = 'active' DESC, d.id DESC"
         );
         if (!$stmt) return [];
-        $stmt->bind_param('i', $institutionId);
+        $stmt->bind_param('ii', $institutionId, $institutionId);
         $stmt->execute();
         $devices = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();

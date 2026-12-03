@@ -64,17 +64,45 @@ if (empty($rateLimit['allowed'])) {
     exit;
 }
 $timeZone = 'Asia/Karachi';
-$timeZoneStmt = $conn->prepare('SELECT timezone FROM institutions WHERE id = ? LIMIT 1');
+$institutionName = 'ScholarAIMS';
+$institutionLogoUrl = '';
+$institutionFaviconUrl = '';
+$timeZoneStmt = $conn->prepare('SELECT institution_name, logo_small_path, logo_path, favicon_path FROM institutions WHERE id = ? LIMIT 1');
 if ($timeZoneStmt) {
     $institutionId = (int)$device['institution_id'];
     $timeZoneStmt->bind_param('i', $institutionId);
     $timeZoneStmt->execute();
-    $configuredTimeZone = trim((string)($timeZoneStmt->get_result()->fetch_assoc()['timezone'] ?? ''));
+    $institution = $timeZoneStmt->get_result()->fetch_assoc() ?: [];
     $timeZoneStmt->close();
-    try {
-        if ($configuredTimeZone !== '') $timeZone = (new DateTimeZone($configuredTimeZone))->getName();
-    } catch (Throwable) {
-        $timeZone = 'Asia/Karachi';
+    $institutionName = trim((string)($institution['institution_name'] ?? '')) ?: 'ScholarAIMS';
+    $resolveLocalBrandAsset = static function (string $path): string {
+        $relativePath = ltrim(str_replace('\\', '/', trim($path)), '/');
+        if ($relativePath === '' || str_contains($relativePath, '..') || preg_match('#^[a-z][a-z0-9+.-]*:#i', $relativePath)) return '';
+        $assetFile = realpath(__DIR__ . '/../' . $relativePath);
+        $appRoot = realpath(__DIR__ . '/..');
+        return $assetFile !== false && $appRoot !== false && str_starts_with($assetFile, $appRoot . DIRECTORY_SEPARATOR) && is_file($assetFile)
+            ? getAppBaseUrl() . $relativePath
+            : '';
+    };
+    foreach (['logo_small_path', 'logo_path'] as $logoField) {
+        $institutionLogoUrl = $resolveLocalBrandAsset((string)($institution[$logoField] ?? ''));
+        if ($institutionLogoUrl !== '') break;
+    }
+    $institutionFaviconUrl = $resolveLocalBrandAsset((string)($institution['favicon_path'] ?? ''));
+    $timezoneColumn = $conn->query("SHOW COLUMNS FROM institutions LIKE 'timezone'");
+    if ($timezoneColumn && $timezoneColumn->num_rows > 0) {
+        $timezoneStmt = $conn->prepare('SELECT timezone FROM institutions WHERE id = ? LIMIT 1');
+        if ($timezoneStmt) {
+            $timezoneStmt->bind_param('i', $institutionId);
+            $timezoneStmt->execute();
+            $configuredTimeZone = trim((string)($timezoneStmt->get_result()->fetch_assoc()['timezone'] ?? ''));
+            $timezoneStmt->close();
+            try {
+                if ($configuredTimeZone !== '') $timeZone = (new DateTimeZone($configuredTimeZone))->getName();
+            } catch (Throwable) {
+                $timeZone = 'Asia/Karachi';
+            }
+        }
     }
 }
 date_default_timezone_set($timeZone);
@@ -90,15 +118,32 @@ $service = new AttendanceService(
 $service->syncTimezone($timeZone);
 try {
     if ($action === 'bootstrap') {
+        $settings = $service->getGlobalAttendanceSettings();
+        $soundTone = (string)($settings['sound_tone'] ?? 'crystal_beep');
+        if (!in_array($soundTone, ['crystal_beep', 'pleasant_chime', 'voice_alert', 'muted'], true)) {
+            $soundTone = 'crystal_beep';
+        }
         echo json_encode([
             'success' => true,
             'institution_id' => (int)$device['institution_id'],
             'session_id' => (int)$device['session_id'],
             'device_id' => (int)$device['id'],
             'device_name' => (string)$device['device_name'],
+            'institution_name' => $institutionName,
+            'institution_logo_url' => $institutionLogoUrl,
+            'institution_favicon_url' => $institutionFaviconUrl,
             'api_url' => getAppBaseUrl() . 'student_management/attendance_kiosk_api.php',
             'app_url' => getAppBaseUrl() . 'student_management/offline-attendance/',
             'time_zone' => $timeZone,
+            'server_time' => date(DATE_ATOM),
+            'scanner_settings' => [
+                'scan_debounce_seconds' => max(1, min(10, (int)($settings['scan_debounce_seconds'] ?? 3))),
+                'scan_result_popup_seconds' => max(1, min(30, (int)($settings['scan_result_popup_seconds'] ?? 3))),
+                'usb_strip_leading_zeros' => !empty($settings['usb_strip_leading_zeros']),
+                'sound_tone' => $soundTone,
+                'attendance_class' => implode(', ', (array)($settings['scanner_class_names'] ?? [])),
+                'attendance_classes' => (array)($settings['scanner_class_names'] ?? []),
+            ],
             'device_token' => $issuedDeviceToken,
         ]);
         exit;

@@ -17,6 +17,7 @@
  * Usage:
  *   php tools/backfill_student_academic_hierarchy.php --dry-run
  *   php tools/backfill_student_academic_hierarchy.php --execute
+ *   php tools/backfill_student_academic_hierarchy.php --execute --reconcile-existing-hierarchy
  */
 
 require_once __DIR__ . '/cli_only.php';
@@ -26,13 +27,23 @@ require_once __DIR__ . '/../includes/audit_helpers.php';
 $instId = 1;
 
 $isExecute = in_array('--execute', $argv, true);
+$isReconcile = in_array('--reconcile-existing-hierarchy', $argv, true);
 $isDryRun = in_array('--dry-run', $argv, true) || !$isExecute;
+
+if ($isReconcile && !$isExecute) {
+    die("FATAL: --reconcile-existing-hierarchy must be combined with --execute.\n");
+}
 
 echo "===============================================================================\n";
 echo "    ScholarAIMS — Academic Hierarchy & Admission Progression Backfill          \n";
 echo "===============================================================================\n";
 echo "Institution ID:     {$instId}\n";
-echo "Target Mode:        " . ($isExecute ? "EXECUTE (WRITING TO LIVE DB IN 1 TRANSACTION)" : "DRY-RUN (AUDIT ONLY)") . "\n";
+$targetMode = $isExecute
+    ? ($isReconcile
+        ? "RECONCILE EXISTING HIERARCHY (WRITING TO LIVE DB IN 1 TRANSACTION)"
+        : "EXECUTE (WRITING TO LIVE DB IN 1 TRANSACTION)")
+    : "DRY-RUN (AUDIT ONLY)";
+echo "Target Mode:        {$targetMode}\n";
 echo "Timestamp:          " . date('Y-m-d H:i:s') . "\n\n";
 
 // -----------------------------------------------------------------------------
@@ -159,7 +170,7 @@ $chkBackfill = $conn->query("
 ");
 $existingBackfillRows = (int)($chkBackfill ? $chkBackfill->fetch_assoc()['cnt'] : 0);
 
-if ($isExecute && $existingBackfillRows > 0) {
+if ($isExecute && $existingBackfillRows > 0 && !$isReconcile) {
     fwrite(STDERR, "\n===============================================================================\n");
     fwrite(STDERR, " [HARD-BLOCK PROTECTED] ACADEMIC HIERARCHY ALREADY APPLIED TO LIVE DATABASE     \n");
     fwrite(STDERR, "===============================================================================\n");
@@ -170,6 +181,14 @@ if ($isExecute && $existingBackfillRows > 0) {
     fwrite(STDERR, "To view current lifecycle state, batch progression, and student chains, run:\n");
     fwrite(STDERR, "  php tools/backfill_student_academic_hierarchy.php --dry-run\n\n");
     exit(1);
+}
+
+if ($isReconcile && $existingBackfillRows === 0) {
+    die("FATAL: Reconciliation requires an existing foxpro_hierarchy_backfill baseline. Use --execute for the initial backfill.\n");
+}
+
+if ($isReconcile) {
+    echo "Reconcile Guard:    [PASSED] {$existingBackfillRows} existing hierarchy admissions found\n";
 }
 
 // -----------------------------------------------------------------------------
@@ -251,11 +270,18 @@ $updStuStmt = $conn->prepare("
     WHERE id = ? AND institution_id = {$instId}
 ");
 
+$closeGraduatedAdmissionsStmt = $conn->prepare("
+    UPDATE student_admissions
+    SET status = 'completed'
+    WHERE student_id = ? AND institution_id = {$instId} AND status = 'active'
+");
+
 $targetSampleRolls = ['25-CIT-1', '22-ESWT-2', '22-ET-3', '22-SWT-39', '21-ELT-8', '20-MT-26', '19-CIT-8', '17-CIT-18', '22-SWT-II-1', '24-BMT-II-1', '25-CIT-II-01'];
 
 $updatedExistingCount = 0;
 $insertedNewCount = 0;
 $syncedStudentCount = 0;
+$closedGraduatedAdmissionsCount = 0;
 $batchStats = [];
 $chainSamples = [];
 
@@ -416,14 +442,15 @@ try {
 
                 if ($needsUpdate) {
                     if ($isExecute) {
-                        // If this admission is becoming 'active' in session $newSess, ensure any other admission for this student in that session is marked 'completed' to prevent uq_active_roll duplicate
+                        // A student may have only one active admission across the lifecycle.
+                        // Close stale active rows before activating the canonical stage.
                         if ($newStatus === 'active') {
                             $deactStmt = $conn->prepare("
                                 UPDATE student_admissions 
                                 SET status = 'completed' 
-                                WHERE student_id = ? AND institution_id = ? AND academic_session_id = ? AND id != ? AND status = 'active'
+                                WHERE student_id = ? AND institution_id = ? AND id != ? AND status = 'active'
                             ");
-                            $deactStmt->bind_param("iiii", $stu['id'], $instId, $newSess, $currAdmId);
+                            $deactStmt->bind_param("iii", $stu['id'], $instId, $currAdmId);
                             $deactStmt->execute();
                             $deactStmt->close();
                         }
@@ -473,9 +500,9 @@ try {
                         $deactInsStmt = $conn->prepare("
                             UPDATE student_admissions 
                             SET status = 'completed' 
-                            WHERE student_id = ? AND institution_id = ? AND academic_session_id = ? AND status = 'active'
+                            WHERE student_id = ? AND institution_id = ? AND status = 'active'
                         ");
-                        $deactInsStmt->bind_param("iii", $stuId, $instId, $stSessId);
+                        $deactInsStmt->bind_param("ii", $stuId, $instId);
                         $deactInsStmt->execute();
                         $deactInsStmt->close();
                     }
@@ -538,6 +565,22 @@ try {
             $syncedStudentCount++;
         }
 
+        if ($finalStudentStatus === 'graduated') {
+            if ($isExecute) {
+                $closeGraduatedAdmissionsStmt->bind_param("i", $stu['id']);
+                if (!$closeGraduatedAdmissionsStmt->execute()) {
+                    throw new RuntimeException("Failed to close stale active admissions for graduated student ID {$stu['id']}: " . $closeGraduatedAdmissionsStmt->error);
+                }
+                $closedGraduatedAdmissionsCount += $closeGraduatedAdmissionsStmt->affected_rows;
+            } else {
+                foreach ($existingAdms as $existingAdm) {
+                    if ($existingAdm['status'] === 'active') {
+                        $closedGraduatedAdmissionsCount++;
+                    }
+                }
+            }
+        }
+
         $batchStats[$pfx]['total'] = ($batchStats[$pfx]['total'] ?? 0) + 1;
         $batchStats[$pfx][$admType] = ($batchStats[$pfx][$admType] ?? 0) + 1;
 
@@ -552,12 +595,15 @@ try {
     }
 
     if ($isExecute) {
+        $auditAction = $isReconcile
+            ? 'STUDENT_ACADEMIC_HIERARCHY_RECONCILE'
+            : 'STUDENT_ACADEMIC_HIERARCHY_EXECUTE';
         logAdminAction(
             $conn,
             $instId,
             'cli_migration@scholaraims.pro',
-            'STUDENT_ACADEMIC_HIERARCHY_EXECUTE',
-            "Executed FoxPro hierarchy backfill: updated {$updatedExistingCount} admissions, inserted {$insertedNewCount} chained admissions, synced {$syncedStudentCount} student profiles"
+            $auditAction,
+            "Executed FoxPro hierarchy backfill: updated {$updatedExistingCount} admissions, inserted {$insertedNewCount} chained admissions, synced {$syncedStudentCount} student profiles, closed {$closedGraduatedAdmissionsCount} stale active graduate admissions"
         );
         $conn->commit();
         echo "ONE-TRANSACTION COMMIT: [SUCCESS] All updates, chained inserts, and student syncs committed atomically.\n\n";
@@ -573,6 +619,7 @@ try {
 $updAdmStmt->close();
 $insAdmStmt->close();
 $updStuStmt->close();
+$closeGraduatedAdmissionsStmt->close();
 
 $totalElapsed = microtime(true) - $t0;
 
@@ -601,6 +648,7 @@ $report = [
         'new_chained_admissions_inserted' => $insertedNewCount,
         'projected_total_foxpro_admissions' => $totalFoxproAdmissions + $insertedNewCount,
         'student_profiles_synced'       => $syncedStudentCount,
+        'stale_graduate_admissions_closed' => $closedGraduatedAdmissionsCount,
         'elapsed_seconds'               => round($totalElapsed, 2),
     ],
     'batch_progression_summary' => $batchStats,
@@ -651,6 +699,7 @@ echo "FoxPro Students Evaluated:     {$totalFoxproStudents}\n";
 echo "Existing Admissions Updated:   {$updatedExistingCount}\n";
 echo "New Chained Admissions:        {$insertedNewCount}\n";
 echo "Student Profiles Synced:       {$syncedStudentCount}\n";
+echo "Stale Graduate Admissions:     {$closedGraduatedAdmissionsCount} closed\n";
 echo "Total Elapsed Time:            " . round($totalElapsed, 2) . "s\n";
 echo "Report Saved To:               {$reportPath}\n\n";
 

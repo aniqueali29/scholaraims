@@ -75,6 +75,28 @@
                             </div>
                         </div>
 
+                        <?php $selectedScannerClasses = (array)($settings['scanner_class_names'] ?? []); ?>
+                        <div class="cg-setting-row">
+                            <div class="cg-setting-info">
+                                <div class="cg-setting-label">Attendance Classes</div>
+                                <div class="cg-setting-desc">Choose any combination. Select All Classes to remove class restrictions.</div>
+                            </div>
+                            <div class="cg-setting-control">
+                                <div class="cg-day-pills" id="scannerClassChoices">
+                                    <div class="cg-day-pill">
+                                        <input type="checkbox" id="scanner_class_all" <?php echo !$selectedScannerClasses ? 'checked' : ''; ?>>
+                                        <label for="scanner_class_all">All Classes</label>
+                                    </div>
+                                    <?php foreach (($classes ?? []) as $classIndex => $className): ?>
+                                        <div class="cg-day-pill">
+                                            <input type="checkbox" class="js-scanner-class" name="scanner_class_names[]" value="<?php echo htmlspecialchars((string)$className, ENT_QUOTES, 'UTF-8'); ?>" id="scanner_class_<?php echo (int)$classIndex; ?>" <?php echo in_array((string)$className, $selectedScannerClasses, true) ? 'checked' : ''; ?>>
+                                            <label for="scanner_class_<?php echo (int)$classIndex; ?>"><?php echo htmlspecialchars((string)$className, ENT_QUOTES, 'UTF-8'); ?></label>
+                                        </div>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
+                        </div>
+
                         <!-- Audio Tone Feedback -->
                         <div class="cg-setting-row">
                             <div class="cg-setting-info">
@@ -301,22 +323,22 @@
                         </div>
 
                         <div class="cg-setting-row align-items-start">
-                            <div class="cg-setting-info">
-                                <div class="cg-setting-label">Unattended Windows Startup</div>
-                                <div class="cg-setting-desc">Install the PWA, then add its installed-app shortcut to Windows Startup or your managed kiosk policy. Browsers cannot launch themselves after a PC restart; once launched, the app keeps the screen awake, stores scans locally, and synchronizes automatically.</div>
+                            <details class="w-100">
+                                <summary class="cg-setting-label">Unattended Windows Startup</summary>
+                                <div class="cg-setting-desc mt-2">Install the PWA, then add its installed-app shortcut to Windows Startup or your managed kiosk policy. Browsers cannot launch themselves after a PC restart; once launched, the app keeps the screen awake, stores scans locally, and synchronizes automatically.</div>
                                 <div class="cg-setting-desc mt-2">Use a dedicated Windows account. The rotating device credential is protected by that browser profile; revoke the device immediately if the PC or profile is lost.</div>
-                            </div>
+                            </details>
                         </div>
 
-                        <div class="cg-setting-row align-items-start">
-                            <div class="cg-setting-info">
-                                <div class="cg-setting-label">Attendance Device Health</div>
-                                <div class="cg-setting-desc">Last contact, synchronization failures, clock drift, credential expiry, and revocation controls.</div>
+                        <div class="cg-setting-row align-items-stretch flex-column">
+                            <div class="d-flex align-items-start justify-content-between gap-3">
+                                <div class="cg-setting-info">
+                                    <div class="cg-setting-label">Attendance Device Health</div>
+                                    <div class="cg-setting-desc">Last contact, synchronization failures, clock drift, credential expiry, and revocation controls.</div>
+                                </div>
+                                <button type="button" class="btn btn-sm btn-outline-primary flex-shrink-0" data-global-attendance-action="toggle-offline-devices" aria-controls="offlineDeviceRegistry" aria-expanded="false">Show devices</button>
                             </div>
-                            <div class="cg-setting-control flex-column align-items-stretch" style="width: min(100%, 420px);">
-                                <button type="button" class="btn btn-sm btn-outline-primary align-self-end" data-global-attendance-action="load-offline-devices">Refresh devices</button>
-                                <div id="offlineDeviceRegistry" class="mt-2" aria-live="polite">Loading registered devices…</div>
-                            </div>
+                            <div id="offlineDeviceRegistry" class="mt-2" aria-live="polite" hidden></div>
                         </div>
 
                         <!-- Physical Reader Status -->
@@ -346,6 +368,16 @@
                                     <option value="5" <?php echo $db_sec === 5 ? 'selected' : ''; ?>>5 Seconds</option>
                                     <option value="10" <?php echo $db_sec === 10 ? 'selected' : ''; ?>>10 Seconds</option>
                                 </select>
+                            </div>
+                        </div>
+
+                        <div class="cg-setting-row">
+                            <div class="cg-setting-info">
+                                <div class="cg-setting-label">Result Popup Duration</div>
+                                <div class="cg-setting-desc" id="scanResultPopupHelp">Automatically close each scan-result popup after this many seconds.</div>
+                            </div>
+                            <div class="cg-setting-control">
+                                <input type="number" name="scan_result_popup_seconds" class="cg-select" id="cgResultPopupSeconds" min="1" max="30" step="1" value="<?php echo max(1, min(30, intval($settings['scan_result_popup_seconds'] ?? 3))); ?>" aria-describedby="scanResultPopupHelp" style="width: 138px;">
                             </div>
                         </div>
 

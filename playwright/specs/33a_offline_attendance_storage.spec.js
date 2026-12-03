@@ -247,9 +247,174 @@ test.describe('Offline attendance browser storage', () => {
     expect(migrated).toMatchObject({ roll_no: 'E2E_TEST_ROLLOVER_001', status: 'pending' });
   });
 
+  test('marks a recent roster stale when it belongs to the previous attendance date', async ({ page, context }) => {
+    const formatter = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit'
+    });
+    const selectedDate = formatter.format(new Date());
+    const previousDate = formatter.format(new Date(Date.now() - 24 * 60 * 60 * 1000));
+    await page.route('http://offline-attendance.test/', route => route.fulfill({
+      status: 200,
+      contentType: 'text/html',
+      body: '<!doctype html><html><body></body></html>'
+    }));
+    await page.goto('http://offline-attendance.test/');
+    await page.evaluate(date => {
+      window.kioskOfflineContext = {
+        institutionId: 970001,
+        sessionId: 970002,
+        selectedDate: date,
+        dynamicDate: true,
+        timeZone: 'Asia/Karachi',
+        deviceToken: 'L'.repeat(43),
+        apiUrl: 'http://offline-attendance.test/api'
+      };
+    }, selectedDate);
+    await context.setOffline(true);
+    await page.addScriptTag({ path: path.resolve(__dirname, '../../student_management/assets/js/kiosk_offline.js') });
+    const status = await page.evaluate(async previousRosterDate => {
+      await window.SAOfflineAttendance.initialize();
+      await new Promise((resolve, reject) => {
+        const open = indexedDB.open('scholaraims-attendance-970001-970002', 1);
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const tx = open.result.transaction('meta', 'readwrite');
+          tx.objectStore('meta').put({
+            key: 'roster', date: previousRosterDate, generated_at: new Date().toISOString(), version: 'E2E_TEST_YESTERDAY'
+          });
+          tx.oncomplete = resolve;
+          tx.onerror = () => reject(tx.error);
+        };
+      });
+      return new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => reject(new Error('Roster status was not published.')), 2000);
+        window.addEventListener('attendance-offline-status', event => {
+          clearTimeout(timeout);
+          resolve(event.detail);
+        }, { once: true });
+        window.SAOfflineAttendance.refreshStatus().catch(reject);
+      });
+    }, previousDate);
+    expect(status.rosterDate).toBe(previousDate);
+    expect(status.rosterStale).toBe(true);
+  });
+
+  test('warns immediately outside cached attendance windows while preserving the scan', async ({ page }) => {
+    await page.route('http://offline-attendance.test/**', async route => {
+      if (route.request().url() === 'http://offline-attendance.test/') {
+        await route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><html><body></body></html>' });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          date: '2026-12-03',
+          roster_version: 'E2E_TEST_POLICY',
+          generated_at: new Date().toISOString(),
+          students: [{ roll_no: 'E2E_TEST_POLICY_001', name: 'Policy Student' }],
+          attendance_policy: {
+            enabled: true,
+            working_day: true,
+            checkin_start: '07:00:00',
+            checkin_end: '10:00:00',
+            late_starts_at: '08:00:00',
+            checkout_start: '13:00:00',
+            checkout_end: '14:00:00'
+          }
+        })
+      });
+    });
+    await page.goto('http://offline-attendance.test/');
+    await page.evaluate(() => {
+      window.kioskOfflineContext = {
+        institutionId: 980001,
+        sessionId: 980002,
+        selectedDate: '2026-12-03',
+        dynamicDate: false,
+        timeZone: 'Asia/Karachi',
+        deviceToken: 'P'.repeat(43),
+        apiUrl: 'http://offline-attendance.test/api'
+      };
+    });
+    await page.addScriptTag({ path: path.resolve(__dirname, '../../student_management/assets/js/kiosk_offline.js') });
+    const queueResult = await page.evaluate(async () => {
+      await window.SAOfflineAttendance.initialize();
+      await window.SAOfflineAttendance.refreshRoster();
+      const currentNow = Date.now;
+      Date.now = () => currentNow() - 11 * 60 * 1000;
+      let queued;
+      try {
+        queued = await window.SAOfflineAttendance.queueScan('E2E_TEST_POLICY_001', '2026-12-03 11:00:00');
+      } finally {
+        Date.now = currentNow;
+      }
+      const published = new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => reject(new Error('Delayed queue health was not published.')), 2000);
+        window.addEventListener('attendance-offline-status', event => {
+          clearTimeout(timeout);
+          resolve(event.detail);
+        }, { once: true });
+      });
+      await window.SAOfflineAttendance.refreshStatus();
+      return { queued, status: await published };
+    });
+    expect(queueResult.queued.policyWarning).toContain('Outside the configured attendance window');
+    expect(queueResult.status.oldestPendingAgeMs).toBeGreaterThanOrEqual(10 * 60 * 1000);
+    await expect.poll(() => page.evaluate(async () => {
+      return new Promise((resolve, reject) => {
+        const open = indexedDB.open('scholaraims-attendance-980001-980002', 1);
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const request = open.result.transaction('scans', 'readonly').objectStore('scans').getAll();
+          request.onerror = () => reject(request.error);
+          request.onsuccess = () => resolve(request.result.length);
+        };
+      });
+    })).toBe(1);
+  });
+
   test('standalone kiosk shell cold-starts after the network is disconnected', async ({ page, context }) => {
     await page.route('**/attendance_kiosk_api.php', async route => {
       const payload = JSON.parse(route.request().postData() || '{}');
+      if (payload.action === 'roster') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            success: true,
+            date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi' }).format(new Date()),
+            roster_version: 'E2E_TEST_COLD_START',
+            generated_at: new Date().toISOString(),
+            attendance_class: '1st Year, 3rd Year',
+            attendance_classes: ['1st Year', '3rd Year'],
+            class_counts: { '1st Year': 1, '3rd Year': 0 },
+            students: [
+              { roll_no: '54321', name: 'E2E TEST ONLINE STUDENT', class_name: '1st Year' }
+            ]
+          })
+        });
+        return;
+      }
+      if (payload.action === 'sync') {
+        await new Promise(resolve => setTimeout(resolve, 300));
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            success: true,
+            results: (payload.events || []).map(event => ({
+              success: true,
+              event_id: event.event_id,
+              name: event.roll_no === '54321' ? 'E2E TEST ONLINE STUDENT' : 'E2E TEST COLD START STUDENT',
+              message: 'Checked In at 09:33:00',
+              log: { roll_no: event.roll_no, class_name: '1st Year' }
+            }))
+          })
+        });
+        return;
+      }
       if (payload.action !== 'bootstrap') return route.continue();
       await route.fulfill({
         status: 200,
@@ -260,9 +425,14 @@ test.describe('Offline attendance browser storage', () => {
           session_id: 910002,
           device_id: 910003,
           device_name: 'E2E_TEST Offline Gate',
+          institution_name: 'E2E Offline Polytechnic',
+          institution_logo_url: new URL('student_management/assets/img/scholaraims_logo.png', test.info().project.use.baseURL).href,
+          institution_favicon_url: new URL('student_management/assets/img/scholaraims_favicon.png', test.info().project.use.baseURL).href,
           api_url: route.request().url(),
           app_url: new URL('student_management/offline-attendance/', test.info().project.use.baseURL).href,
-          time_zone: 'Asia/Karachi'
+          time_zone: 'Asia/Karachi',
+          server_time: new Date().toISOString(),
+          scanner_settings: { scan_debounce_seconds: 10, scan_result_popup_seconds: 7, usb_strip_leading_zeros: true, sound_tone: 'muted', attendance_class: '1st Year, 3rd Year', attendance_classes: ['1st Year', '3rd Year'] }
         })
       });
     });
@@ -289,6 +459,9 @@ test.describe('Offline attendance browser storage', () => {
       sessionId: 910002,
       deviceId: 910003,
       deviceName: 'E2E_TEST Offline Gate',
+      institutionName: 'E2E Offline Polytechnic',
+      institutionLogoUrl: new URL('student_management/assets/img/scholaraims_logo.png', test.info().project.use.baseURL).href,
+      institutionFaviconUrl: new URL('student_management/assets/img/scholaraims_favicon.png', test.info().project.use.baseURL).href,
       deviceToken: 'A'.repeat(43),
       apiUrl: new URL('student_management/attendance_kiosk_api.php', test.info().project.use.baseURL).href,
       appUrl: new URL('student_management/offline-attendance/', test.info().project.use.baseURL).href,
@@ -298,13 +471,58 @@ test.describe('Offline attendance browser storage', () => {
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.locator('#scanner')).toBeVisible();
     await expect(page.locator('#deviceName')).toContainText('E2E_TEST Offline Gate');
+    await expect(page.locator('#terminalClock')).not.toHaveText('--');
+    await expect(page.locator('#deviceState')).toContainText('STORAGE NOT PROTECTED');
+    await expect(page.locator('#networkStatus')).toHaveAttribute('aria-live', 'polite');
+    await expect(page.locator('#queueSummary')).toContainText('0 pending');
+    await expect(page.locator('#totalStudentCount')).toHaveText('1');
+    await expect(page.locator('#studentCountScope')).toHaveText('1st Year: 1 · 3rd Year: 0');
+    await page.evaluate(() => {
+      window.__scanResultStates = [];
+      new MutationObserver(() => window.__scanResultStates.push(document.getElementById('scanResultState').textContent))
+        .observe(document.getElementById('scanResultState'), { childList: true, subtree: true });
+    });
+    await page.locator('#cardInput').fill('54321');
+    await page.getByRole('button', { name: 'Submit' }).click();
+    await expect(page.locator('#scanResultModal')).toBeVisible();
+    await expect(page.locator('#scanResultState')).toHaveText('VERIFYING ATTENDANCE');
+    await expect(page.locator('#scanResultVisual')).toHaveClass(/pending/);
+    await expect(page.locator('#scanResultState')).toHaveText('ATTENDANCE MARKED');
+    await expect(page.locator('#scanResultName')).toHaveText('E2E TEST ONLINE STUDENT');
+    const onlineStates = await page.evaluate(() => window.__scanResultStates);
+    expect(onlineStates).toContain('VERIFYING ATTENDANCE');
+    expect(onlineStates).not.toContain('SAVED ON THIS DEVICE');
+    await page.locator('#scanResultClose').click();
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('attendance-offline-status', {
+      detail: { online: true, pending: 2, failed: 0, oldestPendingAgeMs: 11 * 60 * 1000 }
+    })));
+    await expect(page.locator('#deviceState')).toHaveText('SYNC DELAYED');
     await page.evaluate(() => navigator.serviceWorker.ready);
 
+    await page.unroute('**/attendance_kiosk_api.php');
     await context.setOffline(true);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.locator('#scanner')).toBeVisible({ timeout: 10000 });
-    await page.locator('#cardInput').fill('E2E_TEST_COLD_START_001');
-    await page.locator('#cardInput').press('Enter');
+    await expect(page.locator('#institutionName')).toHaveText('E2E Offline Polytechnic');
+    await expect(page.locator('#institutionLogo')).toHaveAttribute('src', /scholaraims_logo\.png$/);
+    await expect(page.locator('#institutionFavicon')).toHaveAttribute('href', /scholaraims_favicon\.png$/);
+    await expect(page.locator('#deviceState')).toContainText('OFFLINE');
+    await expect(page.locator('#totalStudentCount')).toHaveText('1');
+    await page.locator('#cardInput').fill('00012345');
+    await page.getByRole('button', { name: 'Submit' }).click();
+    await expect(page.locator('#scanResultState')).toHaveText('SCAN NEEDS REVIEW');
+    await expect(page.locator('#scanResultMessage')).toContainText('not in the cached roster for 1st Year, 3rd Year');
+    await expect(page.locator('#queueSummary')).toContainText('0 pending');
+    await page.locator('#scanResultClose').click();
+    await page.locator('#cardInput').fill('00054321');
+    await page.getByRole('button', { name: 'Submit' }).click();
+    await expect(page.locator('#queueSummary')).toContainText('1 pending');
+    await expect(page.locator('#scanResultModal')).toBeVisible();
+    await expect(page.locator('#scanResultState')).toHaveText('SAVED ON THIS DEVICE');
+    await expect(page.locator('#scanResultName')).toHaveText('E2E TEST ONLINE STUDENT');
+    await expect(page.locator('#scanResultMeta')).toContainText('54321');
+    await expect(page.locator('#scanResultModal')).toHaveCSS('--scan-result-duration', '7000ms');
+    await page.locator('#scanResultClose').click();
     await expect.poll(() => page.evaluate(async () => {
       return new Promise((resolve, reject) => {
         const open = indexedDB.open('scholaraims-attendance-910001-device-910003', 1);
@@ -316,6 +534,20 @@ test.describe('Offline attendance browser storage', () => {
         };
       });
     })).toBe(1);
+    await page.locator('#cardInput').fill('00054321');
+    await page.getByRole('button', { name: 'Submit' }).click();
+    await expect(page.locator('#result')).toContainText('duplicate scan ignored');
+    await expect.poll(() => page.evaluate(async () => {
+      return new Promise((resolve, reject) => {
+        const open = indexedDB.open('scholaraims-attendance-910001-device-910003', 1);
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const request = open.result.transaction('scans', 'readonly').objectStore('scans').getAll();
+          request.onerror = () => reject(request.error);
+          request.onsuccess = () => resolve(request.result.map(scan => scan.roll_no));
+        };
+      });
+    })).toEqual(['54321']);
     const backgroundSync = await page.evaluate(async () => {
       const registration = await navigator.serviceWorker.ready;
       return { supported: Boolean(registration.sync), tags: registration.sync ? await registration.sync.getTags() : [] };
@@ -327,11 +559,17 @@ test.describe('Offline attendance browser storage', () => {
   test('a new PC can pair from the standalone app with only a device setup key', async ({ page }) => {
     const setupKey = 'B'.repeat(43);
     const deviceToken = 'F'.repeat(43);
+    const rotatedToken = 'R'.repeat(43);
     let bootstrapRequests = 0;
     await page.route('**/attendance_kiosk_api.php', async route => {
       const action = JSON.parse(route.request().postData() || '{}').action;
-      const expectedToken = action === 'bootstrap' && bootstrapRequests === 0 ? setupKey : deviceToken;
-      expect(route.request().headers().authorization).toBe(`Bearer ${expectedToken}`);
+      const authorization = route.request().headers().authorization;
+      if (action === 'bootstrap') {
+        const expectedToken = bootstrapRequests === 0 ? setupKey : deviceToken;
+        expect(authorization).toBe(`Bearer ${expectedToken}`);
+      } else {
+        expect([`Bearer ${deviceToken}`, `Bearer ${rotatedToken}`]).toContain(authorization);
+      }
       if (action === 'bootstrap') bootstrapRequests++;
       await route.fulfill({
         status: 200,
@@ -348,7 +586,10 @@ test.describe('Offline attendance browser storage', () => {
           session_id: 920002,
           device_id: 920003,
           device_name: 'E2E_TEST Newly Paired Gate',
-          device_token: deviceToken,
+          institution_name: 'E2E Test Polytechnic',
+          institution_logo_url: new URL('student_management/assets/img/scholaraims_logo.png', test.info().project.use.baseURL).href,
+          institution_favicon_url: new URL('student_management/assets/img/scholaraims_favicon.png', test.info().project.use.baseURL).href,
+          device_token: bootstrapRequests >= 3 ? rotatedToken : deviceToken,
           api_url: route.request().url(),
           app_url: new URL('student_management/offline-attendance/', test.info().project.use.baseURL).href,
           time_zone: 'Asia/Karachi'
@@ -361,6 +602,9 @@ test.describe('Offline attendance browser storage', () => {
     await page.getByRole('button', { name: 'Connect device' }).click();
     await expect(page.locator('#scanner')).toBeVisible({ timeout: 10000 });
     await expect(page.locator('#deviceName')).toContainText('E2E_TEST Newly Paired Gate');
+    await expect(page.locator('#institutionName')).toHaveText('E2E Test Polytechnic');
+    await expect(page.locator('#institutionLogo')).toHaveAttribute('src', /scholaraims_logo\.png$/);
+    await expect(page.locator('#institutionFavicon')).toHaveAttribute('href', /scholaraims_favicon\.png$/);
     expect(bootstrapRequests).toBeGreaterThan(0);
     await expect.poll(() => page.evaluate(async () => {
       return new Promise((resolve, reject) => {
@@ -373,6 +617,18 @@ test.describe('Offline attendance browser storage', () => {
         };
       });
     })).toBe(deviceToken);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect.poll(() => page.evaluate(async () => {
+      return new Promise((resolve, reject) => {
+        const open = indexedDB.open('scholaraims-attendance-registry', 1);
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const request = open.result.transaction('config', 'readonly').objectStore('config').get('current');
+          request.onerror = () => reject(request.error);
+          request.onsuccess = () => resolve(request.result?.deviceToken || '');
+        };
+      });
+    })).toBe(rotatedToken);
   });
 
   test('a rejected scan shows its reason and can be retried after correction', async ({ page }) => {
@@ -423,6 +679,181 @@ test.describe('Offline attendance browser storage', () => {
     await expect(page.locator('#failedScanList')).toContainText(rejection);
     await page.getByRole('button', { name: 'Retry after correction' }).click();
     await expect(page.locator('#failedScans')).toBeHidden();
-    expect(syncAttempts).toBe(2);
+    await expect.poll(() => syncAttempts).toBe(2);
+  });
+
+  test('a runtime credential rejection stops new scans and requests reauthorization', async ({ page }) => {
+    const setupKey = 'H'.repeat(43);
+    const deviceToken = 'I'.repeat(43);
+    const rollNo = 'E2E_TEST_REVOKED_001';
+    await page.route('**/attendance_kiosk_api.php', async route => {
+      const payload = JSON.parse(route.request().postData() || '{}');
+      if (payload.action === 'sync') {
+        await route.fulfill({
+          status: 401,
+          contentType: 'application/json',
+          body: JSON.stringify({ success: false, message: 'This kiosk device is invalid, expired, or has been revoked.' })
+        });
+        return;
+      }
+      const response = payload.action === 'roster' ? {
+        success: true,
+        date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi' }).format(new Date()),
+        roster_version: 'E2E_TEST_REVOKED',
+        generated_at: new Date().toISOString(),
+        students: [{ roll_no: rollNo, name: 'E2E TEST REVOKED STUDENT' }]
+      } : {
+        success: true,
+        institution_id: 940001,
+        session_id: 940002,
+        device_id: 940003,
+        device_name: 'E2E_TEST Revoked Gate',
+        device_token: deviceToken,
+        api_url: route.request().url(),
+        app_url: new URL('student_management/offline-attendance/', test.info().project.use.baseURL).href,
+        time_zone: 'Asia/Karachi',
+        server_time: new Date().toISOString()
+      };
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(response) });
+    });
+
+    await page.goto('student_management/offline-attendance/', { waitUntil: 'domcontentloaded' });
+    await page.locator('#setupKey').fill(setupKey);
+    await page.getByRole('button', { name: 'Connect device' }).click();
+    await expect(page.locator('#scanner')).toBeVisible({ timeout: 10000 });
+    await page.locator('#cardInput').fill(rollNo);
+    await page.locator('#cardInput').press('Enter');
+
+    await expect(page.locator('#deviceState')).toHaveText('AUTHORIZATION REQUIRED');
+    await expect(page.locator('#networkStatus')).toContainText('Device authorization required');
+    await expect(page.locator('#cardInput')).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Submit' })).toBeDisabled();
+    await expect(page.locator('#queueSummary')).toContainText('1 pending');
+  });
+
+  test('a rejected saved credential is cleared before reconnecting the terminal', async ({ page }) => {
+    await page.route('**/attendance_kiosk_api.php', route => route.fulfill({
+      status: 401,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: false, message: 'This kiosk device is invalid, expired, or has been revoked.' })
+    }));
+    await page.goto('student_management/offline-attendance/', { waitUntil: 'domcontentloaded' });
+    await page.evaluate(async () => {
+      const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open('scholaraims-attendance-registry', 1);
+        request.onupgradeneeded = () => request.result.createObjectStore('config', { keyPath: 'key' });
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction('config', 'readwrite');
+        tx.objectStore('config').put({ key: 'current', deviceToken: 'R'.repeat(43), apiUrl: 'attendance_kiosk_api.php' });
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+      });
+      db.close();
+    });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+
+    await expect(page.locator('#deviceState')).toHaveText('SETUP REQUIRED');
+    await expect(page.locator('#deviceName')).toHaveText('Reconnect attendance terminal');
+    await expect(page.locator('#setupError')).toContainText('Generate a new setup key');
+    await expect.poll(() => page.evaluate(async () => {
+      const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open('scholaraims-attendance-registry', 1);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const value = await new Promise((resolve, reject) => {
+        const request = db.transaction('config', 'readonly').objectStore('config').get('current');
+        request.onsuccess = () => resolve(request.result || null);
+        request.onerror = () => reject(request.error);
+      });
+      db.close();
+      return value;
+    })).toBeNull();
+  });
+
+  test('a five-minute server clock difference blocks timestamped scans', async ({ page }) => {
+    const setupKey = 'J'.repeat(43);
+    const deviceToken = 'K'.repeat(43);
+    await page.route('**/attendance_kiosk_api.php', async route => {
+      const payload = JSON.parse(route.request().postData() || '{}');
+      const response = payload.action === 'roster' ? {
+        success: true,
+        date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi' }).format(new Date()),
+        roster_version: 'E2E_TEST_CLOCK',
+        generated_at: new Date().toISOString(),
+        students: []
+      } : {
+        success: true,
+        institution_id: 950001,
+        session_id: 950002,
+        device_id: 950003,
+        device_name: 'E2E_TEST Clock Gate',
+        device_token: deviceToken,
+        api_url: route.request().url(),
+        app_url: new URL('student_management/offline-attendance/', test.info().project.use.baseURL).href,
+        time_zone: 'Asia/Karachi',
+        server_time: new Date(Date.now() - 10 * 60 * 1000).toISOString()
+      };
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(response) });
+    });
+
+    await page.goto('student_management/offline-attendance/', { waitUntil: 'domcontentloaded' });
+    await page.locator('#setupKey').fill(setupKey);
+    await page.getByRole('button', { name: 'Connect device' }).click();
+    await expect(page.locator('#scanner')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('#deviceState')).toHaveText('CLOCK NEEDS CORRECTION');
+    await expect(page.locator('#networkStatus')).toContainText('Computer clock needs correction');
+    await expect(page.locator('#cardInput')).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Submit' })).toBeDisabled();
+  });
+
+  test('reports when the browser denies persistent offline storage', async ({ page, context }) => {
+    await page.route('http://offline-attendance.test/', route => route.fulfill({
+      status: 200,
+      contentType: 'text/html',
+      body: '<!doctype html><html><body></body></html>'
+    }));
+    await page.goto('http://offline-attendance.test/');
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'storage', {
+        configurable: true,
+        value: { persisted: async () => false, persist: async () => false, estimate: async () => ({ usage: 0, quota: 1000 }) }
+      });
+      window.kioskOfflineContext = {
+        institutionId: 990001,
+        sessionId: 990002,
+        selectedDate: '2026-12-03',
+        dynamicDate: false,
+        timeZone: 'Asia/Karachi'
+      };
+    });
+    await context.setOffline(true);
+    await page.addScriptTag({ path: path.resolve(__dirname, '../../student_management/assets/js/kiosk_offline.js') });
+    const status = await page.evaluate(async () => {
+      const published = new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => reject(new Error('Storage health was not published.')), 2000);
+        window.addEventListener('attendance-offline-status', event => {
+          clearTimeout(timeout);
+          resolve(event.detail);
+        }, { once: true });
+      });
+      await window.SAOfflineAttendance.initialize();
+      return published;
+    });
+    expect(status.storagePersistenceWarning).toBe(true);
+  });
+
+  test('the terminal fails closed when durable local storage is unavailable', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'indexedDB', { configurable: true, value: null });
+    });
+    await page.goto('student_management/offline-attendance/', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#scanner')).toBeHidden();
+    await expect(page.locator('#setupRequired')).toBeVisible();
+    await expect(page.locator('#setupRequired')).toContainText('Durable local storage is unavailable');
+    await expect(page.locator('#deviceState')).toHaveText('STARTUP FAILED');
   });
 });

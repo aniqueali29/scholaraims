@@ -7,80 +7,94 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
   <title>ScholarAIMS Attendance</title>
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="../assets/img/scholaraims_favicon.png">
+  <link id="institutionFavicon" rel="icon" href="../assets/img/scholaraims_favicon.png">
+  <link rel="stylesheet" href="../assets/vendors/font-awesome-6/css/all.min.css">
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
   <main class="app-shell">
-    <header class="topbar">
-      <div class="brand">
-        <span class="brand-icon"><img src="../assets/img/scholaraims_favicon.png" alt=""></span>
-        <div><strong>ScholarAIMS</strong><small>Offline Attendance</small></div>
+    <header class="hero">
+      <div class="brand" aria-label="Institution">
+        <span class="brand-icon"><img id="institutionLogo" src="../assets/img/scholaraims_favicon.png" alt=""></span>
+        <div><strong id="institutionName">ScholarAIMS</strong><small>Student Management System</small></div>
       </div>
-      <div class="device-meta">
-        <span class="secure-dot"></span>
-        <div><small>DEVICE</small><strong id="deviceName">Checking registration…</strong></div>
-      </div>
+      <h1>Attendance Management</h1>
+      <p>Take, sync, and manage attendance from both offline scanners and online sessions.</p>
     </header>
 
-    <section class="content">
-      <section id="setupRequired" class="setup" hidden>
-        <div class="section-heading">
-          <span class="section-icon">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H4V5Zm2 2v7h12V7H6Zm3 11h6v2H9v-2Z"/></svg>
-          </span>
-          <div>
-            <p>ONE-TIME SETUP</p>
-            <h1>Connect this device</h1>
-            <span>Enter the private setup key created by your ScholarAIMS administrator.</span>
-          </div>
-        </div>
-
-        <div class="steps" aria-label="Setup steps">
-          <div class="step active"><b>1</b><span><strong>Generate key</strong><small>From Card Scanning Attendance</small></span></div>
-          <i></i>
-          <div class="step"><b>2</b><span><strong>Connect</strong><small>Pair this computer</small></span></div>
-          <i></i>
-          <div class="step"><b>3</b><span><strong>Install</strong><small>Add the app to Windows</small></span></div>
-        </div>
-
-        <form id="setupForm" class="setup-form">
-          <label for="setupKey">Device setup key</label>
-          <input id="setupKey" type="password" minlength="43" maxlength="43" pattern="[A-Za-z0-9_-]{43}" autocomplete="off" placeholder="Paste your 43-character key" required>
-          <button type="submit"><span>Connect device</span><span aria-hidden="true">→</span></button>
-        </form>
-        <div id="setupError" class="notice danger" role="alert" hidden></div>
-        <p class="privacy"><span>✓</span> No server software is installed. Student contact details are never stored here.</p>
-      </section>
-
-      <section id="scanner" class="scanner" hidden>
-        <div class="scanner-top">
-          <div><p>ATTENDANCE SCANNER</p><h1>Ready to scan</h1></div>
-          <div id="networkStatus" class="status">Preparing local storage…</div>
-        </div>
-        <div class="scan-box">
-          <span class="scan-icon">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h5v2H6v3H4V3Zm11 0h5v5h-2V5h-3V3ZM4 16h2v3h3v2H4v-5Zm14 0h2v5h-5v-2h3v-3ZM7 8h10v8H7V8Zm2 2v4h6v-4H9Z"/></svg>
-          </span>
-          <label for="cardInput">Scan card or enter roll number</label>
-          <input id="cardInput" type="text" inputmode="none" autocomplete="off" autofocus placeholder="Waiting for card…">
-          <small>Reader must send the student's roll number as keyboard text</small>
-        </div>
-        <div id="result" class="result" aria-live="polite"><span class="result-dot"></span><span>Terminal ready</span></div>
-        <section id="failedScans" class="failed-scans" aria-labelledby="failedScansTitle" tabindex="-1" hidden>
-          <div class="failed-scans-head">
-            <div><strong id="failedScansTitle">Needs review</strong><small>Rejected scans are preserved in the server audit ledger.</small></div>
-          </div>
-          <div id="failedScanList" class="failed-scan-list"></div>
-        </section>
-        <div class="scanner-actions">
-          <button id="retrySync" type="button" hidden>Sync pending scans</button>
-          <span>Every scan is saved locally first</span>
-        </div>
-      </section>
+    <section id="setupRequired" class="setup surface" hidden>
+      <div class="section-heading">
+        <span class="section-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H4V5Zm2 2v7h12V7H6Zm3 11h6v2H9v-2Z"/></svg></span>
+        <div><p>ONE-TIME SETUP</p><h2>Connect this attendance terminal</h2><span>Enter the private setup key created by your ScholarAIMS administrator.</span></div>
+      </div>
+      <div class="steps" aria-label="Setup steps">
+        <div class="step active"><b>1</b><span><strong>Generate key</strong><small>From Card Scanning Attendance</small></span></div><i></i>
+        <div class="step"><b>2</b><span><strong>Connect</strong><small>Pair this computer</small></span></div><i></i>
+        <div class="step"><b>3</b><span><strong>Install</strong><small>Add the app to Windows</small></span></div>
+      </div>
+      <form id="setupForm" class="setup-form">
+        <label for="setupKey">Device setup key</label>
+        <input id="setupKey" type="password" minlength="43" maxlength="43" pattern="[A-Za-z0-9_-]{43}" autocomplete="off" placeholder="Paste your 43-character key" required>
+        <button type="submit"><span>Connect device</span><span aria-hidden="true">→</span></button>
+      </form>
+      <div id="setupError" class="notice danger" role="alert" hidden></div>
+      <p class="privacy"><span>✓</span> No server software is installed. Student contact details are never stored here.</p>
     </section>
 
-    <footer><span>Independent PWA</span><span>Automatic offline queue &amp; synchronization</span></footer>
+    <section id="scanner" class="scanner" hidden>
+      <section class="scanner-card surface" aria-labelledby="scannerTitle">
+        <div class="scanner-art" aria-hidden="true">
+          <div class="id-card-icon"><svg viewBox="0 0 64 64"><path d="M11 7H3v13h5v-8h8V7h-5Zm42 0h8v13h-5v-8h-8V7h5ZM11 57H3V44h5v8h8v5h-5Zm42 0h8V44h-5v8h-8v5h5Z"/><rect x="14" y="15" width="36" height="34" rx="7"/><circle cx="26" cy="27" r="6" class="cut"/><path d="M17 42c1-7 5-10 9-10s8 3 9 10H17Z" class="cut"/><rect x="37" y="24" width="9" height="3" rx="1.5" class="cut"/><rect x="37" y="31" width="9" height="3" rx="1.5" class="cut"/><rect x="37" y="38" width="7" height="3" rx="1.5" class="cut"/></svg></div>
+        </div>
+        <div class="scanner-panel">
+          <p class="eyebrow">ATTENDANCE SCANNER</p>
+          <h2 id="scannerTitle">Attendance Scanner</h2>
+          <p class="scanner-description">Scan student ID card or enter roll number</p>
+          <form id="scanForm" class="scan-form">
+            <span class="input-icon" aria-hidden="true"><i class="fa-solid fa-barcode"></i></span>
+            <label class="sr-only" for="cardInput">Scan card or enter roll number</label>
+            <input id="cardInput" type="text" inputmode="text" autocomplete="off" aria-describedby="scanHelp" placeholder="Scan card or type roll number…">
+            <button type="submit"><i class="fa-solid fa-check" aria-hidden="true"></i> Submit</button>
+          </form>
+          <small id="scanHelp">Scan a card or type a roll number and press Enter. Every scan is saved locally first.</small>
+        </div>
+      </section>
+
+      <div id="result" class="result sr-only" role="status" aria-live="polite" hidden><span class="result-dot"></span><span></span></div>
+
+      <dialog id="scanResultModal" class="scan-result-modal" aria-labelledby="scanResultName" aria-describedby="scanResultMessage">
+        <button id="scanResultClose" class="scan-result-close" type="button" aria-label="Close scan result"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        <div id="scanResultVisual" class="scan-result-visual success" aria-hidden="true"><i id="scanResultIcon" class="fa-solid fa-check"></i></div>
+        <p id="scanResultState" class="scan-result-state">SAVED ON THIS DEVICE</p>
+        <h2 id="scanResultName">Student name</h2>
+        <p id="scanResultMeta" class="scan-result-meta"></p>
+        <p id="scanResultMessage" class="scan-result-message">Pending synchronization</p>
+        <div class="scan-result-timer" aria-hidden="true"><span></span></div>
+      </dialog>
+
+      <section class="metrics" aria-label="Attendance synchronization summary">
+        <article class="metric-card pending"><span class="metric-icon pending-students" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="3"/><circle cx="5.3" cy="9.2" r="2.25"/><circle cx="18.7" cy="9.2" r="2.25"/><path d="M.8 20c.2-3.8 2-5.8 4.8-5.8 1.1 0 2 .3 2.8.8-1.1 1.4-1.6 3-1.7 5H.8Zm16.5 0c-.1-2-.6-3.6-1.7-5 .8-.5 1.7-.8 2.8-.8 2.8 0 4.6 2 4.8 5.8h-5.9ZM7 21c.2-5 2-7.4 5-7.4s4.8 2.4 5 7.4H7Z"/></svg></span><div><strong id="totalStudentCount">0</strong><span>Total Students</span><small id="studentCountScope">All classes</small></div></article>
+        <article class="metric-card marked"><span class="metric-icon" aria-hidden="true"><i class="fa-solid fa-check"></i></span><div><strong id="markedCount">0</strong><span>Marked</span><small>This session</small></div></article>
+        <article class="metric-card review"><span class="metric-icon" aria-hidden="true"><i class="fa-solid fa-hourglass-half"></i></span><div><strong id="reviewCount">0</strong><span>Need Review</span></div></article>
+        <article class="metric-card synced"><span class="metric-icon" aria-hidden="true"><i class="fa-solid fa-arrows-rotate"></i></span><div><span>Last Sync</span><strong id="lastSyncTime">Not yet</strong><small id="lastSync">Waiting for first server sync</small></div></article>
+      </section>
+
+      <section id="failedScans" class="failed-scans" aria-labelledby="failedScansTitle" tabindex="-1" hidden>
+        <div class="failed-scans-head"><div><strong id="failedScansTitle">Needs review</strong><small>Rejected scans are preserved in the server audit ledger.</small></div></div>
+        <div id="failedScanList" class="failed-scan-list"></div>
+      </section>
+
+      <div class="operations" aria-label="Terminal operational status">
+        <div id="deviceMeta" class="device-meta" role="status" aria-live="polite"><span class="operation-icon" aria-hidden="true"><i class="fa-solid fa-desktop"></i></span><div><small id="deviceState">CHECKING DEVICE</small><strong id="deviceName">Checking registration…</strong></div></div>
+        <div class="operation-item"><span class="operation-icon" aria-hidden="true"><i class="fa-solid fa-calendar-days"></i></span><div><strong id="terminalDate">Institution time</strong><time id="terminalClock" aria-label="Institution date and time">--</time></div></div>
+        <div class="operation-item"><span class="operation-icon" aria-hidden="true"><i class="fa-solid fa-arrows-rotate"></i></span><div><strong>Roster refreshed</strong><span id="rosterStatus">Waiting for roster</span></div></div>
+        <div id="networkStatus" class="status" role="status" aria-live="polite">Preparing local storage…</div>
+      </div>
+
+      <div class="scanner-actions"><button id="retrySync" type="button" hidden>Sync pending scans</button><strong id="queueSummary" class="sr-only">0 pending · 0 need review</strong></div>
+    </section>
+
+    <footer><span>Works without internet</span><span>Pending scans synchronize automatically</span></footer>
   </main>
   <script src="app.js"></script>
 </body>
