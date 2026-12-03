@@ -1,14 +1,14 @@
-const CACHE_NAME = 'scholaraims-offline-attendance-v44';
+const CACHE_NAME = 'scholaraims-offline-attendance-v45';
 const SYNC_TAG = 'scholaraims-attendance-sync';
 const APP_SHELL = [
   './',
   './index.html',
-  './app.css?v=44',
+  './app.css?v=45',
   '../assets/vendors/font-awesome-6/css/all.min.css?v=6',
   '../assets/vendors/font-awesome-6/webfonts/fa-solid-900.woff2',
-  './app.js?v=44',
-  './manifest.webmanifest?v=44',
-  '../assets/js/kiosk_offline.js?v=44',
+  './app.js?v=45',
+  './manifest.webmanifest?v=45',
+  '../assets/js/kiosk_offline.js?v=45',
   '../assets/img/scholaraims_logo.png',
   '../assets/img/scholaraims_favicon.png'
 ];
@@ -122,16 +122,16 @@ async function synchronizePendingScans() {
       const transaction = db.transaction('scans', 'readwrite');
       const store = transaction.objectStore('scans');
       for (const result of data.results || []) {
-        if (result.success) {
+        if (result.success || !result.retryable) {
           store.delete(result.event_id);
           continue;
         }
         const original = pending.find(event => event.event_id === result.event_id);
         if (original) store.put({
           ...original,
-          status: result.retryable ? 'pending' : 'failed',
+          status: 'pending',
           attempts: original.attempts + 1,
-          error: result.message || (result.retryable ? 'Synchronization will retry automatically.' : 'Rejected by server.')
+          error: result.message || 'Synchronization will retry automatically.'
         });
       }
       await transactionComplete(transaction);

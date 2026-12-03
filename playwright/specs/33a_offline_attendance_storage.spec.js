@@ -510,7 +510,7 @@ test.describe('Offline attendance browser storage', () => {
     await expect(page.locator('#totalStudentCount')).toHaveText('1');
     await page.locator('#cardInput').fill('00012345');
     await page.getByRole('button', { name: 'Submit' }).click();
-    await expect(page.locator('#scanResultState')).toHaveText('SCAN NEEDS REVIEW');
+    await expect(page.locator('#scanResultState')).toHaveText('SCAN REJECTED');
     await expect(page.locator('#scanResultMessage')).toContainText('not in the cached roster for 1st Year, 3rd Year');
     await expect(page.locator('#queueSummary')).toContainText('0 pending');
     await page.locator('#scanResultClose').click();
@@ -631,11 +631,10 @@ test.describe('Offline attendance browser storage', () => {
     })).toBe(rotatedToken);
   });
 
-  test('a rejected scan shows its reason and can be retried after correction', async ({ page }) => {
+  test('a rejected scan shows its reason immediately and leaves no local review item', async ({ page }) => {
     const deviceToken = 'C'.repeat(43);
     const rollNo = 'E2E_TEST_REJECTED_001';
     const rejection = 'Attendance is outside the configured check-in and check-out windows.';
-    let syncAttempts = 0;
     await page.route('**/attendance_kiosk_api.php', async route => {
       const payload = JSON.parse(route.request().postData() || '{}');
       const response = payload.action === 'roster' ? {
@@ -647,9 +646,10 @@ test.describe('Offline attendance browser storage', () => {
       } : payload.action === 'sync' ? {
         success: true,
         results: [{
-          success: syncAttempts++ > 0,
+          success: false,
+          retryable: false,
           event_id: payload.events[0].event_id,
-          message: syncAttempts > 1 ? 'Attendance synchronized after correction.' : rejection
+          message: rejection
         }]
       } : {
         success: true,
@@ -675,11 +675,10 @@ test.describe('Offline attendance browser storage', () => {
     await page.locator('#cardInput').fill(rollNo);
     await page.locator('#cardInput').press('Enter');
 
-    await expect(page.locator('#failedScans')).toBeVisible();
-    await expect(page.locator('#failedScanList')).toContainText(rejection);
-    await page.getByRole('button', { name: 'Retry after correction' }).click();
-    await expect(page.locator('#failedScans')).toBeHidden();
-    await expect.poll(() => syncAttempts).toBe(2);
+    await expect(page.locator('#scanResultState')).toHaveText('OUT OF TIME');
+    await expect(page.locator('#scanResultMessage')).toHaveText(rejection);
+    await expect(page.locator('#pendingCount')).toHaveText('0');
+    await expect(page.locator('#failedScans')).toHaveCount(0);
   });
 
   test('a runtime credential rejection stops new scans and requests reauthorization', async ({ page }) => {
