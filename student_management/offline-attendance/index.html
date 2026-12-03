@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#ffffff">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
   <title>ScholarAIMS Attendance</title>
-  <link rel="manifest" href="manifest.webmanifest?v=48">
+  <link rel="manifest" href="manifest.webmanifest?v=49">
   <link id="institutionFavicon" rel="icon" href="../assets/img/scholaraims_favicon.png">
   <link rel="stylesheet" href="../assets/vendors/font-awesome-6/css/all.min.css?v=6">
-  <link rel="stylesheet" href="app.css?v=48">
+  <link rel="stylesheet" href="app.css?v=49">
 </head>
 <body>
   <main class="app-shell">
@@ -99,11 +99,15 @@
         <div id="networkStatus" class="status" role="status" aria-live="polite">Preparing local storage…</div>
       </div>
 
-      <div class="scanner-actions"><button id="retrySync" type="button" hidden>Sync pending scans</button><strong id="queueSummary" class="sr-only">0 pending</strong></div>
+      <div class="scanner-actions">
+        <button id="retrySync" type="button" hidden>Sync pending scans</button>
+        <a class="records-link" href="../index.php?module=global_attendance_records.php" target="_blank" rel="noopener"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Attendance records</a>
+        <strong id="queueSummary" class="sr-only">0 pending</strong>
+      </div>
     </section>
 
     <footer><span>Works without internet</span><span>Pending scans synchronize automatically</span></footer>
   </main>
-  <script src="app.js?v=48"></script>
+  <script src="app.js?v=49"></script>
 </body>
 </html>

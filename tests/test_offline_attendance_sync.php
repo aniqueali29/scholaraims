@@ -151,6 +151,15 @@ try {
     $eventDeviceId = (int)($stmt->get_result()->fetch_assoc()['device_id'] ?? 0);
     $stmt->close();
     offline_attendance_assert($eventDeviceId === $deviceId, 'Server event ledger records the originating kiosk device');
+    $capturedDate = substr($capturedAt, 0, 10);
+    $statefulRoster = $service->getOfflineKioskRoster($capturedDate);
+    $statefulStudent = $statefulRoster['students'][0] ?? [];
+    offline_attendance_assert(
+        !empty($statefulStudent['checkin_time'])
+        && ($statefulStudent['attendance_status'] ?? '') === 'present'
+        && empty($statefulStudent['checkout_time']),
+        'Offline roster caches today’s authoritative check-in state for local lifecycle decisions'
+    );
 
     $duplicate = $service->syncOfflineKioskScans([[
         'event_id' => 'a1111111-1111-4111-8111-111111111111',
@@ -158,7 +167,6 @@ try {
         'captured_at' => $capturedAt,
     ]], $settings, 'super_admin', $email, $deviceId);
     offline_attendance_assert(!empty($duplicate['results'][0]['checkin']) && !empty($duplicate['results'][0]['replayed']), 'Repeated event UUID returns the stored result without applying attendance twice');
-    $capturedDate = substr($capturedAt, 0, 10);
     $stmt = $conn->prepare('SELECT checkin_time, checkout_time FROM global_attendance WHERE institution_id = ? AND student_id = ? AND att_date = ?');
     $stmt->bind_param('iis', $institutionId, $studentId, $capturedDate);
     $stmt->execute();
@@ -186,6 +194,29 @@ try {
         'captured_at' => date('Y-m-d H:i:s', time() + 600),
     ]], $settings, 'super_admin', $email, $deviceId);
     offline_attendance_assert(empty($future['results'][0]['success']), 'Server rejects an implausible future device timestamp');
+    $stmt = $conn->prepare('DELETE FROM global_attendance WHERE institution_id = ? AND student_id = ?');
+    $stmt->bind_param('ii', $institutionId, $studentId);
+    $stmt->execute();
+    $stmt->close();
+    $checkoutOnlySettings = array_merge($settings, [
+        'checkin_start' => '00:00:00',
+        'checkin_end' => '00:00:01',
+        'late_starts_at' => '00:00:00',
+        'checkout_start' => '00:00:02',
+        'checkout_end' => '23:59:59',
+    ]);
+    $missingCheckin = $service->syncOfflineKioskScans([[
+        'event_id' => 'e5555555-5555-4555-8555-555555555555',
+        'roll_no' => $roll,
+        'captured_at' => date('Y-m-d H:i:s'),
+    ]], $checkoutOnlySettings, 'super_admin', $email, $deviceId);
+    $missingCheckinResult = $missingCheckin['results'][0] ?? [];
+    offline_attendance_assert(
+        empty($missingCheckinResult['success'])
+        && !empty($missingCheckinResult['retryable'])
+        && ($missingCheckinResult['reason_code'] ?? '') === 'missing_checkin',
+        'Checkout queued before its check-in reaches the server remains retryable for cross-device reconciliation'
+    );
     $deviceHealth = (new AttendanceKioskDeviceService($conn))->listForInstitution($institutionId);
     $testedDeviceHealth = current(array_filter($deviceHealth, static fn(array $device): bool => (int)$device['id'] === $deviceId)) ?: [];
     offline_attendance_assert((int)($testedDeviceHealth['rejected_event_count'] ?? 0) >= 1 && !empty($testedDeviceHealth['last_rejected_at']), 'Device health surfaces recent server-rejected scans for unattended administrator review');
@@ -196,7 +227,7 @@ try {
     $standaloneHtml = file_get_contents(__DIR__ . '/../student_management/offline-attendance/index.html') ?: '';
     $serviceWorker = file_get_contents(__DIR__ . '/../student_management/offline-attendance/sw.js') ?: '';
     offline_attendance_assert(str_contains($client, "indexedDB.open(dbName, 1)") && str_contains($client, "createObjectStore('scans'"), 'Client uses a durable IndexedDB scan queue');
-    offline_attendance_assert(str_contains($client, "window.addEventListener('online'") && str_contains($client, 'syncPending()'), 'Client automatically retries when connectivity returns');
+    offline_attendance_assert(str_contains($client, "window.addEventListener('online'") && str_contains($client, 'recoverConnection()'), 'Client actively verifies the server and synchronizes when connectivity returns');
     offline_attendance_assert(str_contains($client, 'serverReachable = false') && str_contains($client, "return { success: false, offline: true }"), 'Network fetch failures remain queued and display as offline');
     offline_attendance_assert(str_contains($client, 'pending.sort') && strpos($client, 'pending.sort') < strpos($client, 'pending.slice(0, 100)'), 'Client orders the complete pending backlog before splitting it into synchronization batches');
     offline_attendance_assert(str_contains($client, 'queued_at_ms: Date.now()') && str_contains($client, 'oldestPendingAgeMs') && str_contains($standaloneClient, 'SYNC DELAYED') && str_contains($scannerClient, 'sync delayed'), 'Both scanner interfaces escalate a pending queue that has been stuck for over ten minutes');
@@ -209,7 +240,10 @@ try {
     offline_attendance_assert(str_contains($standaloneClient, "registration.update()") && str_contains($standaloneClient, "controllerchange"), 'Installed app activates deployed service-worker updates automatically');
     offline_attendance_assert(str_contains($client, 'context.dynamicDate') && str_contains($client, 'saOfflineAttendanceRefreshTimer'), 'Reusable kiosk rolls dates and refreshes its roster without a page restart');
     offline_attendance_assert(str_contains($client, 'rosterDate !== attendanceDate()'), 'Roster health becomes stale immediately when the institution attendance date rolls over');
-    offline_attendance_assert(str_contains($client, 'attendancePolicyWarning') && str_contains($client, 'attendance_policy: data.attendance_policy || null') && str_contains($standaloneClient, 'SCHEDULE WARNING'), 'Terminal caches attendance windows and warns immediately outside the current schedule without discarding the scan');
+    offline_attendance_assert(str_contains($client, 'localScanDecision') && str_contains($client, 'attendance_policy: data.attendance_policy || null') && str_contains($client, 'action_hint: decision.action'), 'Terminal uses the cached timing scheme and attendance lifecycle before committing an offline scan');
+    offline_attendance_assert(str_contains($client, 'saOfflineAttendanceConnectivityTimer') && str_contains($client, '15 * 1000') && str_contains($client, 'connectivityProbe'), 'Terminal probes a failed connection every fifteen seconds without overlapping requests');
+    offline_attendance_assert(str_contains($standaloneClient, 'activeForegroundEventId') && str_contains($standaloneClient, 'results.find') && str_contains($standaloneClient, 'if (!foregroundResult) return'), 'Background synchronization updates counters without opening a modal for an old queued scan');
+    offline_attendance_assert(str_contains($standaloneHtml, 'module=global_attendance_records.php') && str_contains($standaloneHtml, 'Attendance records'), 'Terminal links to the protected date-wise attendance records interface');
     offline_attendance_assert(!str_contains($client, 'parent_phone') && !str_contains($client, 'email'), 'Offline client does not request or persist student contact fields');
     $deviceApi = file_get_contents(__DIR__ . '/../student_management/attendance_kiosk_api.php') ?: '';
     $schema = file_get_contents(__DIR__ . '/../install/schema.sql') ?: '';
@@ -222,9 +256,9 @@ try {
     offline_attendance_assert(str_contains($deviceApi, 'SELECT institution_name, logo_small_path, logo_path, favicon_path FROM institutions') && str_contains($deviceApi, "'institution_name' => \$institutionName") && str_contains($deviceApi, "'institution_logo_url' => \$institutionLogoUrl") && str_contains($deviceApi, "'institution_favicon_url' => \$institutionFaviconUrl") && str_contains($standaloneHtml, 'id="institutionLogo"') && str_contains($standaloneHtml, 'id="institutionFavicon"') && str_contains($standaloneHtml, 'id="institutionName"') && str_contains($standaloneClient, 'config.institutionLogoUrl') && str_contains($standaloneClient, 'config.institutionFaviconUrl'), 'Standalone terminal receives and renders the authenticated institution name, local logo, and browser favicon without requiring an optional timezone column');
     offline_attendance_assert(str_contains($deviceApi, "'server_time' => date(DATE_ATOM)") && str_contains($deviceApi, "'scanner_settings'") && str_contains($standaloneClient, 'scanDebounceSeconds') && str_contains($standaloneClient, 'scanResultPopupSeconds') && str_contains($standaloneClient, 'stripLeadingZeros'), 'Standalone bootstrap supplies server time and applies the configured reader debounce, popup duration, and normalization rules');
     offline_attendance_assert(str_contains($standaloneClient, 'playFeedback') && str_contains($standaloneClient, 'soundTone') && str_contains($standaloneClient, 'not found in the cached roster'), 'Standalone scanner honors configured audio feedback and distinguishes unidentified cached-roster scans');
-    offline_attendance_assert(str_contains($standaloneClient, 'terminalOnline = Boolean(detail.online)') && str_contains($standaloneClient, "state: 'VERIFYING ATTENDANCE'") && str_contains($standaloneClient, 'autoClose: false') && str_contains($standaloneClient, "state: queued.policyWarning ? 'OUT OF TIME' : 'SAVED ON THIS DEVICE'"), 'Online scans open one immediate verifying modal and update it with the final result while offline scans show the local pending result');
+    offline_attendance_assert(str_contains($standaloneClient, 'terminalOnline = Boolean(detail.online)') && str_contains($standaloneClient, "state: 'VERIFYING ATTENDANCE'") && str_contains($standaloneClient, 'autoClose: false') && str_contains($standaloneClient, "queued.localAction === 'checkout'") && str_contains($standaloneClient, 'queued.localMessage'), 'Online scans open one immediate verifying modal while offline scans show their locally classified check-in or checkout result');
     offline_attendance_assert(str_contains($standaloneClient, 'refreshDeviceRegistration') && str_contains($standaloneClient, '12 * 60 * 60 * 1000') && str_contains($client, 'refreshStatus: publishStatus'), 'A continuously running terminal refreshes registration, rotating credentials and settings without a restart');
-    offline_attendance_assert(str_contains($standaloneHtml, 'id="totalStudentCount"') && str_contains($standaloneHtml, 'Total Students') && str_contains($client, "objectStore('roster').count()") && str_contains($client, 'rosterCount,') && str_contains($standaloneClient, 'kiosk_offline.js?v=48'), 'The standalone terminal publishes and displays the cached student roster total without loading an incompatible cached engine');
+    offline_attendance_assert(str_contains($standaloneHtml, 'id="totalStudentCount"') && str_contains($standaloneHtml, 'Total Students') && str_contains($client, "objectStore('roster').count()") && str_contains($client, 'rosterCount,') && str_contains($standaloneClient, 'kiosk_offline.js?v=49'), 'The standalone terminal publishes and displays the cached student roster total without loading an incompatible cached engine');
     offline_attendance_assert(str_contains($standaloneHtml, 'id="startupState"') && str_contains($standaloneClient, 'bootstrapDevice(config.deviceToken, 4000)') && str_contains($standaloneClient, 'controller.abort()') && str_contains($standaloneClient, 'serverReachable: startupServerReachable') && str_contains($client, 'context.serverReachable !== false'), 'A connected network without internet falls back promptly to the cached terminal instead of leaving a blank screen');
     offline_attendance_assert(str_contains($standaloneHtml, 'id="timeScheme"') && str_contains($client, 'attendancePolicy: rosterMeta?.attendance_policy || null') && str_contains($standaloneClient, 'renderTimeScheme'), 'Standalone terminal displays the resolved daily on-time, late, and checkout scheme from the cached server policy');
     offline_attendance_assert(str_contains($settingsModal, 'name="scanner_class_names[]"') && str_contains($settingsModal, 'Attendance Classes') && str_contains($deviceApi, "'attendance_classes'") && str_contains($client, 'rosterMeta?.attendance_classes') && str_contains($client, 'not in the cached roster for'), 'General settings centrally configure and enforce multiple scanner classes online and offline');
