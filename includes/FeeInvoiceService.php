@@ -1541,6 +1541,23 @@ class FeeInvoiceService {
                                AND fp_date.status = 'captured'
                          ) AS last_received_date,
                          (
+                             SELECT GROUP_CONCAT(
+                                 CONCAT(
+                                     fp_history.payment_date,
+                                     CHAR(31),
+                                     REPLACE(COALESCE(NULLIF(TRIM(fp_history.transaction_ref), ''), 'No reference'), CHAR(31), ' '),
+                                     CHAR(31),
+                                     fp_history.amount
+                                 )
+                                 ORDER BY fp_history.payment_date, fp_history.id
+                                 SEPARATOR '||'
+                             )
+                             FROM fee_payments fp_history
+                             WHERE fp_history.institution_id = i.institution_id
+                               AND fp_history.invoice_id = i.id
+                               AND fp_history.status = 'captured'
+                         ) AS captured_payment_history,
+                         (
                              SELECT COUNT(DISTINCT fp_legacy.transaction_ref)
                              FROM fee_payments fp_legacy
                              WHERE fp_legacy.institution_id = i.institution_id

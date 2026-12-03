@@ -4,7 +4,14 @@
  */
 if (!defined('CSP_NONCE')) exit;
 $can_manage_admissions = !empty($can_manage_admissions);
-$renderDatesCell = static function($issueDate, $dueDate, $receivedDate): void {
+$renderDatesCell = static function($issueDate, $dueDate, $receivedDate, string $paymentHistory = ''): void {
+    $payments = [];
+    foreach (array_filter(explode('||', $paymentHistory)) as $entry) {
+        $parts = explode(chr(31), $entry, 3);
+        if (count($parts) === 3) {
+            $payments[] = ['date' => $parts[0], 'reference' => $parts[1], 'amount' => (float)$parts[2]];
+        }
+    }
     $dates = [
         ['label' => 'Issued', 'value' => $issueDate, 'class' => 'invoice-date-issued'],
         ['label' => 'Due', 'value' => $dueDate, 'class' => 'invoice-date-due'],
@@ -16,9 +23,20 @@ $renderDatesCell = static function($issueDate, $dueDate, $receivedDate): void {
                         <?php foreach ($dates as $date): ?>
                             <div class="invoice-date-row <?php echo $date['class']; ?>">
                                 <span class="invoice-date-label"><?php echo $date['label']; ?></span>
-                                <span class="invoice-date-value">
-                                    <?php echo !empty($date['value']) ? htmlspecialchars(formatDisplayDate($date['value']), ENT_QUOTES, 'UTF-8') : '—'; ?>
-                                </span>
+                                <?php if ($date['label'] === 'Received' && $payments): ?>
+                                    <span class="invoice-date-value invoice-payment-history">
+                                        <?php foreach ($payments as $payment): ?>
+                                            <span class="invoice-payment-entry">
+                                                <span><?php echo htmlspecialchars(formatDisplayDate($payment['date']), ENT_QUOTES, 'UTF-8'); ?></span>
+                                                <small><?php echo htmlspecialchars($payment['reference'] . ' · ' . INST_CURRENCY_SYMBOL . ' ' . number_format($payment['amount'], 2), ENT_QUOTES, 'UTF-8'); ?></small>
+                                            </span>
+                                        <?php endforeach; ?>
+                                    </span>
+                                <?php else: ?>
+                                    <span class="invoice-date-value">
+                                        <?php echo !empty($date['value']) ? htmlspecialchars(formatDisplayDate($date['value']), ENT_QUOTES, 'UTF-8') : '—'; ?>
+                                    </span>
+                                <?php endif; ?>
                             </div>
                         <?php endforeach; ?>
                     </div>
