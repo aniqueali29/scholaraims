@@ -279,9 +279,8 @@
 
     async function publishStatus() {
         const db = await openDatabase();
-        const [pending, failed, rosterMeta, rosterCount, storage] = await Promise.all([
+        const [pending, rosterMeta, rosterCount, storage] = await Promise.all([
             getScansByStatus('pending'),
-            getScansByStatus('failed'),
             requestResult(db.transaction('meta', 'readonly').objectStore('meta').get('roster')),
             requestResult(db.transaction('roster', 'readonly').objectStore('roster').count()),
             navigator.storage?.estimate ? navigator.storage.estimate().catch(() => ({})) : Promise.resolve({})
@@ -300,7 +299,7 @@
                 online: navigator.onLine && serverReachable,
                 authenticationFailed,
                 pending: pending.length,
-                failed: failed.length,
+                failed: 0,
                 rosterCount,
                 oldestPendingAt,
                 oldestPendingAgeMs: oldestQueuedAt ? Math.max(0, Date.now() - oldestQueuedAt) : 0,
@@ -312,7 +311,7 @@
                 rosterStale: rosterDate !== attendanceDate() || rosterAge > 24 * 60 * 60 * 1000,
                 policyWarning: attendancePolicyWarning(rosterMeta?.attendance_policy, formatCapturedAt(new Date())),
                 storagePersistenceWarning,
-                storageWarning: storageRatio >= 0.8 || pending.length + failed.length >= 5000
+                storageWarning: storageRatio >= 0.8 || pending.length >= 5000
             }
         }));
     }
@@ -457,15 +456,15 @@
             await transaction('scans', 'readwrite', tx => {
                 const store = tx.objectStore('scans');
                 (data.results || []).forEach(result => {
-                    if (result.success) {
+                    if (result.success || !result.retryable) {
                         store.delete(result.event_id);
                     } else {
                         const original = pending.find(event => event.event_id === result.event_id);
                         if (original) store.put({
                             ...original,
-                            status: result.retryable ? 'pending' : 'failed',
+                            status: 'pending',
                             attempts: original.attempts + 1,
-                            error: result.message || (result.retryable ? 'Synchronization will retry automatically.' : 'Rejected by server.')
+                            error: result.message || 'Synchronization will retry automatically.'
                         });
                     }
                 });
@@ -484,50 +483,12 @@
         return navigator.locks.request('scholaraims-attendance-sync-lock', { mode: 'exclusive' }, syncPendingUnlocked);
     }
 
-    async function dismissFailed(eventId) {
-        if (!eventId) return;
-        await transaction('scans', 'readwrite', tx => tx.objectStore('scans').delete(eventId));
-        await publishStatus();
-    }
-
-    async function retryFailed(eventId) {
-        if (!eventId) return;
-        const db = await openDatabase();
-        const original = await requestResult(db.transaction('scans', 'readonly').objectStore('scans').get(eventId));
-        if (!original || original.status !== 'failed') return;
-        const replacement = {
-            ...original,
-            event_id: createEventId(),
-            status: 'pending',
-            attempts: 0,
-            error: '',
-            retried_from: eventId
-        };
+    async function purgeLegacyFailedScans() {
+        const failed = await getScansByStatus('failed');
+        if (failed.length === 0) return;
         await transaction('scans', 'readwrite', tx => {
             const store = tx.objectStore('scans');
-            store.delete(eventId);
-            store.put(replacement);
-        });
-        await scheduleBackgroundSync();
-        await publishStatus();
-        if (navigator.onLine) await syncPending();
-    }
-
-    async function classifyExpiredPending() {
-        const pending = await getScansByStatus('pending');
-        const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
-        const expired = pending.filter(scan => {
-            const captured = Date.parse(String(scan.captured_at || '').replace(' ', 'T'));
-            return Number.isFinite(captured) && captured < cutoff;
-        });
-        if (expired.length === 0) return;
-        await transaction('scans', 'readwrite', tx => {
-            const store = tx.objectStore('scans');
-            expired.forEach(scan => store.put({
-                ...scan,
-                status: 'failed',
-                error: 'This scan exceeded the 30-day synchronization window and requires administrator review.'
-            }));
+            failed.forEach(scan => store.delete(scan.event_id));
         });
     }
 
@@ -540,7 +501,7 @@
         }
         await openDatabase();
         await migrateLegacySessionQueues();
-        await classifyExpiredPending();
+        await purgeLegacyFailedScans();
         await publishStatus();
         if (navigator.onLine) {
             refreshRosterSafely();
@@ -581,9 +542,6 @@
         queueScan,
         refreshRoster,
         refreshStatus: publishStatus,
-        syncPending,
-        getFailedScans: () => getScansByStatus('failed'),
-        retryFailed,
-        dismissFailed
+        syncPending
     };
 })();

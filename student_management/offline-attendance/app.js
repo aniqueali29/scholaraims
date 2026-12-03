@@ -28,11 +28,9 @@
   const totalStudentCount = document.getElementById('totalStudentCount');
   const studentCountScope = document.getElementById('studentCountScope');
   const markedCount = document.getElementById('markedCount');
-  const reviewCount = document.getElementById('reviewCount');
+  const pendingCount = document.getElementById('pendingCount');
   const rosterStatus = document.getElementById('rosterStatus');
   const retrySync = document.getElementById('retrySync');
-  const failedScans = document.getElementById('failedScans');
-  const failedScanList = document.getElementById('failedScanList');
   const submitScan = scanForm.querySelector('button[type="submit"]');
   let wakeLock = null;
   let terminalTimeZone = 'Asia/Karachi';
@@ -85,7 +83,7 @@
     if (soundTone === 'voice_alert' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window) {
       const message = type === 'success'
         ? `${studentName || 'Student'}, attendance saved`
-        : (type === 'warning' ? 'Scan saved for review' : 'Scan needs attention');
+        : (type === 'warning' ? 'Scan warning' : 'Scan rejected');
       window.speechSynthesis.cancel();
       window.speechSynthesis.speak(new SpeechSynthesisUtterance(message));
       return;
@@ -238,7 +236,7 @@
   function loadEngine() {
     return new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = '../assets/js/kiosk_offline.js?v=40';
+      script.src = '../assets/js/kiosk_offline.js?v=45';
       script.onload = resolve;
       script.onerror = () => reject(new Error('The offline attendance engine could not be loaded.'));
       document.head.appendChild(script);
@@ -263,10 +261,10 @@
     const icon = safeType === 'pending' ? 'fa-spinner fa-spin' : (safeType === 'success' ? 'fa-check' : (safeType === 'warning' ? 'fa-hourglass-half' : 'fa-xmark'));
     scanResultVisual.className = `scan-result-visual ${safeType}`;
     scanResultIcon.className = `fa-solid ${icon}`;
-    scanResultState.textContent = state || (safeType === 'success' ? 'SAVED ON THIS DEVICE' : (safeType === 'warning' ? 'SAVED FOR REVIEW' : 'SCAN NEEDS REVIEW'));
+    scanResultState.textContent = state || (safeType === 'success' ? 'SAVED ON THIS DEVICE' : (safeType === 'warning' ? 'ATTENTION' : 'SCAN REJECTED'));
     scanResultName.textContent = name || (safeType === 'error' ? 'Scan failed' : 'Scan saved');
     scanResultMeta.textContent = [rollNo, className, section].filter(Boolean).join(' · ');
-    scanResultMessage.textContent = message || (safeType === 'success' ? 'Pending synchronization' : 'This scan needs attention.');
+    scanResultMessage.textContent = message || (safeType === 'success' ? 'Pending synchronization' : 'This scan was not accepted.');
     if (!scanResultModal.open) scanResultModal.showModal();
     scanResultModal.classList.remove('is-closing');
     scanResultModal.classList.remove('is-timing');
@@ -284,45 +282,6 @@
     if (!input.disabled) input.focus({ preventScroll: true });
   });
 
-  function focusReviewPanel() {
-    if (window.location.hash !== '#needs-review' || failedScans.hidden) return;
-    failedScans.focus({ preventScroll: true });
-    failedScans.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }
-
-  async function renderFailedScans() {
-    if (!window.SAOfflineAttendance?.getFailedScans) return;
-    const scans = await window.SAOfflineAttendance.getFailedScans();
-    failedScanList.replaceChildren();
-    scans.forEach(scan => {
-      const row = document.createElement('div');
-      row.className = 'failed-scan';
-      const detail = document.createElement('div');
-      const identity = document.createElement('strong');
-      identity.textContent = `${scan.roll_no} · ${scan.captured_at}`;
-      const reason = document.createElement('small');
-      reason.textContent = scan.error || 'Rejected by the attendance server.';
-      const dismiss = document.createElement('button');
-      dismiss.type = 'button';
-      dismiss.textContent = 'Dismiss';
-      dismiss.dataset.dismissEvent = scan.event_id;
-      const retry = document.createElement('button');
-      retry.type = 'button';
-      retry.textContent = 'Retry after correction';
-      retry.dataset.retryEvent = scan.event_id;
-      const actions = document.createElement('div');
-      actions.className = 'failed-scan-actions';
-      actions.append(retry, dismiss);
-      detail.append(identity, reason);
-      row.append(detail, actions);
-      failedScanList.append(row);
-    });
-    failedScans.hidden = scans.length === 0;
-    focusReviewPanel();
-  }
-
-  window.addEventListener('hashchange', focusReviewPanel);
-
   window.addEventListener('attendance-offline-status', event => {
     const detail = event.detail || {};
     if (typeof detail.attendanceClass === 'string') {
@@ -334,12 +293,11 @@
     }
     terminalOnline = Boolean(detail.online);
     const pending = Number(detail.pending || 0);
-    const failed = Number(detail.failed || 0);
     const syncDelayed = pending > 0 && Number(detail.oldestPendingAgeMs || 0) >= 10 * 60 * 1000;
     status.className = 'status';
-    queueSummary.textContent = `${pending} pending · ${failed} need review`;
+    queueSummary.textContent = `${pending} pending`;
     totalStudentCount.textContent = String(Number(detail.rosterCount || 0));
-    reviewCount.textContent = String(failed);
+    pendingCount.textContent = String(pending);
     input.disabled = Boolean(detail.authenticationFailed || startupClockWarning);
     submitScan.disabled = Boolean(detail.authenticationFailed || startupClockWarning);
     if (detail.rosterGeneratedAt && lastSync.textContent === 'Waiting for first server sync') {
@@ -357,13 +315,9 @@
       status.classList.add('failed');
       status.textContent = 'Computer clock needs correction';
       setDeviceHealth('danger', 'CLOCK NEEDS CORRECTION');
-    } else if (failed > 0) {
-      status.classList.add('failed');
-      status.textContent = `${failed} scan(s) need review`;
-      setDeviceHealth('danger', 'REVIEW REQUIRED');
     } else if (detail.storageWarning) {
       status.classList.add('failed');
-      status.textContent = 'Local storage is nearly full — synchronize and review this device';
+      status.textContent = 'Local storage is nearly full — synchronize this device';
       setDeviceHealth('danger', 'STORAGE WARNING');
     } else if (!detail.online) {
       status.classList.add('offline');
@@ -392,7 +346,6 @@
       setDeviceHealth('', pending ? 'ONLINE · SYNCING' : 'DEVICE HEALTHY');
     }
     retrySync.hidden = pending === 0 || Boolean(detail.authenticationFailed);
-    renderFailedScans().catch(console.error);
   });
 
   window.addEventListener('attendance-offline-synced', event => {
@@ -421,9 +374,10 @@
     const latestMessage = latest.message || (latest.success ? 'Attendance synchronized.' : 'Attendance rejected.');
     const latestLog = latest.log || {};
     setResult(latestMessage, latest.success ? 'success' : 'error');
+    const outOfTime = !latest.success && /outside|out of time|time window/i.test(latestMessage);
     showScanResult({
       type: latest.success ? 'success' : 'error',
-      state: latest.success ? (latest.already ? 'ALREADY RECORDED' : 'ATTENDANCE MARKED') : 'SCAN NEEDS REVIEW',
+      state: latest.success ? (latest.already ? 'ALREADY RECORDED' : 'ATTENDANCE MARKED') : (outOfTime ? 'OUT OF TIME' : 'SCAN REJECTED'),
       name: latest.name || (latest.success ? 'Attendance synchronized' : 'Scan failed'),
       rollNo: latestLog.roll_no || latest.roll_no || '',
       className: latestLog.class_name || latest.class_name || '',
@@ -480,7 +434,7 @@
       } else {
         showScanResult({
           type: outcomeType,
-          state: queued.policyWarning ? 'SAVED FOR REVIEW' : 'SAVED ON THIS DEVICE',
+          state: queued.policyWarning ? 'OUT OF TIME' : 'SAVED ON THIS DEVICE',
           name: student?.name || 'Unknown card',
           rollNo,
           className: student?.class_name || '',
@@ -520,43 +474,6 @@
   });
   setInterval(restoreScannerFocus, 2000);
 
-  failedScanList.addEventListener('click', async event => {
-    const retry = event.target.closest('[data-retry-event]');
-    if (retry) {
-      retry.disabled = true;
-      try {
-        await window.SAOfflineAttendance.retryFailed(retry.dataset.retryEvent);
-        setResult('Corrected scan queued for server verification.', 'success');
-      } catch (error) {
-        retry.disabled = false;
-        setResult(error.message || 'The rejected scan could not be retried.', 'error');
-      }
-      return;
-    }
-    const dismiss = event.target.closest('[data-dismiss-event]');
-    if (!dismiss) return;
-    if (dismiss.dataset.confirmDismiss !== '1') {
-      dismiss.dataset.confirmDismiss = '1';
-      dismiss.classList.add('confirm');
-      dismiss.textContent = 'Confirm dismiss';
-      window.setTimeout(() => {
-        if (!dismiss.isConnected) return;
-        delete dismiss.dataset.confirmDismiss;
-        dismiss.classList.remove('confirm');
-        dismiss.textContent = 'Dismiss';
-      }, 5000);
-      return;
-    }
-    dismiss.disabled = true;
-    try {
-      await window.SAOfflineAttendance.dismissFailed(dismiss.dataset.dismissEvent);
-      setResult('Rejected scan dismissed after review.', 'success');
-    } catch (error) {
-      dismiss.disabled = false;
-      setResult(error.message || 'The rejected scan could not be dismissed.', 'error');
-    }
-  });
-
   document.getElementById('setupForm').addEventListener('submit', async event => {
     event.preventDefault();
     const button = event.currentTarget.querySelector('button[type="submit"]');
@@ -594,7 +511,7 @@
         window.SAOfflineAttendance.syncPending().catch(console.error);
         window.dispatchEvent(new CustomEvent('attendance-offline-synced', { detail: event.data.detail || {} }));
       });
-      navigator.serviceWorker.register('sw.js?v=44', { updateViaCache: 'none' }).then(registration => registration.update()).catch(console.error);
+      navigator.serviceWorker.register('sw.js?v=45', { updateViaCache: 'none' }).then(registration => registration.update()).catch(console.error);
     }
     let config = await registryConfig();
     if (!config?.deviceToken || !config?.apiUrl) {
