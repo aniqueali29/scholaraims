@@ -1,14 +1,14 @@
-const CACHE_NAME = 'scholaraims-offline-attendance-v47';
+const CACHE_NAME = 'scholaraims-offline-attendance-v48';
 const SYNC_TAG = 'scholaraims-attendance-sync';
 const APP_SHELL = [
   './',
   './index.html',
-  './app.css?v=47',
+  './app.css?v=48',
   '../assets/vendors/font-awesome-6/css/all.min.css?v=6',
   '../assets/vendors/font-awesome-6/webfonts/fa-solid-900.woff2',
-  './app.js?v=47',
-  './manifest.webmanifest?v=47',
-  '../assets/js/kiosk_offline.js?v=47',
+  './app.js?v=48',
+  './manifest.webmanifest?v=48',
+  '../assets/js/kiosk_offline.js?v=48',
   '../assets/img/scholaraims_logo.png',
   '../assets/img/scholaraims_favicon.png'
 ];

@@ -13,7 +13,7 @@
     const dbName = `${legacyDbPrefix}${storageIdentity}`;
     let dbPromise = null;
     let syncPromise = null;
-    let serverReachable = navigator.onLine;
+    let serverReachable = navigator.onLine && context.serverReachable !== false;
     let authenticationFailed = false;
     let storagePersistenceWarning = false;
 
@@ -501,7 +501,7 @@
         await migrateLegacySessionQueues();
         await purgeLegacyFailedScans();
         await publishStatus();
-        if (navigator.onLine) {
+        if (navigator.onLine && serverReachable) {
             refreshRosterSafely();
             syncPending().catch(console.error);
         }

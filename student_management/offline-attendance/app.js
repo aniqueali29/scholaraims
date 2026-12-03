@@ -2,6 +2,7 @@
   'use strict';
 
   const setup = document.getElementById('setupRequired');
+  const startupState = document.getElementById('startupState');
   const scanner = document.getElementById('scanner');
   const scanForm = document.getElementById('scanForm');
   const input = document.getElementById('cardInput');
@@ -199,13 +200,21 @@
     });
   }
 
-  async function bootstrapDevice(deviceToken) {
+  async function bootstrapDevice(deviceToken, timeoutMs = 12000) {
     const apiUrl = new URL('../attendance_kiosk_api.php', window.location.href).href;
-    const response = await fetch(apiUrl, {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${deviceToken}`, 'X-Kiosk-Token': deviceToken, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'bootstrap' })
-    });
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+    let response;
+    try {
+      response = await fetch(apiUrl, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${deviceToken}`, 'X-Kiosk-Token': deviceToken, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'bootstrap' }),
+        signal: controller.signal
+      });
+    } finally {
+      clearTimeout(timeoutId);
+    }
     const data = await response.json();
     if (!response.ok || !data.success) throw new Error(data.message || 'This setup key is invalid or has been revoked.');
     return {
@@ -265,7 +274,7 @@
   function loadEngine() {
     return new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = '../assets/js/kiosk_offline.js?v=47';
+      script.src = '../assets/js/kiosk_offline.js?v=48';
       script.onload = resolve;
       script.onerror = () => reject(new Error('The offline attendance engine could not be loaded.'));
       document.head.appendChild(script);
@@ -542,26 +551,30 @@
         window.SAOfflineAttendance.syncPending().catch(console.error);
         window.dispatchEvent(new CustomEvent('attendance-offline-synced', { detail: event.data.detail || {} }));
       });
-      navigator.serviceWorker.register('sw.js?v=47', { updateViaCache: 'none' }).then(registration => registration.update()).catch(console.error);
+      navigator.serviceWorker.register('sw.js?v=48', { updateViaCache: 'none' }).then(registration => registration.update()).catch(console.error);
     }
     let config = await registryConfig();
     if (!config?.deviceToken || !config?.apiUrl) {
       document.getElementById('deviceName').textContent = 'New attendance terminal';
       setDeviceHealth('warning', 'SETUP REQUIRED');
+      startupState.hidden = true;
       setup.hidden = false;
       return;
     }
     let freshServerTime = '';
+    let startupServerReachable = navigator.onLine;
     if (navigator.onLine) {
       try {
-        config = await bootstrapDevice(config.deviceToken);
+        config = await bootstrapDevice(config.deviceToken, 4000);
         freshServerTime = config.serverTime;
         await saveRegistryConfig(config);
       } catch (error) {
+        startupServerReachable = false;
         if (/invalid|revoked/i.test(error.message || '')) {
           await clearRegistryConfig();
           document.getElementById('deviceName').textContent = 'Reconnect attendance terminal';
           setDeviceHealth('warning', 'SETUP REQUIRED');
+          startupState.hidden = true;
           setup.hidden = false;
           document.getElementById('setupError').textContent = 'This saved registration is no longer valid. Generate a new setup key and connect this device again.';
           document.getElementById('setupError').hidden = false;
@@ -578,17 +591,20 @@
       ...config,
       selectedDate: formatter.format(new Date()),
       dynamicDate: true,
-      canConfigure: false
+      canConfigure: false,
+      serverReachable: startupServerReachable
     };
     document.getElementById('deviceName').textContent = config.deviceName || 'Registered attendance kiosk';
     document.body.classList.add('is-scanner');
     await loadEngine();
     await window.SAOfflineAttendance.initialize();
+    startupState.hidden = true;
     scanner.hidden = false;
     await keepScreenAwake();
     input.focus({ preventScroll: true });
   })().catch(error => {
     setDeviceHealth('danger', 'STARTUP FAILED');
+    startupState.hidden = true;
     setup.hidden = false;
     setup.textContent = error.message || 'The offline kiosk could not start.';
   });
