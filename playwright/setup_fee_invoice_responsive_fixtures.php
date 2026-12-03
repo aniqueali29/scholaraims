@@ -79,6 +79,7 @@ if ($action === 'cleanup') {
 }
 
 $ids = [];
+$studentIds = [];
 $firstStudentId = 0;
 $statuses = ['unpaid', 'partial', 'paid', 'overdue', 'unpaid', 'unpaid', 'partial', 'exempted'];
 for ($i = 1; $i <= 8; $i++) {
@@ -88,6 +89,7 @@ for ($i = 1; $i <= 8; $i++) {
     $stmt->bind_param('iiisss', $institutionId, $sessionId, $academicClassId, $roll, $name, $academicClassName);
     if (!$stmt->execute()) fail('Could not create invoice student fixture: ' . $stmt->error);
     $sId = (int)$stmt->insert_id;
+    $studentIds[] = $sId;
     if ($i === 1) $firstStudentId = $sId;
     $stmt->close();
 
@@ -108,6 +110,18 @@ for ($i = 1; $i <= 8; $i++) {
     $ids[] = (int)$stmt->insert_id;
     $stmt->close();
 }
+
+$paymentInvoiceId = $ids[2];
+$paymentStudentId = $studentIds[2];
+$paymentAmounts = [4999996.50, 4999996.50];
+$paymentDates = [date('Y-m-d', strtotime('-2 days')), date('Y-m-d', strtotime('-1 day'))];
+$paymentRefs = [$prefix . 'PAYMENT_1', $prefix . 'PAYMENT_2'];
+$paymentStmt = $conn->prepare("INSERT INTO fee_payments (institution_id,session_id,invoice_id,student_id,amount,payment_method,transaction_ref,payment_date,status,notes) VALUES (?,?,?,?,?,'cash',?,?,'captured','E2E invoice payment-history fixture')");
+foreach ($paymentAmounts as $index => $paymentAmount) {
+    $paymentStmt->bind_param('iiiidss', $institutionId, $sessionId, $paymentInvoiceId, $paymentStudentId, $paymentAmount, $paymentRefs[$index], $paymentDates[$index]);
+    if (!$paymentStmt->execute()) fail('Could not create invoice payment fixture: ' . $paymentStmt->error);
+}
+$paymentStmt->close();
 
 $studentId = $firstStudentId;
 

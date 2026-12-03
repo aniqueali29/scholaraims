@@ -115,6 +115,20 @@ test.describe('Phase 3.1 — Fee Invoices responsive UI', () => {
     });
   }
 
+  test('21.07a: invoice rows show every captured payment date and reference', async ({ page }) => {
+    await openInvoices(page, 1024);
+    const targetId = fixture.invoiceIds[2];
+    const summaryRow = page.locator(`.invoice-row.invoice-installment-summary[data-invoice-id="${targetId}"]`);
+    const toggle = summaryRow.locator('.invoice-installment-toggle');
+    if (await toggle.isVisible().catch(() => false)) await toggle.click();
+    const row = page.locator(`.invoice-row.invoice-installment-child[data-invoice-id="${targetId}"]`);
+    await expect(row).toBeVisible();
+    const payments = row.locator('.invoice-payment-entry');
+    await expect(payments).toHaveCount(2);
+    await expect(payments.nth(0)).toContainText(`${prefix}PAYMENT_1`);
+    await expect(payments.nth(1)).toContainText(`${prefix}PAYMENT_2`);
+  });
+
   test('21.08: long content and large PKR values remain inside complete mobile cards', async ({ page }) => {
     await openInvoices(page, 320);
     const row = page.locator('.invoice-row').first();

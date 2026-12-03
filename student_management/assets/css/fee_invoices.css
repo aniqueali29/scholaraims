@@ -440,6 +440,28 @@
     color: #15803d;
 }
 
+.invoice-payment-history {
+    display: grid;
+    gap: 4px;
+    white-space: normal;
+}
+
+.invoice-payment-entry {
+    display: grid;
+    justify-items: end;
+}
+
+.invoice-payment-entry + .invoice-payment-entry {
+    padding-top: 4px;
+    border-top: 1px dashed #bbf7d0;
+}
+
+.invoice-payment-entry small {
+    color: #64748b;
+    font-size: 0.66rem;
+    font-weight: 600;
+}
+
 .invoice-group-dates {
     display: flex;
     align-items: center;
