@@ -29,6 +29,11 @@
   const studentCountScope = document.getElementById('studentCountScope');
   const markedCount = document.getElementById('markedCount');
   const pendingCount = document.getElementById('pendingCount');
+  const timeScheme = document.getElementById('timeScheme');
+  const onTimeRange = document.getElementById('onTimeRange');
+  const lateRange = document.getElementById('lateRange');
+  const checkoutRange = document.getElementById('checkoutRange');
+  const timeSchemeStatus = document.getElementById('timeSchemeStatus');
   const rosterStatus = document.getElementById('rosterStatus');
   const retrySync = document.getElementById('retrySync');
   const submitScan = scanForm.querySelector('button[type="submit"]');
@@ -63,6 +68,30 @@
       timeZone: terminalTimeZone, weekday: 'short', day: '2-digit', month: 'short', year: 'numeric'
     }).format(now);
     terminalClock.textContent = `${formatTerminalTime(now)} (${terminalTimeZone})`;
+  }
+
+  function formatSchemeTime(value) {
+    const match = /^(\d{2}):(\d{2})/.exec(String(value || ''));
+    if (!match) return '--';
+    const hour = Number(match[1]);
+    return `${hour % 12 || 12}:${match[2]} ${hour < 12 ? 'AM' : 'PM'}`;
+  }
+
+  function renderTimeScheme(policy) {
+    if (!policy) {
+      timeScheme.hidden = true;
+      return;
+    }
+    timeScheme.hidden = false;
+    const inactiveMessage = !policy.enabled
+      ? 'Attendance scanning is disabled.'
+      : (!policy.working_day ? 'No attendance is scheduled today.' : '');
+    timeScheme.classList.toggle('inactive', Boolean(inactiveMessage));
+    timeSchemeStatus.hidden = !inactiveMessage;
+    timeSchemeStatus.textContent = inactiveMessage;
+    onTimeRange.textContent = `${formatSchemeTime(policy.checkin_start)} – ${formatSchemeTime(policy.late_starts_at || policy.checkin_end)}`;
+    lateRange.textContent = `${formatSchemeTime(policy.late_starts_at || policy.checkin_end)} – ${formatSchemeTime(policy.checkout_start)}`;
+    checkoutRange.textContent = `${formatSchemeTime(policy.checkout_start)} – ${formatSchemeTime(policy.checkout_end)}`;
   }
 
   function setDeviceHealth(state, label) {
@@ -236,7 +265,7 @@
   function loadEngine() {
     return new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = '../assets/js/kiosk_offline.js?v=46';
+      script.src = '../assets/js/kiosk_offline.js?v=47';
       script.onload = resolve;
       script.onerror = () => reject(new Error('The offline attendance engine could not be loaded.'));
       document.head.appendChild(script);
@@ -292,6 +321,7 @@
         : (selectedClass || 'All classes');
     }
     terminalOnline = Boolean(detail.online);
+    renderTimeScheme(detail.attendancePolicy || null);
     const pending = Number(detail.pending || 0);
     const syncDelayed = pending > 0 && Number(detail.oldestPendingAgeMs || 0) >= 10 * 60 * 1000;
     status.className = 'status';
@@ -512,7 +542,7 @@
         window.SAOfflineAttendance.syncPending().catch(console.error);
         window.dispatchEvent(new CustomEvent('attendance-offline-synced', { detail: event.data.detail || {} }));
       });
-      navigator.serviceWorker.register('sw.js?v=46', { updateViaCache: 'none' }).then(registration => registration.update()).catch(console.error);
+      navigator.serviceWorker.register('sw.js?v=47', { updateViaCache: 'none' }).then(registration => registration.update()).catch(console.error);
     }
     let config = await registryConfig();
     if (!config?.deviceToken || !config?.apiUrl) {

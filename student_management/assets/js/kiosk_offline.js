@@ -306,6 +306,7 @@
                 attendanceClasses: rosterMeta?.attendance_classes || context.attendanceClasses || [],
                 classCounts: rosterMeta?.class_counts || {},
                 rosterStale: rosterDate !== attendanceDate() || rosterAge > 24 * 60 * 60 * 1000,
+                attendancePolicy: rosterMeta?.attendance_policy || null,
                 policyWarning: attendancePolicyWarning(rosterMeta?.attendance_policy, formatCapturedAt(new Date())),
                 storagePersistenceWarning,
                 storageWarning: storageRatio >= 0.8 || pending.length >= 5000

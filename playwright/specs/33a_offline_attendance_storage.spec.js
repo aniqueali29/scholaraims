@@ -393,6 +393,15 @@ test.describe('Offline attendance browser storage', () => {
             attendance_class: '1st Year, 3rd Year',
             attendance_classes: ['1st Year', '3rd Year'],
             class_counts: { '1st Year': 1, '3rd Year': 0 },
+            attendance_policy: {
+              enabled: true,
+              working_day: true,
+              checkin_start: '09:00:00',
+              checkin_end: '09:31:00',
+              late_starts_at: '09:30:00',
+              checkout_start: '12:45:00',
+              checkout_end: '14:00:00'
+            },
             students: [
               { roll_no: '54321', name: 'E2E TEST ONLINE STUDENT', class_name: '1st Year' }
             ]
@@ -481,6 +490,10 @@ test.describe('Offline attendance browser storage', () => {
     await expect(page.locator('#queueSummary')).toContainText('0 pending');
     await expect(page.locator('#totalStudentCount')).toHaveText('1');
     await expect(page.locator('#studentCountScope')).toHaveText('1st Year: 1 · 3rd Year: 0');
+    await expect(page.locator('#timeScheme')).toBeVisible();
+    await expect(page.locator('#onTimeRange')).toHaveText('9:00 AM – 9:30 AM');
+    await expect(page.locator('#lateRange')).toHaveText('9:30 AM – 12:45 PM');
+    await expect(page.locator('#checkoutRange')).toHaveText('12:45 PM – 2:00 PM');
     await page.evaluate(() => {
       window.__scanResultStates = [];
       new MutationObserver(() => window.__scanResultStates.push(document.getElementById('scanResultState').textContent))
