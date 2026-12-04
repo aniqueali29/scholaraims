@@ -311,8 +311,8 @@ try {
         'checkin_start' => '09:00:00',
         'checkin_end' => '09:31:00',
         'late_starts_at' => '09:30:00',
-        'checkout_start' => '12:45:00',
-        'checkout_end' => '14:00:00',
+        'checkout_start' => '10:20:00',
+        'checkout_end' => '12:15:00',
     ]);
     $lateScan = $service->processKioskScan($lateRoll, $lateDate, $lateSettings, 'super_admin', '', $lateDate . ' 09:30:00');
     kiosk_fast_assert(!empty($lateScan['success']) && !empty($lateScan['checkin']) && ($lateScan['log']['status'] ?? '') === 'late', 'Timing windows mark an arrival exactly at the late threshold as late');
@@ -325,8 +325,8 @@ try {
     $stmt->execute();
     $studentIds['GAP'] = (int)$stmt->insert_id;
     $stmt->close();
-    $gapScan = $service->processKioskScan($gapRoll, $lateDate, $lateSettings, 'super_admin', '', $lateDate . ' 11:00:00');
-    kiosk_fast_assert(!empty($gapScan['success']) && !empty($gapScan['checkin']) && ($gapScan['log']['status'] ?? '') === 'late', 'Timing windows classify arrivals after the on-time window and before checkout opens as late');
+    $gapScan = $service->processKioskScan($gapRoll, $lateDate, $lateSettings, 'super_admin', '', $lateDate . ' 09:45:00');
+    kiosk_fast_assert(empty($gapScan['success']) && str_contains((string)($gapScan['message'] ?? ''), 'Out of Time Window'), '9:45 AM is out of time when check-in closes at 9:31 AM and checkout opens at 10:20 AM');
 
     echo "All fast kiosk scan checks passed.\n";
 } finally {

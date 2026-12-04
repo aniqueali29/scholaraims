@@ -362,7 +362,7 @@ test.describe('Offline attendance browser storage', () => {
     expect(status.rosterStale).toBe(true);
   });
 
-  test('treats the pre-checkout period as late arrival and rejects scans after checkout closes', async ({ page }) => {
+  test('accepts late check-in through the configured cutoff and rejects scans in the gap', async ({ page }) => {
     await page.route('http://offline-attendance.test/**', async route => {
       if (route.request().url() === 'http://offline-attendance.test/') {
         await route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><html><body></body></html>' });
@@ -380,11 +380,11 @@ test.describe('Offline attendance browser storage', () => {
           attendance_policy: {
             enabled: true,
             working_day: true,
-            checkin_start: '07:00:00',
-            checkin_end: '10:00:00',
-            late_starts_at: '08:00:00',
-            checkout_start: '13:00:00',
-            checkout_end: '14:00:00'
+            checkin_start: '09:00:00',
+            checkin_end: '09:31:00',
+            late_starts_at: '09:30:00',
+            checkout_start: '10:20:00',
+            checkout_end: '12:15:00'
           }
         })
       });
@@ -408,9 +408,15 @@ test.describe('Offline attendance browser storage', () => {
       const currentNow = Date.now;
       Date.now = () => currentNow() - 11 * 60 * 1000;
       let queued;
+      let gapError = '';
       let closedError = '';
       try {
-        queued = await window.SAOfflineAttendance.queueScan('E2E_TEST_POLICY_001', '2026-12-03 11:00:00');
+        try {
+          await window.SAOfflineAttendance.queueScan('E2E_TEST_POLICY_001', '2026-12-03 09:45:00');
+        } catch (error) {
+          gapError = error.message;
+        }
+        queued = await window.SAOfflineAttendance.queueScan('E2E_TEST_POLICY_001', '2026-12-03 09:31:00');
         try {
           await window.SAOfflineAttendance.queueScan('E2E_TEST_POLICY_001', '2026-12-03 15:00:00');
         } catch (error) {
@@ -427,12 +433,13 @@ test.describe('Offline attendance browser storage', () => {
         }, { once: true });
       });
       await window.SAOfflineAttendance.refreshStatus();
-      return { queued, closedError, status: await published };
+      return { queued, gapError, closedError, status: await published };
     });
     expect(queueResult.queued.policyWarning).toBe('');
     expect(queueResult.queued.localAction).toBe('checkin');
     expect(queueResult.queued.localMessage).toContain('Late check-in');
-    expect(queueResult.closedError).toContain('Checkout closed at 2:00 PM');
+    expect(queueResult.gapError).toContain('Check-in is 9:00 AM–9:31 AM');
+    expect(queueResult.closedError).toContain('Checkout closed at 12:15 PM');
     expect(queueResult.status.oldestPendingAgeMs).toBeGreaterThanOrEqual(10 * 60 * 1000);
     await expect.poll(() => page.evaluate(async () => {
       return new Promise((resolve, reject) => {
@@ -562,7 +569,7 @@ test.describe('Offline attendance browser storage', () => {
     await expect(page.getByRole('link', { name: 'Attendance records' })).toHaveAttribute('href', '../index.php?module=global_attendance_records.php');
     await expect(page.locator('#timeScheme')).toBeVisible();
     await expect(page.locator('#onTimeRange')).toHaveText('12:00 AM – 12:01 AM');
-    await expect(page.locator('#lateRange')).toHaveText('12:01 AM – 11:59 PM');
+    await expect(page.locator('#lateRange')).toHaveText('12:01 AM – 11:58 PM');
     await expect(page.locator('#checkoutRange')).toHaveText('11:59 PM – 11:59 PM');
     await page.evaluate(() => {
       window.__scanResultStates = [];

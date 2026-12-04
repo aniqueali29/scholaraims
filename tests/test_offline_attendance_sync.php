@@ -110,9 +110,9 @@ try {
     $settings = [
         'enable_scanning' => 1,
         'checkin_start' => '00:00:00',
-        'checkin_end' => '23:59:59',
-        'late_starts_at' => '23:59:59',
-        'checkout_start' => '00:00:00',
+        'checkin_end' => '00:00:01',
+        'late_starts_at' => '00:00:01',
+        'checkout_start' => '00:00:02',
         'checkout_end' => '23:59:59',
         'enable_sms' => 0,
         'auto_send_sms' => 0,
@@ -134,7 +134,7 @@ try {
     offline_attendance_assert(!array_key_exists('parent_phone', $roster['students'][0]) && !array_key_exists('email', $roster['students'][0]), 'Offline roster excludes contact information');
     offline_attendance_assert(isset($roster['attendance_policy']['enabled'], $roster['attendance_policy']['working_day'], $roster['attendance_policy']['checkin_start'], $roster['attendance_policy']['checkout_end']), 'Offline roster carries the resolved date-specific attendance policy');
 
-    $capturedAt = date('Y-m-d H:i:s');
+    $capturedAt = date('Y-m-d') . ' 00:00:00';
     $wrongClass = $service->processKioskScan($roll, date('Y-m-d'), array_merge($settings, ['scanner_class_names' => ['2nd Year']]), 'super_admin', $email);
     offline_attendance_assert(empty($wrongClass['success']) && str_contains((string)($wrongClass['message'] ?? ''), 'configured for 2nd Year'), 'Server rejects a scan outside the administrator-selected attendance class');
     $first = $service->syncOfflineKioskScans([[
@@ -263,7 +263,7 @@ try {
     offline_attendance_assert(str_contains($client, 'context.dynamicDate') && str_contains($client, 'saOfflineAttendanceRefreshTimer'), 'Reusable kiosk rolls dates and refreshes its roster without a page restart');
     offline_attendance_assert(str_contains($client, 'rosterDate !== attendanceDate()'), 'Roster health becomes stale immediately when the institution attendance date rolls over');
     offline_attendance_assert(str_contains($client, 'localScanDecision') && str_contains($client, 'attendance_policy: data.attendance_policy || null') && str_contains($client, 'action_hint: decision.action'), 'Terminal uses the cached timing scheme and attendance lifecycle before committing an offline scan');
-    offline_attendance_assert(str_contains($client, 'policy.checkout_start > policy.checkin_start') && str_contains($client, 'time < checkinEnd') && str_contains($attendanceService, 'effective_limit_in'), 'Server and offline terminal classify arrivals as late until the configured checkout window opens');
+    offline_attendance_assert(str_contains($client, 'time <= checkinEnd') && str_contains($attendanceService, '$now <= $limit_in'), 'Server and offline terminal enforce the configured check-in cutoff');
     offline_attendance_assert(str_contains($client, 'scholaraims-attendance-roster-lock') && str_contains($client, "getScansByStatus('pending')") && str_contains($client, 'event.action_hint'), 'Roster refresh preserves pending local attendance projections under one scanner lock');
     offline_attendance_assert(str_contains($client, 'saOfflineAttendanceConnectivityTimer') && str_contains($client, '15 * 1000') && str_contains($client, 'connectivityProbe'), 'Terminal probes a failed connection every fifteen seconds without overlapping requests');
     offline_attendance_assert(str_contains($standaloneClient, 'activeForegroundEventId') && str_contains($standaloneClient, 'results.find') && str_contains($standaloneClient, 'if (!foregroundResult) return') && str_contains($scannerClient, 'foregroundEventIds.has') && !str_contains($scannerClient, "accepted++;\n                showScanResult(result);"), 'Both scanner interfaces update background results without opening a modal for an old queued scan');
@@ -289,7 +289,7 @@ try {
     offline_attendance_assert(str_contains($standaloneClient, 'playFeedback') && str_contains($standaloneClient, 'soundTone') && str_contains($standaloneClient, 'not found in the cached roster'), 'Standalone scanner honors configured audio feedback and distinguishes unidentified cached-roster scans');
     offline_attendance_assert(str_contains($standaloneClient, 'terminalOnline = Boolean(detail.online)') && str_contains($standaloneClient, "state: 'VERIFYING ATTENDANCE'") && str_contains($standaloneClient, 'autoClose: false') && str_contains($standaloneClient, "queued.localAction === 'checkout'") && str_contains($standaloneClient, 'queued.localMessage'), 'Online scans open one immediate verifying modal while offline scans show their locally classified check-in or checkout result');
     offline_attendance_assert(str_contains($standaloneClient, 'refreshDeviceRegistration') && str_contains($standaloneClient, '12 * 60 * 60 * 1000') && str_contains($client, 'refreshStatus: publishStatus'), 'A continuously running terminal refreshes registration, rotating credentials and settings without a restart');
-    offline_attendance_assert(str_contains($standaloneHtml, 'id="totalStudentCount"') && str_contains($standaloneHtml, 'Total Students') && str_contains($client, "objectStore('roster').count()") && str_contains($client, 'rosterCount,') && str_contains($standaloneClient, 'kiosk_offline.js?v=55'), 'The standalone terminal publishes and displays the cached student roster total without loading an incompatible cached engine');
+    offline_attendance_assert(str_contains($standaloneHtml, 'id="totalStudentCount"') && str_contains($standaloneHtml, 'Total Students') && str_contains($client, "objectStore('roster').count()") && str_contains($client, 'rosterCount,') && str_contains($standaloneClient, 'kiosk_offline.js?v=56'), 'The standalone terminal publishes and displays the cached student roster total without loading an incompatible cached engine');
     offline_attendance_assert(str_contains($standaloneHtml, 'id="startupState"') && str_contains($standaloneClient, 'bootstrapDevice(config.deviceToken, 4000)') && str_contains($standaloneClient, 'controller.abort()') && str_contains($standaloneClient, 'serverReachable: startupServerReachable') && str_contains($client, 'context.serverReachable !== false'), 'A connected network without internet falls back promptly to the cached terminal instead of leaving a blank screen');
     offline_attendance_assert(str_contains($standaloneHtml, 'id="timeScheme"') && str_contains($client, 'attendancePolicy: rosterMeta?.attendance_policy || null') && str_contains($standaloneClient, 'renderTimeScheme') && str_contains($standaloneClient, 'formatSchemeTime(policy.checkout_start)'), 'Standalone terminal displays the resolved daily on-time, late, and checkout scheme from the cached server policy');
     offline_attendance_assert(str_contains($settingsModal, 'Effective for') && str_contains($settingsModal, "resolveAttendanceSchedule(\$settings, \$selected_date)") && str_contains($settingsModal, "\$effectiveTiming['checkout_start']") && str_contains($settingsModal, 'data-settings-tab="#cg-tab-schedule-btn"'), 'Timing settings identify the effective selected-date schedule and link custom-day overrides to their editor');
