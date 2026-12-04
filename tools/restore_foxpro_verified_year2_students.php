@@ -67,7 +67,7 @@ $db->begin_transaction($execute ? 0 : MYSQLI_TRANS_START_READ_ONLY);
 
 try {
     $sessionId = (int)(rows($db, 'SELECT active_session_id FROM institutions WHERE id=?', 'i', [$institutionId])[0]['active_session_id'] ?? 0);
-    $targets = rows($db, "SELECT id,roll_no,name,status FROM students WHERE institution_id=? AND session_id=? AND class_name='2nd Year' AND status='suspended' AND suspension_reason=? ORDER BY id", 'iis', [$institutionId,$sessionId,RFY2_REASON]);
+    $targets = rows($db, "SELECT id,roll_no,name,status FROM students WHERE institution_id=? AND session_id=? AND class_name='2nd Year' AND status='suspended' ORDER BY id", 'ii', [$institutionId,$sessionId]);
     if (count($targets) === 0) {
         $oldState = rows($db, 'SELECT status FROM students WHERE institution_id=? AND id=?', 'ii', [$institutionId,RFY2_TRANSFERRED_STUDENT_ID])[0]['status'] ?? '';
         if ($oldState === 'inactive') {
