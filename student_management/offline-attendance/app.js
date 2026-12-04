@@ -96,7 +96,7 @@
     timeSchemeStatus.hidden = !inactiveMessage;
     timeSchemeStatus.textContent = inactiveMessage;
     onTimeRange.textContent = `${formatSchemeTime(policy.checkin_start)} – ${formatSchemeTime(policy.late_starts_at || policy.checkin_end)}`;
-    lateRange.textContent = `${formatSchemeTime(policy.late_starts_at || policy.checkin_end)} – ${formatSchemeTime(policy.checkout_start)}`;
+    lateRange.textContent = `${formatSchemeTime(policy.late_starts_at || policy.checkin_end)} – ${formatSchemeTime(policy.checkin_end)}`;
     checkoutRange.textContent = `${formatSchemeTime(policy.checkout_start)} – ${formatSchemeTime(policy.checkout_end)}`;
   }
 
@@ -285,7 +285,7 @@
   function loadEngine() {
     return new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = '../assets/js/kiosk_offline.js?v=55';
+      script.src = '../assets/js/kiosk_offline.js?v=56';
       script.onload = resolve;
       script.onerror = () => reject(new Error('The offline attendance engine could not be loaded.'));
       document.head.appendChild(script);
@@ -619,7 +619,7 @@
         window.SAOfflineAttendance.syncPending().catch(console.error);
         window.dispatchEvent(new CustomEvent('attendance-offline-synced', { detail: event.data.detail || {} }));
       });
-      navigator.serviceWorker.register('sw.js?v=55', { updateViaCache: 'none' }).then(registration => registration.update()).catch(console.error);
+      navigator.serviceWorker.register('sw.js?v=56', { updateViaCache: 'none' }).then(registration => registration.update()).catch(console.error);
     }
     let config = await registryConfig();
     if (!config?.deviceToken || !config?.apiUrl) {

@@ -1217,11 +1217,8 @@ class AttendanceService {
             }
         } else {
             $limit_in = (!empty($settings['checkin_end']) && $settings['checkin_end'] !== '00:00:00') ? $settings['checkin_end'] : ($settings['checkout_start'] ?? '13:00:00');
-            $effective_limit_in = !empty($settings['checkout_start']) && $settings['checkout_start'] > $settings['checkin_start']
-                ? $settings['checkout_start']
-                : $limit_in;
-
-            if ($settings['checkin_start'] && $now >= $settings['checkin_start'] && $now < $effective_limit_in) {
+            if ($settings['checkin_start'] && $now >= $settings['checkin_start'] && $now <= $limit_in
+                && (empty($settings['checkout_start']) || $now < $settings['checkout_start'])) {
                 $is_checkin = true;
             }
 

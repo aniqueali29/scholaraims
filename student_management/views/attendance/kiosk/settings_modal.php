@@ -217,7 +217,7 @@ $selectedTimingDate = date('l, d M Y', strtotime($selected_date));
                             </div>
                             <div class="cg-effective-timing-grid">
                                 <span><small>On time</small><b><?php echo $effectiveTimeLabel($effectiveTiming['checkin_start'] ?? ''); ?> – <?php echo $effectiveTimeLabel($effectiveTiming['late_starts_at'] ?? ''); ?></b></span>
-                                <span><small>Late</small><b><?php echo $effectiveTimeLabel($effectiveTiming['late_starts_at'] ?? ''); ?> – <?php echo $effectiveTimeLabel($effectiveTiming['checkout_start'] ?? ''); ?></b></span>
+                                <span><small>Late</small><b><?php echo $effectiveTimeLabel($effectiveTiming['late_starts_at'] ?? ''); ?> – <?php echo $effectiveTimeLabel($effectiveTiming['checkin_end'] ?? ''); ?></b></span>
                                 <span><small>Checkout</small><b><?php echo $effectiveTimeLabel($effectiveTiming['checkout_start'] ?? ''); ?> – <?php echo $effectiveTimeLabel($effectiveTiming['checkout_end'] ?? ''); ?></b></span>
                             </div>
                         </div>
@@ -225,8 +225,8 @@ $selectedTimingDate = date('l, d M Y', strtotime($selected_date));
                         <!-- On-time Check-in Window -->
                         <div class="cg-setting-row">
                             <div class="cg-setting-info">
-                                <div class="cg-setting-label">On-time Check-in Window</div>
-                                <div class="cg-setting-desc">Arrivals after this window and before check-out starts are marked <b>Late</b>.</div>
+                                <div class="cg-setting-label">Check-in Window</div>
+                                <div class="cg-setting-desc">Check-in closes at the end of this window. The late threshold determines which arrivals are marked <b>Late</b>.</div>
                             </div>
                             <div class="cg-setting-control">
                                 <span class="small text-muted me-1">From</span>
@@ -240,7 +240,7 @@ $selectedTimingDate = date('l, d M Y', strtotime($selected_date));
                         <div class="cg-setting-row">
                             <div class="cg-setting-info">
                                 <div class="cg-setting-label">Late Threshold</div>
-                                <div class="cg-setting-desc">Check-ins after this time and before check-out starts are automatically marked <b>Late</b>.</div>
+                                <div class="cg-setting-desc">Check-ins from this time until check-in closes are marked <b>Late</b>.</div>
                             </div>
                             <div class="cg-setting-control">
                                 <input type="time" name="late_starts_at" class="cg-input-time" value="<?php echo htmlspecialchars($settings['late_starts_at'] ?? '08:30:00'); ?>">
