@@ -137,7 +137,6 @@ jobs:
             fi
             cd /home/u350652960/domains/jpikhi.edu.pk/public_html/lms
             php tools/run_database_migrations.php
-            php tools/enforce_batch_2025_active_roster.php --execute --expected-hash=824cfd4fb406fa0a40de829a845571fc33f231be3719447ef0ac85f82f1255bf
             if command -v crontab >/dev/null 2>&1; then
               sh tools/install_queue_workers.sh
             else
