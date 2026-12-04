@@ -318,6 +318,16 @@ try {
     kiosk_fast_assert(!empty($lateScan['success']) && !empty($lateScan['checkin']) && ($lateScan['log']['status'] ?? '') === 'late', 'Timing windows mark an arrival exactly at the late threshold as late');
     kiosk_fast_assert(($lateScan['message'] ?? '') === 'LATE CHECK-IN recorded successfully!', 'Late kiosk result explicitly identifies the late arrival');
 
+    $gapRoll = "DEV-GAP-{$suffix}";
+    $gapName = 'DEV_TEST Window Gap Student';
+    $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, gender, status) VALUES (?, ?, ?, ?, 'Other', 'active')");
+    $stmt->bind_param('iiss', $institutionId, $sessionId, $gapRoll, $gapName);
+    $stmt->execute();
+    $studentIds['GAP'] = (int)$stmt->insert_id;
+    $stmt->close();
+    $gapScan = $service->processKioskScan($gapRoll, $lateDate, $lateSettings, 'super_admin', '', $lateDate . ' 11:00:00');
+    kiosk_fast_assert(empty($gapScan['success']) && str_contains((string)($gapScan['message'] ?? ''), 'Out of Time Window'), 'Timing windows reject arrivals after check-in closes and before checkout opens');
+
     echo "All fast kiosk scan checks passed.\n";
 } finally {
     if ($institutionId > 0) {

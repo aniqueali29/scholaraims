@@ -362,7 +362,7 @@ test.describe('Offline attendance browser storage', () => {
     expect(status.rosterStale).toBe(true);
   });
 
-  test('treats the pre-checkout gap as late arrival and rejects scans after checkout closes', async ({ page }) => {
+  test('rejects scans between the check-in and checkout windows and after checkout closes', async ({ page }) => {
     await page.route('http://offline-attendance.test/**', async route => {
       if (route.request().url() === 'http://offline-attendance.test/') {
         await route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><html><body></body></html>' });
@@ -407,10 +407,14 @@ test.describe('Offline attendance browser storage', () => {
       await window.SAOfflineAttendance.refreshRoster();
       const currentNow = Date.now;
       Date.now = () => currentNow() - 11 * 60 * 1000;
-      let queued;
+      let gapError = '';
       let closedError = '';
       try {
-        queued = await window.SAOfflineAttendance.queueScan('E2E_TEST_POLICY_001', '2026-12-03 11:00:00');
+        try {
+          await window.SAOfflineAttendance.queueScan('E2E_TEST_POLICY_001', '2026-12-03 11:00:00');
+        } catch (error) {
+          gapError = error.message;
+        }
         try {
           await window.SAOfflineAttendance.queueScan('E2E_TEST_POLICY_001', '2026-12-03 15:00:00');
         } catch (error) {
@@ -427,12 +431,11 @@ test.describe('Offline attendance browser storage', () => {
         }, { once: true });
       });
       await window.SAOfflineAttendance.refreshStatus();
-      return { queued, closedError, status: await published };
+      return { gapError, closedError, status: await published };
     });
-    expect(queueResult.queued.policyWarning).toBe('');
-    expect(queueResult.queued.localAction).toBe('checkin');
-    expect(queueResult.closedError).toContain('Checkout closed at 2:00 PM');
-    expect(queueResult.status.oldestPendingAgeMs).toBeGreaterThanOrEqual(10 * 60 * 1000);
+    expect(queueResult.gapError).toContain('Check-in is 7:00 AM–10:00 AM');
+    expect(queueResult.closedError).toContain('Outside today’s attendance windows');
+    expect(queueResult.status.oldestPendingAgeMs).toBe(0);
     await expect.poll(() => page.evaluate(async () => {
       return new Promise((resolve, reject) => {
         const open = indexedDB.open('scholaraims-attendance-980001-980002', 1);
@@ -443,7 +446,7 @@ test.describe('Offline attendance browser storage', () => {
           request.onsuccess = () => resolve(request.result.length);
         };
       });
-    })).toBe(1);
+    })).toBe(0);
   });
 
   test('standalone kiosk shell cold-starts after the network is disconnected', async ({ page, context }) => {
@@ -561,7 +564,7 @@ test.describe('Offline attendance browser storage', () => {
     await expect(page.getByRole('link', { name: 'Attendance records' })).toHaveAttribute('href', '../index.php?module=global_attendance_records.php');
     await expect(page.locator('#timeScheme')).toBeVisible();
     await expect(page.locator('#onTimeRange')).toHaveText('12:00 AM – 12:01 AM');
-    await expect(page.locator('#lateRange')).toHaveText('12:01 AM – 11:59 PM');
+    await expect(page.locator('#lateRange')).toHaveText('12:01 AM – 11:58 PM');
     await expect(page.locator('#checkoutRange')).toHaveText('11:59 PM – 11:59 PM');
     await page.evaluate(() => {
       window.__scanResultStates = [];
