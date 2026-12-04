@@ -1541,23 +1541,6 @@ class FeeInvoiceService {
                                AND fp_date.status = 'captured'
                          ) AS last_received_date,
                          (
-                             SELECT GROUP_CONCAT(
-                                 CONCAT(
-                                     fp_history.payment_date,
-                                     CHAR(31),
-                                     REPLACE(COALESCE(NULLIF(TRIM(fp_history.transaction_ref), ''), 'No reference'), CHAR(31), ' '),
-                                     CHAR(31),
-                                     fp_history.amount
-                                 )
-                                 ORDER BY fp_history.payment_date, fp_history.id
-                                 SEPARATOR '||'
-                             )
-                             FROM fee_payments fp_history
-                             WHERE fp_history.institution_id = i.institution_id
-                               AND fp_history.invoice_id = i.id
-                               AND fp_history.status = 'captured'
-                         ) AS captured_payment_history,
-                         (
                              SELECT COUNT(DISTINCT fp_legacy.transaction_ref)
                              FROM fee_payments fp_legacy
                              WHERE fp_legacy.institution_id = i.institution_id
@@ -1636,6 +1619,39 @@ class FeeInvoiceService {
             }
             $inv_stmt->close();
         }
+
+        $invoiceIds = array_values(array_unique(array_map('intval', array_column($invoices, 'id'))));
+        $capturedPaymentsByInvoice = [];
+        if ($invoiceIds) {
+            $paymentPlaceholders = implode(',', array_fill(0, count($invoiceIds), '?'));
+            $paymentStmt = $this->conn->prepare("SELECT invoice_id, payment_date, transaction_ref, amount
+                FROM fee_payments
+                WHERE institution_id = ?
+                  AND status = 'captured'
+                  AND invoice_id IN ({$paymentPlaceholders})
+                ORDER BY payment_date, id");
+            if ($paymentStmt) {
+                $paymentParams = array_merge([$inst_id], $invoiceIds);
+                $paymentTypes = 'i' . str_repeat('i', count($invoiceIds));
+                $paymentStmt->bind_param($paymentTypes, ...$paymentParams);
+                $paymentStmt->execute();
+                $paymentResult = $paymentStmt->get_result();
+                while ($paymentRow = $paymentResult->fetch_assoc()) {
+                    $invoiceId = (int)$paymentRow['invoice_id'];
+                    $reference = trim((string)($paymentRow['transaction_ref'] ?? ''));
+                    $capturedPaymentsByInvoice[$invoiceId][] = [
+                        'date' => (string)$paymentRow['payment_date'],
+                        'reference' => $reference !== '' ? $reference : 'No reference',
+                        'amount' => (float)$paymentRow['amount'],
+                    ];
+                }
+                $paymentStmt->close();
+            }
+        }
+        foreach ($invoices as &$invoice) {
+            $invoice['captured_payments'] = $capturedPaymentsByInvoice[(int)$invoice['id']] ?? [];
+        }
+        unset($invoice);
 
         $carriedByInvoice = FeeCarryForwardService::priorOpenMany(
             $this->conn,
