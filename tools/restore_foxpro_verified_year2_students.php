@@ -55,6 +55,7 @@ $institutionId = (int)($options['institution-id'] ?? 1);
 $explicitEnv = trim((string)($options['env'] ?? ''));
 $envPath = $explicitEnv !== '' ? $explicitEnv : (is_file(RFY2_LOCAL_ENV) ? RFY2_LOCAL_ENV : (EnvLoader::getEnvPath(__DIR__ . '/../.env') ?: ''));
 if ($envPath === '') failRestore('No database environment file found.');
+EnvLoader::load($envPath);
 $env = readEnvFile($envPath);
 
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
