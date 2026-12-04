@@ -217,7 +217,7 @@ $selectedTimingDate = date('l, d M Y', strtotime($selected_date));
                             </div>
                             <div class="cg-effective-timing-grid">
                                 <span><small>On time</small><b><?php echo $effectiveTimeLabel($effectiveTiming['checkin_start'] ?? ''); ?> – <?php echo $effectiveTimeLabel($effectiveTiming['late_starts_at'] ?? ''); ?></b></span>
-                                <span><small>Late</small><b><?php echo $effectiveTimeLabel($effectiveTiming['late_starts_at'] ?? ''); ?> – <?php echo $effectiveTimeLabel($effectiveTiming['checkout_start'] ?? ''); ?></b></span>
+                                <span><small>Late</small><b><?php echo $effectiveTimeLabel($effectiveTiming['late_starts_at'] ?? ''); ?> – <?php echo $effectiveTimeLabel($effectiveTiming['checkin_end'] ?? ''); ?></b></span>
                                 <span><small>Checkout</small><b><?php echo $effectiveTimeLabel($effectiveTiming['checkout_start'] ?? ''); ?> – <?php echo $effectiveTimeLabel($effectiveTiming['checkout_end'] ?? ''); ?></b></span>
                             </div>
                         </div>
