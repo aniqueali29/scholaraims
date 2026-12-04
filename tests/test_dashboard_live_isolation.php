@@ -46,7 +46,16 @@ try {
         $stmt->close();
     }
 
-    // 1. Non-Admin Live Telemetry: checks student count isolation & omission of revenue telemetry
+    $inactiveRoll = 'E2E-DASH-INACTIVE-' . $suffix;
+    $inactiveName = 'E2E Dashboard Inactive Student';
+    $inactiveClass = 'E2E Dashboard Year 1';
+    $inactiveStmt = $conn->prepare("INSERT INTO students (institution_id, roll_no, name, class_name, academic_class_id, status) VALUES (?, ?, ?, ?, ?, 'inactive')");
+    $inactiveStmt->bind_param('isssi', $institutionIds[0], $inactiveRoll, $inactiveName, $inactiveClass, $classIds[0]);
+    dashboard_assert($inactiveStmt->execute(), 'Could not create inactive dashboard test student.');
+    $studentIds[] = (int)$inactiveStmt->insert_id;
+    $inactiveStmt->close();
+
+    // 1. Non-Admin Live Telemetry: checks active student count isolation & omission of revenue telemetry
     $metrics = DashboardService::getLiveDashboardUpdates($conn, $institutionIds[0], -1, false);
     dashboard_assert(($metrics['success'] ?? false) === true, 'Live dashboard update failed.');
     dashboard_assert((int)($metrics['total_students'] ?? 0) === 1, 'Live dashboard included another institution student.');

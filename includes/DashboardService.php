@@ -390,7 +390,7 @@ class DashboardService {
                 GROUP BY institution_id, class_name
             ) class_year
               ON class_year.institution_id = s.institution_id AND class_year.class_name = s.class_name
-            WHERE s.institution_id = ? AND (? = -1 OR s.session_id = ?)");
+            WHERE s.institution_id = ? AND s.status = 'active' AND (? = -1 OR s.session_id = ?)");
         if ($st_stmt) {
             $st_stmt->bind_param("iii", $institution_id, $active_sess, $active_sess);
             $st_stmt->execute();
@@ -514,7 +514,7 @@ class DashboardService {
                 GROUP BY institution_id, class_name
             ) class_year
               ON class_year.institution_id = s.institution_id AND class_year.class_name = s.class_name
-            WHERE s.institution_id = ? AND (? = -1 OR s.session_id = ?)");
+            WHERE s.institution_id = ? AND s.status = 'active' AND (? = -1 OR s.session_id = ?)");
         if ($st_stmt) {
             $st_stmt->bind_param("iii", $institution_id, $active_sess, $active_sess);
             $st_stmt->execute();
