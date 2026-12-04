@@ -3,6 +3,12 @@
  * View Partial: Kiosk System Configuration Modal
  * Authentic ChatGPT-Style Split-Pane Architecture
  */
+$effectiveTiming = $attendanceService->resolveAttendanceSchedule($settings, $selected_date);
+$effectiveTimeLabel = static function ($value): string {
+    $timestamp = strtotime((string)$value);
+    return $timestamp ? date('g:i A', $timestamp) : 'Not set';
+};
+$selectedTimingDate = date('l, d M Y', strtotime($selected_date));
 ?>
 <div class="modal fade cg-settings-modal" id="settingsModal" tabindex="-1" aria-labelledby="settingsModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -196,8 +202,25 @@
 
                     <!-- TAB 3: TIMING WINDOWS -->
                     <div class="tab-pane fade" id="cg-tab-timings" role="tabpanel">
-                        <div class="cg-pane-title">Timing Windows</div>
-                        <div class="cg-pane-subtitle">Define valid gate entry, check-out, and late threshold boundaries.</div>
+                        <div class="cg-pane-title">Default Timing Windows</div>
+                        <div class="cg-pane-subtitle">Used unless a day-specific custom timing is enabled in Class Schedule.</div>
+
+                        <div class="cg-effective-timing <?php echo !empty($effectiveTiming['has_day_override']) ? 'is-override' : ''; ?>" role="status">
+                            <div class="cg-effective-timing-head">
+                                <div>
+                                    <strong>Effective for <?php echo htmlspecialchars($selectedTimingDate, ENT_QUOTES, 'UTF-8'); ?></strong>
+                                    <span><?php echo !empty($effectiveTiming['has_day_override']) ? 'Custom ' . htmlspecialchars($selectedTimingDate, ENT_QUOTES, 'UTF-8') . ' timing overrides the defaults below.' : 'This date uses the default timing windows below.'; ?></span>
+                                </div>
+                                <?php if (!empty($effectiveTiming['has_day_override'])): ?>
+                                    <button type="button" class="cg-effective-edit" data-settings-tab="#cg-tab-schedule-btn">Edit day override</button>
+                                <?php endif; ?>
+                            </div>
+                            <div class="cg-effective-timing-grid">
+                                <span><small>On time</small><b><?php echo $effectiveTimeLabel($effectiveTiming['checkin_start'] ?? ''); ?> – <?php echo $effectiveTimeLabel($effectiveTiming['late_starts_at'] ?? ''); ?></b></span>
+                                <span><small>Late</small><b><?php echo $effectiveTimeLabel($effectiveTiming['late_starts_at'] ?? ''); ?> – <?php echo $effectiveTimeLabel($effectiveTiming['checkout_start'] ?? ''); ?></b></span>
+                                <span><small>Checkout</small><b><?php echo $effectiveTimeLabel($effectiveTiming['checkout_start'] ?? ''); ?> – <?php echo $effectiveTimeLabel($effectiveTiming['checkout_end'] ?? ''); ?></b></span>
+                            </div>
+                        </div>
 
                         <!-- On-time Check-in Window -->
                         <div class="cg-setting-row">
@@ -494,6 +517,15 @@ document.querySelectorAll('.js-day-override-toggle').forEach(toggle => {
         grid.querySelectorAll('input[type="time"]').forEach(input => {
             input.disabled = !this.checked;
         });
+    });
+});
+
+document.querySelectorAll('[data-settings-tab]').forEach(button => {
+    button.addEventListener('click', function() {
+        const tabButton = document.querySelector(this.dataset.settingsTab || '');
+        if (tabButton && typeof bootstrap !== 'undefined') {
+            bootstrap.Tab.getOrCreateInstance(tabButton).show();
+        }
     });
 });
 </script>
