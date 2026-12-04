@@ -137,7 +137,6 @@ jobs:
             fi
             cd /home/u350652960/domains/jpikhi.edu.pk/public_html/lms
             php tools/run_database_migrations.php
-            php tools/restore_foxpro_verified_year2_students.php --execute --expected-hash=68db1fc46fa57357d05af2f37c33b5eab5cb7436f8b52951fa5daaec6a0b1b0b
             if command -v crontab >/dev/null 2>&1; then
               sh tools/install_queue_workers.sh
             else
