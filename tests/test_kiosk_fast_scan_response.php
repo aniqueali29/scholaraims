@@ -326,7 +326,7 @@ try {
     $studentIds['GAP'] = (int)$stmt->insert_id;
     $stmt->close();
     $gapScan = $service->processKioskScan($gapRoll, $lateDate, $lateSettings, 'super_admin', '', $lateDate . ' 11:00:00');
-    kiosk_fast_assert(empty($gapScan['success']) && str_contains((string)($gapScan['message'] ?? ''), 'Out of Time Window'), 'Timing windows reject arrivals after check-in closes and before checkout opens');
+    kiosk_fast_assert(!empty($gapScan['success']) && !empty($gapScan['checkin']) && ($gapScan['log']['status'] ?? '') === 'late', 'Timing windows classify arrivals after the on-time window and before checkout opens as late');
 
     echo "All fast kiosk scan checks passed.\n";
 } finally {
