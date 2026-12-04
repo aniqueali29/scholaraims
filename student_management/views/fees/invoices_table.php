@@ -4,14 +4,7 @@
  */
 if (!defined('CSP_NONCE')) exit;
 $can_manage_admissions = !empty($can_manage_admissions);
-$renderDatesCell = static function($issueDate, $dueDate, $receivedDate, string $paymentHistory = ''): void {
-    $payments = [];
-    foreach (array_filter(explode('||', $paymentHistory)) as $entry) {
-        $parts = explode(chr(31), $entry, 3);
-        if (count($parts) === 3) {
-            $payments[] = ['date' => $parts[0], 'reference' => $parts[1], 'amount' => (float)$parts[2]];
-        }
-    }
+$renderDatesCell = static function($issueDate, $dueDate, $receivedDate, array $payments = []): void {
     $dates = [
         ['label' => 'Issued', 'value' => $issueDate, 'class' => 'invoice-date-issued'],
         ['label' => 'Due', 'value' => $dueDate, 'class' => 'invoice-date-due'],
@@ -132,7 +125,7 @@ $renderInvoiceRow = function(array $inv, bool $isChild = false, $parentGroupId =
                         </div>
                     <?php endif; ?>
                 </td>
-                <?php $renderDatesCell($inv['issue_date'] ?? null, $inv['due_date'] ?? null, $inv['last_received_date'] ?? null); ?>
+                <?php $renderDatesCell($inv['issue_date'] ?? null, $inv['due_date'] ?? null, $inv['last_received_date'] ?? null, (array)($inv['captured_payments'] ?? [])); ?>
                 <td class="fw-bold invoice-cell-amount" data-label="Amount">
                     <span class="invoice-field-label">Total Amount</span>
                     <span class="invoice-field-value invoice-val-amount"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo htmlspecialchars(number_format($inv['total_amount'], 2), ENT_QUOTES, 'UTF-8'); ?></span>
