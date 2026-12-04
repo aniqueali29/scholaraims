@@ -26,9 +26,10 @@ function readEnvFile(string $path): array {
         [$key, $value] = explode('=', $line, 2);
         $env[trim($key)] = trim(trim($value), "\"'");
     }
-    foreach (['DB_HOST','DB_PORT','DB_NAME','DB_USER','DB_PASS'] as $key) {
+    foreach (['DB_HOST','DB_NAME','DB_USER','DB_PASS'] as $key) {
         if (empty($env[$key])) failRestore("Missing {$key} in database environment file.");
     }
+    $env['DB_PORT'] = $env['DB_PORT'] ?? '3306';
     return $env;
 }
 
