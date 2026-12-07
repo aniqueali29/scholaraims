@@ -137,6 +137,7 @@ jobs:
             fi
             cd /home/u350652960/domains/jpikhi.edu.pk/public_html/lms
             php tools/run_database_migrations.php
+            php tools/audit_live_year2_year3_visibility.php
             if command -v crontab >/dev/null 2>&1; then
               sh tools/install_queue_workers.sh
             else
