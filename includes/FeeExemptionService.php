@@ -993,14 +993,8 @@ final class FeeExemptionService {
         foreach ($issued as $invoice) {
             if ($this->concessionInvoiceEligibility($invoice, 'Half', 'tuition')['targeted']) $open[] = $invoice;
         }
-        foreach ($open as $index => $invoice) {
-            $number = $index + 2;
-            $hasScheduleMetadata = $invoice['installment_no'] !== null || $invoice['installment_count'] !== null
-                || trim((string)$invoice['billing_period_key']) !== '';
-            if (($hasScheduleMetadata && ((int)$invoice['installment_no'] !== $number
-                    || (int)$invoice['installment_count'] !== $count
-                    || (string)$invoice['billing_period_key'] !== "installment:{$number}"))
-                || $invoice['status'] !== 'unpaid'
+        foreach ($open as $invoice) {
+            if ($invoice['status'] !== 'unpaid'
                 || abs((float)$invoice['total_amount'] - $monthly) > .009 || (float)$invoice['paid_amount'] > .009
                 || (float)$invoice['discount_amount'] > .009 || (int)$invoice['payment_count'] > 0
                 || (int)$invoice['late_fee_applied'] || (float)$invoice['late_fee_amount'] > .009) {
