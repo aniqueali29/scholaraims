@@ -1228,8 +1228,8 @@ try {
         $token = bin2hex(random_bytes(32));
         $period = "installment:{$number}";
         $title = "E2E_TEST Open Tuition {$number}/8";
-        $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id,session_id,student_id,fee_plan_id,fee_assignment_id,billing_period_key,installment_no,installment_count,charge_scope,title,due_date,total_amount,discount_amount,paid_amount,status,token) VALUES (?,?,?,?,?,?,?,8,'package',?,CURDATE(),5000,0,0,'unpaid',?)");
-        $stmt->bind_param('iiiiisiss', $institutionId, $firstHalfSessionId, $studentId, $firstHalfPlanId, $firstHalfAssignmentId, $period, $number, $title, $token);
+        $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id,session_id,student_id,fee_plan_id,fee_assignment_id,billing_period_key,installment_no,installment_count,charge_scope,title,due_date,total_amount,discount_amount,paid_amount,status,token) VALUES (?,?,?,?,NULL,NULL,NULL,NULL,'package',?,CURDATE(),5000,0,0,'unpaid',?)");
+        $stmt->bind_param('iiiiss', $institutionId, $firstHalfSessionId, $studentId, $firstHalfPlanId, $title, $token);
         $stmt->execute();
         $openId = (int)$stmt->insert_id;
         $stmt->close();

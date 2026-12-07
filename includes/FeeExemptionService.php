@@ -974,19 +974,25 @@ final class FeeExemptionService {
         }
         if (!$payments || abs($captured - $mixedTotal) > .009) throw new DomainException('Captured payments do not match the combined receipt.');
 
-        $stmt = $this->conn->prepare("SELECT i.id,i.installment_no,i.installment_count,i.billing_period_key,i.total_amount,i.discount_amount,i.paid_amount,i.status,i.late_fee_applied,i.late_fee_amount,
+        $stmt = $this->conn->prepare("SELECT DISTINCT i.id,i.installment_no,i.installment_count,i.billing_period_key,i.total_amount,i.discount_amount,i.paid_amount,i.status,i.late_fee_applied,i.late_fee_amount,
                 (SELECT COUNT(*) FROM fee_payments p WHERE p.institution_id=i.institution_id AND p.invoice_id=i.id) payment_count
             FROM fee_invoices i
-            WHERE i.institution_id=? AND i.student_id=? AND i.session_id=? AND i.fee_assignment_id=? AND i.status<>'cancelled'
+            JOIN fee_invoice_items linked ON linked.institution_id=i.institution_id AND linked.invoice_id=i.id AND linked.fee_assignment_id=?
+            WHERE i.institution_id=? AND i.student_id=? AND i.session_id=? AND i.id<>? AND i.status<>'cancelled'
             ORDER BY i.installment_no,i.id FOR UPDATE");
-        $stmt->bind_param('iiii', $this->institutionId, $studentId, $sessionId, $tuitionAssignmentId);
+        $mixedInvoiceId = (int)$mixed['id'];
+        $stmt->bind_param('iiiii', $tuitionAssignmentId, $this->institutionId, $studentId, $sessionId, $mixedInvoiceId);
         $stmt->execute();
         $open = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
         foreach ($open as $index => $invoice) {
             $number = $index + 2;
-            if ((int)$invoice['installment_no'] !== $number || (int)$invoice['installment_count'] !== $count
-                || (string)$invoice['billing_period_key'] !== "installment:{$number}" || $invoice['status'] !== 'unpaid'
+            $hasScheduleMetadata = $invoice['installment_no'] !== null || $invoice['installment_count'] !== null
+                || trim((string)$invoice['billing_period_key']) !== '';
+            if (($hasScheduleMetadata && ((int)$invoice['installment_no'] !== $number
+                    || (int)$invoice['installment_count'] !== $count
+                    || (string)$invoice['billing_period_key'] !== "installment:{$number}"))
+                || $invoice['status'] !== 'unpaid'
                 || abs((float)$invoice['total_amount'] - $monthly) > .009 || (float)$invoice['paid_amount'] > .009
                 || (float)$invoice['discount_amount'] > .009 || (int)$invoice['payment_count'] > 0
                 || (int)$invoice['late_fee_applied'] || (float)$invoice['late_fee_amount'] > .009) {
