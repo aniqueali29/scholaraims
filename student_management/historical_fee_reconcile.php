@@ -4,7 +4,6 @@ declare(strict_types=1);
 define('SUPPRESS_ERROR_HANDLER', true);
 require_once __DIR__ . '/../connection/db_config.php';
 require_once __DIR__ . '/../includes/AuditEventService.php';
-require_once __DIR__ . '/../includes/PaymentReferenceService.php';
 
 const HFR_TOKEN_HASH = 'd7d9747abf4b547a9936aba15695828bd57b9749be37e763bc2789d23930bd2c';
 const HFR_B24_HASH = '916bfe3823a38a2c6e63a48ad014e7a3720189f5d5b81a41a9bcfa32b82f84b6';
@@ -142,7 +141,6 @@ try {
     }
 
     $conn->begin_transaction();
-    $references = new PaymentReferenceService($conn, 1);
     $invoiceInsert = $conn->prepare("INSERT INTO fee_invoices (institution_id,session_id,student_id,installment_no,installment_count,academic_year_no,title,due_date,total_amount,discount_amount,paid_amount,status,consumer_number,token,issued_at,created_at,updated_at) VALUES (1,1,?,1,1,1,'1st Year - Outstanding Package Balance','2026-06-30',?,0,?,?,?,? ,?,NOW(),NOW())");
     $paymentInsert = $conn->prepare("INSERT INTO fee_payments (institution_id,session_id,invoice_id,student_id,amount,payment_method,transaction_ref,payment_date,status,notes,created_at,updated_at) VALUES (1,1,?,?,?,'cash',?,?,'captured',?,NOW(),NOW())");
     if (!$invoiceInsert || !$paymentInsert) throw new RuntimeException('Unable to prepare historical inserts.');
@@ -165,13 +163,11 @@ try {
         foreach ($studentPayments as $payment) {
             $amount = hfrMoney($payment['amount']);
             $displayRef = 'B25H-' . $sid . '-' . trim((string)$payment['voucher']);
-            $referenceKey = $references->reserve($displayRef, 'fee_payment');
             $paymentDate = (string)$payment['payment_date'];
             $notes = 'Batch-2025 Year-1 workbook backfill; original challan ' . trim((string)$payment['voucher']) . '; source row ' . (int)$payment['source_row'];
             $paymentInsert->bind_param('iidsss', $invoiceId, $sid, $amount, $displayRef, $paymentDate, $notes);
             $paymentInsert->execute();
             if ($paymentInsert->affected_rows !== 1) throw new RuntimeException("Payment insert failed for student {$sid}.");
-            $references->attachSource($referenceKey, 'fee_payment', (int)$conn->insert_id);
             $createdPayments++;
         }
     }
@@ -180,14 +176,12 @@ try {
     $b24Sid = (int)$b24['student_id'];
     $b24Amount = hfrMoney($b24['amount']);
     $b24Ref = 'B24H-' . $b24Sid . '-' . trim((string)$b24['voucher']);
-    $b24Key = $references->reserve($b24Ref, 'fee_payment');
     $b24Date = (string)$b24['payment_date'];
     $b24Notes = 'Batch-2024 Year-2 workbook backfill; original challan ' . trim((string)$b24['voucher']) . '; source row ' . (int)$b24['source_row'];
     $paymentInsert->bind_param('iidsss', $b24InvoiceId, $b24Sid, $b24Amount, $b24Ref, $b24Date, $b24Notes);
     $paymentInsert->execute();
     if ($paymentInsert->affected_rows !== 1) throw new RuntimeException('Batch-2024 payment insert failed.');
     $b24PaymentId = (int)$conn->insert_id;
-    $references->attachSource($b24Key, 'fee_payment', $b24PaymentId);
     $paymentInsert->close();
     $update = $conn->prepare("UPDATE fee_invoices SET paid_amount=total_amount,status='paid',updated_at=NOW() WHERE institution_id=1 AND id=? AND paid_amount=0");
     $update->bind_param('i', $b24InvoiceId);
