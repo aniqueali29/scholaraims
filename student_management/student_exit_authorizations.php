@@ -88,11 +88,12 @@ $filters = [
 $exitPage = max(1, (int)($_GET['page'] ?? 1));
 $exitTotal = 0;
 $exitLimit = 25;
-$authorizations = $canView ? $service->list($filters, $exitPage, $exitLimit, $exitTotal) : [];
+$canReadRegister = $canView || $canRevoke;
+$authorizations = $canReadRegister ? $service->list($filters, $exitPage, $exitLimit, $exitTotal, $canView) : [];
 $exitTotalPages = max(1, (int)ceil($exitTotal / $exitLimit));
-if ($canView && $exitPage > $exitTotalPages) {
+if ($canReadRegister && $exitPage > $exitTotalPages) {
     $exitPage = $exitTotalPages;
-    $authorizations = $service->list($filters, $exitPage, $exitLimit, $exitTotal);
+    $authorizations = $service->list($filters, $exitPage, $exitLimit, $exitTotal, $canView);
 }
-$stats = $canView ? $service->stats() : ['active' => 0, 'emergency' => 0, 'recurring' => 0, 'used' => 0];
+$stats = $canReadRegister ? $service->stats() : ['active' => 0, 'emergency' => 0, 'recurring' => 0, 'used' => 0];
 require __DIR__ . '/views/attendance/exit_authorizations/layout.php';

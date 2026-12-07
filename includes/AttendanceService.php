@@ -1387,7 +1387,7 @@ class AttendanceService {
             $exitAuthorizationService = new StudentExitAuthorizationService($this->conn, $this->institution_id, $this->session_id);
             $hasOpenCheckin = $att && !empty($att['checkin_time']) && empty($att['checkout_time']);
             $needsExitOnlyAuthorization = !$att && !$is_checkin;
-            if (($capturedDateTime || $target_date === date('Y-m-d')) && (($hasOpenCheckin && !$is_checkout) || $needsExitOnlyAuthorization)) {
+            if (($capturedDateTime || $target_date === date('Y-m-d')) && ($hasOpenCheckin || $needsExitOnlyAuthorization)) {
                 $exitAuthorization = $exitAuthorizationService->findUsableForCheckout((int)$student['id'], $target_date, $now);
                 if ($exitAuthorization) {
                     $is_checkin = false;
@@ -1512,7 +1512,6 @@ class AttendanceService {
                 $response['exit_authorization'] = [
                     'id' => (int)$exitAuthorization['id'],
                     'type' => (string)$exitAuthorization['authorization_type'],
-                    'reason' => (string)$exitAuthorization['reason'],
                 ];
             }
             return $response;
@@ -1837,6 +1836,8 @@ class AttendanceService {
                 }
             }
             require_once __DIR__ . '/AuditEventService.php';
+            $auditEventKey = trim((string)($eventLedger['event_id'] ?? ''));
+            if ($auditEventKey === '') $auditEventKey = $time;
             $audited = (new AuditEventService($this->conn))->record([
                 'institution_id' => $this->institution_id,
                 'actor_user_id' => $this->user_id > 0 ? $this->user_id : null,
@@ -1848,7 +1849,7 @@ class AttendanceService {
                 'target_label' => (string)$student['name'],
                 'summary' => 'Gate attendance updated for ' . (string)$student['name'] . '.',
                 'metadata' => ['student_id' => (int)$student['id'], 'attendance_date' => $eventDate, 'event_time' => $time],
-                'idempotency_key' => strtolower($auditAction) . ':' . $this->institution_id . ':' . (int)$student['id'] . ':' . $eventDate,
+                'idempotency_key' => strtolower($auditAction) . ':' . $this->institution_id . ':' . (int)$student['id'] . ':' . $eventDate . ':' . $auditEventKey,
                 'system_identity' => $this->systemIdentity,
             ]);
             if (!$audited) throw new RuntimeException('Attendance audit event could not be recorded.');

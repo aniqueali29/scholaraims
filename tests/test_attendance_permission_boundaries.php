@@ -119,7 +119,9 @@ $checks = [
     'exit create and revoke audits are transaction coupled' => str_contains($exitService, 'Authorization audit could not be recorded.')
         && str_contains($exitService, 'Exit authorization revoke failed:'),
     'exit search requires create permission' => preg_match('/search_students.*?if \(!\$canCreate\)/s', $exitController) === 1,
-    'exit history requires view permission' => str_contains($exitController, '$authorizations = $canView ?'),
+    'exit history is privacy-safe for revoke-only operators' => str_contains($exitController, '$canReadRegister = $canView || $canRevoke;')
+        && str_contains($exitController, '$exitTotal, $canView)')
+        && str_contains($exitService, "unset(\$row['reason'], \$row['notes'], \$row['revocation_reason'])"),
     'exit create hides raw database errors' => str_contains($exitService, 'Exit authorization create failed:')
         && !str_contains($exitService, "'message' => \$e->getMessage()"),
     'exit duplicate detection is serialized by student row lock' => str_contains($exitService, '$this->findActiveStudent($studentId, true)')

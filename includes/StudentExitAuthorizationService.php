@@ -17,12 +17,20 @@ final class StudentExitAuthorizationService {
         $query = trim($query);
         if (mb_strlen($query) < 2) return [];
         $like = '%' . $query . '%';
-        $sql = "SELECT id, name, roll_no, class_name, section
-                FROM students
-                WHERE institution_id = ? AND status = 'active'
-                  AND (name LIKE ? OR roll_no LIKE ?)";
-        if ($this->sessionId > 0) $sql .= ' AND session_id = ?';
-        $sql .= ' ORDER BY name ASC LIMIT 20';
+        $sql = "SELECT s.id, s.name,
+                       COALESCE(sa.roll_number, s.roll_no) AS roll_no,
+                       COALESCE(sa.class_name, s.class_name) AS class_name,
+                       COALESCE(sa.section, s.section) AS section
+                FROM students s
+                LEFT JOIN student_admissions sa ON sa.id = (
+                    SELECT sa2.id FROM student_admissions sa2
+                    WHERE sa2.student_id = s.id AND sa2.institution_id = s.institution_id AND sa2.status = 'active'
+                    ORDER BY sa2.id DESC LIMIT 1
+                )
+                WHERE s.institution_id = ? AND s.status = 'active'
+                  AND (s.name LIKE ? OR COALESCE(sa.roll_number, s.roll_no) LIKE ?)";
+        if ($this->sessionId > 0) $sql .= ' AND COALESCE(sa.academic_session_id, s.session_id) = ?';
+        $sql .= ' ORDER BY s.name ASC LIMIT 20';
         $stmt = $this->conn->prepare($sql);
         if ($this->sessionId > 0) {
             $stmt->bind_param('issi', $this->institutionId, $like, $like, $this->sessionId);
@@ -78,6 +86,9 @@ final class StudentExitAuthorizationService {
             sort($days);
             if (!$days) return ['success' => false, 'message' => 'Select at least one weekday for recurring authorization.'];
             $weekdays = implode(',', $days);
+        }
+        if (!$this->hasUsableMoment($validFrom, $validUntil, $startTime, $endTime, $weekdays)) {
+            return ['success' => false, 'message' => 'The validity dates, weekdays, and allowed hours do not contain any usable exit time.'];
         }
 
         $this->conn->begin_transaction();
@@ -156,14 +167,14 @@ final class StudentExitAuthorizationService {
             $stmt = $this->conn->prepare(
                 "UPDATE student_exit_authorizations
                  SET status = 'revoked', revoked_by = ?, revoked_at = NOW(), revocation_reason = ?
-                 WHERE id = ? AND institution_id = ? AND status = 'active'"
+                 WHERE id = ? AND institution_id = ? AND (session_id = ? OR ? <= 0) AND status = 'active'"
             );
-            $stmt->bind_param('isii', $actorId, $reason, $id, $this->institutionId);
+            $stmt->bind_param('isiiii', $actorId, $reason, $id, $this->institutionId, $this->sessionId, $this->sessionId);
             if (!$stmt->execute()) throw new RuntimeException('Authorization could not be revoked.');
             $changed = $stmt->affected_rows === 1;
             $stmt->close();
             if (!$changed) throw new DomainException('Active authorization not found.');
-            if (!logAdminAction($this->conn, $this->institutionId, $actorEmail, 'STUDENT_EXIT_AUTHORIZATION_REVOKED', "Revoked exit authorization #{$id}. Reason: {$reason}")) {
+            if (!logAdminAction($this->conn, $this->institutionId, $actorEmail, 'STUDENT_EXIT_AUTHORIZATION_REVOKED', "Revoked exit authorization #{$id}. The revocation reason is retained in the authorization record.")) {
                 throw new RuntimeException('Authorization audit could not be recorded.');
             }
             $this->conn->commit();
@@ -178,7 +189,7 @@ final class StudentExitAuthorizationService {
         }
     }
 
-    public function list(array $filters = [], int $page = 1, int $limit = 100, ?int &$total = null): array {
+    public function list(array $filters = [], int $page = 1, int $limit = 100, ?int &$total = null, bool $includeSensitive = true): array {
         $status = strtolower(trim((string)($filters['status'] ?? 'active')));
         $search = trim((string)($filters['search'] ?? ''));
         $where = ['a.institution_id = ?'];
@@ -189,7 +200,8 @@ final class StudentExitAuthorizationService {
             $types .= 'i';
             $params[] = $this->sessionId;
         }
-        if ($status === 'active') $where[] = "a.status = 'active' AND (a.valid_until IS NULL OR a.valid_until >= NOW())";
+        if ($status === 'active') $where[] = "a.status = 'active' AND a.valid_from <= NOW() AND (a.valid_until IS NULL OR a.valid_until >= NOW())";
+        elseif ($status === 'scheduled') $where[] = "a.status = 'active' AND a.valid_from > NOW()";
         elseif ($status === 'expired') $where[] = "a.status = 'active' AND a.valid_until < NOW()";
         elseif (in_array($status, ['used', 'revoked'], true)) {
             $where[] = 'a.status = ?';
@@ -197,14 +209,23 @@ final class StudentExitAuthorizationService {
             $params[] = $status;
         }
         if ($search !== '') {
-            $where[] = '(s.name LIKE ? OR s.roll_no LIKE ? OR a.reason LIKE ?)';
+            $where[] = $includeSensitive
+                ? '(s.name LIKE ? OR COALESCE(sa.roll_number, s.roll_no) LIKE ? OR a.reason LIKE ?)'
+                : '(s.name LIKE ? OR COALESCE(sa.roll_number, s.roll_no) LIKE ?)';
             $like = '%' . $search . '%';
-            $types .= 'sss';
-            array_push($params, $like, $like, $like);
+            $types .= $includeSensitive ? 'sss' : 'ss';
+            array_push($params, $like, $like);
+            if ($includeSensitive) $params[] = $like;
         }
         $countSql = "SELECT COUNT(*) AS total
                      FROM student_exit_authorizations a
                      JOIN students s ON s.id = a.student_id AND s.institution_id = a.institution_id
+                     LEFT JOIN student_admissions sa ON sa.id = (
+                         SELECT sa2.id FROM student_admissions sa2
+                         WHERE sa2.student_id = s.id AND sa2.institution_id = s.institution_id
+                           AND sa2.academic_session_id = a.session_id
+                         ORDER BY (sa2.status = 'active') DESC, sa2.id DESC LIMIT 1
+                     )
                      WHERE " . implode(' AND ', $where);
         $countStmt = $this->conn->prepare($countSql);
         $countStmt->bind_param($types, ...$params);
@@ -215,12 +236,21 @@ final class StudentExitAuthorizationService {
         $page = max(1, $page);
         $limit = max(10, min(100, $limit));
         $offset = ($page - 1) * $limit;
-        $sql = "SELECT a.*, s.name AS student_name, s.roll_no, s.class_name, s.section,
+        $sql = "SELECT a.*, s.name AS student_name,
+                       COALESCE(sa.roll_number, s.roll_no) AS roll_no,
+                       COALESCE(sa.class_name, s.class_name) AS class_name,
+                       COALESCE(sa.section, s.section) AS section,
                        u.name AS created_by_name,
                        (SELECT COUNT(*) FROM student_exit_authorization_uses x WHERE x.authorization_id = a.id) AS use_count,
                        (SELECT MAX(CONCAT(x.used_date, ' ', x.checkout_time)) FROM student_exit_authorization_uses x WHERE x.authorization_id = a.id) AS last_used_at
                 FROM student_exit_authorizations a
                 JOIN students s ON s.id = a.student_id AND s.institution_id = a.institution_id
+                LEFT JOIN student_admissions sa ON sa.id = (
+                    SELECT sa2.id FROM student_admissions sa2
+                    WHERE sa2.student_id = s.id AND sa2.institution_id = s.institution_id
+                      AND sa2.academic_session_id = a.session_id
+                    ORDER BY (sa2.status = 'active') DESC, sa2.id DESC LIMIT 1
+                )
                 LEFT JOIN users u ON u.id = a.created_by AND u.institution_id = a.institution_id
                 WHERE " . implode(' AND ', $where) . '
                 ORDER BY a.created_at DESC, a.id DESC LIMIT ? OFFSET ?';
@@ -231,8 +261,12 @@ final class StudentExitAuthorizationService {
         $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
         foreach ($rows as &$row) {
-            if ($row['status'] === 'active' && $row['valid_until'] !== null && strtotime($row['valid_until']) < time()) $row['display_status'] = 'expired';
+            if ($row['status'] === 'active' && strtotime($row['valid_from']) > time()) $row['display_status'] = 'scheduled';
+            elseif ($row['status'] === 'active' && $row['valid_until'] !== null && strtotime($row['valid_until']) < time()) $row['display_status'] = 'expired';
             else $row['display_status'] = $row['status'];
+            if (!$includeSensitive) {
+                unset($row['reason'], $row['notes'], $row['revocation_reason']);
+            }
         }
         unset($row);
         return $rows;
@@ -241,9 +275,9 @@ final class StudentExitAuthorizationService {
     public function stats(): array {
         $stmt = $this->conn->prepare(
             "SELECT
-                COALESCE(SUM(status = 'active' AND (valid_until IS NULL OR valid_until >= NOW())), 0) AS active,
-                COALESCE(SUM(status = 'active' AND authorization_type = 'emergency' AND (valid_until IS NULL OR valid_until >= NOW())), 0) AS emergency,
-                COALESCE(SUM(status = 'active' AND authorization_type = 'recurring' AND (valid_until IS NULL OR valid_until >= NOW())), 0) AS recurring,
+                COALESCE(SUM(status = 'active' AND valid_from <= NOW() AND (valid_until IS NULL OR valid_until >= NOW())), 0) AS active,
+                COALESCE(SUM(status = 'active' AND authorization_type = 'emergency' AND valid_from <= NOW() AND (valid_until IS NULL OR valid_until >= NOW())), 0) AS emergency,
+                COALESCE(SUM(status = 'active' AND authorization_type = 'recurring' AND valid_from <= NOW() AND (valid_until IS NULL OR valid_until >= NOW())), 0) AS recurring,
                 COALESCE(SUM(status = 'used'), 0) AS used
              FROM student_exit_authorizations WHERE institution_id = ? AND (session_id = ? OR ? <= 0)"
         );
@@ -279,9 +313,10 @@ final class StudentExitAuthorizationService {
     public function consumeForCheckout(int $authorizationId, int $studentId, ?int $attendanceId, string $date, string $time, int $actorId): array {
         $stmt = $this->conn->prepare(
             'SELECT * FROM student_exit_authorizations
-             WHERE id = ? AND institution_id = ? AND student_id = ? FOR UPDATE'
+             WHERE id = ? AND institution_id = ? AND student_id = ?
+               AND (session_id = ? OR ? <= 0) FOR UPDATE'
         );
-        $stmt->bind_param('iii', $authorizationId, $this->institutionId, $studentId);
+        $stmt->bind_param('iiiii', $authorizationId, $this->institutionId, $studentId, $this->sessionId, $this->sessionId);
         $stmt->execute();
         $authorization = $stmt->get_result()->fetch_assoc();
         $stmt->close();
@@ -313,8 +348,15 @@ final class StudentExitAuthorizationService {
     }
 
     private function findActiveStudent(int $studentId, bool $forUpdate = false): ?array {
-        $sql = "SELECT id, name, roll_no FROM students WHERE id = ? AND institution_id = ? AND status = 'active'";
-        if ($this->sessionId > 0) $sql .= ' AND session_id = ?';
+        $sql = "SELECT s.id, s.name, COALESCE(sa.roll_number, s.roll_no) AS roll_no
+                FROM students s
+                LEFT JOIN student_admissions sa ON sa.id = (
+                    SELECT sa2.id FROM student_admissions sa2
+                    WHERE sa2.student_id = s.id AND sa2.institution_id = s.institution_id AND sa2.status = 'active'
+                    ORDER BY sa2.id DESC LIMIT 1
+                )
+                WHERE s.id = ? AND s.institution_id = ? AND s.status = 'active'";
+        if ($this->sessionId > 0) $sql .= ' AND COALESCE(sa.academic_session_id, s.session_id) = ?';
         $stmt = $this->conn->prepare($sql . ' LIMIT 1' . ($forUpdate ? ' FOR UPDATE' : ''));
         if ($this->sessionId > 0) $stmt->bind_param('iii', $studentId, $this->institutionId, $this->sessionId);
         else $stmt->bind_param('ii', $studentId, $this->institutionId);
@@ -338,7 +380,7 @@ final class StudentExitAuthorizationService {
     ): int {
         $stmt = $this->conn->prepare(
             "SELECT id FROM student_exit_authorizations
-             WHERE institution_id = ? AND student_id = ? AND status = 'active'
+             WHERE institution_id = ? AND student_id = ? AND (session_id = ? OR ? <= 0) AND status = 'active'
                AND authorization_type = ? AND reason = ? AND notes <=> NULLIF(?, '')
                AND valid_from = ? AND valid_until <=> ?
                AND allowed_start_time <=> ? AND allowed_end_time <=> ?
@@ -346,9 +388,11 @@ final class StudentExitAuthorizationService {
              LIMIT 1"
         );
         $stmt->bind_param(
-            'iisssssssss',
+            'iiiisssssssss',
             $this->institutionId,
             $studentId,
+            $this->sessionId,
+            $this->sessionId,
             $type,
             $reason,
             $notes,
@@ -363,6 +407,24 @@ final class StudentExitAuthorizationService {
         $id = (int)($stmt->get_result()->fetch_assoc()['id'] ?? 0);
         $stmt->close();
         return $id;
+    }
+
+    private function hasUsableMoment(string $validFrom, ?string $validUntil, ?string $startTime, ?string $endTime, ?string $weekdays): bool {
+        if ($startTime === null && $weekdays === null) return true;
+        $from = new DateTimeImmutable($validFrom);
+        $until = $validUntil !== null ? new DateTimeImmutable($validUntil) : $from->modify('+7 days');
+        $allowedDays = $weekdays === null ? null : array_map('intval', explode(',', $weekdays));
+        $day = $from->setTime(0, 0);
+        $lastDay = $until->setTime(0, 0);
+        for ($checked = 0; $day <= $lastDay && $checked < 8; $checked++, $day = $day->modify('+1 day')) {
+            if ($allowedDays !== null && !in_array((int)$day->format('N'), $allowedDays, true)) continue;
+            $windowStart = $startTime !== null ? new DateTimeImmutable($day->format('Y-m-d') . ' ' . $startTime) : $day;
+            $windowEnd = $endTime !== null ? new DateTimeImmutable($day->format('Y-m-d') . ' ' . $endTime) : $day->setTime(23, 59, 59);
+            if ($windowStart < $from) $windowStart = $from;
+            if ($windowEnd > $until) $windowEnd = $until;
+            if ($windowStart <= $windowEnd) return true;
+        }
+        return false;
     }
 
     private function isUsableRow(array $row, string $date, ?string $time = null): bool {

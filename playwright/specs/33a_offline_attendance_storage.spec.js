@@ -367,7 +367,7 @@ test.describe('Offline attendance browser storage', () => {
     expect(result.scan.localAction).toBe('verification');
   });
 
-  test('accepts late check-in through the configured cutoff and rejects scans in the gap', async ({ page }) => {
+  test('accepts late check-in and queues out-of-window scans for authoritative verification', async ({ page }) => {
     await page.route('http://offline-attendance.test/**', async route => {
       if (route.request().url() === 'http://offline-attendance.test/') {
         await route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><html><body></body></html>' });
@@ -414,21 +414,13 @@ test.describe('Offline attendance browser storage', () => {
       Date.now = () => currentNow() - 11 * 60 * 1000;
       let queued;
       let earlyCheckout;
-      let gapError = '';
-      let closedError = '';
+      let gapScan;
+      let lateExit;
       try {
-        try {
-          await window.SAOfflineAttendance.queueScan('E2E_TEST_POLICY_001', '2026-12-03 09:45:00');
-        } catch (error) {
-          gapError = error.message;
-        }
+        gapScan = await window.SAOfflineAttendance.queueScan('E2E_TEST_POLICY_001', '2026-12-03 09:45:00');
         queued = await window.SAOfflineAttendance.queueScan('E2E_TEST_POLICY_001', '2026-12-03 09:31:00');
         earlyCheckout = await window.SAOfflineAttendance.queueScan('E2E_TEST_POLICY_001', '2026-12-03 10:00:00');
-        try {
-          await window.SAOfflineAttendance.queueScan('E2E_TEST_POLICY_001', '2026-12-03 15:00:00');
-        } catch (error) {
-          closedError = error.message;
-        }
+        lateExit = await window.SAOfflineAttendance.queueScan('E2E_TEST_POLICY_001', '2026-12-03 15:00:00');
       } finally {
         Date.now = currentNow;
       }
@@ -440,14 +432,16 @@ test.describe('Offline attendance browser storage', () => {
         }, { once: true });
       });
       await window.SAOfflineAttendance.refreshStatus();
-      return { queued, earlyCheckout, gapError, closedError, status: await published };
+      return { queued, earlyCheckout, gapScan, lateExit, status: await published };
     });
     expect(queueResult.queued.policyWarning).toBe('');
     expect(queueResult.queued.localAction).toBe('checkin');
     expect(queueResult.queued.localMessage).toContain('Late check-in');
     expect(queueResult.earlyCheckout.localAction).toBe('verification');
-    expect(queueResult.gapError).toContain('Check-in is 9:00 AM–9:31 AM');
-    expect(queueResult.closedError).toContain('Checkout closed at 12:15 PM');
+    expect(queueResult.gapScan.localAction).toBe('verification');
+    expect(queueResult.gapScan.policyWarning).toContain('server will verify');
+    expect(queueResult.lateExit.localAction).toBe('verification');
+    expect(queueResult.lateExit.policyWarning).toContain('exit authorization');
     expect(queueResult.status.oldestPendingAgeMs).toBeGreaterThanOrEqual(10 * 60 * 1000);
     await expect.poll(() => page.evaluate(async () => {
       return new Promise((resolve, reject) => {
@@ -459,7 +453,7 @@ test.describe('Offline attendance browser storage', () => {
           request.onsuccess = () => resolve(request.result.length);
         };
       });
-    })).toBe(2);
+    })).toBe(4);
   });
 
   test('standalone kiosk shell cold-starts after the network is disconnected', async ({ page, context }) => {
