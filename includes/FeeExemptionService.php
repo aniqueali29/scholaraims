@@ -994,7 +994,7 @@ final class FeeExemptionService {
             if ($this->concessionInvoiceEligibility($invoice, 'Half', 'tuition')['targeted']) $open[] = $invoice;
         }
         foreach ($open as $invoice) {
-            if ($invoice['status'] !== 'unpaid'
+            if (!in_array((string)$invoice['status'], ['unpaid', 'overdue'], true)
                 || abs((float)$invoice['total_amount'] - $monthly) > .009 || (float)$invoice['paid_amount'] > .009
                 || (float)$invoice['discount_amount'] > .009 || (int)$invoice['payment_count'] > 0
                 || (int)$invoice['late_fee_applied'] || (float)$invoice['late_fee_amount'] > .009) {
@@ -2733,7 +2733,7 @@ final class FeeExemptionService {
                         $net = (float)$candidate['half'];
                         $reason = 'Half: ' . $request['reason'] . ' [Request: ' . $request['authority_reference'] . ']';
                         if (!empty($request['external_reference'])) $reason .= ' [Office order: ' . $request['external_reference'] . ']';
-                        $invoiceUpdate = $this->conn->prepare("UPDATE fee_invoices SET total_amount=?,discount_amount=?,discount_reason=?,status='unpaid' WHERE id=? AND institution_id=? AND status='unpaid' AND paid_amount=0 AND discount_amount=0");
+                        $invoiceUpdate = $this->conn->prepare("UPDATE fee_invoices SET total_amount=?,discount_amount=?,discount_reason=?,status='unpaid' WHERE id=? AND institution_id=? AND status IN ('unpaid','overdue') AND paid_amount=0 AND discount_amount=0");
                         $invoiceUpdate->bind_param('ddsii', $net, $discount, $reason, $invoiceId, $this->institutionId);
                         if (!$invoiceUpdate->execute() || $invoiceUpdate->affected_rows !== 1) throw new RuntimeException('An unpaid tuition invoice changed during approval.');
                         $invoiceUpdate->close();
