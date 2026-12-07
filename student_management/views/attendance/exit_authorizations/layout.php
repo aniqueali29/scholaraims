@@ -46,11 +46,11 @@
         <div class="card-header bg-white border-bottom border-light-subtle p-3">
             <form class="row g-2 align-items-center" id="exitAuthorizationFilters">
                 <div class="col-12 col-md-6">
-                    <div class="exit-filter-control"><i class="fas fa-magnifying-glass"></i><input class="form-control rounded-pill" name="search" value="<?= htmlspecialchars($filters['search'], ENT_QUOTES, 'UTF-8') ?>" placeholder="Search student, roll number, or reason" aria-label="Search authorizations"></div>
+                    <div class="exit-filter-control"><i class="fas fa-magnifying-glass"></i><input class="form-control rounded-pill" name="search" value="<?= htmlspecialchars($filters['search'], ENT_QUOTES, 'UTF-8') ?>" placeholder="<?= $canView ? 'Search student, roll number, or reason' : 'Search student or roll number' ?>" aria-label="Search authorizations"></div>
                 </div>
                 <div class="col-md-3">
                     <select class="form-select rounded-pill" name="status" aria-label="Authorization status">
-                        <?php foreach (['active' => 'Active', 'used' => 'Used', 'expired' => 'Expired', 'revoked' => 'Revoked', 'all' => 'All'] as $value => $label): ?>
+                        <?php foreach (['active' => 'Active', 'scheduled' => 'Scheduled', 'used' => 'Used', 'expired' => 'Expired', 'revoked' => 'Revoked', 'all' => 'All'] as $value => $label): ?>
                             <option value="<?= $value ?>" <?= $filters['status'] === $value ? 'selected' : '' ?>><?= $label ?></option>
                         <?php endforeach; ?>
                     </select>
@@ -68,16 +68,16 @@
                 <?php foreach ($authorizations as $authorization):
                     $type = (string)$authorization['authorization_type'];
                     $status = (string)$authorization['display_status'];
-                    $badge = ['active' => 'success', 'used' => 'primary', 'expired' => 'secondary', 'revoked' => 'danger'][$status] ?? 'secondary';
+                    $badge = ['active' => 'success', 'scheduled' => 'info', 'used' => 'primary', 'expired' => 'secondary', 'revoked' => 'danger'][$status] ?? 'secondary';
                 ?>
                     <tr>
                         <td><strong><?= htmlspecialchars($authorization['student_name']) ?></strong><br><small class="text-muted"><?= htmlspecialchars($authorization['roll_no'] . ' · ' . $authorization['class_name'] . ($authorization['section'] ? ' / ' . $authorization['section'] : '')) ?></small></td>
-                        <td><span class="badge text-bg-light border text-capitalize mb-1"><?= htmlspecialchars($type) ?></span><br><span><?= htmlspecialchars($authorization['reason']) ?></span><?php if ($type === 'recurring'): ?><br><small class="text-muted">Days: <?= htmlspecialchars($authorization['allowed_weekdays']) ?></small><?php endif; ?></td>
+                        <td><span class="badge text-bg-light border text-capitalize mb-1"><?= htmlspecialchars($type) ?></span><br><span><?= isset($authorization['reason']) ? htmlspecialchars($authorization['reason']) : 'Details restricted' ?></span><?php if ($type === 'recurring'): ?><br><small class="text-muted">Days: <?= htmlspecialchars($authorization['allowed_weekdays']) ?></small><?php endif; ?><?php if (!empty($authorization['allowed_start_time'])): ?><br><small class="text-muted">Allowed: <?= htmlspecialchars(date('h:i A', strtotime($authorization['allowed_start_time']))) ?>–<?= htmlspecialchars(date('h:i A', strtotime($authorization['allowed_end_time']))) ?></small><?php endif; ?><?php if (!empty($authorization['expected_return_at'])): ?><br><small class="text-muted">Expected return: <?= htmlspecialchars(date('d M Y, h:i A', strtotime($authorization['expected_return_at']))) ?></small><?php endif; ?><?php if (!empty($authorization['notes'])): ?><br><small class="text-muted">Note: <?= nl2br(htmlspecialchars($authorization['notes'])) ?></small><?php endif; ?></td>
                         <td><small><?= htmlspecialchars(date('d M Y, h:i A', strtotime($authorization['valid_from']))) ?><br>to <?= $authorization['valid_until'] ? htmlspecialchars(date('d M Y, h:i A', strtotime($authorization['valid_until']))) : 'Until revoked' ?></small></td>
                         <td><?= htmlspecialchars($authorization['created_by_name'] ?: 'Authorized user') ?><br><small class="text-muted"><?= htmlspecialchars(date('d M Y, h:i A', strtotime($authorization['created_at']))) ?></small></td>
                         <td><span class="badge text-bg-<?= $badge ?> text-capitalize"><?= htmlspecialchars($status) ?></span><?php if ((int)$authorization['use_count'] > 0): ?><br><small class="text-muted"><?= (int)$authorization['use_count'] ?> use(s)</small><?php endif; ?></td>
                         <td class="text-end">
-                            <?php if ($canRevoke && $status === 'active'): ?>
+                            <?php if ($canRevoke && in_array($status, ['active', 'scheduled'], true)): ?>
                                 <button class="btn btn-sm btn-outline-danger rounded-pill js-revoke-exit-auth" type="button" data-id="<?= (int)$authorization['id'] ?>" data-student="<?= htmlspecialchars($authorization['student_name'], ENT_QUOTES, 'UTF-8') ?>">Revoke</button>
                             <?php else: ?><span class="text-muted">—</span><?php endif; ?>
                         </td>

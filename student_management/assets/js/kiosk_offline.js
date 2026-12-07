@@ -327,7 +327,7 @@
             if (policy.checkout_start && time < policy.checkout_start) {
                 return { action: 'verification', warning: 'Early checkout saved. The server will check for an exit authorization.' };
             }
-            throw new Error(`Checkout closed at ${displayTime(policy.checkout_end)}.`);
+            return { action: 'verification', warning: 'Late exit saved. The server will check for an exit authorization.' };
         }
         if (inCheckin) {
             const late = Boolean(policy.late_starts_at && time >= policy.late_starts_at);
@@ -346,7 +346,10 @@
                 message: `Checkout saved locally at ${displayTime(time)}.`
             };
         }
-        throw new Error(`Outside today’s attendance windows. Check-in is ${displayTime(policy.checkin_start)}–${displayTime(checkinEnd)} and checkout is ${displayTime(policy.checkout_start)}–${displayTime(policy.checkout_end)}.`);
+        return {
+            action: 'verification',
+            warning: `Outside today’s attendance windows. The server will verify the scan and any exit authorization. Check-in is ${displayTime(policy.checkin_start)}–${displayTime(checkinEnd)} and checkout is ${displayTime(policy.checkout_start)}–${displayTime(policy.checkout_end)}.`
+        };
     }
 
     function createEventId() {
