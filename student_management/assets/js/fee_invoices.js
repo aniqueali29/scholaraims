@@ -2678,7 +2678,9 @@ window.FinanceModule = window.FinanceModule || {};
         const fd = new FormData();
         fd.append('action', 'get_student_ledger');
         fd.append('student_id', studentId);
-        fd.append('session_id', document.getElementById('filterSession')?.value || '');
+        // A financial ledger is a complete student statement. Keep the invoice list
+        // session-filtered, but show every recorded invoice and receipt in the ledger.
+        fd.append('session_id', 'all');
         fd.append('csrf_token', window.currentCsrfToken);
         return fetch(window.ACTION_HUB, { method: 'POST', body: fd })
         .then(parseFeeResponse)

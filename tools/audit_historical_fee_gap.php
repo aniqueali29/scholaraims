@@ -54,6 +54,7 @@ $sessions = hfgRows(
 );
 
 $cohorts = [];
+$detail = ['invoices' => [], 'payments' => []];
 foreach (['B25Y2', 'B24Y3'] as $code) {
     $plan = hfgRows(
         $conn,
@@ -85,6 +86,28 @@ foreach (['B25Y2', 'B24Y3'] as $code) {
         [$institutionId, $planId]
     );
     $cohorts[$code] = ['plan' => $plan, 'student_control' => $studentControl, 'history' => $history];
+
+    $detail['invoices'][$code] = hfgRows(
+        $conn,
+        "SELECT i.id,i.student_id,i.session_id,s.name session_name,i.academic_year_no,i.title,i.total_amount,i.paid_amount,i.discount_amount,i.status,i.due_date,COALESCE(i.issued_at,i.created_at) issue_date
+         FROM (SELECT DISTINCT student_id FROM fee_invoices WHERE institution_id=? AND fee_plan_id=?) roster
+         JOIN fee_invoices i ON i.institution_id=? AND i.student_id=roster.student_id
+         LEFT JOIN academic_sessions s ON s.institution_id=i.institution_id AND s.id=i.session_id
+         ORDER BY i.student_id,i.session_id,i.academic_year_no,i.id",
+        'iii',
+        [$institutionId, $planId, $institutionId]
+    );
+    $detail['payments'][$code] = hfgRows(
+        $conn,
+        "SELECT p.id,p.student_id,p.invoice_id,i.session_id,s.name session_name,i.academic_year_no,i.title invoice_title,p.transaction_ref,p.payment_date,p.amount,p.status,p.payment_method
+         FROM (SELECT DISTINCT student_id FROM fee_invoices WHERE institution_id=? AND fee_plan_id=?) roster
+         JOIN fee_payments p ON p.institution_id=? AND p.student_id=roster.student_id AND p.status='captured'
+         JOIN fee_invoices i ON i.institution_id=p.institution_id AND i.id=p.invoice_id
+         LEFT JOIN academic_sessions s ON s.institution_id=i.institution_id AND s.id=i.session_id
+         ORDER BY p.student_id,p.payment_date,p.id",
+        'iii',
+        [$institutionId, $planId, $institutionId]
+    );
 }
 
 $areeb = hfgRows(
@@ -104,3 +127,12 @@ echo json_encode(
     ['sessions' => $sessions, 'cohorts' => $cohorts, 'areeb_ali' => $areeb],
     JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES
 ) . PHP_EOL;
+
+$detailJson = json_encode($detail, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+$detailBlob = base64_encode(gzencode($detailJson, 9));
+echo 'HFG_DETAIL_SHA256=' . hash('sha256', $detailJson) . PHP_EOL;
+echo 'HFG_DETAIL_BYTES=' . strlen($detailJson) . PHP_EOL;
+foreach (str_split($detailBlob, 3000) as $index => $chunk) {
+    echo 'HFG_DETAIL_' . str_pad((string)($index + 1), 4, '0', STR_PAD_LEFT) . '=' . $chunk . PHP_EOL;
+}
+echo 'HFG_DETAIL_END' . PHP_EOL;
