@@ -54,6 +54,7 @@ $renderInvoiceRow = function(array $inv, bool $isChild = false, $parentGroupId =
     $st_cls = 'st-' . htmlspecialchars($status, ENT_QUOTES, 'UTF-8');
     $consumer_ref = htmlspecialchars($inv['voucher_number'] ?? $inv['consumer_number'] ?? '—', ENT_QUOTES, 'UTF-8');
     $rollRef = trim((string)($inv['roll_no'] ?? ''));
+    $oldRollRef = trim((string)($inv['old_roll_no'] ?? ''));
     $studentSession = trim((string)($inv['student_session_name'] ?? ''));
     $rowClass = $isChild ? ' invoice-installment-child d-none' . ($isLastChild ? ' invoice-installment-child-last' : '') : '';
     $rowAttrs = $isChild && $parentGroupId ? ' data-parent-group="' . htmlspecialchars((string)$parentGroupId, ENT_QUOTES, 'UTF-8') . '"' : '';
@@ -93,6 +94,9 @@ $renderInvoiceRow = function(array $inv, bool $isChild = false, $parentGroupId =
                     <div class="small text-muted invoice-student-meta">
                         <?php if ($rollRef !== ''): ?>
                             <span class="badge bg-light text-dark border font-monospace"><?php echo htmlspecialchars($rollRef, ENT_QUOTES, 'UTF-8'); ?></span>
+                        <?php endif; ?>
+                        <?php if ($oldRollRef !== '' && strcasecmp($oldRollRef, $rollRef) !== 0): ?>
+                            <span class="badge bg-light text-secondary border font-monospace" title="Management workbook roll number">Excel: <?php echo htmlspecialchars($oldRollRef, ENT_QUOTES, 'UTF-8'); ?></span>
                         <?php endif; ?>
                         <?php if ($studentSession !== ''): ?>
                             <span class="invoice-meta-dot">&bull;</span> <span><?php echo htmlspecialchars($studentSession, ENT_QUOTES, 'UTF-8'); ?></span>
@@ -397,6 +401,7 @@ $renderLedgerSectionRow = function(array $section, string $sectionKey, $groupId)
                     $st_cls = 'st-' . htmlspecialchars($inv['status'] ?? '', ENT_QUOTES, 'UTF-8');
                     $consumer_ref = htmlspecialchars($inv['consumer_number'] ?? '—', ENT_QUOTES, 'UTF-8');
                     $rollRef = trim((string)($inv['roll_no'] ?? ''));
+                    $oldRollRef = trim((string)($inv['old_roll_no'] ?? ''));
                     $studentSession = trim((string)($inv['student_session_name'] ?? ''));
                     $balance = (float)($inv['balance_amount'] ?? max(0, (float)($inv['total_amount'] ?? 0) - (float)($inv['paid_amount'] ?? 0)));
                     $balanceClass = $balance > 0 ? 'text-danger' : 'text-success';
@@ -421,6 +426,9 @@ $renderLedgerSectionRow = function(array $section, string $sectionKey, $groupId)
                     <div class="small text-muted invoice-student-meta">
                         <?php if ($rollRef !== ''): ?>
                             <span class="badge bg-light text-dark border font-monospace"><?php echo htmlspecialchars($rollRef, ENT_QUOTES, 'UTF-8'); ?></span>
+                        <?php endif; ?>
+                        <?php if ($oldRollRef !== '' && strcasecmp($oldRollRef, $rollRef) !== 0): ?>
+                            <span class="badge bg-light text-secondary border font-monospace" title="Management workbook roll number">Excel: <?php echo htmlspecialchars($oldRollRef, ENT_QUOTES, 'UTF-8'); ?></span>
                         <?php endif; ?>
                         <?php if ($studentSession !== ''): ?>
                             <span class="invoice-meta-dot">&bull;</span> <span><?php echo htmlspecialchars($studentSession, ENT_QUOTES, 'UTF-8'); ?></span>
@@ -571,6 +579,7 @@ $renderLedgerSectionRow = function(array $section, string $sectionKey, $groupId)
                     $st_cls = 'st-' . htmlspecialchars($inv['status'] ?? '', ENT_QUOTES, 'UTF-8');
                     $consumer_ref = htmlspecialchars($inv['consumer_number'] ?? '—', ENT_QUOTES, 'UTF-8');
                     $rollRef = trim((string)($inv['roll_no'] ?? ''));
+                    $oldRollRef = trim((string)($inv['old_roll_no'] ?? ''));
                     $studentSession = trim((string)($inv['student_session_name'] ?? ''));
                     $balance = (float)($inv['balance_amount'] ?? max(0, (float)($inv['total_amount'] ?? 0) - (float)($inv['paid_amount'] ?? 0)));
                     $balanceClass = $balance > 0 ? 'text-danger' : 'text-success';
@@ -592,6 +601,9 @@ $renderLedgerSectionRow = function(array $section, string $sectionKey, $groupId)
                     <div class="small text-muted invoice-student-meta">
                         <?php if ($rollRef !== ''): ?>
                             <span class="badge bg-light text-dark border font-monospace"><?php echo htmlspecialchars($rollRef, ENT_QUOTES, 'UTF-8'); ?></span>
+                        <?php endif; ?>
+                        <?php if ($oldRollRef !== '' && strcasecmp($oldRollRef, $rollRef) !== 0): ?>
+                            <span class="badge bg-light text-secondary border font-monospace" title="Management workbook roll number">Excel: <?php echo htmlspecialchars($oldRollRef, ENT_QUOTES, 'UTF-8'); ?></span>
                         <?php endif; ?>
                         <?php if ($studentSession !== ''): ?>
                             <span class="invoice-meta-dot">&bull;</span> <span><?php echo htmlspecialchars($studentSession, ENT_QUOTES, 'UTF-8'); ?></span>

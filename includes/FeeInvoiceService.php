@@ -1195,7 +1195,7 @@ class FeeInvoiceService {
         if ($q_inv !== '') {
             $q_inv_escaped = str_replace(['%', '_'], ['\\%', '\\_'], $q_inv);
             $search_val = "%" . $q_inv_escaped . "%";
-            $where_clauses[] = "(i.consumer_number LIKE ? OR s.name LIKE ? OR CAST(i.id AS CHAR) LIKE ? OR s.roll_no LIKE ? OR EXISTS (
+            $where_clauses[] = "(i.consumer_number LIKE ? OR s.name LIKE ? OR CAST(i.id AS CHAR) LIKE ? OR s.roll_no LIKE ? OR s.old_roll_no LIKE ? OR EXISTS (
                 SELECT 1 FROM admission_form_vouchers afv_search
                 WHERE afv_search.institution_id = i.institution_id
                   AND afv_search.student_id = i.student_id
@@ -1207,7 +1207,8 @@ class FeeInvoiceService {
             $params[] = $search_val;
             $params[] = $search_val;
             $params[] = $search_val;
-            $types .= "sssss";
+            $params[] = $search_val;
+            $types .= "ssssss";
         }
 
         if ($f_tech) {
@@ -1467,7 +1468,7 @@ class FeeInvoiceService {
             $studentPlaceholders = implode(',', array_fill(0, count($studentIds), '?'));
             $query = "SELECT i.*, COALESCE(i.issued_at, i.created_at) AS issue_date,
                          0 AS carried_balance,
-                         s.name as student_name, s.father_name, s.class_name, s.roll_no, s.section,
+                         s.name as student_name, s.father_name, s.class_name, s.roll_no, s.old_roll_no, s.section,
                          COALESCE((
                              SELECT sh_transfer.old_roll_number
                              FROM student_admission_status_history sh_transfer
@@ -2013,6 +2014,7 @@ class FeeInvoiceService {
                  'technology_transfer_from_roll' => $first['technology_transfer_from_roll'] ?? '',
                 'class_name'           => $first['class_name'] ?? '',
                 'roll_no'              => $first['roll_no'] ?? '',
+                'old_roll_no'          => $first['old_roll_no'] ?? '',
                 'student_session_name' => $first['student_session_name'] ?? '',
                 'section'              => $first['section'] ?? '',
                 'tech_name'            => $first['tech_name'] ?? '',

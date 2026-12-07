@@ -815,12 +815,20 @@ try {
     $partialInvoiceId = (int)$stmt->insert_id;
     $invoiceIds[] = $partialInvoiceId;
     $stmt->close();
+    $partialOldRoll = "INV-EXCEL-{$suffix}";
+    $stmt = $conn->prepare("UPDATE students SET old_roll_no = ? WHERE id = ? AND institution_id = ?");
+    $stmt->bind_param('sii', $partialOldRoll, $partialStudentId, $tenantA);
+    $stmt->execute();
+    $stmt->close();
     $partialOverview = $invoiceServiceA->getInvoicesOverview(['q_inv' => $partialRoll, 'f_status' => 'overdue', 'f_sess' => $sessionA], 1, 10);
     $partialGroup = $partialOverview['invoices'][0] ?? [];
     $partialChild = $partialGroup['invoice_children'][0] ?? [];
     $partialPersisted = $conn->query("SELECT status, total_amount, paid_amount FROM fee_invoices WHERE id = {$partialInvoiceId} AND institution_id = {$tenantA}")->fetch_assoc();
     invoice_test_assert((int)($partialOverview['total_records'] ?? 0) === 1 && ($partialGroup['status'] ?? '') === 'overdue' && ($partialChild['status'] ?? '') === 'overdue', 'Partially-paid past-due invoice appears in the Overdue filter');
     invoice_test_assert(($partialPersisted['status'] ?? '') === 'partial' && abs((float)$partialPersisted['total_amount'] - 500.00) < 0.01 && abs((float)$partialPersisted['paid_amount'] - 125.00) < 0.01, 'Invoice overview derives overdue state without mutating stored status or money');
+    $legacyRollOverview = $invoiceServiceA->getInvoicesOverview(['q_inv' => $partialOldRoll, 'f_status' => 'overdue', 'f_sess' => $sessionA], 1, 10);
+    $legacyRollGroup = $legacyRollOverview['invoices'][0] ?? [];
+    invoice_test_assert((int)($legacyRollOverview['total_records'] ?? 0) === 1 && ($legacyRollGroup['old_roll_no'] ?? '') === $partialOldRoll, 'Invoice search finds and displays the management workbook roll number');
 
     $invoiceServiceSource = file_get_contents(__DIR__ . '/../includes/FeeInvoiceService.php');
     invoice_test_assert($invoiceServiceSource !== false
