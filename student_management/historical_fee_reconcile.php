@@ -127,13 +127,14 @@ try {
     if (!is_dir($backupDir) && !mkdir($backupDir, 0750, true) && !is_dir($backupDir)) throw new RuntimeException('Backup directory unavailable.');
     $backupName = 'historical_fee_reconciliation_' . substr($previewHash, 0, 16) . '.json';
     $backupPath = $backupDir . '/' . $backupName;
-    $backupJson = json_encode(['created_at_utc' => gmdate('c'), 'preview_hash' => $previewHash, 'plan' => $plan, 'before' => $before], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR);
-    if (file_put_contents($backupPath, $backupJson, LOCK_EX) === false) throw new RuntimeException('Unable to write pre-import backup.');
-    $backupSha = hash_file('sha256', $backupPath);
-
     if ($mode === 'dry-run') {
+        $backupJson = json_encode(['created_at_utc' => gmdate('c'), 'preview_hash' => $previewHash, 'plan' => $plan, 'before' => $before], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR);
+        if (file_put_contents($backupPath, $backupJson, LOCK_EX) === false) throw new RuntimeException('Unable to write pre-import backup.');
+        $backupSha = hash_file('sha256', $backupPath);
         hfrReply(200, ['status' => 'success', 'mode' => 'dry-run', 'preview_hash' => $previewHash, 'backup_file' => $backupName, 'backup_sha256' => $backupSha, 'controls' => $controls]);
     }
+    if (!is_file($backupPath)) throw new RuntimeException('Dry-run backup is missing.');
+    $backupSha = hash_file('sha256', $backupPath);
     if (!hash_equals($previewHash, strtolower(trim((string)($request['preview_hash'] ?? ''))))
         || !hash_equals($backupName, basename((string)($request['backup_file'] ?? '')))
         || !hash_equals($backupSha, strtolower(trim((string)($request['backup_sha256'] ?? ''))))) {
