@@ -14,6 +14,7 @@ $selectedTimingDate = date('l, d M Y', strtotime($selected_date));
     <div class="modal-dialog modal-dialog-centered">
         <form id="kioskSettingsForm" action="global_attendance.php" method="POST" class="modal-content">
             <input type="hidden" name="action" value="save_settings">
+            <input type="hidden" name="explicit_late_window" value="1">
             <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token); ?>">
 
             <button type="button" class="cg-close-btn cg-absolute-close" data-bs-dismiss="modal" aria-label="Close">
@@ -168,7 +169,7 @@ $selectedTimingDate = date('l, d M Y', strtotime($selected_date));
                         <div class="cg-weekday-overrides">
                             <div class="cg-setting-info w-100 mb-2">
                                 <div class="cg-setting-label">Day-specific timing overrides</div>
-                                <div class="cg-setting-desc">Enable only the days that differ from the default timing windows. Other days continue using the defaults.</div>
+                                <div class="cg-setting-desc">Enable only the days that differ from the default timing windows. On-time check-in ends when the late window starts.</div>
                             </div>
                             <?php foreach ($days as $key => $name):
                                 $daySchedule = $settings['day_schedules'][$key] ?? [];
@@ -188,9 +189,9 @@ $selectedTimingDate = date('l, d M Y', strtotime($selected_date));
                                         </label>
                                     </div>
                                     <div class="cg-weekday-time-grid <?php echo $overrideEnabled ? '' : 'is-disabled'; ?>">
-                                        <label>Check-in from<input type="time" required name="day_overrides[<?php echo $key; ?>][checkin_start]" value="<?php echo $dayValue('checkin_start', $settings['checkin_start'] ?? '07:00:00'); ?>" <?php echo $overrideEnabled ? '' : 'disabled'; ?>></label>
-                                        <label>Check-in to<input type="time" required name="day_overrides[<?php echo $key; ?>][checkin_end]" value="<?php echo $dayValue('checkin_end', $settings['checkin_end'] ?? '10:00:00'); ?>" <?php echo $overrideEnabled ? '' : 'disabled'; ?>></label>
-                                        <label>Late after<input type="time" required name="day_overrides[<?php echo $key; ?>][late_starts_at]" value="<?php echo $dayValue('late_starts_at', $settings['late_starts_at'] ?? '08:00:00'); ?>" <?php echo $overrideEnabled ? '' : 'disabled'; ?>></label>
+                                        <label>On-time from<input type="time" required name="day_overrides[<?php echo $key; ?>][checkin_start]" value="<?php echo $dayValue('checkin_start', $settings['checkin_start'] ?? '07:00:00'); ?>" <?php echo $overrideEnabled ? '' : 'disabled'; ?>></label>
+                                        <label>Late from<input type="time" required name="day_overrides[<?php echo $key; ?>][late_starts_at]" value="<?php echo $dayValue('late_starts_at', $settings['late_starts_at'] ?? '08:00:00'); ?>" <?php echo $overrideEnabled ? '' : 'disabled'; ?>></label>
+                                        <label>Late to<input type="time" required name="day_overrides[<?php echo $key; ?>][checkin_end]" value="<?php echo $dayValue('checkin_end', $settings['checkin_end'] ?? '10:00:00'); ?>" <?php echo $overrideEnabled ? '' : 'disabled'; ?>></label>
                                         <label>Check-out from<input type="time" required name="day_overrides[<?php echo $key; ?>][checkout_start]" value="<?php echo $dayValue('checkout_start', $settings['checkout_start'] ?? '13:00:00'); ?>" <?php echo $overrideEnabled ? '' : 'disabled'; ?>></label>
                                         <label>Check-out to<input type="time" required name="day_overrides[<?php echo $key; ?>][checkout_end]" value="<?php echo $dayValue('checkout_end', $settings['checkout_end'] ?? '18:00:00'); ?>" <?php echo $overrideEnabled ? '' : 'disabled'; ?>></label>
                                         <label>Mark absent at<input type="time" required name="day_overrides[<?php echo $key; ?>][absent_process_time]" value="<?php echo $dayValue('absent_process_time', $settings['absent_process_time'] ?? '18:00:00'); ?>" <?php echo $overrideEnabled ? '' : 'disabled'; ?>></label>
@@ -225,25 +226,26 @@ $selectedTimingDate = date('l, d M Y', strtotime($selected_date));
                         <!-- On-time Check-in Window -->
                         <div class="cg-setting-row">
                             <div class="cg-setting-info">
-                                <div class="cg-setting-label">Check-in Window</div>
-                                <div class="cg-setting-desc">Check-in closes at the end of this window. The late threshold determines which arrivals are marked <b>Late</b>.</div>
+                                <div class="cg-setting-label">On-time Check-in</div>
+                                <div class="cg-setting-desc">On-time check-in ends when the late window starts.</div>
                             </div>
                             <div class="cg-setting-control">
-                                <span class="small text-muted me-1">From</span>
-                                <input type="time" name="checkin_start" class="cg-input-time" value="<?php echo htmlspecialchars($settings['checkin_start'] ?? '07:00:00'); ?>">
-                                <span class="small text-muted mx-1">To</span>
-                                <input type="time" name="checkin_end" class="cg-input-time" value="<?php echo htmlspecialchars($settings['checkin_end'] ?? '10:00:00'); ?>">
+                                <label class="small text-muted me-1" for="kioskOnTimeFrom">From</label>
+                                <input id="kioskOnTimeFrom" type="time" name="checkin_start" class="cg-input-time" value="<?php echo htmlspecialchars($settings['checkin_start'] ?? '07:00:00'); ?>">
                             </div>
                         </div>
 
-                        <!-- Late Threshold -->
+                        <!-- Late Check-in Window -->
                         <div class="cg-setting-row">
                             <div class="cg-setting-info">
-                                <div class="cg-setting-label">Late Threshold</div>
-                                <div class="cg-setting-desc">Check-ins from this time until check-in closes are marked <b>Late</b>.</div>
+                                <div class="cg-setting-label">Late Check-in Window</div>
+                                <div class="cg-setting-desc">The start is the first late arrival. The end closes check-in.</div>
                             </div>
                             <div class="cg-setting-control">
-                                <input type="time" name="late_starts_at" class="cg-input-time" value="<?php echo htmlspecialchars($settings['late_starts_at'] ?? '08:30:00'); ?>">
+                                <label class="small text-muted me-1" for="kioskLateFrom">From</label>
+                                <input id="kioskLateFrom" type="time" name="late_starts_at" class="cg-input-time" value="<?php echo htmlspecialchars($settings['late_starts_at'] ?? '08:30:00'); ?>">
+                                <label class="small text-muted mx-1" for="kioskLateTo">To</label>
+                                <input id="kioskLateTo" type="time" name="checkin_end" class="cg-input-time" value="<?php echo htmlspecialchars($settings['checkin_end'] ?? '10:00:00'); ?>">
                             </div>
                         </div>
 
@@ -254,10 +256,10 @@ $selectedTimingDate = date('l, d M Y', strtotime($selected_date));
                                 <div class="cg-setting-desc">Permitted gate departure and check-out window.</div>
                             </div>
                             <div class="cg-setting-control">
-                                <span class="small text-muted me-1">From</span>
-                                <input type="time" name="checkout_start" class="cg-input-time" value="<?php echo htmlspecialchars($settings['checkout_start'] ?? '13:00:00'); ?>">
-                                <span class="small text-muted mx-1">To</span>
-                                <input type="time" name="checkout_end" class="cg-input-time" value="<?php echo htmlspecialchars($settings['checkout_end'] ?? '18:00:00'); ?>">
+                                <label class="small text-muted me-1" for="kioskCheckoutFrom">From</label>
+                                <input id="kioskCheckoutFrom" type="time" name="checkout_start" class="cg-input-time" value="<?php echo htmlspecialchars($settings['checkout_start'] ?? '13:00:00'); ?>">
+                                <label class="small text-muted mx-1" for="kioskCheckoutTo">To</label>
+                                <input id="kioskCheckoutTo" type="time" name="checkout_end" class="cg-input-time" value="<?php echo htmlspecialchars($settings['checkout_end'] ?? '18:00:00'); ?>">
                             </div>
                         </div>
                     </div>

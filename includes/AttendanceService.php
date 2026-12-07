@@ -1012,6 +1012,42 @@ class AttendanceService {
         return array_values(array_unique(array_filter(array_map(static fn($class): string => trim((string)$class), $value))));
     }
 
+    private function isGateAttendanceHoliday(string $date): bool {
+        $stmt = $this->conn->prepare('SELECT id FROM holidays WHERE holiday_date = ? AND institution_id IN (?, 0) LIMIT 1');
+        $stmt->bind_param('si', $date, $this->institution_id);
+        $stmt->execute();
+        $isHoliday = $stmt->get_result()->num_rows > 0;
+        $stmt->close();
+        return $isHoliday;
+    }
+
+    private const GATE_TIMING_FIELDS = [
+        'checkin_start', 'checkin_end', 'late_starts_at', 'checkout_start', 'checkout_end', 'working_days', 'day_schedules',
+    ];
+
+    private function gateTimingAtCapture(DateTimeImmutable $capture): array {
+        $utc = $capture->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+        $stmt = $this->conn->prepare('SELECT schedule_json FROM attendance_gate_schedule_history
+            WHERE institution_id = ? AND replaced_at_utc > ? ORDER BY replaced_at_utc, id LIMIT 1');
+        $stmt->bind_param('is', $this->institution_id, $utc);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return $row ? json_decode($row['schedule_json'], true, 512, JSON_THROW_ON_ERROR) : [];
+    }
+
+    private function archiveGateTiming(array $previous): void {
+        $keys = array_flip(self::GATE_TIMING_FIELDS);
+        $timing = array_intersect_key($previous, $keys);
+        if ($timing == array_intersect_key($this->getGlobalAttendanceSettings(), $keys)) return;
+        $json = json_encode($timing, JSON_THROW_ON_ERROR);
+        $stmt = $this->conn->prepare('INSERT INTO attendance_gate_schedule_history
+            (institution_id, replaced_at_utc, schedule_json) VALUES (?, UTC_TIMESTAMP(), ?)');
+        $stmt->bind_param('is', $this->institution_id, $json);
+        $stmt->execute();
+        $stmt->close();
+    }
+
     /** Return explicitly configured weekday overrides, keyed by three-letter weekday. */
     private function getAttendanceDaySchedules(): array {
         $schedules = [];
@@ -1061,21 +1097,7 @@ class AttendanceService {
         $working_days = array_map('trim', explode(',', $working_days_str));
         $is_working_day = in_array($day_of_week, $working_days);
 
-        $is_holiday = false;
-        $check_holiday = $this->conn->query("SHOW TABLES LIKE 'holidays'");
-        if ($check_holiday && $check_holiday->num_rows > 0) {
-            $h_stmt = $this->conn->prepare("SELECT id FROM holidays WHERE holiday_date = ? AND (institution_id = ? OR institution_id = 0) LIMIT 1");
-            if ($h_stmt) {
-                $h_stmt->bind_param("si", $selected_date, $this->institution_id);
-                $h_stmt->execute();
-                if ($h_stmt->get_result()->num_rows > 0) {
-                    $is_holiday = true;
-                }
-                $h_stmt->close();
-            }
-        }
-
-        if ((!$is_working_day || $is_holiday) && !$force) {
+        if ((!$is_working_day || $this->isGateAttendanceHoliday($selected_date)) && !$force) {
             return false;
         }
 
@@ -1083,7 +1105,8 @@ class AttendanceService {
             $target_time = $settings['absent_process_time'] ?? '18:00:00';
             $last_run = $settings['last_absence_alert_date'] ?? '';
 
-            if ($force || ($now_time >= $target_time && $last_run !== $selected_date)) {
+            $checkinEnd = $settings['checkin_end'] ?? '';
+            if ($force || ($now_time >= $target_time && $now_time > $checkinEnd && $last_run !== $selected_date)) {
                 $absentStudents = array_values(array_filter(
                     $this->getActiveGateRoster($selected_date),
                     static fn(array $student): bool => empty($student['attendance_id'])
@@ -1190,6 +1213,9 @@ class AttendanceService {
             if ($capturedDateTime > $serverNow->modify('+5 minutes') || $capturedDateTime < $serverNow->modify('-30 days')) {
                 return ['success' => false, 'message' => 'Offline scan is outside the permitted 30-day synchronization window.'];
             }
+            if ($eventLedger !== null) {
+                $settings = array_replace($settings, $this->gateTimingAtCapture($capturedDateTime));
+            }
         }
         $settings = $this->resolveAttendanceSchedule($settings, $target_date);
         if (!$settings['enable_scanning']) {
@@ -1199,6 +1225,9 @@ class AttendanceService {
         $workingDays = array_filter(array_map('trim', explode(',', (string)($settings['working_days'] ?? 'Mon,Tue,Wed,Thu,Fri,Sat'))));
         if (!in_array((string)$settings['resolved_weekday'], $workingDays, true)) {
             return ['success' => false, 'message' => 'Attendance scanning is not scheduled for this day.'];
+        }
+        if ($this->isGateAttendanceHoliday($target_date)) {
+            return ['success' => false, 'message' => 'Attendance scanning is closed for a holiday.'];
         }
 
         $roll_no = trim($roll_no);
@@ -1358,7 +1387,7 @@ class AttendanceService {
             $exitAuthorizationService = new StudentExitAuthorizationService($this->conn, $this->institution_id, $this->session_id);
             $hasOpenCheckin = $att && !empty($att['checkin_time']) && empty($att['checkout_time']);
             $needsExitOnlyAuthorization = !$att && !$is_checkin;
-            if ($target_date === date('Y-m-d') && (($hasOpenCheckin && !$is_checkout) || $needsExitOnlyAuthorization)) {
+            if (($capturedDateTime || $target_date === date('Y-m-d')) && (($hasOpenCheckin && !$is_checkout) || $needsExitOnlyAuthorization)) {
                 $exitAuthorization = $exitAuthorizationService->findUsableForCheckout((int)$student['id'], $target_date, $now);
                 if ($exitAuthorization) {
                     $is_checkin = false;
@@ -1598,7 +1627,7 @@ class AttendanceService {
             'class_counts' => $classCounts,
             'attendance_policy' => [
                 'enabled' => !empty($settings['enable_scanning']),
-                'working_day' => in_array((string)($settings['resolved_weekday'] ?? ''), $workingDays, true),
+                'working_day' => in_array((string)($settings['resolved_weekday'] ?? ''), $workingDays, true) && !$this->isGateAttendanceHoliday($targetDate),
                 'checkin_start' => (string)($settings['checkin_start'] ?? ''),
                 'checkin_end' => (string)($settings['checkin_end'] ?? ''),
                 'late_starts_at' => (string)($settings['late_starts_at'] ?? ''),
@@ -4092,8 +4121,9 @@ class AttendanceService {
             if (strlen($value) === 5) $value .= ':00';
         }
         unset($value);
+        $explicitLateWindow = ($p['explicit_late_window'] ?? '') === '1';
         // Older installs stored the final check-in boundary and late threshold in the opposite fields.
-        if ($ce && $ls && $ls > $ce) {
+        if (!$explicitLateWindow && $ce && $ls && $ls > $ce) {
             [$ce, $ls] = [$ls, $ce];
         }
         if ($en && (!$cs || !$ce || !$ls || !$os || !$oe)) {
@@ -4102,11 +4132,27 @@ class AttendanceService {
         if (($cs && $ce && $cs >= $ce)
             || ($cs && $ls && $ls < $cs)
             || ($ce && $ls && $ls > $ce)
+            || ($explicitLateWindow && $ce && $os && $ce > $os)
             || ($os && $oe && $os >= $oe)) {
             return ['success' => false, 'message' => 'Attendance timings have an invalid time order. Check the check-in, late, and check-out windows.'];
         }
 
         $this->conn->begin_transaction();
+        try {
+            $lock = $this->conn->prepare('SELECT id FROM institutions WHERE id = ? FOR UPDATE');
+            $lock->bind_param('i', $this->institution_id);
+            $lock->execute();
+            $lock->close();
+            $existing = $this->conn->prepare('SELECT * FROM global_attendance_settings WHERE institution_id = ? FOR UPDATE');
+            $existing->bind_param('i', $this->institution_id);
+            $existing->execute();
+            $previous = $existing->get_result()->fetch_assoc();
+            $existing->close();
+            if ($previous) $previous['day_schedules'] = $this->getAttendanceDaySchedules();
+        } catch (Throwable $error) {
+            $this->conn->rollback();
+            throw $error;
+        }
         $stmt = $this->conn->prepare("INSERT INTO global_attendance_settings (institution_id, enable_scanning, checkin_start, checkin_end, late_starts_at, checkout_start, checkout_end, auto_send_sms, auto_mark_absent, absent_process_time, working_days, scan_debounce_seconds, scan_result_popup_seconds, usb_strip_leading_zeros, sound_tone, camera_facing_mode, scanner_class_name)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON DUPLICATE KEY UPDATE 
@@ -4128,7 +4174,7 @@ class AttendanceService {
             'checkout_start' => $os,
             'checkout_end' => $oe,
             'absent_process_time' => $ap_time,
-        ]);
+        ], $explicitLateWindow);
         if (!$saved || empty($overrideSave['success'])) {
             $this->conn->rollback();
             return [
@@ -4150,13 +4196,19 @@ class AttendanceService {
             $this->conn->rollback();
             return ['success' => false, 'message' => 'Attendance settings could not be audited. No changes were applied.'];
         }
-        $this->conn->commit();
+        try {
+            if ($previous) $this->archiveGateTiming($previous);
+            $this->conn->commit();
+        } catch (Throwable $error) {
+            $this->conn->rollback();
+            throw $error;
+        }
 
         return ['success' => true, 'message' => 'Settings saved successfully!'];
     }
 
     /** Replace enabled weekday overrides atomically with the parent settings update. */
-    private function saveAttendanceDayOverrides($submitted, array $defaults): array {
+    private function saveAttendanceDayOverrides($submitted, array $defaults, bool $explicitLateWindow): array {
         if (!is_array($submitted)) $submitted = [];
         $validDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
         $timeFields = ['checkin_start', 'checkin_end', 'late_starts_at', 'checkout_start', 'checkout_end', 'absent_process_time'];
@@ -4191,12 +4243,13 @@ class AttendanceService {
                 $values[$field] = strlen($value) === 5 ? $value . ':00' : $value;
             }
             // Preserve the effective legacy window while persisting the canonical field order.
-            if ($values['late_starts_at'] > $values['checkin_end']) {
+            if (!$explicitLateWindow && $values['late_starts_at'] > $values['checkin_end']) {
                 [$values['checkin_end'], $values['late_starts_at']] = [$values['late_starts_at'], $values['checkin_end']];
             }
             if ($values['checkin_start'] >= $values['checkin_end']
                 || $values['late_starts_at'] < $values['checkin_start']
                 || $values['late_starts_at'] > $values['checkin_end']
+                || ($explicitLateWindow && $values['checkin_end'] > $values['checkout_start'])
                 || $values['checkout_start'] >= $values['checkout_end']) {
                 $insert->close();
                 return ['success' => false, 'message' => "{$day} custom timing has an invalid time order. Check the check-in, late, and check-out windows."];
@@ -4327,13 +4380,8 @@ class AttendanceService {
         if (!in_array($day_of_week, $working_days)) {
             return ['success' => false, 'message' => "Cannot mark absents: $targetDate is not a working day ($day_of_week)."];
         }
-        $holiday = $this->conn->prepare("SELECT id FROM holidays WHERE holiday_date = ? AND (institution_id = ? OR institution_id = 0) LIMIT 1");
-        if ($holiday) {
-            $holiday->bind_param('si', $targetDate, $this->institution_id);
-            $holiday->execute();
-            $isHoliday = $holiday->get_result()->num_rows > 0;
-            $holiday->close();
-            if ($isHoliday) return ['success' => false, 'message' => 'Cannot mark absences on a holiday.'];
+        if ($this->isGateAttendanceHoliday($targetDate)) {
+            return ['success' => false, 'message' => 'Cannot mark absences on a holiday.'];
         }
 
         try {
