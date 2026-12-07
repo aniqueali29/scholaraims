@@ -870,7 +870,7 @@ CREATE TABLE `fee_exemptions` (
   `previous_concession_type` varchar(50) DEFAULT NULL,
   `amendment_snapshot` json DEFAULT NULL,
   `requested_fee_scope` enum('admission','tuition','both') DEFAULT NULL,
-  `adjustment_mode` enum('standard','paid_advance_two_months','paid_mixed_three_months','future_amendment','settled_reversal') NOT NULL DEFAULT 'standard',
+  `adjustment_mode` enum('standard','paid_advance_two_months','paid_mixed_three_months','paid_mixed_first_month','future_amendment','settled_reversal','paid_lump_sum_10') NOT NULL DEFAULT 'standard',
   `reason` varchar(500) NOT NULL,
   `authority_reference` varchar(150) NOT NULL,
   `external_reference` varchar(150) DEFAULT NULL,

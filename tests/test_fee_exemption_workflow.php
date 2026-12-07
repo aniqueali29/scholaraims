@@ -1173,6 +1173,106 @@ try {
         && (int)$mixedContractAfter['next_installment_no'] === 4,
         'The admission charge stays full price and five Rs. 2,500 tuition installments remain.');
 
+    // A combined Rs. 22,500 receipt may contain the full admission fee and
+    // the first Rs. 2,500 Half-Freeship month while later tuition invoices are open.
+    $firstHalfSessionName = "E2E-EXEMPT-FIRST-HALF-{$suffix}";
+    $stmt = $conn->prepare('INSERT INTO academic_sessions (institution_id,name,session_name,is_active) VALUES (?,?,?,0)');
+    $stmt->bind_param('iss', $institutionId, $firstHalfSessionName, $firstHalfSessionName);
+    $stmt->execute();
+    $firstHalfSessionId = (int)$stmt->insert_id;
+    $stmt->close();
+    $firstHalfKey = "e2e:fee-exemption:first-half:{$suffix}";
+    $stmt = $conn->prepare("INSERT INTO student_admissions (institution_id,student_id,roll_number,academic_session_id,department_id,class_name,section,admission_type,shift,status,admission_date,concession_type,legacy_import_key,created_by_user_id) VALUES (?,?,?,?,?,?,'A','regular','Morning','completed',CURDATE(),'None',?,?)");
+    $stmt->bind_param('iisiissi', $institutionId, $studentId, $roll, $firstHalfSessionId, $departmentId, $className, $firstHalfKey, $requesterId);
+    $stmt->execute();
+    $firstHalfAdmissionId = (int)$stmt->insert_id;
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO fee_plans (institution_id,session_id,name,short_code,plan_type,total_amount,is_active) VALUES (?,?,'E2E_TEST First Half Tuition','FHT','tuition',40000,1)");
+    $stmt->bind_param('ii', $institutionId, $firstHalfSessionId);
+    $stmt->execute();
+    $firstHalfPlanId = (int)$stmt->insert_id;
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO student_fee_plan_assignments (institution_id,session_id,admission_id,student_id,fee_plan_id,financial_purpose,billing_mode,installment_count,first_installment_amount,recurring_amount,contract_gross_amount,contract_discount_amount,contract_net_amount,next_installment_no,status) VALUES (?,?,?,?,?,'tuition','installments',8,2500,5000,40000,0,40000,5,'active')");
+    $stmt->bind_param('iiiii', $institutionId, $firstHalfSessionId, $firstHalfAdmissionId, $studentId, $firstHalfPlanId);
+    if (!$stmt->execute()) throw new RuntimeException('First-half tuition assignment fixture failed: ' . $stmt->error);
+    $firstHalfAssignmentId = (int)$stmt->insert_id;
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO fee_plans (institution_id,session_id,name,short_code,plan_type,total_amount,is_active) VALUES (?,?,'E2E_TEST First Half Admission','FHA','admission',20000,1)");
+    $stmt->bind_param('ii', $institutionId, $firstHalfSessionId);
+    $stmt->execute();
+    $firstHalfAdmissionPlanId = (int)$stmt->insert_id;
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO student_fee_plan_assignments (institution_id,session_id,admission_id,student_id,fee_plan_id,financial_purpose,billing_mode,contract_gross_amount,contract_discount_amount,contract_net_amount,status) VALUES (?,?,?,?,?,'admission','one_time',20000,0,20000,'active')");
+    $stmt->bind_param('iiiii', $institutionId, $firstHalfSessionId, $firstHalfAdmissionId, $studentId, $firstHalfAdmissionPlanId);
+    if (!$stmt->execute()) throw new RuntimeException('First-half admission assignment fixture failed: ' . $stmt->error);
+    $firstHalfAdmissionAssignmentId = (int)$stmt->insert_id;
+    $stmt->close();
+    $token = bin2hex(random_bytes(32));
+    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id,session_id,student_id,fee_plan_id,charge_scope,title,due_date,total_amount,discount_amount,paid_amount,status,token) VALUES (?,?,?,?,'standalone','E2E_TEST Admission and First Half Month',CURDATE(),22500,0,22500,'paid',?)");
+    $stmt->bind_param('iiiis', $institutionId, $firstHalfSessionId, $studentId, $firstHalfPlanId, $token);
+    $stmt->execute();
+    $firstHalfMixedInvoiceId = (int)$stmt->insert_id;
+    $stmt->close();
+    foreach ([[$firstHalfAdmissionAssignmentId, 'Admission', 20000.0], [$firstHalfAssignmentId, 'First Tuition', 2500.0]] as [$assignmentId, $title, $amount]) {
+        $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id,invoice_id,fee_assignment_id,fee_head_title,category_type,amount,discount_amount,paid_amount,sort_order) VALUES (?,?,?,?,'tuition_academic',?,0,?,0)");
+        $stmt->bind_param('iiisdd', $institutionId, $firstHalfMixedInvoiceId, $assignmentId, $title, $amount, $amount);
+        $stmt->execute();
+        $stmt->close();
+    }
+    $stmt = $conn->prepare("INSERT INTO fee_payments (institution_id,session_id,invoice_id,student_id,amount,payment_method,payment_date,recorded_by,status) VALUES (?,?,?,?,22500,'cash',CURDATE(),?,'captured')");
+    $stmt->bind_param('iiiii', $institutionId, $firstHalfSessionId, $firstHalfMixedInvoiceId, $studentId, $requesterId);
+    $stmt->execute();
+    $stmt->close();
+    $firstHalfOpenIds = [];
+    foreach ([2,3,4] as $number) {
+        $token = bin2hex(random_bytes(32));
+        $period = "installment:{$number}";
+        $title = "E2E_TEST Open Tuition {$number}/8";
+        $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id,session_id,student_id,fee_plan_id,fee_assignment_id,billing_period_key,installment_no,installment_count,charge_scope,title,due_date,total_amount,discount_amount,paid_amount,status,token) VALUES (?,?,?,?,?,?,?,8,'package',?,CURDATE(),5000,0,0,'unpaid',?)");
+        $stmt->bind_param('iiiiisiss', $institutionId, $firstHalfSessionId, $studentId, $firstHalfPlanId, $firstHalfAssignmentId, $period, $number, $title, $token);
+        $stmt->execute();
+        $openId = (int)$stmt->insert_id;
+        $stmt->close();
+        $firstHalfOpenIds[] = $openId;
+        $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id,invoice_id,fee_assignment_id,fee_head_title,category_type,amount,discount_amount,paid_amount,sort_order) VALUES (?,?,?,'E2E_TEST Open Tuition','tuition_academic',5000,0,0,0)");
+        $stmt->bind_param('iii', $institutionId, $openId, $firstHalfAssignmentId);
+        $stmt->execute();
+        $stmt->close();
+    }
+    $firstHalfService = new FeeExemptionService($conn, $institutionId, $firstHalfSessionId);
+    $firstHalfPreview = $firstHalfService->previewPaidMixedFirstMonth($studentId, $firstHalfAdmissionId, $firstHalfSessionId);
+    exemptionAssert(($firstHalfPreview['status'] ?? '') === 'success'
+        && (float)$firstHalfPreview['captured_tuition'] === 2500.0
+        && (int)$firstHalfPreview['open_invoice_count'] === 3
+        && (float)$firstHalfPreview['open_invoice_discount'] === 7500.0
+        && (float)$firstHalfPreview['tuition_contract_net'] === 20000.0,
+        'Combined paid first Half-Freeship month previews three open invoices without changing captured cash: ' . json_encode($firstHalfPreview));
+    $firstHalfRequest = $firstHalfService->request($studentId,$firstHalfAdmissionId,$firstHalfSessionId,'Half','E2E_TEST Hafiz-e-Quran Half Freeship from first tuition month.','E2E_TEST-HAFIZ-HF',$requesterId,$requesterEmail,true,[$approverId],'tuition','paid_mixed_first_month');
+    exemptionAssert(($firstHalfRequest['status'] ?? '') === 'success', 'Hafiz Half-Freeship correction is assigned to an independent approver.');
+    $firstHalfApproval = $firstHalfService->approve((int)$firstHalfRequest['exemption_id'], $approverId, $approverEmail, true);
+    exemptionAssert(($firstHalfApproval['status'] ?? '') === 'success', 'Independent approval applies the first-month Half-Freeship correction.');
+    $firstHalfMixed = $conn->query("SELECT total_amount,discount_amount,paid_amount,status FROM fee_invoices WHERE id={$firstHalfMixedInvoiceId}")->fetch_assoc();
+    $firstHalfMixedItems = $conn->query("SELECT fee_assignment_id,amount,discount_amount,paid_amount FROM fee_invoice_items WHERE invoice_id={$firstHalfMixedInvoiceId} ORDER BY id")->fetch_all(MYSQLI_ASSOC);
+    $firstHalfOpen = $conn->query('SELECT total_amount,discount_amount,paid_amount,status FROM fee_invoices WHERE id IN (' . implode(',', $firstHalfOpenIds) . ') ORDER BY id')->fetch_all(MYSQLI_ASSOC);
+    $firstHalfContract = $conn->query("SELECT contract_gross_amount,contract_discount_amount,contract_net_amount,first_installment_amount,recurring_amount,next_installment_no FROM student_fee_plan_assignments WHERE id={$firstHalfAssignmentId}")->fetch_assoc();
+    $firstHalfCaptured = (float)$conn->query("SELECT COALESCE(SUM(amount),0) FROM fee_payments WHERE institution_id={$institutionId} AND session_id={$firstHalfSessionId} AND status='captured'")->fetch_row()[0];
+    exemptionAssert((float)$firstHalfMixed['total_amount'] === 22500.0 && (float)$firstHalfMixed['discount_amount'] === 2500.0
+        && (float)$firstHalfMixed['paid_amount'] === 22500.0 && $firstHalfMixed['status'] === 'paid'
+        && (float)$firstHalfMixedItems[0]['amount'] === 20000.0 && (float)$firstHalfMixedItems[0]['discount_amount'] === 0.0
+        && (float)$firstHalfMixedItems[1]['amount'] === 5000.0 && (float)$firstHalfMixedItems[1]['discount_amount'] === 2500.0
+        && (float)$firstHalfMixedItems[1]['paid_amount'] === 2500.0 && $firstHalfCaptured === 22500.0,
+        'Approval preserves the Rs. 20,000 admission fee and captured Rs. 22,500 payment.');
+    exemptionAssert(count($firstHalfOpen) === 3
+        && count(array_filter($firstHalfOpen, static fn(array $invoice): bool => (float)$invoice['total_amount'] === 2500.0
+            && (float)$invoice['discount_amount'] === 2500.0 && (float)$invoice['paid_amount'] === 0.0 && $invoice['status'] === 'unpaid')) === 3
+        && (float)$firstHalfContract['contract_gross_amount'] === 40000.0
+        && (float)$firstHalfContract['contract_discount_amount'] === 20000.0
+        && (float)$firstHalfContract['contract_net_amount'] === 20000.0
+        && (float)$firstHalfContract['first_installment_amount'] === 2500.0
+        && (float)$firstHalfContract['recurring_amount'] === 2500.0
+        && (int)$firstHalfContract['next_installment_no'] === 5,
+        'Three open invoices and all future tuition remain on the Rs. 2,500 Half-Freeship schedule.');
+
     // A missed 10% lump-sum discount reduces the tuition contract without rewriting paid records.
     $lumpRoll = "E2E-LUMP-{$suffix}";
     $lumpName = "E2E_TEST Lump Sum {$suffix}";
