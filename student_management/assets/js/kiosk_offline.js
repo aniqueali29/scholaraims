@@ -325,7 +325,7 @@
                 return { action: 'checkout', message: `Checkout saved locally at ${displayTime(time)}.` };
             }
             if (policy.checkout_start && time < policy.checkout_start) {
-                throw new Error(`Checkout opens at ${displayTime(policy.checkout_start)}.`);
+                return { action: 'verification', warning: 'Early checkout saved. The server will check for an exit authorization.' };
             }
             throw new Error(`Checkout closed at ${displayTime(policy.checkout_end)}.`);
         }
@@ -403,8 +403,8 @@
                 attendanceClasses: rosterMeta?.attendance_classes || context.attendanceClasses || [],
                 classCounts: rosterMeta?.class_counts || {},
                 rosterStale: rosterDate !== attendanceDate() || rosterAge > 24 * 60 * 60 * 1000,
-                attendancePolicy: rosterMeta?.attendance_policy || null,
-                policyWarning: attendancePolicyWarning(rosterMeta?.attendance_policy, formatCapturedAt(new Date())),
+                attendancePolicy: rosterDate === attendanceDate() ? (rosterMeta?.attendance_policy || null) : null,
+                policyWarning: attendancePolicyWarning(rosterDate === attendanceDate() ? rosterMeta?.attendance_policy : null, formatCapturedAt(new Date())),
                 storagePersistenceWarning,
                 storageWarning: storageRatio >= 0.8 || pending.length >= 5000
             }
@@ -497,17 +497,18 @@
         }
         const db = await openDatabase();
         const rosterMeta = await requestResult(db.transaction('meta', 'readonly').objectStore('meta').get('roster'));
+        const currentRoster = rosterMeta?.date === timestamp.slice(0, 10);
         const student = await getStudent(rollNo);
         const requiredClasses = Array.isArray(selectedClasses)
             ? selectedClasses
             : (rosterMeta?.attendance_classes || context.attendanceClasses || []);
         const requiredClassLabel = requiredClasses.join(', ');
-        if (requiredClasses.length && (!student || !requiredClasses.includes(String(student.class_name || '').trim()))) {
+        if (currentRoster && requiredClasses.length && (!student || !requiredClasses.includes(String(student.class_name || '').trim()))) {
             throw new Error(student
                 ? `${student.name} belongs to ${student.class_name || 'an unassigned class'}, not ${requiredClassLabel}.`
                 : `This card is not in the cached roster for ${requiredClassLabel}.`);
         }
-        const decision = localScanDecision(student || null, rosterMeta?.attendance_policy || null, timestamp);
+        const decision = localScanDecision(student || null, currentRoster ? rosterMeta.attendance_policy : null, timestamp);
         const event = {
             event_id: createEventId(),
             roll_no: rollNo,

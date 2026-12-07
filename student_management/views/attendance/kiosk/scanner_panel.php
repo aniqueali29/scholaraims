@@ -2,6 +2,11 @@
 /**
  * View Partial: Kiosk Live Scanner Box & Active Windows Panel
  */
+$scannerTiming = $attendanceService->resolveAttendanceSchedule($settings, $selected_date);
+$scannerRange = static function (?string $from, ?string $to): string {
+    if (!$from || !$to) return 'Not set';
+    return date('g:i A', strtotime($from)) . ' – ' . date('g:i A', strtotime($to));
+};
 ?>
 <div class="col-lg-5">
     <div class="card kiosk-scanner-card shadow-sm border-0 rounded-4 mb-4">
@@ -69,21 +74,21 @@
                  <div class="active-window-pill entry">
                      <span class="pill-label"><i class="fas fa-sign-in-alt me-1 text-success"></i> On-time Window</span>
                      <span class="pill-time">
-                         <?php echo !empty($settings['checkin_start']) ? date('h:i A', strtotime($settings['checkin_start'])) . ' - ' . date('h:i A', strtotime($settings['checkin_end'])) : 'Disabled'; ?>
+                         <?php echo $scannerRange($scannerTiming['checkin_start'] ?? null, $scannerTiming['late_starts_at'] ?? null); ?>
                      </span>
                  </div>
                  
                  <div class="active-window-pill late">
-                     <span class="pill-label"><i class="fas fa-exclamation-triangle me-1 text-warning"></i> Late Threshold</span>
+                     <span class="pill-label"><i class="fas fa-exclamation-triangle me-1 text-warning"></i> Late Window</span>
                      <span class="pill-time">
-                         <?php echo !empty($settings['late_starts_at']) ? date('h:i A', strtotime($settings['late_starts_at'])) : '--:--'; ?>
+                         <?php echo $scannerRange($scannerTiming['late_starts_at'] ?? null, $scannerTiming['checkin_end'] ?? null); ?>
                      </span>
                  </div>
                  
                  <div class="active-window-pill exit">
                      <span class="pill-label"><i class="fas fa-sign-out-alt me-1 text-danger"></i> Exit Window</span>
                      <span class="pill-time">
-                         <?php echo !empty($settings['checkout_start']) ? date('h:i A', strtotime($settings['checkout_start'])) . ' - ' . date('h:i A', strtotime($settings['checkout_end'])) : 'Disabled'; ?>
+                         <?php echo $scannerRange($scannerTiming['checkout_start'] ?? null, $scannerTiming['checkout_end'] ?? null); ?>
                      </span>
                  </div>
              </div>

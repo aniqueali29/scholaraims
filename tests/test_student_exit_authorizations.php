@@ -101,8 +101,8 @@ try {
         'student_id' => $studentIds['RECUR'],
         'authorization_type' => 'recurring',
         'reason' => 'DEV_TEST recurring transport arrangement',
-        'valid_from' => date('Y-m-d\TH:i', strtotime('-1 day')),
-        'allowed_weekdays' => [(int)date('N')],
+        'valid_from' => date('Y-m-d\TH:i', strtotime('-2 days')),
+        'allowed_weekdays' => [(int)date('N'), (int)date('N', strtotime('-1 day'))],
     ], $userId, $actorEmail, true);
     exit_auth_assert(!empty($recurring['success']) && $service->findUsableForCheckout($studentIds['RECUR'], date('Y-m-d'), date('H:i:s')) !== null, 'Recurring authorization honors weekday validity');
 
@@ -137,6 +137,19 @@ try {
     $used = $stmt->get_result()->fetch_assoc();
     $stmt->close();
     exit_auth_assert(($used['status'] ?? '') === 'used' && (int)($used['uses'] ?? 0) === 1 && !empty($used['checkout_time']), 'One-time pass consumption and attendance checkout commit together');
+
+    $yesterday = date('Y-m-d', strtotime('-1 day'));
+    $stmt = $conn->prepare("INSERT INTO global_attendance (institution_id, session_id, student_id, att_date, checkin_time, status) VALUES (?, ?, ?, ?, '08:00:00', 'present')");
+    $stmt->bind_param('iiis', $institutionId, $sessionId, $studentIds['RECUR'], $yesterday);
+    $stmt->execute();
+    $stmt->close();
+    $replay = $attendance->syncOfflineKioskScans([[
+        'event_id' => 'a8888888-8888-4888-8888-888888888888',
+        'roll_no' => "DEV-EXIT-RECUR-{$suffix}",
+        'captured_at' => "$yesterday 10:00:00",
+    ]], $settings + ['working_days' => 'Mon,Tue,Wed,Thu,Fri,Sat,Sun'], 'staff', $actorEmail);
+    exit_auth_assert(!empty($replay['results'][0]['checkout']) && !empty($replay['results'][0]['exit_authorization']),
+        'An approved early checkout can sync after the capture date');
 
     $revoked = $service->revoke((int)$recurring['id'], 'DEV_TEST authorization withdrawn', $userId, $actorEmail);
     exit_auth_assert(!empty($revoked['success']) && $service->findUsableForCheckout($studentIds['RECUR'], date('Y-m-d'), date('H:i:s')) === null, 'Revoked recurring authorization is rejected');

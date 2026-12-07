@@ -289,9 +289,9 @@ try {
     offline_attendance_assert(str_contains($standaloneClient, 'playFeedback') && str_contains($standaloneClient, 'soundTone') && str_contains($standaloneClient, 'not found in the cached roster'), 'Standalone scanner honors configured audio feedback and distinguishes unidentified cached-roster scans');
     offline_attendance_assert(str_contains($standaloneClient, 'terminalOnline = Boolean(detail.online)') && str_contains($standaloneClient, "state: 'VERIFYING ATTENDANCE'") && str_contains($standaloneClient, 'autoClose: false') && str_contains($standaloneClient, "queued.localAction === 'checkout'") && str_contains($standaloneClient, 'queued.localMessage'), 'Online scans open one immediate verifying modal while offline scans show their locally classified check-in or checkout result');
     offline_attendance_assert(str_contains($standaloneClient, 'refreshDeviceRegistration') && str_contains($standaloneClient, '12 * 60 * 60 * 1000') && str_contains($client, 'refreshStatus: publishStatus'), 'A continuously running terminal refreshes registration, rotating credentials and settings without a restart');
-    offline_attendance_assert(str_contains($standaloneHtml, 'id="totalStudentCount"') && str_contains($standaloneHtml, 'Total Students') && str_contains($client, "objectStore('roster').count()") && str_contains($client, 'rosterCount,') && str_contains($standaloneClient, 'kiosk_offline.js?v=56'), 'The standalone terminal publishes and displays the cached student roster total without loading an incompatible cached engine');
+    offline_attendance_assert(str_contains($standaloneHtml, 'id="totalStudentCount"') && str_contains($standaloneHtml, 'Total Students') && str_contains($client, "objectStore('roster').count()") && str_contains($client, 'rosterCount,') && str_contains($standaloneClient, 'kiosk_offline.js?v=57'), 'The standalone terminal publishes and displays the cached student roster total without loading an incompatible cached engine');
     offline_attendance_assert(str_contains($standaloneHtml, 'id="startupState"') && str_contains($standaloneClient, 'bootstrapDevice(config.deviceToken, 4000)') && str_contains($standaloneClient, 'controller.abort()') && str_contains($standaloneClient, 'serverReachable: startupServerReachable') && str_contains($client, 'context.serverReachable !== false'), 'A connected network without internet falls back promptly to the cached terminal instead of leaving a blank screen');
-    offline_attendance_assert(str_contains($standaloneHtml, 'id="timeScheme"') && str_contains($client, 'attendancePolicy: rosterMeta?.attendance_policy || null') && str_contains($standaloneClient, 'renderTimeScheme') && str_contains($standaloneClient, 'formatSchemeTime(policy.checkout_start)'), 'Standalone terminal displays the resolved daily on-time, late, and checkout scheme from the cached server policy');
+    offline_attendance_assert(str_contains($standaloneHtml, 'id="timeScheme"') && str_contains($client, 'attendancePolicy: rosterDate === attendanceDate()') && str_contains($standaloneClient, 'renderTimeScheme') && str_contains($standaloneClient, 'formatSchemeTime(policy.checkout_start)'), 'Standalone terminal displays the resolved daily on-time, late, and checkout scheme from the cached server policy');
     offline_attendance_assert(str_contains($settingsModal, 'Effective for') && str_contains($settingsModal, "resolveAttendanceSchedule(\$settings, \$selected_date)") && str_contains($settingsModal, "\$effectiveTiming['checkout_start']") && str_contains($settingsModal, 'data-settings-tab="#cg-tab-schedule-btn"'), 'Timing settings identify the effective selected-date schedule and link custom-day overrides to their editor');
     offline_attendance_assert(str_contains($settingsModal, 'name="scanner_class_names[]"') && str_contains($settingsModal, 'Attendance Classes') && str_contains($deviceApi, "'attendance_classes'") && str_contains($client, 'rosterMeta?.attendance_classes') && str_contains($client, 'not in the cached roster for'), 'General settings centrally configure and enforce multiple scanner classes online and offline');
     offline_attendance_assert(str_contains($deviceApi, 'DatabaseRateLimiter') && str_contains($deviceApi, "'attendance-kiosk:'") && str_contains($deviceApi, 'retry_after_seconds'), 'Device API applies persistent device-scoped request throttling');
@@ -327,6 +327,29 @@ try {
     offline_attendance_assert($deviceService->authenticate($deviceToken) === null, 'Previous kiosk credential stops authenticating after its overlap expires');
     $deviceToken = $rotatedToken;
 
+    $changedTiming = array_replace($settings, [
+        'checkin_start' => '09:00:00', 'late_starts_at' => '09:40:00', 'checkin_end' => '10:00:00',
+        'checkout_start' => '13:00:00', 'checkout_end' => '14:00:00',
+    ]);
+    $saved = $service->saveGlobalAttendanceSettings($changedTiming, $email);
+    offline_attendance_assert(!empty($saved['success']), 'New timing is saved with the previous timing archived');
+    $oldCapture = date('Y-m-d', strtotime('-1 day')) . ' 00:00:01';
+    $replay = $service->syncOfflineKioskScans([[
+        'event_id' => 'a7777777-7777-4777-8777-777777777777', 'roll_no' => $roll, 'captured_at' => $oldCapture,
+    ]], $service->getGlobalAttendanceSettings(), 'super_admin', $email, $deviceId);
+    offline_attendance_assert(($replay['results'][0]['log']['status'] ?? '') === 'late',
+        'A queued scan uses the previous timing rules after the administrator changes them');
+
+    $today = date('Y-m-d');
+    $stmt = $conn->prepare('INSERT INTO holidays (institution_id, holiday_date) VALUES (?, ?)');
+    $stmt->bind_param('is', $institutionId, $today);
+    $stmt->execute();
+    $stmt->close();
+    $holidayRoster = $service->getOfflineKioskRoster($today);
+    $holidayScan = $service->processKioskScan($roll, $today, $changedTiming, 'super_admin', $email);
+    offline_attendance_assert(empty($holidayRoster['attendance_policy']['working_day'])
+        && str_contains($holidayScan['message'] ?? '', 'holiday'), 'Gate scans and offline policy both honor institution holidays');
+
     $stmt = $conn->prepare('UPDATE academic_sessions SET is_active = 0 WHERE id = ? AND institution_id = ?');
     $stmt->bind_param('ii', $sessionId, $institutionId);
     $stmt->execute();
@@ -352,6 +375,10 @@ try {
     echo "Offline attendance sync test completed.\n";
 } finally {
     if ($institutionId > 0) {
+        $stmt = $conn->prepare('DELETE FROM holidays WHERE institution_id = ?');
+        $stmt->bind_param('i', $institutionId);
+        $stmt->execute();
+        $stmt->close();
         $stmt = $conn->prepare('DELETE FROM global_attendance WHERE institution_id = ?');
         $stmt->bind_param('i', $institutionId);
         $stmt->execute();

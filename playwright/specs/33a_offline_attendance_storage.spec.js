@@ -335,7 +335,7 @@ test.describe('Offline attendance browser storage', () => {
     }, selectedDate);
     await context.setOffline(true);
     await page.addScriptTag({ path: path.resolve(__dirname, '../../student_management/assets/js/kiosk_offline.js') });
-    const status = await page.evaluate(async previousRosterDate => {
+    const result = await page.evaluate(async previousRosterDate => {
       await window.SAOfflineAttendance.initialize();
       await new Promise((resolve, reject) => {
         const open = indexedDB.open('scholaraims-attendance-970001-970002', 1);
@@ -343,13 +343,14 @@ test.describe('Offline attendance browser storage', () => {
         open.onsuccess = () => {
           const tx = open.result.transaction('meta', 'readwrite');
           tx.objectStore('meta').put({
-            key: 'roster', date: previousRosterDate, generated_at: new Date().toISOString(), version: 'E2E_TEST_YESTERDAY'
+            key: 'roster', date: previousRosterDate, generated_at: new Date().toISOString(), version: 'E2E_TEST_YESTERDAY',
+            attendance_policy: { enabled: true, working_day: false }
           });
           tx.oncomplete = resolve;
           tx.onerror = () => reject(tx.error);
         };
       });
-      return new Promise((resolve, reject) => {
+      const status = await new Promise((resolve, reject) => {
         const timeout = setTimeout(() => reject(new Error('Roster status was not published.')), 2000);
         window.addEventListener('attendance-offline-status', event => {
           clearTimeout(timeout);
@@ -357,9 +358,13 @@ test.describe('Offline attendance browser storage', () => {
         }, { once: true });
         window.SAOfflineAttendance.refreshStatus().catch(reject);
       });
+      const scan = await window.SAOfflineAttendance.queueScan('E2E_TEST_YESTERDAY_001');
+      return { status, scan };
     }, previousDate);
-    expect(status.rosterDate).toBe(previousDate);
-    expect(status.rosterStale).toBe(true);
+    expect(result.status.rosterDate).toBe(previousDate);
+    expect(result.status.rosterStale).toBe(true);
+    expect(result.status.attendancePolicy).toBeNull();
+    expect(result.scan.localAction).toBe('verification');
   });
 
   test('accepts late check-in through the configured cutoff and rejects scans in the gap', async ({ page }) => {
@@ -408,6 +413,7 @@ test.describe('Offline attendance browser storage', () => {
       const currentNow = Date.now;
       Date.now = () => currentNow() - 11 * 60 * 1000;
       let queued;
+      let earlyCheckout;
       let gapError = '';
       let closedError = '';
       try {
@@ -417,6 +423,7 @@ test.describe('Offline attendance browser storage', () => {
           gapError = error.message;
         }
         queued = await window.SAOfflineAttendance.queueScan('E2E_TEST_POLICY_001', '2026-12-03 09:31:00');
+        earlyCheckout = await window.SAOfflineAttendance.queueScan('E2E_TEST_POLICY_001', '2026-12-03 10:00:00');
         try {
           await window.SAOfflineAttendance.queueScan('E2E_TEST_POLICY_001', '2026-12-03 15:00:00');
         } catch (error) {
@@ -433,11 +440,12 @@ test.describe('Offline attendance browser storage', () => {
         }, { once: true });
       });
       await window.SAOfflineAttendance.refreshStatus();
-      return { queued, gapError, closedError, status: await published };
+      return { queued, earlyCheckout, gapError, closedError, status: await published };
     });
     expect(queueResult.queued.policyWarning).toBe('');
     expect(queueResult.queued.localAction).toBe('checkin');
     expect(queueResult.queued.localMessage).toContain('Late check-in');
+    expect(queueResult.earlyCheckout.localAction).toBe('verification');
     expect(queueResult.gapError).toContain('Check-in is 9:00 AM–9:31 AM');
     expect(queueResult.closedError).toContain('Checkout closed at 12:15 PM');
     expect(queueResult.status.oldestPendingAgeMs).toBeGreaterThanOrEqual(10 * 60 * 1000);
@@ -451,7 +459,7 @@ test.describe('Offline attendance browser storage', () => {
           request.onsuccess = () => resolve(request.result.length);
         };
       });
-    })).toBe(1);
+    })).toBe(2);
   });
 
   test('standalone kiosk shell cold-starts after the network is disconnected', async ({ page, context }) => {

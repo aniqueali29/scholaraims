@@ -139,6 +139,8 @@ try {
     $stmt->close();
     kiosk_fast_assert($unscannedRows === 0, 'Statistics refresh does not run absentee automation');
 
+    kiosk_fast_assert($service->triggerAutomatedAbsents($settings, $today) === false,
+        'Automatic absence waits while the late check-in window is open');
     $automatedCount = $service->triggerAutomatedAbsents($settings, $today, true);
     kiosk_fast_assert($automatedCount === 1, 'Automated absence uses the lifecycle-aware gate roster');
     $stmt = $conn->prepare('SELECT session_id, status FROM global_attendance WHERE institution_id = ? AND student_id = ? AND att_date = ?');
@@ -196,13 +198,14 @@ try {
 
     $savedSettings = $service->saveGlobalAttendanceSettings([
         'enable_scanning' => '1',
+        'explicit_late_window' => '1',
         'checkin_start' => '07:00',
         'checkin_end' => '10:00',
         'late_starts_at' => '08:00',
         'checkout_start' => '13:00',
         'checkout_end' => '18:00',
         'absent_process_time' => '18:00',
-        'working_days' => ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+        'working_days' => ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
         'scan_debounce_seconds' => '5',
         'day_overrides' => [
             'Fri' => [
@@ -223,9 +226,30 @@ try {
     $thursday = $service->resolveAttendanceSchedule($reloadedSettings, '2026-10-29');
     kiosk_fast_assert(($friday['checkout_start'] ?? '') === '11:30:00' && !empty($friday['has_day_override']), 'Friday resolves its custom attendance timing');
     kiosk_fast_assert(($thursday['checkout_start'] ?? '') === '13:00:00' && empty($thursday['has_day_override']), 'Days without overrides retain institution defaults');
+    kiosk_fast_assert($thursday['late_starts_at'] === '08:00:00' && $thursday['checkin_end'] === '10:00:00'
+        && $friday['late_starts_at'] === '08:15:00' && $friday['checkin_end'] === '09:30:00',
+        'Default and Friday late windows preserve their own start and end');
+    $fridayPanel = (static function (AttendanceService $attendanceService, array $settings): string {
+        $selected_date = '2026-10-30';
+        ob_start();
+        require __DIR__ . '/../student_management/views/attendance/kiosk/scanner_panel.php';
+        return (string)ob_get_clean();
+    })($service, $reloadedSettings);
+    kiosk_fast_assert(str_contains($fridayPanel, '8:15 AM – 9:30 AM') && str_contains($fridayPanel, '11:30 AM – 2:00 PM'),
+        'Online scanner shows the Friday late and checkout ranges');
+
+    $invalidDefault = $service->saveGlobalAttendanceSettings([
+        'enable_scanning' => '1', 'explicit_late_window' => '1',
+        'working_days' => ['Mon', 'Fri'],
+        'checkin_start' => '09:00', 'late_starts_at' => '10:00', 'checkin_end' => '09:40',
+        'checkout_start' => '12:00', 'checkout_end' => '13:00',
+    ], $actorEmail);
+    kiosk_fast_assert(empty($invalidDefault['success']) && str_contains($invalidDefault['message'], 'invalid time order'),
+        'Explicit late endpoints are validated without silently swapping the entered values');
 
     $invalidSettings = $service->saveGlobalAttendanceSettings([
         'enable_scanning' => '1',
+        'explicit_late_window' => '1',
         'checkin_start' => '07:00',
         'checkin_end' => '10:00',
         'late_starts_at' => '08:00',
@@ -236,8 +260,8 @@ try {
         'day_overrides' => [
             'Fri' => [
                 'enabled' => '1',
-                'checkin_start' => '09:30',
-                'checkin_end' => '07:30',
+                'checkin_start' => '07:30',
+                'checkin_end' => '12:00',
                 'late_starts_at' => '08:15',
                 'checkout_start' => '11:30',
                 'checkout_end' => '14:00',
