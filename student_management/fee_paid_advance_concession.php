@@ -25,21 +25,14 @@ $notice = null;
 $caseId = 0;
 
 if ($roll !== '' && $sessionId > 0) {
-    $lookup = $conn->prepare("SELECT s.id AS student_id, s.name AS student_name,
-            a.id AS admission_id, s.roll_no
-        FROM students s
-        JOIN student_admissions a ON a.student_id=s.id AND a.institution_id=s.institution_id
-            AND a.academic_session_id=? AND a.status='active'
-        WHERE s.institution_id=? AND s.session_id=? AND s.roll_no=?
-        ORDER BY a.id DESC LIMIT 1");
-    if ($lookup) {
-        $lookup->bind_param('iiis', $sessionId, $institutionId, $sessionId, $roll);
-        $lookup->execute();
-        $student = $lookup->get_result()->fetch_assoc() ?: null;
-        $lookup->close();
-    }
+    $student = $service->findActiveStudentByRoll($roll, $sessionId);
     if ($student) {
-        $preview = $service->previewPaidAdvanceHalf((int)$student['student_id'], (int)$student['admission_id'], $sessionId);
+        $preview = $service->previewPaidMixedFirstMonth((int)$student['student_id'], (int)$student['admission_id'], $sessionId);
+        if (($preview['status'] ?? '') === 'success') {
+            $adjustmentMode = 'paid_mixed_first_month';
+        } else {
+            $preview = $service->previewPaidAdvanceHalf((int)$student['student_id'], (int)$student['admission_id'], $sessionId);
+        }
         if (($preview['status'] ?? '') !== 'success') {
             $mixedPreview = $service->previewPaidMixedHalf((int)$student['student_id'], (int)$student['admission_id'], $sessionId);
             if (($mixedPreview['status'] ?? '') === 'success') {
@@ -104,17 +97,18 @@ $base = getAppBaseUrl();
         <?php if (($preview['status'] ?? '') !== 'success'): ?>
             <div class="alert alert-warning"><?= $h($preview['message'] ?? 'This account needs a separate finance review.') ?></div>
         <?php else: ?>
+            <?php $isFirstMonth = $adjustmentMode === 'paid_mixed_first_month'; $isMixed = in_array($adjustmentMode, ['paid_mixed_three_months', 'paid_mixed_first_month'], true); ?>
             <div class="row g-3 my-2">
                 <div class="col-md-6"><div class="border rounded p-3 h-100"><div class="text-muted">Captured tuition, unchanged</div><div class="amount">Rs. <?= $money($preview['captured_tuition']) ?></div><small>Invoice #<?= (int)$preview['paid_invoice_id'] ?><?php if ($adjustmentMode === 'paid_mixed_three_months'): ?> and combined invoice #<?= (int)$preview['mixed_invoice_id'] ?><?php endif; ?></small></div></div>
-                <div class="col-md-6"><div class="border rounded p-3 h-100"><div class="text-muted">Tuition after Half Freeship</div><div class="amount"><?= $adjustmentMode === 'paid_mixed_three_months' ? '3' : '2' ?> × Rs. <?= $money($preview['half_monthly']) ?></div><small>Duplicate unpaid invoice #<?= (int)$preview['unpaid_invoice_id'] ?> will be cancelled</small></div></div>
+                <div class="col-md-6"><div class="border rounded p-3 h-100"><div class="text-muted">Tuition after Half Freeship</div><div class="amount"><?= $isFirstMonth ? '1' : ($adjustmentMode === 'paid_mixed_three_months' ? '3' : '2') ?> × Rs. <?= $money($preview['half_monthly']) ?></div><small><?php if ($isFirstMonth): ?><?= (int)$preview['open_invoice_count'] ?> open tuition invoice(s) will each be reduced by 50%<?php else: ?>Duplicate unpaid invoice #<?= (int)$preview['unpaid_invoice_id'] ?> will be cancelled<?php endif; ?></small></div></div>
                 <div class="col-md-6"><div class="border rounded p-3 h-100"><div class="text-muted">Future tuition</div><div class="amount"><?= (int)$preview['future_months'] ?> × Rs. <?= $money($preview['half_monthly']) ?></div><small>Rs. <?= $money($preview['future_tuition']) ?> remaining</small></div></div>
                 <div class="col-md-6"><div class="border rounded p-3 h-100"><div class="text-muted">Half-fee tuition contract</div><div class="amount">Rs. <?= $money($preview['tuition_contract_net']) ?></div><small>Admission fee and captured bank payment stay intact</small></div></div>
             </div>
             <form method="post" class="mt-4">
                 <input type="hidden" name="csrf_token" value="<?= $h($_SESSION['csrf_token']) ?>">
                 <input type="hidden" name="roll" value="<?= $h($roll) ?>">
-                <div class="mb-3"><label for="evidence_reference" class="form-label">Bank voucher / office order reference<?= $adjustmentMode === 'paid_mixed_three_months' ? ' (if available)' : '' ?></label><input id="evidence_reference" name="evidence_reference" class="form-control" maxlength="150" <?= $adjustmentMode === 'paid_mixed_three_months' ? '' : 'required' ?>></div>
-                <div class="mb-3"><label for="reason" class="form-label">Correction reason</label><textarea id="reason" name="reason" class="form-control" minlength="5" maxlength="500" rows="3" required><?= $adjustmentMode === 'paid_mixed_three_months' ? 'Management approved Half Freeship under Hafiz-e-Quran quota, effective from the first tuition charge.' : 'Half Freeship approved; captured tuition covers the first two half-fee months.' ?></textarea></div>
+                <div class="mb-3"><label for="evidence_reference" class="form-label">Bank voucher / office order reference<?= $isMixed ? ' (if available)' : '' ?></label><input id="evidence_reference" name="evidence_reference" class="form-control" maxlength="150" <?= $isMixed ? '' : 'required' ?>></div>
+                <div class="mb-3"><label for="reason" class="form-label">Correction reason</label><textarea id="reason" name="reason" class="form-control" minlength="5" maxlength="500" rows="3" required><?= $isMixed ? 'Management approved Half Freeship under Hafiz-e-Quran quota, effective from the first tuition charge.' : 'Half Freeship approved; captured tuition covers the first two half-fee months.' ?></textarea></div>
                 <div class="mb-3"><label for="approver_user_id" class="form-label">Independent finance approver</label><select id="approver_user_id" name="approver_user_id" class="form-select" required><option value="">Select approver</option><?php foreach ($approvers as $approver): ?><option value="<?= (int)$approver['id'] ?>"><?= $h($approver['name']) ?></option><?php endforeach; ?></select></div>
                 <button class="btn btn-primary" type="submit" <?= $approvers ? '' : 'disabled' ?>>Submit for approval</button>
             </form>

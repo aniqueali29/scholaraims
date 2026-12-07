@@ -220,6 +220,9 @@ if (isset($_GET['print'])) {
                     <?php if (($request['adjustment_mode'] ?? 'standard') === 'paid_mixed_three_months'): ?>
                     <div class="alert alert-info py-2 small">Mixed paid-invoice correction: the combined admission and first tuition receipt stays at its captured amount. The next paid tuition receipt covers two half-fee installments, and the duplicate unpaid third invoice is cancelled. Five future tuition installments remain at the half rate. Approval rechecks the contract, invoice items, and captured payments.</div>
                     <?php endif; ?>
+                    <?php if (($request['adjustment_mode'] ?? 'standard') === 'paid_mixed_first_month'): ?>
+                    <div class="alert alert-info py-2 small">Combined paid-invoice correction: the captured admission and first half-fee tuition payment remain unchanged. Open and future tuition installments become half-rate. Approval rechecks the contract, invoice items, and captured payment.</div>
+                    <?php endif; ?>
                     <div class="mb-3"><div class="label">Applies To</div><div class="value fw-bold"><?= $h($feeScopeLabel) ?></div></div>
                     <div class="mb-3"><div class="label">Reason</div><div class="value"><?= nl2br($h($request['reason'])) ?></div></div>
                     <div class="mb-3"><div class="label">Office Order / External Reference</div><div class="value"><?= $h($request['external_reference'] ?: 'Not provided') ?></div></div>
