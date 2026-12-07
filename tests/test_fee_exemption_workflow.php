@@ -1239,7 +1239,7 @@ try {
         $stmt->execute();
         $stmt->close();
     }
-    $conn->query("UPDATE fee_invoices SET billing_period_key='legacy:october',installment_no=1,installment_count=8 WHERE id={$firstHalfOpenIds[0]}");
+    $conn->query("UPDATE fee_invoices SET billing_period_key='legacy:october',installment_no=1,installment_count=8,status='overdue' WHERE id={$firstHalfOpenIds[0]}");
     $firstHalfService = new FeeExemptionService($conn, $institutionId, $firstHalfSessionId);
     $firstHalfPreview = $firstHalfService->previewPaidMixedFirstMonth($studentId, $firstHalfAdmissionId, $firstHalfSessionId);
     exemptionAssert(($firstHalfPreview['status'] ?? '') === 'success'
