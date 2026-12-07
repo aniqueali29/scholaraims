@@ -27,7 +27,8 @@ $caseId = 0;
 if ($roll !== '' && $sessionId > 0) {
     $student = $service->findActiveStudentByRoll($roll, $sessionId);
     if ($student) {
-        $preview = $service->previewPaidMixedFirstMonth((int)$student['student_id'], (int)$student['admission_id'], $sessionId);
+        $firstMonthPreview = $service->previewPaidMixedFirstMonth((int)$student['student_id'], (int)$student['admission_id'], $sessionId);
+        $preview = $firstMonthPreview;
         if (($preview['status'] ?? '') === 'success') {
             $adjustmentMode = 'paid_mixed_first_month';
         } else {
@@ -38,6 +39,8 @@ if ($roll !== '' && $sessionId > 0) {
             if (($mixedPreview['status'] ?? '') === 'success') {
                 $preview = $mixedPreview;
                 $adjustmentMode = 'paid_mixed_three_months';
+            } else {
+                $preview = $firstMonthPreview;
             }
         }
     }

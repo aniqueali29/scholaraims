@@ -1234,8 +1234,8 @@ try {
         $openId = (int)$stmt->insert_id;
         $stmt->close();
         $firstHalfOpenIds[] = $openId;
-        $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id,invoice_id,fee_assignment_id,fee_head_title,category_type,amount,discount_amount,paid_amount,sort_order) VALUES (?,?,?,'E2E_TEST Open Tuition','tuition_academic',5000,0,0,0)");
-        $stmt->bind_param('iii', $institutionId, $openId, $firstHalfAssignmentId);
+        $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id,invoice_id,fee_assignment_id,fee_head_title,category_type,amount,discount_amount,paid_amount,sort_order) VALUES (?,?,NULL,'E2E_TEST Open Tuition','tuition_academic',5000,0,0,0)");
+        $stmt->bind_param('ii', $institutionId, $openId);
         $stmt->execute();
         $stmt->close();
     }

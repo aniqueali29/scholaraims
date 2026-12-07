@@ -975,16 +975,24 @@ final class FeeExemptionService {
         if (!$payments || abs($captured - $mixedTotal) > .009) throw new DomainException('Captured payments do not match the combined receipt.');
 
         $stmt = $this->conn->prepare("SELECT DISTINCT i.id,i.installment_no,i.installment_count,i.billing_period_key,i.total_amount,i.discount_amount,i.paid_amount,i.status,i.late_fee_applied,i.late_fee_amount,
+                fp.plan_type,a.financial_purpose AS assignment_purpose,
+                EXISTS(SELECT 1 FROM fee_invoice_items fii WHERE fii.institution_id=i.institution_id AND fii.invoice_id=i.id AND fii.category_type IN ('tuition','tuition_academic')) AS has_tuition_items,
+                0 AS has_admission_items,
                 (SELECT COUNT(*) FROM fee_payments p WHERE p.institution_id=i.institution_id AND p.invoice_id=i.id) payment_count
             FROM fee_invoices i
-            JOIN fee_invoice_items linked ON linked.institution_id=i.institution_id AND linked.invoice_id=i.id AND linked.fee_assignment_id=?
+            LEFT JOIN fee_plans fp ON fp.id=i.fee_plan_id AND fp.institution_id=i.institution_id
+            LEFT JOIN student_fee_plan_assignments a ON a.id=i.fee_assignment_id AND a.institution_id=i.institution_id
             WHERE i.institution_id=? AND i.student_id=? AND i.session_id=? AND i.id<>? AND i.status<>'cancelled'
             ORDER BY i.installment_no,i.id FOR UPDATE");
         $mixedInvoiceId = (int)$mixed['id'];
-        $stmt->bind_param('iiiii', $tuitionAssignmentId, $this->institutionId, $studentId, $sessionId, $mixedInvoiceId);
+        $stmt->bind_param('iiii', $this->institutionId, $studentId, $sessionId, $mixedInvoiceId);
         $stmt->execute();
-        $open = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $issued = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
+        $open = [];
+        foreach ($issued as $invoice) {
+            if ($this->concessionInvoiceEligibility($invoice, 'Half', 'tuition')['targeted']) $open[] = $invoice;
+        }
         foreach ($open as $index => $invoice) {
             $number = $index + 2;
             $hasScheduleMetadata = $invoice['installment_no'] !== null || $invoice['installment_count'] !== null
@@ -998,12 +1006,14 @@ final class FeeExemptionService {
                 || (int)$invoice['late_fee_applied'] || (float)$invoice['late_fee_amount'] > .009) {
                 throw new DomainException('Issued tuition invoices do not match the unpaid full-fee schedule.');
             }
-            $itemStmt = $this->conn->prepare('SELECT fee_assignment_id,amount,discount_amount,paid_amount FROM fee_invoice_items WHERE institution_id=? AND invoice_id=? ORDER BY id FOR UPDATE');
+            $itemStmt = $this->conn->prepare('SELECT fee_assignment_id,category_type,amount,discount_amount,paid_amount FROM fee_invoice_items WHERE institution_id=? AND invoice_id=? ORDER BY id FOR UPDATE');
             $itemStmt->bind_param('ii', $this->institutionId, $invoice['id']);
             $itemStmt->execute();
             $items = $itemStmt->get_result()->fetch_all(MYSQLI_ASSOC);
             $itemStmt->close();
-            if (count($items) !== 1 || (int)$items[0]['fee_assignment_id'] !== $tuitionAssignmentId
+            if (count($items) !== 1
+                || ($items[0]['fee_assignment_id'] !== null && (int)$items[0]['fee_assignment_id'] !== $tuitionAssignmentId)
+                || !in_array((string)$items[0]['category_type'], ['tuition','tuition_academic'], true)
                 || abs((float)$items[0]['amount'] - $monthly) > .009 || (float)$items[0]['discount_amount'] > .009
                 || (float)$items[0]['paid_amount'] > .009) {
                 throw new DomainException('An issued tuition invoice item does not match the contract schedule.');
