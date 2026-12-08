@@ -959,6 +959,11 @@ try {
     $previousSessionInvoiceId = (int)$stmt->insert_id;
     $invoiceIds[] = $previousSessionInvoiceId;
     $stmt->close();
+    $selectedSessionHistoryOverview = $invoiceServiceA->getInvoicesOverview(['q_inv' => $contractRoll, 'f_status' => 'all', 'f_sess' => $sessionA], 1, 10);
+    $selectedSessionHistoryGroup = $selectedSessionHistoryOverview['invoices'][0] ?? [];
+    invoice_test_assert((int)($selectedSessionHistoryGroup['ledger_sections']['historical']['count'] ?? 0) === 1
+        && abs((float)($selectedSessionHistoryGroup['ledger_sections']['historical']['paid_amount'] ?? 0) - 500.00) < 0.01,
+        'Selected-session invoice rows retain the student previous-session history');
     $allSessionOverview = $invoiceServiceA->getInvoicesOverview(['q_inv' => $contractRoll, 'f_status' => 'all', 'f_sess' => 'all'], 1, 10);
     $allSessionGroup = $allSessionOverview['invoices'][0] ?? [];
     invoice_test_assert(abs((float)($allSessionGroup['ledger_sections']['package']['paid_amount'] ?? 0) - 650.00) < 0.01,

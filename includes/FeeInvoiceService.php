@@ -1158,6 +1158,7 @@ class FeeInvoiceService {
 
         $f_sess = $filters['f_sess'] ?? '';
         $contractSessionId = null;
+        $sessionFilterParamIndex = null;
         $f_view_id = intval($filters['view_id'] ?? 0);
         $f_type = (string)($filters['f_type'] ?? 'all');
         $readmissionSourceSessionId = preg_match('/^readmission:(\d+)$/', $f_type, $readmissionMatch)
@@ -1186,6 +1187,7 @@ class FeeInvoiceService {
                 if ($sess_to_filter > 0) {
                     $contractSessionId = $sess_to_filter;
                     $where_clauses[] = "i.session_id = ?";
+                    $sessionFilterParamIndex = count($params);
                     $params[] = $sess_to_filter;
                     $types .= "i";
                 }
@@ -1466,6 +1468,15 @@ class FeeInvoiceService {
 
         if (!empty($studentIds)) {
             $studentPlaceholders = implode(',', array_fill(0, count($studentIds), '?'));
+            $detailWhereSql = $where_sql;
+            $detailParams = $params;
+            $detailTypes = $types;
+            if ($sessionFilterParamIndex !== null) {
+                $detailWhereSql = str_replace(' AND i.session_id = ?', '', $detailWhereSql);
+                array_splice($detailParams, $sessionFilterParamIndex, 1);
+                $detailTypes = substr($detailTypes, 0, $sessionFilterParamIndex)
+                    . substr($detailTypes, $sessionFilterParamIndex + 1);
+            }
             $query = "SELECT i.*, COALESCE(i.issued_at, i.created_at) AS issue_date,
                          0 AS carried_balance,
                          s.name as student_name, s.father_name, s.class_name, s.roll_no, s.old_roll_no, s.section,
@@ -1598,11 +1609,11 @@ class FeeInvoiceService {
                       SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id
                   )
                   LEFT JOIN departments d ON t.dept_id = d.id AND d.institution_id = s.institution_id
-                  " . $where_sql . " AND i.student_id IN ($studentPlaceholders)
+                  " . $detailWhereSql . " AND i.student_id IN ($studentPlaceholders)
                   ORDER BY FIELD(i.student_id, $studentPlaceholders), i.id DESC";
 
-            $fieldParams = array_merge($params, $studentIds, $studentIds);
-            $fieldTypes = $types . str_repeat('i', count($studentIds) * 2);
+            $fieldParams = array_merge($detailParams, $studentIds, $studentIds);
+            $fieldTypes = $detailTypes . str_repeat('i', count($studentIds) * 2);
             $inv_stmt = $this->conn->prepare($query);
             $inv_stmt->bind_param($fieldTypes, ...$fieldParams);
             $inv_stmt->execute();
