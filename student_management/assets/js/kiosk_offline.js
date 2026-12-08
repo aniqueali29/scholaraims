@@ -374,10 +374,24 @@
         );
     }
 
+    async function getScanRecords(status) {
+        const db = await openDatabase();
+        const [scans, students] = await Promise.all([
+            getScansByStatus(status),
+            requestResult(db.transaction('roster', 'readonly').objectStore('roster').getAll())
+        ]);
+        const roster = new Map(students.map(student => [String(student.roll_no), student]));
+        return scans
+            .map(scan => ({ ...scan, student: roster.get(String(scan.roll_no)) || null }))
+            .sort((left, right) => String(right.captured_at).localeCompare(String(left.captured_at)));
+    }
+
     async function publishStatus() {
         const db = await openDatabase();
-        const [pending, rosterMeta, rosterCount, storage] = await Promise.all([
+        const [pending, processed, review, rosterMeta, rosterCount, storage] = await Promise.all([
             getScansByStatus('pending'),
+            getScansByStatus('processed'),
+            getScansByStatus('review'),
             requestResult(db.transaction('meta', 'readonly').objectStore('meta').get('roster')),
             requestResult(db.transaction('roster', 'readonly').objectStore('roster').count()),
             navigator.storage?.estimate ? navigator.storage.estimate().catch(() => ({})) : Promise.resolve({})
@@ -396,7 +410,8 @@
                 online: navigator.onLine && serverReachable,
                 authenticationFailed,
                 pending: pending.length,
-                failed: 0,
+                processed: processed.length,
+                review: review.length,
                 rosterCount,
                 oldestPendingAt,
                 oldestPendingAgeMs: oldestQueuedAt ? Math.max(0, Date.now() - oldestQueuedAt) : 0,
@@ -613,11 +628,24 @@
             await transaction('scans', 'readwrite', tx => {
                 const store = tx.objectStore('scans');
                 (data.results || []).forEach(result => {
+                    const original = pending.find(event => event.event_id === result.event_id);
+                    if (!original) return;
                     if (result.success || !result.retryable) {
-                        store.delete(result.event_id);
+                        store.put({
+                            ...original,
+                            status: result.success ? 'processed' : 'review',
+                            resolved_at_ms: Date.now(),
+                            attempts: original.attempts + 1,
+                            error: result.success ? '' : (result.message || 'The server rejected this scan.'),
+                            result_name: result.name || '',
+                            result_class: result.class || result.class_name || result.log?.class_name || '',
+                            result_section: result.section || result.log?.section || '',
+                            result_action: result.checkin ? 'checkin' : (result.checkout ? 'checkout' : (result.already ? 'already recorded' : original.action_hint)),
+                            result_status: result.log?.status || '',
+                            result_message: result.message || (result.success ? 'Attendance marked.' : 'The server rejected this scan.')
+                        });
                     } else {
-                        const original = pending.find(event => event.event_id === result.event_id);
-                        if (original) store.put({
+                        store.put({
                             ...original,
                             status: 'pending',
                             attempts: original.attempts + 1,
@@ -665,6 +693,19 @@
         });
     }
 
+    async function purgeOldScanHistory() {
+        const db = await openDatabase();
+        const scans = await requestResult(db.transaction('scans', 'readonly').objectStore('scans').getAll());
+        const today = attendanceDate();
+        const expired = scans.filter(scan => ['processed', 'review'].includes(scan.status)
+            && String(scan.captured_at || '').slice(0, 10) !== today);
+        if (expired.length === 0) return;
+        await transaction('scans', 'readwrite', tx => {
+            const store = tx.objectStore('scans');
+            expired.forEach(scan => store.delete(scan.event_id));
+        });
+    }
+
     async function initialize() {
         if (!window.indexedDB) throw new Error('Durable local storage is unavailable. Enable browser storage before using this attendance terminal.');
         if (navigator.storage?.persisted) {
@@ -675,6 +716,7 @@
         await openDatabase();
         await migrateLegacySessionQueues();
         await purgeLegacyFailedScans();
+        await purgeOldScanHistory();
         await publishStatus();
         if (navigator.onLine && serverReachable) await recoverConnection().catch(console.error);
     }
@@ -718,6 +760,7 @@
         recoverConnection,
         refreshStatus: publishStatus,
         getPendingScans,
+        getScanRecords,
         syncPending
     };
 })();
