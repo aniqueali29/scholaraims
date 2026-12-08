@@ -17,6 +17,9 @@ ob_start();
 
     <div class="kiosk-header-actions d-flex flex-nowrap align-items-center gap-1 gap-sm-2">
         <?php if (!empty($canConfigureAttendance)): ?>
+        <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#bulkCheckoutModal">
+            Bulk Checkout
+        </button>
         <button type="button" class="btn btn-outline-danger rounded-circle kiosk-top-action-btn" id="btnMarkAbsences" data-global-attendance-action="send-absence-alerts" title="Mark & Send Absence Alerts" data-bs-toggle="tooltip">
             <i class="fas fa-user-slash"></i>
         </button>

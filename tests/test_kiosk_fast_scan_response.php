@@ -352,9 +352,53 @@ try {
     $gapScan = $service->processKioskScan($gapRoll, $lateDate, $lateSettings, 'super_admin', '', $lateDate . ' 09:45:00');
     kiosk_fast_assert(empty($gapScan['success']) && str_contains((string)($gapScan['message'] ?? ''), 'Out of Time Window'), '9:45 AM is out of time when check-in closes at 9:31 AM and checkout opens at 10:20 AM');
 
+    $bulkService = new AttendanceService($conn, $institutionId, $sessionId, $userId, 'super_admin');
+    $stmt = $conn->prepare("INSERT INTO global_attendance (institution_id, session_id, att_date, student_id, status, checkin_time, checkout_time) VALUES (?, ?, ?, ?, 'present', '09:00:00', '12:55:00')");
+    $stmt->bind_param('iisi', $institutionId, $sessionId, $lateDate, $studentIds['GAP']);
+    $stmt->execute();
+    $stmt->close();
+    $preview = $bulkService->previewBulkCheckout($lateDate);
+    kiosk_fast_assert($preview['count'] === 1 && $preview['latest_checkin'] === '09:30:00', 'Bulk preview targets the open late check-in for the selected day and session');
+    $otherSessionService = new AttendanceService($conn, $institutionId, $otherSessionId, $userId, 'super_admin');
+    kiosk_fast_assert($otherSessionService->previewBulkCheckout($lateDate)['count'] === 0, 'Bulk preview is session scoped');
+    $anonymousService = new AttendanceService($conn, $institutionId, $sessionId);
+    kiosk_fast_assert(empty($anonymousService->previewBulkCheckout($lateDate)['success']), 'Bulk preview requires a user identity');
+    kiosk_fast_assert(empty($bulkService->bulkCheckout($lateDate, '09:29', 'DEV_TEST invalid time', $preview['fingerprint'])['success']), 'Bulk checkout rejects time before the latest check-in');
+    kiosk_fast_assert(empty($bulkService->bulkCheckout($lateDate, '13:20', 'DEV_TEST stale preview', str_repeat('0', 64))['success']), 'Bulk checkout rejects a changed preview');
+    $invalidActor = new AttendanceService($conn, $institutionId, $sessionId, 2147483647, 'super_admin');
+    kiosk_fast_assert(empty($invalidActor->bulkCheckout($lateDate, '13:20', 'DEV_TEST audit rollback', $preview['fingerprint'])['success'])
+        && $bulkService->previewBulkCheckout($lateDate)['count'] === 1, 'Bulk checkout rolls back when the audit actor is invalid');
+    $bulkResult = $bulkService->bulkCheckout($lateDate, '13:20', 'DEV_TEST administrative closure', $preview['fingerprint']);
+    kiosk_fast_assert(!empty($bulkResult['success']) && $bulkResult['count'] === 1, 'Bulk checkout applies the confirmed batch');
+    $stmt = $conn->prepare("SELECT status, checkout_time, checkout_is_administrative FROM global_attendance WHERE institution_id = ? AND session_id = ? AND att_date = ? AND student_id = ?");
+    $stmt->bind_param('iisi', $institutionId, $sessionId, $lateDate, $studentIds['LATE']);
+    $stmt->execute();
+    $closed = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    kiosk_fast_assert($closed['status'] === 'late' && $closed['checkout_time'] === '13:20:00'
+        && (int)$closed['checkout_is_administrative'] === 1, 'Bulk checkout preserves attendance status and marks checkout administrative');
+    kiosk_fast_assert(empty($bulkService->bulkCheckout($lateDate, '13:21', 'DEV_TEST duplicate', $preview['fingerprint'])['success']), 'A repeated bulk checkout cannot change an existing checkout');
+    $stmt = $conn->prepare("SELECT checkout_time, checkout_is_administrative FROM global_attendance WHERE institution_id = ? AND session_id = ? AND att_date = ? AND student_id = ?");
+    $stmt->bind_param('iisi', $institutionId, $sessionId, $lateDate, $studentIds['GAP']);
+    $stmt->execute();
+    $previousCheckout = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    kiosk_fast_assert($previousCheckout['checkout_time'] === '12:55:00' && !(int)$previousCheckout['checkout_is_administrative'],
+        'Bulk checkout preserves an existing gate checkout');
+    $stmt = $conn->prepare("SELECT COUNT(*) FROM audit_events WHERE institution_id = ? AND actor_user_id = ? AND action_code = 'ATTENDANCE_GATE_BULK_CHECKOUT'");
+    $stmt->bind_param('ii', $institutionId, $userId);
+    $stmt->execute();
+    $auditCount = (int)$stmt->get_result()->fetch_row()[0];
+    $stmt->close();
+    kiosk_fast_assert($auditCount === 1, 'Bulk checkout produces one administrator-attributed audit event');
+
     echo "All fast kiosk scan checks passed.\n";
 } finally {
     if ($institutionId > 0) {
+        $stmt = $conn->prepare("DELETE FROM audit_events WHERE institution_id = ? AND action_code = 'ATTENDANCE_GATE_BULK_CHECKOUT'");
+        $stmt->bind_param('i', $institutionId);
+        $stmt->execute();
+        $stmt->close();
         $conn->query('DELETE FROM global_attendance WHERE institution_id = ' . $institutionId);
         $conn->query('DELETE FROM sms_queue WHERE institution_id = ' . $institutionId);
         $conn->query('DELETE FROM student_admissions WHERE institution_id = ' . $institutionId);

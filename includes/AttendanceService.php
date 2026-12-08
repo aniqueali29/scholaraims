@@ -49,6 +49,107 @@ class AttendanceService {
             || (function_exists('checkPermission') && checkPermission('edit_past_attendance'));
     }
 
+    private function validateBulkCheckoutDate(string $date): ?string {
+        $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+        if (!$parsed || $parsed->format('Y-m-d') !== $date || $date > date('Y-m-d')) {
+            return 'Choose a valid attendance date that is today or earlier.';
+        }
+        if ($this->user_id <= 0 || $this->session_id <= 0 || $this->hasRestrictedTechnologyScope()
+            || !$this->canEditAttendanceDate($date)) {
+            return 'You do not have permission to close check-ins for this date.';
+        }
+        return null;
+    }
+
+    private function getBulkCheckoutRows(string $date, bool $lock = false): array {
+        $sql = "SELECT id, checkin_time FROM global_attendance
+                WHERE institution_id = ? AND session_id = ? AND att_date = ?
+                  AND status IN ('present', 'late') AND checkin_time IS NOT NULL AND checkout_time IS NULL
+                ORDER BY id";
+        $stmt = $this->conn->prepare($sql . ($lock ? ' FOR UPDATE' : ''));
+        $stmt->bind_param('iis', $this->institution_id, $this->session_id, $date);
+        $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $rows;
+    }
+
+    private function bulkCheckoutPreviewData(string $date, array $rows): array {
+        return [
+            'success' => true,
+            'count' => count($rows),
+            'latest_checkin' => $rows ? max(array_column($rows, 'checkin_time')) : null,
+            'fingerprint' => hash('sha256', json_encode([$this->institution_id, $this->session_id, $date, $rows], JSON_THROW_ON_ERROR)),
+        ];
+    }
+
+    public function previewBulkCheckout(string $date): array {
+        $error = $this->validateBulkCheckoutDate($date);
+        if ($error !== null) return ['success' => false, 'message' => $error];
+        return $this->bulkCheckoutPreviewData($date, $this->getBulkCheckoutRows($date));
+    }
+
+    public function bulkCheckout(string $date, string $time, string $reason, string $fingerprint): array {
+        $error = $this->validateBulkCheckoutDate($date);
+        if ($error !== null) return ['success' => false, 'message' => $error];
+        if (strlen($time) === 5) $time .= ':00';
+        $reason = trim($reason);
+        if (!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/D', $time)
+            || ($date === date('Y-m-d') && $time > date('H:i:s'))
+            || $reason === '' || mb_strlen($reason) > 250) {
+            return ['success' => false, 'message' => 'Enter a checkout time that has passed and a reason of up to 250 characters.'];
+        }
+
+        $this->conn->begin_transaction();
+        try {
+            $rows = $this->getBulkCheckoutRows($date, true);
+            $preview = $this->bulkCheckoutPreviewData($date, $rows);
+            if (!$rows || !hash_equals($preview['fingerprint'], $fingerprint)) {
+                $this->conn->rollback();
+                return ['success' => false, 'message' => 'Open check-ins changed. Preview the list again.'];
+            }
+            if ($time < $preview['latest_checkin']) {
+                $this->conn->rollback();
+                return ['success' => false, 'message' => 'Checkout cannot be earlier than the latest check-in (' . $preview['latest_checkin'] . ').'];
+            }
+            if (count($rows) > 5000) {
+                $this->conn->rollback();
+                return ['success' => false, 'message' => 'This batch exceeds the 5,000-record audit limit.'];
+            }
+
+            $ids = array_map('intval', array_column($rows, 'id'));
+            $placeholders = implode(',', array_fill(0, count($ids), '?'));
+            $stmt = $this->conn->prepare("UPDATE global_attendance SET checkout_time = ?, checkout_is_administrative = 1
+                WHERE institution_id = ? AND session_id = ? AND att_date = ? AND checkout_time IS NULL AND id IN ($placeholders)");
+            $stmt->bind_param('siis' . str_repeat('i', count($ids)), $time, $this->institution_id, $this->session_id, $date, ...$ids);
+            $stmt->execute();
+            $updated = $stmt->affected_rows;
+            $stmt->close();
+            if ($updated !== count($ids)) throw new RuntimeException('Bulk checkout row count changed.');
+
+            require_once __DIR__ . '/AuditEventService.php';
+            if (!(new AuditEventService($this->conn))->record([
+                'institution_id' => $this->institution_id,
+                'actor_user_id' => $this->user_id,
+                'action_code' => 'ATTENDANCE_GATE_BULK_CHECKOUT',
+                'target_id' => $this->session_id . ':' . $date,
+                'summary' => "Administratively closed {$updated} open gate check-ins.",
+                'details' => $reason,
+                'metadata' => [
+                    'operation' => 'bulk_checkout', 'attendance_date' => $date, 'session_id' => $this->session_id,
+                    'assigned_checkout_time' => $time, 'count' => $updated, 'attendance_ids' => $ids,
+                ],
+            ])) throw new RuntimeException('Bulk checkout audit could not be recorded.');
+
+            $this->conn->commit();
+            return ['success' => true, 'count' => $updated, 'message' => "Closed {$updated} open check-ins as administrative checkouts."];
+        } catch (Throwable $error) {
+            $this->conn->rollback();
+            error_log('Bulk checkout failed: ' . $error->getMessage());
+            return ['success' => false, 'message' => 'Bulk checkout could not be saved.'];
+        }
+    }
+
     private function technologyScope(string $column, array &$params, string &$types): string {
         if ($this->allowedTechnologyIds === null) return '';
         if (!$this->allowedTechnologyIds) return ' AND 1 = 0';
@@ -1470,9 +1571,9 @@ class AttendanceService {
                 $attendanceId = null;
                 if ($att && !empty($att['checkin_time'])) {
                     $attendanceId = (int)$att['id'];
-                    $stmt = $this->conn->prepare("UPDATE global_attendance SET checkout_time = ? WHERE id = ?");
-                    $stmt->bind_param("si", $now, $attendanceId);
-                    $ok = $stmt->execute();
+                    $stmt = $this->conn->prepare("UPDATE global_attendance SET checkout_time = ? WHERE id = ? AND institution_id = ? AND checkout_time IS NULL");
+                    $stmt->bind_param("sii", $now, $attendanceId, $this->institution_id);
+                    $ok = $stmt->execute() && $stmt->affected_rows === 1;
                     $stmt->close();
                 }
                 if ($ok && $exitAuthorization) {
@@ -1521,9 +1622,9 @@ class AttendanceService {
         if ($is_checkin && $is_checkout) {
             if ($att && $att['checkin_time'] && !$att['checkout_time']) {
                 $saved = $this->persistKioskMutation(function() use ($now, $att): bool {
-                    $stmt = $this->conn->prepare("UPDATE global_attendance SET checkout_time = ? WHERE id = ?");
-                    $stmt->bind_param("si", $now, $att['id']);
-                    $ok = $stmt->execute();
+                    $stmt = $this->conn->prepare("UPDATE global_attendance SET checkout_time = ? WHERE id = ? AND institution_id = ? AND checkout_time IS NULL");
+                    $stmt->bind_param("sii", $now, $att['id'], $this->institution_id);
+                    $ok = $stmt->execute() && $stmt->affected_rows === 1;
                     $stmt->close();
                     return $ok;
                 }, 'checkout', $student, $settings, $now, $target_date, 'ATTENDANCE_GATE_CHECKOUT', $eventLedger);
@@ -1978,7 +2079,7 @@ class AttendanceService {
         $total_pages = ceil($total_records / $limit);
         $c_stmt->close();
 
-        $query = "SELECT ga.id, ga.student_id, ga.att_date, ga.status, ga.checkin_time, ga.checkout_time, s.name, s.roll_no, s.class_name, t.name as program_name
+        $query = "SELECT ga.id, ga.student_id, ga.att_date, ga.status, ga.checkin_time, ga.checkout_time, ga.checkout_is_administrative, s.name, s.roll_no, s.class_name, t.name as program_name
                   FROM global_attendance ga
                   JOIN students s ON ga.student_id = s.id AND s.institution_id = ga.institution_id
                   LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)
@@ -2771,7 +2872,8 @@ class AttendanceService {
                         s.roll_no,
                         COALESCE(t.name, 'General') AS tech_name,
                         TIME_FORMAT(ga.checkin_time, '%h:%i %p') as checkin_time,
-                        TIME_FORMAT(ga.checkout_time, '%h:%i %p') as checkout_time
+                        TIME_FORMAT(ga.checkout_time, '%h:%i %p') as checkout_time,
+                        ga.checkout_is_administrative
                     FROM global_attendance ga
                     JOIN students s ON ga.student_id = s.id AND s.institution_id = ga.institution_id
                     LEFT JOIN technologies t ON ga.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = ga.institution_id)
@@ -2804,6 +2906,7 @@ class AttendanceService {
                 $st['status'] = $rec['status'];
                 $st['checkin_time'] = $rec['checkin_time'];
                 $st['checkout_time'] = $rec['checkout_time'];
+                $st['checkout_is_administrative'] = (bool)$rec['checkout_is_administrative'];
                 $st['is_marked'] = true;
 
                 if ($rec['status'] === 'present') $present_cnt++;

@@ -69,7 +69,7 @@ if ($settings && ($settings['messaging_mode'] ?? 'sms') === 'whatsapp') {
 
 // Date Handling
 $selected_date = $_REQUEST['date'] ?? date('Y-m-d');
-$d_val = DateTime::createFromFormat('Y-m-d', $selected_date);
+$d_val = is_string($selected_date) ? DateTime::createFromFormat('Y-m-d', $selected_date) : false;
 if (!$d_val || $d_val->format('Y-m-d') !== $selected_date) {
     $selected_date = date('Y-m-d');
 }
@@ -288,6 +288,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 </li>";
             }
         }
+        exit;
+    }
+
+    if (in_array($action, ['preview_bulk_checkout', 'bulk_checkout'], true)) {
+        header('Content-Type: application/json');
+        $token = $_POST['csrf_token'] ?? null;
+        if (!$canConfigureAttendance || !is_string($token) || !hash_equals($csrf_token, $token)) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Bulk checkout is not authorized.']);
+            exit;
+        }
+        foreach (['date', 'time', 'reason', 'fingerprint'] as $field) {
+            if (isset($_POST[$field]) && !is_string($_POST[$field])) {
+                http_response_code(400);
+                echo json_encode(['success' => false, 'message' => 'Invalid bulk checkout input.']);
+                exit;
+            }
+        }
+        $targetDate = $_POST['date'] ?? '';
+        $result = $action === 'preview_bulk_checkout'
+            ? $attendanceService->previewBulkCheckout($targetDate)
+            : $attendanceService->bulkCheckout($targetDate, $_POST['time'] ?? '', $_POST['reason'] ?? '', $_POST['fingerprint'] ?? '');
+        echo json_encode($result);
         exit;
     }
 

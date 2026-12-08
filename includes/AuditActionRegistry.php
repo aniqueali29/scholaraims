@@ -2404,6 +2404,15 @@ final class AuditActionRegistry {
             'actor_categories' => ['admin', 'staff'],
             'filter_visible' => true,
         ],
+        'ATTENDANCE_GATE_BULK_CHECKOUT' => [
+            'module' => 'attendance',
+            'label' => 'Administrative Bulk Checkout',
+            'severity' => 'warning',
+            'retention_class' => 'critical',
+            'target_type' => 'global_attendance',
+            'actor_categories' => ['admin', 'staff'],
+            'filter_visible' => true,
+        ],
         'ATTENDANCE_LOG_DELETE' => [
             'module' => 'attendance',
             'label' => 'Attendance Log Delete',
