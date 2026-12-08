@@ -1791,8 +1791,9 @@ class FeeInvoiceService {
                     } elseif ($isLumpSum) {
                         $display = $rateText . '% lump-sum discount';
                         $policyName = $policyName !== '' ? $policyName : 'Lump-sum payment discount';
+                    } elseif ($policyName === '') {
+                        continue;
                     } else {
-                        $policyName = $policyName !== '' ? $policyName : 'Fee concession';
                         $display = $rateText . '% ' . $policyName;
                     }
 

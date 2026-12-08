@@ -480,7 +480,7 @@ $renderLedgerSectionRow = function(array $section, string $sectionKey, $groupId)
                     <?php if (!empty($inv['is_filtered_scope']) && !empty($inv['account_contract_summary'])): ?>
                         <div class="small text-muted mt-1">Overall package contract due <?php echo htmlspecialchars(INST_CURRENCY_SYMBOL . ' ' . number_format((float)$inv['account_contract_summary']['balance'], 2), ENT_QUOTES, 'UTF-8'); ?></div>
                     <?php endif; ?>
-                    <?php if ((float)($inv['contract_discount_amount'] ?? 0) > 0): ?>
+                    <?php if ((float)($inv['contract_discount_amount'] ?? 0) > 0 && !empty($inv['concession_summary'])): ?>
                         <div class="small mt-1">
                             <span class="badge bg-warning text-dark"><i class="fas fa-percent me-1"></i><?php echo htmlspecialchars((string)$inv['concession_summary'], ENT_QUOTES, 'UTF-8'); ?></span>
                             <span class="text-muted ms-1">Gross <?php echo htmlspecialchars(INST_CURRENCY_SYMBOL . ' ' . number_format((float)$inv['contract_gross_amount'], 2), ENT_QUOTES, 'UTF-8'); ?> · Discount <?php echo htmlspecialchars(INST_CURRENCY_SYMBOL . ' ' . number_format((float)$inv['contract_discount_amount'], 2), ENT_QUOTES, 'UTF-8'); ?></span>
