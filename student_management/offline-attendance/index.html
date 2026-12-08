@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#ffffff">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
   <title>ScholarAIMS Attendance</title>
-  <link rel="manifest" href="manifest.webmanifest?v=57">
+  <link rel="manifest" href="manifest.webmanifest?v=58">
   <link id="institutionFavicon" rel="icon" href="../assets/img/scholaraims_favicon.png">
   <link rel="stylesheet" href="../assets/vendors/font-awesome-6/css/all.min.css?v=6">
-  <link rel="stylesheet" href="app.css?v=57">
+  <link rel="stylesheet" href="app.css?v=58">
 </head>
 <body>
   <main class="app-shell">
@@ -79,12 +79,12 @@
 
       <dialog id="queueModal" class="queue-modal" aria-labelledby="queueModalTitle">
         <div class="queue-modal-head">
-          <div><span>Terminal storage</span><h2 id="queueModalTitle">Pending attendance queue</h2></div>
-          <button id="queueModalClose" type="button" aria-label="Close pending queue"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+          <div><span id="queueModalEyebrow">Terminal storage</span><h2 id="queueModalTitle">Pending attendance queue</h2></div>
+          <button id="queueModalClose" type="button" aria-label="Close attendance details"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
         </div>
-        <p>These scans are stored only on this terminal until ScholarAIMS accepts or rejects them.</p>
+        <p id="queueModalDescription">These scans are stored only on this terminal until ScholarAIMS accepts or rejects them.</p>
         <div class="queue-table-wrap">
-          <table><thead><tr><th>Student</th><th>Captured</th><th>Action</th><th>Attempts / status</th></tr></thead><tbody id="queueRows"></tbody></table>
+          <table><thead><tr><th>Student</th><th>Captured</th><th>Action</th><th>Status / result</th></tr></thead><tbody id="queueRows"></tbody></table>
         </div>
       </dialog>
 
@@ -98,8 +98,9 @@
 
       <section class="metrics" aria-label="Attendance synchronization summary">
         <article class="metric-card pending"><span class="metric-icon pending-students" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="3"/><circle cx="5.3" cy="9.2" r="2.25"/><circle cx="18.7" cy="9.2" r="2.25"/><path d="M.8 20c.2-3.8 2-5.8 4.8-5.8 1.1 0 2 .3 2.8.8-1.1 1.4-1.6 3-1.7 5H.8Zm16.5 0c-.1-2-.6-3.6-1.7-5 .8-.5 1.7-.8 2.8-.8 2.8 0 4.6 2 4.8 5.8h-5.9ZM7 21c.2-5 2-7.4 5-7.4s4.8 2.4 5 7.4H7Z"/></svg></span><div><strong id="totalStudentCount">0</strong><span>Total Students</span><small id="studentCountScope">All classes</small></div></article>
-        <article class="metric-card marked"><span class="metric-icon" aria-hidden="true"><i class="fa-solid fa-check"></i></span><div><strong id="markedCount">0</strong><span>Marked</span><small>This session</small></div></article>
-        <article class="metric-card pending-sync"><span class="metric-icon" aria-hidden="true"><i class="fa-solid fa-hourglass-half"></i></span><div><strong id="pendingCount">0</strong><span>Pending Sync</span><small>Saved locally</small></div></article>
+        <button id="viewPendingCard" type="button" class="metric-card pending-sync interactive" aria-label="View pending attendance scans"><span class="metric-icon" aria-hidden="true"><i class="fa-solid fa-hourglass-half"></i></span><div><strong id="pendingCount">0</strong><span>Pending</span><small>Saved locally</small></div></button>
+        <button id="viewReviewCard" type="button" class="metric-card review interactive" aria-label="View attendance scans needing review"><span class="metric-icon" aria-hidden="true"><i class="fa-solid fa-triangle-exclamation"></i></span><div><strong id="reviewCount">0</strong><span>Review</span><small>Needs attention</small></div></button>
+        <button id="viewMarkedCard" type="button" class="metric-card marked interactive" aria-label="View processed attendance scans"><span class="metric-icon" aria-hidden="true"><i class="fa-solid fa-check"></i></span><div><strong id="markedCount">0</strong><span>Marked</span><small>Verified by server</small></div></button>
         <article class="metric-card synced"><span class="metric-icon" aria-hidden="true"><i class="fa-solid fa-arrows-rotate"></i></span><div><span>Last Sync</span><strong id="lastSyncTime">Not yet</strong><small id="lastSync">Waiting for first server sync</small></div></article>
       </section>
 
@@ -120,6 +121,6 @@
 
     <footer><span>Works without internet</span><span>Pending scans synchronize automatically</span></footer>
   </main>
-  <script src="app.js?v=57"></script>
+  <script src="app.js?v=58"></script>
 </body>
 </html>

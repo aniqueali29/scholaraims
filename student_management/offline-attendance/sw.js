@@ -1,14 +1,14 @@
-const CACHE_NAME = 'scholaraims-offline-attendance-v57';
+const CACHE_NAME = 'scholaraims-offline-attendance-v58';
 const SYNC_TAG = 'scholaraims-attendance-sync';
 const APP_SHELL = [
   './',
   './index.html',
-  './app.css?v=57',
+  './app.css?v=58',
   '../assets/vendors/font-awesome-6/css/all.min.css?v=6',
   '../assets/vendors/font-awesome-6/webfonts/fa-solid-900.woff2',
-  './app.js?v=57',
-  './manifest.webmanifest?v=57',
-  '../assets/js/kiosk_offline.js?v=57',
+  './app.js?v=58',
+  './manifest.webmanifest?v=58',
+  '../assets/js/kiosk_offline.js?v=58',
   '../assets/img/scholaraims_logo.png',
   '../assets/img/scholaraims_favicon.png'
 ];
@@ -128,12 +128,25 @@ async function synchronizePendingScans() {
       const transaction = db.transaction('scans', 'readwrite');
       const store = transaction.objectStore('scans');
       for (const result of data.results || []) {
+        const original = pending.find(event => event.event_id === result.event_id);
+        if (!original) continue;
         if (result.success || !result.retryable) {
-          store.delete(result.event_id);
+          store.put({
+            ...original,
+            status: result.success ? 'processed' : 'review',
+            resolved_at_ms: Date.now(),
+            attempts: original.attempts + 1,
+            error: result.success ? '' : (result.message || 'The server rejected this scan.'),
+            result_name: result.name || '',
+            result_class: result.class || result.class_name || result.log?.class_name || '',
+            result_section: result.section || result.log?.section || '',
+            result_action: result.checkin ? 'checkin' : (result.checkout ? 'checkout' : (result.already ? 'already recorded' : original.action_hint)),
+            result_status: result.log?.status || '',
+            result_message: result.message || (result.success ? 'Attendance marked.' : 'The server rejected this scan.')
+          });
           continue;
         }
-        const original = pending.find(event => event.event_id === result.event_id);
-        if (original) store.put({
+        store.put({
           ...original,
           status: 'pending',
           attempts: original.attempts + 1,

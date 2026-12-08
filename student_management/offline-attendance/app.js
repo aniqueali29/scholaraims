@@ -30,6 +30,7 @@
   const studentCountScope = document.getElementById('studentCountScope');
   const markedCount = document.getElementById('markedCount');
   const pendingCount = document.getElementById('pendingCount');
+  const reviewCount = document.getElementById('reviewCount');
   const timeScheme = document.getElementById('timeScheme');
   const onTimeRange = document.getElementById('onTimeRange');
   const lateRange = document.getElementById('lateRange');
@@ -38,8 +39,14 @@
   const rosterStatus = document.getElementById('rosterStatus');
   const retrySync = document.getElementById('retrySync');
   const viewQueue = document.getElementById('viewQueue');
+  const viewPendingCard = document.getElementById('viewPendingCard');
+  const viewReviewCard = document.getElementById('viewReviewCard');
+  const viewMarkedCard = document.getElementById('viewMarkedCard');
   const queueModal = document.getElementById('queueModal');
   const queueModalClose = document.getElementById('queueModalClose');
+  const queueModalEyebrow = document.getElementById('queueModalEyebrow');
+  const queueModalTitle = document.getElementById('queueModalTitle');
+  const queueModalDescription = document.getElementById('queueModalDescription');
   const queueRows = document.getElementById('queueRows');
   const submitScan = scanForm.querySelector('button[type="submit"]');
   let wakeLock = null;
@@ -57,7 +64,6 @@
   let lastQueuedAt = 0;
   let scanResultTimer = 0;
   let activeForegroundEventId = '';
-  const markedEventIds = new Set();
 
   function formatTerminalTime(date, includeDate = false) {
     return new Intl.DateTimeFormat('en-PK', {
@@ -285,7 +291,7 @@
   function loadEngine() {
     return new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = '../assets/js/kiosk_offline.js?v=57';
+      script.src = '../assets/js/kiosk_offline.js?v=58';
       script.onload = resolve;
       script.onerror = () => reject(new Error('The offline attendance engine could not be loaded.'));
       document.head.appendChild(script);
@@ -350,6 +356,8 @@
     queueSummary.textContent = `${pending} pending`;
     totalStudentCount.textContent = String(Number(detail.rosterCount || 0));
     pendingCount.textContent = String(pending);
+    reviewCount.textContent = String(Number(detail.review || 0));
+    markedCount.textContent = String(Number(detail.processed || 0));
     input.disabled = Boolean(detail.authenticationFailed || startupClockWarning);
     submitScan.disabled = Boolean(detail.authenticationFailed || startupClockWarning);
     if (detail.rosterGeneratedAt && lastSync.textContent === 'Waiting for first server sync') {
@@ -416,11 +424,6 @@
     lastSyncTime.textContent = formatTerminalTime(syncedAt);
     lastSync.textContent = 'Attendance synchronized';
     const results = event.detail?.results || [];
-    results.forEach(item => {
-      const eventId = String(item?.event_id || '');
-      if (item?.success && eventId) markedEventIds.add(eventId);
-    });
-    markedCount.textContent = String(markedEventIds.size);
     const foregroundResult = activeForegroundEventId
       ? results.find(item => String(item?.event_id || '') === activeForegroundEventId)
       : null;
@@ -535,34 +538,55 @@
     window.SAOfflineAttendance.recoverConnection().catch(error => setResult(error.message, 'error'));
   });
 
-  async function openPendingQueue() {
-    const pending = await window.SAOfflineAttendance.getPendingScans();
+  async function openScanRecords(recordStatus) {
+    const records = await window.SAOfflineAttendance.getScanRecords(recordStatus);
+    const labels = {
+      pending: ['Terminal storage', 'Pending attendance', 'Saved locally and waiting for the attendance server.'],
+      review: ['Needs attention', 'Attendance review', 'The server rejected these scans. Review the reason and correct attendance from the protected records screen if required.'],
+      processed: ['Server verified', 'Marked attendance', 'These scans were accepted or recognized by the attendance server today.']
+    };
+    const [eyebrow, title, description] = labels[recordStatus] || labels.pending;
+    queueModalEyebrow.textContent = eyebrow;
+    queueModalTitle.textContent = title;
+    queueModalDescription.textContent = description;
     queueRows.replaceChildren();
-    if (!pending.length) {
+    if (!records.length) {
       const row = queueRows.insertRow();
       const cell = row.insertCell();
       cell.colSpan = 4;
       cell.className = 'queue-empty';
-      cell.textContent = 'No attendance scans are waiting to synchronize.';
+      cell.textContent = `No ${recordStatus} attendance scans for today.`;
     } else {
-      pending.forEach(item => {
+      records.slice(0, 250).forEach(item => {
         const row = queueRows.insertRow();
-        row.insertCell().textContent = item.roll_no || 'Unknown card';
+        const studentCell = row.insertCell();
+        const studentName = document.createElement('strong');
+        studentName.textContent = item.result_name || item.student?.name || 'Unknown student';
+        const studentMeta = document.createElement('small');
+        studentMeta.textContent = [item.roll_no, item.result_class || item.student?.class_name, item.result_section || item.student?.section].filter(Boolean).join(' · ');
+        studentCell.append(studentName, studentMeta);
         row.insertCell().textContent = item.captured_at || 'Unknown';
-        row.insertCell().textContent = item.action_hint || 'Server verification';
+        row.insertCell().textContent = item.result_action || item.action_hint || 'Server verification';
         const state = row.insertCell();
-        state.textContent = `${Number(item.attempts || 0)} attempt(s)`;
-        if (item.error) {
-          const error = document.createElement('small');
-          error.textContent = item.error;
-          state.append(error);
+        state.textContent = recordStatus === 'processed'
+          ? (item.result_status || 'Processed')
+          : (recordStatus === 'review' ? 'Review required' : `${Number(item.attempts || 0)} attempt(s)`);
+        const detail = item.result_message || item.error || '';
+        if (detail) {
+          const message = document.createElement('small');
+          message.textContent = detail;
+          state.append(message);
         }
       });
     }
     queueModal.showModal();
   }
 
-  viewQueue.addEventListener('click', () => openPendingQueue().catch(error => setResult(error.message, 'error')));
+  const showRecords = recordStatus => openScanRecords(recordStatus).catch(error => setResult(error.message, 'error'));
+  viewQueue.addEventListener('click', () => showRecords('pending'));
+  viewPendingCard.addEventListener('click', () => showRecords('pending'));
+  viewReviewCard.addEventListener('click', () => showRecords('review'));
+  viewMarkedCard.addEventListener('click', () => showRecords('processed'));
   queueModalClose.addEventListener('click', () => queueModal.close());
 
   window.addEventListener('focus', restoreScannerFocus);
@@ -619,7 +643,7 @@
         window.SAOfflineAttendance.syncPending().catch(console.error);
         window.dispatchEvent(new CustomEvent('attendance-offline-synced', { detail: event.data.detail || {} }));
       });
-      navigator.serviceWorker.register('sw.js?v=57', { updateViaCache: 'none' }).then(registration => registration.update()).catch(console.error);
+      navigator.serviceWorker.register('sw.js?v=58', { updateViaCache: 'none' }).then(registration => registration.update()).catch(console.error);
     }
     let config = await registryConfig();
     if (!config?.deviceToken || !config?.apiUrl) {

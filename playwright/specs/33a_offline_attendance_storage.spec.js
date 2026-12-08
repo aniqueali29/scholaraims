@@ -66,7 +66,7 @@ test.describe('Offline attendance browser storage', () => {
     expect(result.stored.student.checkout_time).toBe('13:00:00');
   });
 
-  test('queues a scan in IndexedDB and removes it after a successful reconnect sync', async ({ page, context }) => {
+  test('queues a scan in IndexedDB and retains a processed receipt after reconnect sync', async ({ page, context }) => {
     const selectedDate = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit'
     }).format(new Date());
@@ -98,7 +98,7 @@ test.describe('Offline attendance browser storage', () => {
         const open = indexedDB.open(dbName, 1);
         open.onerror = () => reject(open.error);
         open.onsuccess = () => {
-          const count = open.result.transaction('scans', 'readonly').objectStore('scans').count();
+          const count = open.result.transaction('scans', 'readonly').objectStore('scans').index('status').count('pending');
           count.onerror = () => reject(count.error);
           count.onsuccess = () => resolve(count.result);
         };
@@ -145,12 +145,12 @@ test.describe('Offline attendance browser storage', () => {
         const open = indexedDB.open(dbName, 1);
         open.onerror = () => reject(open.error);
         open.onsuccess = () => {
-          const count = open.result.transaction('scans', 'readonly').objectStore('scans').count();
-          count.onerror = () => reject(count.error);
-          count.onsuccess = () => resolve(count.result);
+          const request = open.result.transaction('scans', 'readonly').objectStore('scans').getAll();
+          request.onerror = () => reject(request.error);
+          request.onsuccess = () => resolve(request.result.map(item => item.status));
         };
       });
-    })).toBe(0);
+    })).toEqual(['processed']);
   });
 
   test('orders the complete backlog before sending 100-event batches', async ({ page }) => {
@@ -590,6 +590,12 @@ test.describe('Offline attendance browser storage', () => {
     expect(onlineStates).toContain('VERIFYING ATTENDANCE');
     expect(onlineStates).not.toContain('SAVED ON THIS DEVICE');
     await page.locator('#scanResultClose').click();
+    await expect(page.locator('#markedCount')).toHaveText('1');
+    await page.locator('#viewMarkedCard').click();
+    await expect(page.locator('#queueModalTitle')).toHaveText('Marked attendance');
+    await expect(page.locator('#queueRows')).toContainText('E2E TEST ONLINE STUDENT');
+    await expect(page.locator('#queueRows')).toContainText('LATE CHECK-IN recorded successfully!');
+    await page.locator('#queueModalClose').click();
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('attendance-offline-synced', {
       detail: { success: true, results: [{ success: true, event_id: 'old-background-event', message: 'Old scan synchronized.' }] }
     })));
@@ -638,7 +644,7 @@ test.describe('Offline attendance browser storage', () => {
         const open = indexedDB.open('scholaraims-attendance-910001-device-910003', 1);
         open.onerror = () => reject(open.error);
         open.onsuccess = () => {
-          const count = open.result.transaction('scans', 'readonly').objectStore('scans').count();
+          const count = open.result.transaction('scans', 'readonly').objectStore('scans').index('status').count('pending');
           count.onerror = () => reject(count.error);
           count.onsuccess = () => resolve(count.result);
         };
@@ -652,7 +658,7 @@ test.describe('Offline attendance browser storage', () => {
         const open = indexedDB.open('scholaraims-attendance-910001-device-910003', 1);
         open.onerror = () => reject(open.error);
         open.onsuccess = () => {
-          const request = open.result.transaction('scans', 'readonly').objectStore('scans').getAll();
+          const request = open.result.transaction('scans', 'readonly').objectStore('scans').index('status').getAll('pending');
           request.onerror = () => reject(request.error);
           request.onsuccess = () => resolve(request.result.map(scan => scan.roll_no));
         };
@@ -775,7 +781,7 @@ test.describe('Offline attendance browser storage', () => {
     })).toBe(rotatedToken);
   });
 
-  test('a rejected scan shows its reason immediately and leaves no local review item', async ({ page }) => {
+  test('a rejected scan shows its reason and remains available from the review card', async ({ page }) => {
     const deviceToken = 'C'.repeat(43);
     const rollNo = 'E2E_TEST_REJECTED_001';
     const rejection = 'Attendance is outside the configured check-in and check-out windows.';
@@ -822,7 +828,11 @@ test.describe('Offline attendance browser storage', () => {
     await expect(page.locator('#scanResultState')).toHaveText('OUT OF TIME');
     await expect(page.locator('#scanResultMessage')).toHaveText(rejection);
     await expect(page.locator('#pendingCount')).toHaveText('0');
-    await expect(page.locator('#failedScans')).toHaveCount(0);
+    await expect(page.locator('#reviewCount')).toHaveText('1');
+    await page.locator('#viewReviewCard').click();
+    await expect(page.locator('#queueModalTitle')).toHaveText('Attendance review');
+    await expect(page.locator('#queueRows')).toContainText('E2E TEST REJECTED STUDENT');
+    await expect(page.locator('#queueRows')).toContainText(rejection);
   });
 
   test('a runtime credential rejection stops new scans and requests reauthorization', async ({ page }) => {
