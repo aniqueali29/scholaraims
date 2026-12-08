@@ -17,6 +17,7 @@
     let serverReachable = navigator.onLine && context.serverReachable !== false;
     let authenticationFailed = false;
     let storagePersistenceWarning = false;
+    const recentRollScans = new Map();
     const trustedClockAnchorMs = context.clockAnchorValid ? Date.parse(String(context.serverTime || '')) : NaN;
     const trustedClockAnchorTick = performance.now();
 
@@ -362,6 +363,12 @@
         return requestResult(db.transaction('roster', 'readonly').objectStore('roster').get(rollNo));
     }
 
+    async function getRosterStudents() {
+        const db = await openDatabase();
+        const students = await requestResult(db.transaction('roster', 'readonly').objectStore('roster').getAll());
+        return students.sort((left, right) => String(left.name || left.roll_no).localeCompare(String(right.name || right.roll_no)));
+    }
+
     async function getScansByStatus(status) {
         const db = await openDatabase();
         return requestResult(db.transaction('scans', 'readonly').objectStore('scans').index('status').getAll(status));
@@ -514,6 +521,20 @@
             throw new Error('Offline scanning is available only for the current attendance date.');
         }
         const db = await openDatabase();
+        const debounceMs = Math.max(1000, Math.min(10000, Number(context.scanDebounceSeconds || window.kioskSettings?.scan_debounce_seconds || 3) * 1000));
+        const capturedAtMs = Date.parse(timestamp.replace(' ', 'T') + 'Z');
+        const recentScanAt = Number(recentRollScans.get(rollNo) || 0);
+        if (recentScanAt && Number.isFinite(capturedAtMs) && Math.abs(capturedAtMs - recentScanAt) < debounceMs) {
+            const student = await getStudent(rollNo);
+            return {
+                event: null,
+                student: student || null,
+                duplicate: true,
+                policyWarning: '',
+                localAction: 'duplicate',
+                localMessage: 'Duplicate scan ignored; the previous scan is already saved on this device.'
+            };
+        }
         const rosterMeta = await requestResult(db.transaction('meta', 'readonly').objectStore('meta').get('roster'));
         const currentRoster = rosterMeta?.date === timestamp.slice(0, 10);
         const student = await getStudent(rollNo);
@@ -549,6 +570,7 @@
             }
             tx.objectStore('roster').put(localStudent);
         });
+        if (Number.isFinite(capturedAtMs)) recentRollScans.set(rollNo, capturedAtMs);
         await scheduleBackgroundSync();
         await publishStatus();
         return {
@@ -761,6 +783,7 @@
         refreshStatus: publishStatus,
         getPendingScans,
         getScanRecords,
+        getRosterStudents,
         syncPending
     };
 })();

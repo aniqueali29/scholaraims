@@ -42,6 +42,16 @@
     async function commitScanLocally(scan) {
         if (!window.SAOfflineAttendance) throw new Error('Offline attendance storage is unavailable in this browser.');
         const queued = await window.SAOfflineAttendance.queueScan(scan.rollNo, scan.capturedAt);
+        if (queued.duplicate) {
+            showScanResult({
+                success: true,
+                already: true,
+                name: queued.student?.name || scan.rollNo,
+                roll: scan.rollNo,
+                message: queued.localMessage
+            });
+            return;
+        }
         const eventId = String(queued.event?.event_id || '');
         if (navigator.onLine && eventId) foregroundEventIds.add(eventId);
         showScanResult({
