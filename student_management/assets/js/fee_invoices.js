@@ -2674,7 +2674,7 @@ window.FinanceModule = window.FinanceModule || {};
         const modalBody = modalElement.querySelector('.modal-body');
         if (window.SAInvoiceLedgerLoader) window.SAInvoiceLedgerLoader.show(modalBody);
         else if (window.SASkeleton) window.SASkeleton.show(modalBody, 'ledger', 'Loading student financial ledger');
-        else body.innerHTML = '<tr><td colspan="9" class="text-center py-5"><div class="spinner-border spinner-border-sm text-primary"></div></td></tr>';
+        else body.innerHTML = '<tr><td colspan="10" class="text-center py-5"><div class="spinner-border spinner-border-sm text-primary"></div></td></tr>';
         const fd = new FormData();
         fd.append('action', 'get_student_ledger');
         fd.append('student_id', studentId);
@@ -2722,9 +2722,12 @@ window.FinanceModule = window.FinanceModule || {};
                     }
                 }
                 body.innerHTML = '';
-                if (!d.history || d.history.length === 0) { body.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-muted small">No history found.</td></tr>'; }
+                if (!d.history || d.history.length === 0) { body.innerHTML = '<tr><td colspan="10" class="text-center py-4 text-muted small">No history found.</td></tr>'; }
                 else {
                     d.history.forEach(row => {
+                        const yearNo = Number(row.academic_year_no || 0);
+                        const yearLabel = ({1: '1st Year', 2: '2nd Year', 3: '3rd Year'})[yearNo] || 'Other';
+                        const yearSession = row.academic_session_name ? `<div class="small text-muted">${escapeHtml(row.academic_session_name)}</div>` : '';
                         const issueDate = formatDisplayDate(row.issue_date || row.created_at, 'N/A');
                         const dueDate = formatDisplayDate(row.due_date, 'N/A');
                         const receivedDate = formatDisplayDate(row.received_date, '—');
@@ -2741,7 +2744,7 @@ window.FinanceModule = window.FinanceModule || {};
                         const statusBadge = `<span class="badge rounded-pill ${statusStyle[0]} bg-opacity-10 ${statusStyle[1]} px-3 fees-status-small">${statusStyle[2]}</span>`;
                         const rowBalance = Math.max(0, parseFloat(row.balance_amount ?? (parseFloat(row.total_amount) - parseFloat(row.paid_amount))));
                         const tr = document.createElement('tr');
-                        tr.innerHTML = `<td class="small py-3 ps-3 text-muted">${issueDate}</td><td class="small py-3 text-muted">${dueDate}</td><td class="small py-3 text-muted">${receivedDate}</td><td><div class="fw-bold text-dark small">${safeTitle}</div></td><td class="small fw-bold text-end">${window.INST_CURRENCY_CODE} ${parseFloat(row.total_amount).toLocaleString()}</td><td class="small text-muted text-end">${window.INST_CURRENCY_CODE} ${parseFloat(row.discount_amount || 0).toLocaleString()}</td><td class="small text-success fw-bold text-end">${window.INST_CURRENCY_CODE} ${parseFloat(row.paid_amount).toLocaleString()}</td><td class="small fw-bold text-end ${rowBalance > 0 ? 'text-danger' : 'text-success'}">${window.INST_CURRENCY_CODE} ${rowBalance.toLocaleString()}</td><td class="text-center">${statusBadge}</td>`;
+                        tr.innerHTML = `<td class="small py-3 ps-3"><strong>${yearLabel}</strong>${yearSession}</td><td class="small py-3 text-muted">${issueDate}</td><td class="small py-3 text-muted">${dueDate}</td><td class="small py-3 text-muted">${receivedDate}</td><td><div class="fw-bold text-dark small">${safeTitle}</div></td><td class="small fw-bold text-end">${window.INST_CURRENCY_CODE} ${parseFloat(row.total_amount).toLocaleString()}</td><td class="small text-muted text-end">${window.INST_CURRENCY_CODE} ${parseFloat(row.discount_amount || 0).toLocaleString()}</td><td class="small text-success fw-bold text-end">${window.INST_CURRENCY_CODE} ${parseFloat(row.paid_amount).toLocaleString()}</td><td class="small fw-bold text-end ${rowBalance > 0 ? 'text-danger' : 'text-success'}">${window.INST_CURRENCY_CODE} ${rowBalance.toLocaleString()}</td><td class="text-center">${statusBadge}</td>`;
                         body.appendChild(tr);
                     });
                 }
@@ -2789,6 +2792,9 @@ window.FinanceModule = window.FinanceModule || {};
                         sourceToolbar.classList.toggle('d-flex', window.ledgerCollectionTargets.length > 0);
                     }
                     d.payments.forEach(pay => {
+                        const yearNo = Number(pay.academic_year_no || 0);
+                        const yearLabel = ({1: '1st Year', 2: '2nd Year', 3: '3rd Year'})[yearNo] || 'Other';
+                        const yearSession = pay.academic_session_name ? `<div class="small text-muted">${escapeHtml(pay.academic_session_name)}</div>` : '';
                         const issueDate = formatDisplayDate(pay.invoice_issue_date, 'N/A');
                         const dueDate = formatDisplayDate(pay.invoice_due_date, 'N/A');
                         const payDate = formatDisplayDate(pay.payment_date, 'N/A');
@@ -2814,10 +2820,10 @@ window.FinanceModule = window.FinanceModule || {};
                             ? '<div class="small fw-normal text-muted">No individual receipt record</div>'
                             : `<div><a href="${window.FEE_PAYMENT_RECEIPT_URL || 'print-fee-payment-receipt'}?payment_id=${encodeURIComponent(pay.id)}" target="_blank" rel="noopener" class="small fw-normal"><i class="fas fa-print me-1"></i>Receipt #${pay.id}</a></div>`;
                         const invoiceSuffix = pay.invoice_id ? ` <span class="text-muted">#${pay.invoice_id}</span>` : '';
-                        tr.innerHTML = `<td data-label="Issue date" class="py-3 ps-3 text-muted ledger-date-cell"><div>${issueDate}</div>${correctIssueDateButton}</td><td data-label="Due date" class="py-3 text-muted ledger-date-cell">${dueDate}</td><td data-label="Received date" class="py-3 text-muted ledger-date-cell"><div>${payDate}</div>${correctDateButton}</td><td data-label="Invoice reference" class="py-3 fw-bold text-dark">${safePayTitle}${invoiceSuffix}${receiptLink}</td><td data-label="Source / remarks"><span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle">${safeSource}</span><div class="small text-muted mt-1">${safeNotes}</div></td><td data-label="Method"><span class="badge bg-light text-dark border">${safeMethod.toUpperCase()}</span></td><td data-label="Amount" class="py-3 text-end fw-bold text-success pe-3"><div class="d-flex align-items-center justify-content-end gap-3"><span>${window.INST_CURRENCY_SYMBOL} ${parseFloat(pay.amount).toLocaleString()}</span>${voidButton}</div></td>`;
+                        tr.innerHTML = `<td data-label="Academic year" class="py-3 ps-3"><strong>${yearLabel}</strong>${yearSession}</td><td data-label="Issue date" class="py-3 text-muted ledger-date-cell"><div>${issueDate}</div>${correctIssueDateButton}</td><td data-label="Due date" class="py-3 text-muted ledger-date-cell">${dueDate}</td><td data-label="Received date" class="py-3 text-muted ledger-date-cell"><div>${payDate}</div>${correctDateButton}</td><td data-label="Invoice reference" class="py-3 fw-bold text-dark">${safePayTitle}${invoiceSuffix}${receiptLink}</td><td data-label="Source / remarks"><span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle">${safeSource}</span><div class="small text-muted mt-1">${safeNotes}</div></td><td data-label="Method"><span class="badge bg-light text-dark border">${safeMethod.toUpperCase()}</span></td><td data-label="Amount" class="py-3 text-end fw-bold text-success pe-3"><div class="d-flex align-items-center justify-content-end gap-3"><span>${window.INST_CURRENCY_SYMBOL} ${parseFloat(pay.amount).toLocaleString()}</span>${voidButton}</div></td>`;
                         payBody.appendChild(tr);
                     });
-                } else { payBody.innerHTML = '<tr><td colspan="7" class="text-center py-5 text-muted small">No payment records found.</td></tr>'; }
+                } else { payBody.innerHTML = '<tr><td colspan="8" class="text-center py-5 text-muted small">No payment records found.</td></tr>'; }
             } else { if (typeof showToast === 'function') showToast(d.message, 'danger'); }
         })
         .catch(err => {

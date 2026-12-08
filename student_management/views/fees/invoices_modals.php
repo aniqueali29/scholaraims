@@ -1368,7 +1368,7 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
                         <div class="table-responsive ledger-table-wrap"><table class="table ledger-table align-middle"><thead><tr><th>Package / Terms</th><th class="text-end">Contract</th><th class="text-end">Paid</th><th class="text-end">Issued</th><th class="text-end">Unbilled</th><th>Next payment</th></tr></thead><tbody id="ledgerArrangementBody"></tbody></table></div>
                     </div>
                     <div class="tab-pane fade show active" id="tab-invoices" role="tabpanel" aria-labelledby="ledgerInvoicesTab" tabindex="0">
-                        <div class="table-responsive ledger-table-wrap"><table id="ledgerTable" class="table ledger-table align-middle"><thead><tr><th>Issue Date</th><th>Due Date</th><th>Last Received</th><th>Invoice title</th><th class="text-end">Billed</th><th class="text-end">Discount</th><th class="text-end">Paid</th><th class="text-end">Balance</th><th class="text-center">Status</th></tr></thead><tbody id="ledgerTableBody"></tbody></table></div>
+                        <div class="table-responsive ledger-table-wrap"><table id="ledgerTable" class="table ledger-table align-middle"><thead><tr><th>Academic Year</th><th>Issue Date</th><th>Due Date</th><th>Last Received</th><th>Invoice title</th><th class="text-end">Billed</th><th class="text-end">Discount</th><th class="text-end">Paid</th><th class="text-end">Balance</th><th class="text-center">Status</th></tr></thead><tbody id="ledgerTableBody"></tbody></table></div>
                     </div>
                     <div class="tab-pane fade" id="tab-payments" role="tabpanel" aria-labelledby="ledgerPaymentsTab" tabindex="0">
                         <?php if (!empty($can_correct_collection_sources)): ?>
@@ -1383,7 +1383,7 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
                             </div>
                         </div>
                         <?php endif; ?>
-                        <div class="table-responsive ledger-table-wrap"><table id="ledgerPaymentTable" class="table ledger-table align-middle"><thead><tr><th>Issue Date</th><th>Due Date</th><th>Received Date</th><th>Invoice reference</th><th>Source / Remarks</th><th>Method</th><th class="text-end">Amount</th></tr></thead><tbody id="ledgerPaymentBody"></tbody></table></div>
+                        <div class="table-responsive ledger-table-wrap"><table id="ledgerPaymentTable" class="table ledger-table align-middle"><thead><tr><th>Academic Year</th><th>Issue Date</th><th>Due Date</th><th>Received Date</th><th>Invoice reference</th><th>Source / Remarks</th><th>Method</th><th class="text-end">Amount</th></tr></thead><tbody id="ledgerPaymentBody"></tbody></table></div>
                     </div>
                 </div>
             </div>

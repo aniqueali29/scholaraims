@@ -1191,7 +1191,7 @@ class FeePaymentService {
 
         $invoiceSessionSql = $ledgerSessionId !== null ? ' AND fi.session_id = ?' : '';
 
-        $i_stmt = $this->conn->prepare("SELECT fi.id, fi.title, fi.fee_plan_id, fi.fee_assignment_id, fi.installment_group_id, fi.total_amount, fi.paid_amount, GREATEST(fi.total_amount - fi.paid_amount, 0) AS balance_amount, GREATEST(COALESCE(fi.discount_amount, 0), COALESCE(it_disc.item_discount, 0)) AS discount_amount, fi.discount_reason, fi.due_date, fi.status, COALESCE(fi.issued_at, fi.created_at) AS issue_date, (SELECT MAX(COALESCE(fp_last.payment_date, DATE(fp_last.created_at))) FROM fee_payments fp_last WHERE fp_last.invoice_id = fi.id AND fp_last.institution_id = fi.institution_id AND fp_last.status = 'captured') AS received_date, fi.created_at, EXISTS (SELECT 1 FROM fee_invoice_items linked_item WHERE linked_item.institution_id = fi.institution_id AND linked_item.invoice_id = fi.id AND linked_item.fee_assignment_id IS NOT NULL) AS has_assignment_item FROM fee_invoices fi LEFT JOIN (SELECT invoice_id, SUM(discount_amount) as item_discount FROM fee_invoice_items WHERE institution_id = ? GROUP BY invoice_id) it_disc ON it_disc.invoice_id = fi.id WHERE fi.student_id = ? AND fi.institution_id = ?{$invoiceSessionSql} ORDER BY COALESCE(fi.issued_at, fi.created_at) DESC, fi.id DESC");
+        $i_stmt = $this->conn->prepare("SELECT fi.id, fi.title, fi.academic_year_no, ax.name AS academic_session_name, fi.fee_plan_id, fi.fee_assignment_id, fi.installment_group_id, fi.total_amount, fi.paid_amount, GREATEST(fi.total_amount - fi.paid_amount, 0) AS balance_amount, GREATEST(COALESCE(fi.discount_amount, 0), COALESCE(it_disc.item_discount, 0)) AS discount_amount, fi.discount_reason, fi.due_date, fi.status, COALESCE(fi.issued_at, fi.created_at) AS issue_date, (SELECT MAX(COALESCE(fp_last.payment_date, DATE(fp_last.created_at))) FROM fee_payments fp_last WHERE fp_last.invoice_id = fi.id AND fp_last.institution_id = fi.institution_id AND fp_last.status = 'captured') AS received_date, fi.created_at, EXISTS (SELECT 1 FROM fee_invoice_items linked_item WHERE linked_item.institution_id = fi.institution_id AND linked_item.invoice_id = fi.id AND linked_item.fee_assignment_id IS NOT NULL) AS has_assignment_item FROM fee_invoices fi LEFT JOIN academic_sessions ax ON ax.id = fi.session_id AND ax.institution_id = fi.institution_id LEFT JOIN (SELECT invoice_id, SUM(discount_amount) as item_discount FROM fee_invoice_items WHERE institution_id = ? GROUP BY invoice_id) it_disc ON it_disc.invoice_id = fi.id WHERE fi.student_id = ? AND fi.institution_id = ?{$invoiceSessionSql} ORDER BY COALESCE(fi.academic_year_no, 99), COALESCE(fi.issued_at, fi.created_at), fi.id");
 
         if ($ledgerSessionId !== null) {
             $i_stmt->bind_param("iiii", $this->institutionId, $studentId, $this->institutionId, $ledgerSessionId);
@@ -1345,7 +1345,7 @@ class FeePaymentService {
         unset($sectionTotals);
 
         $paymentSessionSql = $ledgerSessionId !== null ? ' AND i.session_id = ?' : '';
-        $p_stmt = $this->conn->prepare("SELECT p.*, i.title AS invoice_title, COALESCE(i.issued_at, i.created_at) AS invoice_issue_date, i.due_date AS invoice_due_date,
+        $p_stmt = $this->conn->prepare("SELECT p.*, i.title AS invoice_title, i.academic_year_no, ax.name AS academic_session_name, COALESCE(i.issued_at, i.created_at) AS invoice_issue_date, i.due_date AS invoice_due_date,
                                          sca.credit_id AS student_credit_id, er.receipt_code AS emergency_receipt_code,
                                          er.received_date AS emergency_received_date, sfc.original_amount AS emergency_original_amount,
                                          CASE
@@ -1356,6 +1356,7 @@ class FeePaymentService {
                                          END AS payment_source
                                   FROM fee_payments p
                                   JOIN fee_invoices i ON p.invoice_id = i.id AND i.institution_id = p.institution_id
+                                  LEFT JOIN academic_sessions ax ON ax.id = i.session_id AND ax.institution_id = i.institution_id
                                   LEFT JOIN student_fee_plan_assignments a ON a.id = i.fee_assignment_id AND a.institution_id = i.institution_id
                                   LEFT JOIN fee_plans fp ON fp.id = COALESCE(a.fee_plan_id, i.fee_plan_id) AND fp.institution_id = i.institution_id
                                   LEFT JOIN student_fee_credit_applications sca ON sca.fee_payment_id = p.id AND sca.institution_id = p.institution_id AND sca.reversed_at IS NULL

@@ -314,6 +314,7 @@ try {
     $tenantB = $institutionIds[2];
     $sessionA = $sessionIds[1];
     $sessionB = $sessionIds[2];
+    $sessionNameA = "{$prefix}Session_1";
 
     // Create User in Tenant A
     $adminEmail = strtolower($prefix) . "admin@example.invalid";
@@ -1202,6 +1203,7 @@ try {
         $expectedBalance = max(0, (float)$historyRow['total_amount'] - (float)$historyRow['paid_amount']);
         payment_test_assert(abs((float)$historyRow['balance_amount'] - $expectedBalance) < 0.01, "Ledger row balance matches total minus paid for invoice {$historyRow['id']}");
         payment_test_assert(!empty($historyRow['issue_date']) && !empty($historyRow['due_date']), "Ledger invoice exposes issue and due dates for invoice {$historyRow['id']}");
+        payment_test_assert(array_key_exists('academic_year_no', $historyRow) && ($historyRow['academic_session_name'] ?? '') === $sessionNameA, "Ledger invoice identifies its academic year and session");
     }
 
     // Payments (only captured, voided excluded)
@@ -1211,6 +1213,7 @@ try {
         payment_test_assert(!empty($p['invoice_title']), "Payment row has joined invoice_title");
         payment_test_assert(!empty($p['payment_source']), "Payment row has a source label");
         payment_test_assert(!empty($p['invoice_issue_date']) && !empty($p['invoice_due_date']) && !empty($p['payment_date']), "Payment history exposes issue, due, and received dates");
+        payment_test_assert(array_key_exists('academic_year_no', $p) && ($p['academic_session_name'] ?? '') === $sessionNameA, "Payment history identifies its academic year and session");
     }
     $remarkLedgerRows = array_values(array_filter(
         $ledger['payments'],
