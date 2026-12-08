@@ -1405,6 +1405,7 @@ CREATE TABLE `global_attendance` (
   `att_date` date NOT NULL,
   `checkin_time` time DEFAULT NULL,
   `checkout_time` time DEFAULT NULL,
+  `checkout_is_administrative` tinyint(1) NOT NULL DEFAULT 0,
   `status` enum('present','absent','late','leave') DEFAULT 'present',
   `absence_alert_sent` tinyint(1) DEFAULT 0,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),

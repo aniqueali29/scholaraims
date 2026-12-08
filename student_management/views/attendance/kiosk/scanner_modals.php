@@ -3,6 +3,32 @@
  * View Partial: Kiosk Manual Search & Camera Viewfinder Modals
  */
 ?>
+<?php if (!empty($canConfigureAttendance)): ?>
+<div class="modal fade" id="bulkCheckoutModal" tabindex="-1" aria-labelledby="bulkCheckoutTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" id="bulkCheckoutForm">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="bulkCheckoutTitle">Bulk Checkout</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p id="bulkCheckoutPreview" role="status"></p>
+                <p class="text-muted small">Assign one administrative checkout time to the open check-ins shown above.</p>
+                <label class="form-label" for="bulkCheckoutTime">Checkout time</label>
+                <input class="form-control mb-3" type="time" id="bulkCheckoutTime" name="time" required>
+                <label class="form-label" for="bulkCheckoutReason">Reason for correction</label>
+                <textarea class="form-control" id="bulkCheckoutReason" name="reason" maxlength="250" rows="2" required></textarea>
+                <p id="bulkCheckoutError" role="alert" class="text-danger small mt-2 mb-0"></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary" disabled>Close open check-ins</button>
+            </div>
+        </form>
+    </div>
+</div>
+<?php endif; ?>
+
 <!-- Manual Search Modal -->
 <div class="modal fade" id="manualSearchModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">

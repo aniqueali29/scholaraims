@@ -496,7 +496,7 @@
             }
 
             const checkIn = st.checkin_time ? formatTime(st.checkin_time) : (st.time ? formatTime(st.time) : '');
-            const checkOut = st.checkout_time ? ` / ${formatTime(st.checkout_time)}` : '';
+            const checkOut = st.checkout_time ? ` / ${formatTime(st.checkout_time)}${Number(st.checkout_is_administrative) === 1 ? ' (Admin)' : ''}` : '';
             const fullTime = checkIn ? `${checkIn}${checkOut}` : '—';
             const studentName = escapeHtml(st.name || st.student_name || 'Unknown');
             const rollNo = escapeHtml(st.roll_no || '--');
@@ -585,7 +585,7 @@
         students.forEach((s, idx) => {
             const st = s.status || 'unmarked';
             const checkIn = s.checkin_time ? formatTime(s.checkin_time) : (s.time ? formatTime(s.time) : '—');
-            const checkOut = s.checkout_time ? ` / ${formatTime(s.checkout_time)}` : '';
+            const checkOut = s.checkout_time ? ` / ${formatTime(s.checkout_time)}${Number(s.checkout_is_administrative) === 1 ? ' (Admin)' : ''}` : '';
             const time = `${checkIn}${checkOut}`;
             rowsHtml += `
                 <tr>

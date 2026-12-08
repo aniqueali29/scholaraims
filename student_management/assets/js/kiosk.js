@@ -39,6 +39,82 @@
         return data;
     }
 
+    const bulkCheckoutForm = document.getElementById('bulkCheckoutForm');
+    if (bulkCheckoutForm && !bulkCheckoutForm.dataset.bound) {
+        bulkCheckoutForm.dataset.bound = '1';
+        const modal = document.getElementById('bulkCheckoutModal');
+        const summary = document.getElementById('bulkCheckoutPreview');
+        const errorMessage = document.getElementById('bulkCheckoutError');
+        const submit = bulkCheckoutForm.querySelector('[type="submit"]');
+        let preview = null;
+        let requestVersion = 0;
+        let saving = false;
+
+        async function bulkRequest(action, body) {
+            body.set('action', action);
+            body.set('ajax', '1');
+            body.set('csrf_token', getCsrfToken());
+            const response = await fetch('global_attendance.php', { method: 'POST', body });
+            const result = await parseAttendanceJson(response, 'Bulk checkout is unavailable.');
+            if (!result.success) throw new Error(result.message || 'Bulk checkout is unavailable.');
+            return result;
+        }
+
+        async function loadBulkPreview() {
+            const version = ++requestVersion;
+            const date = document.getElementById('selectedDate').value;
+            preview = null;
+            submit.disabled = true;
+            summary.textContent = `Checking open check-ins for ${date}…`;
+            try {
+                const result = await bulkRequest('preview_bulk_checkout', new URLSearchParams({ date }));
+                if (version !== requestVersion) return;
+                preview = { date, fingerprint: result.fingerprint };
+                summary.textContent = result.count > 0
+                    ? `${result.count} open check-ins on ${date}. Latest check-in: ${formatTime(result.latest_checkin)}.`
+                    : `No open check-ins on ${date}.`;
+                submit.disabled = result.count === 0;
+            } catch (error) {
+                if (version !== requestVersion) return;
+                summary.textContent = '';
+                errorMessage.textContent = error.message;
+            }
+        }
+
+        modal.addEventListener('show.bs.modal', () => {
+            bulkCheckoutForm.reset();
+            errorMessage.textContent = '';
+            loadBulkPreview();
+        });
+        modal.addEventListener('hide.bs.modal', event => {
+            if (saving) event.preventDefault();
+            else ++requestVersion;
+        });
+        bulkCheckoutForm.addEventListener('submit', async event => {
+            event.preventDefault();
+            if (saving || submit.disabled || !preview) return;
+            saving = true;
+            submit.disabled = true;
+            errorMessage.textContent = '';
+            const body = new FormData(bulkCheckoutForm);
+            body.set('date', preview.date);
+            body.set('fingerprint', preview.fingerprint);
+            try {
+                const result = await bulkRequest('bulk_checkout', body);
+                saving = false;
+                bootstrap.Modal.getInstance(modal)?.hide();
+                window.showToast?.(result.message, 'success');
+                window.refreshStats?.();
+                window.refreshLogs?.();
+            } catch (error) {
+                errorMessage.textContent = error.message;
+                await loadBulkPreview();
+            } finally {
+                saving = false;
+            }
+        });
+    }
+
     async function commitScanLocally(scan) {
         if (!window.SAOfflineAttendance) throw new Error('Offline attendance storage is unavailable in this browser.');
         const queued = await window.SAOfflineAttendance.queueScan(scan.rollNo, scan.capturedAt);
@@ -531,6 +607,7 @@
     function renderLogRow(log) {
         const cTime = log.checkin_time ? formatTime(log.checkin_time) : '--';
         const oTime = log.checkout_time ? formatTime(log.checkout_time) : '--';
+        const administrative = Number(log.checkout_is_administrative) === 1 ? ' (Admin)' : '';
         const deleteButton = window.kioskCanDeleteLogs
             ? `<button type='button' class='btn btn-sm text-danger border-0 bg-transparent' data-global-attendance-action='delete-entry' data-id='${encodeURIComponent(log.id || '')}'><i class='fas fa-trash-alt'></i></button>`
             : '';
@@ -547,7 +624,7 @@
                 ${log.program_name ? `<span class="text-muted"> / ${escapeHtml(log.program_name)}</span>` : ''}
             </td>
             <td class="log-in-col text-nowrap">${checkinBadge}</td>
-            <td class="log-out-col text-nowrap">${oTime !== '--' ? `<span class='badge bg-primary bg-opacity-10 text-primary fw-bold p-1 px-2'><i class='fas fa-sign-out-alt me-1'></i> ${oTime}</span>` : `<span class='text-muted'>${oTime}</span>`}</td>
+            <td class="log-out-col text-nowrap">${oTime !== '--' ? `<span class='badge bg-primary bg-opacity-10 text-primary fw-bold p-1 px-2'><i class='fas fa-sign-out-alt me-1'></i> ${oTime}${administrative}</span>` : `<span class='text-muted'>${oTime}</span>`}</td>
             <td class="log-action-col pe-4 text-end">${deleteButton}</td>
         </tr>`;
     }
