@@ -39,6 +39,7 @@
   const rosterStatus = document.getElementById('rosterStatus');
   const retrySync = document.getElementById('retrySync');
   const viewQueue = document.getElementById('viewQueue');
+  const viewStudentsCard = document.getElementById('viewStudentsCard');
   const viewPendingCard = document.getElementById('viewPendingCard');
   const viewReviewCard = document.getElementById('viewReviewCard');
   const viewMarkedCard = document.getElementById('viewMarkedCard');
@@ -47,12 +48,14 @@
   const queueModalEyebrow = document.getElementById('queueModalEyebrow');
   const queueModalTitle = document.getElementById('queueModalTitle');
   const queueModalDescription = document.getElementById('queueModalDescription');
+  const queueColumnTime = document.getElementById('queueColumnTime');
+  const queueColumnAction = document.getElementById('queueColumnAction');
+  const queueColumnStatus = document.getElementById('queueColumnStatus');
   const queueRows = document.getElementById('queueRows');
   const submitScan = scanForm.querySelector('button[type="submit"]');
   let wakeLock = null;
   let terminalTimeZone = 'Asia/Karachi';
   let startupClockWarning = false;
-  let scanDebounceMs = 3000;
   let stripLeadingZeros = false;
   let soundTone = 'crystal_beep';
   let scanResultDurationMs = 3000;
@@ -60,8 +63,6 @@
   let audioContext = null;
   let runtimeConfig = null;
   let selectedClass = '';
-  let lastQueuedRoll = '';
-  let lastQueuedAt = 0;
   let scanResultTimer = 0;
   let activeForegroundEventId = '';
 
@@ -266,7 +267,6 @@
       institutionLogo.src = '../assets/img/scholaraims_favicon.png';
     };
     terminalTimeZone = config.timeZone || 'Asia/Karachi';
-    scanDebounceMs = Math.max(1000, Math.min(10000, Number(config.scanDebounceSeconds || 3) * 1000));
     scanResultDurationMs = Math.max(1000, Math.min(30000, Number(config.scanResultPopupSeconds || 3) * 1000));
     scanResultModal.style.setProperty('--scan-result-duration', `${scanResultDurationMs}ms`);
     stripLeadingZeros = Boolean(config.stripLeadingZeros);
@@ -291,7 +291,7 @@
   function loadEngine() {
     return new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = '../assets/js/kiosk_offline.js?v=58';
+      script.src = '../assets/js/kiosk_offline.js?v=59';
       script.onload = resolve;
       script.onerror = () => reject(new Error('The offline attendance engine could not be loaded.'));
       document.head.appendChild(script);
@@ -454,19 +454,23 @@
     input.value = '';
     if (!rollNo) return;
     if (stripLeadingZeros) rollNo = rollNo.replace(/^0+/, '') || '0';
-    if (rollNo === lastQueuedRoll && Date.now() - lastQueuedAt < scanDebounceMs) {
-      const duplicateMessage = `${rollNo}: duplicate scan ignored.`;
-      setResult(duplicateMessage, 'success');
-      showScanResult({ type: 'warning', state: 'DUPLICATE IGNORED', name: 'Already scanned', rollNo, message: duplicateMessage });
-      playFeedback('warning');
-      input.focus({ preventScroll: true });
-      return;
-    }
     try {
       const queued = await window.SAOfflineAttendance.queueScan(rollNo);
-      lastQueuedRoll = rollNo;
-      lastQueuedAt = Date.now();
       const student = queued.student || null;
+      if (queued.duplicate) {
+        setResult(`${rollNo}: ${queued.localMessage}`, 'success');
+        showScanResult({
+          type: 'warning',
+          state: 'DUPLICATE IGNORED',
+          name: student?.name || 'Already scanned',
+          rollNo,
+          className: student?.class_name || '',
+          section: student?.section || '',
+          message: queued.localMessage
+        });
+        playFeedback('warning');
+        return;
+      }
       const studentMeta = [student?.name, student?.class_name, student?.section].filter(Boolean).join(' · ');
       const outcomeType = student && !queued.policyWarning ? 'success' : 'warning';
       const outcomeMessage = queued.policyWarning
@@ -475,30 +479,20 @@
           ? `${studentMeta}: saved on this device.`
           : `${rollNo}: saved, but not found in the cached roster. The server will verify it.`);
       setResult(outcomeMessage, outcomeType);
+      activeForegroundEventId = String(queued.event?.event_id || '');
+      showScanResult({
+        type: outcomeType,
+        state: queued.localAction === 'checkout' ? 'CHECKOUT SAVED LOCALLY' : (queued.localAction === 'checkin' ? 'CHECK-IN SAVED LOCALLY' : 'SAVED FOR VERIFICATION'),
+        name: student?.name || 'Unknown card',
+        rollNo,
+        className: student?.class_name || '',
+        section: student?.section || '',
+        message: queued.localMessage
+      });
+      playFeedback(student && !queued.policyWarning ? 'success' : 'warning', student?.name || '');
       if (terminalOnline) {
-        activeForegroundEventId = String(queued.event?.event_id || '');
-        showScanResult({
-          type: 'pending',
-          state: 'VERIFYING ATTENDANCE',
-          name: student?.name || rollNo,
-          rollNo,
-          className: student?.class_name || '',
-          section: student?.section || '',
-          message: 'Checking this scan with the attendance server…',
-          autoClose: false
-        });
         window.SAOfflineAttendance.syncPending().then(data => {
-          if (!data?.offline || activeForegroundEventId !== String(queued.event?.event_id || '')) return;
-          activeForegroundEventId = '';
-          showScanResult({
-            type: queued.policyWarning ? 'warning' : 'success',
-            state: queued.localAction === 'checkout' ? 'CHECKOUT SAVED LOCALLY' : (queued.localAction === 'checkin' ? 'CHECK-IN SAVED LOCALLY' : 'SAVED FOR VERIFICATION'),
-            name: student?.name || 'Unknown card',
-            rollNo,
-            className: student?.class_name || '',
-            section: student?.section || '',
-            message: queued.localMessage
-          });
+          if (data?.offline && activeForegroundEventId === String(queued.event?.event_id || '')) activeForegroundEventId = '';
         }).catch(error => {
           activeForegroundEventId = '';
           if (error.status === 401) {
@@ -512,17 +506,6 @@
           showScanResult({ type: 'warning', state: 'SYNC DELAYED', name: student?.name || rollNo, rollNo, message: delayedMessage });
           playFeedback('warning');
         });
-      } else {
-        showScanResult({
-          type: outcomeType,
-          state: queued.localAction === 'checkout' ? 'CHECKOUT SAVED LOCALLY' : (queued.localAction === 'checkin' ? 'CHECK-IN SAVED LOCALLY' : 'SAVED FOR VERIFICATION'),
-          name: student?.name || 'Unknown card',
-          rollNo,
-          className: student?.class_name || '',
-          section: student?.section || '',
-          message: queued.localMessage
-        });
-        playFeedback(student && !queued.policyWarning ? 'success' : 'warning', student?.name || '');
       }
     } catch (error) {
       const errorMessage = error.message || 'The scan could not be saved.';
@@ -539,8 +522,11 @@
   });
 
   async function openScanRecords(recordStatus) {
-    const records = await window.SAOfflineAttendance.getScanRecords(recordStatus);
+    const records = recordStatus === 'students'
+      ? (await window.SAOfflineAttendance.getRosterStudents()).map(student => ({ roll_no: student.roll_no, student }))
+      : await window.SAOfflineAttendance.getScanRecords(recordStatus);
     const labels = {
+      students: ['Cached roster', 'Total students', 'Students currently available to this offline attendance terminal.'],
       pending: ['Terminal storage', 'Pending attendance', 'Saved locally and waiting for the attendance server.'],
       review: ['Needs attention', 'Attendance review', 'The server rejected these scans. Review the reason and correct attendance from the protected records screen if required.'],
       processed: ['Server verified', 'Marked attendance', 'These scans were accepted or recognized by the attendance server today.']
@@ -549,15 +535,19 @@
     queueModalEyebrow.textContent = eyebrow;
     queueModalTitle.textContent = title;
     queueModalDescription.textContent = description;
+    const showingStudents = recordStatus === 'students';
+    queueColumnTime.textContent = showingStudents ? 'Check-in' : 'Captured';
+    queueColumnAction.textContent = showingStudents ? 'Check-out' : 'Action';
+    queueColumnStatus.textContent = showingStudents ? 'Attendance' : 'Status / result';
     queueRows.replaceChildren();
     if (!records.length) {
       const row = queueRows.insertRow();
       const cell = row.insertCell();
       cell.colSpan = 4;
       cell.className = 'queue-empty';
-      cell.textContent = `No ${recordStatus} attendance scans for today.`;
+      cell.textContent = showingStudents ? 'No students are cached on this terminal.' : `No ${recordStatus} attendance scans for today.`;
     } else {
-      records.slice(0, 250).forEach(item => {
+      (showingStudents ? records : records.slice(0, 250)).forEach(item => {
         const row = queueRows.insertRow();
         const studentCell = row.insertCell();
         const studentName = document.createElement('strong');
@@ -565,10 +555,12 @@
         const studentMeta = document.createElement('small');
         studentMeta.textContent = [item.roll_no, item.result_class || item.student?.class_name, item.result_section || item.student?.section].filter(Boolean).join(' · ');
         studentCell.append(studentName, studentMeta);
-        row.insertCell().textContent = item.captured_at || 'Unknown';
-        row.insertCell().textContent = item.result_action || item.action_hint || 'Server verification';
+        row.insertCell().textContent = showingStudents ? (item.student?.checkin_time || '—') : (item.captured_at || 'Unknown');
+        row.insertCell().textContent = showingStudents ? (item.student?.checkout_time || '—') : (item.result_action || item.action_hint || 'Server verification');
         const state = row.insertCell();
-        state.textContent = recordStatus === 'processed'
+        state.textContent = showingStudents
+          ? (item.student?.attendance_status || 'Not marked')
+          : recordStatus === 'processed'
           ? (item.result_status || 'Processed')
           : (recordStatus === 'review' ? 'Review required' : `${Number(item.attempts || 0)} attempt(s)`);
         const detail = item.result_message || item.error || '';
@@ -583,6 +575,7 @@
   }
 
   const showRecords = recordStatus => openScanRecords(recordStatus).catch(error => setResult(error.message, 'error'));
+  viewStudentsCard.addEventListener('click', () => showRecords('students'));
   viewQueue.addEventListener('click', () => showRecords('pending'));
   viewPendingCard.addEventListener('click', () => showRecords('pending'));
   viewReviewCard.addEventListener('click', () => showRecords('review'));
@@ -643,7 +636,7 @@
         window.SAOfflineAttendance.syncPending().catch(console.error);
         window.dispatchEvent(new CustomEvent('attendance-offline-synced', { detail: event.data.detail || {} }));
       });
-      navigator.serviceWorker.register('sw.js?v=58', { updateViaCache: 'none' }).then(registration => registration.update()).catch(console.error);
+      navigator.serviceWorker.register('sw.js?v=59', { updateViaCache: 'none' }).then(registration => registration.update()).catch(console.error);
     }
     let config = await registryConfig();
     if (!config?.deviceToken || !config?.apiUrl) {

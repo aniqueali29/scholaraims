@@ -3,6 +3,34 @@ const { test, expect } = require('@playwright/test');
 const path = require('path');
 
 test.describe('Offline attendance browser storage', () => {
+  test('ignores interleaved repeat scans inside the configured debounce window', async ({ page, context }) => {
+    const selectedDate = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit'
+    }).format(new Date());
+    await page.route('http://offline-attendance.test/', route => route.fulfill({ status: 200, contentType: 'text/html', body: '<html></html>' }));
+    await page.goto('http://offline-attendance.test/');
+    await page.evaluate(date => {
+      window.kioskOfflineContext = {
+        institutionId: 970001, sessionId: 970002, selectedDate: date,
+        scanDebounceSeconds: 10, serverReachable: false
+      };
+    }, selectedDate);
+    await context.setOffline(true);
+    await page.addScriptTag({ path: path.resolve(__dirname, '../../student_management/assets/js/kiosk_offline.js') });
+    const result = await page.evaluate(async () => {
+      await window.SAOfflineAttendance.initialize();
+      const first = await window.SAOfflineAttendance.queueScan('E2E_TEST_REPEAT_A');
+      await window.SAOfflineAttendance.queueScan('E2E_TEST_REPEAT_B');
+      const repeated = await window.SAOfflineAttendance.queueScan('E2E_TEST_REPEAT_A');
+      return {
+        first: first.duplicate || false,
+        repeated: repeated.duplicate || false,
+        pending: (await window.SAOfflineAttendance.getPendingScans()).length
+      };
+    });
+    expect(result).toEqual({ first: false, repeated: true, pending: 2 });
+  });
+
   test('classifies a cached checked-in student as an offline checkout', async ({ page, context }) => {
     const selectedDate = '2026-12-03';
     await page.route('http://offline-lifecycle.test/', route => route.fulfill({
@@ -568,6 +596,11 @@ test.describe('Offline attendance browser storage', () => {
     await expect(page.locator('#queueSummary')).toContainText('0 pending');
     await expect(page.locator('#totalStudentCount')).toHaveText('1');
     await expect(page.locator('#studentCountScope')).toHaveText('1st Year: 1 · 3rd Year: 0');
+    await page.locator('#viewStudentsCard').click();
+    await expect(page.locator('#queueModalTitle')).toHaveText('Total students');
+    await expect(page.locator('#queueRows')).toContainText('E2E TEST ONLINE STUDENT');
+    await expect(page.locator('#queueRows')).toContainText('54321');
+    await page.locator('#queueModalClose').click();
     await expect(page.getByRole('link', { name: 'Attendance records' })).toHaveAttribute('href', '../index.php?module=global_attendance_records.php');
     await expect(page.locator('#timeScheme')).toBeVisible();
     await expect(page.locator('#onTimeRange')).toHaveText('12:00 AM – 12:01 AM');
@@ -581,14 +614,13 @@ test.describe('Offline attendance browser storage', () => {
     await page.locator('#cardInput').fill('54321');
     await page.getByRole('button', { name: 'Submit' }).click();
     await expect(page.locator('#scanResultModal')).toBeVisible();
-    await expect(page.locator('#scanResultState')).toHaveText('VERIFYING ATTENDANCE');
-    await expect(page.locator('#scanResultVisual')).toHaveClass(/pending/);
+    await expect(page.locator('#scanResultState')).toHaveText('CHECK-IN SAVED LOCALLY');
+    await expect(page.locator('#scanResultVisual')).toHaveClass(/success/);
     await expect(page.locator('#scanResultState')).toHaveText('LATE ARRIVAL');
     await expect(page.locator('#scanResultMessage')).toHaveText('LATE CHECK-IN recorded successfully!');
     await expect(page.locator('#scanResultName')).toHaveText('E2E TEST ONLINE STUDENT');
     const onlineStates = await page.evaluate(() => window.__scanResultStates);
-    expect(onlineStates).toContain('VERIFYING ATTENDANCE');
-    expect(onlineStates).not.toContain('SAVED ON THIS DEVICE');
+    expect(onlineStates).toContain('CHECK-IN SAVED LOCALLY');
     await page.locator('#scanResultClose').click();
     await expect(page.locator('#markedCount')).toHaveText('1');
     await page.locator('#viewMarkedCard').click();
@@ -652,7 +684,7 @@ test.describe('Offline attendance browser storage', () => {
     })).toBe(1);
     await page.locator('#cardInput').fill('00054321');
     await page.getByRole('button', { name: 'Submit' }).click();
-    await expect(page.locator('#result')).toContainText('duplicate scan ignored');
+    await expect(page.locator('#result')).toContainText(/duplicate scan ignored/i);
     await expect.poll(() => page.evaluate(async () => {
       return new Promise((resolve, reject) => {
         const open = indexedDB.open('scholaraims-attendance-910001-device-910003', 1);
