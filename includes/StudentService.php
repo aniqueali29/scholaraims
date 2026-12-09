@@ -2686,7 +2686,6 @@ class StudentService {
                 'father_name' => 'Father/guardian name',
                 'gender' => 'Gender',
                 'dob' => 'Date of birth',
-                'cnic' => 'Student CNIC/B-Form',
                 'phone' => 'Student phone',
                 'parent_phone' => 'Parent/guardian phone',
                 'nationality' => 'Nationality',
