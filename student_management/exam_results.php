@@ -21,7 +21,7 @@ $institution_id = (int)$institution['id'];
 $user_role = $_SESSION['role'] ?? '';
 
 // Permission check
-$can_manage = checkPermission('exam_results') || checkPermission('grading') || checkPermission('performance');
+$can_manage = checkPermission('exam_results');
 if (!$can_manage) {
     if ($isAjax) {
         header('Content-Type: application/json');
