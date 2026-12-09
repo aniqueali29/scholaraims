@@ -1,6 +1,5 @@
 <?php
 
-require_once __DIR__ . '/../connection/db_config.php';
 require_once __DIR__ . '/../includes/StudentService.php';
 
 $passed = 0;
@@ -10,8 +9,7 @@ $assert = static function (bool $condition, string $message) use (&$passed, &$fa
     $condition ? $passed++ : $failed++;
 };
 
-$institutionId = (int)($conn->query('SELECT id FROM institutions ORDER BY id ASC LIMIT 1')->fetch_assoc()['id'] ?? 0);
-$service = new StudentService($conn, $institutionId);
+$service = (new ReflectionClass(StudentService::class))->newInstanceWithoutConstructor();
 $admissionModal = file_get_contents(__DIR__ . '/../student_management/views/students/modals/edit_student_modal.php');
 $createForm = file_get_contents(__DIR__ . '/../student_management/views/students/create_layout.php');
 
@@ -73,10 +71,12 @@ $assert(
 $minimumProfile['cnic'] = '';
 $missingIdentity = $service->getAdmissionProfileReadiness($minimumProfile);
 $assert(
-    empty($missingIdentity['complete'])
-        && in_array('Student CNIC/B-Form', $missingIdentity['missing_fields'] ?? [], true),
-    'A core identity field still blocks confirmation'
+    !empty($missingIdentity['complete'])
+        && !in_array('Student CNIC/B-Form', $missingIdentity['missing_fields'] ?? [], true),
+    'CNIC / B-Form is optional for admission confirmation'
 );
+$readinessSql = (new ReflectionMethod(StudentService::class, 'admissionProfileCompleteSql'))->invoke($service, 'students');
+$assert(!str_contains($readinessSql, 'students.cnic'), 'Admission queue SQL does not require a CNIC / B-Form');
 $minimumProfile['cnic'] = '42101-1234567-1';
 $minimumProfile['parent_phone'] = '';
 $missingGuardianPhone = $service->getAdmissionProfileReadiness($minimumProfile);
@@ -103,7 +103,9 @@ $assert(
 );
 $assert(
     !str_contains($admissionModal, 'Father CNIC <span class="text-danger">*</span>')
-        && !str_contains($admissionModal, 'Residential Address <span class="text-danger">*</span>'),
+        && !str_contains($admissionModal, 'Residential Address <span class="text-danger">*</span>')
+        && str_contains($admissionModal, 'CNIC / B-Form <span class="fw-normal text-muted">(Optional)</span>')
+        && str_contains($createForm, 'National ID / CNIC / B-Form <span class="fw-normal">(Optional)</span>'),
     'Optional fields remain unmarked'
 );
 

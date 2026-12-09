@@ -160,9 +160,9 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                         <div class="invalid-feedback small ps-2">Please enter a valid date of birth.</div>
                                     </div>
                                     <div class="col-12 col-md-6 col-xl-4">
-                                        <label class="form-label small text-muted fw-bold mb-1">National ID / CNIC / B-Form <span class="text-danger">*</span></label>
+                                        <label class="form-label small text-muted fw-bold mb-1">National ID / CNIC / B-Form <span class="fw-normal">(Optional)</span></label>
                                         <input type="text" class="form-control rounded-pill" name="cnic" id="create_cnic" placeholder="00000-0000000-0" value="<?= htmlspecialchars($formData['cnic'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
-                                        <div class="invalid-feedback small ps-2">Valid Pakistani CNIC / B-Form required (00000-0000000-0).</div>
+                                        <div class="invalid-feedback small ps-2">If provided, enter a valid Pakistani CNIC / B-Form (00000-0000000-0).</div>
                                     </div>
                                     <div class="col-12 col-md-6 col-xl-4">
                                         <label class="form-label small text-muted fw-bold mb-1">Religion</label>
