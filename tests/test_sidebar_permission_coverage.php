@@ -86,6 +86,17 @@ $examFiles = $sidebar
     . (string)file_get_contents($root . '/student_management/exam_results.php')
     . (string)file_get_contents($root . '/student_management/exam_results_ajax.php')
     . (string)file_get_contents($root . '/student_management/roll_number_settings.php');
+foreach ([
+    'student_management/exam_results.php' => '$can_manage',
+    'student_management/exam_results_ajax.php' => '$canManage',
+    'student_management/examination_dashboard.php' => '$canUseExamResults',
+    'student_management/views/layout/sidebar.php' => '$can_see_exam_results',
+] as $path => $flag) {
+    permissionCoverageAssert(
+        str_contains((string)file_get_contents($root . '/' . $path), $flag . " = checkPermission('exam_results');"),
+        "{$path} requires the explicit Exam & Sessional Marks grant"
+    );
+}
 permissionCoverageAssert(
     !str_contains($examFiles, "checkPermission('student_management')"),
     'Undefined student_management permission is removed'

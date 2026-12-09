@@ -40,7 +40,7 @@ $canViewStudents = checkPermission('exam_students');
 $canManageStudents = $canViewStudents && checkPermission('exam_students_manage');
 $canUseRollNumbers = checkPermission('roll_number_settings');
 $canUseAdmitCards = isModuleEnabled('admit_cards', $institution) && checkPermission('admit_card_builder');
-$canUseExamResults = checkPermission('exam_results') || checkPermission('grading') || checkPermission('performance');
+$canUseExamResults = checkPermission('exam_results');
 $canUseIdCards = isModuleEnabled('id_cards', $institution) && checkPermission('id_card_builder');
 $canUseQrGenerator = isModuleEnabled('qr_generator', $institution)
     && (checkPermission('qr_generator') || checkPermission('id_card_builder'));

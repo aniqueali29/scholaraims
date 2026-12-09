@@ -30,7 +30,7 @@ $institutionId = (int)$institution['id'];
 $userId = (int)$_SESSION['user_id'];
 
 // Permission check
-$canManage = checkPermission('exam_results') || checkPermission('grading') || checkPermission('performance');
+$canManage = checkPermission('exam_results');
 if (!$canManage) {
     http_response_code(403);
     header('Content-Type: application/json');
