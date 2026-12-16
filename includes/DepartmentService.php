@@ -102,10 +102,14 @@ class DepartmentService {
         ];
         $pi = 0;
         $active_sess_id = (int)($institution['active_session_id'] ?? (function_exists('getEffectiveSessionId') ? getEffectiveSessionId($conn, $institution_id) : -1));
-        if ($active_sess_id <= 0) $active_sess_id = -1;
+        if ($active_sess_id <= 0) {
+            $activeSession = $conn->prepare('SELECT id FROM academic_sessions WHERE institution_id=? AND is_active=1 ORDER BY id DESC LIMIT 1');
+            $activeSession->execute([$institution_id]);
+            $active_sess_id = (int)$activeSession->get_result()->fetch_column();
+        }
         $quotas = array_column((new ProgramCapacityService($conn, $institution_id, $active_sess_id))
             ->getProgramSeatQuotas($active_sess_id), null, 'technology_id');
-        $totals = ['reserved'=>0,'available'=>0,'unlimited'=>0,'near'=>0,'full'=>0,'heads'=>0,'coordinators'=>0];
+        $totals = ['intake'=>0,'reserved'=>0,'available'=>0,'unlimited'=>0,'near'=>0,'full'=>0,'heads'=>0,'coordinators'=>0];
         $attendance = $conn->prepare("SELECT d.id, COUNT(*) records_count, SUM(a.status IN ('present','late')) attended
             FROM attendance a JOIN students s ON s.id=a.student_id AND s.institution_id=a.institution_id
             JOIN technologies t ON t.id=COALESCE(a.technology_id,s.technology_id)
@@ -162,7 +166,8 @@ class DepartmentService {
                 $t['is_full'] = $capacity['is_at_capacity'];
                 $t['is_near_full'] = $capacity['is_near_capacity'];
                 $t['can_register'] = !$t['is_full'];
-                $t['student_count'] = (int)$capacity['enrolled_count'];
+                $t['student_count'] = (int)$capacity['total_enrolled'];
+                $totals['intake'] += $capacity['enrolled_count'];
                 $totals['reserved'] += $capacity['reserved_count'];
                 $totals['available'] += $capacity['available_seats'] ?? 0;
                 $totals['unlimited'] += (int)$capacity['is_unlimited'];
@@ -174,7 +179,7 @@ class DepartmentService {
                 }
                 $dept_row['technologies'][] = $t;
                 $total_techs++;
-                $total_students += (int)$capacity['enrolled_count'];
+                $total_students += (int)$capacity['total_enrolled'];
             }
             $ts->close();
 
@@ -308,14 +313,17 @@ class DepartmentService {
     /**
      * Capacity is shared across sessions. Use the busiest open or upcoming session.
      */
-    private static function peakOccupancy(mysqli $db, int $tenant, int $id): int {
+    private static function peakOccupancy(mysqli $db, int $tenant, int $id, bool $allYears = false): int {
         $sessions = $db->prepare('SELECT id FROM academic_sessions WHERE institution_id=? AND (is_active=1 OR end_date >= CURRENT_DATE OR start_date>CURRENT_DATE)');
         $sessions->execute([$tenant]);
         $service = new ProgramCapacityService($db, $tenant);
         $peak = 0;
         foreach ($sessions->get_result() as $session) {
             $usage = $service->getProgramCapacity($id, (int)$session['id']);
-            $peak = max($peak, $usage['occupancy']);
+            $occupied = $allYears
+                ? $usage['total_enrolled'] + $usage['total_provisional'] + $usage['public_reservation_count']
+                : $usage['occupancy'];
+            $peak = max($peak, $occupied);
         }
         return $peak;
     }
@@ -341,7 +349,7 @@ class DepartmentService {
                 if ($children->get_result()->fetch_row()) {
                     return ['status'=>'error', 'message'=>'Archive the active programs in this group first.'];
                 }
-            } elseif ($archive && self::peakOccupancy($db, $tenant, $id) > 0) {
+            } elseif ($archive && self::peakOccupancy($db, $tenant, $id, true) > 0) {
                 return ['status'=>'error', 'message'=>'This program has enrolled or reserved seats in a current or future session.'];
             }
             $write = $db->prepare($group

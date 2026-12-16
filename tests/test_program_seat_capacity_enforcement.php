@@ -201,6 +201,27 @@ try {
     assert($capInfoFull['available_seats'] === 0, "Expected available_seats = 0");
     assert($capInfoFull['is_full'] === true, "Program should be full");
 
+    // A full annual intake must not block upper-year movement. Roll back these temporary placements.
+    $conn->begin_transaction();
+    try {
+        $capacityService->assertAndLockSeat($techCap2Id, $sessionId, targetClass: '2nd Year');
+        $changeYear = $conn->prepare("UPDATE student_admissions SET academic_class_id=NULL, class_name=?
+            WHERE institution_id=? AND academic_session_id=? AND technology_id=? AND student_id=?");
+        $changeYear->execute(['2nd Year', $institutionId, $sessionId, $techCap2Id, $add2Res['student_id']]);
+        $yearInfo = $capacityService->getProgramCapacity($techCap2Id, $sessionId);
+        assert($yearInfo['year_enrollment'] === [1=>1, 2=>1, 3=>0]);
+        assert($yearInfo['total_enrolled'] === 2 && $yearInfo['available_seats'] === 1);
+        $changeYear->execute(['3rd Year', $institutionId, $sessionId, $techCap2Id, $add1Res['student_id']]);
+        $rows = array_column($capacityService->getProgramSeatQuotas($sessionId), null, 'technology_id');
+        assert($rows[$techCap2Id]['year_enrollment'] === [1=>0, 2=>1, 3=>1]);
+        assert($rows[$techCap2Id]['allocated_seats'] === 0 && $rows[$techCap2Id]['available_seats'] === 2);
+        $archive = DepartmentService::changeArchiveState($conn, $institutionId, $techCap2Id, false, true, $adminEmail);
+        assert($archive['status'] === 'error', 'Upper-year enrollments must still protect the program from archiving');
+        echo "[PASS] Annual intake, year totals and upper-year archive protection\n";
+    } finally {
+        $conn->rollback();
+    }
+
     // Attempt to register 3rd student without override (MUST FAIL)
     $stud3Email = "dev_test_cap2_s3_BLOCKED_{$runId}@test.com";
     $stud3Roll = "R3-{$runId}";

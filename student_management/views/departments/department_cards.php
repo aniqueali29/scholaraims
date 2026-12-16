@@ -39,7 +39,7 @@
     <input type="search" id="programSearch" class="form-control" placeholder="Search program, code, group or coordinator" aria-label="Search programs">
     <select class="form-select" id="programFilter" aria-label="Filter programs">
         <option value="">All programs</option><option value="near">Near capacity</option><option value="full">Full or over capacity</option>
-        <option value="vacant">No coordinator</option><option value="unlimited">Unlimited capacity</option>
+        <option value="vacant">No coordinator</option><option value="unlimited">Unlimited intake</option>
     </select>
     <select class="form-select" id="programSort" aria-label="Sort programs within groups">
         <option value="name">Name (A–Z)</option><option value="enrolled">Most enrolled</option>
@@ -125,20 +125,26 @@
                     ?>
                     <div class="<?= $pillClass ?>" data-program="<?= $programName ?>"
                          data-state="<?= $full ? 'full' : ($tech['is_near_full'] ? 'near' : ($limited ? 'open' : 'unlimited')) ?>"
-                         data-vacant="<?= empty($tech['coord_name']) ? 1 : 0 ?>" data-enrolled="<?= (int)$tech['enrolled_count'] ?>"
+                         data-vacant="<?= empty($tech['coord_name']) ? 1 : 0 ?>" data-enrolled="<?= (int)$tech['total_enrolled'] ?>"
                          data-occupancy="<?= $limited ? $tech['occupancy_pct'] : -1 ?>" data-available="<?= $limited ? $tech['available_seats'] : -1 ?>">
                         <div class="min-w-0 flex-grow-1">
                             <div class="program-name"><?= $programName ?> <span><?= htmlspecialchars($tech['code'] ?: 'Code missing') ?></span></div>
                             <div class="program-detail">Coordinator · <?= htmlspecialchars($tech['coord_name'] ?? 'Unassigned') ?></div>
-                            <div class="program-detail"><?= (int)$tech['staff_count'] ?> staff · <?= (int)$tech['enrolled_count'] ?> enrolled · <?= (int)$tech['reserved_count'] ?> reserved</div>
+                            <div class="program-detail"><?= (int)$tech['staff_count'] ?> staff · <?= (int)$tech['total_enrolled'] ?> enrolled across all years</div>
+                            <dl class="program-years" aria-label="Enrollment by academic year">
+                                <?php foreach ($tech['year_enrollment'] as $year => $enrolled): ?>
+                                    <div><dt>Year <?= (int)$year ?></dt><dd><?= (int)$enrolled ?></dd></div>
+                                <?php endforeach; ?>
+                            </dl>
+                            <div class="program-detail"><strong>Annual intake</strong> · <?= (int)$tech['enrolled_count'] ?> enrolled · <?= (int)$tech['reserved_count'] ?> reserved</div>
                             <?php if ($limited): ?>
-                                <progress aria-label="<?= $programName ?> seat utilization" max="<?= (int)$tech['seat_capacity'] ?>" value="<?= min($tech['occupancy'],$tech['seat_capacity']) ?>"></progress>
+                                <progress aria-label="<?= $programName ?> annual intake utilization" max="<?= (int)$tech['seat_capacity'] ?>" value="<?= min($tech['occupancy'],$tech['seat_capacity']) ?>"></progress>
                                 <div class="tech-capacity-badge"><div class="program-seats"><?= $tech['occupancy'] ?> / <?= $tech['seat_capacity'] ?> seats occupied · <?= $tech['occupancy_pct'] ?>%</div>
                                 <div class="program-detail"><?= $tech['available_seats'] ?> available
                                     <?php if ($status): ?><strong class="program-alert"><?= $status ?></strong><?php endif; ?>
                                 </div>
                             </div>
-                            <?php else: ?><div class="program-seats">Unlimited capacity</div><?php endif; ?>
+                            <?php else: ?><div class="program-seats">Unlimited intake</div><?php endif; ?>
                         </div>
                         <div class="dropdown tech-action-menu align-self-start flex-shrink-0 ms-2">
                             <button type="button" class="btn-action-dim" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-expanded="false" title="Program actions" aria-label="Actions for <?php echo htmlspecialchars($tech['name'], ENT_QUOTES, 'UTF-8'); ?>">

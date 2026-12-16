@@ -24,6 +24,65 @@ class ProgramCapacityService {
         $this->activeSessionId = $activeSessionId;
     }
 
+    // Resolve by the admission's class, never the student's current profile.
+    // Legacy classes without a year retain the previous intake guard.
+    private static function yearNumber(?int $configured, string $name): int {
+        if ($configured > 0) return $configured;
+        if (preg_match('/^(?:year\s*)?([1-9][0-9]?)(?:st|nd|rd|th)?(?:\s*year)?[.]?$/i', trim($name), $match)) {
+            return (int)$match[1];
+        }
+        return 1;
+    }
+
+    public function isIntakeClass(string $className): bool {
+        $stmt = $this->conn->prepare('SELECT academic_year_no FROM academic_classes WHERE institution_id=? AND class_name=? LIMIT 1');
+        $stmt->execute([$this->institutionId, $className]);
+        return self::yearNumber((int)$stmt->get_result()->fetch_column(), $className) === 1;
+    }
+
+    private const EMPTY_COUNTS = [
+        'enrolled_count' => 0, 'provisional_count' => 0, 'total_enrolled' => 0,
+        'total_provisional' => 0, 'year_enrollment' => [1 => 0, 2 => 0, 3 => 0],
+    ];
+
+    private function enrollmentByProgram(int $session, int $program = 0, int $exclude = 0): array {
+        $sql = "SELECT sa.technology_id, sa.class_name, ac.academic_year_no,
+                COUNT(DISTINCT CASE WHEN sa.status IN ('active','frozen') THEN sa.student_id END) enrolled,
+                COUNT(DISTINCT CASE WHEN sa.status = 'pending_confirmation'
+                    OR (sa.status = 'pending_payment' AND sa.seat_reserved_until > CURRENT_TIMESTAMP)
+                    THEN sa.student_id END) provisional
+            FROM student_admissions sa
+            LEFT JOIN academic_classes ac ON ac.institution_id=sa.institution_id
+                AND (ac.id=sa.academic_class_id OR (COALESCE(sa.academic_class_id,0)=0 AND ac.class_name=sa.class_name))
+            WHERE sa.institution_id=? AND sa.academic_session_id=?
+              AND sa.status IN ('active','frozen','pending_confirmation','pending_payment')";
+        $params = [$this->institutionId, $session];
+        if ($program > 0) {
+            $sql .= ' AND sa.technology_id=?';
+            $params[] = $program;
+        }
+        if ($exclude > 0) {
+            $sql .= ' AND sa.student_id<>?';
+            $params[] = $exclude;
+        }
+        $stmt = $this->conn->prepare($sql . ' GROUP BY sa.technology_id, sa.class_name, ac.academic_year_no');
+        $stmt->execute($params);
+        $counts = [];
+        foreach ($stmt->get_result() as $row) {
+            $id = (int)$row['technology_id'];
+            $year = self::yearNumber((int)$row['academic_year_no'], (string)$row['class_name']);
+            $counts[$id] ??= self::EMPTY_COUNTS;
+            $counts[$id]['year_enrollment'][$year] = ($counts[$id]['year_enrollment'][$year] ?? 0) + (int)$row['enrolled'];
+            $counts[$id]['total_enrolled'] += (int)$row['enrolled'];
+            $counts[$id]['total_provisional'] += (int)$row['provisional'];
+            if ($year === 1) {
+                $counts[$id]['enrolled_count'] += (int)$row['enrolled'];
+                $counts[$id]['provisional_count'] += (int)$row['provisional'];
+            }
+        }
+        return $counts;
+    }
+
     /**
      * Retrieve program capacity and real-time occupancy.
      *
@@ -90,7 +149,7 @@ class ProgramCapacityService {
             }
         } else {
             // Resolve active session for institution
-            $activeStmt = $this->conn->prepare("SELECT id, name FROM academic_sessions WHERE institution_id = ? AND is_active = 1 LIMIT 1");
+            $activeStmt = $this->conn->prepare("SELECT id, name FROM academic_sessions WHERE institution_id = ? AND is_active = 1 ORDER BY id DESC LIMIT 1");
             if ($activeStmt) {
                 $activeStmt->bind_param("i", $this->institutionId);
                 $activeStmt->execute();
@@ -103,33 +162,10 @@ class ProgramCapacityService {
             }
         }
 
-        // 3. Count confirmed seats and unexpired provisional reservations separately.
-        $excludeStudentId = max(0, (int)($excludeStudentId ?? 0));
-        $enrStmt = $this->conn->prepare("
-            SELECT
-                COUNT(DISTINCT CASE WHEN sa.status IN ('active', 'frozen') THEN sa.student_id END) AS confirmed_cnt,
-                COUNT(DISTINCT CASE
-                    WHEN sa.status = 'pending_confirmation'
-                      OR (sa.status = 'pending_payment'
-                          AND sa.seat_reserved_until IS NOT NULL
-                          AND sa.seat_reserved_until > CURRENT_TIMESTAMP)
-                    THEN sa.student_id
-                END) AS provisional_cnt
-            FROM student_admissions sa
-            WHERE sa.technology_id = ?
-              AND sa.institution_id = ?
-              AND (? <= 0 OR sa.academic_session_id = ?)
-              AND (? <= 0 OR sa.student_id <> ?)
-        ");
-        if (!$enrStmt) {
-            throw new RuntimeException("Failed to prepare student count: " . $this->conn->error);
-        }
-        $enrStmt->bind_param("iiiiii", $technologyId, $this->institutionId, $targetSessionId, $targetSessionId, $excludeStudentId, $excludeStudentId);
-        $enrStmt->execute();
-        $admissionCounts = $enrStmt->get_result()->fetch_assoc() ?: [];
-        $enrolledCount = (int)($admissionCounts['confirmed_cnt'] ?? 0);
-        $provisionalCount = (int)($admissionCounts['provisional_cnt'] ?? 0);
-        $enrStmt->close();
+        if ($targetSessionId <= 0) throw new DomainException('Select an academic session to check annual intake.');
+        $counts = $this->enrollmentByProgram($targetSessionId, $technologyId, (int)$excludeStudentId)[$technologyId] ?? self::EMPTY_COUNTS;
+        $enrolledCount = $counts['enrolled_count'];
+        $provisionalCount = $counts['provisional_count'];
 
         // 4. Count Reserved approved, unarchived applications without student_id
         $excludeId = max(0, (int)($excludeSubmissionId ?? 0));
@@ -172,6 +208,9 @@ class ProgramCapacityService {
             'session_id'       => $targetSessionId,
             'session_name'     => $sessionName,
             'seat_capacity'    => $capacity,
+            'year_enrollment' => $counts['year_enrollment'],
+            'total_enrolled' => $counts['total_enrolled'],
+            'total_provisional' => $counts['total_provisional'],
             'enrolled_count'   => $enrolledCount,
             'reserved_count'   => $reservedCount,
             'provisional_count'=> $provisionalCount,
@@ -259,7 +298,8 @@ class ProgramCapacityService {
         bool $overrideQuota = false,
         ?string $overrideReason = null,
         string $userEmail = '',
-        ?int $excludeStudentId = null
+        ?int $excludeStudentId = null,
+        string $targetClass = ''
     ): array {
         // Enforce concurrency locking with FOR UPDATE
         $info = $this->getProgramCapacity($technologyId, $sessionId, $excludeSubmissionId, true, $excludeStudentId);
@@ -272,6 +312,11 @@ class ProgramCapacityService {
         $sessionActive = (bool)$sessionCheck->get_result()->fetch_assoc();
         $sessionCheck->close();
         if (!$sessionActive) throw new DomainException('The target academic session is inactive or unavailable.');
+
+        // Upper-year movements still require a valid locked program and session.
+        if ($targetClass !== '' && !$this->isIntakeClass($targetClass)) {
+            return array_merge($info, ['overridden' => false]);
+        }
 
         // Check if the submission being processed is already an approved, unenrolled application
         $isPreApproved = false;
@@ -357,31 +402,14 @@ class ProgramCapacityService {
     public function getProgramSeatQuotas(?int $sessionId = null): array {
         $targetSessionId = $sessionId ?: ($this->activeSessionId ?? 0);
 
-        $sql = "SELECT
-            t.id as technology_id,
-            t.name as technology_name,
-            t.seat_capacity,
-            d.id as department_id,
-            d.name as department_name,
-            (
-                SELECT COUNT(DISTINCT sa.student_id)
-                FROM student_admissions sa
-                WHERE sa.technology_id = t.id
-                  AND sa.institution_id = d.institution_id
-                  AND sa.status IN ('active', 'frozen')
-                  AND (? <= 0 OR sa.academic_session_id = ?)
-            ) as enrolled_count,
-            (
-                SELECT COUNT(DISTINCT sa.student_id)
-                FROM student_admissions sa
-                WHERE sa.technology_id = t.id
-                  AND sa.institution_id = d.institution_id
-                  AND (
-                      sa.status = 'pending_confirmation'
-                      OR (sa.status = 'pending_payment' AND sa.seat_reserved_until > CURRENT_TIMESTAMP)
-                  )
-                  AND (? <= 0 OR sa.academic_session_id = ?)
-            ) as provisional_count,
+        if ($targetSessionId <= 0) {
+            $active = $this->conn->prepare('SELECT id FROM academic_sessions WHERE institution_id=? AND is_active=1 ORDER BY id DESC LIMIT 1');
+            $active->execute([$this->institutionId]);
+            $targetSessionId = (int)$active->get_result()->fetch_column();
+        }
+        $counts = $this->enrollmentByProgram($targetSessionId);
+        $sql = "SELECT t.id as technology_id, t.name as technology_name, t.seat_capacity,
+            d.id as department_id, d.name as department_name,
             (
                 SELECT COUNT(r.id)
                 FROM reg_submissions r
@@ -391,7 +419,7 @@ class ProgramCapacityService {
                   AND r.status = 'approved'
                   AND r.student_id IS NULL
                   AND r.archived_at IS NULL
-                  AND (? <= 0 OR r.session_id = ?)
+                  AND r.session_id = ?
             ) as public_reservation_count
             FROM technologies t
             JOIN departments d ON t.dept_id = d.id AND t.archived_at IS NULL AND d.archived_at IS NULL
@@ -402,11 +430,12 @@ class ProgramCapacityService {
         if (!$stmt) {
             return [];
         }
-        $stmt->bind_param("iiiiiii", $targetSessionId, $targetSessionId, $targetSessionId, $targetSessionId, $targetSessionId, $targetSessionId, $this->institutionId);
+        $stmt->bind_param("ii", $targetSessionId, $this->institutionId);
         $stmt->execute();
         $res = $stmt->get_result();
         $quotas = [];
         while ($row = $res->fetch_assoc()) {
+            $row += $counts[$row['technology_id']] ?? self::EMPTY_COUNTS;
             $cap = (int)$row['seat_capacity'];
             $enrolled = (int)$row['enrolled_count'];
             $reserved = (int)$row['provisional_count'] + (int)$row['public_reservation_count'];

@@ -5,9 +5,9 @@ $metrics = [
     ['sent','layer-group',$total_techs,'Programs',$program_totals['near'].' near capacity · '.$program_totals['full'].' full'],
     ['queued','user-tie',$leader_count,'Assigned leaders',$program_totals['coordinators'].' of '.$total_techs.' coordinator posts filled'],
     ['info','chart-line',$dept_attendance_avg === null ? 'No records' : number_format($dept_attendance_avg,1).'%', 'Subject Attendance Average','Present and late marks'],
-    ['total','user-graduate',number_format($total_students),'Enrolled seats','Active and frozen admissions'],
-    ['queued','hourglass-half',number_format($program_totals['reserved']),'Reserved seats','Includes pending confirmations'],
-    ['sent','chair',number_format($program_totals['available']),'Available seats',$program_totals['unlimited'] ? 'Excludes '.$program_totals['unlimited'].' unlimited programs' : 'After reservations'],
+    ['total','user-graduate',number_format($total_students),'Total enrollment',number_format($program_totals['intake']).' in Year 1'],
+    ['queued','hourglass-half',number_format($program_totals['reserved']),'Year 1 reservations','Current intake holds'],
+    ['sent','chair',number_format($program_totals['available']),'Year 1 seats available',$program_totals['unlimited'] ? 'Excludes '.$program_totals['unlimited'].' unlimited programs' : 'After reservations'],
     ['info','user-clock',$total_techs-$program_totals['coordinators'],'Coordinator vacancies','Programs needing assignment'],
 ];
 ?>

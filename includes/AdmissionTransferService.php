@@ -1064,7 +1064,9 @@ class AdmissionTransferService {
             null,
             false,
             null,
-            $userEmail
+            $userEmail,
+            null,
+            (string)$currentAdm['class_name']
         );
 
         $actualOldTechId = (int)$currentAdm['technology_id'];

@@ -3,6 +3,7 @@
  * Tenant-scoped admission workflow snapshot reporting.
  */
 require_once __DIR__ . '/StudentService.php';
+require_once __DIR__ . '/ProgramCapacityService.php';
 require_once __DIR__ . '/AdmissionPaymentGateService.php';
 
 class AdmissionWorkflowReportService {
@@ -206,28 +207,12 @@ class AdmissionWorkflowReportService {
         }
         unset($row);
 
-        $programs = [];
         $distribution = [];
         foreach ($rows as $row) {
             $technologyId = (int)($row['technology_id'] ?? 0);
             $technologyName = (string)($row['technology_name'] ?? 'Unmapped Technology');
             $shift = (string)($row['shift'] ?? 'Other / Unmapped');
             $programKey = $technologyId > 0 ? (string)$technologyId : 'unmapped';
-            if (!isset($programs[$programKey])) {
-                $programs[$programKey] = [
-                    'technology_id' => $technologyId,
-                    'technology_name' => $technologyName,
-                    'confirmed' => 0,
-                    'provisional' => 0,
-                ];
-            }
-            if (in_array((string)($row['admission_status'] ?? ''), ['active', 'frozen'], true)) {
-                $programs[$programKey]['confirmed']++;
-            } elseif (in_array((string)($row['stage'] ?? ''), ['details_missing', 'ready'], true)
-                || in_array((string)($row['hold_state'] ?? ''), ['active', 'expiring'], true)) {
-                $programs[$programKey]['provisional']++;
-            }
-
             $distributionKey = $programKey . '|' . $shift;
             if (!isset($distribution[$distributionKey])) {
                 $distribution[$distributionKey] = [
@@ -242,37 +227,20 @@ class AdmissionWorkflowReportService {
             $distribution[$distributionKey][($row['stage'] ?? '') === 'confirmed' ? 'confirmed' : 'provisional']++;
         }
 
-        $capacityRows = $this->fetchAll(
-            "SELECT t.id, t.name, t.seat_capacity,
-                    COUNT(DISTINCT CASE
-                        WHEN r.status = 'approved' AND r.student_id IS NULL AND r.archived_at IS NULL THEN r.id
-                    END) AS online_reservations
-             FROM technologies t
-             JOIN departments d ON d.id = t.dept_id
-             LEFT JOIN reg_submissions r ON r.technology_id = t.id AND r.session_id = ?
-             WHERE d.institution_id = ?
-             GROUP BY t.id, t.name, t.seat_capacity
-             ORDER BY t.name, t.id",
-            'ii',
-            [(int)$report['filters']['session_id'], $this->institutionId]
-        );
+        $capacityRows = (new ProgramCapacityService($this->conn, $this->institutionId))
+            ->getProgramSeatQuotas((int)$report['filters']['session_id']);
         $capacity = [];
-        foreach ($capacityRows as $capacityRow) {
-            $key = (string)(int)$capacityRow['id'];
-            $counts = $programs[$key] ?? ['confirmed' => 0, 'provisional' => 0];
-            $limit = (int)$capacityRow['seat_capacity'];
-            $onlineReservations = (int)$capacityRow['online_reservations'];
-            $occupied = (int)$counts['confirmed'] + (int)$counts['provisional'] + $onlineReservations;
+        foreach ($capacityRows as $row) {
             $capacity[] = [
-                'technology_id' => (int)$capacityRow['id'],
-                'technology_name' => (string)$capacityRow['name'],
-                'seat_capacity' => $limit,
-                'confirmed' => (int)$counts['confirmed'],
-                'provisional' => (int)$counts['provisional'],
-                'online_reservations' => $onlineReservations,
-                'occupied' => $occupied,
-                'available' => $limit > 0 ? max(0, $limit - $occupied) : null,
-                'utilization_percent' => $limit > 0 ? round(($occupied / $limit) * 100, 1) : null,
+                'technology_id' => (int)$row['technology_id'],
+                'technology_name' => $row['technology_name'],
+                'seat_capacity' => (int)$row['seat_capacity'],
+                'confirmed' => $row['enrolled_count'],
+                'provisional' => $row['provisional_count'],
+                'online_reservations' => (int)$row['public_reservation_count'],
+                'occupied' => $row['allocated_seats'],
+                'available' => $row['available_seats'],
+                'utilization_percent' => $row['is_unlimited'] ? null : $row['occupancy_pct'],
             ];
         }
         usort($capacity, static function (array $left, array $right): int {

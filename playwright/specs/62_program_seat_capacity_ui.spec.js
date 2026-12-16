@@ -54,6 +54,9 @@ test.describe('Feature: Program Seat Capacity Enforcement & Live UI Tracking', (
     await expect(techPill).toBeVisible({ timeout: 10000 });
 
     // Verify capacity badge text "0 / 1 seats · 1 available"
+    await expect(techPill.locator('.program-years dt')).toHaveText(['Year 1', 'Year 2', 'Year 3']);
+    await expect(techPill.locator('.program-years dd')).toHaveText(['0', '0', '0']);
+    await expect(techPill).toContainText('Annual intake');
     const capBadge = techPill.locator('.tech-capacity-badge');
     await expect(capBadge).toBeVisible();
     await expect(capBadge).toContainText('0 / 1 seats');

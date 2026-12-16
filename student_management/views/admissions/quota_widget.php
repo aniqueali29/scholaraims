@@ -39,7 +39,7 @@ foreach ($quotas as $q) {
                             <i class="fas fa-layer-group me-1 text-primary"></i><?php echo $totalPrograms; ?> Programs
                         </span>
                     </div>
-                    <span class="text-muted small" style="font-size: 0.78rem;">Live intake tracking, capacity limits &amp; seat allocation overview</span>
+                    <span class="text-muted small" style="font-size: 0.78rem;">Annual intake includes Year 1 enrollment and current reservations.</span>
                 </div>
             </div>
 

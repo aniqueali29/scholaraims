@@ -729,3 +729,13 @@ body.modal-open {
     .program-tools, #departments-stats-container { grid-template-columns: minmax(0,1fr); }
     .dept-header-bar > div, .dept-header-bar h4 { min-width: 0; overflow-wrap: anywhere; }
 }
+
+.tech-pill .program-years {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 56px), 1fr));
+    gap: .4rem;
+    margin: .75rem 0;
+}
+.program-years > div { background: var(--bs-body-bg, white); border: 1px solid var(--bs-border-color, #dde5f0); border-radius: .5rem; text-align: center; padding: .3rem; }
+.program-years dt { font-size: .77rem; font-weight: 500; color: var(--bs-secondary-color, #475569); }
+.program-years dd { margin: 0; font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; }

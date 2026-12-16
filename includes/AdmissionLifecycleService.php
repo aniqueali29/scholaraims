@@ -54,7 +54,7 @@ class AdmissionLifecycleService {
         if (!$recorded) throw new RuntimeException('Admission lifecycle audit event could not be recorded.');
     }
 
-    private function assertCapacityForActivation(int $technologyId, int $sessionId, int $studentId): void {
+    private function assertCapacityForActivation(int $technologyId, int $sessionId, int $studentId, string $targetClass): void {
         if ($technologyId <= 0 || $sessionId <= 0) {
             return;
         }
@@ -67,7 +67,8 @@ class AdmissionLifecycleService {
             false,
             null,
             '',
-            $studentId
+            $studentId,
+            $targetClass
         );
     }
 
@@ -477,7 +478,8 @@ class AdmissionLifecycleService {
             $this->assertCapacityForActivation(
                 (int)($adm['technology_id'] ?? 0),
                 (int)($adm['academic_session_id'] ?? 0),
-                $studentId
+                $studentId,
+                $className
             );
 
             $stmt = $this->conn->prepare("
@@ -685,7 +687,8 @@ class AdmissionLifecycleService {
             $this->assertCapacityForActivation(
                 (int)($adm['technology_id'] ?? 0),
                 (int)($adm['academic_session_id'] ?? 0),
-                $studentId
+                $studentId,
+                (string)$adm['class_name']
             );
 
             $stmt = $this->conn->prepare("
@@ -850,7 +853,8 @@ class AdmissionLifecycleService {
             $this->assertCapacityForActivation(
                 (int)($adm['technology_id'] ?? 0),
                 (int)($adm['academic_session_id'] ?? 0),
-                $studentId
+                $studentId,
+                (string)$adm['class_name']
             );
 
             $stmt = $this->conn->prepare("
@@ -1050,7 +1054,7 @@ class AdmissionLifecycleService {
             $prevAdm = $lockedPrevious;
 
             $this->assertActiveSessionForUpdate($newSessionId);
-            $this->assertCapacityForActivation((int)$techId, $newSessionId, $studentId);
+            $this->assertCapacityForActivation((int)$techId, $newSessionId, $studentId, $className);
 
             if ($newRoll === '') {
                 $rollService = new RollNumberService($this->conn, $this->institutionId);
@@ -1363,7 +1367,7 @@ class AdmissionLifecycleService {
             }
             $replaceAssignment->close();
 
-            $this->assertCapacityForActivation($techId, $targetSessionId, $studentId);
+            $this->assertCapacityForActivation($techId, $targetSessionId, $studentId, $className);
             if ($newRoll === '') {
                 $rollResult = (new RollNumberService($this->conn, $this->institutionId))->generateRollNumber([
                     'session_id' => $targetSessionId,

@@ -1011,7 +1011,9 @@ class AdmissionsService {
                 $sub_id,
                 $overrideQuota,
                 $overrideReason,
-                $userEmail
+                $userEmail,
+                null,
+                $class_name
             );
 
             require_once(__DIR__ . '/RollNumberService.php');
