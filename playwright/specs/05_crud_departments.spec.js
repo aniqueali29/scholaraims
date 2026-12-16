@@ -195,6 +195,9 @@ test.describe('Phase 7 — Safe Master Data CRUD (Academic Departments)', () => 
     await search.fill('E2E_TEST_missing_program_983927');
     await expect(page.locator('#programMatches')).toHaveText('No matching programs');
     await expect(cards.first()).toBeHidden();
+    await page.locator('#programReset').click();
+    await expect(search).toHaveValue('');
+    await expect(search).toBeFocused();
     await search.fill(await cards.first().getAttribute('data-program'));
     await expect(cards.first()).toBeVisible();
     await search.clear();
@@ -207,8 +210,16 @@ test.describe('Phase 7 — Safe Master Data CRUD (Academic Departments)', () => 
       const counts = await grid.locator('[data-program]').evaluateAll(rows => rows.map(r => Number(r.dataset.enrolled)));
       expect(counts).toEqual([...counts].sort((a,b) => b-a));
     }
-    for (const width of [390, 1440]) {
+    for (const width of [320, 390, 768, 1440]) {
       await page.setViewportSize({width, height: 850});
+      await expect.poll(() => search.evaluate(input =>
+        Math.abs(input.offsetWidth - input.closest('.program-tools').clientWidth) < 2)).toBe(true);
+      await expect(page.locator('#programMatches')).toHaveCSS('white-space', 'nowrap');
+      const list = page.locator('[data-program-view="list"]');
+      await list.click();
+      await expect(list).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.locator('#programDirectoryCards')).toHaveClass(/is-program-list/);
+      await page.locator('[data-program-view="grid"]').click();
       await expect.poll(() => cards.evaluateAll(rows => rows.every(r =>
         r.scrollWidth <= r.clientWidth + 1 && r.getBoundingClientRect().right <= innerWidth + 1))).toBe(true);
     }

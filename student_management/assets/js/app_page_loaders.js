@@ -437,10 +437,21 @@
   }
 
   function departmentsLoader() {
-    var programChip = '<div class="sa-departments-loader-program">' + block('is-name') + block('is-context') + '</div>';
-    var groupCard = '<section class="sa-departments-loader-group"><div><div>' + block('is-icon') + '<span>' + block('is-section-title') + block('is-context') + '</span></div>' + block('is-action') + '</div><div class="sa-departments-loader-programs">' + programChip.repeat(4) + '</div></section>';
+    var metric = '<article>' + block('is-icon') + '<div>' + block('is-value') + block('is-label') + block('is-context') + '</div></article>';
+    var program = '<article class="sa-departments-loader-program"><div>' +
+      block('is-name') + block('is-context') + block('is-detail') +
+      '<div class="sa-departments-loader-years">' + block('is-year').repeat(3) + '</div>' +
+      block('is-intake') + block('is-progress') + block('is-seats') + block('is-available') +
+      '</div>' + block('is-menu') + '</article>';
     return '<div class="sa-module-page sa-departments-loader" role="status" aria-live="polite" aria-label="Loading Academic Programs">' +
-      registrationToolHeaderLoader(1) + '<section class="sa-departments-loader-kpis">' + ('<article>' + block('is-icon') + '<div>' + block('is-label') + block('is-value') + block('is-context') + '</div></article>').repeat(4) + '</section>' + groupCard.repeat(3) +
+      '<div class="sa-departments-loader-header"><div>' + block('is-title') + block('is-subtitle') + '</div>' + block('is-action') + '</div>' +
+      '<section class="sa-departments-loader-kpis">' + metric.repeat(8) + '</section>' +
+      '<div class="sa-departments-loader-directory"><div class="sa-departments-loader-tools">' +
+      block('is-title') + block('is-summary') + block('is-search') + block('is-select').repeat(2) +
+      block('is-count') + block('is-views') + '</div>' +
+      '<section class="sa-departments-loader-group"><header>' + block('is-icon') + '<div>' +
+      block('is-section-title') + block('is-context') + '</div>' + block('is-menu') + '</header>' +
+      '<div class="sa-departments-loader-programs">' + program.repeat(12) + '</div></section></div>' +
       '<span class="visually-hidden">Loading academic programs...</span></div>';
   }
 

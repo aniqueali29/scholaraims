@@ -294,8 +294,12 @@ $checks = [
     'bulk QR generator owns its control studio and A4 sheet loader' => str_contains($pageLoaders, 'function qrGeneratorLoader()')
         && str_contains($pageLoaders, 'sa-qr-loader-control-card')
         && str_contains($pageLoaders, 'sa-qr-generator-loader-sheet'),
-    'academic programs owns its four KPIs and nested group loader' => str_contains($pageLoaders, 'function departmentsLoader()')
+    'academic programs mirrors eight metrics, filters and annual intake cards' => str_contains($pageLoaders, 'function departmentsLoader()')
         && str_contains($pageLoaders, 'sa-departments-loader-kpis')
+        && str_contains($pageLoaders, 'metric.repeat(8)')
+        && str_contains($pageLoaders, 'sa-departments-loader-tools')
+        && str_contains($pageLoaders, 'sa-departments-loader-years')
+        && str_contains($pageLoaders, "block('is-year').repeat(3)")
         && str_contains($pageLoaders, 'sa-departments-loader-programs'),
     'assessment setup owns its hero tabs and scheme card loader' => str_contains($pageLoaders, 'function gradingSetupLoader()')
         && str_contains($pageLoaders, 'sa-grading-setup-loader-hero')
@@ -324,7 +328,8 @@ $checks = [
     'roles owns KPI role-card and designation-register loaders' => str_contains($pageLoaders, 'function rolesLoader(moduleUrl)')
         && str_contains($pageLoaders, 'role_management: rolesLoader')
         && str_contains($pageLoaders, 'designationMode')
-        && str_contains($pageLoaders, 'sa-roles-loader-grid')
+        && str_contains($pageLoaders, 'sa-roles-loader-register')
+        && str_contains($pageLoaders, 'sa-roles-loader-mobile-grid')
         && str_contains($pageLoaders, 'sa-roles-loader-designation-row'),
     'student credential settings owns four query-aware tab loaders' => str_contains($pageLoaders, 'function studentCredentialSettingsLoader(moduleUrl)')
         && str_contains($pageLoaders, "tab === 'lookup'")

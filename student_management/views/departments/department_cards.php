@@ -35,19 +35,36 @@
     </button>
 </div>
 <?php else: ?>
-<div class="program-tools" role="search" aria-label="Find programs">
-    <input type="search" id="programSearch" class="form-control" placeholder="Search program, code, group or coordinator" aria-label="Search programs">
-    <select class="form-select" id="programFilter" aria-label="Filter programs">
-        <option value="">All programs</option><option value="near">Near capacity</option><option value="full">Full or over capacity</option>
-        <option value="vacant">No coordinator</option><option value="unlimited">Unlimited intake</option>
-    </select>
-    <select class="form-select" id="programSort" aria-label="Sort programs within groups">
-        <option value="name">Name (A–Z)</option><option value="enrolled">Most enrolled</option>
-        <option value="occupancy">Highest utilization</option><option value="available">Most seats available</option>
-    </select>
-    <span id="programMatches" role="status"><?= (int)$total_techs ?> programs</span>
-</div>
-<div class="dept-container">
+<section class="program-directory" aria-labelledby="programDirectoryTitle">
+    <div class="program-tools" role="search" aria-label="Find programs">
+        <div>
+            <h5 class="fw-bold mb-1 text-dark" id="programDirectoryTitle">Existing Programs</h5>
+            <p class="mb-0"><?= (int)$total_techs ?> program<?= $total_techs === 1 ? '' : 's' ?> &middot; <?= count($departments) ?> group<?= count($departments) === 1 ? '' : 's' ?></p>
+        </div>
+        <div class="program-search">
+            <i class="fas fa-search" aria-hidden="true"></i>
+            <input type="search" id="programSearch" class="form-control" placeholder="Search programs by name or code..." aria-label="Search by program, code, group or coordinator">
+        </div>
+        <div class="program-filters">
+            <select class="form-select" id="programFilter" aria-label="Filter programs">
+                <option value="">All programs</option><option value="near">Near capacity</option><option value="full">Full or over capacity</option>
+                <option value="vacant">No coordinator</option><option value="unlimited">Unlimited intake</option>
+            </select>
+            <select class="form-select" id="programSort" aria-label="Sort programs within groups">
+                <option value="name">Name (A–Z)</option><option value="enrolled">Most enrolled</option>
+                <option value="occupancy">Highest utilization</option><option value="available">Most seats available</option>
+            </select>
+        </div>
+        <div class="program-results">
+            <span id="programMatches" role="status"><?= (int)$total_techs ?> program<?= $total_techs === 1 ? '' : 's' ?> shown</span>
+            <button type="button" id="programReset" hidden>Reset</button>
+            <div class="program-views" role="group" aria-label="Program layout">
+                <button type="button" data-program-view="grid" aria-label="Grid view" aria-pressed="true"><i class="fas fa-th-large" aria-hidden="true"></i></button>
+                <button type="button" data-program-view="list" aria-label="List view" aria-pressed="false"><i class="fas fa-list" aria-hidden="true"></i></button>
+            </div>
+        </div>
+    </div>
+<div class="dept-container" id="programDirectoryCards">
     <?php foreach ($departments as $dept):
         $pal = $dept['palette'];
     ?>
@@ -169,4 +186,5 @@
     </div>
     <?php endforeach; ?>
 </div>
+</section>
 <?php endif; ?>
