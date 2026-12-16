@@ -92,3 +92,27 @@ test('Manual roster sorts numeric rolls and filters without losing marks', async
     await expect(page.locator('#p_3')).toBeChecked();
     await expect(page.locator('#a_1')).toBeChecked();
 });
+
+test('Roster search has one inline clear control separate from the count', async ({page}) => {
+    await page.addStyleTag({path:'../student_management/assets/vendors/bootstrap/css/bootstrap.min.css'});
+    await page.addScriptTag({path:'../student_management/assets/js/search-box-enhancer.js'});
+    const search = page.locator('#manualRosterSearch');
+    const clear = search.locator('..').getByRole('button', {name:'Clear search'});
+    await expect(search).toHaveAttribute('type', 'text');
+    for (const width of [375, 1280]) {
+        await page.setViewportSize({width, height:800});
+        await search.fill('missing');
+        await expect(clear).toHaveCount(1);
+        const input = await search.boundingBox();
+        const button = await clear.boundingBox();
+        const count = await page.locator('#manualRosterCount').boundingBox();
+        expect(button.x + button.width).toBeLessThanOrEqual(input.x + input.width);
+        expect(button.y).toBeGreaterThanOrEqual(input.y);
+        expect(button.y + button.height).toBeLessThanOrEqual(input.y + input.height);
+        expect(count.y).toBeGreaterThanOrEqual(input.y + input.height);
+        await clear.click();
+        await expect(search).toHaveValue('');
+        await expect(clear).toBeHidden();
+        await expect(page.locator('.student-row:visible')).toHaveCount(3);
+    }
+});
