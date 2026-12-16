@@ -189,22 +189,157 @@
             .finally(() => { submit.disabled = false; });
     }
 
-    function submitImportSubjectForm(event, form) {
+    const subjectReviews = new WeakMap();
+    const reviewLabels = { all: 'All rows', ready: 'Ready', warning: 'Warnings', duplicate: 'Duplicates', error: 'Errors' };
+
+    function resetSubjectReview(form) {
+        subjectReviews.delete(form);
+        form.reset();
+        form.closest('.modal').classList.remove('is-reviewing');
+        form.querySelector('[data-import-upload]').hidden = false;
+        form.querySelector('[data-import-preview]').hidden = true;
+        form.querySelector('[data-import-back]').hidden = true;
+        form.querySelector('[data-import-step]').textContent = 'Step 1 of 2 · Choose a file to review';
+        form.querySelector('[data-subject-import-result]').classList.add('d-none');
+        form.querySelector('tbody').replaceChildren();
+        const submit = form.querySelector('[type="submit"]');
+        submit.hidden = false;
+        submit.disabled = false;
+        submit.textContent = 'Scan & Preview';
+    }
+
+    function updateImportCount(form) {
+        const { counts } = subjectReviews.get(form);
+        const count = counts.ready + (form.elements.include_warnings.checked ? counts.warning : 0);
+        const submit = form.querySelector('[type="submit"]');
+        submit.textContent = count ? 'Import ' + count + (count === 1 ? ' mapping' : ' mappings') : 'Nothing to import';
+        submit.disabled = !count;
+    }
+
+    function filterPreview(form, status) {
+        const review = subjectReviews.get(form);
+        if (!review) return;
+        if (status) review.filter = status;
+        const query = form.querySelector('[data-import-search]').value.trim().toLowerCase();
+        let shown = 0;
+        form.querySelectorAll('[data-review-filter]').forEach(button => {
+            button.setAttribute('aria-pressed', String(button.dataset.reviewFilter === review.filter));
+        });
+        for (const tr of form.querySelectorAll('tbody tr')) {
+            tr.hidden = (review.filter !== 'all' && review.filter !== tr.dataset.state)
+                || !tr.textContent.toLowerCase().includes(query);
+            if (!tr.hidden) shown++;
+        }
+        form.querySelector('[data-import-shown]').textContent = shown + ' of ' + review.rows.length + ' rows';
+        form.querySelector('.subject-review-table').scrollTop = 0;
+    }
+
+    function showPreview(form, data, completed = false) {
+        subjectReviews.set(form, data);
+        form.closest('.modal').classList.add('is-reviewing');
+        form.querySelector('[data-import-upload]').hidden = true;
+        form.querySelector('[data-import-preview]').hidden = false;
+        form.querySelector('[data-import-back]').hidden = completed;
+        form.querySelector('[data-import-search]').value = '';
+        form.querySelector('[data-import-step]').textContent = completed ? 'Import complete · Skipped rows'
+            : 'Step 2 of 2 · ' + form.elements.subjects_csv.files[0].name + ' · No changes saved';
+        form.querySelector('thead th:last-child').textContent = completed ? 'Why skipped' : 'Review';
+        form.querySelector('[data-import-help]').hidden = completed;
+        const counts = form.querySelector('.subject-review-counts');
+        counts.classList.toggle('is-complete', completed);
+        counts.replaceChildren();
+        const labels = completed ? { all:'All skipped', duplicate:'Duplicates', error:'Errors', warning:'Excluded warnings' } : reviewLabels;
+        for (const [state, label] of Object.entries(labels)) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.dataset.reviewFilter = state;
+            const count = document.createElement('strong');
+            count.textContent = state === 'all' ? data.rows.length : data.counts[state];
+            button.append(count, label);
+            counts.appendChild(button);
+        }
+        const body = form.querySelector('tbody');
+        body.replaceChildren();
+        for (const row of data.rows) {
+            const tr = body.insertRow();
+            tr.dataset.state = row.status;
+            const cell = (text, detail) => {
+                const td = tr.insertCell();
+                td.textContent = text || '—';
+                if (detail) {
+                    const sub = document.createElement('small');
+                    sub.textContent = detail;
+                    td.appendChild(sub);
+                }
+            };
+            cell(row.line);
+            cell(row.name, row.code);
+            cell([row.class, row.section].filter(Boolean).join(' / '), row.program || 'Common');
+            cell(row.teacher || 'Unassigned', [row.type, row.credits && row.credits + ' credits', row.periods && row.periods + ' periods/week'].filter(Boolean).join(' · '));
+            cell(({ ready:'Ready', warning:'Warning', duplicate:'Duplicate', error:'Error' })[row.status], row.note);
+        }
+        form.querySelector('[data-warning-choice]').hidden = completed || !data.counts.warning;
+        form.elements.include_warnings.checked = false;
+        filterPreview(form, 'all');
+        if (!completed) updateImportCount(form);
+        counts.firstElementChild.focus();
+    }
+
+    async function submitImportSubjectForm(event, form) {
         event.preventDefault();
         const submit = form.querySelector('[type="submit"]');
-        if (submit.disabled) return;
-        submit.disabled = true;
-        fetch('subjects.php?ajax=1', { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' }, body: new FormData(form) })
-            .then(response => response.json())
-            .then(data => {
-                notify(data.message, data.status === 'success' ? 'success' : 'danger');
-                if (data.status !== 'success') return;
-                window.bootstrap?.Modal.getInstance(document.getElementById('importSubjectsModal'))?.hide();
-                form.reset();
-                if (typeof window.loadModule === 'function') window.loadModule('subjects.php'); else window.location.reload();
-            })
-            .catch(() => notify('Unable to import subjects.', 'danger'))
-            .finally(() => { submit.disabled = false; });
+        if (submit.disabled || submit.hidden || form.hasAttribute('aria-busy')) return;
+        const review = subjectReviews.get(form);
+        const result = form.querySelector('[data-subject-import-result]');
+        const showReport = (message, type) => {
+            result.className = 'alert alert-' + type + ' mb-3 small';
+            result.textContent = message;
+            result.focus();
+        };
+        const file = form.elements.subjects_csv.files[0];
+        if (!file || file.size > 2 * 1024 * 1024) {
+            showReport('Choose a CSV file no larger than 2 MB.', 'danger');
+            return;
+        }
+        const payload = new FormData(form);
+        if (review) {
+            payload.set('action', 'import_subjects');
+            payload.set('review', review.review);
+        }
+        const back = form.querySelector('[data-import-back]');
+        submit.disabled = back.disabled = form.elements.subjects_csv.disabled = form.elements.include_warnings.disabled = true;
+        submit.textContent = review ? 'Importing…' : 'Scanning…';
+        form.setAttribute('aria-busy', 'true');
+        result.classList.add('d-none');
+        try {
+            const response = await fetch('subjects.php?ajax=1', { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' }, body: payload });
+            const data = await response.json();
+            if (!response.ok || data.status !== 'success') {
+                if (review) resetSubjectReview(form);
+                showReport(data.message || 'Check the CSV file and scan again.', 'danger');
+            } else if (!review) {
+                showPreview(form, data);
+            } else {
+                const skipped = data.skipped_rows.length;
+                resetSubjectReview(form);
+                form.querySelector('[data-import-upload]').hidden = true;
+                form.querySelector('[data-import-step]').textContent = 'Import complete';
+                submit.hidden = true;
+                if (skipped) showPreview(form, { rows: data.skipped_rows, counts: data.skipped_counts }, true);
+                showReport(data.created + ' imported · ' + skipped + ' skipped. Close to refresh the subject list.', skipped ? 'warning' : 'success');
+                form.closest('.modal').addEventListener('hidden.bs.modal', filterSubjects, { once: true });
+            }
+        } catch {
+            resetSubjectReview(form);
+            showReport(review ? 'Import could not be confirmed. Check the list before retrying.' : 'Scan failed. No changes saved. Choose the file again.', 'danger');
+        } finally {
+            back.disabled = form.elements.subjects_csv.disabled = form.elements.include_warnings.disabled = false;
+            form.removeAttribute('aria-busy');
+            if (!subjectReviews.has(form) && !submit.hidden) {
+                submit.disabled = false;
+                submit.textContent = 'Scan & Preview';
+            }
+        }
     }
 
     function confirmDeleteSubject(form) {
@@ -336,7 +471,27 @@
 
     if (!window.subjectsDelegatedEventsBound) {
     window.subjectsDelegatedEventsBound = true;
+    document.addEventListener('hide.bs.modal', function(e) {
+        if (e.target.id === 'importSubjectsModal' && e.target.querySelector('form[aria-busy="true"]')) e.preventDefault();
+    });
+    document.addEventListener('hidden.bs.modal', function(e) {
+        if (e.target.id !== 'importSubjectsModal') return;
+        resetSubjectReview(e.target.querySelector('form'));
+    });
+    document.addEventListener('click', function(e) {
+        const button = e.target.closest('[data-import-back], [data-review-filter]');
+        if (!button) return;
+        if (button.hasAttribute('data-import-back')) resetSubjectReview(button.form);
+        else filterPreview(button.form, button.dataset.reviewFilter);
+    });
+    document.addEventListener('input', function(e) {
+        if (e.target.matches('[data-import-search]')) filterPreview(e.target.form);
+    });
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter' && e.target.matches('[data-import-search]')) e.preventDefault();
+    });
     document.addEventListener('change', function(e) {
+        if (e.target.matches('.js-import-subject-form [name="include_warnings"]')) updateImportCount(e.target.form);
         if (e.target.closest('.js-filter-subjects')) filterSubjects();
         if (e.target.matches('#catalogSubjectSelect')) {
             const option = e.target.options[e.target.selectedIndex];

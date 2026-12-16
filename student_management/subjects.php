@@ -94,8 +94,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && !$is_sus
             $resp = $can_manage_catalog
                 ? $timetableService->addSubjectCatalog($_POST, $user_email)
                 : ['status' => 'error', 'message' => 'Only administrators can create global catalog subjects.'];
+        } elseif ($action === 'preview_subjects') {
+            unset($_SESSION['subject_csv_review']);
+            $resp = $timetableService->previewSubjectsCsv($_FILES['subjects_csv'] ?? [], $is_restricted_role, $user_tech_ids);
+            if ($resp['status'] === 'success') {
+                $resp['review'] = bin2hex(random_bytes(24));
+                $_SESSION['subject_csv_review'] = [
+                    'token'=>$resp['review'], 'digest'=>$resp['digest'], 'institution'=>$institution_id, 'user'=>$user_id,
+                ];
+                unset($resp['digest']);
+            }
         } elseif ($action === 'import_subjects') {
-            $resp = $timetableService->importSubjectsCsv($_FILES['subjects_csv'] ?? [], $user_email, $is_restricted_role, $user_tech_ids);
+            $review = $_SESSION['subject_csv_review'] ?? [];
+            if (($review['institution'] ?? null) !== $institution_id || ($review['user'] ?? null) !== $user_id
+                || !is_string($_POST['review'] ?? null) || !hash_equals($review['token'], $_POST['review'])) {
+                $resp = ['status'=>'error', 'message'=>'Scan this file again to review the latest mappings.'];
+            } else {
+                unset($_SESSION['subject_csv_review']);
+                $resp = $timetableService->importSubjectsCsv($_FILES['subjects_csv'] ?? [], $user_email,
+                    $is_restricted_role, $user_tech_ids, $review['digest'], ($_POST['include_warnings'] ?? '') === '1');
+            }
         } elseif ($action === 'update_subject') {
             $resp = $timetableService->updateSubject((int)($_POST['subject_id'] ?? 0), $user_email, $_POST, $is_restricted_role, $user_tech_ids);
         } elseif ($action === 'archive_subject') {
@@ -116,7 +134,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && !$is_sus
     if ($isAjax) {
         while (ob_get_level()) ob_end_clean();
         header('Content-Type: application/json');
-        echo json_encode($resp);
+        echo json_encode($resp, JSON_INVALID_UTF8_SUBSTITUTE);
         exit;
     }
 
@@ -142,7 +160,9 @@ if ($section_filter !== '' && !in_array($section_filter, $filter_sections, true)
     $section_filter = '';
 }
 
-$subjects = $timetableService->getSubjectsList([
+$subject_template_url = getAppBaseUrl() . 'student_management/subjects.php?export=template';
+$isSubjectTemplate = $can_manage_subjects && ($_GET['export'] ?? '') === 'template';
+$subjects = $isSubjectTemplate ? [] : $timetableService->getSubjectsList([
     'class' => $class_filter,
     'section' => $section_filter,
     'technology' => $technology_filter,
@@ -150,9 +170,6 @@ $subjects = $timetableService->getSubjectsList([
     'archive' => $archive_filter,
     'assigned_teacher' => $assigned_teacher_filter,
 ], $is_restricted_role, $user_tech_ids);
-$subject_catalog = $timetableService->getSubjectCatalog();
-$subject_catalog_total = count($subject_catalog);
-$subject_stats = $timetableService->summarizeSubjects($subjects);
 
 $subject_export_url = getAppBaseUrl() . 'student_management/subjects.php?' . http_build_query(array_filter([
     'class' => $class_filter,
@@ -163,23 +180,18 @@ $subject_export_url = getAppBaseUrl() . 'student_management/subjects.php?' . htt
     'assigned_teacher' => $assigned_teacher_filter === -1 ? 'unassigned' : ($assigned_teacher_filter ?: null),
     'export' => 'csv',
 ], static fn($value) => $value !== null && $value !== ''));
-if (($_GET['export'] ?? '') === 'csv') {
+if ($isSubjectTemplate || ($_GET['export'] ?? '') === 'csv') {
     while (ob_get_level()) ob_end_clean();
     header('Content-Type: text/csv; charset=utf-8');
-    header('Content-Disposition: attachment; filename="subjects.csv"');
+    header('Content-Disposition: attachment; filename="' . ($isSubjectTemplate ? 'subjects-template.csv' : 'subjects.csv') . '"');
     $out = fopen('php://output', 'w');
-    fwrite($out, "\xEF\xBB\xBF");
-    $csvSafe = static function($value): string {
-        $value = (string)($value ?? '');
-        return preg_match('/^[=+\-@]/', $value) ? "'" . $value : $value;
-    };
-    fputcsv($out, ['Subject', 'Code', 'Class', 'Section', 'Program', 'Program Code', 'Type', 'Credit Hours', 'Weekly Periods', 'Teacher Email']);
-    foreach ($subjects as $subject) {
-        fputcsv($out, array_map($csvSafe, [$subject['subject_name'], $subject['code'], $subject['class_name'], $subject['section'], $subject['tech_name'], $subject['tech_code'], $subject['subject_type'], $subject['credit_hours'], $subject['weekly_periods'], $subject['teacher_email']]));
-    }
+    TimetableService::writeSubjectsCsv($out, $subjects);
     fclose($out);
     exit;
 }
 
 // Render View Layout Partial
+$subject_catalog = $timetableService->getSubjectCatalog();
+$subject_catalog_total = count($subject_catalog);
+$subject_stats = $timetableService->summarizeSubjects($subjects);
 require __DIR__ . '/views/subjects/subjects_layout.php';

@@ -89,8 +89,8 @@ if (!defined('SCHOLARAIMS_ROOT')) {
                 </div>
 
                 <div class="subject-schedule-note mt-4">
-                    <i class="fas fa-calendar-check" aria-hidden="true"></i>
-                    <span>Subjects are automatically scheduled across the week. You can adjust slots in the Timetable module.</span>
+                    <i class="fas fa-calendar-alt" aria-hidden="true"></i>
+                    <span>New subjects are unscheduled. Add class times in Timetable when you’re ready.</span>
                 </div>
             </div>
 
@@ -117,7 +117,7 @@ if (!defined('SCHOLARAIMS_ROOT')) {
                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
                 <div class="row g-3">
                     <div class="col-md-7"><label class="form-label fw-semibold">Subject Name</label><input type="text" name="subject_name" class="form-control" maxlength="100" required placeholder="e.g. Applied Mathematics"></div>
-                    <div class="col-md-5"><label class="form-label fw-semibold">Subject Code <span class="text-muted fw-normal">(Optional)</span></label><input type="text" name="code" class="form-control text-uppercase" maxlength="20" pattern="[A-Za-z0-9-]+" placeholder="e.g. MATH-101"></div>
+                    <div class="col-md-5"><label class="form-label fw-semibold">Subject Code <span class="text-muted fw-normal">(Optional)</span></label><input type="text" name="code" class="form-control text-uppercase" maxlength="20" pattern="[A-Za-z0-9 \/\-]+" placeholder="e.g. MATH 123"></div>
                     <div class="col-md-4"><label class="form-label fw-semibold">Subject Type</label><select name="subject_type" class="form-select"><option value="theory">Theory</option><option value="practical">Practical</option><option value="both">Theory &amp; Practical</option></select></div>
                     <div class="col-md-4"><label class="form-label fw-semibold">Default Credit Hours</label><input type="number" name="credit_hours" class="form-control" min="1" max="20" step="1" placeholder="e.g. 3"></div>
                     <div class="col-md-4"><label class="form-label fw-semibold">Default Weekly Periods</label><input type="number" name="weekly_periods" class="form-control" min="1" max="30" step="1" placeholder="e.g. 4"></div>

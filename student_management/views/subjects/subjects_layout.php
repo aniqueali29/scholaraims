@@ -18,7 +18,7 @@ require_once __DIR__ . '/../layout/page_header.php';
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
     <link rel="stylesheet" href="assets/css/email_center.css?v=<?php echo getAssetVersion(); ?>">
-    <link rel="stylesheet" href="assets/css/subjects.css?v=<?php echo getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/subjects.css?v=<?php echo getAssetVersion(); ?>-csv3">
 </head>
 <body>
     <?php include('../includes/layout/nav.php'); ?>
@@ -28,7 +28,7 @@ require_once __DIR__ . '/../layout/page_header.php';
 <!-- External Module Stylesheets -->
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
 <link rel="stylesheet" href="assets/css/email_center.css?v=<?php echo getAssetVersion(); ?>">
-<link rel="stylesheet" href="assets/css/subjects.css?v=<?php echo getAssetVersion(); ?>">
+<link rel="stylesheet" href="assets/css/subjects.css?v=<?php echo getAssetVersion(); ?>-csv3">
 <?php endif; ?>
 
 <div class="sa-module-page subjects-page-wrap">
@@ -50,7 +50,7 @@ require_once __DIR__ . '/../layout/page_header.php';
                     <li><hr class="dropdown-divider"></li>
                 <?php endif; ?>
                 <li>
-                    <a class="dropdown-item py-2" href="<?php echo htmlspecialchars($subject_export_url, ENT_QUOTES, 'UTF-8'); ?>">
+                    <a class="dropdown-item py-2" download="subjects.csv" href="<?php echo htmlspecialchars($subject_export_url, ENT_QUOTES, 'UTF-8'); ?>">
                         <i class="fas fa-filter me-2 text-success" aria-hidden="true"></i>Export Current View
                     </a>
                 </li>
@@ -113,15 +113,57 @@ require_once __DIR__ . '/../layout/page_header.php';
 <?php include(__DIR__ . '/form.php'); ?>
 
 <div class="modal fade" id="importSubjectsModal" tabindex="-1" aria-labelledby="importSubjectsModalTitle" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <form class="modal-content js-import-subject-form" enctype="multipart/form-data" data-ajax-self>
-            <div class="modal-header border-0 pb-0"><h5 class="modal-title fw-bold" id="importSubjectsModalTitle">Import Subjects</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
-            <div class="modal-body">
-                <input type="hidden" name="action" value="import_subjects"><input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
-                <label class="form-label fw-bold" for="subjectsCsvFile">CSV file</label><input class="form-control" id="subjectsCsvFile" type="file" name="subjects_csv" accept=".csv,text/csv" required>
-                <div class="small text-muted mt-2">Subjects already apply to every academic session, so do not import them again for a new session. Use CSV only for backup or bulk setup. Maximum 2 MB and 500 rows.</div>
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <form class="modal-content js-import-subject-form" method="post" action="subjects.php" enctype="multipart/form-data" data-ajax-self>
+            <div class="modal-header">
+                <span class="subject-import-icon"><i class="fas fa-file-csv" aria-hidden="true"></i></span>
+                <div><h5 class="modal-title fw-bold" id="importSubjectsModalTitle">Import Subjects</h5>
+                    <div class="small text-muted" data-import-step>Step 1 of 2 · Choose a file to review</div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-footer border-0 pt-0"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Import Subjects</button></div>
+            <div class="modal-body">
+                <input type="hidden" name="action" value="preview_subjects"><input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                <div data-import-upload>
+                <div class="subject-import-file">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <label class="fw-semibold mb-0" for="subjectsCsvFile">CSV file</label>
+                        <a class="small fw-semibold" download="subjects-template.csv" href="<?php echo htmlspecialchars($subject_template_url, ENT_QUOTES, 'UTF-8'); ?>"><i class="fas fa-download me-1" aria-hidden="true"></i>Download CSV template</a>
+                    </div>
+                    <input class="form-control" id="subjectsCsvFile" type="file" name="subjects_csv" accept=".csv,text/csv" aria-describedby="subjectCsvLimits" required>
+                    <div class="small text-muted mt-2" id="subjectCsvLimits">UTF-8 CSV &middot; Maximum 2 MB and 500 rows</div>
+                </div>
+                <div class="mt-3 small">
+                    <strong>One row per mapping</strong>
+                    <p class="mb-2 mt-1">Subject and Class are required. Use an existing class and program. Mappings apply to all sessions. Scanning does not save changes.</p>
+                    <details><summary class="text-primary fw-semibold">Column guide</summary>
+                        <ul class="mt-2 mb-0 ps-3">
+                            <li>Code accepts up to 20 letters, digits, spaces, hyphens and slashes, e.g. GEN 111 or TTQ-111 / CIVIC-111.</li>
+                            <li>Program Code takes priority over Program. Teacher Email must match an existing teacher.</li>
+                            <li>Use theory, practical or both. Credit Hours range from 1 to 20 and Weekly Periods from 1 to 30.</li>
+                            <li>Existing catalog subjects keep their saved code and teaching details.</li>
+                        </ul>
+                    </details>
+                </div>
+                </div>
+                <div class="small d-none" data-subject-import-result role="status" aria-live="polite" tabindex="-1"></div>
+                <div data-import-preview hidden>
+                    <div class="subject-review-counts" aria-label="Filter rows by status" role="group"></div>
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 my-3">
+                        <input type="search" class="form-control form-control-sm" data-import-search placeholder="Search subject, code, class or program" aria-label="Search preview">
+                        <span class="small text-muted" data-import-shown aria-live="polite"></span>
+                    </div>
+                    <div class="subject-review-table" tabindex="0" aria-label="Scanned mappings">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead><tr><th>Row</th><th>Subject / Code</th><th>Class / Program</th><th>Teaching details</th><th>Review</th></tr></thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                    <label class="mt-3 small" data-warning-choice><input type="checkbox" name="include_warnings" value="1" class="form-check-input me-2">Include warning rows using the catalog values shown above</label>
+                    <p data-import-help class="text-muted small mt-2 mb-0">Filters only change the preview. Duplicates and errors are always skipped.</p>
+                </div>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-link me-auto" data-import-back hidden>Change file</button><button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Close</button><button type="submit" class="btn btn-primary rounded-pill px-4">Scan &amp; Preview</button></div>
         </form>
     </div>
 </div>
@@ -157,7 +199,7 @@ require_once __DIR__ . '/../layout/page_header.php';
 <?php endif; ?>
 
 <!-- Module JavaScript Asset -->
-<script src="assets/js/subjects.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
+<script src="assets/js/subjects.js?v=<?php echo getAssetVersion(); ?>-csv3" nonce="<?php echo CSP_NONCE; ?>"></script>
 
 <?php if (!$isAjax): ?>
 <script src="assets/vendors/bootstrap/js/bootstrap.bundle.min.js"></script>
