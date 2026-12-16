@@ -69,13 +69,19 @@
         <?php if ($lecture === ''): ?><small class="text-muted">Viewing daily records. Select a start time to mark a lecture.</small><?php endif; ?>
         <!-- Quick Bulk Actions -->
         <?php if (!empty($students)): ?>
+        <div class="w-100">
+            <label for="manualRosterSearch" class="visually-hidden">Search by student name or roll number</label>
+            <input type="search" id="manualRosterSearch" class="form-control rounded-pill px-3" autocomplete="off"
+                   placeholder="Search by name or roll number" aria-controls="attendanceForm">
+            <div id="manualRosterCount" class="small text-muted mt-2 text-center" role="status"><?= count($students) ?> students</div>
+        </div>
         <div class="attendance-filter-group w-100 d-flex justify-content-center my-1">
             <div class="btn-group shadow-sm rounded-pill overflow-hidden border">
                 <button type="button" class="btn btn-white fw-bold px-3 text-success hover-bg-light border-end" data-attendance-action="mark-all" data-status="present" title="Mark All Present">
-                    <i class="fas fa-check-circle me-1"></i> All Present
+                    <i class="fas fa-check-circle me-1"></i> <span>All Present</span>
                 </button>
                 <button type="button" class="btn btn-white fw-bold px-3 text-danger hover-bg-light" data-attendance-action="mark-all" data-status="absent" title="Mark All Absent">
-                    <i class="fas fa-times me-1"></i> All Absent
+                    <i class="fas fa-times me-1"></i> <span>All Absent</span>
                 </button>
             </div>
         </div>
@@ -113,11 +119,13 @@
                 foreach ($students as $student): 
                     $this_class = $student['class_name'] . ' - ' . $student['section'];
                     if ($this_class !== $current_class_header):
-                        echo "<div class='badge bg-light text-dark border p-2 px-3 align-self-start mt-2 mb-1'><i class='fas fa-graduation-cap me-2 text-primary'></i>" . htmlspecialchars($this_class) . "</div>";
+                        echo "<div data-register-heading class='badge bg-light text-dark border p-2 px-3 align-self-start mt-2 mb-1'><i class='fas fa-graduation-cap me-2 text-primary'></i>" . htmlspecialchars($this_class) . "</div>";
                         $current_class_header = $this_class;
                     endif;
                 ?>
-                <div class="student-row p-4 border rounded-4 bg-white mb-2 shadow-sm">
+                <div data-name="<?= htmlspecialchars($student['name'], ENT_QUOTES, 'UTF-8') ?>"
+                     data-roll="<?= htmlspecialchars($student['roll_no'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                     class="student-row p-4 border rounded-4 bg-white mb-2 shadow-sm">
                     <div class="row align-items-center g-3">
                         <div class="col-lg-5 col-md-12">
                             <div class="d-flex align-items-center">
