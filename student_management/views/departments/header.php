@@ -15,6 +15,6 @@ $departmentsHeaderActions = ob_get_clean();
 renderPageHeader([
     'icon' => 'fas fa-sitemap',
     'title' => 'Academic Programs',
-    'subtitle' => 'Program settings apply across sessions. Enrollment, reservations and subject attendance reflect ' . ($program_session > 0 ? 'the selected session.' : 'all sessions combined.'),
+    'subtitle' => $program_session > 0 ? 'Annual capacity covers Year 1 enrollment and reservations for the selected session.' : 'No active session. Select an academic session to view annual intake.',
     'actions' => $departmentsHeaderActions,
 ]);

@@ -6,7 +6,7 @@ $distributionRows = $metrics['admission_snapshot']['program_distribution'] ?? []
     <div class="db-card-header">
         <div>
             <div class="db-card-title"><i class="fas fa-chair me-2 text-info"></i>Program Seat Capacity</div>
-            <p class="admission-card-note">Confirmed, provisional, and approved online reservations consume capacity.</p>
+            <p class="admission-card-note">Annual intake counts Year 1 enrollment, provisional holds and approved online reservations.</p>
         </div>
         <a href="javascript:void(0)" class="db-card-badge" data-dashboard-module="admission_reports.php?report_view=comparison&report_mode=single">Admission Reports <i class="fas fa-arrow-right ms-1"></i></a>
     </div>

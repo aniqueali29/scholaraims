@@ -355,7 +355,7 @@ class FeePaymentService {
             InvoiceStatusPolicy::assertAllowed((string)($invoice['status'] ?? ''), 'collect_payment');
 
             $provisionalStmt = $this->conn->prepare("
-                SELECT id, academic_session_id, technology_id, status,
+                SELECT id, academic_session_id, technology_id, class_name, status,
                        CASE
                            WHEN seat_reserved_until IS NOT NULL
                             AND seat_reserved_until <= CURRENT_TIMESTAMP THEN 1
@@ -386,7 +386,8 @@ class FeePaymentService {
                     false,
                     null,
                     $userEmail,
-                    $studentId
+                    $studentId,
+                    (string)$provisionalAdmission['class_name']
                 );
 
                 $settings = $this->conn->prepare("SELECT provisional_seat_hold_hours FROM global_attendance_settings WHERE institution_id = ? LIMIT 1");

@@ -358,9 +358,9 @@
                     if (progNameEl) progNameEl.textContent = `${pq.technology_name} (Program Intake)`;
                     if (progStatusEl) {
                         if (pq.seat_capacity > 0) {
-                            progStatusEl.textContent = `Capacity: ${pq.seat_capacity} | Enrolled: ${pq.enrolled_count} | Reserved: ${pq.reserved_count}`;
+                            progStatusEl.textContent = `Year 1 capacity: ${pq.seat_capacity} | Enrolled: ${pq.enrolled_count} | Reserved: ${pq.reserved_count}`;
                         } else {
-                            progStatusEl.textContent = `Enrolled: ${pq.enrolled_count} | Open Enrollment (No Seat Cap)`;
+                            progStatusEl.textContent = `Year 1 enrolled: ${pq.enrolled_count} | Open Enrollment (No Seat Cap)`;
                         }
                     }
                     if (progBadgeEl) {
@@ -794,7 +794,7 @@
                         showElement(noticeEl);
                         const cap = Number(t.seat_capacity) || 0;
                         if (cap > 0) {
-                            textEl.textContent = `Program Intake: ${cap} Seats Maximum`;
+                            textEl.textContent = `Annual Year 1 intake: ${cap} Seats Maximum`;
                             badgeEl.className = 'badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1';
                             badgeEl.textContent = `${cap} Max Seats`;
                         } else {

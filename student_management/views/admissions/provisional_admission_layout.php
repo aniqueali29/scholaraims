@@ -76,7 +76,7 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                         <div class="small text-muted"><?= htmlspecialchars((string)($voucher['session_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?></div>
                     </div>
                     <div class="col-md-3">
-                        <div class="small text-muted">Seat Availability</div>
+                        <div class="small text-muted">Year 1 seat availability</div>
                         <?php if (!empty($capacity['is_unlimited'])): ?>
                             <div class="fw-bold text-success" id="provisionalCapacityValue">Available</div>
                         <?php else: ?>
@@ -109,7 +109,7 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                         <input type="hidden" name="action" value="join_waitlist">
                         <input type="hidden" name="voucher_ref" value="<?= htmlspecialchars((string)$voucher['voucher_no'], ENT_QUOTES, 'UTF-8') ?>">
                         <div>
-                            <h6 class="fw-bold text-dark mb-1">Program capacity is full</h6>
+                            <h6 class="fw-bold text-dark mb-1">First-year intake is full</h6>
                             <div class="small text-muted">Join the queue for this technology, or choose an available alternate below.</div>
                         </div>
                         <button type="submit" class="btn btn-outline-primary rounded-pill px-4">

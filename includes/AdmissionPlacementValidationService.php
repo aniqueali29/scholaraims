@@ -100,7 +100,8 @@ final class AdmissionPlacementValidationService {
                 $override,
                 $reason,
                 $actorEmail,
-                $studentId
+                $studentId,
+                (string)($placement['class_name'] ?? '')
             );
     }
 

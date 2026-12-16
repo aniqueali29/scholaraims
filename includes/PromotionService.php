@@ -907,7 +907,7 @@ class PromotionService {
 
         if ($technologyId !== null && $technologyId > 0) {
             (new ProgramCapacityService($this->conn, $this->institutionId, $targetSessionId))
-                ->assertAndLockSeat($technologyId, $targetSessionId, null, false, null, '', $studentId);
+                ->assertAndLockSeat($technologyId, $targetSessionId, null, false, null, '', $studentId, $targetClass);
         }
 
         $classStmt = $this->conn->prepare('SELECT id FROM academic_classes WHERE institution_id = ? AND class_name = ? AND is_active = 1 LIMIT 1');

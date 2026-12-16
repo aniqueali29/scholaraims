@@ -2462,7 +2462,8 @@ class StudentService {
                     false,
                     null,
                     $userEmail,
-                    $studentId
+                    $studentId,
+                    (string)$student['class_name']
                 );
 
                 if ($officialRoll === '' || str_starts_with($officialRoll, 'PA-')) {
@@ -3262,7 +3263,9 @@ class StudentService {
                         null,
                         false,
                         null,
-                        $userEmail
+                        $userEmail,
+                        null,
+                        $cls
                     );
                 }
                 $userRes = $this->createStudentUserAccount($name, $email, $hashed, $roll, true, $forceChange);
