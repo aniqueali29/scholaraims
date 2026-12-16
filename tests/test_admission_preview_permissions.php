@@ -78,6 +78,9 @@ admission_preview_assert(
 );
 admission_preview_assert(
     str_contains($intake, 'READY TO CONFIRM')
+    && str_contains($intake, 'FORM FEE <?php echo strtoupper')
+    && str_contains($intake, 'Academic fees paid:')
+    && str_contains($intake, '$admissionFeeSummary[\'total_paid\']')
     && str_contains($intake, 'ADMISSION FEES PENDING')
     && str_contains($intake, 'Admission fee')
     && str_contains($intake, 'First tuition installment')

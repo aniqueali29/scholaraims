@@ -52,4 +52,22 @@ if (!empty($unpriced['eligible'])) {
     exit(1);
 }
 
+$entry = array_replace($admission, ['billing_mode' => 'annual', 'total_amount' => 20000]);
+$firstTuition = array_replace($tuition, ['invoice_id' => 11, 'installment_no' => 1, 'total_amount' => 20000]);
+foreach ([0, 20000, 40000] as $posted) {
+    $entry['paid_amount'] = min($posted, 20000);
+    $entry['invoice_status'] = $posted >= 20000 ? 'paid' : 'unpaid';
+    $firstTuition['paid_amount'] = max(0, $posted - 20000);
+    $firstTuition['invoice_status'] = $posted === 40000 ? 'paid' : 'unpaid';
+    $result = $buildEligibility->invoke($gate, [$entry, $firstTuition]);
+    $summary = $result['fee_summary'];
+    if ($result['eligible'] !== ($posted === 40000)
+        || (float)$summary['total_paid'] !== (float)$posted
+        || (float)$summary['due_now'] !== 40000.0 - $posted
+        || (float)$summary['total_outstanding'] !== 60000.0 - $posted) {
+        fwrite(STDERR, "FAIL: Incorrect admission eligibility or balances with {$posted} posted.\n");
+        exit(1);
+    }
+}
+
 echo "Admission payment gate summary checks passed.\n";

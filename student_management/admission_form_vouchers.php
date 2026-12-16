@@ -664,7 +664,7 @@ if (empty($_GET['ajax'])):
                                     <div class="small text-muted fst-italic">Fee unverified</div>
                                 <?php else: ?>
                                     <span class="badge rounded-pill mt-1 <?php echo $status === 'paid' ? 'text-bg-success' : ($status === 'cancelled' ? 'text-bg-secondary' : 'text-bg-warning'); ?>">
-                                        <?php echo strtoupper(htmlspecialchars($status, ENT_QUOTES, 'UTF-8')); ?>
+                                        FORM FEE <?php echo strtoupper(htmlspecialchars($status, ENT_QUOTES, 'UTF-8')); ?>
                                     </span>
                                     <?php if ($status === 'paid' && !empty($row['paid_at'])): ?>
                                         <div class="small text-success">Paid <?php echo htmlspecialchars(formatDisplayDateTime($row['paid_at'] ?? null), ENT_QUOTES, 'UTF-8'); ?></div>
@@ -678,6 +678,7 @@ if (empty($_GET['ajax'])):
                                 <?php if ($isProvisional && $admissionFeeSummary): ?>
                                     <div class="small"><span class="text-muted">Admission:</span> <strong><?php echo htmlspecialchars(defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.', ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format((float)($admissionFeeSummary['admission_total'] ?? 0), 2); ?></strong></div>
                                     <div class="small"><span class="text-muted">Tuition:</span> <strong><?php echo htmlspecialchars(defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.', ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format($tuitionNet, 2); ?></strong><?php if ($tuitionWaived): ?> <span class="text-success">(fully discounted)</span><?php elseif ($tuitionNeedsReview): ?> <span class="text-danger">(needs pricing review)</span><?php endif; ?></div>
+                                    <div class="small <?php echo $capturedAcademicPayment ? 'text-success' : 'text-muted'; ?>">Academic fees paid: <?php echo htmlspecialchars(defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.', ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format((float)($admissionFeeSummary['total_paid'] ?? 0), 2); ?></div>
                                     <div class="small mt-1 text-primary"><span class="fw-semibold">Due now:</span> <?php echo htmlspecialchars(defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.', ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format((float)($admissionFeeSummary['due_now'] ?? 0), 2); ?></div>
                                     <div class="small text-muted">Total outstanding: <?php echo htmlspecialchars(defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.', ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format((float)($admissionFeeSummary['total_outstanding'] ?? 0), 2); ?></div>
                                 <?php elseif ($confirmedFeeSummary): ?>
