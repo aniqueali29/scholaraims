@@ -155,6 +155,9 @@ try {
 
         case 'get_attendance_history':
             $historyData = $attendanceService->getAttendanceHistory([
+            'search' => trim($_POST['search'] ?? ''),
+            'sort' => $_POST['sort'] ?? 'date',
+            'direction' => $_POST['direction'] ?? 'desc',
                 'start_date'    => $_POST['start_date'] ?? '',
                 'end_date'      => $_POST['end_date'] ?? '',
                 'subject_id'    => intval($_POST['subject_id'] ?? 0),
@@ -174,7 +177,7 @@ try {
             $className = $_POST['class_name'] ?? $_POST['class'] ?? '';
             $section = $_POST['section'] ?? '';
             $subjectId = intval($_POST['subject_id'] ?? 0);
-            $res = $attendanceService->getAttendanceSessionDetails($date, $className, $section, $subjectId, $lecture);
+            $res = $attendanceService->getAttendanceSessionDetails($date, $className, $section, $subjectId, $lecture, (int)($_POST['technology_id'] ?? 0), (int)($_POST['student_id'] ?? 0));
             ob_clean(); echo json_encode([
                 'success'  => true,
                 'students' => $res['students'] ?? $res,

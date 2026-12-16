@@ -342,6 +342,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         }
 
         $filters = [
+            'search' => trim($_POST['search'] ?? ''),
+            'sort' => $_POST['sort'] ?? 'date',
+            'direction' => $_POST['direction'] ?? 'desc',
             'start_date' => $_POST['start_date'] ?? date('Y-m-d', strtotime('-30 days')),
             'end_date' => $_POST['end_date'] ?? date('Y-m-d'),
             'class_name' => trim($_POST['class_name'] ?? ''),
@@ -353,7 +356,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             'limit' => intval($_POST['limit'] ?? 50)
         ];
 
-        $res = $attendanceService->getGlobalAttendanceHistory($filters);
+        try {
+            $res = $attendanceService->getGlobalAttendanceHistory($filters);
+        } catch (DomainException $e) {
+            echo json_encode(['success'=>false,'message'=>$e->getMessage()]);
+            exit;
+        }
         echo json_encode(['success' => true, 'history' => $res['history'], 'stats' => $res['stats'], 'pagination' => $res['pagination']]);
         exit;
     }
@@ -370,7 +378,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $class_name = trim($_POST['class_name'] ?? '');
         $section = trim($_POST['section'] ?? '');
 
-        $res = $attendanceService->getGlobalAttendanceDetails($date, $class_name, $section);
+        $res = $attendanceService->getGlobalAttendanceDetails($date, $class_name, $section, (int)($_POST['technology_id'] ?? 0), (int)($_POST['student_id'] ?? 0));
         echo json_encode([
             'success'  => true,
             'students' => $res['students'] ?? $res,

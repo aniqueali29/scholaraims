@@ -27,13 +27,11 @@ $checks = [
     'automatic attendance messages respect auto-send' => str_contains($attendanceService, "empty(\$settings['auto_send_sms'])"),
     'manual absence action reports queued and skipped alerts' => str_contains($attendanceService, "'queued_count' => \$queued_count")
         && str_contains($attendanceService, "'skipped_count' => \$skipped_count"),
-    'attendance history keeps subjects separate' => substr_count($attendanceService, "IFNULL(a.section, ''), a.subject_id") >= 2,
-    'attendance averages use the complete filtered dataset' => str_contains($attendanceService, ') attendance_sessions')
-        && str_contains($attendanceService, ') gate_sessions')
-        && substr_count($attendanceService, '$filteredEligible') >= 4,
-    'historical details use attendance snapshots rather than current cohorts' => substr_count($attendanceService, "\$historical = \$date < date('Y-m-d')") >= 2
-        && str_contains($attendanceService, '$historical ? max($snapshotEligible')
-        && str_contains($attendanceService, '$ga_where = ["ga.institution_id = ?", "ga.att_date = ?", "COALESCE(ga.class_name, \'\') = ?"]'),
+    'attendance history keeps subjects separate' => str_contains($attendanceService, ', a.subject_id, a.lecture_start'),
+    'attendance averages use the complete filtered dataset' => str_contains($attendanceService, 'AS known_turnout, SUM(eligible_count)')
+        && str_contains($attendanceService, 'FROM ($grouped) registers'),
+    'historical details use attendance snapshots rather than current cohorts' => str_contains($attendanceService, "\$date === date('Y-m-d')")
+        && str_contains($attendanceService, 'max($snapshot,$marked)'),
     'selected student export header is tenant scoped' => str_contains($attendanceService, 'WHERE id = ? AND institution_id = ?'),
     'attendance CSV emits all declared columns' => substr_count($attendanceService, 'self::sanitizeExportCell(') >= 10,
     'all attendance export formats are audited' => strpos($exportController, '$auditRecorded =') < strpos($exportController, "if (\$format === 'csv')"),
@@ -55,7 +53,7 @@ $checks = [
     'historical gate corrections do not invent scan times' => str_contains($attendanceService, 'Historical attendance recorded without inventing check-in or check-out times.')
         && !str_contains($attendanceService, "\$now = '09:00:00'"),
     'repeat checkout is idempotent' => substr_count($attendanceService, 'Already Checked Out at') >= 2,
-    'global history aggregates leave' => str_contains($attendanceService, "ga.status = 'leave'"),
+    'global history aggregates leave' => str_contains($attendanceService, "SUM(a.status='leave') AS leave_count"),
     'global risk uses supported statuses only' => !str_contains($attendanceService, "ga.status IN ('present', 'late', 'excused')"),
     'bulk absence is atomic and holiday aware' => str_contains($attendanceService, 'Cannot mark absences on a holiday.')
         && str_contains($attendanceService, 'The bulk absence audit could not be recorded.'),

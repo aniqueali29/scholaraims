@@ -2272,810 +2272,209 @@ class AttendanceService {
         ];
     }
 
-    /**
-     * Fetch historical subject/class attendance sessions with aggregated counts
-     */
     public function getAttendanceHistory(array $filters): array {
-        $start_date = !empty($filters['start_date']) ? $filters['start_date'] : '2000-01-01';
-        $end_date = !empty($filters['end_date']) ? $filters['end_date'] : '2050-12-31';
-        $subject_id = intval($filters['subject_id'] ?? 0);
-        $class_name = trim($filters['class_name'] ?? '');
-        $section = trim($filters['section'] ?? '');
-        $tech_id = intval($filters['technology_id'] ?? $filters['tech_id'] ?? 0);
-        $student_id = intval($filters['student_id'] ?? 0);
-        $page = max(1, intval($filters['page'] ?? 1));
-        $limit = intval($filters['limit'] ?? 50);
-        if (!in_array($limit, [25, 50, 100], true)) {
-            $limit = 50;
+        return $this->registerHistory($filters, false);
+    }
+
+    public function getGlobalAttendanceHistory(array $filters, bool $export = false): array {
+        return $this->registerHistory($filters, true, $export);
+    }
+
+    /** A status filter selects whole registers, never individual marks within the register. */
+    private function registerHistory(array $filters, bool $gate, bool $export = false): array {
+        $start = ($filters['start_date'] ?? '') ?: ($gate ? date('Y-m-d', strtotime('-30 days')) : '2000-01-01');
+        $end = ($filters['end_date'] ?? '') ?: date('Y-m-d');
+        foreach ([$start, $end] as $day) {
+            if (!($parsed = DateTime::createFromFormat('!Y-m-d', $day)) || $parsed->format('Y-m-d') !== $day || $start > $end) {
+                throw new DomainException('Choose a valid date range.');
+            }
         }
+        if ($this->session_id <= 0) throw new DomainException('Select an academic session.');
+        $limit = (int)($filters['limit'] ?? 50);
+        if (!in_array($limit, [25,50,100], true)) $limit = 50;
+        $student = (int)($filters['student_id'] ?? 0);
+        $table = $gate ? 'global_attendance' : 'attendance';
+        $date = $gate ? 'a.att_date' : 'a.date';
+        $time = $gate ? 'a.checkin_time' : 'a.check_in_time';
+        $params = [$this->institution_id, $this->session_id, $start, $end];
+        $types = 'iiss';
+        $where = "a.institution_id=? AND a.session_id=? AND $date BETWEEN ? AND ?";
+        foreach (['class_name','section'] as $field) {
+            $value = trim($filters[$field] ?? '');
+            if ($value !== '' && strtolower($value) !== 'all') {
+                $where .= " AND a.$field=?";
+                $params[] = $value;
+                $types .= 's';
+            }
+        }
+        foreach (['technology_id'=>($filters['technology_id'] ?? $filters['tech_id'] ?? 0),
+                  'subject_id'=>$gate ? 0 : ($filters['subject_id'] ?? 0), 'student_id'=>$student] as $field=>$id) {
+            if ((int)$id > 0) {
+                $where .= " AND a.$field=?";
+                $params[] = (int)$id;
+                $types .= 'i';
+            }
+        }
+        $where .= $this->technologyScope('a.technology_id', $params, $types);
+        $from = "FROM $table a JOIN students s ON s.id=a.student_id AND s.institution_id=a.institution_id
+            LEFT JOIN technologies t ON t.id=a.technology_id AND EXISTS
+                (SELECT 1 FROM departments d WHERE d.id=t.dept_id AND d.institution_id=a.institution_id)";
+        if (!$gate) {
+            $from .= " LEFT JOIN subjects sub ON sub.id=a.subject_id AND sub.institution_id=a.institution_id
+                       LEFT JOIN users u ON u.id=a.marked_by AND u.institution_id=a.institution_id";
+        }
+        $search = trim($filters['search'] ?? '');
+        if ($search !== '') {
+            $extra = $gate ? '' : ',sub.subject_name,sub.code,a.lecture_start';
+            $where .= " AND LOCATE(?, CONCAT_WS(' ',a.class_name,a.section,t.name,$date $extra)) > 0";
+            $params[] = $search;
+            $types .= 's';
+        }
+        $subject = $gate ? "0 AS subject_id, '' AS lecture_start, 'Gate scans' AS subject_name, 'Gate register' AS creator"
+            : "a.subject_id, a.lecture_start, COALESCE(MAX(sub.subject_name),'General Attendance') AS subject_name,
+               CASE WHEN COUNT(DISTINCT a.marked_by)>1 THEN 'Multiple markers'
+                    ELSE COALESCE(MAX(u.name),'Unverified') END AS creator";
+        $group = "$date, COALESCE(a.class_name,''), COALESCE(a.section,''), COALESCE(a.technology_id,0)"
+            . ($gate ? '' : ', a.subject_id, a.lecture_start');
+        $eligible = $student > 0 ? '1' : 'GREATEST(COUNT(*), NULLIF(MAX(a.eligible_count),0))';
+        $grouped = "SELECT $date AS date, COALESCE(a.class_name,'') AS class_name, COALESCE(a.section,'') AS section,
+            COALESCE(a.technology_id,0) AS technology_id, COALESCE(MAX(t.name),'General') AS tech_name,
+            $subject, TIME_FORMAT(MIN($time),'%h:%i %p') AS time,
+            $eligible AS eligible_count, COUNT(*) AS marked_count,
+            SUM(a.status='present') AS present, SUM(a.status='late') AS late,
+            SUM(a.status='absent') AS absent, SUM(a.status='leave') AS leave_count,
+            SUM(a.status='excused') AS excused, SUM(a.status IN ('present','late')) AS turnout_count
+            $from WHERE $where GROUP BY $group";
+        $query = function(string $sql) use ($types, $params) {
+            $stmt = $this->conn->prepare($sql);
+            $stmt->bind_param($types, ...$params);
+            $stmt->execute();
+            $result = $stmt->get_result();
+            $stmt->close();
+            return $result;
+        };
+        $status = $gate ? (['present'=>'present','late'=>'late','absent'=>'absent','leave'=>'leave_count'][$filters['status'] ?? ''] ?? '') : '';
+        $match = $status ? "$status > 0" : '1';
+        $totals = $query("SELECT COUNT(*) AS sessions, SUM($match) AS matches_count,
+            SUM(IF(eligible_count IS NULL,0,turnout_count)) AS known_turnout, SUM(eligible_count) AS eligible,
+            SUM(present) AS present, SUM(turnout_count) AS turnout,
+            SUM(eligible_count IS NULL OR marked_count < eligible_count) AS incomplete,
+            SUM(eligible_count IS NULL) AS unknown_count FROM ($grouped) registers")->fetch_assoc();
+        $count = (int)$totals['matches_count'];
+        $pages = max(1, (int)ceil($count / $limit));
+        $page = min($pages, max(1, (int)($filters['page'] ?? 1)));
         $offset = ($page - 1) * $limit;
-
-        $where = ["a.institution_id = ?", "a.date BETWEEN ? AND ?"];
-        $params = [$this->institution_id, $start_date, $end_date];
-        $types = "iss";
-
-        if ($this->session_id != -1) {
-            $where[] = "a.session_id = ?";
-            $params[] = $this->session_id;
-            $types .= "i";
-        }
-
-        if ($subject_id > 0) {
-            $where[] = "a.subject_id = ?";
-            $params[] = $subject_id;
-            $types .= "i";
-        }
-        if (!empty($class_name) && strtolower($class_name) !== 'all') {
-            $where[] = "a.class_name = ?";
-            $params[] = $class_name;
-            $types .= "s";
-        }
-        if (!empty($section) && strtolower($section) !== 'all') {
-            $where[] = "a.section = ?";
-            $params[] = $section;
-            $types .= "s";
-        }
-        if ($student_id > 0) {
-            $where[] = "a.student_id = ?";
-            $params[] = $student_id;
-            $types .= "i";
-        }
-        if ($tech_id > 0) {
-            $where[] = "a.technology_id = ?";
-            $params[] = $tech_id;
-            $types .= "i";
-        }
-        $scope = $this->technologyScope('a.technology_id', $params, $types);
-        if ($scope !== '') $where[] = substr($scope, 5);
-
-        $where_clause = implode(" AND ", $where);
-
-        $query = "SELECT 
-                    a.date, 
-                    a.subject_id,
-                    a.lecture_start, COALESCE(MAX(sub.subject_name), 'General Attendance') as subject_name,
-                    a.class_name, 
-                    a.section,
-                    MAX(a.technology_id) AS technology_id,
-                    MAX(a.eligible_count) AS eligible_count_snapshot,
-                    SUM(CASE WHEN a.status = 'present' THEN 1 ELSE 0 END) as present,
-                    SUM(CASE WHEN a.status = 'absent' THEN 1 ELSE 0 END) as absent,
-                    SUM(CASE WHEN a.status = 'late' THEN 1 ELSE 0 END) as late,
-                    SUM(CASE WHEN a.status = 'excused' THEN 1 ELSE 0 END) as excused,
-                    TIME_FORMAT(MIN(a.check_in_time), '%h:%i %p') as time,
-                    COALESCE(MAX(u.name), 'System') as creator
-                  FROM attendance a
-                  JOIN students s ON a.student_id = s.id AND s.institution_id = a.institution_id
-                  LEFT JOIN subjects sub ON a.subject_id = sub.id AND sub.institution_id = a.institution_id
-                  LEFT JOIN users u ON a.marked_by = u.id AND u.institution_id = a.institution_id
-                  WHERE $where_clause 
-                  GROUP BY a.date, a.class_name, IFNULL(a.section, ''), a.subject_id, a.lecture_start
-                  ORDER BY a.date DESC, MIN(a.check_in_time) DESC, a.class_name ASC, IFNULL(a.section, '') ASC, a.subject_id ASC, a.lecture_start ASC
-                  LIMIT ? OFFSET ?";
-
-        $stmt = $this->conn->prepare($query);
-        if (!$stmt) return ['history' => [], 'stats' => []];
-
-        $historyParams = array_merge($params, [$limit, $offset]);
-        $historyTypes = $types . 'ii';
-        $stmt->bind_param($historyTypes, ...$historyParams);
-        $stmt->execute();
-        $res = $stmt->get_result();
-        $history = $res->fetch_all(MYSQLI_ASSOC);
-        $stmt->close();
-
-        // 2. Fetch Grouped Eligible Enrollment Map (Single Batch Query)
-        $enrollmentMap = $this->getClassEnrollmentStrengthMap($tech_id);
-        $bySection = $enrollmentMap['by_section'];
-        $byClass = $enrollmentMap['by_class'];
-        $totalEligibleOverall = $enrollmentMap['total'];
-
-        $sumTurnoutAcrossRows = 0;
-        $sumEligibleAcrossRows = 0;
-
+        if ($export && $count > 10000) throw new LengthException('More than 10,000 registers. Narrow your date range.');
+        $paging = $export ? 'LIMIT 10001' : "LIMIT $limit OFFSET $offset";
+        $order = ['date'=>'date','class'=>'class_name','mix'=>'turnout_count','rate'=>'rate'][$filters['sort'] ?? ''] ?? 'date';
+        $direction = ($filters['direction'] ?? '') === 'asc' ? 'ASC' : 'DESC';
+        $history = $query("SELECT registers.*, ROUND(100*turnout_count/NULLIF(eligible_count,0),1) AS rate
+            FROM ($grouped) registers WHERE $match ORDER BY $order $direction, date DESC, lecture_start DESC,
+            class_name, section, technology_id, subject_id $paging")->fetch_all(MYSQLI_ASSOC);
+        if ($export && count($history) > 10000) throw new LengthException('Narrow your date range.');
         foreach ($history as &$row) {
-            $cls = trim($row['class_name'] ?? '');
-            $sec = trim($row['section'] ?? '');
-            $secKey = $cls . '___' . $sec;
-
-            $eligible = $row['eligible_count_snapshot'] !== null
-                ? (int)$row['eligible_count_snapshot']
-                : (isset($bySection[$secKey]) ? $bySection[$secKey] : ($byClass[$cls] ?? 0));
-            $present = (int)($row['present'] ?? 0);
-            $absent = (int)($row['absent'] ?? 0);
-            $late = (int)($row['late'] ?? 0);
-            $excused = (int)($row['excused'] ?? 0);
-
-            $turnout = $present + $late;
-            $marked = $present + $absent + $late + $excused;
-            $unmarked = max(0, $eligible - $marked);
-            $is_complete = ($eligible > 0 && $unmarked === 0) || ($eligible > 0 && $marked >= $eligible);
-
-            $rate = ($eligible > 0) ? round(($turnout / $eligible) * 100, 1) : 0.0;
-            $punctuality = ($turnout > 0) ? round(($present / $turnout) * 100, 1) : 0.0;
-            $absence_rate = ($eligible > 0) ? round(($absent / $eligible) * 100, 1) : 0.0;
-
-            $row['eligible_count']   = $eligible;
-            $row['turnout_count']    = $turnout;
-            $row['marked_count']     = $marked;
-            $row['unmarked_count']   = $unmarked;
-            $row['rate']             = $rate;
-            $row['punctuality_rate'] = $punctuality;
-            $row['absence_rate']     = $absence_rate;
-            $row['is_complete']      = $is_complete;
-            $row['completion_state'] = $is_complete ? 'complete' : 'incomplete';
-
-            $sumTurnoutAcrossRows += $turnout;
-            $sumEligibleAcrossRows += $eligible;
+            $row['student_id'] = $student;
+            $row['unmarked_count'] = $row['eligible_count'] === null ? null : (int)$row['eligible_count'] - (int)$row['marked_count'];
+            $row['is_complete'] = $row['unmarked_count'] === 0;
+            $row['completion_state'] = $row['is_complete'] ? 'complete' : 'incomplete';
         }
         unset($row);
-
-        // 3. Fetch Aggregated Stats
-        $stats_query = "SELECT 
-                            SUM(CASE WHEN a.status = 'present' THEN 1 ELSE 0 END) as total_present,
-                            SUM(CASE WHEN a.status = 'absent' THEN 1 ELSE 0 END) as total_absent,
-                            SUM(CASE WHEN a.status = 'late' THEN 1 ELSE 0 END) as total_late,
-                            COUNT(*) as total_records
-                        FROM attendance a
-                        JOIN students s ON a.student_id = s.id AND s.institution_id = a.institution_id
-                        WHERE $where_clause";
-
-        $stmt = $this->conn->prepare($stats_query);
-        $stmt->bind_param($types, ...$params);
-        $stmt->execute();
-        $stats_row = $stmt->get_result()->fetch_assoc() ?: ['total_present'=>0, 'total_absent'=>0, 'total_late'=>0, 'total_records'=>0];
-        $stmt->close();
-
-        $sess_query = "SELECT COUNT(*) as total_sessions FROM (
-                            SELECT 1 FROM attendance a 
-                            JOIN students s ON a.student_id = s.id AND s.institution_id = a.institution_id
-                            WHERE $where_clause GROUP BY a.date, a.class_name, IFNULL(a.section, ''), a.subject_id, a.lecture_start
-                        ) as t";
-        $stmt = $this->conn->prepare($sess_query);
-        $stmt->bind_param($types, ...$params);
-        $stmt->execute();
-        $sess_res = $stmt->get_result();
-        $total_sessions = ($sess_res && $row = $sess_res->fetch_assoc()) ? intval($row['total_sessions']) : 0;
-        $stmt->close();
-
-        $totalPresentOverall = (int)($stats_row['total_present'] ?? 0);
-        $totalLateOverall = (int)($stats_row['total_late'] ?? 0);
-        $totalTurnoutOverall = $totalPresentOverall + $totalLateOverall;
-
-        $average_query = "SELECT COALESCE(SUM(turnout), 0) AS turnout, COALESCE(SUM(eligible), 0) AS eligible
-                          FROM (
-                              SELECT SUM(CASE WHEN a.status IN ('present', 'late') THEN 1 ELSE 0 END) AS turnout,
-                                     MAX(a.eligible_count) AS eligible
-                              FROM attendance a
-                              JOIN students s ON a.student_id = s.id AND s.institution_id = a.institution_id
-                              WHERE $where_clause
-                              GROUP BY a.date, a.class_name, IFNULL(a.section, ''), a.subject_id, a.lecture_start
-                          ) attendance_sessions";
-        $stmt = $this->conn->prepare($average_query);
-        $stmt->bind_param($types, ...$params);
-        $stmt->execute();
-        $average_row = $stmt->get_result()->fetch_assoc() ?: ['turnout' => 0, 'eligible' => 0];
-        $stmt->close();
-        $filteredTurnout = (int)$average_row['turnout'];
-        $filteredEligible = (int)$average_row['eligible'];
-        $avg_attendance = ($filteredEligible > 0)
-            ? round(($filteredTurnout / $filteredEligible) * 100)
-            : (($totalEligibleOverall > 0) ? round(($totalTurnoutOverall / $totalEligibleOverall) * 100) : 0);
-
-        $punctuality = ($totalTurnoutOverall > 0) ? round(($totalPresentOverall / $totalTurnoutOverall) * 100) : 0;
-
-        // At-Risk Count (< 75% attendance)
-        $risk_query = "SELECT a.student_id
-                       FROM attendance a
-                       JOIN students s ON a.student_id = s.id AND s.institution_id = a.institution_id
-                       WHERE $where_clause
-                       GROUP BY a.student_id
-                       HAVING (SUM(CASE WHEN a.status IN ('present', 'late', 'excused') THEN 1 ELSE 0 END) / COUNT(*)) < 0.75";
-        $stmt = $this->conn->prepare($risk_query);
-        $stmt->bind_param($types, ...$params);
-        $stmt->execute();
-        $at_risk_res = $stmt->get_result();
-        $at_risk_count = $at_risk_res ? $at_risk_res->num_rows : 0;
-        $stmt->close();
-
-        return [
-            'history' => $history,
-            'pagination' => [
-                'page' => $page,
-                'limit' => $limit,
-                'total' => $total_sessions,
-                'pages' => max(1, (int)ceil($total_sessions / $limit))
-            ],
-            'stats' => [
-                'avg_attendance' => $avg_attendance,
-                'total_sessions' => $total_sessions,
-                'punctuality'    => $punctuality,
-                'at_risk'        => $at_risk_count,
-                'total_eligible' => $totalEligibleOverall
-            ]
-        ];
+        // Do not label an incomplete register as good standing. Keep approved leave separate from absence.
+        $risk = $query("SELECT a.student_id $from WHERE $where GROUP BY a.student_id
+            HAVING SUM(a.status IN ('present','late')) < 0.75 * SUM(a.status IN ('present','late','absent'))")->num_rows;
+        return ['history'=>$history, 'pagination'=>['page'=>$page,'limit'=>$limit,'total'=>$count,'pages'=>$pages],
+            'stats'=>['total_sessions'=>(int)$totals['sessions'], 'total_eligible'=>(int)$totals['eligible'],
+                'avg_attendance'=>$totals['eligible'] ? round(100*$totals['known_turnout']/$totals['eligible'],1) : null,
+                'punctuality'=>$totals['turnout'] ? round(100*$totals['present']/$totals['turnout'],1) : null,
+                'at_risk'=>$risk, 'incomplete'=>(int)$totals['incomplete'], 'unknown_count'=>(int)$totals['unknown_count'],
+                'individual'=>$student > 0]];
     }
 
-    /**
-     * Fetch attendance details for a specific session/date with eligible enrollment and unmarked status
-     */
-    public function getAttendanceSessionDetails(string $date, string $class_name, string $section = '', int $subject_id = 0, string $lecture = ''): array {
-        $historical = $date < date('Y-m-d');
-        // 1. Fetch all eligible active students in this class/section
-        $stu_where = ["s.institution_id = ?", "s.status = 'active'", "s.class_name = ?"];
-        $stu_params = [$this->institution_id, $class_name];
-        $stu_types = "is";
-
-        if ($this->session_id != -1) {
-            $stu_where[] = "(s.session_id = ? OR ? = -1)";
-            $stu_params[] = $this->session_id;
-            $stu_params[] = $this->session_id;
-            $stu_types .= "ii";
-        }
-
-        if (!empty($section) && strtolower($section) !== 'all') {
-            $stu_where[] = "s.section = ?";
-            $stu_params[] = $section;
-            $stu_types .= "s";
-        }
-        $scope = $this->technologyScope('s.technology_id', $stu_params, $stu_types);
-        if ($scope !== '') $stu_where[] = substr($scope, 5);
-
-        $stu_sql = "SELECT 
-                        s.id as student_id,
-                        s.name as student_name,
-                        s.roll_no,
-                        s.class_name,
-                        s.section,
-                        s.technology_id,
-                        COALESCE(t.name, 'General') as tech_name
-                    FROM students s
-                    LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)
-                    WHERE " . implode(" AND ", $stu_where) . "
-                    ORDER BY s.roll_no ASC, s.name ASC";
-
-        $eligible_students = [];
-        if (!$historical && $subject_id > 0) {
-            foreach ($this->getStudentsForAttendance($date, $subject_id, $class_name, $section, 0, '', $lecture) as $student) {
-                $eligible_students[] = ['student_id' => $student['id'], 'student_name' => $student['name'],
-                    'roll_no' => $student['roll_no'], 'class_name' => $student['class_name'], 'section' => $student['section'],
-                    'technology_id' => $student['technology_id'], 'tech_name' => $student['attendance_tech'] ?? 'General'];
-            }
-        } elseif (!$historical && $stmt = $this->conn->prepare($stu_sql)) {
-            $stmt->bind_param($stu_types, ...$stu_params);
-            $stmt->execute();
-            $eligible_students = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-            $stmt->close();
-        }
-
-        // Index eligible students by ID for O(1) lookup
-        $eligible_map = [];
-        foreach ($eligible_students as $st) {
-            $eligible_map[$st['student_id']] = $st;
-        }
-
-        // 2. Fetch all recorded attendance rows for this session
-        $att_where = ["a.lecture_start = ?", "a.institution_id = ?", "a.date = ?", "a.class_name = ?"];
-        $att_params = [$lecture, $this->institution_id, $date, $class_name];
-        $att_types = "siss";
-
-        if ($this->session_id != -1) {
-            $att_where[] = "a.session_id = ?";
-            $att_params[] = $this->session_id;
-            $att_types .= "i";
-        }
-
-        if (!empty($section) && strtolower($section) !== 'all') {
-            $att_where[] = "a.section = ?";
-            $att_params[] = $section;
-            $att_types .= "s";
-        }
-
-        if ($subject_id > 0) {
-            $att_where[] = "a.subject_id = ?";
-            $att_params[] = $subject_id;
-            $att_types .= "i";
-        }
-        $scope = $this->technologyScope('a.technology_id', $att_params, $att_types);
-        if ($scope !== '') $att_where[] = substr($scope, 5);
-
-        $att_sql = "SELECT 
-                        a.id as attendance_id,
-                        a.student_id,
-                        a.status,
-                        a.subject_id,
-                        a.class_name,
-                        a.section,
-                        a.technology_id,
-                        a.eligible_count,
-                        s.name AS student_name,
-                        s.roll_no,
-                        COALESCE(t.name, 'General') AS tech_name,
-                        TIME_FORMAT(a.check_in_time, '%h:%i %p') as checkin_time,
-                        COALESCE(sub.subject_name, 'General Attendance') as subject_name
-                    FROM attendance a
-                    JOIN students s ON s.id = a.student_id AND s.institution_id = a.institution_id
-                    LEFT JOIN subjects sub ON a.subject_id = sub.id AND sub.institution_id = a.institution_id
-                    LEFT JOIN technologies t ON a.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = a.institution_id)
-                    WHERE " . implode(" AND ", $att_where) . "
-                    ORDER BY a.check_in_time ASC, a.id ASC";
-
-        $recorded_rows = [];
-        $marked_student_ids = [];
-        $session_subjects = [];
-
-        if ($stmt = $this->conn->prepare($att_sql)) {
-            $stmt->bind_param($att_types, ...$att_params);
-            $stmt->execute();
-            $att_res = $stmt->get_result();
-            while ($row = $att_res->fetch_assoc()) {
-                $recorded_rows[] = $row;
-                $marked_student_ids[$row['student_id']] = true;
-                $subName = $row['subject_name'] ?? 'General Attendance';
-                if (!in_array($subName, $session_subjects)) {
-                    $session_subjects[] = $subName;
-                }
-            }
-            $stmt->close();
-        }
-
-        // 3. Merge into unified roster preserving all marked subject rows
-        $students = [];
-        $present_cnt = 0;
-        $late_cnt = 0;
-        $absent_cnt = 0;
-        $excused_cnt = 0;
-        $unmarked_cnt = 0;
-
-        // 3a. Add all recorded attendance rows
-        foreach ($recorded_rows as $row) {
-            $sId = $row['student_id'];
-            $st = $eligible_map[$sId] ?? [
-                'student_id'   => $sId,
-                'student_name' => (string)$row['student_name'],
-                'roll_no'      => (string)$row['roll_no'],
-                'class_name'   => (string)$row['class_name'],
-                'section'      => (string)$row['section'],
-                'technology_id'=> (int)$row['technology_id'],
-                'tech_name'    => (string)$row['tech_name']
-            ];
-            $st['attendance_id'] = $row['attendance_id'];
-            $st['status']        = $row['status'];
-            $st['subject_id']    = $row['subject_id'];
-            $st['subject_name']  = $row['subject_name'];
-            $st['checkin_time']  = $row['checkin_time'];
-            $st['is_marked']     = true;
-
-            if ($row['status'] === 'present') $present_cnt++;
-            elseif ($row['status'] === 'late') $late_cnt++;
-            elseif ($row['status'] === 'absent') $absent_cnt++;
-            elseif ($row['status'] === 'excused') $excused_cnt++;
-
-            $students[] = $st;
-        }
-
-        // 3b. Add all unmarked eligible students
-        $default_unmarked_subject = (count($session_subjects) === 1) ? $session_subjects[0] : (count($session_subjects) > 1 ? implode(', ', $session_subjects) : 'General Attendance');
-
-        foreach ($eligible_students as $st) {
-            if (!isset($marked_student_ids[$st['student_id']])) {
-                $st['attendance_id'] = null;
-                $st['status']        = 'unmarked';
-                $st['subject_id']    = 0;
-                $st['subject_name']  = $default_unmarked_subject;
-                $st['checkin_time']  = null;
-                $st['is_marked']     = false;
-                $unmarked_cnt++;
-                $students[] = $st;
-            }
-        }
-
-        $snapshotEligible = 0;
-        foreach ($recorded_rows as $row) $snapshotEligible = max($snapshotEligible, (int)($row['eligible_count'] ?? 0));
-        $eligible_total = $historical ? max($snapshotEligible, count($marked_student_ids)) : count($eligible_students);
-        $turnout = $present_cnt + $late_cnt;
-        $marked_cnt = $present_cnt + $late_cnt + $absent_cnt + $excused_cnt;
-        if ($historical) $unmarked_cnt = max(0, $eligible_total - count($marked_student_ids));
-        $is_complete = ($eligible_total > 0 && $unmarked_cnt === 0) || ($eligible_total > 0 && $marked_cnt >= $eligible_total);
-        $rate = $eligible_total > 0 ? round(($turnout / $eligible_total) * 100, 1) : 0.0;
-        $punctuality = $turnout > 0 ? round(($present_cnt / $turnout) * 100, 1) : 0.0;
-
-        $summary = [
-            'eligible_total'    => $eligible_total,
-            'present'           => $present_cnt,
-            'late'              => $late_cnt,
-            'absent'            => $absent_cnt,
-            'excused'           => $excused_cnt,
-            'unmarked'          => $unmarked_cnt,
-            'marked'            => $marked_cnt,
-            'turnout'           => $turnout,
-            'attendance_rate'   => $rate,
-            'punctuality_rate'  => $punctuality,
-            'is_complete'       => $is_complete,
-            'completion_status' => $is_complete ? 'Complete' : 'Incomplete',
-            'subjects'          => $session_subjects
-        ];
-
-        return [
-            'summary'  => $summary,
-            'students' => $students
-        ];
+    public function getAttendanceSessionDetails(string $date, string $class_name, string $section = '', int $subject_id = 0,
+        string $lecture = '', ?int $technology = null, int $student = 0): array {
+        return $this->registerDetails(false, $date, $class_name, $section, $technology, $student, $subject_id, self::lectureTime($lecture));
     }
 
-
-
-    /**
-     * Fetch historical daily gate scan logs grouped by date and class
-     */
-    public function getGlobalAttendanceHistory(array $filters): array {
-        $start_date = !empty($filters['start_date']) ? $filters['start_date'] : date('Y-m-d', strtotime('-30 days'));
-        $end_date = !empty($filters['end_date']) ? $filters['end_date'] : date('Y-m-d');
-        $class_name = trim($filters['class_name'] ?? '');
-        $section = trim($filters['section'] ?? '');
-        $tech_id = intval($filters['technology_id'] ?? $filters['tech_id'] ?? 0);
-        $status = trim($filters['status'] ?? '');
-        $student_id = intval($filters['student_id'] ?? 0);
-        $page = max(1, intval($filters['page'] ?? 1));
-        $limit = intval($filters['limit'] ?? 50);
-        if (!in_array($limit, [25, 50, 100], true)) {
-            $limit = 50;
-        }
-        $offset = ($page - 1) * $limit;
-
-        $where = ["ga.institution_id = ?", "ga.att_date BETWEEN ? AND ?"];
-        $params = [$this->institution_id, $start_date, $end_date];
-        $types = "iss";
-
-        if ($this->session_id != -1) {
-            $where[] = "ga.session_id = ?";
-            $params[] = $this->session_id;
-            $types .= "i";
-        }
-
-        if (!empty($class_name) && strtolower($class_name) !== 'all') {
-            $where[] = "ga.class_name = ?";
-            $params[] = $class_name;
-            $types .= "s";
-        }
-        if (!empty($section) && strtolower($section) !== 'all') {
-            $where[] = "ga.section = ?";
-            $params[] = $section;
-            $types .= "s";
-        }
-        if ($tech_id > 0) {
-            $where[] = "ga.technology_id = ?";
-            $params[] = $tech_id;
-            $types .= "i";
-        }
-        if ($student_id > 0) {
-            $where[] = "ga.student_id = ?";
-            $params[] = $student_id;
-            $types .= "i";
-        }
-        if (!empty($status)) {
-            $where[] = "ga.status = ?";
-            $params[] = $status;
-            $types .= "s";
-        }
-
-        $where_clause = implode(" AND ", $where);
-
-        $query = "SELECT 
-                    ga.att_date as date,
-                    ga.class_name,
-                    ga.section,
-                    MAX(ga.technology_id) AS technology_id,
-                    MAX(ga.eligible_count) AS eligible_count_snapshot,
-                    SUM(CASE WHEN ga.status = 'present' THEN 1 ELSE 0 END) as present,
-                    SUM(CASE WHEN ga.status = 'absent' THEN 1 ELSE 0 END) as absent,
-                    SUM(CASE WHEN ga.status = 'late' THEN 1 ELSE 0 END) as late,
-                    SUM(CASE WHEN ga.status = 'leave' THEN 1 ELSE 0 END) as leave_count,
-                    TIME_FORMAT(MIN(ga.checkin_time), '%h:%i %p') as time,
-                    'Kiosk System' as creator
-                  FROM global_attendance ga
-                  JOIN students s ON ga.student_id = s.id AND s.institution_id = ga.institution_id
-                  WHERE $where_clause
-                  GROUP BY ga.att_date, ga.class_name, IFNULL(ga.section, '')
-                  ORDER BY ga.att_date DESC, MIN(ga.checkin_time) DESC, ga.class_name ASC, IFNULL(ga.section, '') ASC
-                  LIMIT ? OFFSET ?";
-
-        $stmt = $this->conn->prepare($query);
-        if (!$stmt) return ['history' => [], 'stats' => []];
-
-        $historyParams = array_merge($params, [$limit, $offset]);
-        $historyTypes = $types . 'ii';
-        $stmt->bind_param($historyTypes, ...$historyParams);
-        $stmt->execute();
-        $res = $stmt->get_result();
-        $history = $res->fetch_all(MYSQLI_ASSOC);
-        $stmt->close();
-
-        // 2. Fetch Grouped Eligible Enrollment Map (Single Batch Query)
-        $enrollmentMap = $this->getClassEnrollmentStrengthMap($tech_id);
-        $bySection = $enrollmentMap['by_section'];
-        $byClass = $enrollmentMap['by_class'];
-        $totalEligibleOverall = $enrollmentMap['total'];
-
-        $sumTurnoutAcrossRows = 0;
-        $sumEligibleAcrossRows = 0;
-
-        foreach ($history as &$row) {
-            $cls = trim($row['class_name'] ?? '');
-            $sec = trim($row['section'] ?? '');
-            $secKey = $cls . '___' . $sec;
-
-            $eligible = $row['eligible_count_snapshot'] !== null
-                ? (int)$row['eligible_count_snapshot']
-                : (isset($bySection[$secKey]) ? $bySection[$secKey] : ($byClass[$cls] ?? 0));
-            $present = (int)($row['present'] ?? 0);
-            $absent = (int)($row['absent'] ?? 0);
-            $late = (int)($row['late'] ?? 0);
-            $leave = (int)($row['leave_count'] ?? 0);
-
-            $turnout = $present + $late;
-            $marked = $present + $absent + $late + $leave;
-            $unmarked = max(0, $eligible - $marked);
-            $is_complete = ($eligible > 0 && $unmarked === 0) || ($eligible > 0 && $marked >= $eligible);
-
-            $rate = ($eligible > 0) ? round(($turnout / $eligible) * 100, 1) : 0.0;
-            $punctuality = ($turnout > 0) ? round(($present / $turnout) * 100, 1) : 0.0;
-            $absence_rate = ($eligible > 0) ? round(($absent / $eligible) * 100, 1) : 0.0;
-
-            $row['eligible_count']   = $eligible;
-            $row['turnout_count']    = $turnout;
-            $row['marked_count']     = $marked;
-            $row['unmarked_count']   = $unmarked;
-            $row['rate']             = $rate;
-            $row['punctuality_rate'] = $punctuality;
-            $row['absence_rate']     = $absence_rate;
-            $row['is_complete']      = $is_complete;
-            $row['completion_state'] = $is_complete ? 'complete' : 'incomplete';
-
-            $sumTurnoutAcrossRows += $turnout;
-            $sumEligibleAcrossRows += $eligible;
-        }
-        unset($row);
-
-        // 3. Stats
-        $stats_query = "SELECT 
-                            SUM(CASE WHEN ga.status = 'present' THEN 1 ELSE 0 END) as total_present,
-                            SUM(CASE WHEN ga.status = 'absent' THEN 1 ELSE 0 END) as total_absent,
-                            SUM(CASE WHEN ga.status = 'late' THEN 1 ELSE 0 END) as total_late,
-                            SUM(CASE WHEN ga.status = 'leave' THEN 1 ELSE 0 END) as total_leave,
-                            COUNT(*) as total_records
-                        FROM global_attendance ga
-                        JOIN students s ON ga.student_id = s.id AND s.institution_id = ga.institution_id
-                        WHERE $where_clause";
-
-        $stmt = $this->conn->prepare($stats_query);
-        $stmt->bind_param($types, ...$params);
-        $stmt->execute();
-        $stats_row = $stmt->get_result()->fetch_assoc() ?: ['total_present'=>0, 'total_absent'=>0, 'total_late'=>0, 'total_records'=>0];
-        $stmt->close();
-
-        $sess_query = "SELECT COUNT(*) as total_sessions FROM (
-                            SELECT 1 FROM global_attendance ga 
-                            JOIN students s ON ga.student_id = s.id AND s.institution_id = ga.institution_id
-                            WHERE $where_clause GROUP BY ga.att_date, ga.class_name, IFNULL(ga.section, '')
-                        ) as t";
-        $stmt = $this->conn->prepare($sess_query);
-        $stmt->bind_param($types, ...$params);
-        $stmt->execute();
-        $sess_res = $stmt->get_result();
-        $total_sessions = ($sess_res && $row = $sess_res->fetch_assoc()) ? intval($row['total_sessions']) : 0;
-        $stmt->close();
-
-        $totalPresentOverall = (int)($stats_row['total_present'] ?? 0);
-        $totalLateOverall = (int)($stats_row['total_late'] ?? 0);
-        $totalTurnoutOverall = $totalPresentOverall + $totalLateOverall;
-
-        $average_query = "SELECT COALESCE(SUM(turnout), 0) AS turnout, COALESCE(SUM(eligible), 0) AS eligible
-                          FROM (
-                              SELECT SUM(CASE WHEN ga.status IN ('present', 'late') THEN 1 ELSE 0 END) AS turnout,
-                                     MAX(ga.eligible_count) AS eligible
-                              FROM global_attendance ga
-                              JOIN students s ON ga.student_id = s.id AND s.institution_id = ga.institution_id
-                              WHERE $where_clause
-                              GROUP BY ga.att_date, ga.class_name, IFNULL(ga.section, '')
-                          ) gate_sessions";
-        $stmt = $this->conn->prepare($average_query);
-        $stmt->bind_param($types, ...$params);
-        $stmt->execute();
-        $average_row = $stmt->get_result()->fetch_assoc() ?: ['turnout' => 0, 'eligible' => 0];
-        $stmt->close();
-        $filteredTurnout = (int)$average_row['turnout'];
-        $filteredEligible = (int)$average_row['eligible'];
-        $avg_attendance = ($filteredEligible > 0)
-            ? round(($filteredTurnout / $filteredEligible) * 100)
-            : (($totalEligibleOverall > 0) ? round(($totalTurnoutOverall / $totalEligibleOverall) * 100) : 0);
-
-        $punctuality = ($totalTurnoutOverall > 0) ? round(($totalPresentOverall / $totalTurnoutOverall) * 100) : 0;
-
-        $risk_query = "SELECT ga.student_id
-                       FROM global_attendance ga
-                       JOIN students s ON ga.student_id = s.id AND s.institution_id = ga.institution_id
-                       WHERE $where_clause
-                       GROUP BY ga.student_id
-                       HAVING (SUM(CASE WHEN ga.status IN ('present', 'late') THEN 1 ELSE 0 END) / COUNT(*)) < 0.75";
-        $stmt = $this->conn->prepare($risk_query);
-        $stmt->bind_param($types, ...$params);
-        $stmt->execute();
-        $at_risk_res = $stmt->get_result();
-        $at_risk_count = $at_risk_res ? $at_risk_res->num_rows : 0;
-        $stmt->close();
-
-        return [
-            'history' => $history,
-            'pagination' => [
-                'page' => $page,
-                'limit' => $limit,
-                'total' => $total_sessions,
-                'pages' => max(1, (int)ceil($total_sessions / $limit))
-            ],
-            'stats' => [
-                'avg_attendance' => $avg_attendance,
-                'total_sessions' => $total_sessions,
-                'punctuality'    => $punctuality,
-                'at_risk'        => $at_risk_count,
-                'total_eligible' => $totalEligibleOverall
-            ]
-        ];
+    public function getGlobalAttendanceDetails(string $date, string $class_name, string $section = '', ?int $technology = null, int $student = 0): array {
+        return $this->registerDetails(true, $date, $class_name, $section, $technology, $student);
     }
 
-    /**
-     * Fetch global daily scan details for a specific class and date with eligible enrollment and unmarked status
-     */
-    public function getGlobalAttendanceDetails(string $date, string $class_name, string $section = ''): array {
-        $historical = $date < date('Y-m-d');
-        // 1. Fetch all eligible active students in this class/section
-        $stu_where = ["s.institution_id = ?", "s.status = 'active'", "s.class_name = ?"];
-        $stu_params = [$this->institution_id, $class_name];
-        $stu_types = "is";
-
-        if ($this->session_id != -1) {
-            $stu_where[] = "(s.session_id = ? OR ? = -1)";
-            $stu_params[] = $this->session_id;
-            $stu_params[] = $this->session_id;
-            $stu_types .= "ii";
+    private function registerDetails(bool $gate, string $date, string $class, string $section, ?int $technology,
+        int $student, int $subject = 0, string $lecture = ''): array {
+        if ($this->session_id <= 0) throw new DomainException('Select an academic session.');
+        $table = $gate ? 'global_attendance' : 'attendance';
+        $day = $gate ? 'att_date' : 'date';
+        $params = [$this->institution_id, $this->session_id, $date, $class, $section];
+        $types = 'iisss';
+        $where = "a.institution_id=? AND a.session_id=? AND a.$day=? AND COALESCE(a.class_name,'')=? AND COALESCE(a.section,'')=?";
+        if ($technology !== null) {
+            $where .= ' AND COALESCE(a.technology_id,0)=?';
+            $params[] = $technology;
+            $types .= 'i';
         }
-
-        if (!empty($section) && strtolower($section) !== 'all') {
-            $stu_where[] = "s.section = ?";
-            $stu_params[] = $section;
-            $stu_types .= "s";
+        if ($student > 0) {
+            $where .= ' AND a.student_id=?';
+            $params[] = $student;
+            $types .= 'i';
         }
-
-        $stu_sql = "SELECT 
-                        s.id as student_id,
-                        s.name,
-                        s.name as student_name,
-                        s.roll_no,
-                        s.class_name,
-                        s.section,
-                        s.technology_id,
-                        COALESCE(t.name, 'General') as tech_name
-                    FROM students s
-                    LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)
-                    WHERE " . implode(" AND ", $stu_where) . "
-                    ORDER BY s.roll_no ASC, s.name ASC";
-
-        $eligible_students = [];
-        if (!$historical && $stmt = $this->conn->prepare($stu_sql)) {
-            $stmt->bind_param($stu_types, ...$stu_params);
-            $stmt->execute();
-            $eligible_students = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-            $stmt->close();
+        $where .= $this->technologyScope('a.technology_id', $params, $types);
+        $join = '';
+        $fields = "TIME_FORMAT(a.checkin_time,'%h:%i %p') AS checkin_time,
+                   TIME_FORMAT(a.checkout_time,'%h:%i %p') AS checkout_time, a.checkout_is_administrative";
+        if (!$gate) {
+            $where .= " AND COALESCE(a.subject_id,0)=? AND a.lecture_start=?";
+            $params[] = $subject;
+            $params[] = $lecture;
+            $types .= 'is';
+            $join = 'LEFT JOIN subjects sub ON sub.id=a.subject_id AND sub.institution_id=a.institution_id';
+            $fields = "TIME_FORMAT(a.check_in_time,'%h:%i %p') AS checkin_time, a.subject_id,
+                       COALESCE(sub.subject_name,'General Attendance') AS subject_name, a.lecture_start";
         }
-
-        // 2. Fetch recorded global gate attendance for this date
-        $ga_where = ["ga.institution_id = ?", "ga.att_date = ?", "COALESCE(ga.class_name, '') = ?"];
-        $ga_params = [$this->institution_id, $date, $class_name];
-        $ga_types = "iss";
-
-        if ($this->session_id != -1) {
-            $ga_where[] = "ga.session_id = ?";
-            $ga_params[] = $this->session_id;
-            $ga_types .= "i";
+        $stmt = $this->conn->prepare("SELECT a.id AS attendance_id,a.student_id,a.status,a.class_name,a.section,
+            a.technology_id,a.eligible_count,s.name,s.name AS student_name,s.roll_no,COALESCE(t.name,'General') AS tech_name,$fields
+            FROM $table a JOIN students s ON s.id=a.student_id AND s.institution_id=a.institution_id
+            LEFT JOIN technologies t ON t.id=a.technology_id AND EXISTS
+                (SELECT 1 FROM departments d WHERE d.id=t.dept_id AND d.institution_id=a.institution_id)
+            $join WHERE $where");
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $records = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        $rows = [];
+        $counts = ['present'=>0,'late'=>0,'absent'=>0,'leave'=>0,'excused'=>0];
+        $snapshot = 0;
+        foreach ($records as $row) {
+            $snapshot = max($snapshot, (int)$row['eligible_count']);
+            $counts[$row['status']]++;
+            $rows[$row['student_id']] = $row + ['id'=>$row['student_id'], 'is_marked'=>true];
         }
-
-        if (!empty($section) && strtolower($section) !== 'all') {
-            $ga_where[] = "ga.section = ?";
-            $ga_params[] = $section;
-            $ga_types .= "s";
-        }
-
-        $ga_sql = "SELECT 
-                        ga.student_id,
-                        ga.status,
-                        ga.class_name,
-                        ga.section,
-                        ga.technology_id,
-                        ga.eligible_count,
-                        s.name,
-                        s.name AS student_name,
-                        s.roll_no,
-                        COALESCE(t.name, 'General') AS tech_name,
-                        TIME_FORMAT(ga.checkin_time, '%h:%i %p') as checkin_time,
-                        TIME_FORMAT(ga.checkout_time, '%h:%i %p') as checkout_time,
-                        ga.checkout_is_administrative
-                    FROM global_attendance ga
-                    JOIN students s ON ga.student_id = s.id AND s.institution_id = ga.institution_id
-                    LEFT JOIN technologies t ON ga.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = ga.institution_id)
-                    WHERE " . implode(" AND ", $ga_where);
-
-        $attendance_map = [];
-        if ($stmt = $this->conn->prepare($ga_sql)) {
-            $stmt->bind_param($ga_types, ...$ga_params);
-            $stmt->execute();
-            $ga_res = $stmt->get_result();
-            while ($row = $ga_res->fetch_assoc()) {
-                $attendance_map[$row['student_id']] = $row;
+        $marked = count($rows);
+        $eligible = $student > 0 ? $marked : ($snapshot ? max($snapshot,$marked) : null);
+        $first = $records[0] ?? [];
+        if ($marked && !$student && $date === date('Y-m-d')) {
+            $tech = $technology ?? (int)$first['technology_id'];
+            $roster = $gate ? $this->getActiveGateRoster($date)
+                : $this->getStudentsForAttendance($date, $subject, $class, $section, $tech, '', $lecture);
+            foreach ($roster as $member) {
+                if ((string)$member['class_name'] !== $class || (string)$member['section'] !== $section
+                    || (int)$member['technology_id'] !== $tech || isset($rows[$member['id']])) continue;
+                $rows[$member['id']] = ['student_id'=>$member['id'],'id'=>$member['id'],'name'=>$member['name'],
+                    'student_name'=>$member['name'],'roll_no'=>$member['roll_no'],'class_name'=>$class,'section'=>$section,
+                    'technology_id'=>$tech,'tech_name'=>$first['tech_name'],'subject_id'=>$subject,'subject_name'=>$first['subject_name'] ?? '',
+                    'status'=>'unmarked','is_marked'=>false,'checkin_time'=>null,'checkout_time'=>null,'attendance_id'=>null];
             }
-            $stmt->close();
+            $eligible = max($eligible ?? 0, count($rows));
         }
-        if ($historical) $eligible_students = array_values($attendance_map);
-
-        // 3. Merge into unified roster
-        $students = [];
-        $present_cnt = 0;
-        $late_cnt = 0;
-        $absent_cnt = 0;
-        $leave_cnt = 0;
-        $unmarked_cnt = 0;
-
-        foreach ($eligible_students as $st) {
-            $sId = $st['student_id'];
-            if (isset($attendance_map[$sId])) {
-                $rec = $attendance_map[$sId];
-                $st['status'] = $rec['status'];
-                $st['checkin_time'] = $rec['checkin_time'];
-                $st['checkout_time'] = $rec['checkout_time'];
-                $st['checkout_is_administrative'] = (bool)$rec['checkout_is_administrative'];
-                $st['is_marked'] = true;
-
-                if ($rec['status'] === 'present') $present_cnt++;
-                elseif ($rec['status'] === 'late') $late_cnt++;
-                elseif ($rec['status'] === 'absent') $absent_cnt++;
-                elseif ($rec['status'] === 'leave') $leave_cnt++;
-            } else {
-                $st['status'] = 'unmarked';
-                $st['checkin_time'] = null;
-                $st['checkout_time'] = null;
-                $st['is_marked'] = false;
-                $unmarked_cnt++;
-            }
-            $students[] = $st;
-        }
-
-        $snapshotEligible = 0;
-        foreach ($attendance_map as $row) $snapshotEligible = max($snapshotEligible, (int)($row['eligible_count'] ?? 0));
-        $eligible_total = $historical ? max($snapshotEligible, count($attendance_map)) : count($eligible_students);
-        $turnout = $present_cnt + $late_cnt;
-        $marked_cnt = $present_cnt + $late_cnt + $absent_cnt + $leave_cnt;
-        if ($historical) $unmarked_cnt = max(0, $eligible_total - count($attendance_map));
-        $is_complete = ($eligible_total > 0 && $unmarked_cnt === 0) || ($eligible_total > 0 && $marked_cnt >= $eligible_total);
-        $rate = $eligible_total > 0 ? round(($turnout / $eligible_total) * 100, 1) : 0.0;
-        $punctuality = $turnout > 0 ? round(($present_cnt / $turnout) * 100, 1) : 0.0;
-
-        $summary = [
-            'eligible_total'    => $eligible_total,
-            'present'           => $present_cnt,
-            'late'              => $late_cnt,
-            'absent'            => $absent_cnt,
-            'leave'             => $leave_cnt,
-            'unmarked'          => $unmarked_cnt,
-            'marked'            => $marked_cnt,
-            'turnout'           => $turnout,
-            'attendance_rate'   => $rate,
-            'punctuality_rate'  => $punctuality,
-            'is_complete'       => $is_complete,
-            'completion_status' => $is_complete ? 'Complete' : 'Incomplete'
-        ];
-
-        return [
-            'summary'  => $summary,
-            'students' => $students
-        ];
+        $turnout = $counts['present'] + $counts['late'];
+        $unmarked = $eligible === null ? null : $eligible - $marked;
+        $complete = $eligible && $unmarked === 0;
+        $summary = $counts + ['eligible_total'=>$eligible,'marked'=>$marked,'unmarked'=>$unmarked,
+            'unknown_students'=>$eligible === null ? null : max(0,$eligible-count($rows)),
+            'turnout'=>$turnout,'attendance_rate'=>$eligible ? round(100*$turnout/$eligible,1) : null,
+            'punctuality_rate'=>$turnout ? round(100*$counts['present']/$turnout,1) : null,
+            'is_complete'=>$complete, 'completion_status'=>$complete ? 'Complete' : 'Incomplete',
+            'subjects'=>array_unique(array_column($records,'subject_name'))];
+        return ['summary'=>$summary,'students'=>self::orderRegister(array_values($rows))];
     }
 
     /**
@@ -3965,7 +3364,7 @@ class AttendanceService {
      */
     public function getAttendanceExportData(array $filters): array {
         $startDate = !empty($filters['start_date']) ? $filters['start_date'] : '2000-01-01';
-        $endDate   = !empty($filters['end_date']) ? $filters['end_date'] : '2050-12-31';
+        $endDate   = !empty($filters['end_date']) ? $filters['end_date'] : date('Y-m-d');
         $start = DateTime::createFromFormat('!Y-m-d', $startDate);
         $end = DateTime::createFromFormat('!Y-m-d', $endDate);
         if (!$start || $start->format('Y-m-d') !== $startDate || !$end || $end->format('Y-m-d') !== $endDate || $start > $end) {
@@ -3976,7 +3375,8 @@ class AttendanceService {
         $section   = trim($filters['section'] ?? '');
         $studentId = intval($filters['student_id'] ?? 0);
         $technologyId = intval($filters['technology_id'] ?? $filters['tech_id'] ?? 0);
-        $sessionId = intval($filters['session_id'] ?? ($this->session_id != -1 ? $this->session_id : 0));
+        $sessionId = $this->session_id;
+        if ($sessionId <= 0) throw new DomainException('Select an academic session.');
 
         $where = "a.institution_id = ? AND a.date BETWEEN ? AND ?";
         $params = [$this->institution_id, $startDate, $endDate];
@@ -4014,7 +3414,14 @@ class AttendanceService {
         }
         $where .= $this->technologyScope('a.technology_id', $params, $types);
 
-        $query = "SELECT 
+        $search = trim($filters['search'] ?? '');
+        if ($search !== '') {
+            $where .= " AND LOCATE(?, CONCAT_WS(' ',a.class_name,a.section,t.name,a.date,sub.subject_name,sub.code,a.lecture_start)) > 0";
+            $params[] = $search;
+            $types .= 's';
+        }
+        $query = "SELECT
+                    COALESCE(t.name,'General') AS tech_name,
                     a.date,
                     a.class_name,
                     a.section,
@@ -4027,6 +3434,8 @@ class AttendanceService {
                     a.remarks
                   FROM attendance a
                   JOIN students s ON a.student_id = s.id AND s.institution_id = a.institution_id
+                  LEFT JOIN technologies t ON t.id=a.technology_id AND EXISTS
+                      (SELECT 1 FROM departments d WHERE d.id=t.dept_id AND d.institution_id=a.institution_id)
                   LEFT JOIN subjects sub ON a.subject_id = sub.id AND sub.institution_id = a.institution_id
                   LEFT JOIN users u ON a.marked_by = u.id AND u.institution_id = a.institution_id
                   WHERE $where
@@ -4169,11 +3578,12 @@ class AttendanceService {
             $section = $session_data['section'];
             $subject_id = $session_data['subject_id'];
             $technologyId = (int)($session_data['technology_id'] ?? 0);
-            $eligibleCount = isset($session_data['eligible_count']) ? (int)$session_data['eligible_count'] : null;
             $today = date('Y-m-d');
             $now = date('H:i:s');
 
-            $stmt = $conn->prepare("SELECT s.id, s.name, s.roll_no, COALESCE(sa.shift, s.shift) AS student_shift
+            $stmt = $conn->prepare("SELECT s.id, s.name, s.roll_no, COALESCE(sa.shift, s.shift) AS student_shift,
+                        COALESCE(sa.section, s.section, '') AS actual_section,
+                        COALESCE(sa.technology_id, s.technology_id, 0) AS actual_tech
                     FROM students s
                     LEFT JOIN student_admissions sa ON sa.id = (
                         SELECT sa2.id FROM student_admissions sa2
@@ -4246,7 +3656,13 @@ class AttendanceService {
                 return ['success' => true, 'already' => true, 'status' => $existingMark['status'], 'student_name' => $student['name'], 'class_info' => "$class_name - $section", 'subject_id' => (int)$subject_id];
             }
 
-            $stmt = $conn->prepare("INSERT INTO attendance 
+            // A single QR can cover multiple sections. Use the same register key as manual marks.
+            $section = $student['actual_section'];
+            $technologyId = (int)$student['actual_tech'];
+            $eligibleCount = (new self($conn, $institution_id, $active_session_id))->countActiveCohort([
+                'class_name' => $class_name, 'section' => $section, 'technology_id' => $technologyId,
+            ]);
+            $stmt = $conn->prepare("INSERT INTO attendance
                                     (institution_id, session_id, class_name, section, technology_id, eligible_count, student_id, subject_id, date, status, check_in_time, marked_by, lecture_start)
                                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'present', ?, ?, ?)");
             if (!$stmt) {
@@ -4316,7 +3732,11 @@ class AttendanceService {
         $subjects = [];
         $params = [$this->institution_id]; $types = 'i';
         $scope = $this->technologyScope('technology_id', $params, $types);
-        $stmt = $this->conn->prepare("SELECT id, subject_name, code FROM subjects WHERE institution_id = ? AND COALESCE(is_archived, 0) = 0{$scope} ORDER BY subject_name ASC");
+        $stmt = $this->conn->prepare("SELECT id, CONCAT_WS(' · ',subject_name,class_name,NULLIF(section,''),
+            (SELECT t.name FROM technologies t JOIN departments d ON d.id=t.dept_id
+             WHERE t.id=subjects.technology_id AND d.institution_id=subjects.institution_id),
+             IF(is_archived=1,'Archived',NULL)) AS subject_name, code
+            FROM subjects WHERE institution_id = ? {$scope} ORDER BY subject_name ASC");
         if ($stmt) {
             $stmt->bind_param($types, ...$params);
             $stmt->execute();
