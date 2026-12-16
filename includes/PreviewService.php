@@ -43,6 +43,10 @@ class PreviewService {
             return null;
         }
 
+        if (in_array($source, ['global_attendance','global_session_details','attendance_records'], true)) {
+            if (!$this->activeSessionId || $this->activeSessionId < 1) throw new InvalidArgumentException('Select an academic session.');
+            $params['session_id'] = $this->activeSessionId;
+        }
         $docType = strtolower($docType);
         if (!in_array($docType, ['pdf', 'csv', 'workbook'], true)) {
             return null;
@@ -1372,7 +1376,8 @@ class PreviewService {
             ['key' => 'roll_no', 'label' => 'Roll No'],
             ['key' => 'class_name', 'label' => 'Class'],
             ['key' => 'section', 'label' => 'Section'],
-            ['key' => 'subject_name', 'label' => 'Subject'],
+            ['key' => 'tech_name', 'label' => 'Program'],
+            ['key' => 'subject_name', 'label' => 'Subject / lecture'],
             ['key' => 'status', 'label' => 'Status', 'type' => 'status'],
             ['key' => 'check_in_time', 'label' => 'Time'],
             ['key' => 'remarks', 'label' => 'Remarks'],
@@ -1403,27 +1408,20 @@ class PreviewService {
         require_once(__DIR__ . '/AttendanceService.php');
         $attendanceService = new AttendanceService($this->conn, $this->institutionId, $params['session_id'] ?? -1, $_SESSION['user_id'] ?? null);
 
-        $filters = [
-            'start_date' => $params['start_date'] ?? date('Y-m-d', strtotime('-30 days')),
-            'end_date' => $params['end_date'] ?? date('Y-m-d'),
-            'class_name' => $params['class_name'] ?? '',
-            'section' => $params['section'] ?? '',
-            'status' => $params['status'] ?? '',
-            'technology_id' => (int)($params['technology_id'] ?? 0),
-            'student_id' => (int)($params['student_id'] ?? 0)
-        ];
-
-        $res = $attendanceService->getGlobalAttendanceHistory($filters);
+        $filters = array_intersect_key($params, array_flip(['start_date','end_date','technology_id','student_id','class_name','section','status','session_id','sort','direction','search']));
+        $res = $attendanceService->getGlobalAttendanceHistory($filters, true);
         $rows = $res['history'] ?? [];
 
         $columns = [
             ['key' => 'date', 'label' => 'Date', 'type' => 'date'],
             ['key' => 'class_name', 'label' => 'Class'],
             ['key' => 'section', 'label' => 'Section'],
+            ['key' => 'tech_name', 'label' => 'Program'],
             ['key' => 'eligible_count', 'label' => 'Eligible'],
             ['key' => 'present', 'label' => 'Present'],
             ['key' => 'late', 'label' => 'Late'],
             ['key' => 'absent', 'label' => 'Absent'],
+            ['key' => 'leave_count', 'label' => 'Leave'],
             ['key' => 'unmarked_count', 'label' => 'Unmarked'],
             ['key' => 'rate', 'label' => 'Attendance %']
         ];
@@ -1439,8 +1437,9 @@ class PreviewService {
             'rows' => $rows,
             'total_records' => count($rows),
             'summary_cards' => [
-                ['label' => 'Avg Attendance', 'value' => ($res['stats']['avg_attendance'] ?? '0') . '%'],
-                ['label' => 'Total Sessions', 'value' => (string)($res['stats']['total_sessions'] ?? 0)]
+                ['label' => 'Avg Attendance', 'value' => isset($res['stats']['avg_attendance']) ? $res['stats']['avg_attendance'] . '%' : 'Unknown'],
+                ['label' => 'Matching registers', 'value' => (string)count($rows)],
+                ['label' => 'Registers before status filter', 'value' => (string)$res['stats']['total_sessions']]
             ],
             'pdf_columns' => $columns,
             'filters' => $filters
@@ -1458,8 +1457,24 @@ class PreviewService {
         $className = $params['class_name'] ?? '';
         $section = $params['section'] ?? '';
 
-        $res = $attendanceService->getGlobalAttendanceDetails($date, $className, $section);
+        $res = $attendanceService->getGlobalAttendanceDetails($date, $className, $section, (int)($params['technology_id'] ?? 0), (int)($params['student_id'] ?? 0));
         $rows = $res['students'] ?? [];
+        $filtered = isset($params['visible_students']);
+        if ($filtered) {
+            $ids = json_decode((string)$params['visible_students'], true);
+            if (!is_array($ids) || !$ids || count($ids)>10000) throw new InvalidArgumentException('Select a valid set of students.');
+            $selected = array_fill_keys(array_map('intval', $ids), true);
+            $rows = array_values(array_filter($rows, static fn($row)=>isset($selected[$row['student_id']])));
+            if (!$rows || count($rows) !== count($selected)) throw new InvalidArgumentException('The roster changed. Refresh the register.');
+            $statuses = array_count_values(array_column($rows,'status'));
+            $res['summary'] = $statuses + ['eligible_total'=>count($rows),
+                'attendance_rate'=>round(100*(($statuses['present'] ?? 0)+($statuses['late'] ?? 0))/count($rows),1)];
+        }
+        foreach ($rows as &$row) {
+            $row['checkout_source'] = empty($row['checkout_time']) ? '' :
+                (!empty($row['checkout_is_administrative']) ? 'Administrative' : 'Standard');
+        }
+        unset($row);
 
         $columns = [
             ['key' => 'name', 'label' => 'Student Name'],
@@ -1467,6 +1482,7 @@ class PreviewService {
             ['key' => 'tech_name', 'label' => 'Program'],
             ['key' => 'checkin_time', 'label' => 'Check-in Time'],
             ['key' => 'checkout_time', 'label' => 'Check-out Time'],
+            ['key' => 'checkout_source', 'label' => 'Checkout type'],
             ['key' => 'status', 'label' => 'Status', 'type' => 'status']
         ];
 
@@ -1474,7 +1490,7 @@ class PreviewService {
             'source' => 'global_session_details',
             'doc_type' => $docType,
             'title' => 'Gate Scanner Session Details',
-            'subtitle' => "Class $className $section - " . date('M d, Y', strtotime($date)),
+            'subtitle' => ($filtered ? 'Filtered rows · ' : 'Full register · ') . ($rows[0]['tech_name'] ?? '') . " · Class $className $section - " . date('M d, Y', strtotime($date)),
             'institution_name' => $institutionName,
             'filename' => 'gate_attendance_' . preg_replace('/[^a-zA-Z0-9]/', '_', $className . '_' . $section . '_' . $date),
             'columns' => $columns,
@@ -1483,7 +1499,10 @@ class PreviewService {
             'summary_cards' => [
                 ['label' => 'Present', 'value' => (string)($res['summary']['present'] ?? 0)],
                 ['label' => 'Absent', 'value' => (string)($res['summary']['absent'] ?? 0)],
-                ['label' => 'Rate', 'value' => ($res['summary']['attendance_rate'] ?? '0') . '%']
+                ['label'=>'Late','value'=>(string)($res['summary']['late'] ?? 0)],
+                ['label'=>'Leave','value'=>(string)($res['summary']['leave'] ?? 0)],
+                ['label'=>'Unmarked','value'=>(string)($res['summary']['unmarked'] ?? ($filtered ? 0 : 'Unknown'))],
+                ['label'=>'Rate','value'=>isset($res['summary']['attendance_rate']) ? $res['summary']['attendance_rate'].'%' : 'Unknown']
             ],
             'pdf_columns' => $columns,
             'filters' => $params

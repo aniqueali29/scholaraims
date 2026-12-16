@@ -73,12 +73,13 @@
                 </div>
 
                 <div class="mb-4">
-                    <label class="form-label small fw-bold text-dark">Status</label>
+                    <label class="form-label small fw-bold text-dark">Registers containing this mark (table only)</label>
                     <select id="g-filter-status" class="filter-select-input" data-global-attendance-filter-default="">
-                        <option value="">All Statuses</option>
+                        <option value="">All registers</option>
                         <option value="present">Present</option>
                         <option value="absent">Absent</option>
                         <option value="late">Late</option>
+                        <option value="leave">Leave</option>
                     </select>
                 </div>
 

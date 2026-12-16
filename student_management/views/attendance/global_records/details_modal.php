@@ -42,6 +42,10 @@
                         <span class="kpi-val text-danger" id="global-detail-absent">0</span>
                     </button>
                     <div class="kpi-divider"></div>
+                    <button type="button" class="kpi-segment js-global-modal-kpi-filter" data-filter-status="leave">
+                        <span class="kpi-label">Leave</span>
+                        <span class="kpi-val" data-other-count>0</span>
+                    </button>
                     <button type="button" class="kpi-segment js-global-modal-kpi-filter" data-filter-status="unmarked" title="Filter Unmarked eligible students">
                         <span class="kpi-label">UNMARKED</span>
                         <span class="kpi-val text-amber" id="global-detail-unmarked">0</span>
@@ -104,7 +108,12 @@
                     Showing <b id="global-detail-showing-count" class="text-dark">0</b> of <b id="global-detail-total-count" class="text-dark">0</b> students
                     <span id="global-detail-filter-label" class="badge bg-light text-secondary border ms-1.5 px-2 py-0.5" style="display:none; font-size: 0.72rem;"></span>
                 </div>
-                <div class="d-flex align-items-center gap-2">
+                <div class="small text-warning-emphasis" role="status" data-roster-note></div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <select class="form-select form-select-sm w-auto" aria-label="Print and export scope" data-report-scope>
+                        <option value="all">Full register</option>
+                        <option value="shown">Filtered rows</option>
+                    </select>
                     <button type="button" class="btn btn-outline-primary btn-inspector-action shadow-none js-print-global-modal-session" title="Print session register">
                         <i class="fas fa-print"></i>
                         <span>Print Sheet</span>

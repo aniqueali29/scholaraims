@@ -141,7 +141,7 @@ if (in_array($source, $financeSources, true)) {
 } elseif ($source === 'attendance_records') {
     $hasPreviewPermission = checkPermission('attendance_records') || checkPermission('attendance');
 } elseif (in_array($source, ['global_attendance', 'global_session_details'], true)) {
-    $hasPreviewPermission = checkPermission('attendance_scan_records') || checkPermission('attendance_scanning') || checkPermission('attendance');
+    $hasPreviewPermission = checkPermission('attendance_scan_records') || checkPermission('attendance');
 } elseif (in_array($source, ['admission_reports', 'admissions_comparison', 'admission_workflow'], true)) {
     $hasPreviewPermission = checkPermission('admission_reports')
         || checkPermission('students')
@@ -235,6 +235,9 @@ if ($source === 'homework_submissions') {
 }
 
 // 5. Fetch Preview Payload via Service Layer
+if (in_array($source, ['attendance_records', 'global_attendance', 'global_session_details'], true)) {
+    $active_session_id = (int)$raw_session_id;
+}
 $previewService = new PreviewService($conn, $institution_id, $active_session_id, $inst_tz);
 try {
     $previewData = $previewService->resolvePreviewData($source, $doc_type, $params, $institution_name);
@@ -292,7 +295,7 @@ try {
             throw new RuntimeException('Unable to record the student directory export audit event.');
         }
     }
-} catch (InvalidArgumentException $e) {
+} catch (InvalidArgumentException | LengthException | DomainException $e) {
     http_response_code(400);
     $message = htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8');
     die("<div class='container py-5 text-center'><div class='alert alert-warning shadow-sm fw-bold'>{$message}</div></div>");

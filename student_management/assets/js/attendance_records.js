@@ -5,7 +5,7 @@
 (function () {
     'use strict';
 
-    window.AttendanceRecordsState = window.AttendanceRecordsState || {
+    window.AttendanceRecordsState = {
         rawHistoryData: [],
         filteredHistoryData: [],
         modalStudentsData: [],
@@ -15,6 +15,28 @@
     };
 
     const state = window.AttendanceRecordsState;
+
+    let historyVersion = 0, detailVersion = 0, searchTimer;
+    const searchField = document.getElementById('record-search');
+    const sortKeys = ['date', 'class', 'mix', 'rate'];
+    const historyOptions = () => ({
+        search: searchField?.value.trim() || '',
+        sort: state.sort || 'date', direction: state.direction || 'desc'
+    });
+    searchField?.addEventListener('input', () => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(() => { if (searchField.isConnected) loadHistory(1); }, 250);
+    });
+    document.querySelectorAll('.js-sort-table').forEach(header => {
+        header.addEventListener('click', () => {
+            const key = sortKeys[Number(header.dataset.column)];
+            state.direction = historyOptions().sort === key && historyOptions().direction === 'asc' ? 'desc' : 'asc';
+            state.sort = key;
+            header.parentElement.querySelectorAll('.sort-icon').forEach(icon => icon.className = 'fas fa-sort sort-icon ms-1');
+            header.querySelector('.sort-icon').className = 'fas sort-icon ms-1 fa-sort-' + (state.direction === 'asc' ? 'up' : 'down');
+            loadHistory(1);
+        });
+    });
 
     function getCsrfToken() {
         return document.getElementById('att_records_csrf')?.value ||
@@ -91,9 +113,9 @@
 
     function renderStats(stats) {
         if (!stats) return;
-        animateNumber('stat-avg-attendance', stats.avg_attendance || 0, '%');
+        document.getElementById('stat-avg-attendance').innerText = stats.avg_attendance == null ? '—' : stats.avg_attendance + '%';
         animateNumber('stat-total-sessions', stats.total_sessions || 0);
-        animateNumber('stat-avg-late', stats.punctuality || 0, '%');
+        document.getElementById('stat-avg-late').innerText = stats.punctuality == null ? '—' : stats.punctuality + '%';
         animateNumber('stat-at-risk', stats.at_risk || 0);
 
         const elAvgSub = document.getElementById('stat-avg-attendance-sub');
@@ -115,31 +137,25 @@
                 : `<i class="fas fa-calendar-xmark text-muted"></i> No sessions`;
         }
         if (elLateSub) {
-            elLateSub.innerHTML = totalSess > 0
+            elLateSub.innerHTML = totalSess > 0 && stats.punctuality != null
                 ? `<i class="fas fa-check-double text-muted"></i> ${stats.punctuality >= 80 ? 'On track' : 'Below par'}`
                 : `<i class="fas fa-clock text-muted"></i> On-time arrivals`;
         }
+        if (elAvgSub && stats.unknown_count) elAvgSub.textContent = stats.unknown_count + ' registers excluded · enrollment unknown';
+        if (elAvgSub && stats.individual) elAvgSub.textContent = 'Selected student · recorded marks only';
         if (elRiskSub) {
-            if (atRisk > 0) {
+            elRiskSub.title = 'Below 75% of recorded Present, Late and Absent marks. Approved absences are excluded.';
+            elRiskSub.className = 'perf-kpi-context';
+            if (!totalSess || stats.incomplete || stats.individual) {
+                elRiskSub.textContent = stats.individual ? 'Based on recorded marks only' : 'Insufficient data for a final assessment';
+            } else if (atRisk > 0) {
                 elRiskSub.innerHTML = `<i class="fas fa-shield-halved"></i> Intervention needed`;
                 elRiskSub.className = 'perf-kpi-context text-danger';
             } else {
-                elRiskSub.innerHTML = `<i class="fas fa-shield text-muted"></i> Good standing`;
+                elRiskSub.innerHTML = `<i class="fas fa-shield text-muted"></i> No recorded rate below 75%`;
                 elRiskSub.className = 'perf-kpi-context';
             }
         }
-    }
-
-    function applyHistoryFilters(resetPage = true) {
-        const query = (document.getElementById('record-search')?.value || '').toLowerCase().trim();
-
-        state.filteredHistoryData = state.rawHistoryData.filter(item => {
-            const combined = `${item.class_name || ''} ${item.section || ''} ${item.subject_name || ''} ${item.date || ''}`.toLowerCase();
-            return !query || combined.includes(query);
-        });
-
-        if (resetPage) state.currentPage = 1;
-        renderHistory();
     }
 
     function renderHistory() {
@@ -151,9 +167,8 @@
 
         if (!body) return;
 
-        const queryActive = Boolean((document.getElementById('record-search')?.value || '').trim());
         const localTotal = state.filteredHistoryData.length;
-        const total = queryActive ? localTotal : state.totalRecords;
+        const total = state.totalRecords;
         const size = parseInt(state.pageSize, 10) || 50;
         const totalPages = Math.max(1, Math.ceil(total / (size || 1)));
 
@@ -162,8 +177,8 @@
 
         const startIndex = 0;
         const endIndex = localTotal;
-        const displayStart = total === 0 ? 0 : (queryActive ? 1 : ((state.currentPage - 1) * size) + 1);
-        const displayEnd = queryActive ? localTotal : Math.min((state.currentPage - 1) * size + localTotal, total);
+        const displayStart = total === 0 ? 0 : (((state.currentPage - 1) * size) + 1);
+        const displayEnd = Math.min((state.currentPage - 1) * size + localTotal, total);
 
         if (showingStart) showingStart.innerText = displayStart;
         if (showingEnd) showingEnd.innerText = displayEnd;
@@ -199,8 +214,8 @@
             const unmarked = parseInt(row.unmarked_count || 0, 10);
             const isComplete = row.is_complete !== undefined ? Boolean(row.is_complete) : (unmarked === 0 && eligible > 0);
 
-            const denom = eligible > 0 ? eligible : (present + absent + late);
-            const rate = row.rate !== undefined ? parseFloat(row.rate) : (denom > 0 ? Math.round(((present + late) / denom) * 100) : 0);
+            const denom = eligible;
+            const rate = row.rate == null ? null : Number(row.rate);
 
             const pPct = percentClass(denom > 0 ? (present / denom) * 100 : 0);
             const lPct = percentClass(denom > 0 ? (late / denom) * 100 : 0);
@@ -210,12 +225,12 @@
                 <tr class="row-hover">
                     <td class="ps-3 ps-md-4 history-date-col">
                         <div class="fw-bold text-dark date-title">${escapeHtml(formatDate(row.date))}</div>
-                        <div class="small text-muted date-creator">Created by ${escapeHtml(row.creator || 'System')}</div>
+                        <div class="small text-muted date-creator">Marked by ${escapeHtml(row.creator || 'System')}</div>
                         <div class="small text-muted date-time">${escapeHtml(row.time || '--')}</div>
                     </td>
                     <td class="history-class-col">
                         <div class="fw-bold text-dark class-title">Class ${escapeHtml(row.class_name)} ${escapeHtml(row.section || '')}</div>
-                        <div class="small text-muted text-wrap history-subject">${escapeHtml([row.subject_name, row.lecture_start || 'Daily'].join(' · '))}</div>
+                        <div class="small text-muted text-wrap history-subject">${escapeHtml([row.tech_name, row.subject_name, row.lecture_start || 'Daily'].join(' · '))}</div>
                     </td>
                     <td class="d-none d-lg-table-cell history-mix-col">
                         <div class="attendance-mix-cell">
@@ -225,17 +240,17 @@
                                 <div class="bar-absent" style="width:${denom > 0 ? (absent/denom)*100 : 0}%" title="Absent: ${absent}"></div>
                             </div>
                             <div class="mix-stats">
-                                <span>${present}P <span class="text-muted opacity-50">/</span> ${late}L <span class="text-muted opacity-50">/</span> ${absent}A</span>
+                                <span>${present}P <span class="text-muted opacity-50">/</span> ${late}L <span class="text-muted opacity-50">/</span> ${absent}A · ${row.excused || 0} Excused</span>
                                 ${!isComplete && unmarked > 0 ? `<span class="unmarked-pill" title="${unmarked} unmarked students out of ${eligible} eligible strength">${unmarked} unrec</span>` : ''}
                             </div>
                         </div>
                     </td>
                     <td class="text-center align-middle history-rate-col">
                         <div class="rate-cell-wrap">
-                            <span class="rate-badge ${rate >= 75 ? 'bg-success text-white' : (rate >= 50 ? 'bg-warning text-dark' : 'bg-danger text-white')}">${rate}%</span>
-                            ${!isComplete && unmarked > 0 ? `
-                                <span class="status-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle" title="${parseInt(row.marked_count || 0, 10)} of ${eligible} recorded (${unmarked} unmarked)">
-                                    Incomplete
+                            <span class="rate-badge ${rate == null ? 'bg-secondary text-white' : rate >= 75 ? 'bg-success text-white' : (rate >= 50 ? 'bg-warning text-dark' : 'bg-danger text-white')}">${row.rate == null ? '—' : rate + '%'}</span>
+                            ${!isComplete ? `
+                                <span class="status-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle" title="${parseInt(row.marked_count || 0, 10)} of ${row.eligible_count ?? 'unknown'} recorded">
+                                    ${row.rate == null ? 'Unknown enrollment' : 'Incomplete'}
                                 </span>` : `
                                 <span class="status-pill bg-success-subtle text-success border border-success-subtle">
                                     Complete
@@ -254,7 +269,7 @@
 
         // Render Pagination
         if (navEl) {
-            if (totalPages <= 1 || queryActive) {
+            if (totalPages <= 1) {
                 navEl.innerHTML = '';
                 return;
             }
@@ -315,6 +330,7 @@
         if (body && window.SAOperationalLoaders) window.SAOperationalLoaders.showAttendanceRefreshRows(body);
         else if (body && window.SASkeleton) window.SASkeleton.showRows(body, 5, 'Loading attendance records', 6);
 
+        const version = ++historyVersion;
         state.currentPage = Math.max(1, parseInt(page, 10) || 1);
         const fd = new FormData();
         fd.append('action', 'get_attendance_history');
@@ -325,6 +341,7 @@
         fd.append('class_name', document.getElementById('filter-class')?.value || '');
         fd.append('section', document.getElementById('filter-section')?.value || '');
         fd.append('student_id', document.getElementById('filter-student')?.value || '');
+        Object.entries(historyOptions()).forEach(([key,value]) => fd.set(key,value));
         fd.append('page', String(state.currentPage));
         fd.append('limit', String(parseInt(state.pageSize, 10) || 50));
         fd.append('csrf_token', getCsrfToken());
@@ -332,6 +349,7 @@
         fetch('attendance_ajax.php', { method: 'POST', body: fd })
             .then(r => r.json())
             .then(res => {
+                if (version !== historyVersion || !body?.isConnected) return;
                 if (body && window.SAOperationalLoaders) window.SAOperationalLoaders.hideTableRows(body);
                 else if (body && window.SASkeleton) window.SASkeleton.hideRows(body);
                 const offcanvasEl = document.getElementById('filterSidebar');
@@ -345,7 +363,8 @@
                     state.totalRecords = parseInt(res.pagination?.total || 0, 10);
                     state.currentPage = parseInt(res.pagination?.page || state.currentPage, 10);
                     renderStats(res.stats);
-                    applyHistoryFilters(false);
+                    state.filteredHistoryData = state.rawHistoryData;
+                    renderHistory();
                 } else {
                     if (res.message === 'Unauthorized') {
                         window.location.reload();
@@ -356,6 +375,7 @@
                 }
             })
             .catch(err => {
+                if (version !== historyVersion || !body?.isConnected) return;
                 if (body && window.SAOperationalLoaders) window.SAOperationalLoaders.hideTableRows(body);
                 else if (body && window.SASkeleton) window.SASkeleton.hideRows(body);
                 console.error('Fetch error:', err);
@@ -368,10 +388,20 @@
         const row = state.filteredHistoryData[index];
         if (!row) return;
 
+        const version = ++detailVersion;
         state.currentSessionRow = row;
+        state.modalStudentsData = null;
+        state.summary = null;
+        state.visibleRows = null;
 
         const modalEl = document.getElementById('recordDetailsModal');
         if (!modalEl) return;
+        const controls = modalEl.querySelectorAll('.btn-inspector-action');
+        controls.forEach(el => el.disabled = true);
+        const scopeSelect = modalEl.querySelector('[data-report-scope]');
+        scopeSelect.value = 'all';
+        modalEl.querySelector('[data-roster-note]').textContent = '';
+        modalEl.querySelector('[data-other-count]').textContent = row.excused || 0;
 
         let historyModal = null;
         if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
@@ -379,13 +409,16 @@
         }
 
         const formattedDate = formatDate(row.date);
-        const formattedTime = row.time ? formatTime(row.time) : '--';
+        const formattedTime = [row.tech_name, row.subject_name, row.lecture_start || row.time].filter(Boolean).join(' · ');
         document.getElementById('detail-title').innerText = `Class ${row.class_name} ${row.section || ''}`;
         document.getElementById('detail-subtitle').innerText = `${formattedDate} · ${formattedTime}`;
 
         // Reset filter inputs
         const searchInput = document.getElementById('modal-search');
-        if (searchInput) searchInput.value = '';
+        if (searchInput) {
+            searchInput.value = '';
+            searchInput.oninput = filterModalTable;
+        }
         const statusSelect = document.getElementById('modal-filter-status');
         if (statusSelect) statusSelect.value = '';
         const techSelect = document.getElementById('modal-filter-technology');
@@ -394,7 +427,7 @@
         if (subSelect) subSelect.value = '';
 
         // Prepopulate subjects from row
-        const rowSubjects = row.subject_name ? row.subject_name.split(',').map(s => s.trim()).filter(Boolean) : [];
+        const rowSubjects = row.subject_name ? [row.subject_name] : [];
         populateModalSubjects([], rowSubjects);
 
         // Reset KPI active state
@@ -403,21 +436,21 @@
         });
 
         // Set initial KPI values from row while loading
-        const initialEligible = parseInt(row.eligible_strength || row.eligible_total || 0, 10);
+        const initialEligible = row.eligible_count ?? '—';
         const initialPresent = parseInt(row.present || 0, 10);
         const initialLate = parseInt(row.late || 0, 10);
         const initialAbsent = parseInt(row.absent || 0, 10);
-        const initialUnmarked = parseInt(row.unmarked_count ?? Math.max(0, initialEligible - (initialPresent + initialLate + initialAbsent)), 10);
-        const initialRate = row.attendance_rate !== undefined ? parseFloat(row.attendance_rate).toFixed(1) : '0.0';
+        const initialUnmarked = row.unmarked_count ?? '—';
+        const initialRate = row.rate == null ? '—' : row.rate + '%';
 
         document.getElementById('detail-total').innerText = initialEligible;
         document.getElementById('detail-present').innerText = initialPresent;
         document.getElementById('detail-late').innerText = initialLate;
         document.getElementById('detail-absent').innerText = initialAbsent;
         document.getElementById('detail-unmarked').innerText = initialUnmarked;
-        document.getElementById('detail-rate').innerText = `${initialRate}%`;
+        document.getElementById('detail-rate').innerText = initialRate;
 
-        updateCompletionBadge(document.getElementById('detail-completion-badge'), row.is_complete || initialUnmarked === 0);
+        updateCompletionBadge(document.getElementById('detail-completion-badge'), row.is_complete);
 
         const body = document.getElementById('detail-body');
         body.replaceChildren();
@@ -440,6 +473,8 @@
 
         const fd = new FormData();
         fd.append('action', 'get_session_details');
+        fd.append('technology_id', row.technology_id || 0);
+        fd.append('student_id', row.student_id || 0);
         fd.append('date', row.date);
         fd.append('class_name', row.class_name);
         fd.append('section', row.section || '');
@@ -450,18 +485,24 @@
         fetch('attendance_ajax.php', { method: 'POST', body: fd })
             .then(r => r.json())
             .then(res => {
+                if (version !== detailVersion || !modalEl.isConnected) return;
                 if (res.success) {
                     state.modalStudentsData = res.students || [];
-                    const summary = res.summary || {};
+                    const summary = state.summary = res.summary || {};
+                    controls.forEach(el => el.disabled = false);
+                    const notice = modalEl.querySelector('[data-roster-note]');
+                    notice.textContent = summary.eligible_total == null ? 'Original enrollment unavailable. Showing saved marks only.'
+                        : summary.unknown_students ? summary.unknown_students + ' unmarked students cannot be identified from saved records.' : '';
+                    modalEl.querySelector('[data-other-count]').textContent = summary.excused || 0;
 
                     // Update with exact backend summary
                     if (summary.eligible_total !== undefined) {
-                        document.getElementById('detail-total').innerText = summary.eligible_total;
+                        document.getElementById('detail-total').innerText = summary.eligible_total ?? '—';
                         document.getElementById('detail-present').innerText = summary.present ?? 0;
                         document.getElementById('detail-late').innerText = summary.late ?? 0;
                         document.getElementById('detail-absent').innerText = summary.absent ?? 0;
-                        document.getElementById('detail-unmarked').innerText = summary.unmarked ?? 0;
-                        document.getElementById('detail-rate').innerText = `${summary.attendance_rate ?? 0}%`;
+                        document.getElementById('detail-unmarked').innerText = summary.unmarked ?? '—';
+                        document.getElementById('detail-rate').innerText = summary.attendance_rate == null ? '—' : summary.attendance_rate + '%';
                         updateCompletionBadge(document.getElementById('detail-completion-badge'), summary.is_complete);
                     }
 
@@ -476,6 +517,7 @@
                 }
             })
             .catch(err => {
+                if (version !== detailVersion || !modalEl.isConnected) return;
                 console.error(err);
                 if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(modalBody);
                 else if (window.SASkeleton) window.SASkeleton.hide(modalBody);
@@ -523,10 +565,11 @@
     }
 
     function renderModalStudents(students) {
+        state.visibleRows = students;
         const body = document.getElementById('detail-body');
         if (!body) return;
 
-        const totalEligible = (state.modalStudentsData || []).length;
+        const totalEligible = state.summary?.eligible_total ?? (state.modalStudentsData || []).length;
         const showingCount = (students || []).length;
 
         const countShowingEl = document.getElementById('detail-showing-count');
@@ -642,7 +685,9 @@
     function printSessionDetails() {
         if (!state.modalStudentsData || !state.currentSessionRow) return;
         const row = state.currentSessionRow;
-        const students = state.modalStudentsData;
+        const filtered = document.querySelector('#recordDetailsModal [data-report-scope]').value === 'shown';
+        const students = filtered ? state.visibleRows : state.modalStudentsData;
+        if (!students?.length) return window.showToast('No matching students to export.', 'info');
 
         const printWindow = window.open('', '_blank');
         if (!printWindow) {
@@ -651,13 +696,13 @@
         }
 
         const dateStr = formatDate(row.date);
-        const timeStr = row.time ? formatTime(row.time) : '--';
-        const total = students.length;
+        const timeStr = escapeHtml([row.tech_name,row.subject_name,row.lecture_start || row.time,filtered ? 'Filtered rows' : 'Full register'].filter(Boolean).join(' · '));
+        const total = filtered ? students.length : state.summary.eligible_total;
         const present = students.filter(s => s.status === 'present').length;
         const late = students.filter(s => s.status === 'late').length;
         const absent = students.filter(s => s.status === 'absent').length;
-        const unmarked = students.filter(s => !s.status || s.status === 'unmarked').length;
-        const rate = total > 0 ? (((present + late) / total) * 100).toFixed(1) : '0.0';
+        const unmarked = filtered ? students.filter(s => s.status === 'unmarked').length : state.summary.unmarked;
+        const rate = total ? (((present + late) / total) * 100).toFixed(1) + '%' : '—';
 
         let rowsHtml = '';
         students.forEach((s, idx) => {
@@ -696,16 +741,16 @@
                 <div class="header">
                     <div>
                         <h1 class="title">ScholarAIMS Attendance Register</h1>
-                        <div class="meta">Class ${escapeHtml(row.class_name)} ${escapeHtml(row.section || '')} · Date: ${dateStr} · Session Time: ${timeStr}</div>
+                        <div class="meta">Class ${escapeHtml(row.class_name)} ${escapeHtml(row.section || '')} · Date: ${dateStr} · ${timeStr}</div>
                     </div>
                 </div>
                 <div class="kpi-box">
-                    <div><strong>Total Strength:</strong> ${total}</div>
+                    <div><strong>Total Strength:</strong> ${total ?? 'Unknown'}</div>
                     <div><strong>Present:</strong> ${present}</div>
                     <div><strong>Late:</strong> ${late}</div>
                     <div><strong>Absent:</strong> ${absent}</div>
-                    <div><strong>Unmarked:</strong> ${unmarked}</div>
-                    <div><strong>Turnout Rate:</strong> ${rate}%</div>
+                    <div><strong>Unmarked:</strong> ${unmarked ?? '—'}</div><div>Excused ${students.filter(s => s.status === 'excused').length}</div>
+                    <div><strong>Turnout Rate:</strong> ${rate}</div>
                 </div>
                 <table>
                     <thead>
@@ -732,27 +777,26 @@
     function exportSessionCSV() {
         if (!state.modalStudentsData || !state.currentSessionRow) return;
         const row = state.currentSessionRow;
-        const students = state.modalStudentsData;
+        const filtered = document.querySelector('#recordDetailsModal [data-report-scope]').value === 'shown';
+        const students = filtered ? state.visibleRows : state.modalStudentsData;
+        if (!students?.length) return window.showToast('No matching students to export.', 'info');
 
-        let csv = 'Student Name,Roll Number,Class,Section,Program,Subject,Check-in Time,Status\n';
+        let csv = 'Date,Lecture Start,Student Name,Roll Number,Class,Section,Program,Subject,Check-in Time,Status\n';
         students.forEach(s => {
-            const name = `"${(s.name || s.student_name || '').replace(/"/g, '""')}"`;
-            const roll = `"${(s.roll_no || '').replace(/"/g, '""')}"`;
-            const cls = `"${(s.class_name || row.class_name || '').replace(/"/g, '""')}"`;
-            const sec = `"${(s.section || row.section || '').replace(/"/g, '""')}"`;
-            const prog = `"${(s.tech_name || '').replace(/"/g, '""')}"`;
-            const sub = `"${(s.subject_name || 'General Attendance').replace(/"/g, '""')}"`;
-            const time = `"${(s.checkin_time || s.check_in_time || '—').replace(/"/g, '""')}"`;
-            const status = `"${(s.status || 'unmarked').toUpperCase()}"`;
-
-            csv += `${name},${roll},${cls},${sec},${prog},${sub},${time},${status}\n`;
+            const fields = [row.date, row.lecture_start || 'Daily', s.name || s.student_name, s.roll_no,
+                s.class_name || row.class_name, s.section || row.section, s.tech_name, s.subject_name || 'General Attendance',
+                s.checkin_time || s.check_in_time || '—', (s.status || 'unmarked').toUpperCase()];
+            csv += fields.map(value => {
+                const text = String(value ?? '').replace(/"/g, '""');
+                return '"' + (/^\s*[=+@-]/.test(text) ? "'" : '') + text + '"';
+            }).join(',') + '\n';
         });
 
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `attendance_session_${row.class_name}_${row.section || 'all'}_${row.date}.csv`;
+        a.download = `attendance_session_${row.class_name}_${row.section || 'all'}_${row.date}_${row.subject_id}_${(row.lecture_start || 'daily').replace(':','')}.csv`;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
@@ -784,6 +828,7 @@
         addInput('source', 'attendance_records');
         addInput('doc_type', format);
         addInput('csrf_token', getCsrfToken());
+        Object.entries(historyOptions()).forEach(([key,value]) => addInput(key,value));
         addInput('start_date', start);
         addInput('end_date', end);
         addInput('subject_id', subject);
@@ -801,57 +846,6 @@
                 ? 'Opening PDF document preview in new tab...'
                 : 'Opening CSV preview in new tab...';
             showToast(msg, 'success');
-        }
-    }
-
-    function sortTable(n, headerEl) {
-        const table = headerEl.closest('table');
-        const tbody = table.querySelector('tbody');
-        const dir = headerEl.getAttribute('data-sort-dir') === 'asc' ? 'desc' : 'asc';
-        headerEl.setAttribute('data-sort-dir', dir);
-
-        const icons = table.querySelectorAll('th .sort-icon');
-        icons.forEach(ico => {
-            ico.className = 'fas fa-sort sort-icon ms-1';
-        });
-
-        const activeIcon = headerEl.querySelector('.sort-icon');
-        const rows = Array.from(tbody.querySelectorAll('tr'));
-
-        const sortableRows = [];
-        const nonSortableRows = [];
-
-        rows.forEach(r => {
-            if (r.querySelector('.spinner-border') || r.cells.length <= 1) {
-                nonSortableRows.push(r);
-            } else {
-                sortableRows.push(r);
-            }
-        });
-
-        sortableRows.sort((a, b) => {
-            const x = a.getElementsByTagName('TD')[n];
-            const y = b.getElementsByTagName('TD')[n];
-            if (!x || !y) return 0;
-
-            let xContent = x.innerText.toLowerCase().replace(/[^a-z0-9.]/gi, '');
-            let yContent = y.innerText.toLowerCase().replace(/[^a-z0-9.]/gi, '');
-
-            if (!isNaN(parseFloat(xContent)) && !isNaN(parseFloat(yContent))) {
-                xContent = parseFloat(xContent);
-                yContent = parseFloat(yContent);
-            }
-
-            if (xContent < yContent) return dir === 'asc' ? -1 : 1;
-            if (xContent > yContent) return dir === 'asc' ? 1 : -1;
-            return 0;
-        });
-
-        sortableRows.forEach(r => tbody.appendChild(r));
-        nonSortableRows.forEach(r => tbody.appendChild(r));
-
-        if (activeIcon) {
-            activeIcon.className = dir === 'asc' ? 'fas fa-sort-up sort-icon ms-1 text-primary' : 'fas fa-sort-down sort-icon ms-1 text-primary';
         }
     }
 
@@ -879,6 +873,7 @@
         });
 
         $(document).on('click.attendanceRecordsModule', '[data-attendance-action="reset-filters"]', function () {
+            if (searchField) searchField.value = '';
             document.querySelectorAll('[data-attendance-filter-default]').forEach((field) => {
                 field.value = field.dataset.attendanceFilterDefault || '';
                 if (field.classList.contains('select2-student-filter')) $(field).trigger('change.select2');
@@ -893,10 +888,6 @@
 
         $(document).on('click.attendanceRecordsModule', '.js-view-details', function () {
             viewDetails(parseInt(this.dataset.index, 10));
-        });
-
-        $(document).on('click.attendanceRecordsModule', '.js-sort-table', function () {
-            sortTable(parseInt(this.dataset.column, 10), this);
         });
 
         $(document).on('click.attendanceRecordsModule', '.js-att-page-btn', function () {
@@ -918,7 +909,8 @@
         $(document).on('keydown.attendanceRecordsModule', '#record-search', function (e) {
             if (e.key !== 'Enter') return;
             e.preventDefault();
-            applyHistoryFilters(true);
+            clearTimeout(searchTimer);
+            loadHistory(1);
         });
 
         $(document).on('change.attendanceRecordsModule', '.js-filter-modal-table', function () {
@@ -944,7 +936,7 @@
                     width: '100%',
                     dropdownParent: $parentOffcanvas.length ? $parentOffcanvas : $(document.body)
                 }).off('change.attAutoSearch').on('change.attAutoSearch', function () {
-                    if (typeof applyHistoryFilters === 'function') applyHistoryFilters(true);
+                    loadHistory(1);
                 });
             });
         }
