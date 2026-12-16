@@ -87,7 +87,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'copy_timetable') {
         $result = $timetableService->copyTimetable($_SESSION['email'] ?? '', $_POST, $scope['is_restricted_role'], $scope['user_tech_ids']);
-        timetableJsonResponse($result['status'], $result['message']);
+        timetableJsonResponse($result['status'], $result['message'], ['confirmation' => $result['confirmation'] ?? null]);
     }
 
     if ($action === 'update_slot_drop') {

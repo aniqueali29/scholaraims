@@ -44,6 +44,7 @@ include(__DIR__ . '/modals.php');
     window.TIMETABLE_CONFIG = {
         csrfToken: "<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>",
         viewMode: "<?php echo htmlspecialchars($view_mode, ENT_QUOTES, 'UTF-8'); ?>",
+        selectedShift: <?= json_encode($selectedShift) ?>,
         selectedClass: <?php echo json_encode($selected_class); ?>,
         selectedSection: <?php echo json_encode($selected_section); ?>,
         selectedTechnology: <?php echo (int)$selected_technology; ?>,

@@ -181,7 +181,8 @@
 /* Availability Heatmap */
 .availability-grid {
     display: grid;
-    grid-template-columns: 150px repeat(12, 1fr);
+    grid-template-columns: 150px repeat(var(--hours, 12), minmax(92px, 1fr));
+    min-width: max-content;
     gap: 1px;
     background: #e2e8f0;
     border: 1px solid #e2e8f0;
@@ -192,13 +193,15 @@
 
 @media (max-width: 768px) {
     .availability-grid {
-        grid-template-columns: 100px repeat(12, 60px);
+        grid-template-columns: 100px repeat(var(--hours, 12), 90px);
     }
     .card-header h5 { font-size: 1rem; }
     .card-header h5 i { font-size: 1.2rem !important; }
 }
 
 .avail-cell {
+    flex-direction: column;
+    gap: 3px;
     background: white;
     padding: 8px 4px;
     min-height: 50px;
@@ -236,7 +239,7 @@
     border-radius: 4px;
     font-weight: 600;
     width: 100%;
-    height: 100%;
+    padding: 5px 2px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -737,3 +740,5 @@
 
     .empty-state { display: none !important; }
 }
+
+#conflictMsg { white-space: pre-line; }

@@ -89,7 +89,8 @@ try {
                     $host,
                     $phpSelfDir,
                     $overrideRequested,
-                    trim($_POST['override_reason'] ?? '')
+                    trim($_POST['override_reason'] ?? ''),
+                    trim($_POST['schedule_shift'] ?? '')
                 );
             } catch (DomainException $e) {
                 $res = ['success' => false, 'message' => $e->getMessage()];

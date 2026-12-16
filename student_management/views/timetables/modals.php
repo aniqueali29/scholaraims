@@ -42,6 +42,13 @@
                                 </div>
 
                                 <div class="mb-3">
+                                    <label for="slotShift" class="form-label-sm">Shift</label>
+                                    <select id="slotShift" name="schedule_shift" class="form-select-clean js-check-conflicts mb-3">
+                                        <option value="">All shifts (shared period)</option>
+                                        <option>Morning</option>
+                                        <option>Evening</option>
+                                        <option>Weekend</option>
+                                    </select>
                                     <div class="form-check form-switch p-3 bg-light rounded-3 border">
                                         <input class="form-check-input ms-0 me-2 js-toggle-break-ui" type="checkbox" name="is_break" id="breakToggle">
                                         <label class="form-check-label fw-bold" for="breakToggle">Mark as Break / Recess</label>
@@ -153,7 +160,7 @@
                                 <div id="conflictDisplay" class="mt-3 d-none">
                                     <div class="alert alert-warning p-2 small mb-0 d-flex align-items-center gap-2">
                                          <i class="fas fa-exclamation-triangle"></i>
-                                         <div id="conflictMsg">Conflicts detected for this time slot.</div>
+                                         <div id="conflictMsg" role="status" class="text-break">Conflicts detected for this time slot.</div>
                                     </div>
                                 </div>
                             </div>
@@ -260,8 +267,8 @@
                         </select>
                     </div>
                     <div class="form-check mb-4">
-                        <input class="form-check-input" type="checkbox" name="replace_existing" value="1" id="replaceCheck" checked>
-                        <label class="form-check-label small fw-semibold" for="replaceCheck">Replace existing entries in target session and class</label>
+                        <input class="form-check-input" type="checkbox" name="replace_existing" value="1" id="replaceCheck">
+                        <label class="form-check-label small fw-semibold" for="replaceCheck">Replace the target section across all shifts</label>
                     </div>
                 </div>
                 <div class="modal-footer-clean copy-timetable-footer">

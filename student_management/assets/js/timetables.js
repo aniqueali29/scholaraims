@@ -90,7 +90,9 @@
             technology: technology
         });
 
-        if (filter === 'class') {
+        if (filter === 'schedule_shift') {
+            params.set('schedule_shift', value);
+        } else if (filter === 'class') {
             params.set('view', 'class');
             params.set('class', value);
         } else if (filter === 'section') {
@@ -167,12 +169,14 @@
     }
 
     window.openSlotModal = function() {
+        resetConflictPreview();
         const form = document.getElementById('slotForm');
         if (!form) return;
         
         document.getElementById('slotId').value = 0;
         document.getElementById('modalTitle').innerText = 'Add Slot';
         form.reset();
+        document.getElementById('slotShift').value = window.TIMETABLE_CONFIG?.selectedShift || '';
         
         const noColorRadio = document.getElementById('color-none');
         if (noColorRadio) noColorRadio.checked = true;
@@ -242,7 +246,7 @@
         if (sourceText) {
             const sectionLabel = currentSection ? ` (Section ${escapeHtml(currentSection)})` : '';
             const techSuffix = techLabel ? ` - ${escapeHtml(techLabel)}` : '';
-            sourceText.innerHTML = `Copy <b>${escapeHtml(currentClass)}${sectionLabel}${techSuffix}</b> schedule between academic sessions:`;
+            sourceText.innerHTML = `Copy <b>${escapeHtml(currentClass)}${sectionLabel}${techSuffix}</b> schedule across all shifts:`;
         }
 
         const hasVisibleSourceSlots = document.querySelectorAll('.tt-card').length > 0;
@@ -256,6 +260,7 @@
     }
 
     window.openCopyModal = function() {
+        document.getElementById('copyForm')?.reset();
         syncCopyFormWithCurrentFilters();
         getCopyModal()?.show();
     };
@@ -350,27 +355,36 @@
         }
     }
 
-    function checkConflicts() {
+    let conflictRequest;
+    function resetConflictPreview() {
+        conflictRequest?.abort();
+        document.getElementById('conflictDisplay')?.classList.add('d-none');
+    }
+
+    async function checkConflicts() {
+        resetConflictPreview();
         const form = document.getElementById('slotForm');
-        if (!form) return;
+        const display = document.getElementById('conflictDisplay');
+        const msg = document.getElementById('conflictMsg');
+        if (!form || !display || !msg) return;
         const fd = new FormData(form);
+        if (!['day', 'start_time', 'end_time', 'section', 'class_name'].every(key => fd.get(key))) return;
+        const request = conflictRequest = new AbortController();
         fd.set('action', 'check_conflicts');
-        
-        fetch('timetables.php?ajax=1', { method: 'POST', body: fd })
-        .then(r => r.json())
-        .then(d => {
-            const display = document.getElementById('conflictDisplay');
-            const msg = document.getElementById('conflictMsg');
-            if (display && msg) {
-                if (d.status === 'success' && d.conflicts && d.conflicts.length > 0) {
-                    display.classList.remove('d-none');
-                    msg.innerHTML = d.conflicts.map(escapeHtml).join('<br>');
-                } else {
-                    display.classList.add('d-none');
-                }
-            }
-        })
-        .catch(err => console.error('Error checking conflicts:', err));
+        const report = lines => {
+            if (request.signal.aborted) return;
+            msg.textContent = lines.join('\n');
+            display.classList.toggle('d-none', !lines.length);
+        };
+        try {
+            const response = await fetch('timetables.php?ajax=1', { method: 'POST', body: fd, signal: request.signal });
+            if (!response.ok) throw new Error();
+            const data = await response.json();
+            if (data.status === 'success' && Array.isArray(data.conflicts)) report(data.conflicts);
+            else report([data.message || 'Conflict check unavailable.']);
+        } catch {
+            report(['Could not check for conflicts. Saving will recheck all selected days.']);
+        }
     }
 
     function toggleBreakUI() {
@@ -384,6 +398,7 @@
     }
 
     function openSlotEdit(cardEl) {
+        resetConflictPreview();
         var slotDataStr = cardEl.getAttribute('data-json');
         if (slotDataStr) {
             try {
@@ -405,6 +420,7 @@
         document.getElementById('techInp').value = data.technology_id || window.TIMETABLE_CONFIG?.selectedTechnology || 0;
         document.getElementById('subjectInp').value = data.subject_id || '';
         document.getElementById('staffInp').value = data.staff_id || 0;
+        document.getElementById('slotShift').value = data.schedule_shift || '';
         document.getElementById('dayInp').value = data.day_of_week;
         document.getElementById('roomInp').value = data.room_number || '';
         document.getElementById('startInp').value = data.start_time;
@@ -439,6 +455,9 @@
         var form = document.getElementById('copyForm');
         var className = form?.querySelector('[name="to_class"]')?.value || '';
         var sessionId = form?.querySelector('[name="to_session_id"]')?.value || '';
+        const request = String(Number(form.dataset.sectionRequest || 0) + 1);
+        form.dataset.sectionRequest = request;
+        form.dataset.sectionsLoading = '1';
         secInp.innerHTML = '<option value="">Loading...</option>';
         
         if (!className) {
@@ -460,6 +479,8 @@
         fetch('timetables.php?ajax=1&action=get_sections&class_name=' + encodeURIComponent(className) + '&technology_id=' + encodeURIComponent(technologyId) + '&session_id=' + encodeURIComponent(sessionId))
         .then(r => r.json())
         .then(d => {
+            if (form.dataset.sectionRequest !== request) return;
+            form.dataset.sectionsLoading = '0';
             var html = '';
             if (d.status === 'success') {
                 if (d.sections && d.sections.length > 0) {
@@ -474,6 +495,8 @@
             secInp.innerHTML = html;
         })
         .catch(e => {
+            if (form.dataset.sectionRequest !== request) return;
+            form.dataset.sectionsLoading = '0';
             secInp.innerHTML = '<option value="">Error loading sections</option>';
         });
     }
@@ -539,12 +562,12 @@
         }
     }
 
-    function submitCopy() {
+    function submitCopy(confirmation = '') {
         var form = document.getElementById('copyForm');
         if (!form) return;
         if (form.querySelector('.js-submit-copy')?.disabled) return;
         if (form.dataset.copying === '1') return;
-        syncCopyFormWithCurrentFilters();
+        if (!form.reportValidity() || form.dataset.sectionsLoading === '1') return;
         form.dataset.copying = '1';
         var btn = form.querySelector('button.js-submit-copy');
         if (btn) {
@@ -552,7 +575,9 @@
             btn.innerHTML = 'Copying...';
         }
 
-        fetch('timetables.php?ajax=1', { method: 'POST', body: new FormData(form) })
+        const copyData = new FormData(form);
+        if (confirmation) copyData.set('confirm_replace', confirmation);
+        fetch('timetables.php?ajax=1', { method: 'POST', body: copyData })
         .then(r => r.json())
         .then(d => {
             if (btn) {
@@ -560,10 +585,15 @@
                 btn.innerHTML = 'Confirm Copy';
             }
             form.dataset.copying = '0';
-            if (d.status === 'success' || d.status === 'warning') { 
+            if (d.status === 'review') {
+                if (!window.smartConfirm) return showToast('Could not open confirmation. No changes made.', 'error');
+                window.smartConfirm('Replace timetable?', escapeHtml(d.message), () => submitCopy(d.confirmation));
+                return;
+            }
+            if (d.status === 'success' || d.status === 'warning') {
                 if (typeof showToast === 'function') showToast(d.message, d.status); 
                 getCopyModal()?.hide(); 
-                if (d.status === 'success') refreshCurrentView();
+                refreshCurrentView();
             } else {
                 if (typeof showToast === 'function') showToast(d.message, 'error');
             }
@@ -583,6 +613,7 @@
         const url = 'timetables.php?view=' + encodeURIComponent(cfg.viewMode || 'class') + 
                     '&class=' + encodeURIComponent(cfg.selectedClass || '') + 
                     '&section=' + encodeURIComponent(cfg.selectedSection || '') + 
+                    '&schedule_shift=' + encodeURIComponent(cfg.selectedShift || '') +
                     '&technology=' + encodeURIComponent(cfg.selectedTechnology || 0) +
                     '&teacher=' + encodeURIComponent(cfg.selectedTeacher || '');
         if (typeof loadModule === 'function') {
@@ -655,12 +686,12 @@
                 csrf_token: window.TIMETABLE_CONFIG?.csrfToken || ''
             };
             if (view === 'class') {
+                printFields.schedule_shift = window.TIMETABLE_CONFIG?.selectedShift || '';
                 if (cls) printFields.class = cls;
                 if (sec) printFields.section = sec;
                 if (parseInt(tech, 10) > 0) printFields.technology = tech;
             } else if (view === 'teacher') {
                 if (parseInt(teacher, 10) > 0) printFields.teacher = teacher;
-                if (parseInt(tech, 10) > 0) printFields.technology = tech;
             }
 
             let basePath = window.location.pathname;
@@ -758,11 +789,13 @@
 
         if (e.target.closest('.js-toggle-break-ui')) {
             toggleBreakUI();
+            checkConflicts();
             return;
         }
 
         if (e.target.closest('.js-filter-subjects')) {
             filterSubjects();
+            checkConflicts();
             return;
         }
 
@@ -772,7 +805,7 @@
             return;
         }
 
-        if (e.target.closest('.js-check-conflicts')) {
+        if (e.target.closest('.js-check-conflicts, .repeat-checkbox')) {
             checkConflicts();
             return;
         }

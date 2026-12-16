@@ -94,6 +94,12 @@ require_once __DIR__ . '/../layout/page_header.php';
                                 <?php endforeach; ?>
                             </select>
                         <?php endif; ?>
+                        <select name="schedule_shift" class="form-select school-select js-tt-filter" data-filter="schedule_shift" aria-label="Shift">
+                            <option value="">All shifts</option>
+                            <?php foreach (['Morning', 'Evening', 'Weekend'] as $shiftName): ?>
+                                <option <?= $selectedShift === $shiftName ? 'selected' : '' ?>><?= $shiftName ?></option>
+                            <?php endforeach; ?>
+                        </select>
                     <?php elseif ($view_mode === 'teacher'): ?>
                         <select name="teacher" class="form-select school-select js-tt-filter" data-filter="teacher" style="width: calc(<?php echo $teacher_calc_len; ?>ch + 50px); min-width: 130px; max-width: 220px;" aria-label="Select Teacher">
                             <?php foreach ($staff as $st): ?>
@@ -116,7 +122,7 @@ require_once __DIR__ . '/../layout/page_header.php';
                         </button>
                         
                         <?php if ($view_mode === 'class' && !empty($selected_class) && !empty($sections)): ?>
-                        <button class="action-btn js-open-copy-modal" title="Copy Timetable" aria-label="Copy Timetable">
+                        <button class="action-btn js-open-copy-modal" <?= $selectedShift !== '' ? 'disabled title="Select All shifts to copy the entire timetable"' : 'title="Copy Timetable"' ?> aria-label="Copy Timetable">
                             <i class="far fa-copy" aria-hidden="true"></i>
                         </button>
                         <?php endif; ?>
