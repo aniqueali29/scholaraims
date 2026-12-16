@@ -696,3 +696,36 @@ body.modal-open {
         grid-template-columns: 1fr;
     }
 }
+
+#departments-stats-container .ec-metric small { display: block; margin-top: .25rem; color: var(--bs-secondary-color, #52637a); font-size: .78rem; }
+#departments-stats-container .ec-metric { min-width: 0; }
+#departments-stats-container .ec-metric strong { font-size: 1.45rem; }
+.program-tools { display: grid; grid-template-columns: minmax(200px, 2fr) 1fr 1fr auto; gap: .75rem; align-items: center; margin: 1.25rem 0; }
+.program-tools > * { min-width: 0; }
+#programMatches { color: var(--bs-secondary-color, #52637a); font-size: .85rem; }
+.dept-container [hidden] { display: none !important; }
+.dept-container .tech-grid-responsive { grid-template-columns: repeat(auto-fill,minmax(min(100%, 300px),1fr)); gap: 1rem; }
+.dept-container .tech-pill { align-items: flex-start; padding: 1rem; gap: .25rem; }
+.tech-pill .program-name { font-size: .98rem; font-weight: 700; overflow-wrap: anywhere; line-height: 1.45; }
+.tech-pill .program-name span { display: inline-block; color: #174eb7; background: #e4edff; padding: .12rem .4rem; border-radius: .35rem; font-size: .75rem; max-width: 100%; }
+.tech-pill .program-detail, .tech-pill .program-seats { color: #475569; font-size: .82rem; margin-top: .36rem; overflow-wrap: anywhere; }
+.tech-pill .program-seats { font-weight: 600; }
+.tech-pill .tech-capacity-badge { display: block; white-space: normal; }
+.tech-pill progress { display: block; width: 100%; height: .52rem; margin: .8rem 0 .45rem; accent-color: #2462dc; }
+.tech-pill.is-near-full progress { accent-color: #ca7600; }
+.tech-pill.is-full progress { accent-color: #c53434; }
+.program-alert { color: #884908; margin-inline-start: .5rem; }
+.is-full .program-alert { color: #b42318; }
+.dept-container .tech-pill .btn-action-dim { opacity: 1; width: 34px; height: 34px; }
+#departments-stats-container { grid-template-columns: repeat(4,minmax(0,1fr)); }
+@media (max-width: 1200px) {
+    #departments-stats-container { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 900px) {
+    .program-tools { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    #programSearch, #programMatches { grid-column: 1 / -1; }
+}
+@media (max-width: 520px) {
+    .program-tools, #departments-stats-container { grid-template-columns: minmax(0,1fr); }
+    .dept-header-bar > div, .dept-header-bar h4 { min-width: 0; overflow-wrap: anywhere; }
+}

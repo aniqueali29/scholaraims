@@ -48,7 +48,7 @@ class ProgramCapacityService {
         // 1. Lock / Fetch Program row strictly scoped to institution
         $lockSql = "SELECT t.id, t.name, t.seat_capacity, d.id AS dept_id, d.name AS dept_name
                     FROM technologies t
-                    JOIN departments d ON t.dept_id = d.id
+                    JOIN departments d ON t.dept_id = d.id AND t.archived_at IS NULL AND d.archived_at IS NULL
                     WHERE t.id = ? AND d.institution_id = ?";
         if ($forUpdate) {
             $lockSql .= " FOR UPDATE";
@@ -394,7 +394,7 @@ class ProgramCapacityService {
                   AND (? <= 0 OR r.session_id = ?)
             ) as public_reservation_count
             FROM technologies t
-            JOIN departments d ON t.dept_id = d.id
+            JOIN departments d ON t.dept_id = d.id AND t.archived_at IS NULL AND d.archived_at IS NULL
             WHERE d.institution_id = ?
             ORDER BY d.name ASC, t.name ASC";
 

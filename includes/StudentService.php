@@ -846,7 +846,7 @@ class StudentService {
                     $dLookup = $this->conn->prepare("
                         SELECT t.dept_id
                         FROM technologies t
-                        INNER JOIN departments d ON d.id = t.dept_id
+                        INNER JOIN departments d ON d.id = t.dept_id AND t.archived_at IS NULL AND d.archived_at IS NULL
                         WHERE t.id = ? AND d.institution_id = ?
                         LIMIT 1
                     ");
@@ -858,7 +858,7 @@ class StudentService {
                     }
                 }
                 if ($dept_id <= 0) {
-                    $firstDept = $this->conn->query("SELECT id FROM departments WHERE institution_id = {$this->institutionId} ORDER BY id ASC LIMIT 1");
+                    $firstDept = $this->conn->query("SELECT id FROM departments WHERE archived_at IS NULL AND institution_id = {$this->institutionId} ORDER BY id ASC LIMIT 1");
                     if ($firstDept && ($fdRow = $firstDept->fetch_assoc())) {
                         $dept_id = (int)$fdRow['id'];
                     }
@@ -1845,7 +1845,7 @@ class StudentService {
         $stmt = $this->conn->prepare("
             SELECT t.dept_id
             FROM technologies t
-            INNER JOIN departments d ON d.id = t.dept_id
+            INNER JOIN departments d ON d.id = t.dept_id AND t.archived_at IS NULL AND d.archived_at IS NULL
             WHERE t.id = ? AND d.institution_id = ?
             LIMIT 1
         ");
@@ -3304,7 +3304,7 @@ class StudentService {
                             $dLookup = $this->conn->prepare("
                                 SELECT t.dept_id
                                 FROM technologies t
-                                JOIN departments d ON d.id = t.dept_id
+                                JOIN departments d ON d.id = t.dept_id AND t.archived_at IS NULL AND d.archived_at IS NULL
                                 WHERE t.id = ? AND d.institution_id = ?
                                 LIMIT 1
                             ");
@@ -3316,7 +3316,7 @@ class StudentService {
                             }
                         }
                         if ($resolvedDeptId <= 0) {
-                            $firstDept = $this->conn->query("SELECT id FROM departments WHERE institution_id = {$this->institutionId} ORDER BY id ASC LIMIT 1");
+                            $firstDept = $this->conn->query("SELECT id FROM departments WHERE archived_at IS NULL AND institution_id = {$this->institutionId} ORDER BY id ASC LIMIT 1");
                             if ($firstDept && ($fdRow = $firstDept->fetch_assoc())) {
                                 $resolvedDeptId = (int)$fdRow['id'];
                             }
@@ -4468,7 +4468,7 @@ class StudentService {
         $all_technologies = [];
         $t_stmt = $this->conn->prepare("SELECT t.id, t.name as tech_name, d.id as dept_id, d.name as dept_name
                                   FROM technologies t
-                                  JOIN departments d ON t.dept_id = d.id
+                                  JOIN departments d ON t.dept_id = d.id AND t.archived_at IS NULL AND d.archived_at IS NULL
                                   WHERE d.institution_id = ?
                                   ORDER BY d.name, t.name");
         if ($t_stmt) {
@@ -4480,7 +4480,7 @@ class StudentService {
         }
 
         $all_departments = [];
-        $d_stmt = $this->conn->prepare("SELECT id, name FROM departments WHERE institution_id = ? ORDER BY name");
+        $d_stmt = $this->conn->prepare("SELECT id, name FROM departments WHERE archived_at IS NULL AND institution_id = ? ORDER BY name");
         if ($d_stmt) {
             $d_stmt->bind_param("i", $this->institutionId);
             $d_stmt->execute();

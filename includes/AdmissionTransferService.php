@@ -396,7 +396,7 @@ class AdmissionTransferService {
             return ['success' => false, 'message' => 'Select a valid target technology.'];
         }
         $admissionStmt = $this->conn->prepare("SELECT * FROM student_admissions WHERE id = ? AND institution_id = ? AND status = 'active' LIMIT 1");
-        $technologyStmt = $this->conn->prepare("SELECT t.dept_id FROM technologies t JOIN departments d ON d.id = t.dept_id AND d.institution_id = ? WHERE t.id = ? LIMIT 1");
+        $technologyStmt = $this->conn->prepare("SELECT t.dept_id FROM technologies t JOIN departments d ON d.id = t.dept_id AND t.archived_at IS NULL AND d.archived_at IS NULL AND d.institution_id = ? WHERE t.id = ? LIMIT 1");
         if (!$admissionStmt || !$technologyStmt) return ['success' => false, 'message' => 'Unable to preview the target fee package.'];
         $admissionStmt->bind_param('ii', $admissionId, $this->institutionId);
         $admissionStmt->execute();
@@ -1502,7 +1502,7 @@ class AdmissionTransferService {
         $techStmt = $this->conn->prepare("
             SELECT t.id, t.name, t.code, t.dept_id, d.name AS dept_name
             FROM technologies t
-            JOIN departments d ON t.dept_id = d.id
+            JOIN departments d ON t.dept_id = d.id AND t.archived_at IS NULL AND d.archived_at IS NULL
             WHERE t.id = ? AND d.institution_id = ?
             LIMIT 1
         ");

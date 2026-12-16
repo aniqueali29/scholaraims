@@ -436,7 +436,7 @@ class AdmissionsService {
      */
     public function resolveSubmissionTechnology(int $submissionId, ?int $techId = null): ?int {
         if ($techId && $techId > 0) {
-            $chk = $this->conn->prepare("SELECT t.id FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE t.id = ? AND d.institution_id = ?");
+            $chk = $this->conn->prepare("SELECT t.id FROM technologies t JOIN departments d ON t.dept_id = d.id AND t.archived_at IS NULL AND d.archived_at IS NULL WHERE t.id = ? AND d.institution_id = ?");
             $chk->bind_param("ii", $techId, $this->institutionId);
             $chk->execute();
             $valid = (bool)$chk->get_result()->fetch_assoc();
@@ -479,7 +479,7 @@ class AdmissionsService {
         $dataStmt->close();
 
         if ($tname !== '') {
-            $allTechs = $this->conn->query("SELECT t.id, t.name FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE d.institution_id = {$this->institutionId}");
+            $allTechs = $this->conn->query("SELECT t.id, t.name FROM technologies t JOIN departments d ON t.dept_id = d.id AND t.archived_at IS NULL AND d.archived_at IS NULL WHERE d.institution_id = {$this->institutionId}");
             if ($allTechs) {
                 $bestId = null;
                 $bestScore = 0;
@@ -735,7 +735,7 @@ class AdmissionsService {
             if (strpos($k, 'dept') !== false || strpos($k, 'department') !== false) {
                 $dname = trim($v);
                 $dept_matched_key = $k;
-                $dchk = $this->conn->prepare("SELECT id FROM departments WHERE (name = ? OR name LIKE ?) AND institution_id = ?");
+                $dchk = $this->conn->prepare("SELECT id FROM departments WHERE archived_at IS NULL AND (name = ? OR name LIKE ?) AND institution_id = ?");
                 $like_dname = '%' . $dname . '%';
                 $dchk->bind_param("ssi", $dname, $like_dname, $this->institutionId);
                 $dchk->execute();
@@ -754,7 +754,7 @@ class AdmissionsService {
             $tDeptStmt = $this->conn->prepare("
                 SELECT t.id, t.dept_id
                 FROM technologies t
-                JOIN departments d ON t.dept_id = d.id
+                JOIN departments d ON t.dept_id = d.id AND t.archived_at IS NULL AND d.archived_at IS NULL
                 WHERE t.id = ? AND d.institution_id = ?
             ");
             $tDeptStmt->bind_param("ii", $candidateTechId, $this->institutionId);
@@ -782,7 +782,7 @@ class AdmissionsService {
         }
 
         if (!empty($tname)) {
-            $all_techs_res = $this->conn->query("SELECT t.id, t.name, t.dept_id FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE d.institution_id = {$this->institutionId}");
+            $all_techs_res = $this->conn->query("SELECT t.id, t.name, t.dept_id FROM technologies t JOIN departments d ON t.dept_id = d.id AND t.archived_at IS NULL AND d.archived_at IS NULL WHERE d.institution_id = {$this->institutionId}");
             $best_match_id = 0;
             $best_match_dept = 0;
             $best_score = 0;
@@ -818,7 +818,7 @@ class AdmissionsService {
         }
 
         if ($dept_id == 0) {
-            $dept_count_stmt = $this->conn->prepare("SELECT id FROM departments WHERE institution_id = ? LIMIT 2");
+            $dept_count_stmt = $this->conn->prepare("SELECT id FROM departments WHERE archived_at IS NULL AND institution_id = ? LIMIT 2");
             if ($dept_count_stmt) {
                 $dept_count_stmt->bind_param("i", $this->institutionId);
                 $dept_count_stmt->execute();
@@ -843,7 +843,7 @@ class AdmissionsService {
         }
 
         $depts = [];
-        $d_stmt = $this->conn->prepare("SELECT id, name FROM departments WHERE institution_id = ? ORDER BY name");
+        $d_stmt = $this->conn->prepare("SELECT id, name FROM departments WHERE archived_at IS NULL AND institution_id = ? ORDER BY name");
         if ($d_stmt) {
             $d_stmt->bind_param("i", $this->institutionId);
             $d_stmt->execute();
@@ -853,7 +853,7 @@ class AdmissionsService {
         }
 
         $techs = [];
-        $t_stmt = $this->conn->prepare("SELECT t.id, t.name, t.dept_id FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE d.institution_id = ? ORDER BY t.name");
+        $t_stmt = $this->conn->prepare("SELECT t.id, t.name, t.dept_id FROM technologies t JOIN departments d ON t.dept_id = d.id AND t.archived_at IS NULL AND d.archived_at IS NULL WHERE d.institution_id = ? ORDER BY t.name");
         if ($t_stmt) {
             $t_stmt->bind_param("i", $this->institutionId);
             $t_stmt->execute();

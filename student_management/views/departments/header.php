@@ -15,6 +15,6 @@ $departmentsHeaderActions = ob_get_clean();
 renderPageHeader([
     'icon' => 'fas fa-sitemap',
     'title' => 'Academic Programs',
-    'subtitle' => 'Global: Applies to all academic sessions',
+    'subtitle' => 'Program settings apply across sessions. Enrollment, reservations and subject attendance reflect ' . ($program_session > 0 ? 'the selected session.' : 'all sessions combined.'),
     'actions' => $departmentsHeaderActions,
 ]);

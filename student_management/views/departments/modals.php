@@ -106,6 +106,11 @@
                         <input type="text" name="tech_name" class="form-control-clean" placeholder="e.g. Diploma in Software Engineering" required maxlength="100">
                     </div>
                     <div class="mb-3">
+                        <label class="form-label fw-semibold" for="addProgramCode">Program code</label>
+                        <input class="form-control-clean" id="addProgramCode" name="program_code" required maxlength="20" placeholder="e.g. CIT" aria-describedby="addCodeHelp">
+                        <div id="addCodeHelp" class="form-text">Use this unique code in subject imports and exports.</div>
+                    </div>
+                    <div class="mb-3">
                         <label class="form-label-sm">Program Coordinator</label>
                         <select name="coordinator_id" class="form-select-clean">
                             <option value="">— Select Coordinator (optional) —</option>
@@ -154,6 +159,11 @@
                         <input type="text" name="tech_name" id="editTechName" class="form-control-clean" required maxlength="100">
                     </div>
                     <div class="mb-3">
+                        <label class="form-label fw-semibold" for="editProgramCode">Program code</label>
+                        <input class="form-control-clean" id="editProgramCode" name="program_code" required maxlength="20" placeholder="e.g. CIT" aria-describedby="editCodeHelp">
+                        <div id="editCodeHelp" class="form-text">Use this unique code in subject imports and exports.</div>
+                    </div>
+                    <div class="mb-3">
                         <label class="form-label-sm">Program Coordinator</label>
                         <select name="coordinator_id" id="editTechCoord" class="form-select-clean">
                             <option value="">— Select Coordinator (optional) —</option>
@@ -184,13 +194,13 @@
     </div>
 </div>
 
-<!-- Program Faculty Roster Modal -->
+<!-- Program Staff Roster Modal -->
 <div class="modal fade" id="departmentRosterModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
         <div class="modal-content modal-card shadow-lg border-0">
             <div class="modal-header-clean bg-white p-4 d-flex justify-content-between align-items-center flex-shrink-0 border-bottom">
                 <div>
-                    <h5 class="fw-bold mb-0 text-slate-800"><i class="fas fa-chalkboard-teacher me-2 text-primary"></i><span id="deptRosterTitle">Program Faculty Roster</span></h5>
+                    <h5 class="fw-bold mb-0 text-slate-800"><i class="fas fa-chalkboard-teacher me-2 text-primary"></i><span id="deptRosterTitle">Program Staff Roster</span></h5>
                     <p class="text-muted small mb-0 mt-1" id="deptRosterSubtitle">Staff members assigned to this program group</p>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>

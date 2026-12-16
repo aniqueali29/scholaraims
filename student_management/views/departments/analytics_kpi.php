@@ -1,43 +1,21 @@
 <?php
-/**
- * View Partial: Academic Programs Analytics KPI Dashboard
- * 
- * Variables expected:
- * - $departments: array
- * - $total_techs: int
- * - $staff_users: array
- */
 if (!defined('CSP_NONCE')) exit;
+$metrics = [
+    ['total','university', count($departments), 'Program groups', (count($departments)-$program_totals['heads']) . ' without a head'],
+    ['sent','layer-group',$total_techs,'Programs',$program_totals['near'].' near capacity · '.$program_totals['full'].' full'],
+    ['queued','user-tie',$leader_count,'Assigned leaders',$program_totals['coordinators'].' of '.$total_techs.' coordinator posts filled'],
+    ['info','chart-line',$dept_attendance_avg === null ? 'No records' : number_format($dept_attendance_avg,1).'%', 'Subject Attendance Average','Present and late marks'],
+    ['total','user-graduate',number_format($total_students),'Enrolled seats','Active and frozen admissions'],
+    ['queued','hourglass-half',number_format($program_totals['reserved']),'Reserved seats','Includes pending confirmations'],
+    ['sent','chair',number_format($program_totals['available']),'Available seats',$program_totals['unlimited'] ? 'Excludes '.$program_totals['unlimited'].' unlimited programs' : 'After reservations'],
+    ['info','user-clock',$total_techs-$program_totals['coordinators'],'Coordinator vacancies','Programs needing assignment'],
+];
 ?>
-<section class="ec-metrics" id="departments-stats-container">
-    <div class="ec-metric kpi-total">
-        <div class="ec-kpi-icon-box"><i class="fas fa-university"></i></div>
-        <div>
-            <strong><?php echo count($departments); ?></strong>
-            <span>Active Program Groups</span>
-        </div>
+<section class="ec-metrics" id="departments-stats-container" aria-label="Academic program statistics">
+    <?php foreach ($metrics as [$theme,$icon,$value,$label,$detail]): ?>
+    <div class="ec-metric kpi-<?= $theme ?>">
+        <div class="ec-kpi-icon-box"><i class="fas fa-<?= $icon ?>" aria-hidden="true"></i></div>
+        <div><strong><?= htmlspecialchars((string)$value) ?></strong><span><?= $label ?></span><small><?= $detail ?></small></div>
     </div>
-    <div class="ec-metric kpi-sent">
-        <div class="ec-kpi-icon-box"><i class="fas fa-layer-group"></i></div>
-        <div>
-            <strong><?php echo (int)$total_techs; ?></strong>
-            <span>Technologies / Programs</span>
-        </div>
-    </div>
-    <div class="ec-metric kpi-queued">
-        <div class="ec-kpi-icon-box"><i class="fas fa-user-tie"></i></div>
-        <div>
-            <strong><?php echo count($staff_users); ?></strong>
-            <span>Assigned Leadership</span>
-        </div>
-    </div>
-    <div class="ec-metric kpi-info">
-        <div class="ec-kpi-icon-box"><i class="fas fa-chart-line"></i></div>
-        <div>
-            <strong><?php echo number_format((float)($dept_attendance_avg ?? 0), 1); ?>%</strong>
-            <span>Attendance Average</span>
-        </div>
-    </div>
+    <?php endforeach; ?>
 </section>
-
-
