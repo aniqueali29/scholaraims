@@ -33,7 +33,7 @@ if ($result) {
         $rules[] = strtoupper((string)$row['DELETE_RULE']);
     }
 }
-if ($rules !== ['RESTRICT']) {
+if (count($rules) !== 1 || !in_array($rules[0], ['RESTRICT', 'NO ACTION'], true)) {
     $failures[] = 'live schema still permits destructive student deletion: ' . implode(',', $rules);
 }
 

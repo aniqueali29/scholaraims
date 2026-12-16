@@ -205,6 +205,7 @@ try {
     mig_assert($preCount === 16, "Pre-m024 database initialized with 16 test subjects");
 
     $testConn->close();
+    unset($testConn);
 
     // =========================================================================
     // PART 2: Execute MigrationRunner via Child Mode (Run 1 - No Exposed Credentials)
@@ -300,6 +301,7 @@ try {
     mig_assert($sub16['teacher_id'] === null, "Subject 16 nullable-blocked teacher (ID 16) safely nullified");
 
     $testConn->close();
+    unset($testConn);
 
     // =========================================================================
     // PART 3: Execute MigrationRunner a Second Time (Run 2 Idempotency)
@@ -347,6 +349,7 @@ try {
         throw new RuntimeException("schema.sql import error: " . $freshConn->error);
     }
     $freshConn->close();
+    unset($freshConn);
 
     $freshConn = new mysqli($servername, $username, $password, $testDbFresh);
 
@@ -452,6 +455,7 @@ try {
     mig_assert($upgradedIdxs === $freshIdxs, "Index composition, column sequence, and uniqueness match 100% exactly between upgraded and fresh schemas");
 
     $freshConn->close();
+    unset($freshConn);
     $freshMigrationCmd = escapeshellarg($phpBinary) . ' ' . escapeshellarg(__FILE__) . ' --child-run ' . escapeshellarg($testDbFresh);
     $freshMigrationOutput = [];
     exec($freshMigrationCmd, $freshMigrationOutput, $freshMigrationExit);
@@ -460,6 +464,16 @@ try {
     }
     mig_assert($freshMigrationExit === 0, 'Installer-style fresh schema migration pipeline completes successfully');
     $freshConn = new mysqli($servername, $username, $password, $testDbFresh);
+
+    $kioskKeys = $freshConn->query("SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS
+        WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME IN ('attendance_kiosk_devices','attendance_kiosk_events')
+        AND CONSTRAINT_NAME LIKE 'fk_attendance_kiosk_%'");
+    mig_assert((int)$kioskKeys->fetch_row()[0] === 6, 'Kiosk database references survive fresh installation');
+    $protectAttendance = require __DIR__ . '/../includes/migrations/list/m311_preserve_subject_attendance_history.php';
+    mig_assert($protectAttendance($freshConn), 'Reapplying attendance protection is safe');
+    $retention = $freshConn->query("SELECT DELETE_RULE FROM information_schema.REFERENTIAL_CONSTRAINTS
+        WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='attendance' AND CONSTRAINT_NAME='fk_attendance_student_retain'");
+    mig_assert($retention->num_rows === 1 && in_array($retention->fetch_row()[0], ['NO ACTION','RESTRICT'], true), 'Attendance history remains protected');
 
     $coreClassTables = ['students', 'student_admissions', 'subjects', 'timetables', 'attendance', 'attendance_sessions', 'fee_structures', 'homework', 'quizzes', 'online_classes'];
     $quotedCoreTables = "'" . implode("','", $coreClassTables) . "'";

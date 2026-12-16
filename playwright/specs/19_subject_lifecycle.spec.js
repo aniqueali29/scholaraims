@@ -295,11 +295,13 @@ test.describe('Phase 2.2 — Subject lifecycle', () => {
     await expect(importedCard).toContainText(teacherName);
     await expect(importedCard).toContainText('Unscheduled');
 
-    const exportUrl = await page.locator('.subject-page-actions a[href*="export=csv"]').getAttribute('href');
-    expect(exportUrl).toBeTruthy();
-    const exportResponse = await page.request.get(exportUrl);
-    expect(exportResponse.ok()).toBe(true);
-    const exported = Buffer.from(await exportResponse.body());
+    await page.getByRole('button', {name:'Import / Export'}).click();
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('link', {name:'Export Current View'}).click(),
+    ]);
+    expect(await download.failure()).toBeNull();
+    const exported = await require('node:fs/promises').readFile(await download.path());
     expect(exported.subarray(0, 3).equals(Buffer.from([0xEF, 0xBB, 0xBF]))).toBe(true);
     const exportedText = exported.toString('utf8');
     expect(exportedText).toContain('Subject,Code,Class,Section,Program,"Program Code",Type,"Credit Hours","Weekly Periods","Teacher Email"');

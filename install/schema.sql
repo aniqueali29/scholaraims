@@ -1444,10 +1444,7 @@ CREATE TABLE `attendance_kiosk_devices` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_attendance_kiosk_token` (`token_hash`),
   UNIQUE KEY `uq_attendance_kiosk_pairing_token` (`pairing_token_hash`),
-  KEY `idx_attendance_kiosk_devices` (`institution_id`,`status`,`session_id`),
-  CONSTRAINT `fk_attendance_kiosk_device_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_attendance_kiosk_device_session` FOREIGN KEY (`session_id`) REFERENCES `academic_sessions` (`id`) ON DELETE SET NULL,
-  CONSTRAINT `fk_attendance_kiosk_device_creator` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
+  KEY `idx_attendance_kiosk_devices` (`institution_id`,`status`,`session_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
@@ -1469,10 +1466,7 @@ CREATE TABLE `attendance_kiosk_events` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_attendance_kiosk_event` (`institution_id`,`event_uuid`),
   KEY `idx_attendance_kiosk_pending` (`institution_id`,`status`,`captured_at`),
-  KEY `idx_attendance_kiosk_session` (`institution_id`,`session_id`,`captured_at`),
-  CONSTRAINT `fk_attendance_kiosk_event_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_attendance_kiosk_event_session` FOREIGN KEY (`session_id`) REFERENCES `academic_sessions` (`id`) ON DELETE SET NULL,
-  CONSTRAINT `fk_attendance_kiosk_event_device` FOREIGN KEY (`device_id`) REFERENCES `attendance_kiosk_devices` (`id`) ON DELETE SET NULL
+  KEY `idx_attendance_kiosk_session` (`institution_id`,`session_id`,`captured_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -5580,6 +5574,19 @@ ALTER TABLE `users`
 ALTER TABLE `staff_departments`
   ADD CONSTRAINT `fk_staff_departments_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
   ADD CONSTRAINT `fk_staff_departments_source_role` FOREIGN KEY (`source_role_id`) REFERENCES `roles` (`id`) ON DELETE RESTRICT;
+
+--
+-- Kiosk references require the session, user and institution indexes above.
+--
+ALTER TABLE `attendance_kiosk_devices`
+  ADD CONSTRAINT `fk_attendance_kiosk_device_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_attendance_kiosk_device_session` FOREIGN KEY (`session_id`) REFERENCES `academic_sessions` (`id`) ON DELETE SET NULL,
+  ADD CONSTRAINT `fk_attendance_kiosk_device_creator` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE SET NULL;
+
+ALTER TABLE `attendance_kiosk_events`
+  ADD CONSTRAINT `fk_attendance_kiosk_event_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_attendance_kiosk_event_session` FOREIGN KEY (`session_id`) REFERENCES `academic_sessions` (`id`) ON DELETE SET NULL,
+  ADD CONSTRAINT `fk_attendance_kiosk_event_device` FOREIGN KEY (`device_id`) REFERENCES `attendance_kiosk_devices` (`id`) ON DELETE SET NULL;
 
 --
 -- Constraints for table `attendance_day_schedules`

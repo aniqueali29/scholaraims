@@ -69,14 +69,17 @@ test.describe('Subject directory UI', () => {
     expect(Math.abs(addBox.width - box.width)).toBeLessThan(1);
   });
 
-  test('keeps a common subject in common timetable scope', async ({ page }) => {
+  test('opens a class-wide mapping in the first configured timetable section', async ({ page }) => {
     const timetableButton = page.locator('.js-view-timetable[data-url*="section=&"]').first();
     await expect(timetableButton).toHaveCount(1);
     await timetableButton.evaluate(button => button.click());
 
     await expect(page.locator('.timetables-page-wrap')).toBeVisible();
     const sectionFilter = page.locator('.js-tt-filter[name="section"]');
-    await expect(sectionFilter).toHaveValue('');
-    await expect(sectionFilter.locator('option:checked')).toHaveText('Common / All Sections');
+    const first = await sectionFilter.locator('option').first().getAttribute('value');
+    expect(first).toBeTruthy();
+    await expect(sectionFilter).toHaveValue(first);
+    await expect(sectionFilter.locator('option:checked')).toHaveText('Section ' + first);
+    await expect(sectionFilter.locator('option[value=""]')).toHaveCount(0);
   });
 });
