@@ -52,17 +52,17 @@ if (!defined('SCHOLARAIMS_ROOT')) {
                             <div class="day-slots-flow">
                                 <?php foreach ($day_slots as $slot): 
                                     $is_break = (int)($slot['is_break'] ?? 0) === 1;
-                                    $time_str = date('h:i A', strtotime($slot['start_time'])) . ' – ' . date('h:i A', strtotime($slot['end_time']));
+                                    $time_str = ($slot['schedule_shift'] ?: 'All shifts') . ' · ' . date('h:i A', strtotime($slot['start_time'])) . ' – ' . date('h:i A', strtotime($slot['end_time']));
                                     $color = !empty($slot['color_code']) ? $slot['color_code'] : '#2563eb';
                                 ?>
                                     <?php if ($is_break): ?>
                                         <div class="slot-card break-slot">
-                                            <span class="slot-time"><i class="fas fa-coffee"></i> <?php echo $time_str; ?></span>
+                                            <span class="slot-time"><i class="fas fa-coffee"></i> <?php echo htmlspecialchars($time_str); ?></span>
                                             <div class="break-title"><?php echo htmlspecialchars(!empty($slot['break_label']) ? $slot['break_label'] : 'Break Time'); ?></div>
                                         </div>
                                     <?php else: ?>
                                         <div class="slot-card">
-                                            <span class="slot-time"><i class="far fa-clock"></i> <?php echo $time_str; ?></span>
+                                            <span class="slot-time"><i class="far fa-clock"></i> <?php echo htmlspecialchars($time_str); ?></span>
                                             
                                             <div class="slot-subject">
                                                 <?php echo htmlspecialchars($slot['subject_name'] ?? 'General Slot'); ?>
@@ -75,7 +75,7 @@ if (!defined('SCHOLARAIMS_ROOT')) {
                                                 <?php if ($view_mode === 'teacher'): ?>
                                                     <!-- In Teacher View, display Class & Section -->
                                                     <span class="slot-teacher" title="Class">
-                                                        <i class="fas fa-chalkboard"></i> <?php echo htmlspecialchars($slot['class_name'] . (!empty($slot['section']) ? ' - ' . $slot['section'] : '')); ?>
+                                                        <i class="fas fa-chalkboard"></i> <?php echo htmlspecialchars(($slot['technology_name'] ? $slot['technology_name'] . ' · ' : '') . $slot['class_name'] . (!empty($slot['section']) ? ' - ' . $slot['section'] : '')); ?>
                                                     </span>
                                                 <?php else: ?>
                                                     <!-- In Class View, display Teacher Name -->

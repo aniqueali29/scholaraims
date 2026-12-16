@@ -655,31 +655,19 @@ class TimetableService {
             return $avail_entries;
         }
 
-        $sql = "SELECT t.*, s.subject_name, u.name as teacher_name
+        // Include other commitments only for the teachers visible in this grid.
+        $staffIds = array_values(array_unique(array_map('intval', array_column($staff_list, 'id'))));
+        if (!$staffIds || !$this->hasProgramScope($is_restricted_role, $user_tech_ids, $selected_technology)) return [];
+        $placeholders = implode(',', array_fill(0, count($staffIds), '?'));
+        $sql = "SELECT t.id, t.staff_id, t.start_time, t.end_time, t.class_name, t.technology_id,
+                       t.is_break, t.break_label, s.subject_name
                 FROM timetables t
                 LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id
-                LEFT JOIN users u ON t.staff_id = u.id AND u.institution_id = t.institution_id
-                WHERE t.institution_id = ? AND (t.session_id = ? OR ? = -1) AND t.day_of_week = ?";
-
-        $params = [$this->institution_id, $this->active_session_id, $this->active_session_id, $day];
-        $types = "iiis";
-
-        if ($selected_technology > 0) {
-            $sql .= " AND t.technology_id = ? AND (s.technology_id = ? OR t.subject_id IS NULL OR t.subject_id = 0)";
-            $params[] = $selected_technology;
-            $params[] = $selected_technology;
-            $types .= 'ii';
-        }
-
-        if ($selected_technology <= 0 && $is_restricted_role && !empty($user_tech_ids)) {
-            $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
-            $sql .= " AND t.technology_id IN ($tech_ph)";
-            $sql .= " AND (s.technology_id IN ($tech_ph) OR t.subject_id IS NULL OR t.subject_id = 0)";
-            foreach ($user_tech_ids as $tid) { $params[] = $tid; $types .= "i"; }
-            foreach ($user_tech_ids as $tid) { $params[] = $tid; $types .= "i"; }
-        }
-
-        $sql .= " ORDER BY u.name, t.start_time";
+                WHERE t.institution_id = ? AND t.session_id = ? AND t.day_of_week = ?
+                  AND t.staff_id IN ($placeholders)
+                ORDER BY t.start_time";
+        $params = [$this->institution_id, $this->active_session_id, $day, ...$staffIds];
+        $types = 'iis' . str_repeat('i', count($staffIds));
         $stmt = $this->conn->prepare($sql);
         if (!$stmt) return $avail_entries;
         $stmt->bind_param($types, ...$params);
@@ -688,6 +676,10 @@ class TimetableService {
         while ($r = $res->fetch_assoc()) {
             $staff_id = (int)($r['staff_id'] ?? 0);
             if ($staff_id > 0) {
+                if ($selected_technology > 0 && (int)$r['technology_id'] !== $selected_technology) {
+                    $r = ['class_name' => 'Busy', 'subject_name' => 'Other program', 'is_break' => 0,
+                          'start_time' => $r['start_time'], 'end_time' => $r['end_time']];
+                }
                 $avail_entries[$staff_id][] = $r;
             }
         }
@@ -701,6 +693,29 @@ class TimetableService {
     public function checkSlotConflicts(array $data, bool $is_restricted_role = false, array $user_tech_ids = []): array {
         if ($this->active_session_id <= 0) {
             return ['status' => 'error', 'message' => 'Select an active academic session first.', 'conflicts' => []];
+        }
+        if (!empty($data['is_break'])) {
+            $data['staff_id'] = $data['subject_id'] = 0;
+            $data['room_number'] = '';
+        }
+        $days = [$data['day'] ?? ''];
+        if (empty($data['slot_id']) && is_array($data['repeat_days'] ?? null)) {
+            $days = array_unique(array_merge($days, $data['repeat_days']));
+        }
+        $conflicts = [];
+        foreach ($days as $day) {
+            $data['day'] = $day;
+            $result = $this->checkDayConflicts($data, $is_restricted_role, $user_tech_ids);
+            if ($result['status'] !== 'success') return $result;
+            foreach ($result['conflicts'] as $message) $conflicts[] = "$day — $message";
+        }
+        return ['status' => 'success', 'message' => count($conflicts) . ' conflicts found', 'conflicts' => $conflicts];
+    }
+
+    private function checkDayConflicts(array $data, bool $is_restricted_role, array $user_tech_ids): array {
+        $shift = trim((string)($data['schedule_shift'] ?? ''));
+        if (!in_array($shift, ['', 'Morning', 'Evening', 'Weekend'], true)) {
+            return ['status' => 'error', 'message' => 'Choose a valid shift.', 'conflicts' => []];
         }
         $slot_id = (int)($data['slot_id'] ?? 0);
         $day = $data['day'] ?? '';
@@ -767,9 +782,9 @@ class TimetableService {
                       AND start_time < ? AND end_time > ? AND id != ? AND class_name = ?
                       AND technology_id <=> ?";
 
-        $class_sql .= " AND section = ?";
+        $class_sql .= " AND section = ? AND (schedule_shift = '' OR ? = '' OR schedule_shift = ?)";
         $stmt = $this->conn->prepare($class_sql);
-        $stmt->bind_param("iiisssisis", $this->institution_id, $this->active_session_id, $this->active_session_id, $day, $end, $start, $slot_id, $class_name, $tech_id, $section);
+        $stmt->bind_param("iiisssisisss", $this->institution_id, $this->active_session_id, $this->active_session_id, $day, $end, $start, $slot_id, $class_name, $tech_id, $section, $shift, $shift);
         $stmt->execute();
         if ($stmt->get_result()->num_rows > 0) {
             $conflicts[] = "Class already has a slot at this time.";
@@ -814,6 +829,10 @@ class TimetableService {
      * Save or update a timetable slot with mutex locking and transaction safety.
      */
     public function saveSlot(int $user_id, string $user_email, array $data, bool $is_restricted_role = false, array $user_tech_ids = []): array {
+        $shift = trim((string)($data['schedule_shift'] ?? ''));
+        if (!in_array($shift, ['', 'Morning', 'Evening', 'Weekend'], true)) {
+            return ['status' => 'error', 'message' => 'Choose a valid shift.', 'conflicts' => []];
+        }
         if ($this->active_session_id <= 0) {
             return ['status' => 'error', 'message' => 'Select an active academic session first.'];
         }
@@ -908,7 +927,7 @@ class TimetableService {
             if ($subject_section !== '' && $subject_section !== $section) {
                 return ['status' => 'error', 'message' => 'The selected subject does not belong to this section.'];
             }
-            if ($slot_id === 0 && $staff_id === null && !empty($subject['teacher_id'])) {
+            if ($slot_id === 0 && !array_key_exists('staff_id', $data) && !empty($subject['teacher_id'])) {
                 $staff_id = (int)$subject['teacher_id'];
             }
         }
@@ -989,9 +1008,9 @@ class TimetableService {
                            AND t.start_time < ? AND t.end_time > ? AND t.id != ?
                            AND t.technology_id <=> ?";
 
-                $ov_sql_run = $ov_sql . " AND t.section = ?";
+                $ov_sql_run = $ov_sql . " AND t.section = ? AND (schedule_shift = '' OR ? = '' OR schedule_shift = ?)";
                 $ov_stmt = $this->conn->prepare($ov_sql_run);
-                $ov_stmt->bind_param("iiissssiis", $this->institution_id, $this->active_session_id, $this->active_session_id, $class_name, $target_day, $end, $start, $slot_id, $tech_id, $section);
+                $ov_stmt->bind_param("iiissssiisss", $this->institution_id, $this->active_session_id, $this->active_session_id, $class_name, $target_day, $end, $start, $slot_id, $tech_id, $section, $shift, $shift);
 
                 $ov_stmt->execute();
                 $ov_res = $ov_stmt->get_result();
@@ -1039,12 +1058,12 @@ class TimetableService {
 
                 if ($slot_id > 0 && $target_day === $day) {
                     // Update
-                    $stmt = $this->conn->prepare("UPDATE timetables SET class_name=?, section=?, subject_id=?, technology_id=?, is_break=?, break_label=?, staff_id=?, day_of_week=?, start_time=?, end_time=?, room_number=?, color_code=? WHERE id=? AND institution_id=? AND session_id=?");
-                    $stmt->bind_param("ssiiisisssssiii", $class_name, $section, $subject_id, $tech_id, $is_break, $break_label, $staff_id, $target_day, $start, $end, $room, $color, $slot_id, $this->institution_id, $this->active_session_id);
+                    $stmt = $this->conn->prepare("UPDATE timetables SET class_name=?, section=?, schedule_shift=?, subject_id=?, technology_id=?, is_break=?, break_label=?, staff_id=?, day_of_week=?, start_time=?, end_time=?, room_number=?, color_code=? WHERE id=? AND institution_id=? AND session_id=?");
+                    $stmt->bind_param("sssiiisisssssiii", $class_name, $section, $shift, $subject_id, $tech_id, $is_break, $break_label, $staff_id, $target_day, $start, $end, $room, $color, $slot_id, $this->institution_id, $this->active_session_id);
                 } else {
                     // Insert
-                    $stmt = $this->conn->prepare("INSERT INTO timetables (institution_id, session_id, class_name, section, subject_id, technology_id, is_break, break_label, staff_id, day_of_week, start_time, end_time, room_number, color_code, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-                    $stmt->bind_param("iissiiisisssssi", $this->institution_id, $this->active_session_id, $class_name, $section, $subject_id, $tech_id, $is_break, $break_label, $staff_id, $target_day, $start, $end, $room, $color, $user_id);
+                    $stmt = $this->conn->prepare("INSERT INTO timetables (institution_id, session_id, class_name, section, schedule_shift, subject_id, technology_id, is_break, break_label, staff_id, day_of_week, start_time, end_time, room_number, color_code, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                    $stmt->bind_param("iisssiiisisssssi", $this->institution_id, $this->active_session_id, $class_name, $section, $shift, $subject_id, $tech_id, $is_break, $break_label, $staff_id, $target_day, $start, $end, $room, $color, $user_id);
                 }
 
                 if ($stmt->execute()) {
@@ -1255,7 +1274,7 @@ class TimetableService {
         $this->conn->begin_transaction();
         try {
         // Read and lock the source only after acquiring the shared mutation lock.
-        $src_sql = "SELECT t.*, s.subject_name, s.technology_id AS subject_technology_id
+        $src_sql = "SELECT t.*, s.subject_name, s.code AS subject_code, s.technology_id AS subject_technology_id
                     FROM timetables t
                     LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id
                     WHERE t.institution_id = ? AND t.session_id = ? AND t.class_name = ?";
@@ -1263,7 +1282,7 @@ class TimetableService {
             $src_sql .= " AND t.technology_id = ?";
         }
 
-        $src_sql .= " AND COALESCE(t.section, '') = ? FOR UPDATE";
+        $src_sql .= " AND COALESCE(t.section, '') = ? ORDER BY t.id FOR UPDATE";
         $src_stmt = $this->conn->prepare($src_sql);
         if ($from_technology_id > 0) {
             $src_stmt->bind_param("iisis", $this->institution_id, $from_session_id, $from_class, $from_technology_id, $from_section);
@@ -1322,6 +1341,22 @@ class TimetableService {
         }
 
             if ($replace) {
+                $lessonCount = count(array_filter($source_slots, static fn($row) => !$row['is_break']));
+                if (!$lessonCount) {
+                    $this->conn->rollback();
+                    return ['status' => 'error', 'message' => 'A breaks-only schedule cannot replace a timetable. Uncheck Replace to add breaks.'];
+                }
+                $target = $this->conn->prepare("SELECT * FROM timetables WHERE institution_id=? AND session_id=? AND class_name=? AND technology_id <=> ? AND section=? ORDER BY id FOR UPDATE");
+                $target->bind_param('iisis', $this->institution_id, $to_session_id, $to_class, $target_tech_value, $to_section);
+                $target->execute();
+                $existing = $target->get_result()->fetch_all(MYSQLI_ASSOC);
+                $target->close();
+                $snapshot = hash('sha256', serialize([$source_slots, $existing, $to_session_id, $to_class, $to_section, $to_technology_id]));
+                if ($existing && !hash_equals($snapshot, (string)($data['confirm_replace'] ?? ''))) {
+                    $this->conn->rollback();
+                    return ['status' => 'review', 'confirmation' => $snapshot,
+                        'message' => "Replace " . count($existing) . " entries across all shifts in $to_class, section $to_section (program #$to_technology_id, session #$to_session_id) with $lessonCount teaching periods and " . (count($source_slots) - $lessonCount) . " breaks?"];
+                }
                 if ($to_technology_id > 0) {
                     $del_sql = "DELETE FROM timetables WHERE institution_id=? AND session_id=? AND class_name=? AND technology_id = ? AND COALESCE(section, '') = ?";
                     $del = $this->conn->prepare($del_sql);
@@ -1337,7 +1372,10 @@ class TimetableService {
 
             $tgt_subjects = [];
             $ambiguous_subjects = [];
-            $target_subject_sql = "SELECT id, subject_name FROM subjects WHERE institution_id = ? AND class_name = ? AND COALESCE(is_archived, 0) = 0";
+            $subjectKey = static function ($name, $code) {
+                return strtolower(trim($name)) . '|' . strtoupper(preg_replace('/[\s-]+/', '', (string)$code));
+            };
+            $target_subject_sql = "SELECT id, subject_name, code FROM subjects WHERE institution_id = ? AND class_name = ? AND COALESCE(is_archived, 0) = 0";
             $target_subject_params = [$this->institution_id, $to_class];
             $target_subject_types = 'is';
             if ($is_restricted_role) {
@@ -1361,7 +1399,7 @@ class TimetableService {
             $sub_map_stmt->execute();
             $sub_map_res = $sub_map_stmt->get_result();
             while ($sr = $sub_map_res->fetch_assoc()) {
-                $subject_key = strtolower(trim($sr['subject_name']));
+                $subject_key = $subjectKey($sr['subject_name'], $sr['code']);
                 if (isset($tgt_subjects[$subject_key])) {
                     unset($tgt_subjects[$subject_key]);
                     $ambiguous_subjects[$subject_key] = true;
@@ -1378,24 +1416,28 @@ class TimetableService {
 
             $check_conflict_stmt_sec = $this->conn->prepare("SELECT id FROM timetables
                 WHERE institution_id=? AND session_id=? AND day_of_week=?
-                AND ((technology_id <=> ? AND class_name=? AND COALESCE(section, '') = ? AND start_time < ? AND end_time > ?)
+                AND ((technology_id <=> ? AND class_name=? AND COALESCE(section, '') = ? AND (schedule_shift = '' OR ? = '' OR schedule_shift = ?) AND start_time < ? AND end_time > ?)
                   OR (staff_id = ? AND staff_id > 0 AND start_time < ? AND end_time > ?)
                   OR (room_number = ? AND room_number != '' AND start_time < ? AND end_time > ?)
                 ) LIMIT 1");
 
             $check_conflict_stmt_all = $this->conn->prepare("SELECT id FROM timetables
                 WHERE institution_id=? AND session_id=? AND day_of_week=?
-                AND ((technology_id <=> ? AND class_name=? AND COALESCE(section, '') = ? AND start_time < ? AND end_time > ?)
+                AND ((technology_id <=> ? AND class_name=? AND COALESCE(section, '') = ? AND (schedule_shift = '' OR ? = '' OR schedule_shift = ?) AND start_time < ? AND end_time > ?)
                   OR (staff_id = ? AND staff_id > 0 AND start_time < ? AND end_time > ?)
                   OR (room_number = ? AND room_number != '' AND start_time < ? AND end_time > ?)
                 ) LIMIT 1");
 
-            $ins_stmt = $this->conn->prepare("INSERT INTO timetables (institution_id, session_id, class_name, section, subject_id, technology_id, is_break, break_label, staff_id, day_of_week, start_time, end_time, room_number) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $ins_stmt = $this->conn->prepare("INSERT INTO timetables (institution_id, session_id, class_name, section, schedule_shift, subject_id, technology_id, is_break, break_label, staff_id, day_of_week, start_time, end_time, room_number) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
 
             foreach ($source_slots as $slot) {
                 $new_subject_id = $slot['subject_id'];
-                if (!$slot['is_break'] && !empty($slot['subject_name'])) {
-                    $sub_key = strtolower(trim($slot['subject_name']));
+                if (!$slot['is_break']) {
+                    if ($from_technology_id !== $to_technology_id && trim((string)$slot['subject_code']) === '') {
+                        $skipped_subject++;
+                        continue;
+                    }
+                    $sub_key = $subjectKey($slot['subject_name'], $slot['subject_code']);
                     if (!isset($ambiguous_subjects[$sub_key]) && isset($tgt_subjects[$sub_key])) {
                         $new_subject_id = $tgt_subjects[$sub_key];
                     } else {
@@ -1428,17 +1470,17 @@ class TimetableService {
                 }
 
                 if ($to_section !== '') {
-                    $check_conflict_stmt_sec->bind_param("iisissssisssss",
+                    $check_conflict_stmt_sec->bind_param("iisissssssisssss",
                         $this->institution_id, $to_session_id, $s_day,
-                        $new_tech_id, $to_class, $to_section, $s_end, $s_start,
+                        $new_tech_id, $to_class, $to_section, $slot['schedule_shift'], $slot['schedule_shift'], $s_end, $s_start,
                         $s_staff, $s_end, $s_start,
                         $s_room, $s_end, $s_start
                     );
                     $check_stmt = $check_conflict_stmt_sec;
                 } else {
-                    $check_conflict_stmt_all->bind_param("iisissssisssss",
+                    $check_conflict_stmt_all->bind_param("iisissssssisssss",
                         $this->institution_id, $to_session_id, $s_day,
-                        $new_tech_id, $to_class, $to_section, $s_end, $s_start,
+                        $new_tech_id, $to_class, $to_section, $slot['schedule_shift'], $slot['schedule_shift'], $s_end, $s_start,
                         $s_staff, $s_end, $s_start,
                         $s_room, $s_end, $s_start
                     );
@@ -1451,11 +1493,13 @@ class TimetableService {
                     continue;
                 }
 
-                $ins_stmt->bind_param("iissiiisissss",
-                    $this->institution_id, $to_session_id, $to_class, $to_section, $new_subject_id, $new_tech_id, $slot['is_break'], $slot['break_label'], $s_staff, $slot['day_of_week'], $slot['start_time'], $slot['end_time'], $s_room
+                $ins_stmt->bind_param("iisssiiisissss",
+                    $this->institution_id, $to_session_id, $to_class, $to_section, $slot['schedule_shift'], $new_subject_id, $new_tech_id, $slot['is_break'], $slot['break_label'], $s_staff, $slot['day_of_week'], $slot['start_time'], $slot['end_time'], $s_room
                 );
                 if ($ins_stmt->execute()) {
                     $copied_count++;
+                } else {
+                    throw new RuntimeException("Could not insert copied slot.");
                 }
             }
 
@@ -1522,7 +1566,7 @@ class TimetableService {
             return ['status' => 'error', 'message' => 'Invalid day specified.'];
         }
 
-        $q = $this->conn->prepare("SELECT t.class_name, t.start_time, t.end_time, t.staff_id, t.room_number, t.section, t.technology_id, s.technology_id AS subject_technology_id FROM timetables t LEFT JOIN subjects s ON s.id = t.subject_id AND s.institution_id = t.institution_id WHERE t.id=? AND t.institution_id=? AND (t.session_id = ? OR ? = -1)");
+        $q = $this->conn->prepare("SELECT t.class_name, t.start_time, t.end_time, t.staff_id, t.room_number, t.section, t.schedule_shift, t.technology_id, s.technology_id AS subject_technology_id FROM timetables t LEFT JOIN subjects s ON s.id = t.subject_id AND s.institution_id = t.institution_id WHERE t.id=? AND t.institution_id=? AND (t.session_id = ? OR ? = -1)");
         $q->bind_param("iiii", $slot_id, $this->institution_id, $this->active_session_id, $this->active_session_id);
         $q->execute();
         $res = $q->get_result();
@@ -1557,7 +1601,7 @@ class TimetableService {
 
         $this->conn->begin_transaction();
         try {
-        $locked = $this->conn->prepare("SELECT t.class_name, t.start_time, t.end_time, t.staff_id, t.room_number, t.section, t.technology_id, s.technology_id AS subject_technology_id FROM timetables t LEFT JOIN subjects s ON s.id = t.subject_id AND s.institution_id = t.institution_id WHERE t.id=? AND t.institution_id=? AND (t.session_id = ? OR ? = -1) FOR UPDATE");
+        $locked = $this->conn->prepare("SELECT t.class_name, t.start_time, t.end_time, t.staff_id, t.room_number, t.section, t.schedule_shift, t.technology_id, s.technology_id AS subject_technology_id FROM timetables t LEFT JOIN subjects s ON s.id = t.subject_id AND s.institution_id = t.institution_id WHERE t.id=? AND t.institution_id=? AND (t.session_id = ? OR ? = -1) FOR UPDATE");
         $locked->bind_param('iiii', $slot_id, $this->institution_id, $this->active_session_id, $this->active_session_id);
         $locked->execute();
         $slot_data = $locked->get_result()->fetch_assoc();
@@ -1577,9 +1621,10 @@ class TimetableService {
         $tech_id = !empty($slot_data['technology_id']) ? (int)$slot_data['technology_id'] : null;
 
         // Check class overlap
-        $ov_stmt = $this->conn->prepare("SELECT id FROM timetables WHERE institution_id=? AND (session_id = ? OR ? = -1) AND class_name=? AND day_of_week=? AND start_time < ? AND end_time > ? AND id != ? AND technology_id <=> ? AND COALESCE(section, '') = ?");
+        $ov_stmt = $this->conn->prepare("SELECT id FROM timetables WHERE institution_id=? AND (session_id = ? OR ? = -1) AND class_name=? AND day_of_week=? AND start_time < ? AND end_time > ? AND id != ? AND technology_id <=> ? AND COALESCE(section, '') = ? AND (schedule_shift = '' OR ? = '' OR schedule_shift = ?)");
+        $shift = $slot_data['schedule_shift'];
         $sec_val = $section ?? '';
-        $ov_stmt->bind_param("iiissssiis", $this->institution_id, $this->active_session_id, $this->active_session_id, $class_name, $new_day, $end, $start, $slot_id, $tech_id, $sec_val);
+        $ov_stmt->bind_param("iiissssiisss", $this->institution_id, $this->active_session_id, $this->active_session_id, $class_name, $new_day, $end, $start, $slot_id, $tech_id, $sec_val, $shift, $shift);
         $ov_stmt->execute();
         if ($ov_stmt->get_result()->num_rows > 0) {
             $ov_stmt->close();
@@ -3809,7 +3854,7 @@ class TimetableService {
         $selected_section    = trim($post_data['section'] ?? '');
         $selected_teacher    = (int)($post_data['teacher'] ?? 0);
         $selected_technology = (int)($post_data['technology'] ?? 0);
-        if ($selected_technology === 0 && !empty($all_technologies)) {
+        if ($view_mode === 'class' && $selected_technology === 0 && !empty($all_technologies)) {
             $selected_technology = (int)$all_technologies[0]['id'];
         }
 
@@ -3865,6 +3910,8 @@ class TimetableService {
             }
         }
 
+        $printShift = (string)($post_data['schedule_shift'] ?? '');
+        if (!in_array($printShift, ['Morning', 'Evening', 'Weekend'], true)) $printShift = '';
         $raw_slots = [];
         $sql = "SELECT t.*,
                        s.subject_name, s.code as subject_code,
@@ -3923,6 +3970,11 @@ class TimetableService {
             }
         }
 
+        if ($printShift !== '') {
+            $sql .= " AND (t.schedule_shift = '' OR t.schedule_shift = ?)";
+            $params[] = $printShift;
+            $types .= 's';
+        }
         $sql .= " ORDER BY t.start_time ASC";
 
         $stmt = $this->conn->prepare($sql);
@@ -3953,7 +4005,7 @@ class TimetableService {
             $doc_title = "FACULTY TIMETABLE";
             $target_label = "Teacher / Instructor";
             $target_value = !empty($teacher_name) ? $teacher_name : "All Teachers";
-            $sub_details = "Academic Session: " . htmlspecialchars($session_name);
+            $sub_details = ($tech_name !== '' ? "Program: $tech_name" : ($is_restricted_role ? 'All permitted programs' : 'All programs')) . " | Academic Session: " . $session_name;
         } else {
             $doc_title = "CLASS TIMETABLE";
             $target_label = "Class & Section";
@@ -3962,6 +4014,7 @@ class TimetableService {
             $sub_details = (!empty($tech_name) ? "Technology: " . $tech_name . " | " : "") . "Academic Session: " . $session_name;
         }
 
+        if ($printShift !== '') $sub_details .= ' | ' . $printShift . ' shift';
         $chosen_logo_rel = '';
         if ($logo_type === 'small' && !empty($institution['logo_small_path'])) {
             $chosen_logo_rel = $institution['logo_small_path'];
@@ -4008,8 +4061,32 @@ class TimetableService {
     }
 
     /**
-     * Prepare complete timetable dashboard data for view rendering.
+     * Count section enrollment and mapped subjects separately from teaching periods.
      */
+    private function schedulingReadiness(string $class, string $section, int $program, array $entries): array {
+        $stmt = $this->conn->prepare("SELECT COUNT(*) AS mapped, COUNT(CASE WHEN teacher_id > 0 THEN 1 END) AS assigned
+            FROM subjects WHERE institution_id = ? AND technology_id <=> ? AND class_name = ?
+            AND COALESCE(section, '') IN ('', ?) AND COALESCE(is_archived, 0) = 0");
+        $tech = $program ?: null;
+        $stmt->bind_param('iiss', $this->institution_id, $tech, $class, $section);
+        $stmt->execute();
+        $summary = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        $stmt = $this->conn->prepare("SELECT sa.shift, COUNT(DISTINCT sa.student_id) AS enrolled FROM student_admissions sa
+            JOIN students s ON s.id = sa.student_id AND s.institution_id = sa.institution_id AND s.status = 'active'
+            WHERE sa.institution_id = ? AND sa.academic_session_id = ? AND sa.technology_id <=> ?
+              AND sa.class_name = ? AND sa.section = ? AND sa.status = 'active' GROUP BY sa.shift ORDER BY sa.shift");
+        $stmt->bind_param('iiiss', $this->institution_id, $this->active_session_id, $tech, $class, $section);
+        $stmt->execute();
+        $summary['shifts'] = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        $summary['periods'] = 0;
+        foreach ($entries as $slots) {
+            foreach ($slots as $slot) if (!$slot['is_break']) $summary['periods']++;
+        }
+        return $summary;
+    }
+
     public function getTimetableDashboardData(array $params, ?int $user_id = null, string $user_role = ''): array {
         $filterOptions = $this->getFilterOptions($user_id, $user_role);
         $classes            = $filterOptions['classes'];
@@ -4031,6 +4108,8 @@ class TimetableService {
         if ($selected_technology === 0 && !empty($technologies)) {
             $selected_technology = (int)$technologies[0]['id'];
         }
+        $selectedShift = $view_mode === 'class' ? ($params['schedule_shift'] ?? '') : '';
+        if (!in_array($selectedShift, ['Morning', 'Evening', 'Weekend'], true)) $selectedShift = '';
         $availability_day = $params['day'] ?? date('l');
         $valid_days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
         if (!in_array($availability_day, $valid_days, true)) {
@@ -4077,6 +4156,13 @@ class TimetableService {
             $avail_entries = $this->getAvailabilityHeatmap($availability_day, $staff, $is_restricted_role, $user_tech_ids, $selected_technology);
         } elseif ($view_mode === 'class' && !empty($selected_class)) {
             $entries = $this->getClassTimetable($selected_class, $selected_section, $selected_technology, $is_restricted_role, $user_tech_ids);
+            if ($selectedShift !== '') {
+                foreach ($entries as $day => $slots) {
+                    $entries[$day] = array_values(array_filter($slots, static fn($slot) =>
+                        $slot['schedule_shift'] === '' || $slot['schedule_shift'] === $selectedShift
+                    ));
+                }
+            }
         } elseif ($view_mode === 'teacher' && !empty($selected_teacher)) {
             $entries = $this->getTeacherTimetable($selected_teacher, $selected_technology, $is_restricted_role, $user_tech_ids);
         }
@@ -4099,6 +4185,9 @@ class TimetableService {
             'availability_day'    => $availability_day,
             'sections'            => $sections,
             'entries'             => $entries,
+            'selectedShift' => $selectedShift,
+            'readiness' => $view_mode === 'class' && $this->active_session_id > 0 && in_array($selected_section, $sections, true)
+                ? $this->schedulingReadiness($selected_class, $selected_section, $selected_technology, $entries) : null,
             'avail_entries'       => $avail_entries,
             'days'                => $days,
             'today_day'           => $today_day
@@ -4113,7 +4202,7 @@ class TimetableService {
 
         $stmt = $conn->prepare("
             SELECT sa.class_name, COALESCE(sa.section, '') AS section,
-                   sa.department_id, sa.technology_id
+                   sa.department_id, sa.technology_id, COALESCE(sa.shift, s.shift) AS shift
             FROM student_admissions sa
             JOIN students s
               ON s.id = sa.student_id
@@ -4153,11 +4242,12 @@ class TimetableService {
                 WHERE t.institution_id = ? AND t.session_id = ? AND t.class_name = ?
                 AND COALESCE(t.section, '') = ?
                 AND t.technology_id = ?
+                AND (t.schedule_shift = '' OR t.schedule_shift = ?)
                 ORDER BY t.start_time ASC";
 
         $stmt = $conn->prepare($sql);
         if ($stmt) {
-            $stmt->bind_param("iissi", $institution_id, $active_session_id, $my_class, $my_section, $my_tech);
+            $stmt->bind_param("iissis", $institution_id, $active_session_id, $my_class, $my_section, $my_tech, $student_data['shift']);
             $stmt->execute();
             $result = $stmt->get_result();
 

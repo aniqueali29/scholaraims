@@ -471,13 +471,20 @@ try {
     $serviceA->saveSlot($adminUserA, $emailA, $cleanSrcSlot);
 
     // 5.1 Clean Copy from Class-12 to Class-13 (100% success)
-    $copyCleanRes = $serviceA->copyTimetable($emailA, [
+    $copyRequest = [
         'from_class'       => $class12,
         'from_section'     => $sectionA,
         'to_class'         => $class13,
         'to_section'       => $sectionA,
         'replace_existing' => '1'
-    ]);
+    ];
+    $changeCode = $conn->prepare('UPDATE subjects SET code = ? WHERE institution_id = ? AND id = ?');
+    $changeCode->execute(['DEV_TEST_999', $tenantA, $subjA3_c13]);
+    $mismatch = $serviceA->copyTimetable($emailA, $copyRequest);
+    tt_test_assert($mismatch['status'] === 'error' && str_contains($mismatch['message'], 'unmapped'), 'Different subject codes matched by name.');
+    $changeCode->execute([null, $tenantA, $subjA3_c13]);
+    $changeCode->close();
+    $copyCleanRes = $serviceA->copyTimetable($emailA, $copyRequest);
     tt_test_assert(($copyCleanRes['status'] ?? '') === 'success', "Clean copyTimetable failed: " . ($copyCleanRes['message'] ?? ''));
 
     // Verify Class-13 received the copied slot
@@ -488,6 +495,13 @@ try {
     $c13Stmt->close();
     tt_test_assert($c13Slot !== null, "No slot copied into Class-13.");
     tt_test_assert((int)$c13Slot['subject_id'] === $subjA3_c13, "Copied slot subject was not mapped to target class subject ID.");
+
+    $review = $serviceA->copyTimetable($emailA, $copyRequest);
+    tt_test_assert($review['status'] === 'review' && !empty($review['confirmation']), 'Replacement skipped the impact review.');
+    $stale = $serviceA->copyTimetable($emailA, $copyRequest + ['confirm_replace' => 'outdated']);
+    tt_test_assert($stale['status'] === 'review', 'Stale replacement was accepted.');
+    $confirmed = $serviceA->copyTimetable($emailA, $copyRequest + ['confirm_replace' => $review['confirmation']]);
+    tt_test_assert($confirmed['status'] === 'success', 'Confirmed replacement was not completed.');
 
     $copyNeutralRes = $serviceA->copyTimetable($emailA, [
         'from_class'       => $class12,

@@ -25,6 +25,15 @@
                 </select>
             </div>
             <div class="mb-3">
+                <label for="qrShift" class="form-label fw-bold small text-uppercase text-muted">Shift</label>
+                <select class="form-select rounded-pill" id="qrShift">
+                    <option value="">Use scheduled shift</option>
+                    <option>Morning</option>
+                    <option>Evening</option>
+                    <option>Weekend</option>
+                </select>
+            </div>
+            <div class="mb-3">
                 <label class="form-label fw-bold small text-uppercase text-muted">Class</label>
                 <select class="form-select rounded-pill" id="qrClass" data-attendance-change="qr-filter">
                     <option value="">Select Class</option>

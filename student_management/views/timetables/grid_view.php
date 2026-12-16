@@ -10,6 +10,21 @@
         <h4 class="text-muted mt-3">Select a <?php echo ucfirst($view_mode); ?> to view schedule.</h4>
     </div>
 <?php else: ?>
+    <?php if (!empty($readiness) && $can_edit): ?>
+        <div class="bg-white border rounded-3 p-3 mb-3 d-flex flex-wrap gap-3 small align-items-center">
+            <strong><?= $readiness['periods'] ? 'Weekly schedule' : 'No teaching periods scheduled' ?></strong>
+            <span><?= (int)array_sum(array_column($readiness['shifts'], 'enrolled')) ?> enrolled across shifts</span>
+            <?php foreach ($readiness['shifts'] as $cohort): ?>
+                <span><?= htmlspecialchars($cohort['shift'] ?: 'Unspecified') ?> · <?= (int)$cohort['enrolled'] ?></span>
+            <?php endforeach; ?>
+            <span><?= (int)$readiness['mapped'] ?> subjects</span>
+            <span><?= (int)$readiness['assigned'] ?> with a designated teacher</span>
+            <span><?= (int)$readiness['periods'] ?> teaching periods</span>
+            <?php if (count($readiness['shifts']) > 1): ?>
+                <strong class="text-warning-emphasis">Multiple shifts share this section. Check the shift on each period.</strong>
+            <?php endif; ?>
+        </div>
+    <?php endif; ?>
     <div class="timetable-scroll-wrapper">
         <div class="timetable-grid d-flex gap-2" style="padding-bottom: 10px;">
             <?php foreach ($days as $day): $is_today = ($day === $today_day); ?>
@@ -35,6 +50,7 @@
                                 }
                                 ?>
                                 <div class="<?php echo $card_classes; ?> js-open-slot-edit" data-id="<?php echo $slot['id']; ?>" <?php echo $card_style; ?> data-json="<?php echo htmlspecialchars(json_encode($slot), ENT_QUOTES, 'UTF-8'); ?>" role="listitem">
+                                    <small class="d-block mb-1"><?= htmlspecialchars($slot['schedule_shift'] ?: 'All shifts') ?></small>
                                     <div class="d-flex justify-content-between align-items-start mb-1 gap-1 flex-wrap">
                                         <?php if (!$is_needs_setup): ?>
                                         <span class="tt-time mb-0" style="white-space: nowrap;">

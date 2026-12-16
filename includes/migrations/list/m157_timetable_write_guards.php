@@ -6,6 +6,10 @@ return function(mysqli $conn): bool {
             throw new RuntimeException("m157 could not reset {$name}: " . $conn->error);
         }
 
+        // This builder also runs on installations predating m320.
+        $shiftGuard = $conn->query("SHOW COLUMNS FROM timetables LIKE 'schedule_shift'")->num_rows
+            ? "AND (existing.schedule_shift = '' OR NEW.schedule_shift = '' OR existing.schedule_shift = NEW.schedule_shift)"
+            : '';
         $sql = "CREATE TRIGGER `{$name}` BEFORE {$event} ON `timetables`
                 FOR EACH ROW
                 BEGIN
@@ -98,6 +102,7 @@ return function(mysqli $conn): bool {
                           AND existing.technology_id <=> NEW.technology_id
                           AND existing.class_name = NEW.class_name
                           AND COALESCE(existing.section, '') = COALESCE(NEW.section, '')
+                          {$shiftGuard}
                           AND existing.start_time < NEW.end_time
                           AND existing.end_time > NEW.start_time
                     ) THEN

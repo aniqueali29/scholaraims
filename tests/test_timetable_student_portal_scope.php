@@ -109,6 +109,12 @@ try {
     $ids['timetables'][] = $slotId;
     $stmt->close();
 
+    $setShift = $conn->prepare('UPDATE timetables SET schedule_shift = ? WHERE id = ? AND institution_id = ?');
+    $setShift->execute(['Evening', $slotId, $institutionId]);
+    $evening = TimetableService::getStudentPortalTimetable($conn, $studentId, $institutionId, $activeSessionId);
+    portal_tt_assert($evening !== null && empty($evening['timetable'][$today]), 'Morning student saw an evening period.');
+    $setShift->execute(['Morning', $slotId, $institutionId]);
+    $setShift->close();
     $portal = TimetableService::getStudentPortalTimetable($conn, $studentId, $institutionId, $activeSessionId);
     portal_tt_assert($portal !== null, 'Active admission did not resolve a portal timetable.');
     portal_tt_assert(($portal['my_class'] ?? '') === $currentClass && ($portal['my_section'] ?? '') === $currentSection, 'Portal used stale student class or section fields.');

@@ -53,6 +53,11 @@ try {
         $technologyStmt->close();
     }
 
+    $fixtureService = new TimetableService($conn, $firstInstitutionId, $sessionId);
+    foreach (['A', 'B'] as $fixtureSection) {
+        $setup = $fixtureService->createClassSection($className, $fixtureSection, 1);
+        timetable_assert($setup['status'] === 'success', $setup['message']);
+    }
     $studentRoll = 'E2E-' . $suffix;
     $studentName = 'E2E Student ' . $suffix;
     $sectionA = 'A';
@@ -69,6 +74,8 @@ try {
     $programBSubjectId = (int)$programBSubjectStmt->insert_id;
     $programBSubjectStmt->close();
     $programBOnlyClass = 'E2E Program B Only ' . $suffix;
+    $fixtureService->createClassSection($programBOnlyClass, 'B', 2);
+    (new TimetableService($conn, $secondInstitutionId, 0))->createClassSection($className, 'A', 1);
     $programBOnlySubject = 'E2E Program B Exclusive ' . $suffix;
     $programBOnlyStmt = $conn->prepare('INSERT INTO subjects (institution_id, subject_name, class_name, section, technology_id) VALUES (?, ?, ?, ?, ?)');
     $programBOnlyStmt->bind_param('isssi', $firstInstitutionId, $programBOnlySubject, $programBOnlyClass, $sectionB, $technologyIds[1]);
@@ -117,12 +124,15 @@ try {
     timetable_assert(($globalClassResult['status'] ?? '') === 'success', 'Could not create global class regression fixture.');
     $programASections = $service->getSectionsForClass($className, false, [], $technologyIds[0]);
     $programBSections = $service->getSectionsForClass($className, false, [], $technologyIds[1]);
-    timetable_assert($programASections === ['A', $globalSection], 'Program A section choices were incorrect: ' . json_encode($programASections));
-    timetable_assert($programBSections === ['B', $globalSection], 'Program B section choices were incorrect: ' . json_encode($programBSections));
+    timetable_assert($programASections === ['A', 'B', $globalSection], 'Program A section choices were incorrect: ' . json_encode($programASections));
+    timetable_assert($programBSections === ['A', 'B', $globalSection], 'Program B section choices were incorrect: ' . json_encode($programBSections));
     $programADashboard = $service->getTimetableDashboardData(['technology' => $technologyIds[0]], $staffIds[0], 'super_admin');
     timetable_assert(in_array($globalClass, $programADashboard['classes'], true), 'Program A class dropdown omitted a globally configured class.');
-    timetable_assert(!in_array($programBOnlyClass, $programADashboard['classes'], true), 'Program A class dropdown leaked a Program B-only class.');
-    $teacherOptions = array_map('intval', array_column($service->getFilterOptions()['staff'], 'id'));
+    // Classes and sections are global. Verify the subject mappings remain program-specific.
+    $scopedSubjects = $service->getFilterOptions($staffIds[0], 'teacher')['subjects'];
+    timetable_assert(!in_array($programBOnlySubjectId, array_map('intval', array_column($scopedSubjects, 'id')), true),
+        'Program A teacher received the Program B-only subject.');
+    $teacherOptions = array_map('intval', array_column($service->getFilterOptions($staffIds[0], 'teacher')['staff'], 'id'));
     timetable_assert(in_array($staffIds[0], $teacherOptions, true), 'Teacher role was omitted from timetable teacher options.');
     $base = [
         'class_name' => $className,
@@ -143,7 +153,7 @@ try {
     timetable_assert(($unscopedRestricted['status'] ?? '') === 'error', 'Restricted user without program access was allowed to save a timetable slot.');
 
     $foreignSection = $service->saveSlot(0, 'E2E_TEST', array_merge($base, ['section' => $sectionB, 'subject_id' => $subjectIds[0]]));
-    timetable_assert(($foreignSection['status'] ?? '') === 'error', 'Program A accepted a section owned only by Program B.');
+    timetable_assert(($foreignSection['status'] ?? '') === 'error', 'Program A accepted a section B slot for a section A subject.');
 
     $invalidTime = $service->saveSlot(0, 'E2E_TEST', array_merge($base, ['start_time' => 'tomorrow', 'subject_id' => $subjectIds[0]]));
     timetable_assert(($invalidTime['status'] ?? '') === 'error', 'A non-clock time passed timetable validation.');
@@ -156,7 +166,7 @@ try {
     timetable_assert($defaultTeacher->execute(), 'Could not assign the default subject teacher.');
     $defaultTeacher->close();
 
-    $subjectOptions = $service->getFilterOptions()['subjects'];
+    $subjectOptions = $service->getFilterOptions($staffIds[0], 'teacher')['subjects'];
     $subjectOption = array_values(array_filter($subjectOptions, static fn(array $subject): bool => (int)$subject['id'] === $subjectIds[0]))[0] ?? null;
     timetable_assert((int)($subjectOption['teacher_id'] ?? 0) === $staffIds[0], 'Timetable subject options omitted the default teacher.');
     $assignedSubjects = array_map('intval', array_column($service->getFilterOptions($staffIds[0], 'teacher')['subjects'], 'id'));
@@ -197,6 +207,19 @@ try {
     $slotCountStmt->close();
     timetable_assert($slotStillExists === 1, 'Unauthorized slot mutation changed the timetable.');
 
+    $period = array_merge($base, ['day' => 'Friday', 'start_time' => '14:00', 'end_time' => '14:45',
+        'staff_id' => '0', 'subject_id' => $subjectIds[0], 'room_number' => '']);
+    foreach (['Morning', 'Evening'] as $shift) {
+        $result = $service->saveSlot(0, 'E2E_TEST', $period + ['schedule_shift' => $shift]);
+        timetable_assert($result['status'] === 'success', "Independent $shift period failed: " . $result['message']);
+    }
+    $savedSlot = $conn->prepare("SELECT COUNT(*) FROM timetables WHERE institution_id=? AND subject_id=? AND staff_id IS NULL AND schedule_shift != ''");
+    $savedSlot->execute([$firstInstitutionId, $subjectIds[0]]);
+    timetable_assert((int)$savedSlot->get_result()->fetch_row()[0] === 2, 'TBA silently assigned a teacher.');
+    $shared = $service->saveSlot(0, 'E2E_TEST', $period);
+    timetable_assert($shared['status'] === 'error', 'Shared period overlapped existing shifts.');
+    $preview = $service->checkSlotConflicts(array_merge($period, ['day' => 'Thursday', 'repeat_days' => ['Friday']]));
+    timetable_assert(str_contains(implode(' ', $preview['conflicts']), 'Friday'), 'Preview missed a repeat-day conflict.');
     echo "Timetable ownership checks passed.\n";
 } catch (Throwable $e) {
     fwrite(STDERR, "FAIL: {$e->getMessage()}\n");
@@ -205,6 +228,11 @@ try {
     if ($institutionIds) {
         $placeholders = implode(',', array_fill(0, count($institutionIds), '?'));
         $types = str_repeat('i', count($institutionIds));
+        foreach (['audit_events', 'admin_logs'] as $table) {
+            $cleanup = $conn->prepare("DELETE FROM `$table` WHERE institution_id IN ($placeholders)");
+            $cleanup->execute($institutionIds);
+            $cleanup->close();
+        }
         $deleteTimetables = $conn->prepare("DELETE FROM timetables WHERE institution_id IN ($placeholders)");
         $deleteTimetables->bind_param($types, ...$institutionIds);
         $deleteTimetables->execute();

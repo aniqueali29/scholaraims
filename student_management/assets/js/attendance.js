@@ -528,6 +528,7 @@
         fd.append('section', sec);
         fd.append('subject_id', sub);
         fd.append('technology_id', tech);
+        fd.append('schedule_shift', document.getElementById('qrShift')?.value || '');
         fd.append('timetable_override', override ? '1' : '0');
         fd.append('override_reason', overrideReason);
         var token = getCsrfToken();

@@ -493,6 +493,16 @@ try {
     $ttT2_viewedByT1 = $serviceA->getTeacherTimetable($userT2_id, $tech1_id, true, [$tech1_id]);
     tt_scope_assert(empty($ttT2_viewedByT1), "Restricted User T1 must NOT be allowed to view Teacher T2 timetable (returns [])");
 
+    $assignment = $conn->prepare('INSERT INTO user_technologies (user_id, technology_id) VALUES (?, ?)');
+    $assignment->execute([$userT2_id, $tech1_id]);
+    $sharedStaff = $serviceA->getSubjectTeachers(true, [$tech1_id], $tech1_id);
+    $sharedGrid = $serviceA->getAvailabilityHeatmap('Monday', $sharedStaff, true, [$tech1_id], $tech1_id);
+    $busy = $sharedGrid[$userT2_id][0] ?? [];
+    tt_scope_assert(($busy['class_name'] ?? '') === 'Busy' && $busy['start_time'] === $t10_00 && !isset($busy['id']), 'Other program occupancy was missing or revealed the original slot.');
+    $assignment = $conn->prepare('DELETE FROM user_technologies WHERE user_id = ? AND technology_id = ?');
+    $assignment->execute([$userT2_id, $tech1_id]);
+    $assignment->close();
+
     // getAvailabilityHeatmap for User T1:
     $heatmapT1 = $serviceA->getAvailabilityHeatmap('Monday', $t1Staff, true, [$tech1_id], $tech1_id);
     $heatmapT1_Slots = $heatmapT1[$userT1_id] ?? [];
@@ -790,7 +800,7 @@ try {
         $ph = implode(',', array_fill(0, count($created_institutions), '?'));
         $types = str_repeat('i', count($created_institutions));
 
-        foreach (['admin_logs', 'fee_orphan_counter_receipts', 'academic_class_sections', 'academic_classes'] as $table) {
+        foreach (['audit_events', 'admin_logs', 'fee_orphan_counter_receipts', 'academic_class_sections', 'academic_classes'] as $table) {
             $cleanup = $conn->prepare("DELETE FROM `$table` WHERE institution_id IN ($ph)");
             if ($cleanup) {
                 $cleanup->bind_param($types, ...$created_institutions);

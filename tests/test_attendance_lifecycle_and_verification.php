@@ -443,6 +443,12 @@ try {
     $expireQr->close();
     $expiredStats = $serviceA->getQrSessionStats($qrToken);
     att_test_assert(($expiredStats['success'] ?? true) === false, 'Expired QR statistics remained accessible.');
+    $shiftSession = $serviceA->createQrSession($className, $sectionA, $qrSubjId, 0, 'localhost', '/student_management', true, 'DEV_TEST_evening_shift', 'Evening');
+    $shiftStats = $serviceA->getQrSessionStats($shiftSession['token']);
+    att_test_assert(($shiftStats['stats']['total'] ?? -1) === 0 && $shiftStats['count'] === 0 && $shiftStats['stats']['present'] === 0, 'Morning roster appeared in evening QR statistics.');
+    $_SERVER['REMOTE_ADDR'] = '10.98.' . mt_rand(1, 250) . '.' . mt_rand(1, 250);
+    $wrongShift = AttendanceService::markQRAttendance($conn, $shiftSession['token'], $studentA1, $adminUserA, $tenantA, $sessA);
+    att_test_assert(!($wrongShift['success'] ?? true) && str_contains($wrongShift['error'] ?? '', 'shift'), 'QR scan did not identify a shift mismatch.');
     echo "  [PASS] QR scope, roster statistics, expiry, session isolation, anti-replay, and tenant isolation were enforced\n";
 
     // -----------------------------------------------------------------

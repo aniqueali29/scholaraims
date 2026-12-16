@@ -23,6 +23,12 @@ if (!defined('SCHOLARAIMS_ROOT')) {
         <form method="POST" action="print-timetable" id="filterForm" class="toolbar-filter-form">
             <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
             <!-- View Mode -->
+            <select name="schedule_shift" class="toolbar-select auto-submit" aria-label="Shift">
+                <option value="">All shifts</option>
+                <?php foreach (['Morning','Evening','Weekend'] as $shiftName): ?>
+                    <option <?= ($_POST['schedule_shift'] ?? '') === $shiftName ? 'selected' : '' ?>><?= $shiftName ?></option>
+                <?php endforeach; ?>
+            </select>
             <select name="view" id="viewModeSelect" class="toolbar-select auto-submit">
                 <option value="class" <?php echo $view_mode === 'class' ? 'selected' : ''; ?>>Class View</option>
                 <option value="teacher" <?php echo $view_mode === 'teacher' ? 'selected' : ''; ?>>Teacher View</option>
@@ -54,6 +60,14 @@ if (!defined('SCHOLARAIMS_ROOT')) {
                 <?php endif; ?>
 
             <?php else: ?>
+                <?php if ($all_technologies): ?>
+                <select name="technology" id="techSelect" class="toolbar-select auto-submit" aria-label="Program">
+                    <option value="0">All permitted programs</option>
+                    <?php foreach ($all_technologies as $tech): ?>
+                        <option value="<?= (int)$tech['id'] ?>" <?= $selected_technology == $tech['id'] ? 'selected' : '' ?>><?= htmlspecialchars($tech['tech_name']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <?php endif; ?>
                 <!-- Teacher Selector -->
                 <select name="teacher" id="teacherSelect" class="toolbar-select auto-submit">
                     <?php foreach ($all_teachers as $tch): ?>

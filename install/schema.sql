@@ -411,6 +411,7 @@ CREATE TABLE `attendance` (
 --
 
 CREATE TABLE `attendance_sessions` (
+  `schedule_shift` enum('','Morning','Evening','Weekend') NOT NULL DEFAULT '',
   `id` int(11) NOT NULL,
   `institution_id` int(11) NOT NULL,
   `session_id` int(11) NOT NULL,
@@ -3781,6 +3782,7 @@ CREATE TABLE `technologies` (
 --
 
 CREATE TABLE `timetables` (
+  `schedule_shift` enum('','Morning','Evening','Weekend') NOT NULL DEFAULT '',
   `id` int(11) NOT NULL,
   `institution_id` int(11) NOT NULL,
   `session_id` int(11) NOT NULL,

@@ -324,6 +324,7 @@ class AttendanceService {
                  LIMIT 1
              )
              WHERE s.institution_id = ?
+               AND (? = '' OR COALESCE(sa.shift, s.shift) = ?)
                AND (
                    (
                        sa.id IS NOT NULL
@@ -350,9 +351,12 @@ class AttendanceService {
         $className = (string)$scope['class_name'];
         $section = (string)$scope['section'];
         $technologyId = (int)$scope['technology_id'];
+        $shift = $scope['schedule_shift'] ?? '';
         $stmt->bind_param(
-            'iiissssiiiissssii',
+            'issiissssiiiissssii',
             $this->institution_id,
+            $shift,
+            $shift,
             $this->session_id,
             $this->session_id,
             $className,
@@ -3070,7 +3074,10 @@ class AttendanceService {
     /**
      * Create QR Attendance Session
      */
-    public function createQrSession(string $className, string $section, int $subjectId, int $technologyId, string $host, string $phpSelfDir, bool $allowTimetableOverride = false, string $overrideReason = ''): array {
+    public function createQrSession(string $className, string $section, int $subjectId, int $technologyId, string $host, string $phpSelfDir, bool $allowTimetableOverride = false, string $overrideReason = '', string $requestedShift = ''): array {
+        if (!in_array($requestedShift, ['', 'Morning', 'Evening', 'Weekend'], true)) {
+            throw new DomainException('Select a valid shift.');
+        }
         $subject = $this->getSubjectScope($subjectId);
         if (!$subject) {
             throw new Exception('Selected subject is unavailable or unauthorized.');
@@ -3083,18 +3090,21 @@ class AttendanceService {
         $dayName = date('l');
         $now = date('H:i:s');
         $slotStmt = $this->conn->prepare(
-            "SELECT start_time, end_time
+            "SELECT start_time, end_time, schedule_shift
              FROM timetables
              WHERE institution_id = ? AND session_id = ? AND subject_id = ? AND is_break = 0
                AND class_name = ? AND (? = '' OR section = ?)
                AND (? <= 0 OR technology_id = ?)
                AND day_of_week = ? AND start_time <= ? AND end_time > ?
-             ORDER BY start_time DESC LIMIT 1"
+               AND (? = '' OR schedule_shift = '' OR schedule_shift = ?)
+             ORDER BY start_time DESC LIMIT 2"
         );
         if (!$slotStmt) throw new RuntimeException('Unable to validate the timetable.');
-        $slotStmt->bind_param('iiisssiisss', $this->institution_id, $this->session_id, $subjectId, $className, $section, $section, $technologyId, $technologyId, $dayName, $now, $now);
+        $slotStmt->bind_param('iiisssiisssss', $this->institution_id, $this->session_id, $subjectId, $className, $section, $section, $technologyId, $technologyId, $dayName, $now, $now, $requestedShift, $requestedShift);
         $slotStmt->execute();
-        $slot = $slotStmt->get_result()->fetch_assoc() ?: null;
+        $matches = $slotStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        if (count($matches) > 1) throw new DomainException('Multiple periods match this QR session. Choose a specific shift and section.');
+        $slot = $matches[0] ?? null;
         $slotStmt->close();
 
         $overrideReason = trim($overrideReason);
@@ -3105,6 +3115,8 @@ class AttendanceService {
             throw new DomainException('Enter a clear reason for the timetable override.');
         }
 
+        $shift = $requestedShift !== '' ? $requestedShift : ($slot['schedule_shift'] ?? '');
+        $scope['schedule_shift'] = $shift;
         $eligibleCount = $this->countActiveCohort($scope);
         $timetableStart = $slot['start_time'] ?? null;
         $timetableEnd = $slot['end_time'] ?? null;
@@ -3125,12 +3137,12 @@ class AttendanceService {
             if (!$expire->execute()) throw new Exception('Unable to expire the previous QR session.');
             $expire->close();
 
-            $stmt = $this->conn->prepare("INSERT INTO attendance_sessions (institution_id, session_id, class_name, section, subject_id, technology_id, eligible_count, timetable_start, timetable_end, timetable_override, token, expires_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt = $this->conn->prepare("INSERT INTO attendance_sessions (institution_id, session_id, class_name, section, subject_id, technology_id, eligible_count, timetable_start, timetable_end, timetable_override, token, expires_at, created_by, schedule_shift) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
             if (!$stmt) {
                 error_log('QR attendance session create prepare failed: ' . $this->conn->error);
                 throw new Exception('QR attendance session could not be created.');
             }
-            $stmt->bind_param("iissiiississi", $this->institution_id, $this->session_id, $className, $section, $subjectId, $technologyId, $eligibleCount, $timetableStart, $timetableEnd, $isOverride, $token, $expires_at, $this->user_id);
+            $stmt->bind_param("iissiiississis", $this->institution_id, $this->session_id, $className, $section, $subjectId, $technologyId, $eligibleCount, $timetableStart, $timetableEnd, $isOverride, $token, $expires_at, $this->user_id, $shift);
             if (!$stmt->execute()) throw new Exception('Unable to create the QR session.');
             $stmt->close();
             $actorEmail = $this->resolveActorEmail();
@@ -3340,7 +3352,7 @@ class AttendanceService {
      * Get Live QR Session Check-in Log & Statistics
      */
     public function getQrSessionStats(string $token): array {
-        $stmt = $this->conn->prepare("SELECT class_name, section, subject_id, technology_id, eligible_count
+        $stmt = $this->conn->prepare("SELECT class_name, section, subject_id, technology_id, eligible_count, schedule_shift
                                       FROM attendance_sessions
                                       WHERE token = ? AND institution_id = ? AND session_id = ? AND expires_at > NOW()
                                       LIMIT 1");
@@ -3363,6 +3375,14 @@ class AttendanceService {
         $section = trim((string)($sess['section'] ?? ''));
         $technologyId = (int)($sess['technology_id'] ?? 0);
 
+        $shift = $sess['schedule_shift'];
+        $shiftFilter = " AND (? = '' OR COALESCE((
+            SELECT sa.shift FROM student_admissions sa
+            WHERE sa.institution_id = a.institution_id AND sa.student_id = a.student_id
+              AND sa.academic_session_id = a.session_id AND sa.status = 'active'
+            ORDER BY sa.id DESC LIMIT 1
+        ), s.shift) = ?)";
+
         $q = "SELECT s.name, s.roll_no, a.status, TIME_FORMAT(a.check_in_time, '%h:%i %p') AS check_in_time
               FROM attendance a
               JOIN students s ON s.id = a.student_id AND s.institution_id = a.institution_id
@@ -3372,11 +3392,11 @@ class AttendanceService {
                 AND (? = '' OR a.section = ?)
                 AND a.status IN ('present', 'late')
                 AND a.institution_id = ?
-                AND a.session_id = ?
+                AND a.session_id = ? $shiftFilter
               ORDER BY a.check_in_time DESC LIMIT 50";
         $stmt2 = $this->conn->prepare($q);
         if ($stmt2) {
-            $stmt2->bind_param('sisssii', $date, $subjectId, $className, $section, $section, $this->institution_id, $this->session_id);
+            $stmt2->bind_param('sisssiiss', $date, $subjectId, $className, $section, $section, $this->institution_id, $this->session_id, $shift, $shift);
         }
 
         if (!$stmt2) {
@@ -3394,15 +3414,15 @@ class AttendanceService {
         $stmt2->close();
 
         $stats_q = "SELECT
-            SUM(CASE WHEN status = 'present' THEN 1 ELSE 0 END) as present,
-            SUM(CASE WHEN status = 'absent' THEN 1 ELSE 0 END) as absent,
-            SUM(CASE WHEN status = 'late' THEN 1 ELSE 0 END) as late,
-            SUM(CASE WHEN status = 'excused' THEN 1 ELSE 0 END) as excused
-            FROM attendance
-            WHERE date = ? AND subject_id = ? AND institution_id = ? AND session_id = ?
-              AND class_name = ? AND (? = '' OR section = ?)";
+            SUM(CASE WHEN a.status = 'present' THEN 1 ELSE 0 END) as present,
+            SUM(CASE WHEN a.status = 'absent' THEN 1 ELSE 0 END) as absent,
+            SUM(CASE WHEN a.status = 'late' THEN 1 ELSE 0 END) as late,
+            SUM(CASE WHEN a.status = 'excused' THEN 1 ELSE 0 END) as excused
+            FROM attendance a JOIN students s ON s.id = a.student_id AND s.institution_id = a.institution_id
+            WHERE a.date = ? AND a.subject_id = ? AND a.institution_id = ? AND a.session_id = ?
+              AND a.class_name = ? AND (? = '' OR a.section = ?) $shiftFilter";
         $st_stmt = $this->conn->prepare($stats_q);
-        $st_stmt->bind_param('siiisss', $date, $subjectId, $this->institution_id, $this->session_id, $className, $section, $section);
+        $st_stmt->bind_param('siiisssss', $date, $subjectId, $this->institution_id, $this->session_id, $className, $section, $section, $shift, $shift);
         $st_stmt->execute();
         $overall_stats = $st_stmt->get_result()->fetch_assoc() ?: ['present' => 0, 'absent' => 0, 'late' => 0, 'excused' => 0];
         $st_stmt->close();
@@ -3961,7 +3981,7 @@ class AttendanceService {
         $conn->begin_transaction();
         try {
             $stmt = $conn->prepare("SELECT session_id, class_name, section, subject_id, technology_id, eligible_count,
-                                    timetable_start, timetable_end, timetable_override,
+                                    timetable_start, timetable_end, timetable_override, schedule_shift,
                                     (expires_at > NOW()) as is_valid 
                                     FROM attendance_sessions 
                                     WHERE token = ? AND institution_id = ? AND session_id = ?");
@@ -3993,7 +4013,7 @@ class AttendanceService {
             $today = date('Y-m-d');
             $now = date('H:i:s');
 
-            $stmt = $conn->prepare("SELECT s.id, s.name, s.roll_no
+            $stmt = $conn->prepare("SELECT s.id, s.name, s.roll_no, COALESCE(sa.shift, s.shift) AS student_shift
                     FROM students s
                     LEFT JOIN student_admissions sa ON sa.id = (
                         SELECT sa2.id FROM student_admissions sa2
@@ -4031,6 +4051,9 @@ class AttendanceService {
             $student = $stmt->get_result()->fetch_assoc();
             $stmt->close();
 
+            if ($student && $session_data['schedule_shift'] !== '' && $session_data['schedule_shift'] !== $student['student_shift']) {
+                throw new Exception('This period is scheduled for a different shift.');
+            }
             if (!$student) {
                 throw new Exception("You are not registered in Class: $class_name ($section). Attendance cannot be marked.");
             }
