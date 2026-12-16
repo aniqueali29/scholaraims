@@ -328,7 +328,8 @@
             group.hidden = !visible;
             count += visible;
         });
-        document.getElementById('programMatches').textContent = count ? count + (count === 1 ? ' program' : ' programs') : 'No matching programs';
+        document.getElementById('programReset').hidden = !query && !filter && sort === 'name';
+        document.getElementById('programMatches').textContent = count ? count + (count === 1 ? ' program shown' : ' programs shown') : 'No matching programs';
     }
 
     // Bind Delegated Events
@@ -342,6 +343,21 @@
         });
 
         document.addEventListener('click', function(e) {
+            if (e.target.closest('#programReset')) {
+                const search = document.getElementById('programSearch');
+                search.value = '';
+                document.getElementById('programFilter').value = '';
+                document.getElementById('programSort').value = 'name';
+                filterPrograms();
+                search.focus();
+                return;
+            }
+            const view = e.target.closest('.program-views [data-program-view]');
+            if (view) {
+                document.getElementById('programDirectoryCards').classList.toggle('is-program-list', view.dataset.programView === 'list');
+                view.parentElement.querySelectorAll('button').forEach(btn => btn.setAttribute('aria-pressed', String(btn === view)));
+                return;
+            }
             const state = e.target.closest('.js-program-state');
             if (state) {
                 const {action, id} = state.dataset;

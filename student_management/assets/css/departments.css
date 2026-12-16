@@ -700,9 +700,66 @@ body.modal-open {
 #departments-stats-container .ec-metric small { display: block; margin-top: .25rem; color: var(--bs-secondary-color, #52637a); font-size: .78rem; }
 #departments-stats-container .ec-metric { min-width: 0; }
 #departments-stats-container .ec-metric strong { font-size: 1.45rem; }
-.program-tools { display: grid; grid-template-columns: minmax(200px, 2fr) 1fr 1fr auto; gap: .75rem; align-items: center; margin: 1.25rem 0; }
-.program-tools > * { min-width: 0; }
-#programMatches { color: var(--bs-secondary-color, #52637a); font-size: .85rem; }
+.program-directory {
+    width: 100%;
+    min-width: 0;
+    padding: clamp(12px, 2vw, 25px);
+    background: #fff;
+    border-radius: 20px;
+    box-shadow: 0 10px 30px rgba(107,155,209,.15);
+}
+.program-directory .program-tools {
+    display: grid;
+    grid-template-columns: minmax(0,1fr);
+    gap: 14px;
+    margin-bottom: 24px;
+    color: #64748b;
+    font-size: .78rem;
+}
+.program-search { position: relative; }
+.program-search > i { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: #94a3b8; pointer-events: none; }
+.program-filters { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+.program-directory .program-tools :is(input,select) {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    min-height: 42px;
+    border: 1px solid #dbe3ef;
+    border-radius: 10px;
+    background-color: #f8fafc;
+    color: #334155;
+    font-size: .82rem;
+}
+.program-directory #programSearch { padding-left: 40px; }
+.program-directory .program-tools :is(input,select):focus {
+    border-color: #2563eb;
+    background-color: #fff;
+    box-shadow: 0 0 0 3px rgba(37,99,235,.12);
+}
+.program-results, .program-views { display: flex; align-items: center; }
+.program-results { gap: 10px; flex-wrap: wrap; }
+#programMatches { white-space: nowrap; }
+.program-views { margin-left: auto; padding: 3px; border: 1px solid #dbe4f0; border-radius: 8px; background: #f8fafc; }
+.program-results button { background: transparent; color: inherit; padding: 0; border: 0; }
+.program-views button { width: 30px; height: 26px; border-radius: 5px; }
+.program-views [aria-pressed="true"] { color: #1d4ed8; background: #fff; box-shadow: 0 1px 3px #0f172a20; }
+#programReset { color: #1d4ed8; font-weight: 600; }
+.dept-container.is-program-list .tech-grid-responsive { grid-template-columns: minmax(0,1fr); }
+@media (min-width: 1100px) {
+    .is-program-list .tech-pill > .flex-grow-1 { display: grid; grid-template-columns: 1fr .85fr 1.15fr; gap: .25rem 1.5rem; align-items: center; }
+    .is-program-list .tech-pill .program-detail { grid-column: 1; }
+    .is-program-list .tech-pill .program-years { grid-column: 2; grid-row: 1 / 4; }
+    .is-program-list .tech-pill .program-years + .program-detail { grid-column: 3; grid-row: 1; }
+    .is-program-list .tech-pill progress { grid-column: 3; grid-row: 2; margin: 0; }
+    .is-program-list .tech-pill .tech-capacity-badge { grid-column: 3; grid-row: 3; }
+}
+@media (max-width: 576px) {
+    .program-filters { grid-template-columns: minmax(0,1fr); }
+    .program-views button { width: 38px; height: 36px; }
+    .program-directory .dept-card-body-responsive { padding: 10px !important; }
+    .program-directory .dept-header-bar { padding: 14px; }
+    .program-directory .tech-pill { padding: .75rem; }
+}
 .dept-container [hidden] { display: none !important; }
 .dept-container .tech-grid-responsive { grid-template-columns: repeat(auto-fill,minmax(min(100%, 300px),1fr)); gap: 1rem; }
 .dept-container .tech-pill { align-items: flex-start; padding: 1rem; gap: .25rem; }
@@ -721,12 +778,8 @@ body.modal-open {
 @media (max-width: 1200px) {
     #departments-stats-container { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
-@media (max-width: 900px) {
-    .program-tools { grid-template-columns: repeat(2,minmax(0,1fr)); }
-    #programSearch, #programMatches { grid-column: 1 / -1; }
-}
 @media (max-width: 520px) {
-    .program-tools, #departments-stats-container { grid-template-columns: minmax(0,1fr); }
+    #departments-stats-container { grid-template-columns: minmax(0,1fr); }
     .dept-header-bar > div, .dept-header-bar h4 { min-width: 0; overflow-wrap: anywhere; }
 }
 
