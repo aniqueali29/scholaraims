@@ -112,7 +112,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && !$is_sus
             } else {
                 unset($_SESSION['subject_csv_review']);
                 $resp = $timetableService->importSubjectsCsv($_FILES['subjects_csv'] ?? [], $user_email,
-                    $is_restricted_role, $user_tech_ids, $review['digest'], ($_POST['include_warnings'] ?? '') === '1');
+                    $is_restricted_role, $user_tech_ids, $review['digest'], ($_POST['apply_mapping_updates'] ?? '') === '1');
             }
         } elseif ($action === 'update_subject') {
             $resp = $timetableService->updateSubject((int)($_POST['subject_id'] ?? 0), $user_email, $_POST, $is_restricted_role, $user_tech_ids);

@@ -61,6 +61,18 @@ try {
     catalog_test_assert((int)($row['catalog_id'] ?? 0) === $catalogId, 'Academic mapping is not linked to the catalog.');
     catalog_test_assert(($row['subject_name'] ?? '') === $name && ($row['code'] ?? '') === $code, 'Academic mapping did not inherit catalog identity.');
 
+    $mappingData = ['catalog_id'=>$catalogId, 'class_name'=>$className, 'section'=>'', 'technology_id'=>''];
+    $override = $service->updateSubject($mappingId, 'dev-test@scholaraims.local', $mappingData + [
+        'code'=>'LAB ' . $code, 'subject_type'=>'practical', 'credit_hours'=>'2', 'weekly_periods'=>'6',
+    ]);
+    catalog_test_assert($override['status'] === 'success', $override['message']);
+    $retain = $service->updateSubject($mappingId, 'dev-test@scholaraims.local', $mappingData);
+    catalog_test_assert($retain['status'] === 'success', $retain['message']);
+    $details = $conn->prepare('SELECT s.code, s.subject_type, s.credit_hours, s.weekly_periods, c.code, c.credit_hours
+        FROM subjects s JOIN subject_catalog c ON c.institution_id=s.institution_id AND c.id=s.catalog_id
+        WHERE s.institution_id=? AND s.id=?');
+    $details->execute([$institutionId, $mappingId]);
+    catalog_test_assert($details->get_result()->fetch_row() === ['LAB ' . $code,'practical',2,6,$code,3], 'Preserve mapping overrides and catalog defaults separately.');
     $replacementName = $name . '_REPLACEMENT';
     $replacement = $service->addSubjectCatalog([
         'subject_name' => $replacementName,

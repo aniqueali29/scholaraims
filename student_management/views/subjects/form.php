@@ -39,8 +39,8 @@ if (!defined('SCHOLARAIMS_ROOT')) {
                                 </option>
                             <?php endforeach; ?>
                         </select>
-                        <div class="subject-catalog-preview" id="subjectCatalogPreview" hidden></div>
                     </div>
+                    <?php require __DIR__ . '/mapping_details.php'; ?>
 
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Class Name</label>

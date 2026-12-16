@@ -72,8 +72,8 @@ try {
         . "$previewName,ENG $suffix,$className,B\n"
         . "DEV_TEST_CONFLICT_$suffix,GEN $suffix,$className,A\n", $temporaryFiles);
     $plan = $service->previewSubjectsCsv($previewFile, false, []);
-    csv_assert($plan['counts'] === ['ready'=>1,'warning'=>1,'duplicate'=>1,'error'=>1], 'Scan must identify file duplicates, changed codes and catalog conflicts.');
-    csv_assert($plan['rows'][2]['code'] === "GEN $suffix", 'Warnings must preview the effective catalog code.');
+    csv_assert($plan['counts'] === ['ready'=>2,'warning'=>0,'duplicate'=>1,'error'=>1], 'Allow separate codes while rejecting collisions in one scope.');
+    csv_assert($plan['rows'][2]['code'] === "ENG $suffix", 'Preview must retain mapping codes.');
     $changed = csv_upload("Subject,Class\n$previewName,$className\n", $temporaryFiles);
     $stale = $service->importSubjectsCsv($changed, $email, false, [], $plan['digest'], false);
     csv_assert($stale['status'] === 'error' && str_contains($stale['message'], 'changed'), 'A changed upload requires a fresh scan.');
@@ -84,6 +84,29 @@ try {
     }
     $conn->begin_transaction();
     try {
+        $programs = $conn->prepare('SELECT t.id FROM technologies t JOIN departments d ON d.id=t.dept_id WHERE d.institution_id=? ORDER BY t.id LIMIT 2');
+        $programs->execute([$institutionId]);
+        $ids = array_map('intval', array_column($programs->get_result()->fetch_all(MYSQLI_ASSOC), 'id'));
+        csv_assert(count($ids) === 2, 'Two programs are needed for the cross-program test.');
+        [$a, $b] = $ids;
+        $header = "Subject,Class,Program ID,Code,Type,Credit Hours,Weekly Periods\n";
+        $two = csv_upload($header . "$previewName,$className,$a,GEN $suffix,theory,1,1\n"
+            . "$previewName,$className,$b,ENG $suffix,both,2,4\n", $temporaryFiles);
+        $created = $service->importSubjectsCsv($two, $email, false, []);
+        csv_assert($created['created'] === 2, 'Two programs must share one catalog entry with different teaching details.');
+        $edit = csv_upload($header . "$previewName,$className,$b,LAB $suffix,practical,2,6\n", $temporaryFiles);
+        $deniedPlan = $service->previewSubjectsCsv($edit, true, [$a]);
+        csv_assert($deniedPlan['counts']['error'] === 1, 'Updates must respect program permissions.');
+        $skip = $service->importSubjectsCsv($edit, $email, false, []);
+        csv_assert($skip['updated'] === 0 && $skip['skipped_counts']['warning'] === 1, 'Existing mappings require opt-in.');
+        $apply = $service->importSubjectsCsv($edit, $email, false, [], null, true);
+        csv_assert($apply['updated'] === 1 && $apply['created'] === 0, 'Apply only the changed mapping.');
+        $check = $conn->prepare('SELECT catalog_id,code,subject_type,credit_hours,weekly_periods FROM subjects WHERE institution_id=? AND subject_name=? ORDER BY technology_id');
+        $check->execute([$institutionId,$previewName]);
+        [$one,$other] = $check->get_result()->fetch_all(MYSQLI_NUM);
+        csv_assert($one[0] === $other[0] && array_slice($one,1) === ["GEN $suffix",'theory',1,1]
+            && array_slice($other,1) === ["LAB $suffix",'practical',2,6], 'Updating one mapping must preserve its sibling.');
+        csv_assert($service->previewSubjectsCsv($edit, false, [])['counts']['duplicate'] === 1, 'Re-import must be idempotent.');
         $stream = fopen('php://temp', 'w+');
         $name = "=DEV_TEST_CSV_$suffix";
         $code = 'TTQ-111 / ' . substr($suffix, 0, 8);

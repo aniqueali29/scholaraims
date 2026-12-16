@@ -157,9 +157,17 @@
         });
     }
 
+    function fillMappingDetails(form, values) {
+        form.elements.code.value = values.subjectCode ?? values.code ?? '';
+        form.elements.subject_type.value = values.subjectType || values.type || 'theory';
+        form.elements.credit_hours.value = Number(values.creditHours || values.credits) || '';
+        form.elements.weekly_periods.value = Number(values.weeklyPeriods || values.periods) || '';
+    }
+
     function openEditSubject(button) {
         const modal = document.getElementById('editSubjectModal');
         if (!modal || !window.bootstrap) return notify('Edit form is unavailable.', 'danger');
+        fillMappingDetails(modal.querySelector('form'), button.dataset);
         document.getElementById('editSubjectId').value = button.dataset.subjectId || '';
         document.getElementById('editCatalogSubjectSelect').value = button.dataset.catalogId || '';
         document.getElementById('editSubjectClass').value = button.dataset.className || '';
@@ -190,7 +198,7 @@
     }
 
     const subjectReviews = new WeakMap();
-    const reviewLabels = { all: 'All rows', ready: 'Ready', warning: 'Warnings', duplicate: 'Duplicates', error: 'Errors' };
+    const reviewLabels = { all: 'All rows', ready: 'Ready', warning: 'Updates', duplicate: 'Duplicates', error: 'Errors' };
 
     function resetSubjectReview(form) {
         subjectReviews.delete(form);
@@ -210,9 +218,9 @@
 
     function updateImportCount(form) {
         const { counts } = subjectReviews.get(form);
-        const count = counts.ready + (form.elements.include_warnings.checked ? counts.warning : 0);
+        const count = counts.ready + (form.elements.apply_mapping_updates.checked ? counts.warning : 0);
         const submit = form.querySelector('[type="submit"]');
-        submit.textContent = count ? 'Import ' + count + (count === 1 ? ' mapping' : ' mappings') : 'Nothing to import';
+        submit.textContent = form.elements.apply_mapping_updates.checked ? 'Apply ' + count + (count === 1 ? ' change' : ' changes') : count ? 'Import ' + count + (count === 1 ? ' mapping' : ' mappings') : 'Nothing to import';
         submit.disabled = !count;
     }
 
@@ -248,7 +256,7 @@
         const counts = form.querySelector('.subject-review-counts');
         counts.classList.toggle('is-complete', completed);
         counts.replaceChildren();
-        const labels = completed ? { all:'All skipped', duplicate:'Duplicates', error:'Errors', warning:'Excluded warnings' } : reviewLabels;
+        const labels = completed ? { all:'All skipped', duplicate:'Duplicates', error:'Errors', warning:'Updates skipped' } : reviewLabels;
         for (const [state, label] of Object.entries(labels)) {
             const button = document.createElement('button');
             button.type = 'button';
@@ -276,10 +284,10 @@
             cell(row.name, row.code);
             cell([row.class, row.section].filter(Boolean).join(' / '), row.program || 'Common');
             cell(row.teacher || 'Unassigned', [row.type, row.credits && row.credits + ' credits', row.periods && row.periods + ' periods/week'].filter(Boolean).join(' · '));
-            cell(({ ready:'Ready', warning:'Warning', duplicate:'Duplicate', error:'Error' })[row.status], row.note);
+            cell(({ ready:'Ready', warning:'Update', duplicate:'Duplicate', error:'Error' })[row.status], row.note);
         }
         form.querySelector('[data-warning-choice]').hidden = completed || !data.counts.warning;
-        form.elements.include_warnings.checked = false;
+        form.elements.apply_mapping_updates.checked = false;
         filterPreview(form, 'all');
         if (!completed) updateImportCount(form);
         counts.firstElementChild.focus();
@@ -307,7 +315,7 @@
             payload.set('review', review.review);
         }
         const back = form.querySelector('[data-import-back]');
-        submit.disabled = back.disabled = form.elements.subjects_csv.disabled = form.elements.include_warnings.disabled = true;
+        submit.disabled = back.disabled = form.elements.subjects_csv.disabled = form.elements.apply_mapping_updates.disabled = true;
         submit.textContent = review ? 'Importing…' : 'Scanning…';
         form.setAttribute('aria-busy', 'true');
         result.classList.add('d-none');
@@ -326,14 +334,14 @@
                 form.querySelector('[data-import-step]').textContent = 'Import complete';
                 submit.hidden = true;
                 if (skipped) showPreview(form, { rows: data.skipped_rows, counts: data.skipped_counts }, true);
-                showReport(data.created + ' imported · ' + skipped + ' skipped. Close to refresh the subject list.', skipped ? 'warning' : 'success');
+                showReport(data.created + ' imported · ' + (data.updated ? data.updated + ' updated · ' : '') + skipped + ' skipped. Close to refresh the subject list.', skipped ? 'warning' : 'success');
                 form.closest('.modal').addEventListener('hidden.bs.modal', filterSubjects, { once: true });
             }
         } catch {
             resetSubjectReview(form);
             showReport(review ? 'Import could not be confirmed. Check the list before retrying.' : 'Scan failed. No changes saved. Choose the file again.', 'danger');
         } finally {
-            back.disabled = form.elements.subjects_csv.disabled = form.elements.include_warnings.disabled = false;
+            back.disabled = form.elements.subjects_csv.disabled = form.elements.apply_mapping_updates.disabled = false;
             form.removeAttribute('aria-busy');
             if (!subjectReviews.has(form) && !submit.hidden) {
                 submit.disabled = false;
@@ -491,18 +499,10 @@
         if (e.key === 'Enter' && e.target.matches('[data-import-search]')) e.preventDefault();
     });
     document.addEventListener('change', function(e) {
-        if (e.target.matches('.js-import-subject-form [name="include_warnings"]')) updateImportCount(e.target.form);
+        if (e.target.matches('.js-import-subject-form [name="apply_mapping_updates"]')) updateImportCount(e.target.form);
         if (e.target.closest('.js-filter-subjects')) filterSubjects();
-        if (e.target.matches('#catalogSubjectSelect')) {
-            const option = e.target.options[e.target.selectedIndex];
-            const preview = document.getElementById('subjectCatalogPreview');
-            if (preview && option && option.value) {
-                const details = [option.dataset.type, option.dataset.credits ? `${option.dataset.credits} credits` : '', option.dataset.periods ? `${option.dataset.periods} periods/week` : ''].filter(Boolean);
-                preview.textContent = details.join(' · ');
-                preview.hidden = details.length === 0;
-            } else if (preview) {
-                preview.hidden = true;
-            }
+        if (e.target.matches('#catalogSubjectSelect, #editCatalogSubjectSelect')) {
+            fillMappingDetails(e.target.form, e.target.selectedOptions[0]?.dataset || {});
         }
     });
     document.addEventListener('search', function(e) {

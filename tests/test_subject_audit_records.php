@@ -157,6 +157,10 @@ try {
         $deleteSubjects->bind_param('iss', $institutionId, $pattern, $pattern);
         $deleteSubjects->execute();
         $deleteSubjects->close();
+        if (isset($initialName, $updatedName, $importName)) {
+            $cleanupCatalog = $conn->prepare('DELETE FROM subject_catalog WHERE institution_id=? AND subject_name IN (?,?,?)');
+            $cleanupCatalog->execute([$institutionId, $initialName, $updatedName, $importName]);
+        }
         if (!empty($sectionFixtureId)) {
             $conn->prepare('DELETE FROM academic_class_sections WHERE institution_id = ? AND id = ?')->execute([$institutionId, $sectionFixtureId]);
         }
