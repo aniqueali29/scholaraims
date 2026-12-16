@@ -386,6 +386,8 @@ CREATE TABLE `assessment_events` (
 --
 
 CREATE TABLE `attendance` (
+  `lecture_start` char(5) NOT NULL DEFAULT '',
+  `late_requested_at` datetime DEFAULT NULL,
   `id` int(11) NOT NULL,
   `institution_id` int(11) NOT NULL,
   `session_id` int(11) DEFAULT NULL,
@@ -411,6 +413,7 @@ CREATE TABLE `attendance` (
 --
 
 CREATE TABLE `attendance_sessions` (
+  `lecture_start` char(5) NOT NULL DEFAULT '',
   `schedule_shift` enum('','Morning','Evening','Weekend') NOT NULL DEFAULT '',
   `id` int(11) NOT NULL,
   `institution_id` int(11) NOT NULL,
@@ -4081,7 +4084,7 @@ ALTER TABLE `assessment_events`
 --
 ALTER TABLE `attendance`
   ADD PRIMARY KEY (`id`),
-  ADD UNIQUE KEY `uq_attendance_session_student_subject_date` (`institution_id`,`session_id`,`student_id`,`subject_id`,`date`),
+  ADD UNIQUE KEY `uq_attendance_session_student_subject_date` (`institution_id`,`session_id`,`student_id`,`subject_id`,`date`,`lecture_start`),
   ADD KEY `idx_date` (`date`),
   ADD KEY `idx_student_date` (`student_id`,`date`),
   ADD KEY `idx_attendance_institution` (`institution_id`),

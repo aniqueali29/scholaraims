@@ -44,9 +44,17 @@
         </div>
 
         <!-- Subject Filter -->
+        <div class="attendance-filter-group">
+            <select id="manualShift" class="attendance-filter-select" data-attendance-change="filter-attendance" aria-label="Shift">
+                <option value="">All shifts</option>
+                <?php foreach (['Morning','Evening','Weekend'] as $period): ?>
+                    <option <?= $period === $shift ? 'selected' : '' ?>><?= $period ?></option>
+                <?php endforeach; ?>
+            </select>
+        </div>
         <div class="attendance-filter-group" style="<?php echo empty($class_filter) ? 'opacity:0.6;pointer-events:none;' : ''; ?>">
             <select id="manualSubjectDropdown" class="attendance-filter-select" data-attendance-change="manual-subject" title="Select Subject">
-                <option value="0">General Attendance</option>
+                <option value="0">Select subject</option>
                 <?php foreach ($subjects as $sub): ?>
                     <option value="<?php echo (int)$sub['id']; ?>" <?php echo $subject_filter == $sub['id'] ? 'selected' : ''; ?>>
                         <?php echo htmlspecialchars($sub['subject_name']); ?>
@@ -55,6 +63,10 @@
             </select>
         </div>
 
+        <label class="attendance-filter-group small">Lecture start
+            <input type="time" id="manualLecture" class="attendance-filter-select" data-attendance-change="manual-subject" value="<?= htmlspecialchars($lecture) ?>">
+        </label>
+        <?php if ($lecture === ''): ?><small class="text-muted">Viewing daily records. Select a start time to mark a lecture.</small><?php endif; ?>
         <!-- Quick Bulk Actions -->
         <?php if (!empty($students)): ?>
         <div class="attendance-filter-group w-100 d-flex justify-content-center my-1">
@@ -114,6 +126,11 @@
                                 </div>
                                 <div>
                                     <h6 class="mb-1 fw-bold text-dark fs-6"><?php echo htmlspecialchars($student['name']); ?></h6>
+                                    <?php if (!empty($student['late_requested_at'])): ?>
+                                        <label class="badge bg-warning text-dark" for="l_<?= (int)$student['id'] ?>">
+                                            QR scan <?= htmlspecialchars(substr($student['late_requested_at'], 11, 5)) ?> · Select Late and save to approve
+                                        </label>
+                                    <?php endif; ?>
                                     <div class="small text-muted fw-medium font-monospace">Roll No: <?php echo htmlspecialchars($student['roll_no']); ?></div>
                                 </div>
                             </div>
@@ -122,7 +139,7 @@
                         <div class="col-lg-7 col-md-12">
                             <div class="d-flex align-items-center justify-content-lg-end justify-content-between flex-wrap gap-3">
                                 <!-- Attendance Options -->
-                                <div class="attendance-options bg-light rounded-pill p-1 d-inline-flex">
+                                <div data-pending="<?= empty($student['late_requested_at']) ? 0 : 1 ?>" class="attendance-options bg-light rounded-pill p-1 d-inline-flex">
                                     <div class="attendance-option opt-present" title="Present">
                                         <input type="radio" name="attendance[<?php echo $student['id']; ?>]" id="p_<?php echo $student['id']; ?>" value="present" <?php echo ($student['attendance_status'] === 'present') ? 'checked' : ''; ?>>
                                         <label for="p_<?php echo $student['id']; ?>" class="rounded-circle d-flex align-items-center justify-content-center"><i class="fas fa-check"></i></label>

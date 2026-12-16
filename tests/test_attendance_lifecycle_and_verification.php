@@ -473,7 +473,40 @@ try {
     att_test_assert(in_array($roll4, $foundRolls, true), "Student roll 4 not found in export.");
     echo "  [PASS] getAttendanceExportData accurately retrieved attendance records matching class and subject filters\n";
 
-    echo "\n🎉 ALL 8 ATTENDANCE ENGINE & VERIFICATION CASES PASSED SUCCESSFULLY!\n";
+    $early = ['lecture_start' => '09:00'];
+    $later = ['lecture_start' => '11:00'];
+    $save = fn($status, $scope) => $serviceA->markAttendanceBatch($today, $qrSubjId, [$studentA1 => $status], [], $scope);
+    att_test_assert($save('absent', $early)['success'] && $save('present', $later)['success'], 'Lecture save failed');
+    $review = $serviceA->createQrSession($className, $sectionA, $qrSubjId, 0, 'localhost', '/student_management', true, 'DEV_TEST_review', 'Morning', '09:00');
+    foreach ([1, 2] as $attempt) {
+        $scan = AttendanceService::markQRAttendance($conn, $review['token'], $studentA1, $adminUserA, $tenantA, $sessA);
+        att_test_assert(str_contains($scan['error'] ?? '', 'teacher approval'), 'QR review failed ' . json_encode($scan));
+    }
+    $marks = function($time) use ($serviceA, $today, $qrSubjId, $className, $sectionA, $studentA1) {
+        $rows = $serviceA->getStudentsForAttendance($today, $qrSubjId, $className, $sectionA, 0, 'Morning', $time);
+        return array_column($rows, null, 'id')[$studentA1] ?? [];
+    };
+    att_test_assert($marks('09:00')['attendance_status'] === 'absent' && !empty($marks('09:00')['late_requested_at']), 'Missing pending request');
+    $pendingAt = $marks('09:00')['late_requested_at'];
+    att_test_assert((int)$serviceA->getQrSessionStats($review['token'])['stats']['pending'] === 1, 'QR teacher pending count incorrect');
+    att_test_assert($serviceA->activeQrRoster($review['token'])['lecture_start'] === '09:00', 'QR roster lost lecture');
+    att_test_assert(!$save('present', $early)['success'], 'Stale bulk present bypassed late review');
+    att_test_assert(!$serviceA->markIndividual($studentA1, 'present', '', $today, $qrSubjId, $early)['success'], 'Quick mark bypassed approval');
+    att_test_assert($save('late', $early)['success'] && $marks('09:00')['attendance_status'] === 'late' && empty($marks('09:00')['late_requested_at']), 'Approval failed');
+    att_test_assert($marks('11:00')['attendance_status'] === 'present', 'Later lecture overwritten');
+    att_test_assert($marks('09:00')['check_in_time'] === substr($pendingAt, 11), 'Teacher approval changed the arrival time');
+    att_test_assert(!$serviceA->markIndividual($studentA1, 'present', '', $today, $qrSubjId, $early + ['new_only'=>true])['success'], 'Stale search overwrote an approved mark');
+    $history = $serviceA->getAttendanceHistory(['subject_id'=>$qrSubjId, 'limit'=>25])['history'];
+    $times = array_column($history, 'lecture_start');
+    att_test_assert(in_array('09:00', $times, true) && in_array('11:00', $times, true), 'History combined distinct lectures');
+    $details = $serviceA->getAttendanceSessionDetails($today, $className, $sectionA, $qrSubjId, '09:00');
+    att_test_assert(array_column($details['students'], 'status', 'student_id')[$studentA1] === 'late', 'Details displayed wrong lecture');
+    $search = $serviceA->searchStudents('', $className, $sectionA, 0, $today, $qrSubjId, 'Morning', '11:00');
+    att_test_assert(array_column($search['students'], 'current_status', 'id')[$studentA1] === 'present', 'Search displayed wrong lecture');
+    $stats = $serviceA->getAttendanceStats($today, $qrSubjId, $className, $sectionA, 0, 'Morning', '09:00');
+    att_test_assert((int)$stats['late'] === 1 && (int)$stats['present'] === 0, 'Live summary combined lectures');
+    echo "  [PASS] Separate lectures and late approval\n";
+    echo "\n🎉 ALL 9 ATTENDANCE ENGINE & VERIFICATION CASES PASSED SUCCESSFULLY!\n";
 
 } catch (Throwable $e) {
     echo "\nTEST EXCEPTION: " . $e->getMessage() . " in " . $e->getFile() . ":" . $e->getLine() . "\n";

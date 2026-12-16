@@ -215,7 +215,7 @@
                     </td>
                     <td class="history-class-col">
                         <div class="fw-bold text-dark class-title">Class ${escapeHtml(row.class_name)} ${escapeHtml(row.section || '')}</div>
-                        <div class="small text-muted text-wrap history-subject">${escapeHtml(row.subject_name)}</div>
+                        <div class="small text-muted text-wrap history-subject">${escapeHtml([row.subject_name, row.lecture_start || 'Daily'].join(' · '))}</div>
                     </td>
                     <td class="d-none d-lg-table-cell history-mix-col">
                         <div class="attendance-mix-cell">
@@ -443,6 +443,8 @@
         fd.append('date', row.date);
         fd.append('class_name', row.class_name);
         fd.append('section', row.section || '');
+        fd.append('subject_id', row.subject_id || 0);
+        fd.append('lecture_start', row.lecture_start || '');
         fd.append('csrf_token', getCsrfToken());
 
         fetch('attendance_ajax.php', { method: 'POST', body: fd })

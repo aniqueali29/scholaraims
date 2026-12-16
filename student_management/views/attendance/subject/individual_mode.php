@@ -37,9 +37,16 @@
                     </select>
                 </div>
                 <div class="col-12">
-                    <select class="form-select individual-mode-select" id="indvSubject" data-attendance-change="trigger-search">
-                        <option value="0">General Attendance</option>
+                    <select class="form-select individual-mode-select mb-2" id="indvShift" data-attendance-change="individual-filter" aria-label="Shift">
+                        <option value="">All shifts</option><option>Morning</option><option>Evening</option><option>Weekend</option>
                     </select>
+                    <select class="form-select individual-mode-select" id="indvSubject" data-attendance-change="trigger-search">
+                        <option value="0">Select subject</option>
+                    </select>
+                <label class="small mt-2 w-100">Lecture start
+                    <input type="time" class="form-control rounded-pill" id="indvLecture" data-attendance-change="trigger-search">
+                    <span class="text-muted">Use the same start time for everyone in this lecture.</span>
+                </label>
                 </div>
             </div>
             

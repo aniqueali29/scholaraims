@@ -62,7 +62,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $attendance_date = $_POST['attendance_date'] ?? date('Y-m-d');
             
             $d = DateTime::createFromFormat('!Y-m-d', $attendance_date);
-            if (!$d || $d->format('Y-m-d') !== $attendance_date) {
+            if (empty($_POST['lecture_start'])) {
+                if ($isAjax) { echo json_encode(['success' => false, 'message' => 'Select a lecture start time.']); exit; }
+                $message = 'Select a lecture start time.';
+                $messageType = 'error';
+            } elseif (!$d || $d->format('Y-m-d') !== $attendance_date) {
                 if ($isAjax) { echo json_encode(['success' => false, 'message' => 'Invalid date format']); exit; }
                 $message = "Invalid date format."; $messageType = 'error';
             } elseif ($d > new DateTime('today')) {
@@ -76,7 +80,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $attendance_data = $_POST['attendance'] ?? [];
                 $remarks_data = $_POST['remarks'] ?? [];
                 
-                $result = $attendanceService->markAttendanceBatch($attendance_date, $subject_id, $attendance_data, $remarks_data);
+                $result = $attendanceService->markAttendanceBatch($attendance_date, $subject_id, $attendance_data, $remarks_data, [
+                    'lecture_start' => $_POST['lecture_start'] ?? '',
+                    'class_name' => trim($_POST['class_name'] ?? ''), 'section' => trim($_POST['section'] ?? ''),
+                    'technology_id' => (int)($_POST['technology_id'] ?? 0), 'schedule_shift' => trim($_POST['schedule_shift'] ?? ''),
+                ]);
                 
                 if ($result['success']) {
                     $message = $result['message'];
@@ -110,15 +118,22 @@ $section_filter = trim($_GET['section'] ?? '');
 $subject_filter = intval($_GET['subject'] ?? 0);
 $technology_filter = intval($_GET['technology'] ?? 0);
 
-$active_tab = !empty($class_filter) ? 'manual-mode' : 'individual-mode';
+try {
+    $lecture = AttendanceService::lectureTime($_GET['lecture_start'] ?? '');
+} catch (DomainException $e) {
+    http_response_code(400);
+    exit('Invalid lecture start time.');
+}
+$shift = in_array($_GET['schedule_shift'] ?? '', ['Morning', 'Evening', 'Weekend'], true) ? $_GET['schedule_shift'] : '';
+$active_tab = (!empty($class_filter) || $shift !== '' || $lecture !== '' || $technology_filter > 0 || $section_filter !== '') ? 'manual-mode' : 'individual-mode';
 
 // 9. Query Attendance Data via Service Layer
 $all_technologies = $attendanceService->getTechnologies();
 $classes = $attendanceService->getClasses();
 $sections = $attendanceService->getSections();
 $subjects = $attendanceService->getSubjectsForClass($class_filter, $section_filter, $technology_filter);
-$students = $attendanceService->getStudentsForAttendance($selected_date, $subject_filter, $class_filter, $section_filter, $technology_filter);
-$stats = $attendanceService->getAttendanceStats($selected_date, $subject_filter, $class_filter, $section_filter, $technology_filter);
+$students = $attendanceService->getStudentsForAttendance($selected_date, $subject_filter, $class_filter, $section_filter, $technology_filter, $shift, $lecture);
+$stats = $attendanceService->getAttendanceStats($selected_date, $subject_filter, $class_filter, $section_filter, $technology_filter, $shift, $lecture);
 
 // 10. Render View Layout Partial Shell
 require __DIR__ . '/views/attendance/attendance_layout.php';

@@ -104,7 +104,7 @@ $checks = [
         && str_contains($attendanceService, "\$values['checkout_start'] >= \$values['checkout_end']"),
     'historical attendance never queues a current-date message' => str_contains($attendanceService, "if (\$eventDate !== date('Y-m-d'))")
         && str_contains($attendanceService, ":' . \$eventDate . ':'"),
-    'multi-roll attendance uses one atomic batch' => str_contains($attendanceService, '$result = $this->markAttendanceBatch($date, $subjectId, $attendanceData, $remarks);')
+    'multi-roll attendance uses one atomic batch' => str_contains($attendanceService, '$result = $this->markAttendanceBatch($date, $subjectId, $attendanceData, $remarks, $scope);')
         && !preg_match('/function markMultiRoll.*?markIndividual\(/s', $attendanceService),
     'attendance joins enforce tenant equality' => !preg_match('/JOIN students s ON (?:a|ga)\.student_id = s\.id(?! AND s\.institution_id)/', $attendanceService),
     'lifecycle roster selects one deterministic active admission' => substr_count($attendanceService, "AND sa2.status = 'active'") >= 2

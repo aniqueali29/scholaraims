@@ -44,10 +44,17 @@
                 </select>
             </div>
             <div class="mb-4">
-                <label class="form-label fw-bold small text-uppercase text-muted">Subject</label>
-                <select class="form-select rounded-pill" id="qrSubject">
-                    <option value="0">General Attendance</option>
+                <label class="form-label fw-bold small text-uppercase text-muted">Shift and subject</label>
+                <select class="form-select rounded-pill mb-2" id="qrShift" data-attendance-change="qr-filter" aria-label="Shift">
+                    <option value="">Use scheduled shift</option><option>Morning</option><option>Evening</option><option>Weekend</option>
                 </select>
+                <select class="form-select rounded-pill" aria-label="Subject" id="qrSubject">
+                    <option value="0">Select subject</option>
+                </select>
+                <label class="small mt-2 w-100">Lecture start
+                    <input type="time" class="form-control rounded-pill" id="qrLecture" data-attendance-change="qr-time">
+                    <span class="text-muted">Required for overrides. Scheduled sessions use the timetable.</span>
+                </label>
             </div>
             <?php if (!empty($canQrTimetableOverride)): ?>
                 <div class="border rounded-3 p-3 mb-3 bg-light">
@@ -65,6 +72,8 @@
         
         <!-- Active Session -->
         <div id="qrActive" class="d-none mt-4">
+            <button type="button" id="reviewLecture" class="btn btn-sm btn-outline-primary rounded-pill mb-2" data-attendance-action="review-lecture">Review lecture in Manual Mode</button>
+            <p id="qrReview" class="small fw-bold text-center" role="status"></p>
             <div class="row g-4 text-start align-items-stretch">
                 <div class="col-lg-5 col-md-12">
                     <div class="glass-panel h-100 text-center d-flex flex-column align-items-center justify-content-center">
