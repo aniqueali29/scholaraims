@@ -71,8 +71,11 @@
         <?php if (!empty($students)): ?>
         <div class="w-100">
             <label for="manualRosterSearch" class="visually-hidden">Search by student name or roll number</label>
-            <input type="search" id="manualRosterSearch" class="form-control rounded-pill px-3" autocomplete="off"
-                   placeholder="Search by name or roll number" aria-controls="attendanceForm">
+            <div class="position-relative w-100">
+                <input type="text" role="searchbox" enterkeyhint="search" id="manualRosterSearch"
+                       class="form-control rounded-pill ps-3 pe-5" autocomplete="off"
+                       placeholder="Search by name or roll number" aria-controls="attendanceForm">
+            </div>
             <div id="manualRosterCount" class="small text-muted mt-2 text-center" role="status"><?= count($students) ?> students</div>
         </div>
         <div class="attendance-filter-group w-100 d-flex justify-content-center my-1">
