@@ -185,6 +185,36 @@
             }
         });
 
+        $(document).on('input.attendanceModule', '#manualRosterSearch', function () {
+            const query = this.value.trim().toLowerCase().replace(/\s+/g, ' ');
+            const roll = query.replace(/[\s-]/g, '');
+            let heading, shown = 0, eligible = 0;
+            const items = byId('attendanceForm').querySelectorAll('[data-register-heading], .student-row');
+            for (const item of items) {
+                if (item.hasAttribute('data-register-heading')) {
+                    heading = item;
+                    heading.hidden = true;
+                    continue;
+                }
+                const name = item.dataset.name.toLowerCase().replace(/\s+/g, ' ');
+                const number = item.dataset.roll.toLowerCase().replace(/[\s-]/g, '');
+                item.hidden = !name.includes(query) && !(roll && number.includes(roll));
+                if (!item.hidden) {
+                    shown++;
+                    if (!item.querySelector('[data-pending="1"]')) eligible++;
+                    if (heading) heading.hidden = false;
+                }
+            }
+            const total = byId('attendanceForm').querySelectorAll('.student-row').length;
+            byId('manualRosterCount').textContent = shown ? shown + ' of ' + total + ' shown' : 'No matching students';
+            document.querySelectorAll('#manual-mode [data-attendance-action="mark-all"]').forEach(button => {
+                button.disabled = !eligible;
+                const status = button.dataset.status === 'present' ? 'Present' : 'Absent';
+                button.querySelector('span').textContent = (query ? 'Mark ' + eligible + ' ' : 'All ') + status;
+                button.title = 'Mark ' + (query ? 'visible' : 'all') + ' students ' + status.toLowerCase() + ' except pending reviews';
+            });
+        });
+
         $(document).on('input.attendanceModule', '#studentSearch', function() {
             if (typeof window.triggerSearch === 'function') window.triggerSearch();
         });
@@ -410,7 +440,7 @@
     window.markAll = function (status) {
         var radios = document.querySelectorAll(`input[value="${status}"]`);
         if (byId('attendanceForm')?.dataset.saving) return;
-        radios.forEach(r => { if (r.form?.id === 'attendanceForm' && !r.closest('[data-pending="1"]')) r.checked = true; });
+        radios.forEach(r => { if (r.form?.id === 'attendanceForm' && !r.closest('.student-row[hidden]') && !r.closest('[data-pending="1"]')) r.checked = true; });
         window.refreshManualStats();
     };
 

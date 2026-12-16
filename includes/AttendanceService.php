@@ -703,7 +703,6 @@ class AttendanceService {
                 $params[] = $shift;
                 $types .= 's';
             }
-            $query .= " ORDER BY COALESCE(sa.class_name, s.class_name), COALESCE(sa.section, s.section), COALESCE(sa.roll_number, s.roll_no)";
         } else {
             // Legacy schema fallback
             $query = "SELECT s.*, 
@@ -754,7 +753,6 @@ class AttendanceService {
                 $params[] = $shift;
                 $types .= 's';
             }
-            $query .= " ORDER BY s.class_name, s.section, s.roll_no";
         }
 
         $stmt = $this->conn->prepare($query);
@@ -767,6 +765,27 @@ class AttendanceService {
             }
             $stmt->close();
         }
+        return self::orderRegister($students);
+    }
+
+    public static function orderRegister(array $students): array {
+        // Normalize padded numeric segments for sorting only. Keep the issued roll number intact.
+        $keys = [];
+        foreach ($students as $index => $student) {
+            $keys[$index] = preg_replace('/(?<![0-9])0+(?=[0-9])/', '', trim((string)$student['roll_no']));
+        }
+        $indices = array_keys($students);
+        usort($indices, static function ($i, $j) use ($students, $keys): int {
+            $a = $students[$i];
+            $b = $students[$j];
+            return strnatcasecmp((string)$a['class_name'], (string)$b['class_name'])
+                ?: strnatcasecmp((string)$a['section'], (string)$b['section'])
+                ?: (($keys[$i] === '') <=> ($keys[$j] === ''))
+                ?: strnatcasecmp($keys[$i], $keys[$j])
+                ?: strcasecmp($a['name'], $b['name'])
+                ?: ($a['id'] <=> $b['id']);
+        });
+        $students = array_map(static fn($i) => $students[$i], $indices);
         return $students;
     }
 

@@ -9,7 +9,8 @@ test.beforeEach(async ({page}) => {
         "$all_technologies=[]; $classes=['First']; $sections=['A']; $class_filter='First'; $section_filter='A';",
         "$subjects=[['id'=>5,'subject_name'=>'DEV_TEST_Math']]; $subject_filter=5; $shift='Morning';",
         "$selected_date='2026-01-01'; $lecture='09:00'; $students=[];",
-        "foreach([1=>'present',2=>'absent',3=>null] as $id=>$status) $students[]=['id'=>$id,'roll_no'=>$id,'name'=>'DEV_TEST_'.$id,'class_name'=>'First','section'=>'A','attendance_status'=>$status,'late_requested_at'=>$id===2?'2026-01-01 09:14:00':null];",
+        "foreach([1=>'present',2=>'absent',3=>null] as $id=>$status) $students[]=['id'=>$id,'roll_no'=>'26-SWT-'.[1=>'10',2=>'2',3=>'01'][$id],'name'=>'DEV_TEST_'.$id,'class_name'=>'First','section'=>'A','attendance_status'=>$status,'late_requested_at'=>$id===2?'2026-01-01 09:14:00':null];",
+        "require '../includes/AttendanceService.php'; $students=AttendanceService::orderRegister($students);",
         "require '../student_management/views/attendance/subject/manual_mode.php';",
         "require '../student_management/views/attendance/subject/individual_mode.php';"
     ].join(' ')], {encoding:'utf8'});
@@ -69,4 +70,25 @@ test('Individual marks and summary use the same shift and lecture', async ({page
     for (const call of calls) {
         expect(call).toMatchObject({class_name:'First', schedule_shift:'Morning', lecture_start:'11:00', subject_id:'5'});
     }
+});
+
+test('Manual roster sorts numeric rolls and filters without losing marks', async ({page}) => {
+    const rows = page.locator('.student-row:visible');
+    const search = page.locator('#manualRosterSearch');
+    await expect(rows).toHaveText([/26-SWT-01/, /26-SWT-2/, /26-SWT-10/]);
+    await page.locator('#p_3').check();
+    await search.fill('swt10');
+    await expect(rows).toHaveCount(1);
+    await expect(page.locator('[data-status="absent"]')).toContainText('Mark 1 Absent');
+    await page.locator('[data-status="absent"]').click();
+    await search.fill('dev_test_2');
+    await expect(rows).toHaveText([/26-SWT-2/]);
+    await expect(page.locator('[data-status="present"]')).toBeDisabled();
+    await search.fill('missing');
+    await expect(page.locator('#manualRosterCount')).toHaveText('No matching students');
+    await expect(page.locator('[data-register-heading]')).toBeHidden();
+    await search.clear();
+    await expect(rows).toHaveCount(3);
+    await expect(page.locator('#p_3')).toBeChecked();
+    await expect(page.locator('#a_1')).toBeChecked();
 });
