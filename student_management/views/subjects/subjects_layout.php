@@ -141,7 +141,7 @@ require_once __DIR__ . '/../layout/page_header.php';
                             <li>Code accepts up to 20 letters, digits, spaces, hyphens and slashes, e.g. GEN 111 or TTQ-111 / CIVIC-111.</li>
                             <li>Program Code takes priority over Program. Teacher Email must match an existing teacher.</li>
                             <li>Use theory, practical or both. Credit Hours range from 1 to 20 and Weekly Periods from 1 to 30.</li>
-                            <li>Existing catalog subjects keep their saved code and teaching details.</li>
+                            <li>Blank teaching fields keep saved values. Updates apply only to the matching subject, program, class and section.</li>
                         </ul>
                     </details>
                 </div>
@@ -159,7 +159,7 @@ require_once __DIR__ . '/../layout/page_header.php';
                             <tbody></tbody>
                         </table>
                     </div>
-                    <label class="mt-3 small" data-warning-choice><input type="checkbox" name="include_warnings" value="1" class="form-check-input me-2">Include warning rows using the catalog values shown above</label>
+                    <label class="mt-3 small" data-warning-choice><input type="checkbox" name="apply_mapping_updates" value="1" class="form-check-input me-2">Apply all listed updates to existing mappings. Teacher assignments stay unchanged.</label>
                     <p data-import-help class="text-muted small mt-2 mb-0">Filters only change the preview. Duplicates and errors are always skipped.</p>
                 </div>
             </div>
@@ -183,7 +183,12 @@ require_once __DIR__ . '/../layout/page_header.php';
                 <input type="hidden" name="subject_id" id="editSubjectId">
                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
                 <div class="row g-3">
-                    <div class="col-12"><div class="d-flex align-items-center justify-content-between gap-3 mb-1"><label class="form-label fw-semibold mb-0" for="editCatalogSubjectSelect">Catalog Subject</label><?php if ($can_manage_catalog): ?><button type="button" class="btn btn-link btn-sm p-0 js-open-catalog-modal"><i class="fas fa-plus me-1"></i>New catalog subject</button><?php endif; ?></div><select name="catalog_id" id="editCatalogSubjectSelect" class="form-select" required><option value="" disabled>Select a subject</option><?php foreach ($subject_catalog as $catalog_subject): ?><option value="<?php echo (int)$catalog_subject['id']; ?>"><?php echo htmlspecialchars($catalog_subject['subject_name']); ?><?php echo !empty($catalog_subject['code']) ? ' (' . htmlspecialchars($catalog_subject['code']) . ')' : ''; ?></option><?php endforeach; ?></select></div>
+                    <div class="col-12"><div class="d-flex align-items-center justify-content-between gap-3 mb-1"><label class="form-label fw-semibold mb-0" for="editCatalogSubjectSelect">Catalog Subject</label><?php if ($can_manage_catalog): ?><button type="button" class="btn btn-link btn-sm p-0 js-open-catalog-modal"><i class="fas fa-plus me-1"></i>New catalog subject</button><?php endif; ?></div><select name="catalog_id" id="editCatalogSubjectSelect" class="form-select" required><option value="" disabled>Select a subject</option><?php foreach ($subject_catalog as $catalog_subject): ?><option value="<?php echo (int)$catalog_subject['id']; ?>"
+                        data-code="<?php echo htmlspecialchars($catalog_subject['code'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
+                        data-type="<?php echo htmlspecialchars($catalog_subject['subject_type'], ENT_QUOTES, 'UTF-8'); ?>"
+                        data-credits="<?php echo (int)$catalog_subject['credit_hours']; ?>"
+                        data-periods="<?php echo (int)$catalog_subject['weekly_periods']; ?>"><?php echo htmlspecialchars($catalog_subject['subject_name']); ?><?php echo !empty($catalog_subject['code']) ? ' (' . htmlspecialchars($catalog_subject['code']) . ')' : ''; ?></option><?php endforeach; ?></select></div>
+                    <?php require __DIR__ . '/mapping_details.php'; ?>
                     <div class="col-md-6"><label class="form-label fw-semibold" for="editSubjectClass">Class Name</label><select name="class_name" id="editSubjectClass" class="form-select" required><option value="" disabled>Select Class</option><?php foreach ($all_classes as $class): ?><option value="<?php echo htmlspecialchars($class, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($class); ?></option><?php endforeach; ?></select></div>
                     <div class="col-md-6"><label class="form-label fw-semibold">Section <span class="text-muted fw-normal">(Optional)</span></label><select class="form-select" name="section" id="editSubjectSection"><option value="">No Section</option><?php foreach ($all_sections as $section): ?><option value="<?php echo htmlspecialchars($section, ENT_QUOTES, 'UTF-8'); ?>">Section <?php echo htmlspecialchars($section); ?></option><?php endforeach; ?></select></div>
                     <div class="col-12" <?php echo ($is_restricted_role && count($user_tech_ids) <= 1) ? 'hidden' : ''; ?>><label class="form-label fw-semibold" for="editSubjectTechnology">Technology / Program</label><select class="form-select" name="technology_id" id="editSubjectTechnology" <?php echo ($is_restricted_role && count($user_tech_ids) <= 1) ? '' : 'required'; ?>><?php if (!$is_restricted_role): ?><option value="">Optional Technology</option><?php endif; ?><?php foreach ($all_technologies as $technology): ?><option value="<?php echo (int)$technology['id']; ?>"><?php echo htmlspecialchars($technology['tech_name']); ?> (<?php echo htmlspecialchars($technology['dept_name']); ?>)</option><?php endforeach; ?></select></div>
@@ -199,7 +204,7 @@ require_once __DIR__ . '/../layout/page_header.php';
 <?php endif; ?>
 
 <!-- Module JavaScript Asset -->
-<script src="assets/js/subjects.js?v=<?php echo getAssetVersion(); ?>-csv3" nonce="<?php echo CSP_NONCE; ?>"></script>
+<script src="assets/js/subjects.js?v=<?php echo getAssetVersion(); ?>-csv5" nonce="<?php echo CSP_NONCE; ?>"></script>
 
 <?php if (!$isAjax): ?>
 <script src="assets/vendors/bootstrap/js/bootstrap.bundle.min.js"></script>

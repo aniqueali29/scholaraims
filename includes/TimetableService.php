@@ -1677,7 +1677,15 @@ class TimetableService {
         return $code === '' || preg_match('~^(?=.*[A-Z0-9])[A-Z0-9 /-]{1,20}$~D', $code) === 1;
     }
 
-    private function resolveSubjectCatalog(array $data, bool $create_if_missing): array {
+    private function mappingCodeTaken(?string $code, string $class, string $section, ?int $program, int $except = 0): bool {
+        if ($code === null || $code === '') return false;
+        $check = $this->conn->prepare("SELECT id FROM subjects WHERE institution_id=? AND class_name=?
+            AND COALESCE(section,'')=? AND COALESCE(technology_id,0)=COALESCE(?,0) AND code=? AND id<>? LIMIT 1");
+        $check->execute([$this->institution_id, $class, $section, $program, $code, $except]);
+        return (bool)$check->get_result()->fetch_row();
+    }
+
+    private function resolveSubjectCatalog(array $data, bool $create_if_missing, bool $fromMapping = false): array {
         $catalog_id = (int)($data['catalog_id'] ?? 0);
         if ($catalog_id > 0) {
             $stmt = $this->conn->prepare("SELECT * FROM subject_catalog WHERE id = ? AND institution_id = ? AND is_archived = 0 LIMIT 1");
@@ -1714,6 +1722,12 @@ class TimetableService {
         $code_for_storage = $code !== '' ? $code : null;
         $credit_for_storage = $credit_hours === '' ? null : (int)$credit_hours;
         $periods_for_storage = $weekly_periods === '' ? null : (int)$weekly_periods;
+        // A program code can already be a default on a different catalog entry.
+        if ($fromMapping && $code_for_storage !== null) {
+            $owner = $this->conn->prepare('SELECT id FROM subject_catalog WHERE institution_id=? AND code=? LIMIT 1');
+            $owner->execute([$this->institution_id, $code_for_storage]);
+            if ($owner->get_result()->fetch_row()) $code_for_storage = null;
+        }
         $stmt = $this->conn->prepare("INSERT INTO subject_catalog (institution_id, subject_name, code, subject_type, credit_hours, weekly_periods) VALUES (?, ?, ?, ?, ?, ?)");
         $stmt->bind_param('isssii', $this->institution_id, $subject_name, $code_for_storage, $subject_type, $credit_for_storage, $periods_for_storage);
         if (!$stmt->execute()) {
@@ -2023,7 +2037,7 @@ class TimetableService {
     }
 
     /** Read-only plan shared by the preview and the final, revalidated import. */
-    public function previewSubjectsCsv(array $file, bool $is_restricted_role, array $user_tech_ids): array {
+    public function previewSubjectsCsv(array $file, bool $is_restricted_role, array $user_tech_ids, bool $lockMappings = false): array {
         if ($is_restricted_role && empty($user_tech_ids)) {
             return ['status' => 'error', 'message' => 'You are not authorized to import subjects (no program assigned).'];
         }
@@ -2071,11 +2085,12 @@ class TimetableService {
             }
         }
 
-        $exists = $this->conn->prepare("SELECT id FROM subjects WHERE institution_id = ? AND class_name = ? AND COALESCE(section, '') = ? AND COALESCE(technology_id, 0) = COALESCE(?, 0) AND subject_name = ? LIMIT 1");
+        $exists = $this->conn->prepare("SELECT id, catalog_id, is_archived, code, subject_type, credit_hours, weekly_periods, teacher_id
+            FROM subjects WHERE institution_id = ? AND class_name = ? AND COALESCE(section, '') = ?
+            AND COALESCE(technology_id, 0) = COALESCE(?, 0) AND subject_name = ? LIMIT 2" . ($lockMappings ? " FOR UPDATE" : ""));
         $catalogByName = $codeOwners = [];
         foreach ($this->getSubjectCatalog(true) as $entry) {
             $catalogByName[mb_strtolower($entry['subject_name'])] = $entry;
-            if (($entry['code'] ?? '') !== '') $codeOwners[strtoupper($entry['code'])] = true;
         }
         $classService = new AcademicClassService($this->conn, $this->institution_id);
         $row_number = 1; $rows = []; $errors = []; $seen = []; $classes = [];
@@ -2133,38 +2148,53 @@ class TimetableService {
             $rows[$row_number]['class'] = $class;
             $rows[$row_number]['program'] = $valid_technologies[$technology] ?? '';
             $rows[$row_number]['teacher'] = $valid_teachers[$teacher] ?? '';
-            if ($exists->get_result()->num_rows || isset($seen[$mapping])) {
-                $rows[$row_number] += ['status' => 'duplicate', 'note' => isset($seen[$mapping])
-                    ? 'Repeated mapping from row ' . $seen[$mapping] . '. Keep one copy in the CSV.'
-                    : 'This subject already has the same class, section and program. Edit the existing mapping to make changes.'];
+            $matches = $exists->get_result()->fetch_all(MYSQLI_ASSOC);
+            if (count($matches) > 1) { $errors[$row_number] = 'Multiple mappings match. Resolve duplicates first.'; continue; }
+            $existing = $matches[0] ?? null;
+            if (isset($seen[$mapping])) {
+                $rows[$row_number] += ['status'=>'duplicate', 'note'=>'Repeated mapping from row ' . $seen[$mapping] . '. Keep one copy in the CSV.'];
                 continue;
             }
             $catalog = $catalogByName[$key] ?? null;
-            if (!$catalog && $is_restricted_role) { $errors[$row_number] = 'Choose an existing catalog subject.'; continue; }
-            if (!empty($catalog['is_archived'])) { $errors[$row_number] = 'Restore the archived catalog subject first.'; continue; }
-            if (!$catalog && isset($codeOwners[$code])) { $errors[$row_number] = "Code $code belongs to a different subject. Check the subject name or use a unique code."; continue; }
-            if (!$catalog) {
-                $catalog = ['id'=>0, 'subject_name'=>$name, 'code'=>$code, 'subject_type'=>$type,
-                    'credit_hours'=>$credits, 'weekly_periods'=>$periods];
-                $catalogByName[$key] = $catalog;
-                if ($code !== '') $codeOwners[$code] = true;
-            }
-            $seen[$mapping] = $row_number;
+            if (!$catalog && !$existing && $is_restricted_role) { $errors[$row_number] = 'Choose an existing catalog subject.'; continue; }
+            if (!empty($catalog['is_archived']) || !empty($existing['is_archived'])) { $errors[$row_number] = 'Restore the archived subject first.'; continue; }
+
+            // Blank CSV fields retain saved mapping values, then fall back to catalog defaults for new rows.
+            $target = $rows[$row_number];
+            if ($existing) $target['teacher'] = $valid_teachers[$existing['teacher_id']] ?? '';
             $changes = [];
             foreach (['code'=>'code', 'type'=>'subject_type', 'credits'=>'credit_hours', 'periods'=>'weekly_periods'] as $field=>$column) {
-                $incoming = $rows[$row_number][$field];
-                $effective = $catalog[$column] ?? '';
-                if ($incoming !== '' && (string)$incoming !== (string)$effective) {
-                    $changes[] = "$field $incoming → " . ($effective === '' ? 'blank' : $effective);
+                $old = ($existing ?? $catalog)[$column] ?? '';
+                if (($field === 'type' && $get('type') === '') || $target[$field] === '') {
+                    $target[$field] = $old === '' && $field === 'type' ? 'theory' : $old;
                 }
-                $rows[$row_number][$field] = $effective;
+                if ($existing && (string)$target[$field] !== (string)$old) {
+                    $changes[] = $field . ' ' . ($old === '' ? 'blank' : $old) . ' → ' . $target[$field];
+                }
             }
-            $rows[$row_number]['name'] = $catalog['subject_name'];
-            $rows[$row_number] += [
-                'technology_id'=>$technology, 'teacher_id'=>$teacher, 'catalog_id'=>(int)$catalog['id'],
-                'status'=>$changes ? 'warning' : 'ready',
-                'note'=>$changes ? 'Uses catalog values. ' . implode(', ', $changes)
-                    : ($catalog['id'] ? 'Add mapping' : 'New catalog subject and mapping'),
+            $code = $target['code'];
+            $codeKey = serialize([$class, mb_strtolower($section), $technology, strtoupper($code)]);
+            if ($code !== '' && (isset($codeOwners[$codeKey]) || $this->mappingCodeTaken($code, $class, $section, $technology, (int)($existing['id'] ?? 0)))) {
+                $errors[$row_number] = "Code $code is assigned to another subject in this program, class and section. Check the name or code.";
+                continue;
+            }
+            $seen[$mapping] = $row_number;
+            if ($code !== '') $codeOwners[$codeKey] = true;
+            if ($existing && !$changes) {
+                $rows[$row_number] = $target + ['status'=>'duplicate', 'note'=>'The existing mapping already has these teaching details. Teacher unchanged.'];
+                continue;
+            }
+            if (!$catalog && !$existing) {
+                $catalogByName[$key] = ['id'=>0, 'subject_name'=>$name, 'code'=>$code, 'subject_type'=>$target['type'],
+                    'credit_hours'=>$target['credits'], 'weekly_periods'=>$target['periods']];
+            }
+            $target['name'] = $catalog['subject_name'] ?? $name;
+            $rows[$row_number] = $target + [
+                'technology_id'=>$technology, 'teacher_id'=>$teacher, 'catalog_id'=>(int)($catalog['id'] ?? 0),
+                'mapping_id'=>(int)($existing['id'] ?? 0),
+                'status'=>$existing ? 'warning' : 'ready',
+                'note'=>$existing ? 'Update this mapping only. ' . implode(', ', $changes) . '. Teacher unchanged.'
+                    : ($catalog ? 'Add mapping' : 'New catalog subject and mapping'),
             ];
         }
         fclose($handle);
@@ -2180,7 +2210,7 @@ class TimetableService {
         return ['status'=>'success', 'rows'=>array_values($rows), 'counts'=>$counts, 'digest'=>$digest];
     }
 
-    public function importSubjectsCsv(array $file, string $user_email, bool $is_restricted_role, array $user_tech_ids, ?string $expectedDigest = null, bool $includeWarnings = true): array {
+    public function importSubjectsCsv(array $file, string $user_email, bool $is_restricted_role, array $user_tech_ids, ?string $expectedDigest = null, bool $includeWarnings = false): array {
         $managed = $expectedDigest !== null;
         try {
             if ($managed) {
@@ -2190,7 +2220,7 @@ class TimetableService {
                 if (!$lock->execute() || !$lock->get_result()->num_rows) throw new RuntimeException('Institution unavailable.');
                 $lock->close();
             }
-            $plan = $this->previewSubjectsCsv($file, $is_restricted_role, $user_tech_ids);
+            $plan = $this->previewSubjectsCsv($file, $is_restricted_role, $user_tech_ids, $managed);
             if ($plan['status'] !== 'success') {
                 if ($managed) $this->conn->rollback();
                 return $plan;
@@ -2200,7 +2230,11 @@ class TimetableService {
                 return ['status'=>'error', 'message'=>'The file or subject records changed. Scan again before importing.'];
             }
             $created = 0;
+            $updated = 0;
             $skipped = $plan['counts']['duplicate'];
+            $update = $this->conn->prepare("UPDATE subjects SET code=?, subject_type=?, credit_hours=?, weekly_periods=?
+                WHERE institution_id=? AND id=? AND class_name=? AND COALESCE(section,'')=?
+                AND COALESCE(technology_id,0)=COALESCE(?,0) AND COALESCE(is_archived,0)=0");
             $warnings = $errors = $skippedRows = [];
             $excludedWarnings = $includeWarnings ? 0 : $plan['counts']['warning'];
             $insert = $this->conn->prepare("INSERT INTO subjects (institution_id, catalog_id, technology_id, subject_name, class_name, section, code, subject_type, credit_hours, weekly_periods, teacher_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
@@ -2209,7 +2243,7 @@ class TimetableService {
                 if ($row['status'] === 'error') $errors[] = $detail;
                 if ($row['status'] === 'warning') {
                     $warnings[] = $detail;
-                    if (!$includeWarnings) $row['note'] = 'Warning rows were excluded. ' . $row['note'];
+                    if (!$includeWarnings) $row['note'] = 'Updates were not selected. ' . $row['note'];
                 }
                 if ($row['status'] !== 'ready' && !($includeWarnings && $row['status'] === 'warning')) {
                     $skippedRows[] = $row;
@@ -2217,20 +2251,24 @@ class TimetableService {
                 }
                 $definition = ['subject_name'=>$row['name'], 'code'=>$row['code'] === '' ? null : $row['code'], 'subject_type'=>$row['type'],
                     'credit_hours'=>$row['credits'] ?: null, 'weekly_periods'=>$row['periods'] ?: null];
-                $resolved = $this->resolveSubjectCatalog($definition, !$is_restricted_role);
+                if ($row['mapping_id']) {
+                    $update->execute([$definition['code'], $row['type'], $definition['credit_hours'], $definition['weekly_periods'],
+                        $this->institution_id, $row['mapping_id'], $row['class'], $row['section'], $row['technology_id']]);
+                    if ($update->affected_rows !== 1) throw new RuntimeException('Mapping changed during import.');
+                    $updated++;
+                    continue;
+                }
+                $resolved = $this->resolveSubjectCatalog($definition, !$is_restricted_role, true);
                 $catalog = $resolved['catalog'] ?? [];
                 if (!$catalog || !empty($catalog['is_archived'])) throw new RuntimeException('Catalog unavailable.');
-                foreach ($definition as $field=>$value) {
-                    if ((string)$catalog[$field] !== (string)$value) throw new RuntimeException('Catalog changed during import.');
-                }
                 $insert->bind_param('iiisssssiii', $this->institution_id, $catalog['id'], $row['technology_id'], $row['name'],
                     $row['class'], $row['section'], $definition['code'], $row['type'], $definition['credit_hours'], $definition['weekly_periods'], $row['teacher_id']);
                 if (!$insert->execute()) throw new RuntimeException('Mapping could not be saved.');
                 $created++;
             }
             $insert->close();
-            if ($created && function_exists('logAdminAction')) {
-                $logged = logAdminAction($this->conn, $this->institution_id, $user_email, 'SUBJECT_IMPORT', "Imported $created subjects; skipped $skipped duplicates; " . count($errors) . " errors; $excludedWarnings excluded warnings");
+            if (($created || $updated) && function_exists('logAdminAction')) {
+                $logged = logAdminAction($this->conn, $this->institution_id, $user_email, 'SUBJECT_IMPORT', "Imported $created subjects; updated $updated mappings; skipped $skipped duplicates; " . count($errors) . " errors; $excludedWarnings excluded warnings");
                 if ($managed && !$logged) throw new RuntimeException('Unable to audit import.');
             }
             if ($managed && !$this->conn->commit()) throw new RuntimeException('Unable to commit import.');
@@ -2242,7 +2280,9 @@ class TimetableService {
         }
         $message = "Imported $created subject" . ($created === 1 ? '' : 's') . "; skipped $skipped duplicate" . ($skipped === 1 ? '' : 's') . '.';
         if ($errors) $message .= ' ' . implode(' | ', array_slice($errors, 0, 3));
-        return ['status' => $created > 0 || ($skipped > 0 && !$errors) ? 'success' : 'error',
+        if ($updated) $message .= " Updated $updated mappings.";
+        return ['status' => $created + $updated > 0 || (($skipped + $excludedWarnings) > 0 && !$errors) ? 'success' : 'error',
+            'updated' => $updated,
             'skipped_rows' => $skippedRows,
             'skipped_counts' => ['duplicate'=>$skipped, 'error'=>count($errors), 'warning'=>$excludedWarnings],
             'message' => $message, 'created' => $created, 'skipped' => $skipped, 'errors' => $errors, 'warnings' => $warnings];
@@ -2310,11 +2350,11 @@ class TimetableService {
         $subject_name = trim((string)($catalog['subject_name'] ?? ($data['subject_name'] ?? '')));
         $class_name = trim($data['class_name'] ?? '');
         $section = trim($data['section'] ?? '');
-        $code = strtoupper(trim((string)($catalog['code'] ?? ($data['code'] ?? ''))));
+        $code = strtoupper(trim((string)($data['code'] ?? ($catalog['code'] ?? ''))));
         $code_for_storage = $code !== '' ? $code : null;
-        $subject_type = strtolower(trim((string)($catalog['subject_type'] ?? ($data['subject_type'] ?? 'theory'))));
-        $credit_hours = (string)($catalog['credit_hours'] ?? ($data['credit_hours'] ?? ''));
-        $weekly_periods = (string)($catalog['weekly_periods'] ?? ($data['weekly_periods'] ?? ''));
+        $subject_type = strtolower(trim((string)($data['subject_type'] ?? ($catalog['subject_type'] ?? 'theory'))));
+        $credit_hours = (string)($data['credit_hours'] ?? ($catalog['credit_hours'] ?? ''));
+        $weekly_periods = (string)($data['weekly_periods'] ?? ($catalog['weekly_periods'] ?? ''));
         $teacher_id = !empty($data['teacher_id']) ? (int)$data['teacher_id'] : null;
         $technology_id = !empty($data['technology_id']) ? (int)$data['technology_id'] : null;
 
@@ -2366,15 +2406,19 @@ class TimetableService {
                 'subject_type' => $subject_type,
                 'credit_hours' => $credit_hours,
                 'weekly_periods' => $weekly_periods,
-            ], true);
+            ], true, true);
             if (($catalog_result['status'] ?? '') !== 'success') return $catalog_result;
             $catalog = $catalog_result['catalog'];
             $catalog_id = (int)$catalog['id'];
             $subject_name = (string)$catalog['subject_name'];
-            $code_for_storage = !empty($catalog['code']) ? (string)$catalog['code'] : null;
-            $subject_type = (string)$catalog['subject_type'];
-            $credit_hours = $catalog['credit_hours'];
-            $weekly_periods = $catalog['weekly_periods'];
+            if (!empty($catalog['is_archived'])) return ['status'=>'error','message'=>'Restore the archived subject first.'];
+            if (!isset($data['code'])) $code_for_storage = $catalog['code'];
+            if (!isset($data['subject_type'])) $subject_type = $catalog['subject_type'];
+            if (!isset($data['credit_hours'])) $credit_hours = $catalog['credit_hours'];
+            if (!isset($data['weekly_periods'])) $weekly_periods = $catalog['weekly_periods'];
+        }
+        if ($this->mappingCodeTaken($code_for_storage, $class_name, $section, $technology_id)) {
+            return ['status'=>'error','message'=>'This code is in use in the selected program, class and section.'];
         }
 
         // Check for duplicates
@@ -2533,42 +2577,22 @@ class TimetableService {
             }
         }
 
-        $catalog_id = (int)($scope['catalog_id'] ?? 0);
-        if ($code !== '') {
-            $code_check = $catalog_id > 0
-                ? $this->conn->prepare("SELECT id FROM subject_catalog WHERE institution_id = ? AND code = ? AND id != ? LIMIT 1")
-                : $this->conn->prepare("SELECT id FROM subjects WHERE institution_id = ? AND code = ? AND id != ? LIMIT 1");
-            $excluded_id = $catalog_id > 0 ? $catalog_id : $subject_id;
-            $code_check->bind_param("isi", $this->institution_id, $code, $excluded_id);
-            $code_check->execute();
-            $code_used = $code_check->get_result()->num_rows > 0;
-            $code_check->close();
-            if ($code_used) return ['status' => 'error', 'message' => "Subject code '$code' is already in use."];
+        if ($this->mappingCodeTaken($code_for_storage, $scope['class_name'], $section, $technology_id, $subject_id)) {
+            return ['status'=>'error','message'=>'This code is in use in the selected program, class and section.'];
         }
 
         $this->conn->begin_transaction();
         try {
-            if ($catalog_id > 0) {
-                $catalogUpdate = $this->conn->prepare("UPDATE subject_catalog SET subject_name = ?, code = ?, subject_type = ?, credit_hours = ?, weekly_periods = ? WHERE id = ? AND institution_id = ?");
-                $catalogUpdate->bind_param("sssiiii", $subject_name, $code_for_storage, $subject_type, $credit_hours, $weekly_periods, $catalog_id, $this->institution_id);
-                if (!$catalogUpdate->execute()) throw new RuntimeException($catalogUpdate->error);
-                $catalogUpdate->close();
-
-                $mappingUpdate = $this->conn->prepare("UPDATE subjects SET subject_name = ?, code = ?, subject_type = ?, credit_hours = ?, weekly_periods = ? WHERE catalog_id = ? AND institution_id = ?");
-                $mappingUpdate->bind_param("sssiiii", $subject_name, $code_for_storage, $subject_type, $credit_hours, $weekly_periods, $catalog_id, $this->institution_id);
-                if (!$mappingUpdate->execute()) throw new RuntimeException($mappingUpdate->error);
-                $mappingUpdate->close();
-
-                $teacherUpdate = $this->conn->prepare("UPDATE subjects SET teacher_id = ?, section = ? WHERE id = ? AND institution_id = ?");
-                $teacherUpdate->bind_param("isii", $teacher_id, $section, $subject_id, $this->institution_id);
-                if (!$teacherUpdate->execute()) throw new RuntimeException($teacherUpdate->error);
-                $teacherUpdate->close();
-            } else {
-                $stmt = $this->conn->prepare("UPDATE subjects SET subject_name = ?, code = ?, subject_type = ?, credit_hours = ?, weekly_periods = ?, teacher_id = ?, section = ? WHERE id = ? AND institution_id = ?");
-                $stmt->bind_param("sssiiisii", $subject_name, $code_for_storage, $subject_type, $credit_hours, $weekly_periods, $teacher_id, $section, $subject_id, $this->institution_id);
-                if (!$stmt->execute()) throw new RuntimeException($stmt->error);
-                $stmt->close();
+            // A legacy name edit relinks just this mapping, never renames shared subjects.
+            $resolved = $this->resolveSubjectCatalog($data, !$is_restricted_role, true);
+            $catalog = $resolved['catalog'] ?? null;
+            if (!$catalog || !empty($catalog['is_archived'])) {
+                $this->conn->rollback();
+                return ['status'=>'error', 'message'=>'Choose an active catalog subject.'];
             }
+            $stmt = $this->conn->prepare("UPDATE subjects SET catalog_id=?, subject_name=?, code=?, subject_type=?, credit_hours=?, weekly_periods=?, teacher_id=?, section=? WHERE id=? AND institution_id=?");
+            if (!$stmt->execute([$catalog['id'], $catalog['subject_name'], $code_for_storage, $subject_type, $credit_hours, $weekly_periods, $teacher_id, $section, $subject_id, $this->institution_id])) throw new RuntimeException($stmt->error);
+            $stmt->close();
             $this->conn->commit();
         } catch (Throwable $e) {
             $this->conn->rollback();
@@ -2594,7 +2618,7 @@ class TimetableService {
         $technology_id = !empty($data['technology_id']) ? (int)$data['technology_id'] : null;
         $teacher_id = !empty($data['teacher_id']) ? (int)$data['teacher_id'] : null;
 
-        $existing_stmt = $this->conn->prepare("SELECT class_name, COALESCE(section, '') AS section, technology_id FROM subjects WHERE id = ? AND institution_id = ? LIMIT 1");
+        $existing_stmt = $this->conn->prepare("SELECT catalog_id, code, subject_type, credit_hours, weekly_periods, class_name, COALESCE(section, '') AS section, technology_id FROM subjects WHERE id = ? AND institution_id = ? LIMIT 1");
         $existing_stmt->bind_param('ii', $subject_id, $this->institution_id);
         $existing_stmt->execute();
         $existing = $existing_stmt->get_result()->fetch_assoc();
@@ -2655,10 +2679,22 @@ class TimetableService {
         }
 
         $subject_name = (string)$catalog['subject_name'];
-        $code = !empty($catalog['code']) ? (string)$catalog['code'] : null;
-        $subject_type = (string)$catalog['subject_type'];
-        $credit_hours = $catalog['credit_hours'];
-        $weekly_periods = $catalog['weekly_periods'];
+        $defaults = (int)$existing['catalog_id'] === $catalog_id ? $existing : $catalog;
+        $code = strtoupper(trim((string)($data['code'] ?? $defaults['code'])));
+        $subject_type = strtolower(trim((string)($data['subject_type'] ?? $defaults['subject_type'])));
+        $credit_hours = trim((string)($data['credit_hours'] ?? $defaults['credit_hours']));
+        $weekly_periods = trim((string)($data['weekly_periods'] ?? $defaults['weekly_periods']));
+        if (!self::validSubjectCode($code) || !in_array($subject_type, ['theory','practical','both'], true)
+            || ($credit_hours !== '' && (!ctype_digit($credit_hours) || $credit_hours < 1 || $credit_hours > 20))
+            || ($weekly_periods !== '' && (!ctype_digit($weekly_periods) || $weekly_periods < 1 || $weekly_periods > 30))) {
+            return ['status'=>'error','message'=>'Check the subject code, type, credits (1–20) and weekly periods (1–30).'];
+        }
+        if ($this->mappingCodeTaken($code, $class_name, $section, $technology_id, $subject_id)) {
+            return ['status'=>'error','message'=>'This code is in use in the selected program, class and section.'];
+        }
+        $code = $code === '' ? null : $code;
+        $credit_hours = $credit_hours === '' ? null : (int)$credit_hours;
+        $weekly_periods = $weekly_periods === '' ? null : (int)$weekly_periods;
 
         $this->conn->begin_transaction();
         try {
