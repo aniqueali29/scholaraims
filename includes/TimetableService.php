@@ -1673,6 +1673,10 @@ class TimetableService {
         return ['status' => 'success', 'message' => 'Subject added to the catalog.', 'catalog_id' => (int)$catalog['id']];
     }
 
+    private static function validSubjectCode(string $code): bool {
+        return $code === '' || preg_match('~^(?=.*[A-Z0-9])[A-Z0-9 /-]{1,20}$~D', $code) === 1;
+    }
+
     private function resolveSubjectCatalog(array $data, bool $create_if_missing): array {
         $catalog_id = (int)($data['catalog_id'] ?? 0);
         if ($catalog_id > 0) {
@@ -1692,7 +1696,7 @@ class TimetableService {
         $credit_hours = trim((string)($data['credit_hours'] ?? ''));
         $weekly_periods = trim((string)($data['weekly_periods'] ?? ''));
         if ($subject_name === '') return ['status' => 'error', 'message' => 'Subject name is required.'];
-        if ($code !== '' && !preg_match('/^[A-Z0-9-]{1,20}$/', $code)) return ['status' => 'error', 'message' => 'Subject code may contain only letters, numbers, and hyphens.'];
+        if (!self::validSubjectCode($code)) return ['status' => 'error', 'message' => 'Use up to 20 letters, numbers, spaces, slashes or hyphens for the subject code.'];
         if (!in_array($subject_type, ['theory', 'practical', 'both'], true)) return ['status' => 'error', 'message' => 'Choose a valid subject type.'];
         if (($credit_hours !== '' && (!ctype_digit($credit_hours) || (int)$credit_hours < 1 || (int)$credit_hours > 20))
             || ($weekly_periods !== '' && (!ctype_digit($weekly_periods) || (int)$weekly_periods < 1 || (int)$weekly_periods > 30))) {
@@ -1997,8 +2001,29 @@ class TimetableService {
         ];
     }
 
-    /** Import subject definitions from the module's round-trip CSV format. */
-    public function importSubjectsCsv(array $file, string $user_email, bool $is_restricted_role, array $user_tech_ids): array {
+    public static function writeSubjectsCsv($stream, array $subjects): void {
+        require_once __DIR__ . '/security.php';
+        $columns = [
+            'Subject' => 'subject_name', 'Code' => 'code', 'Class' => 'class_name',
+            'Section' => 'section', 'Program' => 'tech_name', 'Program Code' => 'tech_code',
+            'Type' => 'subject_type', 'Credit Hours' => 'credit_hours',
+            'Weekly Periods' => 'weekly_periods', 'Teacher Email' => 'teacher_email',
+        ];
+        fwrite($stream, "\xEF\xBB\xBF");
+        fputcsv($stream, array_keys($columns), ',', '"', '');
+        foreach ($subjects as $subject) {
+            $row = [];
+            foreach ($columns as $key) {
+                $value = trim((string)($subject[$key] ?? ''));
+                // Preserve literal apostrophes that resemble a spreadsheet safety prefix.
+                $row[] = preg_match("/^'+[=+@-]/", $value) ? "'" . $value : sanitizeCsvCell($value);
+            }
+            fputcsv($stream, $row, ',', '"', '');
+        }
+    }
+
+    /** Read-only plan shared by the preview and the final, revalidated import. */
+    public function previewSubjectsCsv(array $file, bool $is_restricted_role, array $user_tech_ids): array {
         if ($is_restricted_role && empty($user_tech_ids)) {
             return ['status' => 'error', 'message' => 'You are not authorized to import subjects (no program assigned).'];
         }
@@ -2007,10 +2032,15 @@ class TimetableService {
         if (!$validation['valid']) return ['status' => 'error', 'message' => $validation['error']];
         $handle = fopen($file['tmp_name'], 'r');
         if (!$handle) return ['status' => 'error', 'message' => 'Unable to read the CSV file.'];
-        $header = fgetcsv($handle);
+        if (fread($handle, 3) !== "\xEF\xBB\xBF") rewind($handle);
+        $header = fgetcsv($handle, 0, ',', '"', '');
         if (!$header) { fclose($handle); return ['status' => 'error', 'message' => 'CSV header is missing.']; }
         $map = [];
         foreach ($header as $index => $name) $map[strtolower(trim((string)$name, " \t\n\r\0\x0B\xEF\xBB\xBF"))] = $index;
+        if (count($map) !== count($header)) {
+            fclose($handle);
+            return ['status' => 'error', 'message' => 'Each CSV column needs a unique heading.'];
+        }
         foreach (['subject', 'class'] as $required) {
             if (!isset($map[$required])) { fclose($handle); return ['status' => 'error', 'message' => "CSV column '$required' is required."]; }
         }
@@ -2026,7 +2056,7 @@ class TimetableService {
         $result->bind_param('i', $this->institution_id); $result->execute();
         foreach ($result->get_result()->fetch_all(MYSQLI_ASSOC) as $row) {
             $technologyId = (int)$row['id'];
-            $valid_technologies[$technologyId] = true;
+            $valid_technologies[$technologyId] = $row['name'];
             $registerTechnologyKey($technology_keys, (string)$row['name'], $technologyId);
             $registerTechnologyKey($technology_keys, (string)($row['code'] ?? ''), $technologyId);
         }
@@ -2035,21 +2065,42 @@ class TimetableService {
         $teacher_emails = [];
         foreach ($this->getSubjectTeachers($is_restricted_role, $user_tech_ids) as $row) {
             $teacherId = (int)$row['id'];
-            $valid_teachers[$teacherId] = true;
+            $valid_teachers[$teacherId] = $row['name'];
             if (trim((string)($row['email'] ?? '')) !== '') {
                 $teacher_emails[strtolower(trim((string)$row['email']))] = $teacherId;
             }
         }
 
-        $exists = $this->conn->prepare("SELECT id FROM subjects WHERE institution_id = ? AND class_name = ? AND section <=> ? AND technology_id <=> ? AND subject_name = ? LIMIT 1");
-        $insert = $this->conn->prepare("INSERT INTO subjects (institution_id, catalog_id, technology_id, subject_name, class_name, section, code, subject_type, credit_hours, weekly_periods, teacher_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $exists = $this->conn->prepare("SELECT id FROM subjects WHERE institution_id = ? AND class_name = ? AND COALESCE(section, '') = ? AND COALESCE(technology_id, 0) = COALESCE(?, 0) AND subject_name = ? LIMIT 1");
+        $catalogByName = $codeOwners = [];
+        foreach ($this->getSubjectCatalog(true) as $entry) {
+            $catalogByName[mb_strtolower($entry['subject_name'])] = $entry;
+            if (($entry['code'] ?? '') !== '') $codeOwners[strtoupper($entry['code'])] = true;
+        }
         $classService = new AcademicClassService($this->conn, $this->institution_id);
-        $created = 0; $skipped = 0; $row_number = 1; $errors = [];
-        while (($row = fgetcsv($handle)) !== false && $row_number <= 500) {
+        $row_number = 1; $rows = []; $errors = []; $seen = []; $classes = [];
+        $row_limit_reached = false;
+        $processed = 0;
+        while (($row = fgetcsv($handle, 0, ',', '"', '')) !== false) {
             $row_number++;
-            $get = static fn(string $column) => isset($map[$column], $row[$map[$column]]) ? trim((string)$row[$map[$column]]) : '';
-            $name = substr($get('subject'), 0, 100); $class = substr($get('class'), 0, 50); $section = substr($get('section'), 0, 50);
-            $code = strtoupper(substr($get('code'), 0, 20)); $type = strtolower($get('type') ?: 'theory');
+            if ($row === [null]) continue;
+            if (++$processed > 500) { $row_limit_reached = true; break; }
+            $get = static function(string $column) use ($map, $row): string {
+                $value = isset($map[$column]) ? trim((string)($row[$map[$column]] ?? '')) : '';
+                return preg_match("/^'+[=+@-]/", $value) ? substr($value, 1) : $value;
+            };
+            $name = $get('subject'); $class = $get('class'); $section = $get('section');
+            $code = strtoupper($get('code')); $type = strtolower($get('type') ?: 'theory');
+            $rows[$row_number] = [
+                'line' => $row_number, 'name' => $name, 'code' => $code, 'class' => $class, 'section' => $section,
+                'program' => $get('program code') ?: ($get('program') ?: $get('program id')),
+                'teacher' => $get('teacher email') ?: $get('teacher id'), 'type' => $type,
+                'credits' => $get('credit hours'), 'periods' => $get('weekly periods'),
+            ];
+            if (count($row) > count($header)) { $errors[$row_number] = 'Extra columns. Check commas and quotes.'; continue; }
+            if (mb_strlen($name) > 100 || mb_strlen($class) > 50 || mb_strlen($section) > 50 || strlen($code) > 20) {
+                $errors[$row_number] = "subject, class, section or code exceeds its maximum length"; continue;
+            }
             $programKey = strtolower($get('program code') ?: $get('program'));
             $technology = $programKey !== ''
                 ? ($technology_keys[$programKey] ?? null)
@@ -2058,46 +2109,143 @@ class TimetableService {
             $teacher = $teacherEmail !== ''
                 ? ($teacher_emails[$teacherEmail] ?? null)
                 : ($get('teacher id') === '' ? null : (int)$get('teacher id'));
+            foreach (['credit hours', 'weekly periods', 'program id', 'teacher id'] as $numeric) {
+                if ($get($numeric) !== '' && (!ctype_digit($get($numeric)) || (int)$get($numeric) < 1)) {
+                    $errors[$row_number] = "invalid $numeric. Enter a positive whole number.";
+                    continue 2;
+                }
+            }
             $credits = $get('credit hours') === '' ? null : (int)$get('credit hours');
             $periods = $get('weekly periods') === '' ? null : (int)$get('weekly periods');
-            if ($name === '' || $class === '') { $errors[] = "Row $row_number: subject and class are required"; continue; }
-            $classResolution = $classService->resolveForWrite($class);
-            if (!$classResolution['valid']) { $errors[] = "Row $row_number: " . $classResolution['message']; continue; }
+            if ($name === '' || $class === '') { $errors[$row_number] = "subject and class are required"; continue; }
+            $classResolution = $classes[$class] ??= $classService->resolveForWrite($class);
+            if (!$classResolution['valid']) { $errors[$row_number] = "" . $classResolution['message']; continue; }
             $class = $classResolution['class_name'];
-            if ($code !== '' && !preg_match('/^[A-Z0-9-]+$/', $code)) { $errors[] = "Row $row_number: invalid code"; continue; }
-            if (!in_array($type, ['theory', 'practical', 'both'], true)) { $errors[] = "Row $row_number: invalid type"; continue; }
-            if (($programKey !== '' && !$technology) || ($technology && !isset($valid_technologies[$technology])) || ($is_restricted_role && (!$technology || !in_array($technology, $user_tech_ids, true)))) { $errors[] = "Row $row_number: invalid program"; continue; }
-            if (($teacherEmail !== '' && !$teacher) || ($teacher && !isset($valid_teachers[$teacher]))) { $errors[] = "Row $row_number: invalid teacher"; continue; }
-            if (($credits !== null && ($credits < 1 || $credits > 20)) || ($periods !== null && ($periods < 1 || $periods > 30))) { $errors[] = "Row $row_number: hours/periods out of range"; continue; }
-            $catalogResult = $this->resolveSubjectCatalog([
-                'subject_name' => $name,
-                'code' => $code,
-                'subject_type' => $type,
-                'credit_hours' => $credits,
-                'weekly_periods' => $periods,
-            ], !$is_restricted_role);
-            if (($catalogResult['status'] ?? '') !== 'success') { $errors[] = "Row $row_number: " . ($catalogResult['message'] ?? 'invalid catalog subject'); continue; }
-            $catalog = $catalogResult['catalog'];
-            $catalogId = (int)$catalog['id'];
-            $name = (string)$catalog['subject_name'];
-            $code = (string)($catalog['code'] ?? '');
-            $type = (string)$catalog['subject_type'];
-            $credits = $catalog['credit_hours'];
-            $periods = $catalog['weekly_periods'];
-            $exists->bind_param('issis', $this->institution_id, $class, $section, $technology, $name); $exists->execute();
-            if ($exists->get_result()->num_rows) { $skipped++; continue; }
-            $code_value = $code === '' ? null : $code;
-            $insert->bind_param('iiisssssiii', $this->institution_id, $catalogId, $technology, $name, $class, $section, $code_value, $type, $credits, $periods, $teacher);
-            if ($insert->execute()) $created++; else $errors[] = "Row $row_number: database rejected the row";
+            if (!self::validSubjectCode($code)) { $errors[$row_number] = "invalid code. Use letters, numbers, spaces, slashes or hyphens."; continue; }
+            if (!in_array($type, ['theory', 'practical', 'both'], true)) { $errors[$row_number] = "invalid type"; continue; }
+            if (($programKey !== '' && !$technology) || ($technology && !isset($valid_technologies[$technology])) || ($is_restricted_role && (!$technology || !in_array($technology, $user_tech_ids, true)))) { $errors[$row_number] = "invalid program. Check Program Code and your assigned programs."; continue; }
+            if (($teacherEmail !== '' && !$teacher) || ($teacher && !isset($valid_teachers[$teacher]))) { $errors[$row_number] = "invalid teacher"; continue; }
+            if (($credits !== null && ($credits < 1 || $credits > 20)) || ($periods !== null && ($periods < 1 || $periods > 30))) { $errors[$row_number] = "hours/periods out of range"; continue; }
+            $key = mb_strtolower($name);
+            $mapping = serialize([$key, $class, mb_strtolower($section), $technology]);
+            $exists->bind_param('issis', $this->institution_id, $class, $section, $technology, $name);
+            $exists->execute();
+            $rows[$row_number]['class'] = $class;
+            $rows[$row_number]['program'] = $valid_technologies[$technology] ?? '';
+            $rows[$row_number]['teacher'] = $valid_teachers[$teacher] ?? '';
+            if ($exists->get_result()->num_rows || isset($seen[$mapping])) {
+                $rows[$row_number] += ['status' => 'duplicate', 'note' => isset($seen[$mapping])
+                    ? 'Repeated mapping from row ' . $seen[$mapping] . '. Keep one copy in the CSV.'
+                    : 'This subject already has the same class, section and program. Edit the existing mapping to make changes.'];
+                continue;
+            }
+            $catalog = $catalogByName[$key] ?? null;
+            if (!$catalog && $is_restricted_role) { $errors[$row_number] = 'Choose an existing catalog subject.'; continue; }
+            if (!empty($catalog['is_archived'])) { $errors[$row_number] = 'Restore the archived catalog subject first.'; continue; }
+            if (!$catalog && isset($codeOwners[$code])) { $errors[$row_number] = "Code $code belongs to a different subject. Check the subject name or use a unique code."; continue; }
+            if (!$catalog) {
+                $catalog = ['id'=>0, 'subject_name'=>$name, 'code'=>$code, 'subject_type'=>$type,
+                    'credit_hours'=>$credits, 'weekly_periods'=>$periods];
+                $catalogByName[$key] = $catalog;
+                if ($code !== '') $codeOwners[$code] = true;
+            }
+            $seen[$mapping] = $row_number;
+            $changes = [];
+            foreach (['code'=>'code', 'type'=>'subject_type', 'credits'=>'credit_hours', 'periods'=>'weekly_periods'] as $field=>$column) {
+                $incoming = $rows[$row_number][$field];
+                $effective = $catalog[$column] ?? '';
+                if ($incoming !== '' && (string)$incoming !== (string)$effective) {
+                    $changes[] = "$field $incoming → " . ($effective === '' ? 'blank' : $effective);
+                }
+                $rows[$row_number][$field] = $effective;
+            }
+            $rows[$row_number]['name'] = $catalog['subject_name'];
+            $rows[$row_number] += [
+                'technology_id'=>$technology, 'teacher_id'=>$teacher, 'catalog_id'=>(int)$catalog['id'],
+                'status'=>$changes ? 'warning' : 'ready',
+                'note'=>$changes ? 'Uses catalog values. ' . implode(', ', $changes)
+                    : ($catalog['id'] ? 'Add mapping' : 'New catalog subject and mapping'),
+            ];
         }
-        $row_limit_reached = !feof($handle);
-        if ($row_limit_reached) $errors[] = 'Import stopped at the 500-row limit.';
-        fclose($handle); $exists->close(); $insert->close();
-        if (function_exists('logAdminAction')) logAdminAction($this->conn, $this->institution_id, $user_email, 'SUBJECT_IMPORT', "Imported $created subjects; skipped $skipped duplicates; " . count($errors) . ' errors');
+        fclose($handle);
+        $exists->close();
+        if ($row_limit_reached || !$processed) {
+            return ['status'=>'error', 'message'=>$row_limit_reached
+                ? 'Import stopped at the 500-row limit. Split the file and scan again.'
+                : 'The file contains no subject rows. Add mappings below the header.'];
+        }
+        foreach ($errors as $line => $error) $rows[$line] += ['status'=>'error', 'note'=>$error];
+        $counts = array_replace(['ready'=>0, 'warning'=>0, 'duplicate'=>0, 'error'=>0], array_count_values(array_column($rows, 'status')));
+        $digest = hash('sha256', serialize([$this->institution_id, hash_file('sha256', $file['tmp_name']), $rows]));
+        return ['status'=>'success', 'rows'=>array_values($rows), 'counts'=>$counts, 'digest'=>$digest];
+    }
+
+    public function importSubjectsCsv(array $file, string $user_email, bool $is_restricted_role, array $user_tech_ids, ?string $expectedDigest = null, bool $includeWarnings = true): array {
+        $managed = $expectedDigest !== null;
+        try {
+            if ($managed) {
+                if (!$this->conn->begin_transaction()) throw new RuntimeException('Cannot start subject import.');
+                $lock = $this->conn->prepare('SELECT id FROM institutions WHERE id=? FOR UPDATE');
+                $lock->bind_param('i', $this->institution_id);
+                if (!$lock->execute() || !$lock->get_result()->num_rows) throw new RuntimeException('Institution unavailable.');
+                $lock->close();
+            }
+            $plan = $this->previewSubjectsCsv($file, $is_restricted_role, $user_tech_ids);
+            if ($plan['status'] !== 'success') {
+                if ($managed) $this->conn->rollback();
+                return $plan;
+            }
+            if ($managed && !hash_equals($expectedDigest, $plan['digest'])) {
+                $this->conn->rollback();
+                return ['status'=>'error', 'message'=>'The file or subject records changed. Scan again before importing.'];
+            }
+            $created = 0;
+            $skipped = $plan['counts']['duplicate'];
+            $warnings = $errors = $skippedRows = [];
+            $excludedWarnings = $includeWarnings ? 0 : $plan['counts']['warning'];
+            $insert = $this->conn->prepare("INSERT INTO subjects (institution_id, catalog_id, technology_id, subject_name, class_name, section, code, subject_type, credit_hours, weekly_periods, teacher_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            foreach ($plan['rows'] as $row) {
+                $detail = 'Row ' . $row['line'] . ': ' . $row['note'];
+                if ($row['status'] === 'error') $errors[] = $detail;
+                if ($row['status'] === 'warning') {
+                    $warnings[] = $detail;
+                    if (!$includeWarnings) $row['note'] = 'Warning rows were excluded. ' . $row['note'];
+                }
+                if ($row['status'] !== 'ready' && !($includeWarnings && $row['status'] === 'warning')) {
+                    $skippedRows[] = $row;
+                    continue;
+                }
+                $definition = ['subject_name'=>$row['name'], 'code'=>$row['code'] === '' ? null : $row['code'], 'subject_type'=>$row['type'],
+                    'credit_hours'=>$row['credits'] ?: null, 'weekly_periods'=>$row['periods'] ?: null];
+                $resolved = $this->resolveSubjectCatalog($definition, !$is_restricted_role);
+                $catalog = $resolved['catalog'] ?? [];
+                if (!$catalog || !empty($catalog['is_archived'])) throw new RuntimeException('Catalog unavailable.');
+                foreach ($definition as $field=>$value) {
+                    if ((string)$catalog[$field] !== (string)$value) throw new RuntimeException('Catalog changed during import.');
+                }
+                $insert->bind_param('iiisssssiii', $this->institution_id, $catalog['id'], $row['technology_id'], $row['name'],
+                    $row['class'], $row['section'], $definition['code'], $row['type'], $definition['credit_hours'], $definition['weekly_periods'], $row['teacher_id']);
+                if (!$insert->execute()) throw new RuntimeException('Mapping could not be saved.');
+                $created++;
+            }
+            $insert->close();
+            if ($created && function_exists('logAdminAction')) {
+                $logged = logAdminAction($this->conn, $this->institution_id, $user_email, 'SUBJECT_IMPORT', "Imported $created subjects; skipped $skipped duplicates; " . count($errors) . " errors; $excludedWarnings excluded warnings");
+                if ($managed && !$logged) throw new RuntimeException('Unable to audit import.');
+            }
+            if ($managed && !$this->conn->commit()) throw new RuntimeException('Unable to commit import.');
+        } catch (Throwable $e) {
+            if (!$managed) throw $e;
+            $this->conn->rollback();
+            error_log('Subject import failed, code ' . $e->getCode());
+            return ['status'=>'error','message'=>'Import could not be confirmed. Check the subject list and scan again.'];
+        }
         $message = "Imported $created subject" . ($created === 1 ? '' : 's') . "; skipped $skipped duplicate" . ($skipped === 1 ? '' : 's') . '.';
-        if ($errors) $message .= ' ' . implode(' | ', array_slice($errors, 0, 3)) . (count($errors) > 3 ? ' | More errors omitted.' : '');
-        if ($row_limit_reached && !str_contains($message, 'Import stopped at the 500-row limit.')) $message .= ' Import stopped at the 500-row limit.';
-        return ['status' => $created > 0 ? 'success' : 'error', 'message' => $message];
+        if ($errors) $message .= ' ' . implode(' | ', array_slice($errors, 0, 3));
+        return ['status' => $created > 0 || ($skipped > 0 && !$errors) ? 'success' : 'error',
+            'skipped_rows' => $skippedRows,
+            'skipped_counts' => ['duplicate'=>$skipped, 'error'=>count($errors), 'warning'=>$excludedWarnings],
+            'message' => $message, 'created' => $created, 'skipped' => $skipped, 'errors' => $errors, 'warnings' => $warnings];
     }
 
     /** Archive or restore a subject without disturbing dependent academic records. */
@@ -2150,7 +2298,7 @@ class TimetableService {
         return ['status' => 'success', 'message' => $archived ? 'Subject archived. Historical records were retained.' : 'Subject restored successfully.'];
     }
 
-    /** Add a subject, then schedule it through the canonical slot policy. */
+    /** Create an unscheduled subject mapping. Timetable slots are added separately. */
     public function addSubject(int $user_id, string $user_email, array $data, bool $is_restricted_role, array $user_tech_ids): array {
         $catalog_id = (int)($data['catalog_id'] ?? 0);
         $catalog = null;
@@ -2180,8 +2328,8 @@ class TimetableService {
         }
         $class_name = $classResolution['class_name'];
 
-        if ($code !== '' && !preg_match('/^[A-Z0-9-]{1,20}$/', $code)) {
-            return ['status' => 'error', 'message' => 'Subject code may contain only letters, numbers, and hyphens.'];
+        if (!self::validSubjectCode($code)) {
+            return ['status' => 'error', 'message' => 'Use up to 20 letters, numbers, spaces, slashes or hyphens for the subject code.'];
         }
 
         if (!in_array($subject_type, ['theory', 'practical', 'both'], true)) {
@@ -2295,67 +2443,8 @@ class TimetableService {
                 logAdminAction($this->conn, $this->institution_id, $user_email, "SUBJECT_ADD", $log_details);
             }
 
-            $day = $data['day'] ?? '';
-            $start_time = $data['start_time'] ?? '';
-            $end_time = $data['end_time'] ?? '';
-            $schedule = null;
-            $message = 'Subject added successfully.';
-
-            if (!empty($day) && !empty($start_time) && !empty($end_time)) {
-                if (strtotime($end_time) > strtotime($start_time)) {
-                    $schedule = ['day' => $day, 'start_time' => $start_time, 'end_time' => $end_time];
-                } else {
-                    $message = 'Subject added, but scheduling was skipped: end time must be after start time.';
-                }
-            } else {
-                $count_q = "SELECT COUNT(*) as cnt FROM subjects WHERE institution_id = ? AND class_name = ?";
-                $count_p = [$this->institution_id, $class_name];
-                $count_t = "is";
-                if ($section !== '') {
-                    $count_q .= " AND section = ?";
-                    $count_p[] = $section;
-                    $count_t .= "s";
-                } else {
-                    $count_q .= " AND (section = '' OR section IS NULL)";
-                }
-                $count_stmt = $this->conn->prepare($count_q);
-                $count_stmt->bind_param($count_t, ...$count_p);
-                $count_stmt->execute();
-                $subject_count = $count_stmt->get_result()->fetch_assoc()['cnt'] ?? 1;
-                $count_stmt->close();
-
-                $days_list = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-                $slots_per_day = 8; // 8 AM to 4 PM
-
-                $day_idx = (int)floor(($subject_count - 1) / $slots_per_day);
-                $target_day = $days_list[$day_idx % 7];
-                $slot_offset = ($subject_count - 1) % $slots_per_day;
-
-                $start_hour  = 8 + $slot_offset;
-                $auto_start  = sprintf('%02d:00:00', $start_hour);
-                $auto_end    = sprintf('%02d:00:00', $start_hour + 1);
-                $schedule = ['day' => $target_day, 'start_time' => $auto_start, 'end_time' => $auto_end];
-            }
-
             $this->conn->commit();
-
-            if ($schedule !== null) {
-                $slot_result = $this->saveSlot($user_id, $user_email, [
-                    'class_name' => $class_name,
-                    'section' => $section,
-                    'subject_id' => $new_subject_id,
-                    'technology_id' => $technology_id,
-                    'staff_id' => $teacher_id,
-                    'day' => $schedule['day'],
-                    'start_time' => $schedule['start_time'],
-                    'end_time' => $schedule['end_time']
-                ], $is_restricted_role, $user_tech_ids);
-                $message = ($slot_result['status'] ?? '') === 'success'
-                    ? "Subject added and scheduled for {$schedule['day']}."
-                    : 'Subject added, but scheduling was skipped: ' . ($slot_result['message'] ?? 'validation failed.');
-            }
-
-            return ['status' => 'success', 'message' => $message, 'subject_id' => $new_subject_id];
+            return ['status' => 'success', 'message' => 'Subject added successfully.', 'subject_id' => $new_subject_id];
         } catch (Exception $e) {
             $this->conn->rollback();
             error_log("Subject creation exception for institution {$this->institution_id}: {$e->getMessage()}");
@@ -2378,7 +2467,7 @@ class TimetableService {
         $teacher_id = !empty($data['teacher_id']) ? (int)$data['teacher_id'] : null;
 
         if ($subject_id <= 0 || $subject_name === '') return ['status' => 'error', 'message' => 'Subject name is required.'];
-        if ($code !== '' && !preg_match('/^[A-Z0-9-]{1,20}$/', $code)) return ['status' => 'error', 'message' => 'Subject code may contain only letters, numbers, and hyphens.'];
+        if (!self::validSubjectCode($code)) return ['status' => 'error', 'message' => 'Use up to 20 letters, numbers, spaces, slashes or hyphens for the subject code.'];
         if (!in_array($subject_type, ['theory', 'practical', 'both'], true)) return ['status' => 'error', 'message' => 'Choose a valid subject type.'];
         if (($credit_hours !== '' && (!ctype_digit($credit_hours) || (int)$credit_hours < 1 || (int)$credit_hours > 20))
             || ($weekly_periods !== '' && (!ctype_digit($weekly_periods) || (int)$weekly_periods < 1 || (int)$weekly_periods > 30))) {

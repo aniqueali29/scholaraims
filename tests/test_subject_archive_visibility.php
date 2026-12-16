@@ -27,6 +27,8 @@ try {
     $subjectCountBefore = (new TimetableService($conn, $institutionId))->getClassManagementOverview()['total_subjects'];
     $suffix = strtoupper(bin2hex(random_bytes(4)));
     $className = 'DEV_TEST_ARCHIVE_' . $suffix;
+    $classFixture = $conn->prepare('INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES (?, ?, 1, 993, 1)');
+    archive_visibility_assert($classFixture->execute([$institutionId, $className]), 'Could not create the active class fixture.');
     $activeName = 'DEV_TEST_ACTIVE_' . $suffix;
     $assignedName = 'DEV_TEST_ASSIGNED_' . $suffix;
     $archivedName = 'DEV_TEST_ARCHIVED_' . $suffix;
@@ -70,7 +72,7 @@ try {
     archive_visibility_assert(!in_array($activeId, $assignedIds, true), 'Teacher filter included an unassigned subject.');
 
     $subjectLists = [
-        'timetable' => (new TimetableService($conn, $institutionId))->getFilterOptions()['subjects'],
+        'timetable' => (new TimetableService($conn, $institutionId))->getFilterOptions(null, 'super_admin')['subjects'],
         'attendance' => (new AttendanceService($conn, $institutionId))->getAllSubjects(),
         'homework' => (new HomeworkService($conn, $institutionId))->getAllSubjects(),
         'quiz' => (new QuizService($conn, $institutionId))->getSubjects(),

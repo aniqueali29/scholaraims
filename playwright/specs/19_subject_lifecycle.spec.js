@@ -35,7 +35,8 @@ async function postSubjectForm(page, fields) {
     formData.append('csrf_token', csrfToken);
     formData.append('ajax', '1');
 
-    const response = await fetch('subjects.php?ajax=1', {
+    const endpoint = formFields.action === 'save_slot' ? 'timetables.php' : 'subjects.php';
+    const response = await fetch(endpoint + '?ajax=1', {
       method: 'POST',
       headers: { 'X-Requested-With': 'XMLHttpRequest' },
       body: formData,
@@ -155,9 +156,9 @@ test.describe('Phase 2.2 — Subject lifecycle', () => {
     await addForm.locator('[name="technology_id"]').selectOption(technologyId, { force: true });
 
     const sectionOptions = addForm.locator('[name="section"] option:not([value=""]):not([disabled])');
-    if (await sectionOptions.count()) {
-      await addForm.locator('[name="section"]').selectOption(await sectionOptions.first().getAttribute('value'), { force: true });
-    }
+    await expect(sectionOptions.first()).toBeAttached();
+    const section = await sectionOptions.first().getAttribute('value');
+    await addForm.locator('[name="section"]').selectOption(section, { force: true });
 
     const teacherSelect = addForm.locator('[name="teacher_id"]');
     const teacherId = await selectFirstValue(teacherSelect);
@@ -171,6 +172,7 @@ test.describe('Phase 2.2 — Subject lifecycle', () => {
       credit_hours: 3,
       weekly_periods: 4,
       class_name: className,
+      section,
       technology_id: technologyId,
       teacher_id: teacherId,
     });
@@ -184,6 +186,7 @@ test.describe('Phase 2.2 — Subject lifecycle', () => {
     await expect(subjectCard).toContainText(initialCode);
     await expect(subjectCard).toContainText(teacherName);
     await expect(subjectCard).toContainText('3 credits · 4 periods/week');
+    await expect(subjectCard).toContainText('Unscheduled');
 
     const updatedCatalog = await postSubjectForm(page, {
       action: 'add_catalog_subject',
@@ -222,6 +225,11 @@ test.describe('Phase 2.2 — Subject lifecycle', () => {
     await expect(subjectCard).toContainText('5 credits · 6 periods/week');
     await expect(subjectCard).not.toContainText(teacherName);
 
+    const scheduled = await postSubjectForm(page, {
+      action: 'save_slot', subject_id: subjectId, class_name: className, technology_id: technologyId,
+      section, day: 'Sunday', start_time: '07:00', end_time: '07:15',
+    });
+    expect(scheduled.status, scheduled.message).toBe('success');
     const archiveResult = await postSubjectAction(page, 'archive_subject', subjectId);
     expect(archiveResult.status).toBe('error');
     expect(archiveResult.message).toMatch(/timetable.*slot/i);
@@ -267,6 +275,11 @@ test.describe('Phase 2.2 — Subject lifecycle', () => {
       buffer: Buffer.from(csv, 'utf8'),
     });
 
+    await importModal.getByRole('button', { name: 'Scan & Preview' }).click();
+    await expect(importModal.locator('tbody tr')).toHaveCount(5);
+    await importModal.locator('[data-review-filter="error"]').click();
+    await expect(importModal.locator('tbody tr:visible')).toHaveCount(3);
+    await expect(importModal.getByRole('button', { name: 'Import 1 mapping' })).toBeEnabled();
     const [importResponse] = await Promise.all([
       page.waitForResponse(response => response.url().includes('subjects.php?ajax=1') && response.request().method() === 'POST'),
       importModal.locator('button[type="submit"]').click(),
@@ -277,6 +290,14 @@ test.describe('Phase 2.2 — Subject lifecycle', () => {
     expect(importResult.message).toContain('Row 4: invalid program');
     expect(importResult.message).toContain('Row 5: invalid teacher');
     expect(importResult.message).toContain('Row 6: subject and class are required');
+    await expect(importModal.getByRole('status')).toContainText('1 imported · 4 skipped');
+    await expect(importModal.locator('tbody tr')).toHaveCount(4);
+    await importModal.locator('[data-review-filter=duplicate]').click();
+    await expect(importModal.locator('tbody tr:visible')).toContainText('Repeated mapping from row 2');
+    await importModal.locator('[data-review-filter=error]').click();
+    await expect(importModal.locator('tbody tr:visible')).toHaveCount(3);
+    await expect(importModal.locator('tbody tr:visible').first()).toContainText('invalid program');
+    await importModal.getByRole('button', {name: 'Close', exact: true}).last().click();
 
     await page.waitForTimeout(300);
     await loadSubjects(page, subjectName);

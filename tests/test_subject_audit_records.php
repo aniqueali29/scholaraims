@@ -54,9 +54,13 @@ try {
     }
     $classFixture->close();
 
+    $sectionFixture = $conn->prepare("INSERT INTO academic_class_sections (institution_id, class_name, section, is_active) VALUES (?, ?, 'A', 1)");
+    $sectionFixture->execute([$institutionId, $sourceClass]);
+    $sectionFixtureId = $conn->insert_id;
     $created = $service->addSubject($teacherId, $auditEmail, [
         'subject_name' => $initialName,
         'class_name' => $sourceClass,
+        'section' => 'A',
         'technology_id' => $technologyId,
         'code' => $code,
         'subject_type' => 'theory',
@@ -65,6 +69,9 @@ try {
     ], false, []);
     audit_assert($created['status'] === 'success', $created['message']);
     $sourceId = (int)$created['subject_id'];
+    $slots = $conn->prepare('SELECT COUNT(*) FROM timetables WHERE institution_id = ? AND subject_id = ?');
+    $slots->execute([$institutionId, $sourceId]);
+    audit_assert((int)$slots->get_result()->fetch_column() === 0, 'Adding a subject must not create a timetable slot.');
 
     $assigned = $service->updateSubject($sourceId, $auditEmail, [
         'subject_name' => $updatedName,
@@ -88,6 +95,14 @@ try {
 
     audit_assert($service->setSubjectArchiveStatus($sourceId, true, $auditEmail)['status'] === 'success', 'Archive failed.');
     audit_assert($service->setSubjectArchiveStatus($sourceId, false, $auditEmail)['status'] === 'success', 'Restore failed.');
+    $manual = $service->saveSlot($teacherId, $auditEmail, [
+        'class_name' => $sourceClass, 'section' => 'A', 'technology_id' => $technologyId,
+        'subject_id' => $sourceId, 'day' => 'Monday', 'start_time' => '08:00', 'end_time' => '09:00',
+    ]);
+    audit_assert($manual['status'] === 'success', $manual['message']);
+    $slots->execute([$institutionId, $sourceId]);
+    audit_assert((int)$slots->get_result()->fetch_column() === 1, 'Manual scheduling should create exactly one slot.');
+    $slots->close();
 
     $csvPath = tempnam(sys_get_temp_dir(), 'sa_subject_audit_');
     audit_assert($csvPath !== false, 'Unable to create import fixture.');
@@ -142,6 +157,9 @@ try {
         $deleteSubjects->bind_param('iss', $institutionId, $pattern, $pattern);
         $deleteSubjects->execute();
         $deleteSubjects->close();
+        if (!empty($sectionFixtureId)) {
+            $conn->prepare('DELETE FROM academic_class_sections WHERE institution_id = ? AND id = ?')->execute([$institutionId, $sectionFixtureId]);
+        }
         foreach ($academicClassIds as $academicClassId) {
             $deleteClass = $conn->prepare('DELETE FROM academic_classes WHERE id = ? AND institution_id = ?');
             $deleteClass->bind_param('ii', $academicClassId, $institutionId);
