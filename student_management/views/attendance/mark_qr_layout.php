@@ -45,7 +45,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                 <i class="fa-solid fa-circle-info"></i>
             </div>
             <h3 class="fw-bold text-dark mb-2">Already Marked</h3>
-            <p class="text-muted mb-4">Hello <strong><?php echo htmlspecialchars($res['student_name']); ?></strong>, your attendance for <strong><?php echo htmlspecialchars($res['class_info']); ?></strong> is already recorded for today.</p>
+            <p class="text-muted mb-4">Hello <strong><?php echo htmlspecialchars($res['student_name']); ?></strong>, your attendance for <strong><?php echo htmlspecialchars($res['class_info']); ?></strong> is already marked <?= htmlspecialchars($res['status'] ?? 'recorded') ?> for this lecture.</p>
         <?php else: ?>
             <div class="status-icon success">
                 <i class="fa-solid fa-circle-check"></i>

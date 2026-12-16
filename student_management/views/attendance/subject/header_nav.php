@@ -29,7 +29,7 @@ require_once __DIR__ . '/../../layout/page_header.php';
         <button type="button" data-attendance-action="load-module" data-module="attendance.php?date=<?php echo htmlspecialchars(date('Y-m-d', strtotime($selected_date . ' -1 day')), ENT_QUOTES, 'UTF-8'); ?>&class=<?php echo htmlspecialchars(urlencode($class_filter), ENT_QUOTES, 'UTF-8'); ?>&section=<?php echo htmlspecialchars(urlencode($section_filter), ENT_QUOTES, 'UTF-8'); ?>&subject=<?php echo (int)$subject_filter; ?>" class="date-nav-btn" title="Previous Day">
             <i class="fas fa-chevron-left"></i>
         </button>
-        <input type="date" id="attendanceDateInput" class="attendance-date-input" value="<?php echo htmlspecialchars($selected_date); ?>">
+        <input type="date" id="attendanceDateInput" data-today="<?= date('Y-m-d') ?>" max="<?= date('Y-m-d') ?>" class="attendance-date-input" value="<?php echo htmlspecialchars($selected_date); ?>">
         <button type="button" data-attendance-action="load-module" data-module="attendance.php?date=<?php echo htmlspecialchars(date('Y-m-d', strtotime($selected_date . ' +1 day')), ENT_QUOTES, 'UTF-8'); ?>&class=<?php echo htmlspecialchars(urlencode($class_filter), ENT_QUOTES, 'UTF-8'); ?>&section=<?php echo htmlspecialchars(urlencode($section_filter), ENT_QUOTES, 'UTF-8'); ?>&subject=<?php echo (int)$subject_filter; ?>" class="date-nav-btn" title="Next Day">
             <i class="fas fa-chevron-right"></i>
         </button>

@@ -63,7 +63,7 @@
         
         <div class="alert alert-light border small text-muted d-flex align-items-start rounded-3 mb-0">
             <i class="fas fa-info-circle me-2 mt-1 text-primary"></i> 
-            <div>Stats calculate in real-time as you mark attendance. Don't forget to save changes!</div>
+            <div>Save manual changes before leaving. Individual and QR marks save automatically.</div>
         </div>
     </div>
 </div>

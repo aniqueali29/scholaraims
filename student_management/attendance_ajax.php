@@ -50,6 +50,10 @@ try {
     $attendanceService = new AttendanceService($conn, $institution_id, $active_session_id, $user_id, (string)($_SESSION['role'] ?? ''));
     $action = $_POST['action'] ?? '';
 
+    $lecture = AttendanceService::lectureTime($_POST['lecture_start'] ?? '');
+    $shift = trim($_POST['schedule_shift'] ?? '');
+    $requested = ['new_only' => true, 'lecture_start' => $lecture, 'class_name' => trim($_POST['class_name'] ?? ''), 'section' => trim($_POST['section'] ?? ''),
+        'technology_id' => (int)($_POST['technology_id'] ?? 0), 'schedule_shift' => $shift];
     $writeActions = ['create_session', 'stop_qr_session', 'mark_individual', 'mark_remaining_absent', 'mark_multi_roll'];
     if (in_array($action, $writeActions, true) && !checkPermission('attendance')) {
         http_response_code(403);
@@ -65,6 +69,18 @@ try {
         if ($d > new DateTime('today')) throw new Exception('Cannot process future dates.');
         return $date;
     };
+
+    if (in_array($action, ['mark_remaining_absent', 'get_unmarked_count'], true) && isset($_POST['qr_token'])) {
+        $qrScope = $attendanceService->activeQrRoster((string)$_POST['qr_token']);
+        $lecture = $qrScope['lecture_start'];
+        $shift = $qrScope['schedule_shift'];
+        $_POST = $qrScope + ['date' => date('Y-m-d')] + $_POST;
+    }
+
+    if ($lecture === '' && (in_array($action, ['mark_individual','mark_multi_roll','mark_remaining_absent'], true)
+        || ($action === 'create_session' && !empty($_POST['timetable_override'])))) {
+        throw new DomainException('Select a lecture start time.');
+    }
 
     $host = $_SERVER['SERVER_NAME'] ?? $_SERVER['HTTP_HOST'];
     $phpSelfDir = dirname($_SERVER['PHP_SELF']);
@@ -90,7 +106,7 @@ try {
                     $phpSelfDir,
                     $overrideRequested,
                     trim($_POST['override_reason'] ?? ''),
-                    trim($_POST['schedule_shift'] ?? '')
+                    $shift, $lecture
                 );
             } catch (DomainException $e) {
                 $res = ['success' => false, 'message' => $e->getMessage()];
@@ -109,7 +125,7 @@ try {
             break;
 
         case 'search_student':
-            $res = $attendanceService->searchStudents(trim($_POST['query'] ?? ''), $_POST['class_name'] ?? $_POST['class'] ?? '', trim($_POST['section'] ?? ''), intval($_POST['technology_id'] ?? $_POST['technology'] ?? 0), $validateDate($_POST['date'] ?? date('Y-m-d')), intval($_POST['subject_id'] ?? 0));
+            $res = $attendanceService->searchStudents(trim($_POST['query'] ?? ''), $_POST['class_name'] ?? $_POST['class'] ?? '', trim($_POST['section'] ?? ''), intval($_POST['technology_id'] ?? $_POST['technology'] ?? 0), $validateDate($_POST['date'] ?? date('Y-m-d')), intval($_POST['subject_id'] ?? 0), $shift, $lecture);
             ob_clean(); echo json_encode($res);
             break;
 
@@ -118,17 +134,17 @@ try {
             if (!$rateCheck['allowed']) {
                 ob_clean(); echo json_encode(['success' => false, 'message' => 'Action blocked: Too many requests.']); exit;
             }
-            $res = $attendanceService->markIndividual(intval($_POST['student_id'] ?? 0), $_POST['status'] ?? 'present', $_POST['remarks'] ?? '', $validateDate($_POST['date'] ?? date('Y-m-d')), intval($_POST['subject_id'] ?? 0));
+            $res = $attendanceService->markIndividual(intval($_POST['student_id'] ?? 0), $_POST['status'] ?? 'present', $_POST['remarks'] ?? '', $validateDate($_POST['date'] ?? date('Y-m-d')), intval($_POST['subject_id'] ?? 0), $requested);
             ob_clean(); echo json_encode($res);
             break;
 
         case 'get_daily_stats':
-            $stats = $attendanceService->getAttendanceStats($_POST['date'] ?? date('Y-m-d'), intval($_POST['subject_id'] ?? 0), $_POST['class_name'] ?? $_POST['class'] ?? '', $_POST['section'] ?? '', intval($_POST['technology_id'] ?? $_POST['technology'] ?? 0));
+            $stats = $attendanceService->getAttendanceStats($_POST['date'] ?? date('Y-m-d'), intval($_POST['subject_id'] ?? 0), $_POST['class_name'] ?? $_POST['class'] ?? '', $_POST['section'] ?? '', intval($_POST['technology_id'] ?? $_POST['technology'] ?? 0), $shift, $lecture);
             ob_clean(); echo json_encode(['success' => true, 'stats' => $stats]);
             break;
 
         case 'get_subjects':
-            $subjects = $attendanceService->getTimetableSubjects($_POST['class_name'] ?? '', trim($_POST['section'] ?? ''), $_POST['day_of_week'] ?? '', intval($_POST['technology_id'] ?? $_POST['technology'] ?? 0));
+            $subjects = $attendanceService->getSubjectsForClass($_POST['class_name'] ?? '', trim($_POST['section'] ?? ''), intval($_POST['technology_id'] ?? $_POST['technology'] ?? 0));
             ob_clean(); echo json_encode(['success' => true, 'subjects' => $subjects]);
             break;
 
@@ -158,7 +174,7 @@ try {
             $className = $_POST['class_name'] ?? $_POST['class'] ?? '';
             $section = $_POST['section'] ?? '';
             $subjectId = intval($_POST['subject_id'] ?? 0);
-            $res = $attendanceService->getAttendanceSessionDetails($date, $className, $section, $subjectId);
+            $res = $attendanceService->getAttendanceSessionDetails($date, $className, $section, $subjectId, $lecture);
             ob_clean(); echo json_encode([
                 'success'  => true,
                 'students' => $res['students'] ?? $res,
@@ -171,7 +187,7 @@ try {
             if (!$rateCheck['allowed']) {
                 ob_clean(); echo json_encode(['success' => false, 'message' => 'Too many bulk actions. Please wait ' . $rateCheck['retry_after'] . 's.']); exit;
             }
-            $affected = $attendanceService->markRemainingAbsent($_POST['date'] ?? date('Y-m-d'), intval($_POST['subject_id'] ?? 0), $_POST['class_name'] ?? '', $_POST['section'] ?? '', intval($_POST['technology_id'] ?? $_POST['technology'] ?? 0), $_POST['mode'] ?? 'Manual Mode');
+            $affected = $attendanceService->markRemainingAbsent($_POST['date'] ?? date('Y-m-d'), intval($_POST['subject_id'] ?? 0), $_POST['class_name'] ?? '', $_POST['section'] ?? '', intval($_POST['technology_id'] ?? $_POST['technology'] ?? 0), $_POST['mode'] ?? 'Manual Mode', $shift, $lecture);
             ob_clean(); echo json_encode(['success' => true, 'message' => "Marked $affected remaining student(s) as absent.", 'affected' => $affected]);
             break;
 
@@ -180,7 +196,7 @@ try {
             if (empty($className)) {
                 ob_clean(); echo json_encode(['success' => false, 'message' => 'Class name required']); exit;
             }
-            $count = $attendanceService->getUnmarkedCount($_POST['date'] ?? date('Y-m-d'), intval($_POST['subject_id'] ?? 0), $className, $_POST['section'] ?? '', intval($_POST['technology_id'] ?? $_POST['technology'] ?? 0));
+            $count = $attendanceService->getUnmarkedCount($_POST['date'] ?? date('Y-m-d'), intval($_POST['subject_id'] ?? 0), $className, $_POST['section'] ?? '', intval($_POST['technology_id'] ?? $_POST['technology'] ?? 0), $shift, $lecture);
             ob_clean(); echo json_encode(['success' => true, 'count' => $count]);
             break;
 
@@ -197,7 +213,7 @@ try {
             if (count($rolls) > 50) {
                 ob_clean(); echo json_encode(['success' => false, 'message' => 'Maximum 50 roll numbers allowed at a time.']); exit;
             }
-            $results = $attendanceService->validateMultiRolls($rolls, $_POST['class_name'] ?? $_POST['class'] ?? '', $_POST['section'] ?? $_POST['section_name'] ?? '');
+            $results = $attendanceService->validateMultiRolls($rolls, $_POST['class_name'] ?? $_POST['class'] ?? '', $_POST['section'] ?? $_POST['section_name'] ?? '', (int)($_POST['subject_id'] ?? 0), $requested);
             ob_clean(); echo json_encode(['success' => true, 'results' => $results]);
             break;
 
@@ -216,7 +232,7 @@ try {
             if (empty($rolls) && empty($studentIds)) {
                 ob_clean(); echo json_encode(['success' => false, 'message' => 'No students provided.']); exit;
             }
-            $res = $attendanceService->markMultiRoll($rolls, $studentIds, $date, intval($_POST['subject_id'] ?? 0), $_POST['class_name'] ?? $_POST['class'] ?? '', $_POST['section'] ?? '', $_POST['status'] ?? 'present');
+            $res = $attendanceService->markMultiRoll($rolls, $studentIds, $date, intval($_POST['subject_id'] ?? 0), $_POST['class_name'] ?? $_POST['class'] ?? '', $_POST['section'] ?? '', $_POST['status'] ?? 'present', $requested);
             ob_clean(); echo json_encode($res);
             break;
 
@@ -224,9 +240,8 @@ try {
             $res = $attendanceService->getTimetableSuggestion(
                 trim($_POST['class_name'] ?? ''),
                 trim($_POST['section'] ?? ''),
-                trim($_POST['day_of_week'] ?? ''),
-                trim($_POST['current_time'] ?? ''),
-                intval($_POST['technology_id'] ?? $_POST['technology'] ?? 0)
+                date('l'), date('H:i:s'),
+                intval($_POST['technology_id'] ?? $_POST['technology'] ?? 0), $shift
             );
             ob_clean(); echo json_encode($res);
             break;
@@ -236,6 +251,8 @@ try {
             break;
     }
 
+} catch (DomainException $e) {
+    ob_clean(); echo json_encode(['success' => false, 'message' => $e->getMessage()]);
 } catch (Throwable $e) {
     error_log("AJAX FATAL ERROR: " . $e->getMessage() . " in " . $e->getFile() . " on line " . $e->getLine());
     ob_clean(); echo json_encode(['success' => false, 'message' => 'System Error: An unexpected error occurred. Please contact support.']);
