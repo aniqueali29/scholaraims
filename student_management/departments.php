@@ -59,7 +59,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $resp = ['status' => 'error', 'message' => 'Invalid CSRF token.'];
     } else {
         $action = $_POST['action'];
-        switch ($action) {
+        $capacityInput = $_POST['seat_capacity'] ?? '';
+        if (in_array($action, ['add_technology','edit_technology'], true)
+            && $capacityInput !== '' && (!is_string($capacityInput) || !ctype_digit($capacityInput) || (int)$capacityInput > 4294967295)) {
+            $resp = ['status'=>'error','message'=>'Enter a non-negative whole number for seat capacity.'];
+        } else switch ($action) {
             case 'get_dept_roster':
                 $dept_id = !empty($_POST['dept_id']) ? (int)$_POST['dept_id'] : null;
                 $resp = ['status' => 'success', 'roster' => DepartmentService::getDepartmentStaffRoster($conn, $institution_id, $dept_id, $active_session_id)];
@@ -68,6 +72,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $dept_id = !empty($_POST['dept_id']) ? (int)$_POST['dept_id'] : null;
                 $active_sess_id = (int)($institution['active_session_id'] ?? -1);
                 $resp = ['status' => 'success', 'attendance' => DepartmentService::getDepartmentAttendanceAggregates($conn, $institution_id, $dept_id, $active_sess_id)];
+                break;
+            case 'archive_department':
+            case 'restore_department':
+            case 'archive_technology':
+            case 'restore_technology':
+                $group = str_ends_with($action, '_department');
+                $id = (int)($_POST[$group ? 'dept_id' : 'tech_id'] ?? 0);
+                $resp = DepartmentService::changeArchiveState($conn, $institution_id, $id, $group, str_starts_with($action, 'archive_'), $user_email);
                 break;
             case 'add_department':
                 $name        = trim($_POST['dept_name'] ?? '');
@@ -92,7 +104,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $coordinator_id = !empty($_POST['coordinator_id']) ? (int)$_POST['coordinator_id'] : null;
                 $description    = trim($_POST['description'] ?? '');
                 $seat_capacity  = max(0, (int)($_POST['seat_capacity'] ?? 0));
-                $resp = DepartmentService::addTechnology($conn, $institution_id, $dept_id, $name, $coordinator_id, $description, $user_email, $seat_capacity);
+                $resp = DepartmentService::addTechnology($conn, $institution_id, $dept_id, $name, $coordinator_id, $description, $user_email, $seat_capacity, trim((string)($_POST['program_code'] ?? '')));
                 break;
             case 'edit_technology':
                 $id             = (int)($_POST['tech_id'] ?? 0);
@@ -100,7 +112,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $coordinator_id = !empty($_POST['coordinator_id']) ? (int)$_POST['coordinator_id'] : null;
                 $description    = trim($_POST['description'] ?? '');
                 $seat_capacity  = (isset($_POST['seat_capacity']) && $_POST['seat_capacity'] !== '') ? max(0, (int)$_POST['seat_capacity']) : null;
-                $resp = DepartmentService::editTechnology($conn, $institution_id, $id, $name, $coordinator_id, $description, $user_email, $seat_capacity);
+                $resp = DepartmentService::editTechnology($conn, $institution_id, $id, $name, $coordinator_id, $description, $user_email, $seat_capacity, trim((string)($_POST['program_code'] ?? '')));
                 break;
             case 'delete_technology':
                 $id = (int)($_POST['tech_id'] ?? 0);

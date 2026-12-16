@@ -184,4 +184,36 @@ test.describe('Phase 7 — Safe Master Data CRUD (Academic Departments)', () => 
 
     errorMonitor.assertNoErrors('Department Card Metrics Test');
   });
+
+  test('05.03: Program search, filters, sorting and responsive cards', async ({page}) => {
+    await page.evaluate(() => window.loadModule('departments.php'));
+    const search = page.locator('#programSearch');
+    await expect(search).toBeVisible();
+    const cards = page.locator('.tech-pill[data-program]');
+    const total = await cards.count();
+    test.skip(!total, 'Requires programs in the test institution');
+    await search.fill('E2E_TEST_missing_program_983927');
+    await expect(page.locator('#programMatches')).toHaveText('No matching programs');
+    await expect(cards.first()).toBeHidden();
+    await search.fill(await cards.first().getAttribute('data-program'));
+    await expect(cards.first()).toBeVisible();
+    await search.clear();
+    await page.selectOption('#programFilter', 'vacant');
+    await expect(page.locator('[data-vacant="0"]:visible')).toHaveCount(0);
+    await page.selectOption('#programFilter', '');
+    await page.selectOption('#programSort', 'enrolled');
+    await expect(page.locator('.tech-pill[data-program]:visible')).toHaveCount(total);
+    for (const grid of await page.locator('.tech-grid-responsive').all()) {
+      const counts = await grid.locator('[data-program]').evaluateAll(rows => rows.map(r => Number(r.dataset.enrolled)));
+      expect(counts).toEqual([...counts].sort((a,b) => b-a));
+    }
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({width, height: 850});
+      await expect.poll(() => cards.evaluateAll(rows => rows.every(r =>
+        r.scrollWidth <= r.clientWidth + 1 && r.getBoundingClientRect().right <= innerWidth + 1))).toBe(true);
+    }
+    const edit = cards.first().locator('.js-open-edit-tech');
+    await edit.evaluate(btn => btn.click());
+    await expect(page.locator('#editProgramCode')).toHaveValue(await edit.getAttribute('data-code'));
+  });
 });

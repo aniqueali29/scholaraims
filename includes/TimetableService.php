@@ -36,7 +36,7 @@ class TimetableService {
     }
 
     private function institutionHasTechnologies(): bool {
-        $stmt = $this->conn->prepare("SELECT 1 FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE d.institution_id = ? LIMIT 1");
+        $stmt = $this->conn->prepare("SELECT 1 FROM technologies t JOIN departments d ON d.id = t.dept_id AND t.archived_at IS NULL AND d.archived_at IS NULL WHERE d.institution_id = ? LIMIT 1");
         $stmt->bind_param('i', $this->institution_id);
         $stmt->execute();
         $has_technologies = $stmt->get_result()->num_rows > 0;
@@ -378,7 +378,7 @@ class TimetableService {
             $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
             $tech_query = "SELECT t.id, t.name as tech_name, d.name as dept_name
                            FROM technologies t
-                           JOIN departments d ON t.dept_id = d.id
+                           JOIN departments d ON t.dept_id = d.id AND t.archived_at IS NULL AND d.archived_at IS NULL
                            WHERE d.institution_id = ? AND t.id IN ($tech_ph)
                            ORDER BY d.name, t.name";
             if ($stmt = $this->conn->prepare($tech_query)) {
@@ -393,7 +393,7 @@ class TimetableService {
         } else {
             $tech_query = "SELECT t.id, t.name as tech_name, d.name as dept_name
                            FROM technologies t
-                           JOIN departments d ON t.dept_id = d.id
+                           JOIN departments d ON t.dept_id = d.id AND t.archived_at IS NULL AND d.archived_at IS NULL
                            WHERE d.institution_id = ?
                            ORDER BY d.name, t.name";
             if ($stmt = $this->conn->prepare($tech_query)) {
@@ -920,7 +920,7 @@ class TimetableService {
         }
 
         if ($tech_id !== null) {
-            $techStmt = $this->conn->prepare('SELECT t.id FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE t.id = ? AND d.institution_id = ?');
+            $techStmt = $this->conn->prepare('SELECT t.id FROM technologies t JOIN departments d ON d.id = t.dept_id AND t.archived_at IS NULL AND d.archived_at IS NULL WHERE t.id = ? AND d.institution_id = ?');
             $techStmt->bind_param('ii', $tech_id, $this->institution_id);
             $techStmt->execute();
             $techExists = (bool)$techStmt->get_result()->fetch_assoc();
@@ -1074,7 +1074,7 @@ class TimetableService {
 
                 $tech_log = '';
                 if ($tech_id > 0) {
-                    $gt = $this->conn->prepare("SELECT t.name FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE t.id = ? AND d.institution_id = ?");
+                    $gt = $this->conn->prepare("SELECT t.name FROM technologies t JOIN departments d ON d.id = t.dept_id AND t.archived_at IS NULL AND d.archived_at IS NULL WHERE t.id = ? AND d.institution_id = ?");
                     $gt->bind_param("ii", $tech_id, $this->institution_id);
                     $gt->execute();
                     $tech_log = $gt->get_result()->fetch_assoc()['name'] ?? '';
@@ -1778,7 +1778,7 @@ class TimetableService {
         $all_technologies = [];
         $tech_sql = "SELECT t.id, t.name as tech_name, d.name as dept_name
                      FROM technologies t
-                     JOIN departments d ON t.dept_id = d.id
+                     JOIN departments d ON t.dept_id = d.id AND t.archived_at IS NULL AND d.archived_at IS NULL
                      WHERE d.institution_id = ?";
 
         if ($is_restricted_role) {
@@ -2131,7 +2131,7 @@ class TimetableService {
             if ($key === '') return;
             $keys[$key] = isset($keys[$key]) && $keys[$key] !== $technologyId ? 0 : $technologyId;
         };
-        $result = $this->conn->prepare("SELECT t.id, t.name, t.code FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE d.institution_id = ?");
+        $result = $this->conn->prepare("SELECT t.id, t.name, t.code FROM technologies t JOIN departments d ON d.id = t.dept_id AND t.archived_at IS NULL AND d.archived_at IS NULL WHERE d.institution_id = ?");
         $result->bind_param('i', $this->institution_id); $result->execute();
         foreach ($result->get_result()->fetch_all(MYSQLI_ASSOC) as $row) {
             $technologyId = (int)$row['id'];
@@ -2510,7 +2510,7 @@ class TimetableService {
         }
 
         if ($technology_id !== null) {
-            $technology_stmt = $this->conn->prepare("SELECT 1 FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE t.id = ? AND d.institution_id = ? LIMIT 1");
+            $technology_stmt = $this->conn->prepare("SELECT 1 FROM technologies t JOIN departments d ON d.id = t.dept_id AND t.archived_at IS NULL AND d.archived_at IS NULL WHERE t.id = ? AND d.institution_id = ? LIMIT 1");
             $technology_stmt->bind_param('ii', $technology_id, $this->institution_id);
             $technology_stmt->execute();
             $technology_valid = $technology_stmt->get_result()->num_rows > 0;
@@ -2590,7 +2590,7 @@ class TimetableService {
 
             $tech_name = '';
             if ($technology_id) {
-                $t_chk = $this->conn->prepare("SELECT t.name FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE t.id = ? AND d.institution_id = ?");
+                $t_chk = $this->conn->prepare("SELECT t.name FROM technologies t JOIN departments d ON d.id = t.dept_id AND t.archived_at IS NULL AND d.archived_at IS NULL WHERE t.id = ? AND d.institution_id = ?");
                 $t_chk->bind_param("ii", $technology_id, $this->institution_id);
                 $t_chk->execute();
                 $t_res = $t_chk->get_result()->fetch_assoc();
@@ -2756,7 +2756,7 @@ class TimetableService {
         $class_name = $classResolution['class_name'];
 
         if ($technology_id !== null) {
-            $technology_stmt = $this->conn->prepare("SELECT 1 FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE t.id = ? AND d.institution_id = ? LIMIT 1");
+            $technology_stmt = $this->conn->prepare("SELECT 1 FROM technologies t JOIN departments d ON d.id = t.dept_id AND t.archived_at IS NULL AND d.archived_at IS NULL WHERE t.id = ? AND d.institution_id = ? LIMIT 1");
             $technology_stmt->bind_param('ii', $technology_id, $this->institution_id);
             $technology_stmt->execute();
             $technology_valid = $technology_stmt->get_result()->num_rows > 0;

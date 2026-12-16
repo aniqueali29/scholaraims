@@ -100,4 +100,24 @@ test.describe('Feature: Program Seat Capacity Enforcement & Live UI Tracking', (
 
     errorMonitor.assertNoErrors('62.02 Direct Student Registration Guard');
   });
+
+  test('62.03: Archive and restore a program across SPA refreshes', async ({page}) => {
+    test.skip(!credentials.admin?.email || !credentials.admin?.password, 'Admin credentials not configured');
+    await new AuthHelper(page).login(credentials.admin.email, credentials.admin.password);
+    await page.evaluate(() => window.loadModule('departments.php'));
+    const pill = page.locator('.tech-pill').filter({hasText:fixture.techName});
+    await pill.locator('.btn-action-dim').click();
+    const archive = pill.locator('[data-action="archive_technology"]');
+    const id = await archive.getAttribute('data-id');
+    await archive.click();
+    await page.locator('#smartConfirmModal #smartConfirmBtn').click();
+    await expect(pill).toHaveCount(0);
+    await page.locator('.program-archive summary').click();
+    const restore = page.locator(`.program-archive [data-action="restore_technology"][data-id="${id}"]`);
+    await restore.click();
+    await page.locator('#smartConfirmModal #smartConfirmBtn').click();
+    await expect(pill).toBeVisible();
+    await expect(restore).toHaveCount(0);
+    await expect(pill.locator('.tech-capacity-badge')).toContainText('1 available');
+  });
 });

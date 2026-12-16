@@ -205,7 +205,7 @@ class AdmissionLifecycleService {
         if (!$admission) return ['success' => false, 'error' => 'ADMISSION_NOT_FOUND', 'message' => 'Admission record not found.'];
         if ((int)$admission['technology_id'] === $technologyId) return ['success' => false, 'error' => 'SAME_TECHNOLOGY', 'message' => 'Please select a different technology than current technology.'];
 
-        $tech = $this->conn->prepare('SELECT t.id FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE t.id = ? AND d.institution_id = ? LIMIT 1');
+        $tech = $this->conn->prepare('SELECT t.id FROM technologies t JOIN departments d ON d.id = t.dept_id AND t.archived_at IS NULL AND d.archived_at IS NULL WHERE t.id = ? AND d.institution_id = ? LIMIT 1');
         $tech->bind_param('ii', $technologyId, $this->institutionId);
         $tech->execute();
         $exists = (bool)$tech->get_result()->fetch_assoc();
@@ -276,7 +276,7 @@ class AdmissionLifecycleService {
         $session->close();
         if (!$sessionValid) return ['success' => false, 'error' => 'SESSION_NOT_FOUND', 'message' => 'Select an active session.'];
 
-        $department = $this->conn->prepare('SELECT 1 FROM departments WHERE id=? AND institution_id=? LIMIT 1');
+        $department = $this->conn->prepare('SELECT 1 FROM departments WHERE archived_at IS NULL AND id=? AND institution_id=? LIMIT 1');
         $department->bind_param('ii', $departmentId, $this->institutionId);
         $department->execute();
         $departmentValid = (bool)$department->get_result()->fetch_row();
@@ -284,7 +284,7 @@ class AdmissionLifecycleService {
         if (!$departmentValid) return ['success' => false, 'error' => 'DEPARTMENT_NOT_FOUND', 'message' => 'Select a valid department.'];
 
         if ($technologyId > 0) {
-            $technology = $this->conn->prepare('SELECT 1 FROM technologies t JOIN departments d ON d.id=t.dept_id WHERE t.id=? AND t.dept_id=? AND d.institution_id=? LIMIT 1');
+            $technology = $this->conn->prepare('SELECT 1 FROM technologies t JOIN departments d ON d.id=t.dept_id AND t.archived_at IS NULL AND d.archived_at IS NULL WHERE t.id=? AND t.dept_id=? AND d.institution_id=? LIMIT 1');
             $technology->bind_param('iii', $technologyId, $departmentId, $this->institutionId);
             $technology->execute();
             $technologyValid = (bool)$technology->get_result()->fetch_row();
@@ -957,7 +957,7 @@ class AdmissionLifecycleService {
         if ($deptId <= 0) {
             return ['success' => false, 'error' => 'DEPARTMENT_REQUIRED', 'message' => 'Target department is required.'];
         }
-        $deptCheck = $this->conn->prepare("SELECT id FROM departments WHERE id = ? AND institution_id = ? LIMIT 1");
+        $deptCheck = $this->conn->prepare("SELECT id FROM departments WHERE archived_at IS NULL AND id = ? AND institution_id = ? LIMIT 1");
         $deptCheck->bind_param("ii", $deptId, $this->institutionId);
         $deptCheck->execute();
         $deptOk = (bool)$deptCheck->get_result()->fetch_assoc();
@@ -969,7 +969,7 @@ class AdmissionLifecycleService {
             $techCheck = $this->conn->prepare("
                 SELECT t.id
                 FROM technologies t
-                JOIN departments d ON d.id = t.dept_id
+                JOIN departments d ON d.id = t.dept_id AND t.archived_at IS NULL AND d.archived_at IS NULL
                 WHERE t.id = ? AND t.dept_id = ? AND d.institution_id = ?
                 LIMIT 1
             ");
@@ -1309,14 +1309,14 @@ class AdmissionLifecycleService {
 
             $this->assertActiveSessionForUpdate($targetSessionId);
             if ($deptId <= 0) throw new DomainException('Target department is required.');
-            $deptStmt = $this->conn->prepare('SELECT id FROM departments WHERE id = ? AND institution_id = ?');
+            $deptStmt = $this->conn->prepare('SELECT id FROM departments WHERE archived_at IS NULL AND id = ? AND institution_id = ?');
             $deptStmt->bind_param('ii', $deptId, $this->institutionId);
             $deptStmt->execute();
             $deptValid = (bool)$deptStmt->get_result()->fetch_assoc();
             $deptStmt->close();
             if (!$deptValid) throw new DomainException('Target department is invalid for this institution.');
             if ($techId > 0) {
-                $techStmt = $this->conn->prepare('SELECT t.id FROM technologies t JOIN departments d ON d.id=t.dept_id WHERE t.id=? AND t.dept_id=? AND d.institution_id=?');
+                $techStmt = $this->conn->prepare('SELECT t.id FROM technologies t JOIN departments d ON d.id=t.dept_id AND t.archived_at IS NULL AND d.archived_at IS NULL WHERE t.id=? AND t.dept_id=? AND d.institution_id=?');
                 $techStmt->bind_param('iii', $techId, $deptId, $this->institutionId);
                 $techStmt->execute();
                 $techValid = (bool)$techStmt->get_result()->fetch_assoc();

@@ -554,7 +554,7 @@ class StaffService {
             $techIds = $data['technology_ids'] ?? [];
             if (!empty($techIds) && is_array($techIds)) {
                 if (!empty($deptId)) {
-                    $techStmt = $this->conn->prepare("INSERT INTO user_technologies (user_id, technology_id) SELECT ?, t.id FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE t.id = ? AND t.dept_id = ? AND d.institution_id = ?");
+                    $techStmt = $this->conn->prepare("INSERT INTO user_technologies (user_id, technology_id) SELECT ?, t.id FROM technologies t JOIN departments d ON t.dept_id = d.id AND t.archived_at IS NULL AND d.archived_at IS NULL WHERE t.id = ? AND t.dept_id = ? AND d.institution_id = ?");
                     foreach ($techIds as $tId) {
                         $tId = (int)$tId;
                         if ($tId > 0 && $techStmt) {
@@ -563,7 +563,7 @@ class StaffService {
                         }
                     }
                 } else {
-                    $techStmt = $this->conn->prepare("INSERT INTO user_technologies (user_id, technology_id) SELECT ?, t.id FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE t.id = ? AND d.institution_id = ?");
+                    $techStmt = $this->conn->prepare("INSERT INTO user_technologies (user_id, technology_id) SELECT ?, t.id FROM technologies t JOIN departments d ON t.dept_id = d.id AND t.archived_at IS NULL AND d.archived_at IS NULL WHERE t.id = ? AND d.institution_id = ?");
                     foreach ($techIds as $tId) {
                         $tId = (int)$tId;
                         if ($tId > 0 && $techStmt) {
@@ -748,15 +748,18 @@ class StaffService {
             $stmt->close();
 
             // Sync technologies (validate against current institution departments)
-            $delTech = $this->conn->prepare("DELETE FROM user_technologies WHERE user_id = ?");
-            $delTech->bind_param("i", $staffId);
+            $delTech = $this->conn->prepare("DELETE ut FROM user_technologies ut
+                JOIN technologies t ON t.id=ut.technology_id
+                JOIN departments d ON d.id=t.dept_id
+                WHERE ut.user_id=? AND d.institution_id=? AND d.archived_at IS NULL AND t.archived_at IS NULL");
+            $delTech->bind_param("ii", $staffId, $institutionId);
             $delTech->execute();
             $delTech->close();
 
             $techIds = $data['technology_ids'] ?? [];
             if (!empty($techIds) && is_array($techIds)) {
                 if (!empty($deptId)) {
-                    $insTech = $this->conn->prepare("INSERT INTO user_technologies (user_id, technology_id) SELECT ?, t.id FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE t.id = ? AND t.dept_id = ? AND d.institution_id = ?");
+                    $insTech = $this->conn->prepare("INSERT INTO user_technologies (user_id, technology_id) SELECT ?, t.id FROM technologies t JOIN departments d ON t.dept_id = d.id AND t.archived_at IS NULL AND d.archived_at IS NULL WHERE t.id = ? AND t.dept_id = ? AND d.institution_id = ?");
                     foreach ($techIds as $tId) {
                         $tId = (int)$tId;
                         if ($tId > 0 && $insTech) {
@@ -765,7 +768,7 @@ class StaffService {
                         }
                     }
                 } else {
-                    $insTech = $this->conn->prepare("INSERT INTO user_technologies (user_id, technology_id) SELECT ?, t.id FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE t.id = ? AND d.institution_id = ?");
+                    $insTech = $this->conn->prepare("INSERT INTO user_technologies (user_id, technology_id) SELECT ?, t.id FROM technologies t JOIN departments d ON t.dept_id = d.id AND t.archived_at IS NULL AND d.archived_at IS NULL WHERE t.id = ? AND d.institution_id = ?");
                     foreach ($techIds as $tId) {
                         $tId = (int)$tId;
                         if ($tId > 0 && $insTech) {
@@ -1347,8 +1350,8 @@ class StaffService {
         $treeStmt = $this->conn->prepare("
             SELECT d.id as dept_id, d.name as dept_name, t.id as tech_id, t.name as tech_name
             FROM departments d
-            LEFT JOIN technologies t ON d.id = t.dept_id
-            WHERE d.institution_id = ?
+            LEFT JOIN technologies t ON d.id = t.dept_id AND t.archived_at IS NULL
+            WHERE d.institution_id = ? AND d.archived_at IS NULL
             ORDER BY d.name ASC, t.name ASC
         ");
         $treeStmt->bind_param("i", $institutionId);
@@ -1594,7 +1597,7 @@ class StaffService {
             return ['valid' => true, 'department_id' => null];
         }
 
-        $stmt = $this->conn->prepare("SELECT id FROM departments WHERE id = ? AND institution_id = ? LIMIT 1");
+        $stmt = $this->conn->prepare("SELECT id FROM departments WHERE id = ? AND institution_id = ? AND archived_at IS NULL LIMIT 1");
         if (!$stmt) {
             return ['valid' => false, 'message' => 'Database error validating department assignment.'];
         }

@@ -490,6 +490,7 @@ CREATE TABLE `backup_settings` (
 
 CREATE TABLE `departments` (
   `id` int(11) NOT NULL,
+  `archived_at` datetime DEFAULT NULL,
   `institution_id` int(11) NOT NULL,
   `name` varchar(100) NOT NULL,
   `hod_id` int(11) DEFAULT NULL,
@@ -3762,6 +3763,7 @@ CREATE TABLE `system_version` (
 
 CREATE TABLE `technologies` (
   `id` int(11) NOT NULL,
+  `archived_at` datetime DEFAULT NULL,
   `dept_id` int(11) NOT NULL,
   `name` varchar(100) NOT NULL,
   `code` varchar(20) DEFAULT NULL,

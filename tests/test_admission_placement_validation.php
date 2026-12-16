@@ -15,9 +15,9 @@ function placement_assert(bool $condition, string $message): void {
 $fixture = $conn->query("SELECT i.id AS institution_id, s.id AS session_id, t.id AS technology_id,
                                 ac.class_name, ac.academic_year_no, cs.section
                          FROM institutions i
-                         JOIN academic_sessions s ON s.institution_id = i.id
-                         JOIN departments d ON d.institution_id = i.id
-                         JOIN technologies t ON t.dept_id = d.id
+                         JOIN academic_sessions s ON s.institution_id = i.id AND s.is_active = 1
+                         JOIN departments d ON d.institution_id = i.id AND d.archived_at IS NULL
+                         JOIN technologies t ON t.dept_id = d.id AND t.archived_at IS NULL
                          JOIN academic_classes ac ON ac.institution_id = i.id AND ac.is_active = 1
                          JOIN academic_class_sections cs ON cs.institution_id = i.id
                            AND cs.class_name = ac.class_name AND cs.is_active = 1

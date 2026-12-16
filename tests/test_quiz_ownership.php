@@ -541,11 +541,13 @@ try {
     $quizListControllerSource = file_get_contents(__DIR__ . '/../student_management/quizzes.php');
     $quizEditorControllerSource = file_get_contents(__DIR__ . '/../student_management/create_quiz.php');
     $quizResultsControllerSource = file_get_contents(__DIR__ . '/../student_management/quiz_results.php');
-    $restrictedQuizRoles = "['teacher', 'faculty', 'instructor', 'professor', 'staff', 'hod', 'coordinator']";
+    foreach (['teacher', 'faculty', 'instructor', 'professor', 'staff', 'hod', 'coordinator'] as $roleAlias) {
+        quiz_assert(!hasInstitutionWideAcademicScopeForRole($roleAlias), "Unexpected institution-wide access for $roleAlias");
+    }
     quiz_assert(str_contains($quizListControllerSource, 'hasInstitutionWideAcademicScope()')
         && str_contains($quizEditorControllerSource, 'hasInstitutionWideAcademicScope()')
         && str_contains($quizResultsControllerSource, 'hasInstitutionWideAcademicScope()')
-        && str_contains($previewServiceSource, $restrictedQuizRoles), 'A recognized teaching-role alias bypasses quiz technology scoping in a controller or export path.');
+        && str_contains($previewServiceSource, '!hasInstitutionWideAcademicScopeForRole('), 'A recognized teaching-role alias bypasses quiz technology scoping in a controller or export path.');
     quiz_assert(str_contains($previewServiceSource, 'QUIZ_PDF_PREVIEW_LIMIT = 2000') && str_contains($previewServiceSource, 'QUIZ_CSV_PREVIEW_LIMIT = 5000'), 'Quiz preview safety ceilings are missing.');
     $quizResultsControllerSource = (string)file_get_contents(__DIR__ . '/../student_management/quiz_results.php');
     quiz_assert(str_contains($previewServiceSource, 'MYSQLI_TRANS_START_WITH_CONSISTENT_SNAPSHOT')

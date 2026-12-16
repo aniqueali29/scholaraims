@@ -202,12 +202,14 @@ try {
     $updateData = [
         'id' => $activeStaffId,
         'name' => 'DEV_TEST_Staff_Active_Renamed',
+        'username' => 'dev_test_status_' . $activeStaffId,
+        'staff_department_id' => (int)$conn->query("SELECT id FROM staff_departments WHERE institution_id = {$institutionId} AND is_active = 1 ORDER BY id LIMIT 1")->fetch_row()[0],
         'email' => 'dev_test_active@scholaraims.test',
         'role' => 'teacher',
         'staff_status' => 'inactive'
     ];
     $upRes = $staffService->updateStaff($institutionId, $updateData, null, 'test_admin@scholaraims.test');
-    expectTrue($upRes['success'] === true, "updateStaff successfully changed status to inactive");
+    expectTrue($upRes['success'] === true, "updateStaff successfully changed status to inactive" . ($upRes['success'] ? '' : $upRes['message']));
 
     $chkStmt = $conn->prepare("SELECT staff_status, blocked FROM users WHERE id = ?");
     $chkStmt->bind_param("i", $activeStaffId);

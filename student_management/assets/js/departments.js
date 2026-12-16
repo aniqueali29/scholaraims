@@ -60,7 +60,7 @@
         }
     }
 
-    function openEditTech(id, name, coordId, desc, seatCapacity) {
+    function openEditTech(id, name, coordId, desc, seatCapacity, code) {
         const idInput = document.getElementById('editTechId');
         const nameInput = document.getElementById('editTechName');
         const coordInput = document.getElementById('editTechCoord');
@@ -69,6 +69,7 @@
 
         if (idInput) idInput.value = id;
         if (nameInput) nameInput.value = name;
+        document.getElementById('editProgramCode').value = code || '';
         if (coordInput) coordInput.value = coordId || '';
         if (descInput) descInput.value = desc || '';
         if (capInput) capInput.value = (seatCapacity !== undefined && seatCapacity !== null) ? seatCapacity : '0';
@@ -127,7 +128,7 @@
         if (typeof window.smartConfirm === 'function') {
             window.smartConfirm(
                 'Delete Program Group?',
-                `Are you sure you want to remove "${name}" and all its data? All child programs must be removed first.`,
+                `Remove the program group "${name}"? Groups with programs or linked records cannot be removed.`,
                 () => processDeleteDept(id)
             );
         } else {
@@ -172,7 +173,7 @@
         if (typeof window.smartConfirm === 'function') {
             window.smartConfirm(
                 'Remove Program?',
-                `Are you sure you want to permanently remove the "${name}" program?`,
+                `Permanently remove "${name}"? Programs with linked records cannot be removed.`,
                 () => processDeleteTech(id)
             );
         } else {
@@ -203,9 +204,9 @@
     function openDeptRoster(deptId, deptName) {
         const titleEl = document.getElementById('deptRosterTitle');
         const contentEl = document.getElementById('deptRosterContent');
-        if (titleEl) titleEl.textContent = (deptName || 'Program Group') + ' — Faculty Roster';
+        if (titleEl) titleEl.textContent = (deptName || 'Program Group') + ' — Staff Roster';
         if (contentEl && window.SAOperationalLoaders) window.SAOperationalLoaders.showProgramFacultyRoster(contentEl);
-        else if (contentEl && window.SASkeleton) window.SASkeleton.replace(contentEl, 'ledger', 'Loading program faculty roster');
+        else if (contentEl && window.SASkeleton) window.SASkeleton.replace(contentEl, 'ledger', 'Loading program staff roster');
 
         const modalEl = document.getElementById('departmentRosterModal');
         if (modalEl && typeof bootstrap !== 'undefined') {
@@ -223,7 +224,7 @@
                     contentEl.innerHTML = `
                         <div class="text-center py-5 text-muted">
                             <i class="fas fa-users-slash fs-2 text-slate-300 mb-2 d-block"></i>
-                            <h6 class="fw-bold text-slate-700">No Faculty Assigned</h6>
+                            <h6 class="fw-bold text-slate-700">No Staff Assigned</h6>
                             <p class="small text-muted mb-0">No staff members are currently associated with this program group.</p>
                         </div>
                     `;
@@ -247,7 +248,7 @@
 
                 roster.forEach(m => {
                     const name = escapeHtml(m.name || 'Unknown');
-                    const desig = escapeHtml(m.designation || (m.role ? ucfirst(m.role) : 'Faculty Member'));
+                    const desig = escapeHtml(m.designation || (m.role ? ucfirst(m.role) : 'Staff Member'));
                     const role = escapeHtml(ucfirst(m.role || 'staff'));
                     const email = escapeHtml(m.email || '');
                     const phone = escapeHtml(m.phone && m.phone !== '---' ? m.phone : 'Not Set');
@@ -299,11 +300,81 @@
             });
     }
 
+    function filterPrograms() {
+        const query = document.getElementById('programSearch').value.trim().toLowerCase();
+        const filter = document.getElementById('programFilter').value;
+        const sort = document.getElementById('programSort').value;
+        let count = 0;
+        document.querySelectorAll('.dept-container .dept-card-horizontal').forEach(group => {
+            const grid = group.querySelector('.tech-grid-responsive');
+            const matchesGroup = group.querySelector('h4').textContent.toLowerCase().includes(query);
+            if (!grid) {
+                group.hidden = !!filter || !matchesGroup;
+                return;
+            }
+            const cards = Array.from(grid.querySelectorAll('[data-program]'));
+            cards.sort((a,b) => {
+                const diff = sort === 'name' ? 0 : Number(b.dataset[sort]) - Number(a.dataset[sort]);
+                return diff || a.dataset.program.localeCompare(b.dataset.program);
+            });
+            let visible = 0;
+            for (const card of cards) {
+                const text = card.querySelector('.program-name').textContent + ' ' + card.querySelector('.program-detail').textContent;
+                const match = filter === 'vacant' ? card.dataset.vacant === '1' : !filter || card.dataset.state === filter;
+                card.hidden = !match || !(matchesGroup || text.toLowerCase().includes(query));
+                if (!card.hidden) visible++;
+                grid.appendChild(card);
+            }
+            group.hidden = !visible;
+            count += visible;
+        });
+        document.getElementById('programMatches').textContent = count ? count + (count === 1 ? ' program' : ' programs') : 'No matching programs';
+    }
+
     // Bind Delegated Events
     if (!window.departmentHandlersBound) {
         window.departmentHandlersBound = true;
+        document.addEventListener('input', e => {
+            if (e.target.id === 'programSearch') filterPrograms();
+        });
+        document.addEventListener('change', e => {
+            if (e.target.matches('#programFilter, #programSort')) filterPrograms();
+        });
 
         document.addEventListener('click', function(e) {
+            const state = e.target.closest('.js-program-state');
+            if (state) {
+                const {action, id} = state.dataset;
+                const group = action.endsWith('_department');
+                const archive = action.startsWith('archive_');
+                const label = group ? 'program group' : 'program';
+                const message = archive
+                    ? 'This hides the ' + label + ' across sessions and preserves its history. You can restore it later.'
+                    : 'This reopens the ' + label + ' across sessions.' + (group ? ' Archived programs stay archived.' : '');
+                if (!window.smartConfirm) return notify('Confirmation unavailable. Reload and try again.', 'error');
+                window.smartConfirm((archive ? 'Archive ' : 'Restore ') + label + '?', message, async () => {
+                    const body = new FormData();
+                    body.set('action', action);
+                    body.set(group ? 'dept_id' : 'tech_id', id);
+                    body.set('csrf_token', getCsrfToken());
+                    body.set('ajax', '1');
+                    state.disabled = true;
+                    try {
+                        const response = await fetch(getEndpoint('departments.php'), {method:'POST', body});
+                        const result = await response.json();
+                        notify(result.message, result.status === 'success' ? 'success' : 'error');
+                        if (result.status === 'success') {
+                            if (window.loadModule) window.loadModule('departments.php');
+                            else window.location.reload();
+                        }
+                    } catch {
+                        notify('Could not verify the change. Reload to check its status.', 'error');
+                    } finally {
+                        state.disabled = false;
+                    }
+                });
+                return;
+            }
             const rosterBtn = e.target.closest('.js-view-dept-roster');
             if (rosterBtn) {
                 e.preventDefault();
@@ -335,7 +406,7 @@
             const editTech = e.target.closest('.js-open-edit-tech');
             if (editTech) {
                 e.preventDefault();
-                openEditTech(editTech.dataset.techId, editTech.dataset.techName, editTech.dataset.coordinatorId, editTech.dataset.description, editTech.dataset.seatCapacity);
+                openEditTech(editTech.dataset.techId, editTech.dataset.techName, editTech.dataset.coordinatorId, editTech.dataset.description, editTech.dataset.seatCapacity, editTech.dataset.code);
                 return;
             }
 

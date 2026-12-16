@@ -529,7 +529,7 @@ class AdmissionFormVoucherService {
         }
 
         $technologies = [];
-        $stmt = $this->conn->prepare("SELECT t.id, t.name FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE d.institution_id = ? ORDER BY t.name ASC");
+        $stmt = $this->conn->prepare("SELECT t.id, t.name FROM technologies t JOIN departments d ON d.id = t.dept_id AND t.archived_at IS NULL AND d.archived_at IS NULL WHERE d.institution_id = ? ORDER BY t.name ASC");
         if ($stmt) {
             $stmt->bind_param("i", $this->institutionId);
             $stmt->execute();
@@ -1741,7 +1741,7 @@ class AdmissionFormVoucherService {
     }
 
     private function technologyBelongsToInstitution(int $id): bool {
-        $stmt = $this->conn->prepare("SELECT t.id FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE t.id = ? AND d.institution_id = ? LIMIT 1");
+        $stmt = $this->conn->prepare("SELECT t.id FROM technologies t JOIN departments d ON d.id = t.dept_id AND t.archived_at IS NULL AND d.archived_at IS NULL WHERE t.id = ? AND d.institution_id = ? LIMIT 1");
         if (!$stmt) {
             return false;
         }

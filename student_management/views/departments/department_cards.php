@@ -6,6 +6,25 @@
  * - $departments: array
  */
 ?>
+<?php if ($archived_programs): ?>
+<details class="program-archive mb-3 bg-body border rounded-3 p-3">
+    <summary class="fw-semibold">Archived groups and programs (<?= count($archived_programs) ?>)</summary>
+    <p class="small text-muted my-2">Restore the group first, then reopen individual programs. History and program codes are preserved.</p>
+    <?php foreach ($archived_programs as $item): ?>
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 py-2 border-top">
+            <div class="text-break">
+                <strong><?= htmlspecialchars($item['name']) ?></strong>
+                <small class="d-block text-muted"><?= htmlspecialchars($item['group_name'] === null ? 'Program group' : $item['group_name'].' · '.($item['code'] ?: 'No code')) ?> · Archived <?= htmlspecialchars($item['archived_at']) ?></small>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-primary js-program-state"
+                data-action="<?= $item['group_name'] === null ? 'restore_department' : 'restore_technology' ?>"
+                data-id="<?= (int)$item['id'] ?>" <?= $item['parent_archived'] ? 'disabled' : '' ?>>
+                <?= $item['parent_archived'] ? 'Restore group first' : 'Restore' ?>
+            </button>
+        </div>
+    <?php endforeach; ?>
+</details>
+<?php endif; ?>
 <?php if (empty($departments)): ?>
 <div class="empty-state-luxury">
     <div class="icon-box"><i class="fas fa-sitemap"></i></div>
@@ -16,6 +35,18 @@
     </button>
 </div>
 <?php else: ?>
+<div class="program-tools" role="search" aria-label="Find programs">
+    <input type="search" id="programSearch" class="form-control" placeholder="Search program, code, group or coordinator" aria-label="Search programs">
+    <select class="form-select" id="programFilter" aria-label="Filter programs">
+        <option value="">All programs</option><option value="near">Near capacity</option><option value="full">Full or over capacity</option>
+        <option value="vacant">No coordinator</option><option value="unlimited">Unlimited capacity</option>
+    </select>
+    <select class="form-select" id="programSort" aria-label="Sort programs within groups">
+        <option value="name">Name (A–Z)</option><option value="enrolled">Most enrolled</option>
+        <option value="occupancy">Highest utilization</option><option value="available">Most seats available</option>
+    </select>
+    <span id="programMatches" role="status"><?= (int)$total_techs ?> programs</span>
+</div>
 <div class="dept-container">
     <?php foreach ($departments as $dept):
         $pal = $dept['palette'];
@@ -32,14 +63,14 @@
                             <i class="fas fa-layer-group"></i>
                             <span><?php echo count($dept['technologies']); ?> Programs Total</span>
                         </span>
-                        <button type="button" class="dept-meta-pill border-0 js-view-dept-roster cursor-pointer" data-dept-id="<?php echo $dept['id']; ?>" data-dept-name="<?php echo htmlspecialchars($dept['name'], ENT_QUOTES, 'UTF-8'); ?>" title="View Program Faculty Roster">
+                        <button type="button" class="dept-meta-pill border-0 js-view-dept-roster cursor-pointer" data-dept-id="<?php echo $dept['id']; ?>" data-dept-name="<?php echo htmlspecialchars($dept['name'], ENT_QUOTES, 'UTF-8'); ?>" title="View group staff roster">
                             <i class="fas fa-chalkboard-teacher text-primary"></i>
-                            <span><?php echo (int)($dept['faculty_count'] ?? 0); ?> Faculty</span>
+                            <span><?php echo (int)($dept['faculty_count'] ?? 0); ?> Staff</span>
                         </button>
                     </div>
                     <div class="d-flex align-items-center gap-2 mt-1">
                         <i class="fas fa-user-shield text-muted" style="font-size: 0.8rem;"></i>
-                        <span class="text-muted small fw-600">HEAD: <?php echo htmlspecialchars($dept['hod_name'] ?? 'None'); ?></span>
+                        <span class="text-muted small fw-600">Group head · <?php echo htmlspecialchars($dept['hod_name'] ?? 'Unassigned'); ?></span>
                         <?php if (!empty($dept['description'])): ?>
                             <span class="text-muted small ms-2 d-none d-md-inline">• <?php echo htmlspecialchars($dept['description']); ?></span>
                         <?php endif; ?>
@@ -54,7 +85,7 @@
                     </button>
                     <ul class="dropdown-menu dropdown-menu-premium dropdown-menu-end shadow-lg">
                         <li><button type="button" class="dropdown-item dropdown-item-premium js-view-dept-roster" data-dept-id="<?php echo $dept['id']; ?>" data-dept-name="<?php echo htmlspecialchars($dept['name'], ENT_QUOTES, 'UTF-8'); ?>">
-                            <i class="fas fa-users text-primary"></i> View Faculty Roster
+                            <i class="fas fa-users text-primary"></i> View Staff Roster
                         </button></li>
                         <li><button type="button" class="dropdown-item dropdown-item-premium js-open-add-tech" data-dept-id="<?php echo $dept['id']; ?>" data-dept-name="<?php echo htmlspecialchars($dept['name'], ENT_QUOTES, 'UTF-8'); ?>">
                             <i class="fas fa-plus-circle text-success"></i> Add Program
@@ -63,6 +94,7 @@
                             <i class="fas fa-edit text-primary"></i> Edit Program Group
                         </button></li>
                         <li><hr class="dropdown-divider mx-2"></li>
+                        <li><button type="button" class="dropdown-item dropdown-item-premium js-program-state" data-action="archive_department" data-id="<?= (int)$dept['id'] ?>"><i class="fas fa-box-archive me-2"></i>Archive</button></li>
                         <li><button type="button" class="dropdown-item dropdown-item-premium text-danger fw-bold js-delete-dept" data-dept-id="<?php echo $dept['id']; ?>" data-dept-name="<?php echo htmlspecialchars($dept['name'], ENT_QUOTES, 'UTF-8'); ?>">
                             <i class="fas fa-trash"></i> Remove Group
                         </button></li>
@@ -84,41 +116,40 @@
                 <div class="tech-grid-responsive">
                     <?php foreach ($dept['technologies'] as $tech): ?>
                     <?php $pillClass = 'tech-pill' . (!empty($tech['is_full']) ? ' is-full' : (!empty($tech['is_near_full']) ? ' is-near-full' : '')); ?>
-                    <div class="<?php echo $pillClass; ?>">
+                    <?php
+                        $full = $tech['is_full'];
+                        $limited = !$tech['is_unlimited'];
+                        $excess = $limited ? max(0,$tech['occupancy']-$tech['seat_capacity']) : 0;
+                        $status = $excess ? "$excess over capacity" : ($full ? 'Full' : ($tech['is_near_full'] ? 'Near full' : ''));
+                        $programName = htmlspecialchars($tech['name'], ENT_QUOTES, 'UTF-8');
+                    ?>
+                    <div class="<?= $pillClass ?>" data-program="<?= $programName ?>"
+                         data-state="<?= $full ? 'full' : ($tech['is_near_full'] ? 'near' : ($limited ? 'open' : 'unlimited')) ?>"
+                         data-vacant="<?= empty($tech['coord_name']) ? 1 : 0 ?>" data-enrolled="<?= (int)$tech['enrolled_count'] ?>"
+                         data-occupancy="<?= $limited ? $tech['occupancy_pct'] : -1 ?>" data-available="<?= $limited ? $tech['available_seats'] : -1 ?>">
                         <div class="min-w-0 flex-grow-1">
-                            <div class="fw-800 text-dark text-truncate" style="font-size: 0.88rem;"><?php echo htmlspecialchars($tech['name']); ?></div>
-                            <div class="text-muted d-flex align-items-center gap-2 mt-2 tech-pill-meta" style="font-size: 0.73rem; color: #64748b;">
-                                <span class="d-inline-flex align-items-center" style="color: #64748b;">
-                                    <i class="fas fa-user-graduate me-1" style="font-size: 0.68rem; color: #94a3b8;"></i>
-                                    <span class="fw-600 tech-capacity-badge">
-                                        <?php if (!empty($tech['seat_capacity'])): ?>
-                                            <span><?php echo (int)($tech['occupancy'] ?? 0); ?> / <?php echo (int)$tech['seat_capacity']; ?> seats · <?php echo (int)($tech['available_seats'] ?? 0); ?> available</span>
-                                            <?php if (!empty($tech['is_full'])): ?>
-                                                <span class="badge bg-danger text-white rounded-pill ms-1 px-1.5 py-0.5" style="font-size: 0.62rem;">FULL</span>
-                                            <?php elseif (!empty($tech['is_near_full'])): ?>
-                                                <span class="badge bg-warning text-dark rounded-pill ms-1 px-1.5 py-0.5" style="font-size: 0.62rem;">NEAR FULL</span>
-                                            <?php endif; ?>
-                                        <?php else: ?>
-                                            <span><?php echo (int)($tech['student_count'] ?? 0); ?> students · Unlimited</span>
-                                        <?php endif; ?>
-                                    </span>
-                                </span>
-                                <span style="font-size: 0.65rem; color: #cbd5e1;">•</span>
-                                <span class="d-inline-flex align-items-center" style="color: #64748b;">
-                                    <i class="fas fa-chalkboard-teacher me-1" style="font-size: 0.68rem; color: #94a3b8;"></i>
-                                    <span class="fw-600"><?php echo (int)($tech['staff_count'] ?? 0); ?> Staff</span>
-                                </span>
+                            <div class="program-name"><?= $programName ?> <span><?= htmlspecialchars($tech['code'] ?: 'Code missing') ?></span></div>
+                            <div class="program-detail">Coordinator · <?= htmlspecialchars($tech['coord_name'] ?? 'Unassigned') ?></div>
+                            <div class="program-detail"><?= (int)$tech['staff_count'] ?> staff · <?= (int)$tech['enrolled_count'] ?> enrolled · <?= (int)$tech['reserved_count'] ?> reserved</div>
+                            <?php if ($limited): ?>
+                                <progress aria-label="<?= $programName ?> seat utilization" max="<?= (int)$tech['seat_capacity'] ?>" value="<?= min($tech['occupancy'],$tech['seat_capacity']) ?>"></progress>
+                                <div class="tech-capacity-badge"><div class="program-seats"><?= $tech['occupancy'] ?> / <?= $tech['seat_capacity'] ?> seats occupied · <?= $tech['occupancy_pct'] ?>%</div>
+                                <div class="program-detail"><?= $tech['available_seats'] ?> available
+                                    <?php if ($status): ?><strong class="program-alert"><?= $status ?></strong><?php endif; ?>
+                                </div>
                             </div>
+                            <?php else: ?><div class="program-seats">Unlimited capacity</div><?php endif; ?>
                         </div>
                         <div class="dropdown tech-action-menu align-self-start flex-shrink-0 ms-2">
                             <button type="button" class="btn-action-dim" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-expanded="false" title="Program actions" aria-label="Actions for <?php echo htmlspecialchars($tech['name'], ENT_QUOTES, 'UTF-8'); ?>">
                                 <i class="fas fa-ellipsis-h"></i>
                             </button>
                             <ul class="dropdown-menu dropdown-menu-premium dropdown-menu-end shadow-lg">
-                                <li><button type="button" class="dropdown-item dropdown-item-premium js-open-edit-tech" data-tech-id="<?php echo $tech['id']; ?>" data-tech-name="<?php echo htmlspecialchars($tech['name'], ENT_QUOTES, 'UTF-8'); ?>" data-coordinator-id="<?php echo htmlspecialchars((string)($tech['coordinator_id'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" data-description="<?php echo htmlspecialchars($tech['description'] ?? '', ENT_QUOTES, 'UTF-8'); ?>" data-seat-capacity="<?php echo (int)($tech['seat_capacity'] ?? 0); ?>">
+                                <li><button type="button" class="dropdown-item dropdown-item-premium js-open-edit-tech" data-code="<?= htmlspecialchars($tech['code'] ?? '', ENT_QUOTES) ?>" data-tech-id="<?php echo $tech['id']; ?>" data-tech-name="<?php echo htmlspecialchars($tech['name'], ENT_QUOTES, 'UTF-8'); ?>" data-coordinator-id="<?php echo htmlspecialchars((string)($tech['coordinator_id'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" data-description="<?php echo htmlspecialchars($tech['description'] ?? '', ENT_QUOTES, 'UTF-8'); ?>" data-seat-capacity="<?php echo (int)($tech['seat_capacity'] ?? 0); ?>">
                                     <i class="fas fa-pencil-alt"></i>Edit Program
                                 </button></li>
                                 <li><hr class="dropdown-divider mx-2"></li>
+                        <li><button type="button" class="dropdown-item dropdown-item-premium js-program-state" data-action="archive_technology" data-id="<?= (int)$tech['id'] ?>"><i class="fas fa-box-archive me-2"></i>Archive</button></li>
                                 <li><button type="button" class="dropdown-item dropdown-item-premium text-danger fw-bold js-delete-tech" data-tech-id="<?php echo $tech['id']; ?>" data-tech-name="<?php echo htmlspecialchars($tech['name'], ENT_QUOTES, 'UTF-8'); ?>" data-student-count="<?php echo $tech['student_count']; ?>">
                                     <i class="fas fa-trash-alt"></i>Remove Program
                                 </button></li>

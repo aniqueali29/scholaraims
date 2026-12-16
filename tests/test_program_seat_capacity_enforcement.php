@@ -71,6 +71,35 @@ try {
     $deptId = (int)$deptRes['id'];
     $createdDeptIds[] = $deptId;
 
+    $archiveCode = 'DEV_TEST_' . substr(md5($runId . 'archive'), 0, 8);
+    $record = DepartmentService::addTechnology($conn, $institutionId, $deptId, "DEV_TEST_ARCHIVE_{$runId}", null, '', $adminEmail, 7, $archiveCode);
+    assert($record['status'] === 'success');
+    $archiveId = $record['id'];
+    $createdTechIds[] = $archiveId;
+    $transition = static function (bool $group, bool $archive) use ($conn, $institutionId, $deptId, $archiveId, $adminEmail) {
+        return DepartmentService::changeArchiveState($conn, $institutionId, $group ? $deptId : $archiveId, $group, $archive, $adminEmail)['status'];
+    };
+    $tree = static fn() => DepartmentService::getDepartmentProgramsTree($conn, $institutionId);
+    assert(count($tree()[$deptId]['programs']) === 1);
+    assert($transition(true, true) === 'error', 'Group has an active program');
+    assert(DepartmentService::changeArchiveState($conn, -1, $archiveId, false, true, $adminEmail)['status'] === 'error');
+    assert($transition(false, true) === 'success');
+    assert($transition(false, true) === 'error');
+    assert(!$tree()[$deptId]['programs']);
+    assert(DepartmentService::deleteTechnology($conn, $institutionId, $archiveId, $adminEmail)['status'] === 'error');
+    assert($transition(true, true) === 'success');
+    assert(!isset($tree()[$deptId]));
+    assert($transition(false, false) === 'error');
+    assert($transition(true, false) === 'success');
+    assert(!$tree()[$deptId]['programs']);
+    assert($transition(false, false) === 'success');
+    assert((int)$tree()[$deptId]['programs'][0]['id'] === $archiveId);
+    $restored = $conn->prepare('SELECT t.code, t.seat_capacity FROM technologies t JOIN departments d ON d.id=t.dept_id WHERE d.institution_id=? AND t.id=?');
+    $restored->execute([$institutionId, $archiveId]);
+    $savedProgram = $restored->get_result()->fetch_assoc();
+    assert($savedProgram['code'] === strtoupper($archiveCode) && (int)$savedProgram['seat_capacity'] === 7);
+    echo "[PASS] Archive, restore, cache invalidation and group ordering\n";
+
     $studentService = new StudentService($conn, $institutionId, $sessionId, $tz);
     $admissionsService = new AdmissionsService($conn, $institutionId, $sessionId);
     $capacityService = new ProgramCapacityService($conn, $institutionId, $sessionId);
@@ -273,6 +302,25 @@ try {
     assert($capReserveFull['occupancy'] === 2, "Expected total occupancy = 2");
     assert($capReserveFull['is_full'] === true, "Program should now be at full capacity due to reserved + enrolled");
     echo "[PASS] Approved applications successfully reserve seats against total capacity\n";
+
+    $unused = DepartmentService::addTechnology($conn, $institutionId, $deptId, "DEV_TEST_UNUSED_{$runId}", null, '', $adminEmail);
+    assert($unused['status'] === 'success');
+    $removed = DepartmentService::deleteTechnology($conn, $institutionId, $unused['id'], $adminEmail);
+    assert($removed['status'] === 'success', $removed['message']);
+    assert(DepartmentService::changeArchiveState($conn, $institutionId, $techReserveId, false, true, $adminEmail)['status'] === 'error');
+    $programName = "DEV_TEST_RES_{$runId}";
+    $code = 'DEV_TEST_' . substr(md5($runId), 0, 8);
+    $edit = DepartmentService::editTechnology($conn, $institutionId, $techReserveId, $programName, null, '', $adminEmail, 1);
+    assert($edit['status'] === 'error' && str_contains($edit['message'], 'occupied'), 'Capacity must include reserved seats');
+    $edit = DepartmentService::editTechnology($conn, $institutionId, $techReserveId, $programName, null, '', $adminEmail, 2, $code);
+    assert($edit['status'] === 'success', 'Valid program code rejected');
+    $duplicate = DepartmentService::editTechnology($conn, $institutionId, $techCap2Id, "DEV_TEST_CAP2_{$runId}", null, '', $adminEmail, 2, strtolower($code));
+    assert($duplicate['status'] === 'error' && str_contains($duplicate['message'], 'conflicts'), 'Duplicate code accepted');
+    $invalid = DepartmentService::editTechnology($conn, $institutionId, $techReserveId, $programName, -1, '', $adminEmail);
+    assert($invalid['status'] === 'error' && str_contains($invalid['message'], 'coordinator'), 'Invalid coordinator accepted');
+    assert(DepartmentService::deleteTechnology($conn, $institutionId, $techReserveId, $adminEmail)['status'] === 'error', 'Linked program removed');
+    assert(DepartmentService::deleteDepartment($conn, $institutionId, $deptId, $adminEmail)['status'] === 'error', 'Linked group removed');
+    echo "[PASS] Capacity reduction, program codes, leadership and linked record checks\n";
 
     // An approved reservation for another program must not unlock this full program.
     $foreignSubRef = "SUB_FOREIGN_RES_{$runId}";
@@ -575,6 +623,7 @@ try {
     echo "\n>>> ALL 11 SEAT CAPACITY & OVERRIDE TESTS PASSED (11/11) <<<\n";
 
 } catch (Throwable $e) {
+    $failed = true;
     echo "\n[FAIL] Exception: " . $e->getMessage() . "\n";
     echo $e->getTraceAsString() . "\n";
 } finally {
@@ -617,3 +666,5 @@ try {
 
     echo "Teardown complete.\n";
 }
+
+if (!empty($failed)) exit(1);

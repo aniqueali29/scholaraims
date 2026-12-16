@@ -210,6 +210,9 @@ try {
 
     // Subj 1: Inst A, Tech 1, Teacher T1
     $secA = "A";
+    $sectionFixture = $conn->prepare("INSERT INTO academic_class_sections (institution_id, class_name, section) VALUES (?, ?, ?)");
+    tt_scope_assert($sectionFixture->execute([$instA_id, $className, $secA]), 'Create the active timetable section');
+    $sectionFixtureId = $conn->insert_id;
     $subj1Name = "DEV_TEST_Subj_Tech1_$suffix";
     $subStmt->bind_param("isssii", $instA_id, $subj1Name, $className, $secA, $tech1_id, $userT1_id);
     $subStmt->execute();
@@ -259,7 +262,7 @@ try {
     $dayMon = 'Monday';
     $t9 = '09:00:00'; $t10 = '10:00:00';
     $ttStmt->bind_param("iissiiisisss", $instA_id, $testSess_id, $className, $secA, $subj1_id, $tech1_id, $isBreak0, $emptyBreak, $userT1_id, $dayMon, $t9, $t10);
-    tt_scope_assert($ttStmt->execute(), 'Valid Tech 1 timetable fixture must be inserted');
+    tt_scope_assert($ttStmt->execute(), 'Valid Tech 1 timetable fixture must be inserted: ' . $ttStmt->error);
     $slot1_id = (int)$ttStmt->insert_id;
     $created_timetables[] = $slot1_id;
 
@@ -700,6 +703,9 @@ try {
         }
     }
 
+    if (!empty($sectionFixtureId)) {
+        $conn->prepare("DELETE FROM academic_class_sections WHERE institution_id=? AND id=?")->execute([$instA_id, $sectionFixtureId]);
+    }
     if (!empty($created_classes)) {
         $ph = implode(',', array_fill(0, count($created_classes), '?'));
         $types = str_repeat('i', count($created_classes));

@@ -253,7 +253,7 @@ class StudentAdmissionService {
      * Get lookup options (technologies, sessions, departments) for admissions and lifecycle operations
      */
     public function getLookupOptions(): array {
-        $stmtTech = $this->conn->prepare("SELECT t.id, t.name, t.code, t.dept_id FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE d.institution_id = ? ORDER BY t.name ASC");
+        $stmtTech = $this->conn->prepare("SELECT t.id, t.name, t.code, t.dept_id FROM technologies t JOIN departments d ON t.dept_id = d.id AND t.archived_at IS NULL AND d.archived_at IS NULL WHERE d.institution_id = ? ORDER BY t.name ASC");
         $stmtTech->bind_param("i", $this->institutionId);
         $stmtTech->execute();
         $techs = $stmtTech->get_result()->fetch_all(MYSQLI_ASSOC);
@@ -265,7 +265,7 @@ class StudentAdmissionService {
         $sessions = $stmtSess->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmtSess->close();
 
-        $stmtDept = $this->conn->prepare("SELECT id, name FROM departments WHERE institution_id = ? ORDER BY name ASC");
+        $stmtDept = $this->conn->prepare("SELECT id, name FROM departments WHERE archived_at IS NULL AND institution_id = ? ORDER BY name ASC");
         $stmtDept->bind_param("i", $this->institutionId);
         $stmtDept->execute();
         $departments = $stmtDept->get_result()->fetch_all(MYSQLI_ASSOC);

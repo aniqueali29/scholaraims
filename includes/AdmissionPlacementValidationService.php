@@ -39,7 +39,7 @@ final class AdmissionPlacementValidationService {
         $sessionStmt->close();
         if (!$sessionValid) $errors['session_id'] = 'Selected academic session is inactive or is not valid for this institution.';
 
-        $technologyStmt = $this->conn->prepare('SELECT t.id, t.name, t.dept_id FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE t.id = ? AND d.institution_id = ? LIMIT 1');
+        $technologyStmt = $this->conn->prepare('SELECT t.id, t.name, t.dept_id FROM technologies t JOIN departments d ON d.id = t.dept_id AND t.archived_at IS NULL AND d.archived_at IS NULL WHERE t.id = ? AND d.institution_id = ? LIMIT 1');
         if (!$technologyStmt) throw new RuntimeException('Unable to validate the selected program.');
         $technologyStmt->bind_param('ii', $technologyId, $this->institutionId);
         $technologyStmt->execute();

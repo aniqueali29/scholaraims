@@ -45,6 +45,9 @@ function cleanTestEntities(mysqli $conn, string $prefix): void {
     $conn->query("DELETE d FROM departments d JOIN institutions i ON d.institution_id = i.id WHERE i.institution_name LIKE '{$prefix}%'");
     // Delete users
     $conn->query("DELETE u FROM users u JOIN institutions i ON u.institution_id = i.id WHERE i.institution_name LIKE '{$prefix}%'");
+    foreach (['academic_class_sections', 'academic_classes'] as $table) {
+        $conn->prepare("DELETE c FROM $table c JOIN institutions i ON c.institution_id=i.id WHERE i.institution_name LIKE ?")->execute([$prefix.'%']);
+    }
     // Delete sessions
     $conn->query("DELETE s FROM academic_sessions s JOIN institutions i ON s.institution_id = i.id WHERE i.institution_name LIKE '{$prefix}%'");
     // Delete institutions
@@ -62,8 +65,8 @@ try {
                   VALUES ('{$prefix}Inst_A', '{$prefix}inst_a@test.com', 'approved', 'Rs.')");
     $instAId = (int)$conn->insert_id;
 
-    $conn->query("INSERT INTO academic_sessions (institution_id, session_name, is_active, start_date, end_date)
-                  VALUES ($instAId, '{$prefix}Session_2026', 1, '2026-01-01', '2026-12-31')");
+    $conn->query("INSERT INTO academic_sessions (institution_id, name, session_name, is_active, start_date, end_date)
+                  VALUES ($instAId, '{$prefix}Session_2026', '{$prefix}Session_2026', 1, '2026-01-01', '2026-12-31')");
     $sessAId = (int)$conn->insert_id;
     $conn->query("UPDATE institutions SET active_session_id = $sessAId WHERE id = $instAId");
 
@@ -97,6 +100,13 @@ try {
                   VALUES ($instAId, '{$prefix}Grace Hopper', '{$prefix}grace@test.com', 'dummy_hash', 'teacher', 'Senior Lecturer', 0, $deptId, '03007654321')");
     $teacher2Id = (int)$conn->insert_id;
     $conn->query("INSERT INTO user_technologies (user_id, technology_id) VALUES ($teacher2Id, $techBsseId)");
+
+    $newClass = $conn->prepare('INSERT INTO academic_classes (institution_id, class_name, is_active) VALUES (?, ?, 1)');
+    $newSection = $conn->prepare('INSERT INTO academic_class_sections (institution_id, class_name, section) VALUES (?, ?, ?)');
+    foreach (['Class_A' => ['A','B'], 'Class_B' => ['A']] as $class => $sections) {
+        $newClass->execute([$instAId, $prefix.$class]);
+        foreach ($sections as $section) $newSection->execute([$instAId, $prefix.$class, $section]);
+    }
 
     // Assign Subjects:
     // Teacher 1: 2 active subjects in BSCS
@@ -362,8 +372,8 @@ try {
     }
 
     $emptyAtt = DepartmentService::getDepartmentAttendanceAggregates($conn, $instAId, $emptyDeptId);
-    if ($emptyAtt['total_records'] !== 0 || $emptyAtt['overall_rate'] !== 0.0) {
-        failTest("Expected 0 records and 0.0% rate for empty department, found " . json_encode($emptyAtt));
+    if ($emptyAtt['total_records'] !== 0 || $emptyAtt['overall_rate'] !== null) {
+        failTest("Expected 0 records and no rate for empty department, found " . json_encode($emptyAtt));
     }
 
     passTest("Empty department edge case handled cleanly with 0 records and zero division avoided");

@@ -152,7 +152,7 @@ class HomeworkService {
      */
     public function getDepartmentsWithPrograms(): array {
         $departments = [];
-        $dept_stmt = $this->conn->prepare("SELECT id, name FROM departments WHERE institution_id = ? ORDER BY name ASC");
+        $dept_stmt = $this->conn->prepare("SELECT id, name FROM departments WHERE archived_at IS NULL AND institution_id = ? ORDER BY name ASC");
         if ($dept_stmt) {
             $dept_stmt->bind_param("i", $this->institution_id);
             $dept_stmt->execute();
@@ -164,7 +164,7 @@ class HomeworkService {
             $dept_stmt->close();
         }
 
-        $prog_stmt = $this->conn->prepare("SELECT id, dept_id, name FROM technologies WHERE dept_id IN (SELECT id FROM departments WHERE institution_id = ?) ORDER BY name ASC");
+        $prog_stmt = $this->conn->prepare("SELECT id, dept_id, name FROM technologies WHERE archived_at IS NULL AND dept_id IN (SELECT id FROM departments WHERE archived_at IS NULL AND institution_id = ?) ORDER BY name ASC");
         if ($prog_stmt) {
             $prog_stmt->bind_param("i", $this->institution_id);
             $prog_stmt->execute();
@@ -260,14 +260,14 @@ class HomeworkService {
         $className = $classResolution['class_name'];
 
         if ($technologyId) {
-            $stmt = $this->conn->prepare('SELECT 1 FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE t.id = ? AND d.institution_id = ? AND (? IS NULL OR d.id = ?) LIMIT 1');
+            $stmt = $this->conn->prepare('SELECT 1 FROM technologies t JOIN departments d ON d.id = t.dept_id AND t.archived_at IS NULL AND d.archived_at IS NULL WHERE t.id = ? AND d.institution_id = ? AND (? IS NULL OR d.id = ?) LIMIT 1');
             $stmt->bind_param('iiii', $technologyId, $this->institution_id, $departmentId, $departmentId);
             $stmt->execute();
             $valid = (bool)$stmt->get_result()->fetch_row();
             $stmt->close();
             if (!$valid) return ['success' => false, 'message' => 'Select a valid department or program.'];
         } elseif ($departmentId) {
-            $stmt = $this->conn->prepare('SELECT 1 FROM departments WHERE id = ? AND institution_id = ? LIMIT 1');
+            $stmt = $this->conn->prepare('SELECT 1 FROM departments WHERE archived_at IS NULL AND id = ? AND institution_id = ? LIMIT 1');
             $stmt->bind_param('ii', $departmentId, $this->institution_id);
             $stmt->execute();
             $valid = (bool)$stmt->get_result()->fetch_row();
