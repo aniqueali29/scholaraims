@@ -30,7 +30,7 @@ test.describe('Subject directory UI', () => {
     await page.locator('[data-subject-view="list"]').click();
     await expect(page.locator('.subjects-list-grid')).toHaveClass(/is-list-view/);
 
-    await page.locator('.floating-add-btn').click();
+    await page.locator('.subject-page-actions [data-bs-target="#addSubjectModal"]').click();
     await expect(page.locator('#addSubjectModal')).toBeVisible();
     await expect(page.locator('#catalogSubjectSelect')).toBeVisible();
     expect(await page.locator('#catalogSubjectSelect option').count()).toBeGreaterThan(1);
@@ -63,7 +63,7 @@ test.describe('Subject directory UI', () => {
 
     await modal.locator('[data-bs-dismiss="modal"]').first().click();
     await expect(modal).toBeHidden();
-    await page.locator('.floating-add-btn').click();
+    await page.locator('.subject-page-actions [data-bs-target="#addSubjectModal"]').click();
     await expect(page.locator('#addSubjectModal')).toBeVisible();
     const addBox = await page.locator('#addSubjectModal .modal-dialog').boundingBox();
     expect(Math.abs(addBox.width - box.width)).toBeLessThan(1);

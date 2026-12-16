@@ -69,6 +69,7 @@ $user_tech_ids      = $dropdownData['user_tech_ids'];
 $can_manage_catalog = $can_manage_subjects && !$is_restricted_role;
 $all_technologies   = $dropdownData['all_technologies'];
 $all_sections       = $dropdownData['all_sections'];
+$section_classes    = $dropdownData['section_classes'] ?? [];
 $all_classes        = $dropdownData['all_classes'];
 $subject_teachers   = $can_manage_subjects ? $timetableService->getSubjectTeachers($is_restricted_role, $user_tech_ids) : [];
 
@@ -120,12 +121,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && !$is_sus
             $resp = $timetableService->setSubjectArchiveStatus((int)($_POST['subject_id'] ?? 0), true, $user_email, $is_restricted_role, $user_tech_ids);
         } elseif ($action === 'restore_subject') {
             $resp = $timetableService->setSubjectArchiveStatus((int)($_POST['subject_id'] ?? 0), false, $user_email, $is_restricted_role, $user_tech_ids);
-        } elseif ($action === 'delete_subject') {
-            $subject_id = (int)($_POST['subject_id'] ?? 0);
-            $resp = $timetableService->deleteSubject($subject_id, $user_email, $is_restricted_role, $user_tech_ids);
-        } elseif ($action === 'force_delete_subject') {
-            $subject_id = (int)($_POST['subject_id'] ?? 0);
-            $resp = $timetableService->forceDeleteSubject($subject_id, $user_email, $is_restricted_role, $user_tech_ids);
+        } elseif (in_array($action, ['delete_subject', 'force_delete_subject'], true)) {
+            $resp = ['status'=>'error', 'message'=>'Use Archive to preserve academic records.'];
         } else {
             $resp = ['status' => 'error', 'message' => 'Invalid action.'];
         }
@@ -154,7 +151,7 @@ $assigned_teacher_filter = $user_role === 'teacher'
     : ($assigned_teacher_param === 'unassigned' ? -1 : max(0, (int)$assigned_teacher_param));
 
 $filter_sections = $class_filter !== ''
-    ? $timetableService->getSectionsForClass($class_filter, $is_restricted_role, $user_tech_ids, $technology_filter)
+    ? $timetableService->subjectSections($class_filter)
     : $all_sections;
 if ($section_filter !== '' && !in_array($section_filter, $filter_sections, true)) {
     $section_filter = '';
@@ -169,6 +166,7 @@ $subjects = $isSubjectTemplate ? [] : $timetableService->getSubjectsList([
     'search' => $search_filter,
     'archive' => $archive_filter,
     'assigned_teacher' => $assigned_teacher_filter,
+    'export' => ($_GET['export'] ?? '') === 'csv',
 ], $is_restricted_role, $user_tech_ids);
 
 $subject_export_url = getAppBaseUrl() . 'student_management/subjects.php?' . http_build_query(array_filter([
@@ -192,6 +190,7 @@ if ($isSubjectTemplate || ($_GET['export'] ?? '') === 'csv') {
 
 // Render View Layout Partial
 $subject_catalog = $timetableService->getSubjectCatalog();
-$subject_catalog_total = count($subject_catalog);
+$subject_catalog_total = count(array_unique(array_map(static fn($row) =>
+    !empty($row['catalog_id']) ? 'catalog-' . $row['catalog_id'] : 'legacy-' . $row['id'], $subjects)));
 $subject_stats = $timetableService->summarizeSubjects($subjects);
 require __DIR__ . '/views/subjects/subjects_layout.php';

@@ -18,7 +18,7 @@ require_once __DIR__ . '/../layout/page_header.php';
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
     <link rel="stylesheet" href="assets/css/email_center.css?v=<?php echo getAssetVersion(); ?>">
-    <link rel="stylesheet" href="assets/css/subjects.css?v=<?php echo getAssetVersion(); ?>-csv3">
+    <link rel="stylesheet" href="assets/css/subjects.css?v=<?php echo getAssetVersion(); ?>-subjects4">
 </head>
 <body>
     <?php include('../includes/layout/nav.php'); ?>
@@ -28,7 +28,7 @@ require_once __DIR__ . '/../layout/page_header.php';
 <!-- External Module Stylesheets -->
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
 <link rel="stylesheet" href="assets/css/email_center.css?v=<?php echo getAssetVersion(); ?>">
-<link rel="stylesheet" href="assets/css/subjects.css?v=<?php echo getAssetVersion(); ?>-csv3">
+<link rel="stylesheet" href="assets/css/subjects.css?v=<?php echo getAssetVersion(); ?>-subjects4">
 <?php endif; ?>
 
 <div class="sa-module-page subjects-page-wrap">
@@ -36,6 +36,11 @@ require_once __DIR__ . '/../layout/page_header.php';
     ob_start();
     ?>
     <div class="subject-page-actions">
+        <?php if ($can_manage_subjects): ?>
+            <button type="button" class="btn btn-primary rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#addSubjectModal">
+                <i class="fas fa-plus me-2" aria-hidden="true"></i>Add Subject
+            </button>
+        <?php endif; ?>
         <div class="dropdown">
             <button type="button" class="btn btn-outline-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm dropdown-toggle sa-btn-export" data-bs-toggle="dropdown" aria-expanded="false">
                 <i class="fas fa-file-export me-2" aria-hidden="true"></i>Import / Export
@@ -62,7 +67,7 @@ require_once __DIR__ . '/../layout/page_header.php';
     renderPageHeader([
         'icon' => 'fas fa-book',
         'title' => 'Academic Subjects',
-        'subtitle' => 'Global Configuration: Applies to all academic sessions',
+        'subtitle' => 'Mappings apply across sessions. Counts reflect current filters and scheduling reflects the selected session.',
         'actions' => $subjectsHeaderActions,
     ]);
     ?>
@@ -78,11 +83,11 @@ require_once __DIR__ . '/../layout/page_header.php';
         </div>
         <div class="ec-metric kpi-info">
             <div class="ec-kpi-icon-box"><i class="fas fa-person-chalkboard" aria-hidden="true"></i></div>
-            <div><strong><?php echo (int)$subject_stats['assigned']; ?></strong><span>Teacher Assigned</span></div>
+            <div><strong><?php echo (int)$subject_stats['assigned']; ?></strong><span>Mappings with a teacher</span></div>
         </div>
         <div class="ec-metric kpi-queued">
             <div class="ec-kpi-icon-box"><i class="fas fa-calendar-xmark" aria-hidden="true"></i></div>
-            <div><strong><?php echo (int)$subject_stats['unscheduled']; ?></strong><span>Needs Scheduling</span></div>
+            <div><strong><?php echo (int)$subject_stats['unscheduled']; ?></strong><span>Schedule needs review</span></div>
         </div>
     </section>
 
@@ -98,15 +103,11 @@ require_once __DIR__ . '/../layout/page_header.php';
         </script>
     <?php endif; ?>
 
-    <div class="row g-4">
+    <div class="row gy-4 gx-0">
         <?php include(__DIR__ . '/list.php'); ?>
     </div>
 
-    <?php if ($can_manage_subjects): ?>
-        <button type="button" class="floating-add-btn shadow-lg" data-bs-toggle="modal" data-bs-target="#addSubjectModal" title="Add Subject" aria-label="Add Subject">
-            <i class="fas fa-plus" aria-hidden="true"></i>
-        </button>
-    <?php endif; ?>
+
 </div>
 
 <?php if ($can_manage_subjects): ?>
@@ -139,9 +140,9 @@ require_once __DIR__ . '/../layout/page_header.php';
                     <details><summary class="text-primary fw-semibold">Column guide</summary>
                         <ul class="mt-2 mb-0 ps-3">
                             <li>Code accepts up to 20 letters, digits, spaces, hyphens and slashes, e.g. GEN 111 or TTQ-111 / CIVIC-111.</li>
-                            <li>Program Code takes priority over Program. Teacher Email must match an existing teacher.</li>
+                            <li>Program Code takes priority over Program. Teacher Email must identify an active teacher assigned to the selected program.</li>
                             <li>Use theory, practical or both. Credit Hours range from 1 to 20 and Weekly Periods from 1 to 30.</li>
-                            <li>Blank teaching fields keep saved values. Updates apply only to the matching subject, program, class and section.</li>
+                            <li>Blank teaching fields keep saved values. A blank section applies to all sections. Updates apply only to the matching subject, program, class and section.</li>
                         </ul>
                     </details>
                 </div>
@@ -159,7 +160,7 @@ require_once __DIR__ . '/../layout/page_header.php';
                             <tbody></tbody>
                         </table>
                     </div>
-                    <label class="mt-3 small" data-warning-choice><input type="checkbox" name="apply_mapping_updates" value="1" class="form-check-input me-2">Apply all listed updates to existing mappings. Teacher assignments stay unchanged.</label>
+                    <label class="mt-3 small" data-warning-choice><input type="checkbox" name="apply_mapping_updates" value="1" class="form-check-input me-2">Approve all review rows, including separate similar names and listed teacher changes. Blank teacher cells preserve assignments.</label>
                     <p data-import-help class="text-muted small mt-2 mb-0">Filters only change the preview. Duplicates and errors are always skipped.</p>
                 </div>
             </div>
@@ -190,10 +191,10 @@ require_once __DIR__ . '/../layout/page_header.php';
                         data-periods="<?php echo (int)$catalog_subject['weekly_periods']; ?>"><?php echo htmlspecialchars($catalog_subject['subject_name']); ?><?php echo !empty($catalog_subject['code']) ? ' (' . htmlspecialchars($catalog_subject['code']) . ')' : ''; ?></option><?php endforeach; ?></select></div>
                     <?php require __DIR__ . '/mapping_details.php'; ?>
                     <div class="col-md-6"><label class="form-label fw-semibold" for="editSubjectClass">Class Name</label><select name="class_name" id="editSubjectClass" class="form-select" required><option value="" disabled>Select Class</option><?php foreach ($all_classes as $class): ?><option value="<?php echo htmlspecialchars($class, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($class); ?></option><?php endforeach; ?></select></div>
-                    <div class="col-md-6"><label class="form-label fw-semibold">Section <span class="text-muted fw-normal">(Optional)</span></label><select class="form-select" name="section" id="editSubjectSection"><option value="">No Section</option><?php foreach ($all_sections as $section): ?><option value="<?php echo htmlspecialchars($section, ENT_QUOTES, 'UTF-8'); ?>">Section <?php echo htmlspecialchars($section); ?></option><?php endforeach; ?></select></div>
-                    <div class="col-12" <?php echo ($is_restricted_role && count($user_tech_ids) <= 1) ? 'hidden' : ''; ?>><label class="form-label fw-semibold" for="editSubjectTechnology">Technology / Program</label><select class="form-select" name="technology_id" id="editSubjectTechnology" <?php echo ($is_restricted_role && count($user_tech_ids) <= 1) ? '' : 'required'; ?>><?php if (!$is_restricted_role): ?><option value="">Optional Technology</option><?php endif; ?><?php foreach ($all_technologies as $technology): ?><option value="<?php echo (int)$technology['id']; ?>"><?php echo htmlspecialchars($technology['tech_name']); ?> (<?php echo htmlspecialchars($technology['dept_name']); ?>)</option><?php endforeach; ?></select></div>
+                    <div class="col-md-6"><label class="form-label fw-semibold">Section <span class="text-muted fw-normal">(Optional)</span></label><select class="form-select" name="section" id="editSubjectSection"><option value="">All sections</option><?php foreach ($all_sections as $section): ?><option data-classes="<?php echo htmlspecialchars(json_encode($section_classes[$section] ?? []), ENT_QUOTES); ?>" value="<?php echo htmlspecialchars($section, ENT_QUOTES, 'UTF-8'); ?>">Section <?php echo htmlspecialchars($section); ?></option><?php endforeach; ?></select></div>
+                    <div class="col-12" <?php echo ($is_restricted_role && count($user_tech_ids) <= 1) ? 'hidden' : ''; ?>><label class="form-label fw-semibold" for="editSubjectTechnology">Technology / Program</label><select class="form-select" name="technology_id" id="editSubjectTechnology" <?php echo $is_restricted_role ? 'required' : ''; ?>><?php if (!$is_restricted_role): ?><option value="">Common subject</option><?php endif; ?><?php foreach ($all_technologies as $technology): ?><option value="<?php echo (int)$technology['id']; ?>"><?php echo htmlspecialchars($technology['tech_name']); ?> (<?php echo htmlspecialchars($technology['dept_name']); ?>)</option><?php endforeach; ?></select></div>
                     <?php if ($is_restricted_role && count($user_tech_ids) <= 1): ?><input type="hidden" name="technology_id" value="<?php echo (int)($user_tech_ids[0] ?? 0); ?>"><?php endif; ?>
-                    <div class="col-12"><label class="form-label fw-semibold">Assigned Teacher</label><select class="form-select" name="teacher_id" id="editSubjectTeacher"><option value="">Unassigned</option><?php foreach ($subject_teachers as $teacher): ?><option value="<?php echo (int)$teacher['id']; ?>"><?php echo htmlspecialchars($teacher['name']); ?></option><?php endforeach; ?></select></div>
+                    <div class="col-12"><label class="form-label fw-semibold">Assigned Teacher</label><select class="form-select" name="teacher_id" id="editSubjectTeacher"><option value="">Unassigned</option><?php foreach ($subject_teachers as $teacher): ?><option data-programs="<?php echo htmlspecialchars($teacher['programs'] ?? '', ENT_QUOTES); ?>" value="<?php echo (int)$teacher['id']; ?>"><?php echo htmlspecialchars($teacher['name']); ?></option><?php endforeach; ?></select></div>
                 </div>
                 <div class="subject-schedule-note mt-4"><i class="fas fa-calendar-check" aria-hidden="true"></i><span>Class, section, or technology can change only after linked timetable slots are moved or removed.</span></div>
             </div>
@@ -204,7 +205,7 @@ require_once __DIR__ . '/../layout/page_header.php';
 <?php endif; ?>
 
 <!-- Module JavaScript Asset -->
-<script src="assets/js/subjects.js?v=<?php echo getAssetVersion(); ?>-csv5" nonce="<?php echo CSP_NONCE; ?>"></script>
+<script src="assets/js/subjects.js?v=<?php echo getAssetVersion(); ?>-subjects4" nonce="<?php echo CSP_NONCE; ?>"></script>
 
 <?php if (!$isAjax): ?>
 <script src="assets/vendors/bootstrap/js/bootstrap.bundle.min.js"></script>

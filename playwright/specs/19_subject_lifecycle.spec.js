@@ -5,12 +5,32 @@ const path = require('path');
 const { AuthHelper, getTestCredentials } = require('../helpers/auth.helper');
 
 const credentials = getTestCredentials();
-const subjectPrefix = 'E2E_TEST_Subject_';
+const subjectPrefix = 'E2E_TEST_Subject_' + require('crypto').randomBytes(5).toString('hex') + '_';
 const phpBinary = process.env.PHP_BINARY || 'C:\\xampp\\php\\php.exe';
 const projectRoot = path.resolve(__dirname, '../..');
 
-function cleanupTestCatalogs() {
-  execFileSync(phpBinary, ['-r', `require 'connection/db_config.php'; $conn->query("DELETE c FROM subject_catalog c LEFT JOIN subjects s ON s.catalog_id=c.id AND s.institution_id=c.institution_id WHERE c.subject_name LIKE '%E2E_TEST_Subject_%' AND s.id IS NULL");`], { cwd: projectRoot });
+// The portal intentionally has no permanent delete action. Remove only this worker's local fixtures.
+function cleanupTestSubjects() {
+  execFileSync(phpBinary, ['-r', `
+    require 'connection/db_config.php';
+    if (!in_array($servername, ['localhost','127.0.0.1'], true)) throw new RuntimeException('Local fixtures only');
+    $admin = $conn->prepare("SELECT institution_id FROM users WHERE email=?");
+    $admin->execute([$argv[1]]);
+    $tenants = array_unique(array_column($admin->get_result()->fetch_all(MYSQLI_ASSOC), 'institution_id'));
+    if (count($tenants) !== 1) throw new RuntimeException('Ambiguous fixture tenant');
+    $tenant = reset($tenants);
+    $prefix = $argv[2];
+    $conn->begin_transaction();
+    $match = "LEFT(TRIM(LEADING '=' FROM s.subject_name),CHAR_LENGTH(?))=?";
+    foreach ([
+      "DELETE t FROM timetables t JOIN subjects s ON t.subject_id=s.id AND t.institution_id=s.institution_id WHERE s.institution_id=? AND $match",
+      "DELETE s FROM subjects s WHERE s.institution_id=? AND $match",
+      "DELETE s FROM subject_catalog s LEFT JOIN subjects m ON s.id=m.catalog_id AND m.institution_id=s.institution_id WHERE s.institution_id=? AND $match AND m.id IS NULL"
+    ] as $sql) {
+      if (!$conn->prepare($sql)->execute([$tenant,$prefix,$prefix])) throw new RuntimeException('Fixture cleanup failed');
+    }
+    $conn->commit();
+  `, credentials.admin.email, subjectPrefix], { cwd: projectRoot });
 }
 
 async function selectFirstValue(select) {
@@ -89,20 +109,6 @@ async function openSubjectAction(card, selector) {
   return action;
 }
 
-async function cleanupTestSubjects(page) {
-  for (const archived of [false, true]) {
-    await loadSubjects(page, subjectPrefix, archived);
-    const ids = archived
-      ? await page.locator('.archive-subject-form input[name="subject_id"]').evaluateAll(elements => elements.map(element => element.value))
-      : await page.locator('.js-edit-subject[data-subject-id]').evaluateAll(elements => elements.map(element => element.dataset.subjectId));
-
-    for (const id of ids.filter(Boolean)) {
-      await postSubjectAction(page, 'force_delete_subject', id);
-    }
-  }
-  await loadSubjects(page);
-}
-
 test.describe('Phase 2.2 — Subject lifecycle', () => {
   let subjectId = '';
 
@@ -118,32 +124,13 @@ test.describe('Phase 2.2 — Subject lifecycle', () => {
     await page.waitForURL(/\/subjects(?:\?|$)/);
     await expect(page.locator('.js-add-subject-form')).toBeAttached({ timeout: 15000 });
     await expect(page.getByRole('button', { name: 'Add Subject' })).toBeVisible();
-    await cleanupTestSubjects(page);
   });
 
-  test.afterEach(async ({ page }) => {
-    try {
-      if (!await page.locator('.js-add-subject-form').count()) {
-        const auth = new AuthHelper(page);
-        await auth.logout();
-        await auth.login(credentials.admin.email, credentials.admin.password);
-        await page.goto('student_management/index.php?module=subjects.php', { waitUntil: 'domcontentloaded' });
-        await page.waitForURL(/\/subjects(?:\?|$)/);
-      }
-      if (!page.url().includes('/subjects')) {
-        await page.goto('student_management/index.php?module=subjects.php', { waitUntil: 'domcontentloaded' });
-        await page.waitForURL(/\/subjects(?:\?|$)/);
-      }
-      await expect(page.locator('input[name="csrf_token"]').first()).toBeAttached({ timeout: 10000 });
-      if (subjectId) await postSubjectAction(page, 'force_delete_subject', subjectId);
-      await cleanupTestSubjects(page);
-      cleanupTestCatalogs();
-    } catch {
-      // The test verifies deletion itself; this is only a final safety net.
-    }
+  test.afterEach(() => {
+    if (credentials.admin.email && credentials.admin.password) cleanupTestSubjects();
   });
 
-  test('19.01: create, edit assignment, enforce schedule safety, and force delete', async ({ page }) => {
+  test('19.01: create, edit assignment, enforce schedule safety, and preserve history', async ({ page }) => {
     const suffix = Date.now().toString(36).toUpperCase();
     const initialName = `${subjectPrefix}${suffix}`;
     const updatedName = `${initialName}_EDITED`;
@@ -161,7 +148,7 @@ test.describe('Phase 2.2 — Subject lifecycle', () => {
     await addForm.locator('[name="section"]').selectOption(section, { force: true });
 
     const teacherSelect = addForm.locator('[name="teacher_id"]');
-    const teacherId = await selectFirstValue(teacherSelect);
+    const teacherId = await teacherSelect.locator('option:not([disabled])').filter({hasText:'E2E Test Teacher'}).first().getAttribute('value');
     const teacherName = (await teacherSelect.locator(`option[value="${teacherId}"]`).textContent())?.trim() || '';
 
     const createResult = await postSubjectForm(page, {
@@ -221,7 +208,7 @@ test.describe('Phase 2.2 — Subject lifecycle', () => {
     subjectCard = page.locator('.subject-group-card').filter({ hasText: updatedName });
     await expect(subjectCard).toBeVisible({ timeout: 15000 });
     await expect(subjectCard).toContainText(updatedCode);
-    await expect(subjectCard).toContainText('both');
+    await expect(subjectCard).toContainText('Theory + Practical');
     await expect(subjectCard).toContainText('5 credits · 6 periods/week');
     await expect(subjectCard).not.toContainText(teacherName);
 
@@ -236,13 +223,11 @@ test.describe('Phase 2.2 — Subject lifecycle', () => {
 
     const deleteResult = await postSubjectAction(page, 'delete_subject', subjectId);
     expect(deleteResult.status).toBe('error');
-    expect(deleteResult.message).toMatch(/timetable entr(?:y|ies)/i);
+    expect(deleteResult.message).toMatch(/archive/i);
     const forceDeleteResult = await postSubjectAction(page, 'force_delete_subject', subjectId);
-    expect(forceDeleteResult.status, forceDeleteResult.message).toBe('success');
-
-    subjectId = '';
+    expect(forceDeleteResult.status).toBe('error');
     await loadSubjects(page, updatedName);
-    await expect(page.locator('.subject-group-card').filter({ hasText: updatedName })).toHaveCount(0, { timeout: 15000 });
+    await expect(page.locator('.subject-group-card').filter({ hasText: updatedName })).toContainText('Partial');
   });
 
   test('19.02: CSV import reports row errors and export neutralizes formulas', async ({ page }) => {
@@ -251,9 +236,10 @@ test.describe('Phase 2.2 — Subject lifecycle', () => {
     const subjectCode = `CSV-${suffix}`.slice(0, 20);
     const addForm = page.locator('.js-add-subject-form');
     const className = await selectFirstValue(addForm.locator('[name="class_name"]'));
-    const technologyId = await selectFirstValue(addForm.locator('[name="technology_id"]'));
+    const technologyId = credentials.teacher.technologyId;
+    await addForm.locator('[name="technology_id"]').selectOption(technologyId, { force: true });
     const teacherSelect = addForm.locator('[name="teacher_id"]');
-    const teacherId = await selectFirstValue(teacherSelect);
+    const teacherId = await teacherSelect.locator('option:not([disabled])').filter({hasText:'E2E Test Teacher'}).first().getAttribute('value');
     const teacherName = (await teacherSelect.locator(`option[value="${teacherId}"]`).textContent())?.trim() || '';
     const header = 'Subject,Code,Class,Section,Program,Program ID,Type,Credit Hours,Weekly Periods,Teacher,Teacher ID,Status';
     const rows = [
@@ -304,7 +290,7 @@ test.describe('Phase 2.2 — Subject lifecycle', () => {
     const importedCard = page.locator('.subject-group-card').filter({ hasText: subjectName });
     await expect(importedCard).toBeVisible();
     await expect(importedCard).toContainText(subjectCode);
-    await expect(importedCard).toContainText('both');
+    await expect(importedCard).toContainText('Theory + Practical');
     await expect(importedCard).toContainText('2 credits · 3 periods/week');
     await expect(importedCard).toContainText(teacherName);
     await expect(importedCard).toContainText('Unscheduled');

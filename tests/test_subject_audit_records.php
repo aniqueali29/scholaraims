@@ -102,6 +102,8 @@ try {
     audit_assert($manual['status'] === 'success', $manual['message']);
     $slots->execute([$institutionId, $sourceId]);
     audit_assert((int)$slots->get_result()->fetch_column() === 1, 'Manual scheduling should create exactly one slot.');
+    $scheduledRows = $service->getSubjectsList(['class'=>$sourceClass,'section'=>'A'],false,[]);
+    audit_assert(count($scheduledRows) === 1 && str_starts_with($scheduledRows[0]['schedule']['label'], 'Partial'), 'One period must not satisfy a five-period target.');
     $slots->close();
 
     $csvPath = tempnam(sys_get_temp_dir(), 'sa_subject_audit_');
@@ -124,8 +126,14 @@ try {
     $importId = (int)($find->get_result()->fetch_assoc()['id'] ?? 0);
     $find->close();
     audit_assert($importId > 0, 'Imported subject was not found.');
-    audit_assert($service->deleteSubject($importId, $auditEmail)['status'] === 'success', 'Normal deletion failed.');
-    audit_assert($service->forceDeleteSubject($sourceId, $auditEmail)['status'] === 'success', 'Force deletion failed.');
+    audit_assert($service->deleteSubject($importId, $auditEmail)['status'] === 'error', 'Permanent deletion must be disabled.');
+    audit_assert($service->forceDeleteSubject($sourceId, $auditEmail)['status'] === 'error', 'Forced deletion must be disabled.');
+
+    $visible = $service->getSubjectsList(['class'=>$importClass, 'section'=>'A'],false,[]);
+    audit_assert(in_array($importId, array_column($visible,'id'),true), 'Class-wide subjects must remain visible when filtering by section.');
+    $slotsAfter = $conn->prepare('SELECT COUNT(*) FROM timetables WHERE institution_id=? AND subject_id=?');
+    $slotsAfter->execute([$institutionId, $sourceId]);
+    audit_assert((int)$slotsAfter->get_result()->fetch_column() === 1, 'Blocked deletion removed a timetable slot.');
 
     $logs = $conn->prepare('SELECT action, details FROM admin_logs WHERE institution_id = ? AND admin_email = ? ORDER BY id');
     $logs->bind_param('is', $institutionId, $auditEmail);
@@ -133,9 +141,10 @@ try {
     $records = $logs->get_result()->fetch_all(MYSQLI_ASSOC);
     $logs->close();
     $actions = array_column($records, 'action');
-    foreach (['SUBJECT_ADD', 'SUBJECT_UPDATE', 'SUBJECT_ARCHIVE', 'SUBJECT_RESTORE', 'SUBJECT_IMPORT', 'SUBJECT_DELETE', 'SUBJECT_FORCE_DELETE'] as $action) {
+    foreach (['SUBJECT_ADD', 'SUBJECT_UPDATE', 'SUBJECT_ARCHIVE', 'SUBJECT_RESTORE', 'SUBJECT_IMPORT'] as $action) {
         audit_assert(in_array($action, $actions, true), "$action audit record is missing.");
     }
+    audit_assert(!array_intersect(['SUBJECT_DELETE', 'SUBJECT_FORCE_DELETE'], $actions), 'Blocked deletions cannot log a successful removal.');
     $updateDetails = array_column(array_filter($records, static fn(array $record): bool => $record['action'] === 'SUBJECT_UPDATE'), 'details');
     audit_assert(count($updateDetails) === 2, 'Teacher assignment and clearing must produce two update records.');
     audit_assert((bool)array_filter($updateDetails, static fn(string $details): bool => str_contains($details, "[Teacher ID: $teacherId]")), 'Teacher assignment was not recorded.');

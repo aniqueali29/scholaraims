@@ -55,18 +55,18 @@ if (!defined('SCHOLARAIMS_ROOT')) {
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Section <span class="text-muted fw-normal">(Optional)</span></label>
                         <select name="section" id="sectionSelect" class="form-select">
-                            <option value="">No Section</option>
+                            <option value="">All sections</option>
                             <?php foreach ($all_sections as $s): ?>
-                                <option value="<?php echo htmlspecialchars($s, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($s); ?></option>
+                                <option data-classes="<?php echo htmlspecialchars(json_encode($section_classes[$s] ?? []), ENT_QUOTES); ?>" value="<?php echo htmlspecialchars($s, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($s); ?></option>
                             <?php endforeach; ?>
                         </select>
                     </div>
 
                     <div class="col-12" <?php echo ($is_restricted_role && count($user_tech_ids) <= 1) ? 'hidden' : ''; ?>>
                         <label class="form-label fw-semibold">Technology / Program</label>
-                        <select class="form-select" name="technology_id" <?php echo ($is_restricted_role && count($user_tech_ids) <= 1) ? '' : 'required'; ?>>
+                        <select class="form-select" name="technology_id" <?php echo $is_restricted_role ? 'required' : ''; ?>>
                             <?php if (!$is_restricted_role): ?>
-                                <option value="">Optional Technology</option>
+                                <option value="">Common subject</option>
                             <?php endif; ?>
                             <?php foreach ($all_technologies as $tech): ?>
                                 <option value="<?php echo (int)$tech['id']; ?>"><?php echo htmlspecialchars($tech['tech_name']); ?> (<?php echo htmlspecialchars($tech['dept_name']); ?>)</option>
@@ -82,7 +82,7 @@ if (!defined('SCHOLARAIMS_ROOT')) {
                         <select name="teacher_id" class="form-select">
                             <option value="">Unassigned</option>
                             <?php foreach ($subject_teachers as $teacher): ?>
-                                <option value="<?php echo (int)$teacher['id']; ?>"><?php echo htmlspecialchars($teacher['name']); ?></option>
+                                <option data-programs="<?php echo htmlspecialchars($teacher['programs'] ?? '', ENT_QUOTES); ?>" value="<?php echo (int)$teacher['id']; ?>"><?php echo htmlspecialchars($teacher['name']); ?></option>
                             <?php endforeach; ?>
                         </select>
                     </div>

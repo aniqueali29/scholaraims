@@ -120,6 +120,12 @@ try {
     // 4. Create Subjects
     $className = "DEV_TEST_Class_$suffix";
     
+    $fixture = $conn->prepare('INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES (?, ?, 1, 993, 1)');
+    foreach ([$instA_id, $instB_id] as $tenant) {
+        scope_assert($fixture->execute([$tenant, $className]), 'Unable to register scope test class');
+    }
+    $fixture->close();
+
     // Subject 1: Inst A, Tech 1
     $stmt = $conn->prepare("INSERT INTO subjects (institution_id, subject_name, class_name, technology_id, is_archived) VALUES (?, ?, ?, ?, 0)");
     $subj1Name = "DEV_TEST_Subj_T1_$suffix";
@@ -137,7 +143,7 @@ try {
 
     // Subject 3: Inst A, Common (tech_id = 0)
     $subjCommonName = "DEV_TEST_Subj_Common_$suffix";
-    $zeroTech = 0;
+    $zeroTech = null;
     $stmt->bind_param("issi", $instA_id, $subjCommonName, $className, $zeroTech);
     $stmt->execute();
     $subjCommon_id = (int)$stmt->insert_id;
@@ -208,11 +214,11 @@ try {
     scope_assert(!in_array($tech2_id, $ddTechIds, true), "Dropdown must NOT include Tech 2 for User T1");
     scope_assert(!in_array($tech3_id, $ddTechIds, true), "Dropdown must NOT include Tech 3 (Inst B) for User T1");
 
-    // User T1 subjects list: should see Subj 1 (Tech 1) and Subj Common, but NOT Subj 2 (Tech 2)
+    // User T1 subjects list: should see Subj 1 (Tech 1) but neither unscoped mappings nor Subj 2 (Tech 2)
     $listT1 = $serviceA->getSubjectsList([], true, [$tech1_id]);
     $listT1Ids = get_ids($listT1);
     scope_assert(in_array($subj1_id, $listT1Ids, true), "User T1 must see Tech 1 subject");
-    scope_assert(in_array($subjCommon_id, $listT1Ids, true), "User T1 must see Common subject");
+    scope_assert(!in_array($subjCommon_id, $listT1Ids, true), "User T1 must not see unscoped Common subject");
     scope_assert(!in_array($subj2_id, $listT1Ids, true), "User T1 must NOT see Tech 2 subject");
     scope_assert(!in_array($subjB_id, $listT1Ids, true), "User T1 must NOT see Inst B subject");
 
@@ -224,7 +230,7 @@ try {
     $filterT1 = $serviceA->getFilterOptions($userT1_id, 'teacher');
     $filterSubjIds = get_ids($filterT1['subjects']);
     scope_assert(in_array($subj1_id, $filterSubjIds, true), "Filter options must include Tech 1 subject for User T1");
-    scope_assert(in_array($subjCommon_id, $filterSubjIds, true), "Filter options must include Common subject for User T1");
+    scope_assert(!in_array($subjCommon_id, $filterSubjIds, true), "Filter options must not include unscoped Common subject for User T1");
     scope_assert(!in_array($subj2_id, $filterSubjIds, true), "Filter options must NOT include Tech 2 subject for User T1");
 
     // User T1 attempting mutations on Tech 2 subject
@@ -250,7 +256,7 @@ try {
     ], true, [$tech1_id]);
     scope_assert($addResT1_T2['status'] === 'error', "User T1 must not be authorized to add subject in Tech 2");
 
-    echo "--- Step 4: Testing Common Subject Policy (Read: Assigned Staff, Write: Admin Only) ---\n";
+    echo "--- Step 4: Testing Common Subject Policy (unscoped mappings are admin-only) ---\n";
     // User T1 trying to create common subject (technology_id = 0)
     $addResT1_Common = $serviceA->addSubject($userT1_id, $userT1Email, [
         'subject_name' => "DEV_TEST_CommonByTeacher_$suffix",
@@ -268,6 +274,21 @@ try {
     // User T1 trying to archive common subject
     $arcResT1_Common = $serviceA->setSubjectArchiveStatus($subjCommon_id, 1, $userT1Email, true, [$tech1_id]);
     scope_assert($arcResT1_Common['status'] === 'error', "Restricted user must NOT be allowed to archive common subjects");
+
+    $invalidTeacher = tempnam(sys_get_temp_dir(), 'DEV_TEST_scope_');
+    try {
+        file_put_contents($invalidTeacher, "Subject,Class,Program ID,Teacher ID\nDEV_TEST_Mismatch_$suffix,$className,$tech2_id,$userT1_id\n");
+        $plan = $serviceA->previewSubjectsCsv(['name'=>'subjects.csv','tmp_name'=>$invalidTeacher,
+            'size'=>filesize($invalidTeacher),'error'=>UPLOAD_ERR_OK,'type'=>'text/csv'], false, []);
+        scope_assert(($plan['counts']['error'] ?? 0) === 1 && str_contains($plan['rows'][0]['note'], 'teacher'), 'A teacher from a different program must be rejected.');
+    } finally {
+        unlink($invalidTeacher);
+    }
+
+    $restrictedNew = $serviceA->addSubject($userT1_id, $userT1Email, [
+        'subject_name'=>"DEV_TEST_NoCatalog_$suffix", 'class_name'=>$className, 'technology_id'=>$tech1_id
+    ], true, [$tech1_id]);
+    scope_assert($restrictedNew['status'] === 'error', 'Restricted users cannot create global catalog records via mapping creation');
 
     // User T1 trying to delete common subject
     $delResT1_Common = $serviceA->deleteSubject($subjCommon_id, $userT1Email, true, [$tech1_id]);
@@ -346,6 +367,12 @@ try {
         }
     }
 
+    if (isset($className)) {
+        foreach ([$instA_id, $instB_id] as $tenant) {
+            $conn->prepare('DELETE FROM academic_classes WHERE institution_id=? AND class_name=?')->execute([$tenant,$className]);
+        }
+        $conn->prepare('DELETE FROM subject_catalog WHERE institution_id=? AND subject_name IN (?,?)')->execute([$instA_id,"DEV_TEST_CommonByAdmin_$suffix","DEV_TEST_CommonByAdmin_Renamed_$suffix"]);
+    }
     if (!empty($created_users)) {
         $ph = implode(',', array_fill(0, count($created_users), '?'));
         $types = str_repeat('i', count($created_users));

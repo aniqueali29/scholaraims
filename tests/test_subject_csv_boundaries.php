@@ -71,6 +71,14 @@ try {
         . "$previewName,GEN $suffix,$className,A\n"
         . "$previewName,ENG $suffix,$className,B\n"
         . "DEV_TEST_CONFLICT_$suffix,GEN $suffix,$className,A\n", $temporaryFiles);
+    $conflictFile = csv_upload("Subject,Class,Code,Section\n"
+        . "$previewName,$className,TEST1,A\n$previewName,$className,TEST2,A\n"
+        . "$previewName,$className,TEST1,DEV_TEST_UNKNOWN\n", $temporaryFiles);
+    $conflicts = $service->previewSubjectsCsv($conflictFile, false, []);
+    csv_assert($conflicts['counts']['error'] === 3, 'Both conflicting rows and the unknown section must be blocked.');
+    $similarFile = csv_upload("Subject,Class\n$previewName-I,$className\n$previewName – I,$className\n", $temporaryFiles);
+    $similarPlan = $service->previewSubjectsCsv($similarFile, false, []);
+    csv_assert($similarPlan['counts']['warning'] === 1 && str_contains($similarPlan['rows'][1]['note'], 'Similar'), 'Near matches require review.');
     $plan = $service->previewSubjectsCsv($previewFile, false, []);
     csv_assert($plan['counts'] === ['ready'=>2,'warning'=>0,'duplicate'=>1,'error'=>1], 'Allow separate codes while rejecting collisions in one scope.');
     csv_assert($plan['rows'][2]['code'] === "ENG $suffix", 'Preview must retain mapping codes.');
@@ -94,6 +102,22 @@ try {
             . "$previewName,$className,$b,ENG $suffix,both,2,4\n", $temporaryFiles);
         $created = $service->importSubjectsCsv($two, $email, false, []);
         csv_assert($created['created'] === 2, 'Two programs must share one catalog entry with different teaching details.');
+        $eligible = $service->getSubjectTeachers(false, [], $a);
+        csv_assert(!empty($eligible), 'An assigned teacher is required for CSV review tests.');
+        $teacherId = (int)$eligible[0]['id'];
+        $assignment = csv_upload("Subject,Class,Program ID,Teacher ID\n$previewName,$className,$a,$teacherId\n", $temporaryFiles);
+        $teacherPlan = $service->previewSubjectsCsv($assignment, false, []);
+        csv_assert($teacherPlan['counts']['warning'] === 1 && str_contains($teacherPlan['rows'][0]['note'], 'teacher'), 'Show proposed teacher changes before writing.');
+        $readTeacher = $conn->prepare('SELECT teacher_id FROM subjects WHERE institution_id=? AND subject_name=? AND technology_id=?');
+        $service->importSubjectsCsv($assignment, $email, false, []);
+        $readTeacher->execute([$institutionId,$previewName,$a]);
+        csv_assert($readTeacher->get_result()->fetch_column() === null, 'Teacher changes must require approval.');
+        $service->importSubjectsCsv($assignment, $email, false, [], null, true);
+        $readTeacher->execute([$institutionId,$previewName,$a]);
+        csv_assert((int)$readTeacher->get_result()->fetch_column() === $teacherId, 'Approved assignment was not saved.');
+        $blank = csv_upload("Subject,Class,Program ID,Teacher ID\n$previewName,$className,$a,\n", $temporaryFiles);
+        csv_assert($service->previewSubjectsCsv($blank, false, [])['counts']['duplicate'] === 1, 'Blank teacher must preserve the saved teacher.');
+        $readTeacher->close();
         $edit = csv_upload($header . "$previewName,$className,$b,LAB $suffix,practical,2,6\n", $temporaryFiles);
         $deniedPlan = $service->previewSubjectsCsv($edit, true, [$a]);
         csv_assert($deniedPlan['counts']['error'] === 1, 'Updates must respect program permissions.');

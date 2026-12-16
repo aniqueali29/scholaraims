@@ -15,7 +15,7 @@ $script = file_get_contents($root . '/student_management/assets/js/subjects.js')
 $styles = file_get_contents($root . '/student_management/assets/css/subjects.css');
 
 subject_modal_assert(str_contains($layout, 'data-bs-target="#addSubjectModal"'), 'Subjects page does not expose the add-subject modal trigger.');
-subject_modal_assert(str_contains($layout, 'floating-add-btn'), 'Subjects page does not use the timetable-style floating add button.');
+subject_modal_assert(str_contains($layout, '</i>Add Subject'), 'Subjects page must expose a labeled Add Subject button.');
 subject_modal_assert(str_contains($form, 'id="addSubjectModal"'), 'Add Subject is not rendered as a modal.');
 subject_modal_assert(str_contains($form, 'modal-dialog-centered'), 'Add Subject modal is not vertically centered.');
 subject_modal_assert(str_contains($form, 'modal-dialog-scrollable'), 'Add Subject modal is not viewport-scrollable.');
