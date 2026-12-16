@@ -19,6 +19,32 @@
             .replace(/'/g, '&#039;');
     }
 
+    function refreshSubjects() {
+        const grid = document.getElementById('subjectsListGrid');
+        const open = Array.from(document.querySelectorAll('.subject-mappings.show'), item => item.id);
+        const y = window.scrollY;
+        if (grid && typeof window.loadModule === 'function') {
+            const observer = new MutationObserver(() => {
+                if (grid.isConnected || !document.querySelector('.subjects-page-wrap #subjectSearch')) return;
+                observer.disconnect();
+                requestAnimationFrame(() => {
+                    for (const id of open) {
+                        const panel = document.getElementById(id);
+                        if (!panel) continue;
+                        panel.classList.add('show');
+                        const toggle = document.querySelector('[data-bs-target="#' + id + '"]');
+                        toggle?.classList.remove('collapsed');
+                        toggle?.setAttribute('aria-expanded', 'true');
+                    }
+                    window.scrollTo(0, y);
+                });
+            });
+            observer.observe(document.body, { childList: true, subtree: true });
+            setTimeout(() => observer.disconnect(), 10000);
+        }
+        filterSubjects();
+    }
+
     function filterSubjects() {
         const classEl = document.getElementById('classFilter');
         const techEl = document.getElementById('techFilter');
@@ -111,13 +137,6 @@
                 if (data.status === 'success') {
                     notify(data.message, 'success');
                     form.reset();
-                    const refreshSubjects = () => {
-                        if (isAjaxContext && typeof window.loadModule === 'function') {
-                            window.loadModule('subjects.php');
-                        } else {
-                            window.location.reload();
-                        }
-                    };
                     const modalElement = document.getElementById(isCatalogForm ? 'addCatalogSubjectModal' : 'addSubjectModal');
                     const modal = modalElement && window.bootstrap
                         ? window.bootstrap.Modal.getInstance(modalElement)
@@ -164,6 +183,22 @@
         form.elements.weekly_periods.value = Number(values.weeklyPeriods || values.periods) || '';
     }
 
+    function syncMappingChoices(form) {
+        const program = form.querySelector('select[name="technology_id"]').value;
+        const className = form.elements.class_name.value;
+        for (const option of form.querySelectorAll('option[data-programs], option[data-classes]')) {
+            const allowed = option.dataset.classes !== undefined
+                ? !className || JSON.parse(option.dataset.classes).includes(className)
+                : !program || option.dataset.programs.split(',').includes(program);
+            option.disabled = option.hidden = !allowed;
+        }
+        for (const select of [form.elements.teacher_id, form.elements.section]) {
+            const invalid = select.selectedOptions[0]?.disabled;
+            select.setCustomValidity(invalid ? 'Choose an available option for this class and program.' : '');
+            select.classList.toggle('is-invalid', !!invalid);
+        }
+    }
+
     function openEditSubject(button) {
         const modal = document.getElementById('editSubjectModal');
         if (!modal || !window.bootstrap) return notify('Edit form is unavailable.', 'danger');
@@ -174,7 +209,7 @@
         document.getElementById('editSubjectTeacher').value = button.dataset.teacherId || '';
         document.getElementById('editSubjectSection').value = button.dataset.section || '';
         const technology = document.getElementById('editSubjectTechnology');
-        if (technology) technology.value = button.dataset.technologyId || '';
+        if (technology) technology.value = Number(button.dataset.technologyId) ? button.dataset.technologyId : '';
         const scope = [button.dataset.className, button.dataset.technologyName].filter(Boolean).join(' / ');
         document.getElementById('editSubjectScope').textContent = scope || 'Academic mapping';
         window.bootstrap.Modal.getOrCreateInstance(modal).show();
@@ -191,14 +226,14 @@
                 if (data.status !== 'success') return notify(data.message, 'danger');
                 window.bootstrap.Modal.getInstance(document.getElementById('editSubjectModal'))?.hide();
                 notify(data.message, 'success');
-                if (typeof window.loadModule === 'function') window.loadModule('subjects.php'); else window.location.reload();
+                refreshSubjects();
             })
             .catch(() => notify('Unable to update the subject.', 'danger'))
             .finally(() => { submit.disabled = false; });
     }
 
     const subjectReviews = new WeakMap();
-    const reviewLabels = { all: 'All rows', ready: 'Ready', warning: 'Updates', duplicate: 'Duplicates', error: 'Errors' };
+    const reviewLabels = { all: 'All rows', ready: 'Ready', warning: 'Review', duplicate: 'Duplicates', error: 'Errors' };
 
     function resetSubjectReview(form) {
         subjectReviews.delete(form);
@@ -256,7 +291,7 @@
         const counts = form.querySelector('.subject-review-counts');
         counts.classList.toggle('is-complete', completed);
         counts.replaceChildren();
-        const labels = completed ? { all:'All skipped', duplicate:'Duplicates', error:'Errors', warning:'Updates skipped' } : reviewLabels;
+        const labels = completed ? { all:'All skipped', duplicate:'Duplicates', error:'Errors', warning:'Review skipped' } : reviewLabels;
         for (const [state, label] of Object.entries(labels)) {
             const button = document.createElement('button');
             button.type = 'button';
@@ -283,8 +318,8 @@
             cell(row.line);
             cell(row.name, row.code);
             cell([row.class, row.section].filter(Boolean).join(' / '), row.program || 'Common');
-            cell(row.teacher || 'Unassigned', [row.type, row.credits && row.credits + ' credits', row.periods && row.periods + ' periods/week'].filter(Boolean).join(' · '));
-            cell(({ ready:'Ready', warning:'Update', duplicate:'Duplicate', error:'Error' })[row.status], row.note);
+            cell(row.teacher || 'Unassigned', [row.type === 'both' ? 'Theory + Practical' : row.type, row.credits && row.credits + ' credits', row.periods && row.periods + ' periods/week'].filter(Boolean).join(' · '));
+            cell(({ ready:'Ready', warning:'Review', duplicate:'Duplicate', error:'Error' })[row.status], row.note);
         }
         form.querySelector('[data-warning-choice]').hidden = completed || !data.counts.warning;
         form.elements.apply_mapping_updates.checked = false;
@@ -335,7 +370,7 @@
                 submit.hidden = true;
                 if (skipped) showPreview(form, { rows: data.skipped_rows, counts: data.skipped_counts }, true);
                 showReport(data.created + ' imported · ' + (data.updated ? data.updated + ' updated · ' : '') + skipped + ' skipped. Close to refresh the subject list.', skipped ? 'warning' : 'success');
-                form.closest('.modal').addEventListener('hidden.bs.modal', filterSubjects, { once: true });
+                form.closest('.modal').addEventListener('hidden.bs.modal', refreshSubjects, { once: true });
             }
         } catch {
             resetSubjectReview(form);
@@ -350,48 +385,6 @@
         }
     }
 
-    function confirmDeleteSubject(form) {
-        if (!form) return;
-
-        const executeDelete = function() {
-            if (typeof window.loadModule === 'function') {
-                if (typeof window.$ !== 'undefined') window.$('#loader').show();
-                const fd = new FormData(form);
-                fd.append('ajax', '1');
-
-                fetch('subjects.php?ajax=1', { method: 'POST', body: fd })
-                .then(r => r.json())
-                .then(data => {
-                    if (typeof window.$ !== 'undefined') window.$('#loader').hide();
-                    if (data.status === 'success') {
-                        notify(data.message, 'success');
-                        window.loadModule('subjects.php');
-                    } else {
-                        const isTimetableBlock = data.message && data.message.includes('timetable entries');
-                        if (isTimetableBlock) {
-                            showActionableToast(data.message, form);
-                        } else {
-                            notify(data.message, 'danger');
-                        }
-                    }
-                })
-                .catch(err => {
-                    console.error('Delete error:', err);
-                    if (typeof window.$ !== 'undefined') window.$('#loader').hide();
-                    notify('Error connecting to server', 'danger');
-                });
-            } else {
-                form.submit();
-            }
-        };
-
-        if (typeof window.smartConfirm === 'function') {
-            window.smartConfirm('Delete Subject', 'Are you sure you want to delete this subject? All related attendance and grade records for this subject will stay, but the link will be broken.', executeDelete);
-        } else {
-            notify('Confirmation dialog is unavailable. Please refresh and try again.', 'danger');
-        }
-    }
-
     function setSubjectArchiveStatus(form, restoring, usageCount) {
         const action = restoring ? 'Restore Subject' : 'Archive Subject';
         const run = function() {
@@ -400,85 +393,23 @@
                 .then(data => {
                     notify(data.message, data.status === 'success' ? 'success' : 'danger');
                     if (data.status === 'success') {
-                        if (typeof window.loadModule === 'function') window.loadModule('subjects.php'); else window.location.reload();
+                        refreshSubjects();
                     }
                 })
                 .catch(() => notify('Unable to update the subject status.', 'danger'));
         };
         if (restoring) return run();
         if (typeof window.smartConfirm === 'function') {
-            const dependencyNote = usageCount > 0 ? ` It has ${usageCount} linked academic record${usageCount === 1 ? '' : 's'}, which will be retained.` : '';
+            const dependencyNote = usageCount > 0 ? ` Linked records will be retained.` : '';
             window.smartConfirm(action, 'This hides the subject from active setup but keeps its historical records.' + dependencyNote, run);
         } else notify('Confirmation dialog is unavailable. Please refresh and try again.', 'danger');
     }
 
-    function showActionableToast(message, form) {
-        const existing = document.getElementById('actionable-toast');
-        if (existing) existing.remove();
-
-        const subjectId = form.querySelector('[name="subject_id"]')?.value || '';
-        const csrfToken = form.querySelector('[name="csrf_token"]')?.value || '';
-
-        const toast = document.createElement('div');
-        toast.id = 'actionable-toast';
-        const safeMessage = escapeHtml(message);
-        toast.innerHTML = `
-            <div style="display:flex;align-items:flex-start;gap:10px;">
-                <span style="font-size:1.1rem;margin-top:2px;">⚠️</span>
-                <div style="flex:1;font-size:0.88rem;line-height:1.4;">${safeMessage}</div>
-                <button class="js-close-actionable-toast" style="background:none;border:none;color:#94a3b8;font-size:1.1rem;cursor:pointer;padding:0;line-height:1;">✕</button>
-            </div>
-            <div style="display:flex;gap:8px;justify-content:flex-end;">
-                <button id="toast-cancel-btn" style="background:transparent;border:1px solid #475569;color:#94a3b8;border-radius:8px;padding:6px 14px;font-size:0.8rem;cursor:pointer;">Cancel</button>
-                <button id="toast-force-btn" style="background:#ef4444;border:none;color:#fff;border-radius:8px;padding:6px 14px;font-size:0.8rem;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;">
-                    <span>🗑</span> Remove from Timetable &amp; Delete
-                </button>
-            </div>
-        `;
-        document.body.appendChild(toast);
-
-        const cancelBtn = document.getElementById('toast-cancel-btn');
-        if (cancelBtn) cancelBtn.onclick = () => toast.remove();
-
-        const forceBtn = document.getElementById('toast-force-btn');
-        if (forceBtn) {
-            forceBtn.onclick = () => {
-                forceBtn.disabled = true;
-                forceBtn.innerHTML = '<span style="display:inline-block;width:14px;height:14px;border:2px solid #fff;border-top-color:transparent;border-radius:50%;animation:spin 0.6s linear infinite;"></span> Deleting...';
-
-                const fd = new FormData();
-                fd.append('action', 'force_delete_subject');
-                fd.append('subject_id', subjectId);
-                fd.append('csrf_token', csrfToken);
-                fd.append('ajax', '1');
-
-                fetch('subjects.php?ajax=1', { method: 'POST', body: fd })
-                .then(r => r.json())
-                .then(data => {
-                    toast.remove();
-                    if (data.status === 'success') {
-                        notify(data.message, 'success');
-                        if (typeof window.loadModule === 'function') window.loadModule('subjects.php');
-                        else window.location.reload();
-                    } else {
-                        notify(data.message, 'danger');
-                    }
-                })
-                .catch(() => {
-                    toast.remove();
-                    notify('Connection error', 'danger');
-                });
-            };
-        }
-
-        setTimeout(() => {
-            const current = document.getElementById('actionable-toast');
-            if (current) current.remove();
-        }, 12000);
-    }
-
     if (!window.subjectsDelegatedEventsBound) {
     window.subjectsDelegatedEventsBound = true;
+    document.addEventListener('show.bs.modal', function(e) {
+        if (e.target.matches('#addSubjectModal, #editSubjectModal')) syncMappingChoices(e.target.querySelector('form'));
+    });
     document.addEventListener('hide.bs.modal', function(e) {
         if (e.target.id === 'importSubjectsModal' && e.target.querySelector('form[aria-busy="true"]')) e.preventDefault();
     });
@@ -499,6 +430,7 @@
         if (e.key === 'Enter' && e.target.matches('[data-import-search]')) e.preventDefault();
     });
     document.addEventListener('change', function(e) {
+        if (e.target.matches('#addSubjectModal select, #editSubjectModal select')) syncMappingChoices(e.target.form);
         if (e.target.matches('.js-import-subject-form [name="apply_mapping_updates"]')) updateImportCount(e.target.form);
         if (e.target.closest('.js-filter-subjects')) filterSubjects();
         if (e.target.matches('#catalogSubjectSelect, #editCatalogSubjectSelect')) {
@@ -566,12 +498,6 @@
             return;
         }
 
-        const deleteButton = e.target.closest('.js-delete-subject');
-        if (deleteButton) {
-            confirmDeleteSubject(deleteButton.closest('form'));
-            return;
-        }
-
         const archiveButton = e.target.closest('.js-archive-subject');
         if (archiveButton) {
             setSubjectArchiveStatus(archiveButton.closest('form'), false, Number(archiveButton.dataset.usageCount || 0));
@@ -583,10 +509,6 @@
             return;
         }
 
-        if (e.target.closest('.js-close-actionable-toast')) {
-            const toast = document.getElementById('actionable-toast');
-            if (toast) toast.remove();
-        }
     });
     }
 
@@ -594,5 +516,5 @@
 
     window.filterSubjects = filterSubjects;
     window.submitAddSubjectForm = submitAddSubjectForm;
-    window.confirmDeleteSubject = confirmDeleteSubject;
+
 })();

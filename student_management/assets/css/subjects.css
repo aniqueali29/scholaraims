@@ -757,5 +757,32 @@
     .subject-group-main .subject-icon { width: 40px; height: 40px; }
     .subject-mappings-toggle span { display: none; }
     .subject-mapping-row { grid-template-columns: minmax(0, 1fr) 34px; padding: 10px 10px 10px 60px; }
-    .subject-mapping-row > .subject-scope { display: none; }
+    .subject-mapping-row > .subject-scope { grid-column: 1; justify-self: start; }
+    .subject-mapping-row > .subject-actions-dropdown { grid-column: 2; grid-row: 1 / span 2; }
+}
+
+.subjects-page-wrap .subject-mapping-scope span,
+.subjects-page-wrap .subject-meta-line,
+.subjects-page-wrap .subject-meta-line span {
+    font-size: .8rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    color: #475569;
+}
+.subjects-page-wrap .subject-scope {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    max-width: 100%;
+}
+.subject-page-actions { flex-wrap: wrap; gap: .5rem; }
+@media (min-width: 1200px) {
+    .subjects-list-grid:not(.is-list-view) {
+        display: block;
+        columns: 2;
+        column-gap: 18px;
+    }
+    .subjects-list-grid:not(.is-list-view) .subject-group-card {
+        break-inside: avoid;
+        margin-bottom: 14px;
+    }
 }

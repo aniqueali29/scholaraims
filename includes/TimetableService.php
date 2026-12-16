@@ -246,7 +246,7 @@ class TimetableService {
             }
             $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
             $sql = "
-                SELECT DISTINCT u.id, u.name, u.email
+                SELECT u.id, u.name, u.email, GROUP_CONCAT(DISTINCT ut.technology_id) AS programs
                 FROM users u
                 JOIN user_technologies ut ON u.id = ut.user_id
                 JOIN technologies t ON ut.technology_id = t.id
@@ -259,7 +259,7 @@ class TimetableService {
             if ($technology_id > 0) {
                 $sql .= " AND ut.technology_id = ?";
             }
-            $sql .= " ORDER BY u.name ASC";
+            $sql .= " GROUP BY u.id, u.name, u.email ORDER BY u.name ASC";
             $stmt = $this->conn->prepare($sql);
             $params = [$this->institution_id, ...$user_tech_ids];
             $types = "i" . str_repeat("i", count($user_tech_ids));
@@ -278,7 +278,12 @@ class TimetableService {
             $stmt = $this->conn->prepare("SELECT DISTINCT u.id, u.name, u.email FROM users u JOIN user_technologies ut ON ut.user_id = u.id WHERE u.institution_id = ? AND u.blocked = 0 AND u.role IN ('teacher', 'staff', 'hod', 'coordinator') AND ut.technology_id = ? ORDER BY u.name ASC");
             $stmt->bind_param('ii', $this->institution_id, $technology_id);
         } else {
-            $stmt = $this->conn->prepare("SELECT id, name, email FROM users WHERE institution_id = ? AND blocked = 0 AND role IN ('teacher', 'staff', 'hod', 'coordinator') ORDER BY name ASC");
+            $stmt = $this->conn->prepare("SELECT u.id, u.name, u.email, GROUP_CONCAT(DISTINCT t.id) AS programs
+                FROM users u LEFT JOIN user_technologies ut ON u.id=ut.user_id
+                LEFT JOIN technologies t ON t.id=ut.technology_id AND EXISTS
+                    (SELECT 1 FROM departments d WHERE d.id=t.dept_id AND d.institution_id=u.institution_id)
+                WHERE u.institution_id=? AND u.blocked=0 AND u.role IN ('teacher','staff','hod','coordinator')
+                GROUP BY u.id,u.name,u.email ORDER BY u.name");
             $stmt->bind_param('i', $this->institution_id);
         }
         $stmt->execute();
@@ -448,6 +453,10 @@ class TimetableService {
         $session_id = $session_id ?? $this->active_session_id;
         if ($session_id <= 0 || !$this->getAcademicSession($session_id)) return [];
 
+        return $this->subjectSections($class_name);
+    }
+
+    public function subjectSections(string $class_name): array {
         $configured_stmt = $this->conn->prepare("SELECT section FROM academic_class_sections WHERE institution_id = ? AND class_name = ? AND is_active = 1 AND section != '' ORDER BY section");
         $configured_stmt->bind_param('is', $this->institution_id, $class_name);
         $configured_stmt->execute();
@@ -1824,11 +1833,13 @@ class TimetableService {
             $sec_stmt->close();
         }
 
-        $configured_sections = $this->conn->prepare("SELECT DISTINCT section FROM academic_class_sections WHERE institution_id = ? AND is_active = 1 AND section != '' ORDER BY section");
+        $sectionClasses = [];
+        $configured_sections = $this->conn->prepare("SELECT DISTINCT class_name, section FROM academic_class_sections WHERE institution_id = ? AND is_active = 1 AND section != '' ORDER BY section");
         $configured_sections->bind_param('i', $this->institution_id);
         $configured_sections->execute();
         foreach ($configured_sections->get_result()->fetch_all(MYSQLI_ASSOC) as $row) {
             $all_sections[] = $row['section'];
+            $sectionClasses[$row['section']][] = $row['class_name'];
         }
         $configured_sections->close();
         $all_sections = array_values(array_unique($all_sections));
@@ -1900,6 +1911,7 @@ class TimetableService {
         return [
             'all_technologies'   => $all_technologies,
             'all_sections'       => $all_sections,
+            'section_classes'    => $sectionClasses,
             'all_classes'        => $all_classes,
             'is_restricted_role' => $is_restricted_role,
             'user_tech_ids'      => $user_tech_ids
@@ -1964,7 +1976,7 @@ class TimetableService {
         }
 
         if ($section_filter !== '') {
-            $query .= " AND s.section = ?";
+            $query .= " AND (s.section = ? OR COALESCE(s.section, '') = '')";
             $params[] = $section_filter;
             $types .= "s";
         }
@@ -1994,7 +2006,60 @@ class TimetableService {
             $subjects[] = $row;
         }
         $stmt->close();
+        if (!$subjects || !empty($filters['export'])) return $subjects;
+
+        // Count only teaching periods in this session and in the visible mappings.
+        $byClass = $bySubject = [];
+        $configured = $this->conn->prepare("SELECT class_name, section FROM academic_class_sections
+            WHERE institution_id=? AND is_active=1 AND section<>'' ORDER BY section");
+        $configured->execute([$this->institution_id]);
+        foreach ($configured->get_result() as $entry) {
+            $byClass[$entry['class_name']][] = $entry['section'];
+        }
+        $configured->close();
+        $ids = array_column($subjects, 'id');
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $slots = $this->conn->prepare("SELECT subject_id, section, COUNT(*) AS periods FROM timetables
+            WHERE institution_id=? AND session_id=? AND is_break=0 AND subject_id IN ($placeholders)
+            GROUP BY subject_id, section");
+        $slots->execute([$this->institution_id, $this->active_session_id, ...$ids]);
+        foreach ($slots->get_result() as $slot) {
+            $bySubject[$slot['subject_id']][$slot['section']] = (int)$slot['periods'];
+        }
+        $slots->close();
+        foreach ($subjects as &$subject) {
+            $sections = $byClass[$subject['class_name']] ?? [];
+            $section = trim((string)$subject['section']);
+            if ($section === '') $section = $section_filter;
+            if ($section !== '') $sections = [$section];
+            $subject['schedule'] = $this->active_session_id <= 0
+                ? ['complete'=>false, 'label'=>'Select a session']
+                : self::subjectProgress((int)$subject['weekly_periods'], $sections,
+                $bySubject[$subject['id']] ?? []);
+        }
+        unset($subject);
         return $subjects;
+    }
+
+    public static function subjectProgress(int $required, array $sections, array $slots): array {
+        $shared = $slots[''] ?? 0;
+        unset($slots['']);
+        if (!$sections) $sections = array_keys($slots) ?: [''];
+        $counts = [];
+        $details = [];
+        foreach ($sections as $section) {
+            $count = $shared + ($slots[$section] ?? 0);
+            $counts[] = $count;
+            $details[] = ($section === '' ? '' : $section . ' ') . $count . ($required > 0 ? '/' . $required : '');
+        }
+        $min = min($counts);
+        $max = max($counts);
+        if ($max === 0) return ['complete'=>false, 'label'=>'Unscheduled'];
+        if (!$required) $state = 'Target unset';
+        elseif ($max > $required) $state = 'Overallocated';
+        elseif ($min < $required) $state = 'Partial';
+        else $state = 'Scheduled';
+        return ['complete'=>$state === 'Scheduled', 'label'=>$state . ' · ' . implode(', ', $details)];
     }
 
     public function summarizeSubjects(array $subjects): array {
@@ -2002,7 +2067,7 @@ class TimetableService {
         $assigned = 0;
 
         foreach ($subjects as $subject) {
-            $scheduled += (int)($subject['is_scheduled'] ?? 0) > 0 ? 1 : 0;
+            $scheduled += (int)($subject['schedule']['complete'] ?? false);
             $assigned += (int)($subject['teacher_id'] ?? 0) > 0 ? 1 : 0;
         }
 
@@ -2088,12 +2153,19 @@ class TimetableService {
         $exists = $this->conn->prepare("SELECT id, catalog_id, is_archived, code, subject_type, credit_hours, weekly_periods, teacher_id
             FROM subjects WHERE institution_id = ? AND class_name = ? AND COALESCE(section, '') = ?
             AND COALESCE(technology_id, 0) = COALESCE(?, 0) AND subject_name = ? LIMIT 2" . ($lockMappings ? " FOR UPDATE" : ""));
-        $catalogByName = $codeOwners = [];
+        $catalogByName = $codeOwners = $scopeCodes = $similarNames = [];
+        // Use punctuation folding for review only. Preserve distinct official identities.
+        $nameHint = static fn(string $value): string => preg_replace('/[\p{Pd}\s]+/u', '', mb_strtolower($value)) ?? '';
+        $scopeLookup = $this->conn->prepare("SELECT id, code FROM subjects WHERE institution_id=? AND class_name=?
+            AND COALESCE(section,'')=? AND COALESCE(technology_id,0)=COALESCE(?,0) AND code IS NOT NULL"
+            . ($lockMappings ? " FOR UPDATE" : ""));
         foreach ($this->getSubjectCatalog(true) as $entry) {
             $catalogByName[mb_strtolower($entry['subject_name'])] = $entry;
+            $similarNames[$nameHint($entry['subject_name'])] = $entry['subject_name'];
         }
         $classService = new AcademicClassService($this->conn, $this->institution_id);
         $row_number = 1; $rows = []; $errors = []; $seen = []; $classes = [];
+        $sections = $teacherScope = $signatures = [];
         $row_limit_reached = false;
         $processed = 0;
         while (($row = fgetcsv($handle, 0, ',', '"', '')) !== false) {
@@ -2140,9 +2212,28 @@ class TimetableService {
             if (!in_array($type, ['theory', 'practical', 'both'], true)) { $errors[$row_number] = "invalid type"; continue; }
             if (($programKey !== '' && !$technology) || ($technology && !isset($valid_technologies[$technology])) || ($is_restricted_role && (!$technology || !in_array($technology, $user_tech_ids, true)))) { $errors[$row_number] = "invalid program. Check Program Code and your assigned programs."; continue; }
             if (($teacherEmail !== '' && !$teacher) || ($teacher && !isset($valid_teachers[$teacher]))) { $errors[$row_number] = "invalid teacher"; continue; }
+            if ($section !== '' && !in_array($section, $sections[$class] ??= $this->subjectSections($class), true)) {
+                $errors[$row_number] = "Section $section is not configured for $class.";
+                continue;
+            }
+            if ($teacher && !($teacherScope[$technology][$teacher] ??= $this->isTeacherPermittedForUser($teacher, $is_restricted_role, $user_tech_ids, (int)$technology))) {
+                $errors[$row_number] = 'Choose an active teacher assigned to this program.';
+                continue;
+            }
             if (($credits !== null && ($credits < 1 || $credits > 20)) || ($periods !== null && ($periods < 1 || $periods > 30))) { $errors[$row_number] = "hours/periods out of range"; continue; }
             $key = mb_strtolower($name);
             $mapping = serialize([$key, $class, mb_strtolower($section), $technology]);
+            $signature = [$code, $get('type'), $credits, $periods, $teacher];
+            if (isset($seen[$mapping])) {
+                $first = $seen[$mapping];
+                if ($signatures[$mapping] !== $signature) {
+                    $errors[$row_number] = "Conflicting teaching details or code for row $first. Keep one version and scan again.";
+                    $errors[$first] = "Conflicting mapping on row $row_number. Keep one version and scan again.";
+                } else {
+                    $rows[$row_number] += ['status'=>'duplicate', 'note'=>"Repeated mapping from row $first. Keep one copy in the CSV."];
+                }
+                continue;
+            }
             $exists->bind_param('issis', $this->institution_id, $class, $section, $technology, $name);
             $exists->execute();
             $rows[$row_number]['class'] = $class;
@@ -2151,18 +2242,21 @@ class TimetableService {
             $matches = $exists->get_result()->fetch_all(MYSQLI_ASSOC);
             if (count($matches) > 1) { $errors[$row_number] = 'Multiple mappings match. Resolve duplicates first.'; continue; }
             $existing = $matches[0] ?? null;
-            if (isset($seen[$mapping])) {
-                $rows[$row_number] += ['status'=>'duplicate', 'note'=>'Repeated mapping from row ' . $seen[$mapping] . '. Keep one copy in the CSV.'];
-                continue;
-            }
             $catalog = $catalogByName[$key] ?? null;
             if (!$catalog && !$existing && $is_restricted_role) { $errors[$row_number] = 'Choose an existing catalog subject.'; continue; }
             if (!empty($catalog['is_archived']) || !empty($existing['is_archived'])) { $errors[$row_number] = 'Restore the archived subject first.'; continue; }
 
             // Blank CSV fields retain saved mapping values, then fall back to catalog defaults for new rows.
             $target = $rows[$row_number];
-            if ($existing) $target['teacher'] = $valid_teachers[$existing['teacher_id']] ?? '';
             $changes = [];
+            if ($existing) {
+                $oldTeacher = (int)$existing['teacher_id'];
+                $teacher ??= $oldTeacher ?: null;
+                $target['teacher'] = $valid_teachers[$teacher] ?? '';
+                if ((int)$teacher !== $oldTeacher) {
+                    $changes[] = 'teacher ' . ($valid_teachers[$oldTeacher] ?? 'Unassigned') . ' → ' . $target['teacher'];
+                }
+            }
             foreach (['code'=>'code', 'type'=>'subject_type', 'credits'=>'credit_hours', 'periods'=>'weekly_periods'] as $field=>$column) {
                 $old = ($existing ?? $catalog)[$column] ?? '';
                 if (($field === 'type' && $get('type') === '') || $target[$field] === '') {
@@ -2174,17 +2268,31 @@ class TimetableService {
             }
             $code = $target['code'];
             $codeKey = serialize([$class, mb_strtolower($section), $technology, strtoupper($code)]);
-            if ($code !== '' && (isset($codeOwners[$codeKey]) || $this->mappingCodeTaken($code, $class, $section, $technology, (int)($existing['id'] ?? 0)))) {
+            $scopeKey = serialize([$class, mb_strtolower($section), $technology]);
+            if ($code !== '' && !isset($scopeCodes[$scopeKey])) {
+                $scopeLookup->execute([$this->institution_id, $class, $section, $technology]);
+                $scopeCodes[$scopeKey] = [];
+                foreach ($scopeLookup->get_result() as $owner) {
+                    $scopeCodes[$scopeKey][strtoupper(trim($owner['code']))][] = (int)$owner['id'];
+                }
+            }
+            $otherOwners = array_diff($scopeCodes[$scopeKey][strtoupper($code)] ?? [], [(int)($existing['id'] ?? 0)]);
+            if ($code !== '' && (isset($codeOwners[$codeKey]) || $otherOwners)) {
                 $errors[$row_number] = "Code $code is assigned to another subject in this program, class and section. Check the name or code.";
                 continue;
             }
             $seen[$mapping] = $row_number;
+            $signatures[$mapping] = $signature;
             if ($code !== '') $codeOwners[$codeKey] = true;
             if ($existing && !$changes) {
                 $rows[$row_number] = $target + ['status'=>'duplicate', 'note'=>'The existing mapping already has these teaching details. Teacher unchanged.'];
                 continue;
             }
+            $hint = $nameHint($name);
+            $similar = $similarNames[$hint] ?? null;
+            $reviewName = !$existing && empty($catalog['id']) && $similar && mb_strtolower($similar) !== $key;
             if (!$catalog && !$existing) {
+                $similarNames[$hint] ??= $name;
                 $catalogByName[$key] = ['id'=>0, 'subject_name'=>$name, 'code'=>$code, 'subject_type'=>$target['type'],
                     'credit_hours'=>$target['credits'], 'weekly_periods'=>$target['periods']];
             }
@@ -2192,19 +2300,21 @@ class TimetableService {
             $rows[$row_number] = $target + [
                 'technology_id'=>$technology, 'teacher_id'=>$teacher, 'catalog_id'=>(int)($catalog['id'] ?? 0),
                 'mapping_id'=>(int)($existing['id'] ?? 0),
-                'status'=>$existing ? 'warning' : 'ready',
-                'note'=>$existing ? 'Update this mapping only. ' . implode(', ', $changes) . '. Teacher unchanged.'
-                    : ($catalog ? 'Add mapping' : 'New catalog subject and mapping'),
+                'previous_teacher_id'=>(int)($existing['teacher_id'] ?? 0),
+                'status'=>($existing || $reviewName) ? 'warning' : 'ready',
+                'note'=>$existing ? 'Update this mapping only. ' . implode(', ', $changes) . '.'
+                    : ($reviewName ? "Similar to $similar. Approve only if this should be a separate subject." : ($catalog ? 'Add mapping' : 'New catalog subject and mapping')),
             ];
         }
         fclose($handle);
         $exists->close();
+        $scopeLookup->close();
         if ($row_limit_reached || !$processed) {
             return ['status'=>'error', 'message'=>$row_limit_reached
                 ? 'Import stopped at the 500-row limit. Split the file and scan again.'
                 : 'The file contains no subject rows. Add mappings below the header.'];
         }
-        foreach ($errors as $line => $error) $rows[$line] += ['status'=>'error', 'note'=>$error];
+        foreach ($errors as $line => $error) $rows[$line] = ['status'=>'error', 'note'=>$error] + $rows[$line];
         $counts = array_replace(['ready'=>0, 'warning'=>0, 'duplicate'=>0, 'error'=>0], array_count_values(array_column($rows, 'status')));
         $digest = hash('sha256', serialize([$this->institution_id, hash_file('sha256', $file['tmp_name']), $rows]));
         return ['status'=>'success', 'rows'=>array_values($rows), 'counts'=>$counts, 'digest'=>$digest];
@@ -2232,7 +2342,7 @@ class TimetableService {
             $created = 0;
             $updated = 0;
             $skipped = $plan['counts']['duplicate'];
-            $update = $this->conn->prepare("UPDATE subjects SET code=?, subject_type=?, credit_hours=?, weekly_periods=?
+            $update = $this->conn->prepare("UPDATE subjects SET code=?, subject_type=?, credit_hours=?, weekly_periods=?, teacher_id=?
                 WHERE institution_id=? AND id=? AND class_name=? AND COALESCE(section,'')=?
                 AND COALESCE(technology_id,0)=COALESCE(?,0) AND COALESCE(is_archived,0)=0");
             $warnings = $errors = $skippedRows = [];
@@ -2243,7 +2353,7 @@ class TimetableService {
                 if ($row['status'] === 'error') $errors[] = $detail;
                 if ($row['status'] === 'warning') {
                     $warnings[] = $detail;
-                    if (!$includeWarnings) $row['note'] = 'Updates were not selected. ' . $row['note'];
+                    if (!$includeWarnings) $row['note'] = 'Review rows were not approved. ' . $row['note'];
                 }
                 if ($row['status'] !== 'ready' && !($includeWarnings && $row['status'] === 'warning')) {
                     $skippedRows[] = $row;
@@ -2252,7 +2362,7 @@ class TimetableService {
                 $definition = ['subject_name'=>$row['name'], 'code'=>$row['code'] === '' ? null : $row['code'], 'subject_type'=>$row['type'],
                     'credit_hours'=>$row['credits'] ?: null, 'weekly_periods'=>$row['periods'] ?: null];
                 if ($row['mapping_id']) {
-                    $update->execute([$definition['code'], $row['type'], $definition['credit_hours'], $definition['weekly_periods'],
+                    $update->execute([$definition['code'], $row['type'], $definition['credit_hours'], $definition['weekly_periods'], $row['teacher_id'],
                         $this->institution_id, $row['mapping_id'], $row['class'], $row['section'], $row['technology_id']]);
                     if ($update->affected_rows !== 1) throw new RuntimeException('Mapping changed during import.');
                     $updated++;
@@ -2399,6 +2509,19 @@ class TimetableService {
             }
         }
 
+        if ($technology_id !== null) {
+            $technology_stmt = $this->conn->prepare("SELECT 1 FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE t.id = ? AND d.institution_id = ? LIMIT 1");
+            $technology_stmt->bind_param('ii', $technology_id, $this->institution_id);
+            $technology_stmt->execute();
+            $technology_valid = $technology_stmt->get_result()->num_rows > 0;
+            $technology_stmt->close();
+            if (!$technology_valid) return ['status' => 'error', 'message' => 'Choose a valid technology or program.'];
+        }
+
+        if ($section !== '' && !in_array($section, $this->subjectSections($class_name), true)) {
+            return ['status'=>'error', 'message'=>'Choose a configured section for this class.'];
+        }
+
         if ($catalog_id === 0) {
             $catalog_result = $this->resolveSubjectCatalog([
                 'subject_name' => $subject_name,
@@ -2406,7 +2529,7 @@ class TimetableService {
                 'subject_type' => $subject_type,
                 'credit_hours' => $credit_hours,
                 'weekly_periods' => $weekly_periods,
-            ], true, true);
+            ], !$is_restricted_role, true);
             if (($catalog_result['status'] ?? '') !== 'success') return $catalog_result;
             $catalog = $catalog_result['catalog'];
             $catalog_id = (int)$catalog['id'];
@@ -2566,6 +2689,9 @@ class TimetableService {
         $duplicate->close();
         if ($is_duplicate) return ['status' => 'error', 'message' => 'A subject with this name already exists in the same scope.'];
 
+        if ($section !== '' && !in_array($section, $this->subjectSections($scope['class_name']), true)) {
+            return ['status'=>'error', 'message'=>'Choose a configured section for this class.'];
+        }
         if ($section !== (string)($scope['section'] ?? '')) {
             $linkedSlots = $this->countSubjectTimetableSlots($subject_id);
             if ($linkedSlots > 0) {
@@ -2647,7 +2773,7 @@ class TimetableService {
         }
 
         if ($section !== '') {
-            $allowed_sections = $this->getSectionsForClass($class_name, $is_restricted_role, $user_tech_ids, (int)$technology_id);
+            $allowed_sections = $this->subjectSections($class_name);
             if (!in_array($section, $allowed_sections, true)) {
                 return ['status' => 'error', 'message' => 'Choose a valid section for this class and technology.'];
             }
@@ -2728,129 +2854,13 @@ class TimetableService {
         return $total;
     }
 
-    /**
-     * Safe Delete Subject (checks timetable foreign usage first).
-     */
+    /** Legacy callers must use the reversible, scope-checked archive operation. */
     public function deleteSubject(int $subject_id, string $user_email, bool $is_restricted_role = false, array $user_tech_ids = []): array {
-        if ($subject_id <= 0) {
-            return ['status' => 'error', 'message' => 'Invalid subject ID.'];
-        }
-
-        // Check ownership
-        $chk = $this->conn->prepare("SELECT subject_name, class_name, section, technology_id FROM subjects WHERE id = ? AND institution_id = ?");
-        $chk->bind_param("ii", $subject_id, $this->institution_id);
-        $chk->execute();
-        $s = $chk->get_result()->fetch_assoc();
-        $chk->close();
-
-        if (!$s) {
-            return ['status' => 'error', 'message' => 'Subject not found.'];
-        }
-
-        if ($is_restricted_role) {
-            if (empty($user_tech_ids)) {
-                return ['status' => 'error', 'message' => 'Error: You are not authorized to delete subjects.'];
-            }
-            $target_tech = (int)($s['technology_id'] ?? 0);
-            if ($target_tech === 0) {
-                return ['status' => 'error', 'message' => 'Error: Only administrators can delete common subjects.'];
-            }
-            if (!in_array($target_tech, $user_tech_ids, true)) {
-                return ['status' => 'error', 'message' => 'Error: You are not authorized to delete subjects for this technology.'];
-            }
-        }
-
-        // Check timetable dependency
-        $dep_check = $this->conn->prepare("SELECT COUNT(*) as count FROM timetables WHERE subject_id = ? AND institution_id = ?");
-        $dep_check->bind_param("ii", $subject_id, $this->institution_id);
-        $dep_check->execute();
-        $dep_res = $dep_check->get_result()->fetch_assoc();
-        $dep_check->close();
-
-        if ($dep_res['count'] > 0) {
-            return ['status' => 'error', 'message' => "Cannot delete: Subject is used in {$dep_res['count']} timetable entries."];
-        }
-
-        $stmt = $this->conn->prepare("DELETE FROM subjects WHERE id = ? AND institution_id = ?");
-        $stmt->bind_param("ii", $subject_id, $this->institution_id);
-        if ($stmt->execute()) {
-            $s_name = $s['subject_name'] ?? 'Unknown';
-            $s_class = $s['class_name'] ?? 'Unknown';
-            $s_sec = $s['section'] ?? '';
-            if (function_exists('logAdminAction')) {
-                logAdminAction($this->conn, $this->institution_id, $user_email, "SUBJECT_DELETE", "Deleted subject: $s_name for Class: $s_class" . ($s_sec ? " (Section: $s_sec)" : "") . " (ID: $subject_id)");
-            }
-            $stmt->close();
-            return ['status' => 'success', 'message' => 'Subject deleted successfully!'];
-        } else {
-            $err = $stmt->error;
-            $stmt->close();
-            return ['status' => 'error', 'message' => 'Error deleting subject: ' . $err];
-        }
+        return ['status'=>'error', 'message'=>'Permanent deletion is disabled. Archive the mapping to preserve academic history.'];
     }
 
-    /**
-     * Force Delete Subject (cascades timetable slot deletions).
-     */
     public function forceDeleteSubject(int $subject_id, string $user_email, bool $is_restricted_role = false, array $user_tech_ids = []): array {
-        if ($subject_id <= 0) {
-            return ['status' => 'error', 'message' => 'Invalid subject ID.'];
-        }
-
-        // Verify ownership
-        $own_chk = $this->conn->prepare("SELECT subject_name, class_name, section, technology_id FROM subjects WHERE id = ? AND institution_id = ?");
-        $own_chk->bind_param("ii", $subject_id, $this->institution_id);
-        $own_chk->execute();
-        $s = $own_chk->get_result()->fetch_assoc();
-        $own_chk->close();
-
-        if (!$s) {
-            return ['status' => 'error', 'message' => 'Subject not found.'];
-        }
-
-        if ($is_restricted_role) {
-            if (empty($user_tech_ids)) {
-                return ['status' => 'error', 'message' => 'Error: You are not authorized to delete subjects.'];
-            }
-            $target_tech = (int)($s['technology_id'] ?? 0);
-            if ($target_tech === 0) {
-                return ['status' => 'error', 'message' => 'Error: Only administrators can delete common subjects.'];
-            }
-            if (!in_array($target_tech, $user_tech_ids, true)) {
-                return ['status' => 'error', 'message' => 'Error: You are not authorized to delete subjects for this technology.'];
-            }
-        }
-
-        $this->conn->begin_transaction();
-        try {
-            // 1. Remove timetable entries
-            $del_tt = $this->conn->prepare("DELETE FROM timetables WHERE subject_id = ? AND institution_id = ?");
-            $del_tt->bind_param("ii", $subject_id, $this->institution_id);
-            $del_tt->execute();
-            $removed_tt = $del_tt->affected_rows;
-            $del_tt->close();
-
-            // 2. Delete subject
-            $del_sub = $this->conn->prepare("DELETE FROM subjects WHERE id = ? AND institution_id = ?");
-            $del_sub->bind_param("ii", $subject_id, $this->institution_id);
-            $del_sub->execute();
-            $del_sub->close();
-
-            $this->conn->commit();
-
-            $s_name = $s['subject_name'] ?? 'Unknown';
-            $s_class = $s['class_name'] ?? 'Unknown';
-            $s_sec = $s['section'] ?? '';
-
-            if (function_exists('logAdminAction')) {
-                logAdminAction($this->conn, $this->institution_id, $user_email, "SUBJECT_FORCE_DELETE", "Force deleted subject: $s_name for Class: $s_class" . ($s_sec ? " (Section: $s_sec)" : "") . " (ID: $subject_id) and $removed_tt timetable slots");
-            }
-
-            return ['status' => 'success', 'message' => "Subject and $removed_tt timetable slot" . ($removed_tt !== 1 ? 's' : '') . " deleted successfully."];
-        } catch (Exception $e) {
-            $this->conn->rollback();
-            return ['status' => 'error', 'message' => 'Subject could not be deleted: ' . $e->getMessage()];
-        }
+        return $this->deleteSubject($subject_id, $user_email, $is_restricted_role, $user_tech_ids);
     }
 
     // =========================================================================

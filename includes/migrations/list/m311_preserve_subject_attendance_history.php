@@ -28,10 +28,12 @@ return static function (mysqli $conn): bool {
     $stmt->execute();
     $result = $stmt->get_result();
     $constraints = [];
+    // InnoDB may report an explicit RESTRICT rule as NO ACTION. Both block deletion.
+    $retainsHistory = static fn(array $key): bool => in_array(strtoupper((string)$key['DELETE_RULE']), ['RESTRICT', 'NO ACTION'], true);
     $hasRestrict = false;
     while ($row = $result->fetch_assoc()) {
         $constraints[] = $row;
-        $hasRestrict = $hasRestrict || strtoupper((string)$row['DELETE_RULE']) === 'RESTRICT';
+        $hasRestrict = $hasRestrict || $retainsHistory($row);
     }
     $stmt->close();
 
@@ -46,7 +48,7 @@ return static function (mysqli $conn): bool {
     }
 
     foreach ($constraints as $constraint) {
-        if (strtoupper((string)$constraint['DELETE_RULE']) === 'RESTRICT') {
+        if ($retainsHistory($constraint)) {
             continue;
         }
         $name = (string)$constraint['CONSTRAINT_NAME'];
