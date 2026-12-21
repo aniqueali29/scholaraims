@@ -837,3 +837,14 @@
 .rn-btn-reset-seq {
     font-size: 0.78rem;
 }
+
+.rn-shifts :is(th, td) {
+    padding: 1rem;
+    white-space: nowrap;
+}
+.rn-shifts thead th {
+    font-size: .82rem;
+    color: var(--bs-secondary-color);
+}
+.rn-shifts tbody tr:last-child > * { border-bottom: 0; }
+.rn-shifts .form-check-input:enabled { cursor: pointer; }

@@ -260,83 +260,149 @@
     updateScope();
 
     const shiftForm = document.getElementById('academicShifts');
-    if (shiftForm) {
+    const editor = document.getElementById('shiftEditor');
+    if (shiftForm && editor) {
         const rows = shiftForm.querySelector('#shiftRows');
-        const updateCount = () => {
-            document.getElementById('shiftCount').textContent = rows.querySelectorAll(':checked').length + ' active';
-        };
-        shiftForm.addEventListener('change', updateCount);
-        shiftForm.querySelector('#addShift').addEventListener('click', () => {
-            const row = rows.firstElementChild.cloneNode(true);
-            const name = row.querySelector('[data-field=name]');
-            name.readOnly = false;
-            name.required = true;
-            name.maxLength = 20;
-            name.value = '';
-            row.querySelector('[data-field=code]').value = '';
-            row.querySelector('[type=checkbox]').checked = true;
-            const remove = document.createElement('button');
-            remove.type = 'button';
-            remove.className = 'btn btn-link text-danger col-auto';
-            remove.textContent = 'Remove';
-            remove.addEventListener('click', () => { row.remove(); updateCount(); });
-            row.append(remove);
-            rows.append(row);
-            updateCount();
-            name.focus();
-        });
-        shiftForm.addEventListener('submit', async event => {
-            event.preventDefault();
-            const payload = {};
-            Array.from(rows.children).forEach((row, i) => {
-                row.querySelectorAll('[data-field]').forEach(input => {
-                    payload[`shifts[${i}][${input.dataset.field}]`] = input.type === 'checkbox' ? Number(input.checked) : input.value.trim();
-                });
-            });
-            const save = shiftForm.querySelector('[type=submit]');
-            save.disabled = true;
+        const prototype = rows.firstElementChild.cloneNode(true);
+        const add = shiftForm.querySelector('#addShift');
+        const form = editor.querySelector('form');
+        const name = editor.querySelector('#shiftName');
+        const code = editor.querySelector('#shiftCode');
+        const active = editor.querySelector('#shiftActive');
+        const error = editor.querySelector('[role=alert]');
+        let catalog = Array.from(rows.children, row => ({
+            name: row.querySelector('th').textContent,
+            code: row.querySelector('.badge').textContent,
+            active: row.querySelector('input').checked
+        }));
+        let editing = -1;
+        let busy = false;
+
+        function openEditor(index) {
+            editing = index;
+            const item = catalog[index];
+            editor.querySelector('h2').textContent = item ? 'Edit shift' : 'Add shift';
+            name.value = item?.name ?? '';
+            code.value = item?.code ?? '';
+            active.checked = item?.active ?? true;
+            error.textContent = '';
+            [name, code].forEach(input => input.classList.remove('is-invalid'));
+            bootstrap.Modal.getOrCreateInstance(editor).show();
+        }
+        editor.addEventListener('shown.bs.modal', () => name.focus());
+        add.addEventListener('click', () => openEditor(-1));
+
+        function render(shifts) {
+            catalog = Object.entries(shifts).map(([name, value]) => ({ name, ...value }));
+            rows.replaceChildren(...catalog.map(item => {
+                const row = prototype.cloneNode(true);
+                row.querySelector('th').textContent = item.name;
+                row.querySelector('.badge').textContent = item.code;
+                const toggle = row.querySelector('input');
+                toggle.checked = item.active;
+                toggle.setAttribute('aria-label', 'Active shift ' + item.name);
+                row.querySelector('label span').textContent = item.active ? 'Active' : 'Inactive';
+                return row;
+            }));
+            document.getElementById('shiftCount').textContent = catalog.filter(item => item.active).length + ' active';
+            syncActiveShiftTemplate();
+            const templates = getShiftTemplateMap();
+            const codes = {};
+            const tabs = rollSettingsRoot.querySelector('.rn-shift-template-tabs');
+            const tab = tabs.firstElementChild.cloneNode(false);
+            const fallback = templates[testShift.options[0].value.toLowerCase()];
+            tabs.replaceChildren();
+            testShift.replaceChildren();
+            for (const [name, shift] of Object.entries(shifts)) {
+                const key = name.toLowerCase();
+                codes[key] = shift.code;
+                if (!shift.active) continue;
+                templates[key] ??= fallback;
+                const button = tab.cloneNode(false);
+                button.textContent = name;
+                button.dataset.shiftTemplate = key;
+                tabs.append(button);
+                testShift.add(new Option(name + ' · ' + shift.code, name));
+            }
+            shiftCodeMap.value = JSON.stringify(codes);
+            shiftTemplateMapInput.value = JSON.stringify(templates);
+            document.getElementById('copyShiftPattern').hidden = testShift.length < 2;
+            const nextShift = Array.from(testShift.options).find(o => o.value.toLowerCase() === activeShiftTemplate);
+            setActiveShiftTemplate((nextShift || testShift.options[0]).value.toLowerCase());
+        }
+
+        async function save(next, removed = '', fromEditor = false) {
+            if (busy || !shiftForm.isConnected) return;
+            busy = true;
+            const controls = [...shiftForm.querySelectorAll('button, input'), ...form.querySelectorAll('button, input')];
+            controls.forEach(control => control.disabled = true);
             try {
                 const response = await fetch('roll_number_settings.php', {
                     method: 'POST',
                     headers: { 'X-Requested-With': 'XMLHttpRequest' },
-                    body: new URLSearchParams({ ...payload, action: 'save_academic_shifts', csrf_token: csrfToken })
+                    body: new URLSearchParams({
+                        action: 'save_academic_shifts', csrf_token: csrfToken,
+                        revision: shiftForm.dataset.revision, catalog: JSON.stringify(next), removed
+                    })
                 });
                 const result = await response.json();
-                notify(result.status === 'success' ? 'success' : 'danger', result.message);
-                if (result.status === 'success') {
-                    rows.querySelectorAll('[data-field=name]').forEach(input => {
-                        input.value = input.value.trim();
-                        input.readOnly = true;
-                    });
-                    syncActiveShiftTemplate();
-                    const templates = getShiftTemplateMap();
-                    const codes = {};
-                    const tabs = rollSettingsRoot.querySelector('.rn-shift-template-tabs');
-                    const tab = tabs.firstElementChild.cloneNode(false);
-                    const fallback = templates[testShift.options[0].value.toLowerCase()];
-                    tabs.replaceChildren();
-                    testShift.replaceChildren();
-                    for (const [name, shift] of Object.entries(result.shifts)) {
-                        const key = name.toLowerCase();
-                        codes[key] = shift.code;
-                        if (!shift.active) continue;
-                        templates[key] ??= fallback;
-                        const button = tab.cloneNode(false);
-                        button.textContent = name;
-                        button.dataset.shiftTemplate = key;
-                        tabs.append(button);
-                        testShift.add(new Option(name + ' · ' + shift.code, name));
-                    }
-                    shiftCodeMap.value = JSON.stringify(codes);
-                    shiftTemplateMapInput.value = JSON.stringify(templates);
-                    document.getElementById('copyShiftPattern').hidden = testShift.length < 2;
-                    const nextShift = Array.from(testShift.options).find(o => o.value.toLowerCase() === activeShiftTemplate);
-                    setActiveShiftTemplate((nextShift || testShift.options[0]).value.toLowerCase());
-                    rows.querySelectorAll('button').forEach(button => button.remove());
-                    rows.querySelectorAll('[data-field=code]').forEach(input => input.value = input.value.trim().toUpperCase());
+                if (!shiftForm.isConnected) return;
+                if (result.status !== 'success') {
+                    if (fromEditor) error.textContent = result.message;
+                    notify('danger', result.message);
+                    return;
                 }
-            } catch { notify('danger', 'Unable to save shifts. Please retry.'); }
-            finally { save.disabled = false; }
+                if (fromEditor) bootstrap.Modal.getInstance(editor)?.hide();
+                shiftForm.dataset.revision = result.revision;
+                render(result.shifts);
+                notify('success', result.message);
+            } catch {
+                notify('danger', 'Unable to confirm the change. Reload and try again.');
+            } finally {
+                controls.forEach(control => control.disabled = false);
+                busy = false;
+            }
+        }
+
+        form.addEventListener('submit', event => {
+            event.preventDefault();
+            const item = { name: name.value.trim(), code: code.value.trim().toUpperCase(), active: active.checked };
+            const others = catalog.filter((_, index) => index !== editing);
+            const badName = !/^[a-z][a-z0-9 _-]{0,19}$/i.test(item.name)
+                || /^(all|constructor|prototype)$/i.test(item.name)
+                || others.some(row => row.name.toLowerCase() === item.name.toLowerCase());
+            const badCode = !/^[A-Z0-9_-]{1,20}$/.test(item.code) || others.some(row => row.code.toUpperCase() === item.code);
+            name.classList.toggle('is-invalid', badName);
+            code.classList.toggle('is-invalid', badCode);
+            if (badName || badCode) {
+                error.textContent = badName ? 'Enter a unique shift name starting with a letter.' : 'Enter a unique code using letters, numbers, hyphens or underscores.';
+                (badName ? name : code).focus();
+                notify('danger', error.textContent);
+                return;
+            }
+            const next = catalog.slice();
+            const original = catalog[editing]?.name;
+            next[editing < 0 ? next.length : editing] = item;
+            save(next, original && original !== item.name ? original : '', true);
+        });
+
+        rows.addEventListener('change', event => {
+            const index = event.target.closest('tr').sectionRowIndex;
+            const next = catalog.slice();
+            next[index] = { ...catalog[index], active: event.target.checked };
+            event.target.checked = catalog[index].active;
+            save(next);
+        });
+        rows.addEventListener('click', event => {
+            const button = event.target.closest('button');
+            if (!button || busy) return;
+            const index = button.closest('tr').sectionRowIndex;
+            if (button.matches('[data-edit]')) return openEditor(index);
+            const item = catalog[index];
+            const next = catalog.filter(row => row !== item);
+            smartConfirm('Delete shift', 'Delete ' + item.name + '? Only unused shifts can be deleted. This cannot be undone.', () => {
+                if (catalog[index] === item) save(next, item.name);
+            }, { confirmLabel: 'Delete' });
         });
     }
 

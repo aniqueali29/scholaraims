@@ -51,7 +51,48 @@ final class AcademicShiftService {
         return array_change_key_case(array_map(fn($r) => $r['code'], $rows));
     }
 
-    public static function save(mysqli $conn, int $id, array $input, string $actor): array {
+    public static function revision(array $catalog): string {
+        return hash('sha256', json_encode($catalog, JSON_THROW_ON_ERROR));
+    }
+
+    // Shift names identify historical records. Check under the catalog write lock.
+    private static function inUse(mysqli $conn, int $id, string $name, string $code): bool {
+        foreach ([
+            'students' => ['shift'],
+            'student_admissions' => ['shift'],
+            'student_admission_status_history' => ['old_shift', 'new_shift'],
+            'student_transfer_requests' => ['old_shift', 'new_shift'],
+            'attendance_sessions' => ['schedule_shift'],
+            'timetables' => ['schedule_shift'],
+            'fee_orphan_counter_receipts' => ['shift'],
+        ] as $table => $fields) {
+            $conditions = implode(' OR ', array_map(fn($field) => "LOWER(TRIM($field)) = LOWER(?)", $fields));
+            $stmt = $conn->prepare("SELECT 1 FROM $table WHERE institution_id = ? AND ($conditions) LIMIT 1 FOR UPDATE");
+            $params = array_fill(0, count($fields), $name);
+            $stmt->bind_param('i' . str_repeat('s', count($fields)), $id, ...$params);
+            $stmt->execute();
+            if ($stmt->get_result()->fetch_row()) return true;
+        }
+        $stmt = $conn->prepare("SELECT 1 FROM roll_number_sequences WHERE institution_id = ?
+            AND scope_key LIKE '%:%:%:%' AND SUBSTRING_INDEX(SUBSTRING_INDEX(scope_key, ':', 3), ':', -1) = ? LIMIT 1 FOR UPDATE");
+        $stmt->bind_param('is', $id, $code);
+        $stmt->execute();
+        if ($stmt->get_result()->fetch_row()) return true;
+
+        $stmt = $conn->prepare('SELECT shift_template_map, shift_code_map FROM roll_number_configurations WHERE institution_id = ? FOR UPDATE');
+        $stmt->bind_param('i', $id);
+        $stmt->execute();
+        foreach ($stmt->get_result() as $config) {
+            foreach ($config as $map) {
+                if (!$map) continue;
+                $keys = array_change_key_case(json_decode($map, true, 512, JSON_THROW_ON_ERROR));
+                if (array_key_exists(strtolower($name), $keys)) return true;
+            }
+        }
+        return false;
+    }
+
+    public static function save(mysqli $conn, int $id, array $input, string $actor, string $removed = '', ?string $revision = null): array {
         $error = fn($message) => ['status' => 'error', 'message' => $message];
         $rows = [];
         $names = $codes = [];
@@ -77,14 +118,22 @@ final class AcademicShiftService {
             $lock = $conn->prepare('SELECT id FROM institutions WHERE id = ? FOR UPDATE');
             $lock->bind_param('i', $id);
             $lock->execute();
-            if (!$lock->get_result()->fetch_row() || array_diff_key(self::catalog($conn, $id), $rows)) {
+            if (!$lock->get_result()->fetch_row()) throw new RuntimeException('Institution unavailable.');
+            $current = self::catalog($conn, $id);
+            $missing = array_keys(array_diff_key($current, $rows));
+            if (($revision !== null && $revision !== self::revision($current))
+                || $missing !== ($removed === '' ? [] : [$removed]) || ($removed !== '' && $revision === null)) {
                 $conn->rollback();
-                return $error('Keep existing shift names for historical records. Disable a shift to retire it.');
+                return $error('Shift list changed. Reload the page and try again.');
+            }
+            if ($removed !== '' && self::inUse($conn, $id, $removed, $current[$removed]['code'])) {
+                $conn->rollback();
+                return $error('This shift is linked to records or roll number settings. Deactivate it instead.');
             }
             $stmt = $conn->prepare('UPDATE institutions SET academic_shifts = ? WHERE id = ?');
             $stmt->bind_param('si', $json, $id);
             if (!$stmt->execute()) throw new RuntimeException('Could not save shifts.');
-            logAdminAction($conn, $id, $actor, 'MODULE_CONFIG_UPDATE', 'Academic shifts updated: ' . implode(', ', array_keys($rows)));
+            logAdminAction($conn, $id, $actor, 'MODULE_CONFIG_UPDATE', ($removed ? 'Removed ' . $removed . '. ' : '') . 'Academic shifts updated: ' . implode(', ', array_keys($rows)));
             $conn->commit();
             return ['status' => 'success', 'message' => 'Academic shifts saved.'];
         } catch (Throwable $e) {
