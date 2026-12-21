@@ -51,14 +51,18 @@ try {
 
     $_SESSION = ['role'=>'staff','permissions'=>['all']];
     coreAccessAssert(!checkPermission('exam_cycle_manage'), 'All permissions still respect disabled Exam Results.');
+    coreAccessAssert(!checkPermission('exam_students') && !checkPermission('admit_card_builder')
+        && !checkPermission('sbte_correction_review'), 'Disabling Registration & Examinations blocks all registration tools.');
+    $GLOBALS['institution']['enabled_modules'] = 'students,exam_results';
     $_SESSION['permissions'] = ['students'];
     coreAccessAssert(!checkPermission('exam_students'), 'General student access does not grant Student Registration.');
     $_SESSION['permissions'] = ['exam_students'];
     coreAccessAssert(checkPermission('exam_students') && !checkPermission('exam_students_manage')
-        && !checkPermission('sbte_correction_review'), 'Registration viewing works without Exam Results and does not grant editing or review.');
+        && !checkPermission('sbte_correction_review'), 'Registration viewing does not grant editing or review.');
     $_SESSION['permissions'][] = 'exam_students_manage';
     coreAccessAssert(checkPermission('exam_students_manage') && !checkPermission('exam_results'),
         'Registration editing remains independent of Exam Results.');
+    $GLOBALS['institution']['enabled_modules'] = 'students';
 
     $lifecycleSource = file_get_contents(__DIR__ . '/../student_management/student_lifecycle_ajax.php');
     $profileSource = file_get_contents(__DIR__ . '/../student_management/student_profile.php');

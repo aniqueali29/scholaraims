@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../connection/db_config.php';
 require_once __DIR__ . '/../includes/ModuleService.php';
 require_once __DIR__ . '/../includes/app_context.php';
+if (session_status() === PHP_SESSION_NONE) session_start();
 
 function module_assert(bool $condition, string $message): void {
     if (!$condition) {
@@ -74,6 +75,22 @@ try {
     $portalAudit->close();
     module_assert($portalAuditCount === 2, 'Student portal module changes did not create audit records.');
 
+    $catalog = ModuleService::getModuleCatalog();
+    module_assert(!isset($catalog['admit_cards']) && $catalog['exam_results']['name'] === 'Registration & Examinations',
+        'Registration and admit cards must share one switch.');
+    $enabled = $service->updateEnabledModules($institutionId, 'exam_results', $email);
+    module_assert($enabled['success'] && $enabled['modules'] === 'exam_results,students', 'Unexpected registration dependencies.');
+    $GLOBALS['institution'] = ['enabled_modules' => $enabled['modules']];
+    $_SESSION['permissions'] = ['all'];
+    foreach (['dashboard_examinations','exam_students','admit_card_builder','academic_policy_view','exam_results'] as $grant) {
+        module_assert(checkPermission($grant), "Missing enabled registration grant: $grant");
+    }
+    module_assert(!checkPermission('registration_form'), 'Online Admissions must stay independent.');
+    $disabled = $service->updateEnabledModules($institutionId, 'students,registration,admit_cards,admit_card_builder', $email);
+    module_assert($disabled['success'], 'Unable to disable Registration & Examinations.');
+    $GLOBALS['institution']['enabled_modules'] = $disabled['modules'];
+    module_assert(checkPermission('registration_form') && !checkPermission('admit_card_builder')
+        && !checkPermission('exam_students') && !checkPermission('academic_policy_view'), 'Old child flags must not restore registration.');
     echo "Module configuration check passed.\n";
 } catch (Throwable $e) {
     fwrite(STDERR, "FAIL: {$e->getMessage()}\n");
@@ -90,7 +107,7 @@ try {
         $deleteInstitution->execute();
         $deleteInstitution->close();
     }
-    unset($_SESSION['role'], $_SESSION['email'], $_SESSION['institution_id']);
+    session_abort();
 }
 
 exit($exitCode);

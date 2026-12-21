@@ -24,7 +24,7 @@ $tools = [
     'roll_number_settings' => ['settings', 'Administration & Security', 'core_setup'],
     'id_card_builder' => ['academic', 'Academic Setup', 'id_cards'],
     'qr_generator' => ['academic', 'Academic Setup', 'qr_generator'],
-    'admit_card_builder' => ['identity', 'Registration & Examinations', 'admit_cards'],
+    'admit_card_builder' => ['identity', 'Registration & Examinations', 'exam_results'],
 ];
 $enabled = implode(',', array_column($tools, 2));
 foreach ($tools as $key => [$group, $category, $module]) {
@@ -52,6 +52,7 @@ identityCheck(in_array('roll_number_settings', RoleService::getAssignablePermiss
 identityCheck(!RoleService::canManagePermissionSet('students,roll_number_settings', 'admin', ['all']), 'Protected access must survive delegated edits');
 identityCheck(!isset(StaffService::assignableCategories('admin', ['all'])['Administration & Security']), 'Protected cards must be hidden');
 identityCheck(StaffService::assignableCategories('staff', ['qr_generator']) === ['Academic Setup' => ['qr_generator']], 'Only assignable cards should appear');
-identityCheck(StaffService::assignableCategories('super_admin', ['all']) === StaffService::PERMISSION_CATEGORIES, 'Super admin must retain all staff cards');
+$expectedCards = array_map(static fn($keys) => RolePermissionCatalog::canonicalGrants($keys), StaffService::PERMISSION_CATEGORIES);
+identityCheck(StaffService::assignableCategories('super_admin', ['all']) === $expectedCards, 'Super admin must retain all canonical staff cards');
 session_abort();
 echo "Student identity navigation and permissions passed.\n";

@@ -52,7 +52,7 @@ matrix_assert(isset($roleCatalog['sbte_correction_request'], $roleCatalog['sbte_
 matrix_assert(isset($roleCatalog['exam_students_manage']), "Registration & Examination Students write access is independently assignable");
 matrix_assert(isset($roleCatalog['student_payment_lifecycle_view']), "Student Payment Lifecycle view access is independently assignable");
 matrix_assert(isset($roleCatalog['approve_fee_exemption']), "Fee concession approval is independently assignable");
-matrix_assert(strpos(file_get_contents(__DIR__ . '/../includes/app_context.php'), "'approve_fee_exemption'") !== false, "Fee concession approval action is not blocked by global module enablement");
+matrix_assert((ModuleService::getParentModuleMap()['approve_fee_exemption'] ?? null) === 'finance', "Fee concession approval follows the Finance module");
 foreach ([
     'attendance_records', 'attendance_scanning', 'attendance_scan_records',
     'fee_management', 'expense_management', 'fee_reports', 'accounting_daybook', 'finance_settings', 'finance_help',

@@ -13,11 +13,10 @@ function permissionCoverageAssert(bool $condition, string $message): void {
 
 $root = dirname(__DIR__);
 $catalog = RolePermissionCatalog::MODULES;
-permissionCoverageAssert(
-    !isset(ModuleService::getParentModuleMap()['exam_students'])
-        && !isset(ModuleService::getParentModuleMap()['exam_students_manage']),
-    'Registration students access is independent of the examination results permission'
-);
+$parents = ModuleService::getParentModuleMap();
+foreach (array_merge(['dashboard_examinations'], RolePermissionCatalog::CATEGORIES['Registration & Examinations']) as $grant) {
+    permissionCoverageAssert(($parents[$grant] ?? $grant) === 'exam_results', "Registration & Examinations controls $grant");
+}
 permissionCoverageAssert(
     (ModuleService::getParentModuleMap()['roll_number_settings'] ?? null) === 'core_setup',
     'Roll Number Settings follows Core School Setup'
