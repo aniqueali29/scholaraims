@@ -5803,6 +5803,18 @@ ALTER TABLE `fee_payments`
   ADD CONSTRAINT `fee_payments_ibfk_1` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
   ADD CONSTRAINT `fee_payments_ibfk_2` FOREIGN KEY (`invoice_id`) REFERENCES `fee_invoices` (`id`) ON DELETE CASCADE;
 
+CREATE TABLE IF NOT EXISTS payment_reference_conflicts (
+    institution_id INT NOT NULL,
+    reference_key VARCHAR(150) NOT NULL,
+    source_type ENUM('fee_payment','admission_form_voucher') NOT NULL,
+    source_id BIGINT UNSIGNED NOT NULL,
+    reference_display VARCHAR(150) NOT NULL,
+    detected_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    review_status ENUM('pending','reviewed') NOT NULL DEFAULT 'pending',
+    PRIMARY KEY (institution_id,reference_key,source_type,source_id),
+    CONSTRAINT fk_reference_conflict_institution FOREIGN KEY (institution_id) REFERENCES institutions(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 ALTER TABLE `payment_reference_registry`
   ADD CONSTRAINT `fk_payment_reference_registry_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE;
 

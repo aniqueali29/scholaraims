@@ -44,17 +44,30 @@ return static function (mysqli $conn): bool {
     if ($row = $invalid->fetch_assoc()) {
         throw new RuntimeException("m308 found a payment reference without letters or numbers in {$row['source_type']} #{$row['source_id']}.");
     }
-    $collision = $conn->query("SELECT institution_id,reference_key,COUNT(*) total,GROUP_CONCAT(CONCAT(source_type,' #',source_id) ORDER BY source_type,source_id SEPARATOR ', ') sources
-        FROM ({$normalizedUnion}) refs GROUP BY institution_id,reference_key HAVING total>1 LIMIT 1");
-    if (!$collision) throw new RuntimeException('m308 could not audit normalized-reference collisions: ' . $conn->error);
-    if ($row = $collision->fetch_assoc()) {
-        throw new RuntimeException("m308 found a normalized payment-reference collision for institution {$row['institution_id']}: {$row['sources']}. Resolve it before retrying the migration.");
-    }
-    if (!$conn->query("INSERT INTO payment_reference_registry
-        (institution_id,reference_key,reference_display,source_type,source_id)
-        {$normalizedUnion}
-        ON DUPLICATE KEY UPDATE reference_display=VALUES(reference_display),source_type=VALUES(source_type),source_id=VALUES(source_id)")) {
-        throw new RuntimeException('m308 could not backfill payment references: ' . $conn->error);
+    (require __DIR__ . '/m344_payment_reference_conflicts.php')($conn);
+    // One deterministic reservation blocks reuse. It does not adjudicate ownership.
+    // Keep every conflicting source, including voids, for independent review.
+    $ranked = "SELECT refs.*,
+        ROW_NUMBER() OVER (PARTITION BY institution_id,reference_key ORDER BY source_type,source_id) AS position_in_group,
+        COUNT(*) OVER (PARTITION BY institution_id,reference_key) AS group_size
+        FROM ({$normalizedUnion}) refs";
+    $fields = 'institution_id,reference_key,reference_display,source_type,source_id';
+    if (!$conn->begin_transaction()) throw new RuntimeException('m308 cannot start backfill.');
+    try {
+        if (!$conn->query("INSERT INTO payment_reference_registry ($fields)
+            SELECT $fields FROM ($ranked) ranked WHERE position_in_group=1
+            ON DUPLICATE KEY UPDATE id=payment_reference_registry.id")) {
+            throw new RuntimeException('m308 cannot reserve references: ' . $conn->error);
+        }
+        if (!$conn->query("INSERT INTO payment_reference_conflicts ($fields)
+            SELECT $fields FROM ($ranked) ranked WHERE group_size>1
+            ON DUPLICATE KEY UPDATE detected_at=payment_reference_conflicts.detected_at")) {
+            throw new RuntimeException('m308 cannot record conflicts: ' . $conn->error);
+        }
+        if (!$conn->commit()) throw new RuntimeException('m308 cannot commit backfill.');
+    } catch (Throwable $e) {
+        $conn->rollback();
+        throw $e;
     }
     return true;
 };
