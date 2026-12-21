@@ -64,6 +64,22 @@ try {
         ['name'=>'Weekend','code'=>'W','active'=>0],
         ['name'=>'Early Bird','code'=>'EB','active'=>1],
     ];
+    $defaults = AcademicShiftService::catalog($conn, $institutionId);
+    $keep = [['name'=>'Morning','code'=>'M','active'=>1], ['name'=>'Evening','code'=>'E','active'=>1]];
+    $maps = function () use ($conn, $institutionId, $configId) {
+        $stmt = $conn->prepare('SELECT shift_template_map, shift_code_map FROM roll_number_configurations WHERE institution_id = ? AND id = ?');
+        $stmt->bind_param('ii', $institutionId, $configId);
+        $stmt->execute();
+        return array_map(fn($map) => json_decode($map, true), $stmt->get_result()->fetch_assoc());
+    };
+    $before = $maps();
+    foreach ($before as &$map) {
+        rollAuditExpect(isset($map['weekend']), 'Default weekend setting exists.');
+        unset($map['weekend']);
+    }
+    unset($map);
+    $deleted = AcademicShiftService::save($conn, $institutionId, $keep, $email, 'Weekend', AcademicShiftService::revision($defaults));
+    rollAuditExpect($deleted['status'] === 'success' && $maps() === $before, 'Only unused Weekend defaults removed.');
     $invalid = $rows;
     $invalid[3]['code'] = 'am';
     rollAuditExpect(AcademicShiftService::save($conn, $institutionId, $invalid, $email)['status'] === 'error', 'Duplicate codes rejected.');
@@ -79,7 +95,9 @@ try {
     $stmt = $conn->prepare("INSERT INTO students (institution_id, name, roll_no, shift) VALUES (?, 'DEV_TEST Shift', 'DEV_TEST_89', 'Early Bird')");
     $stmt->bind_param('i', $institutionId);
     $stmt->execute();
-    rollAuditExpect(AcademicShiftService::save($conn, $institutionId, $without, $email, 'Early Bird', $revision)['status'] === 'error', 'Student reference blocks deletion.');
+    $blocked = AcademicShiftService::save($conn, $institutionId, $without, $email, 'Early Bird', $revision);
+    rollAuditExpect($blocked['status'] === 'error' && str_contains($blocked['message'], '1 student'), 'Student reference blocks deletion with count.');
+    rollAuditExpect((int)AcademicShiftService::studentCounts($conn, $institutionId)['early bird'] === 1, 'Student column matches blocker.');
     $rename = $rows;
     $rename[3]['name'] = 'Early';
     rollAuditExpect(AcademicShiftService::save($conn, $institutionId, $rename, $email, 'Early Bird', $revision)['status'] === 'error', 'Student reference blocks rename.');
@@ -92,6 +110,9 @@ try {
         'class_code_map'=>['1st Year'=>'Y1'], 'format_template'=>'{SHIFT_CODE}-{SEQ}', 'shift_template_map'=>['early bird'=>$pattern]];
     rollAuditExpect(!$service->saveConfiguration(['format_template'=>'{SEQ_BAD}'] + $settings)['success'], 'Unknown field rejected.');
     rollAuditExpect($service->saveConfiguration($settings)['success'], 'Custom template saved.');
+    $before = $maps();
+    $blocked = AcademicShiftService::save($conn, $institutionId, array_slice($rows, 1), $email, 'Morning', $revision);
+    rollAuditExpect(str_contains($blocked['message'], 'custom shift code') && $before === $maps(), 'Custom code blocks deletion and rolls back template cleanup.');
     $ctx = ['shift'=>'Early Bird','section'=>'B','tech_code'=>'CS'];
     $preview = $service->previewRollNumber($pattern, $ctx, 4, 7, $service->getDefaultConfiguration());
     $issued = $service->generateRollNumber($ctx);

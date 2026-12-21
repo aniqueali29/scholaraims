@@ -8,7 +8,9 @@
     <p class="text-muted mt-2 mb-3"><?= $canManageShifts ? 'Active shifts appear in admissions and roll number settings. Deactivate a shift to keep its history.' : 'Institution-wide academic access is required to edit shifts.' ?></p>
     <div class="table-responsive">
         <table class="table align-middle mb-0 rn-shifts">
-            <thead class="table-light"><tr><th>Shift name</th><th>Code</th><th>Status</th>
+            <thead class="table-light"><tr><th>Shift name</th><th>Code</th>
+                <?php if ($canManageShifts): ?><th>Students</th><?php endif; ?>
+                <th>Status</th>
                 <?php if ($canManageShifts): ?><th class="text-end">Actions</th><?php endif; ?>
             </tr></thead>
             <tbody id="shiftRows">
@@ -16,6 +18,9 @@
                 <tr>
                     <th scope="row"><?= htmlspecialchars($name) ?></th>
                     <td><span class="badge bg-primary-subtle text-primary"><?= htmlspecialchars($row['code']) ?></span></td>
+                    <?php if ($canManageShifts): ?>
+                    <td data-students><?= (int)($shiftStudentCounts[strtolower($name)] ?? 0) ?></td>
+                    <?php endif; ?>
                     <td><label class="form-check form-switch mb-0">
                         <input type="checkbox" role="switch" class="form-check-input" aria-label="Active shift <?= htmlspecialchars($name) ?>" <?= $row['active'] ? 'checked' : '' ?> <?= $canManageShifts ? '' : 'disabled' ?>>
                         <span><?= $row['active'] ? 'Active' : 'Inactive' ?></span>

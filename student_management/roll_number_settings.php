@@ -66,6 +66,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 (string)($_POST['removed'] ?? ''), (string)($_POST['revision'] ?? ''));
             if ($result['status'] === 'success') {
                 $result['shifts'] = AcademicShiftService::catalog($conn, $institution_id);
+                $result['studentCounts'] = AcademicShiftService::studentCounts($conn, $institution_id);
                 $result['revision'] = AcademicShiftService::revision($result['shifts']);
             }
         } catch (Throwable $e) {
@@ -157,6 +158,7 @@ $defaultConfig = $rollService->getDefaultConfiguration();
 require_once __DIR__ . '/../includes/AcademicClassService.php';
 $rollClasses = (new AcademicClassService($conn, $institution_id))->getActiveClasses();
 $shiftCatalog = AcademicShiftService::catalog($conn, $institution_id);
+$shiftStudentCounts = $canManageShifts ? AcademicShiftService::studentCounts($conn, $institution_id) : [];
 $shiftCodes = AcademicShiftService::codes($shiftCatalog);
 $activeShifts = array_keys(array_filter($shiftCatalog, fn($row) => $row['active']));
 
