@@ -19,25 +19,29 @@ requireLogin($_SERVER['REQUEST_URI'] ?? null, false, null, 'Access Denied');
 $institution = requireInstitutionApproval($conn);
 $institution_id = (int)$institution['id'];
 
-$can_manage_payroll = checkPermission('payroll');
+$can_manage_payroll = checkPermission('payroll') && checkPermission('payroll_export');
 if (!$can_manage_payroll) {
     http_response_code(403);
-    die("Access Denied: Permission 'payroll' or 'finance' required.");
+    die("Access Denied: Payroll and payroll export permissions required.");
 }
 
 $payrollService = new PayrollService($conn, (int)($_SESSION['user_id'] ?? 0));
 
-$letterId = (int)($_GET['letter_id'] ?? 0);
+$letterId = (int)($_GET['letter_id'] ?? $_GET['id'] ?? 0);
 $runId = (int)($_GET['run_id'] ?? 0);
 
 $letterData = null;
-if ($letterId > 0) {
-    $letterData = $payrollService->getBankLetterPrintData($institution_id, $letterId);
-} elseif ($runId > 0) {
-    $letters = $payrollService->getBankLetters($institution_id, $runId);
-    if (!empty($letters)) {
-        $letterData = $payrollService->getBankLetterPrintData($institution_id, (int)$letters[0]['id']);
+try {
+    if ($letterId > 0) {
+        $letterData = $payrollService->getBankLetterPrintData($institution_id, $letterId);
+    } elseif ($runId > 0) {
+        $letters = $payrollService->getBankLetters($institution_id, $runId);
+        if (!empty($letters)) {
+            $letterData = $payrollService->getBankLetterPrintData($institution_id, (int)$letters[0]['id']);
+        }
     }
+} catch (InvalidArgumentException $e) {
+    $letterData = null;
 }
 
 if (!$letterData || empty($letterData['letter'])) {
@@ -224,10 +228,10 @@ $totalInWords = $payrollService->numberToWords((float)$letter['total_amount']);
             <?php $sr = 1; foreach ($items as $item): ?>
                 <tr>
                     <td class="text-center"><?= $sr++ ?></td>
-                    <td><?= htmlspecialchars($item['legacy_employee_code'] ?: ('EMP-' . $item['staff_id'])) ?></td>
+                    <td><?= htmlspecialchars($item['employee_code'] ?: ('EMP-' . $item['staff_id'])) ?></td>
                     <td>
                         <strong><?= htmlspecialchars($item['staff_name']) ?></strong>
-                        <div class="text-muted" style="font-size: 10px;"><?= htmlspecialchars($item['designation'] ?: $item['role']) ?></div>
+                        <div class="text-muted" style="font-size: 10px;"><?= htmlspecialchars($item['designation'] ?: 'Staff') ?></div>
                     </td>
                     <td><?= htmlspecialchars($item['cnic_no'] ?: '-') ?></td>
                     <td class="fw-bold font-monospace"><?= htmlspecialchars($item['bank_account_no'] ?: '-') ?></td>

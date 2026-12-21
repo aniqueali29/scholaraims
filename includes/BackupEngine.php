@@ -525,8 +525,7 @@ class BackupEngine {
         // Update Job Status: Running
         self::updateJob($conn, $jobToken, ['status' => 'running', 'current_stage' => 'dumping_db', 'progress' => 10]);
 
-        $dbHost = $_ENV['DB_HOST'] ?? getenv('DB_HOST') ?: 'localhost';
-        $dbPort = (int)($_ENV['DB_PORT'] ?? getenv('DB_PORT') ?: 3306);
+        [$dbHost, $dbPort] = self::databaseEndpoint();
         $dbUser = $_ENV['DB_USER'] ?? getenv('DB_USER') ?: 'root';
         $dbPass = $_ENV['DB_PASS'] ?? getenv('DB_PASS') ?: '';
         $dbName = $_ENV['DB_NAME'] ?? getenv('DB_NAME') ?: 'scholaraims';
@@ -791,14 +790,26 @@ class BackupEngine {
                     $createRow = $conn->query("SHOW CREATE TABLE `{$escapedTable}`")->fetch_row();
                     if (empty($createRow[1])) throw new RuntimeException("Could not read table definition for {$table}.");
                     $write($out, "DROP TABLE IF EXISTS `{$escapedTable}`;\n{$createRow[1]};\n");
-                    $rows = $conn->query("SELECT * FROM `{$escapedTable}`", MYSQLI_USE_RESULT);
+                    // Generated values must be recalculated on restore. Explicit names also
+                    // preserve writable invisible columns that SELECT * would omit.
+                    $fields = $conn->query("SHOW COLUMNS FROM `{$escapedTable}`");
+                    if (!$fields) throw new RuntimeException("Could not read columns for {$table}.");
+                    $columns = [];
+                    while ($field = $fields->fetch_assoc()) {
+                        if (preg_match('/\b(?:STORED|VIRTUAL|PERSISTENT) GENERATED\b/i', $field['Extra'])) continue;
+                        $columns[] = '`' . str_replace('`', '``', $field['Field']) . '`';
+                    }
+                    $fields->free();
+                    if (!$columns) throw new RuntimeException("No writable columns for {$table}.");
+                    $columnList = implode(',', $columns);
+                    $rows = $conn->query("SELECT {$columnList} FROM `{$escapedTable}`", MYSQLI_USE_RESULT);
                     if (!$rows) throw new RuntimeException("Could not read table data for {$table}.");
                     while ($row = $rows->fetch_assoc()) {
                         $values = [];
                         foreach ($row as $value) {
                             $values[] = $value === null ? 'NULL' : "'" . $conn->real_escape_string((string)$value) . "'";
                         }
-                        $write($out, "INSERT INTO `{$escapedTable}` VALUES(" . implode(', ', $values) . ");\n");
+                        $write($out, "INSERT INTO `{$escapedTable}` ({$columnList}) VALUES(" . implode(', ', $values) . ");\n");
                     }
                     $rows->free();
                     $write($out, "\n");
@@ -1559,19 +1570,33 @@ class BackupEngine {
         }
     }
 
+    private static function databaseEndpoint(): array {
+        $host = $_ENV['DB_HOST'] ?? getenv('DB_HOST') ?: 'localhost';
+        $port = $_ENV['DB_PORT'] ?? getenv('DB_PORT');
+        // Existing GUI installations store host:port. Match mysqli when invoking CLI tools.
+        if (preg_match('/^([^:]+):([0-9]+)$/D', $host, $parts)) {
+            $host = $parts[1];
+            $port = (int)$parts[2];
+        }
+        if ($port === false || $port === '') $port = 3306;
+        $value = filter_var($port, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 65535]]);
+        if ($value === false) throw new RuntimeException('Invalid DB_PORT for backup or restore.');
+        return [$host, $value];
+    }
+
     private static function validateSqlFilesInTemporaryDatabase(array $sqlFiles): void {
-        $dbHost = $_ENV['DB_HOST'] ?? getenv('DB_HOST') ?: 'localhost';
+        [$dbHost, $dbPort] = self::databaseEndpoint();
         $dbUser = $_ENV['DB_USER'] ?? getenv('DB_USER') ?: 'root';
         $dbPass = $_ENV['DB_PASS'] ?? getenv('DB_PASS') ?: '';
         $stageDatabase = 'scholaraims_restore_stage_' . bin2hex(random_bytes(6));
         $escapedStage = str_replace('`', '``', $stageDatabase);
-        $admin = @new mysqli($dbHost, $dbUser, $dbPass);
+        $admin = @new mysqli($dbHost, $dbUser, $dbPass, null, $dbPort);
         if ($admin->connect_error || !$admin->query("CREATE DATABASE `{$escapedStage}` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci")) {
             throw new Exception('Live restore requires CREATE DATABASE permission for isolated validation. Use installer disaster recovery with a host-created empty database instead.');
         }
         $stage = null;
         try {
-            $stage = @new mysqli($dbHost, $dbUser, $dbPass, $stageDatabase);
+            $stage = @new mysqli($dbHost, $dbUser, $dbPass, $stageDatabase, $dbPort);
             if ($stage->connect_error) {
                 throw new Exception('Restore validation database could not be opened.');
             }
@@ -1592,7 +1617,7 @@ class BackupEngine {
     }
 
     private static function importSqlFile($sqlFile, $conn, ?string $targetDatabase = null) {
-        $dbHost = $_ENV['DB_HOST'] ?? getenv('DB_HOST') ?: 'localhost';
+        [$dbHost, $dbPort] = self::databaseEndpoint();
         $dbUser = $_ENV['DB_USER'] ?? getenv('DB_USER') ?: 'root';
         $dbPass = $_ENV['DB_PASS'] ?? getenv('DB_PASS') ?: '';
         $dbName = $targetDatabase ?: ($_ENV['DB_NAME'] ?? getenv('DB_NAME') ?: 'scholaraims');
@@ -1611,7 +1636,7 @@ class BackupEngine {
 
         if ($canUseCli) {
             $passArg = !empty($dbPass) ? "-p" . escapeshellarg($dbPass) : "";
-            $cmd = "{$mysqlBin} -h " . escapeshellarg($dbHost) . " -u " . escapeshellarg($dbUser) . " {$passArg} --max_allowed_packet=512M " . escapeshellarg($dbName) . " < " . escapeshellarg($sqlFile);
+            $cmd = "{$mysqlBin} -h " . escapeshellarg($dbHost) . " -P " . $dbPort . " -u " . escapeshellarg($dbUser) . " {$passArg} --max_allowed_packet=512M " . escapeshellarg($dbName) . " < " . escapeshellarg($sqlFile);
             @exec($cmd, $output, $returnVar);
             // A failed mysql client may already have applied earlier statements.
             // Never replay the same dump through another parser into that database.

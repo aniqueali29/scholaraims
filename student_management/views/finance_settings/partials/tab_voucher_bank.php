@@ -65,5 +65,30 @@ defined('APP_SECURE') or define('APP_SECURE', true);
                 </button>
             </div>
         </form>
+
+        <hr class="my-4">
+        <?php $manualBankMode = (string)($payment_channel_policy['manual_bank_verification_mode'] ?? 'direct'); ?>
+        <form id="manualBankVerificationForm" method="POST">
+            <input type="hidden" name="action" value="save_manual_bank_verification_mode">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+            <div class="row g-3 align-items-end">
+                <div class="col-lg-8">
+                    <label class="form-label fw-bold small text-uppercase mb-2 text-muted" for="manualBankVerificationMode">MANUAL BANK PAYMENT VERIFICATION</label>
+                    <select class="form-select" id="manualBankVerificationMode" name="manual_bank_verification_mode">
+                        <option value="direct" <?= $manualBankMode === 'direct' ? 'selected' : '' ?>>Direct Staff Confirmation — mark paid immediately</option>
+                        <option value="reconciliation" <?= $manualBankMode === 'reconciliation' ? 'selected' : '' ?>>Reconciliation Required — keep verification pending</option>
+                    </select>
+                    <div class="form-text">Direct confirmation restores the original workflow: authorized staff records the bank reference and the voucher is paid immediately.</div>
+                </div>
+                <div class="col-lg-4 d-grid">
+                    <button type="submit" class="btn btn-outline-primary rounded-pill px-4 fw-bold"><i class="fas fa-shield-alt me-2"></i>Save Verification Mode</button>
+                </div>
+            </div>
+            <?php if ($manualBankMode === 'direct'): ?>
+                <div class="alert alert-info border-0 mt-3 mb-0"><i class="fas fa-user-check me-2"></i><strong>Direct mode is active.</strong> New voucher/deposit-slip payments bypass reconciliation but remain protected by permissions, reference uniqueness, accounting, and audit logs.</div>
+            <?php else: ?>
+                <div class="alert alert-warning border-0 mt-3 mb-0"><i class="fas fa-clock me-2"></i><strong>Reconciliation is required.</strong> New voucher/deposit-slip payments remain unpaid until bank evidence is matched.</div>
+            <?php endif; ?>
+        </form>
     </div>
 </div>

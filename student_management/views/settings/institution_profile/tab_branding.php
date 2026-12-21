@@ -20,7 +20,14 @@ if (!defined('CSP_NONCE')) exit;
                         
                         <!-- Logo Card -->
                         <div class="iph-brand-card">
-                            <h6 class="iph-brand-title"><i class="fas fa-building"></i> Institution Logo</h6>
+                            <div class="iph-brand-card-head">
+                                <h6 class="iph-brand-title"><i class="fas fa-building"></i> Institution Logo</h6>
+                                <?php if (!empty($institution['logo_path'])): ?>
+                                    <button type="button" class="iph-brand-remove js-brand-remove" data-brand-type="logo" data-brand-label="institution logo" aria-label="Remove institution logo" title="Use ScholarAIMS default logo">
+                                        <i class="fas fa-times" aria-hidden="true"></i>
+                                    </button>
+                                <?php endif; ?>
+                            </div>
                             <div class="iph-brand-flex">
                                 <div class="iph-brand-preview">
                                     <img src="<?php echo htmlspecialchars($displayLogo); ?>" id="ipLogoPanelPreview" alt="Logo">
@@ -37,7 +44,14 @@ if (!defined('CSP_NONCE')) exit;
 
                         <!-- Small Logo Card -->
                         <div class="iph-brand-card">
-                            <h6 class="iph-brand-title"><i class="fas fa-image"></i> Small / Compact Logo</h6>
+                            <div class="iph-brand-card-head">
+                                <h6 class="iph-brand-title"><i class="fas fa-image"></i> Small / Compact Logo</h6>
+                                <?php if (!empty($institution['logo_small_path'])): ?>
+                                    <button type="button" class="iph-brand-remove js-brand-remove" data-brand-type="logo_small" data-brand-label="small logo" aria-label="Remove small logo" title="Use ScholarAIMS default logo">
+                                        <i class="fas fa-times" aria-hidden="true"></i>
+                                    </button>
+                                <?php endif; ?>
+                            </div>
                             <div class="iph-brand-flex">
                                 <div class="iph-brand-preview">
                                     <img src="<?php echo htmlspecialchars($displaySmallLogo); ?>" id="ipLogoSmallPanelPreview" alt="Small Logo">
@@ -54,20 +68,17 @@ if (!defined('CSP_NONCE')) exit;
 
                         <!-- Favicon Card -->
                         <div class="iph-brand-card">
-                            <h6 class="iph-brand-title"><i class="fas fa-window-maximize"></i> Browser Favicon</h6>
+                            <div class="iph-brand-card-head">
+                                <h6 class="iph-brand-title"><i class="fas fa-window-maximize"></i> Browser Favicon</h6>
+                                <?php if (!empty($institution['favicon_path'])): ?>
+                                    <button type="button" class="iph-brand-remove js-brand-remove" data-brand-type="favicon" data-brand-label="browser favicon" aria-label="Remove browser favicon" title="Use ScholarAIMS default favicon">
+                                        <i class="fas fa-times" aria-hidden="true"></i>
+                                    </button>
+                                <?php endif; ?>
+                            </div>
                             <div class="iph-brand-flex">
                                 <div class="iph-brand-preview" id="ipFaviconBox">
-                                    <?php if (!empty($institution['favicon_path']) && $displayFavicon !== 'assets/img/scholaraims_favicon.png'): ?>
-                                        <img src="<?php echo htmlspecialchars($displayFavicon); ?>" id="ipFaviconPreview" alt="Favicon">
-                                    <?php else: ?>
-                                        <span id="ipFaviconPlaceholder" class="iph-favicon-placeholder">
-                                            <svg width="24" height="24" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                                <rect width="28" height="28" rx="6" fill="#e0e7ff"/>
-                                                <text x="14" y="19" text-anchor="middle" font-size="9" font-weight="bold" fill="#4f46e5">ICO</text>
-                                            </svg>
-                                        </span>
-                                        <img src="" id="ipFaviconPreview" alt="Favicon" class="iph-hidden">
-                                    <?php endif; ?>
+                                    <img src="<?php echo htmlspecialchars($displayFavicon); ?>" id="ipFaviconPreview" alt="Favicon">
                                 </div>
                                 <div class="iph-brand-details">
                                     <label for="ipFaviconInput" class="iph-upload-btn">

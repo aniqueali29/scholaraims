@@ -22,6 +22,7 @@ $institution = requireInstitutionApproval($conn, 'institution_register.php');
 
 // 3. Check Module Permissions
 if (!checkPermission('attendance')) {
+    http_response_code(403);
     echo "<div class='alert alert-danger m-4'>You do not have permission to access this module.</div>";
     exit;
 }

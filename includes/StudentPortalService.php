@@ -5,6 +5,7 @@
  * ScholarAIMS Enterprise Architecture
  */
 require_once(__DIR__ . '/AttachmentService.php');
+require_once(__DIR__ . '/AttendanceService.php');
 require_once(__DIR__ . '/url_helpers.php');
 require_once(__DIR__ . '/TimetableService.php');
 require_once(__DIR__ . '/Mail/MailService.php');
@@ -546,30 +547,17 @@ class StudentPortalService {
         $inst_id    = $this->institution_id;
 
         // 1. Attendance Metrics (Total, Present, Absent, Percentage & Warning)
-        $att_q = "SELECT 
-            COUNT(*) as total,
-            SUM(CASE WHEN status = 'present' THEN 1 ELSE 0 END) as present,
-            SUM(CASE WHEN status = 'absent' THEN 1 ELSE 0 END) as absent,
-            SUM(CASE WHEN status = 'late' THEN 1 ELSE 0 END) as late
-            FROM attendance WHERE student_id = ? AND institution_id = ?";
-        $att_total = 0;
-        $att_present = 0;
-        $att_absent = 0;
-        $att_late = 0;
-        $att_pct = 0.0;
-        if ($stmt = $this->conn->prepare($att_q)) {
-            $stmt->bind_param("ii", $student_id, $inst_id);
-            $stmt->execute();
-            $att = $stmt->get_result()->fetch_assoc();
-            $stmt->close();
-            if ($att && (int)$att['total'] > 0) {
-                $att_total = (int)$att['total'];
-                $att_present = (int)$att['present'];
-                $att_absent = (int)$att['absent'];
-                $att_late = (int)$att['late'];
-                $att_pct = round(($att_present / $att_total) * 100, 1);
-            }
+        $attendance = new AttendanceService($this->conn, $inst_id, $this->session_id);
+        $totals = $attendance->studentAttendanceTotals($student_id, true);
+        $daily = $totals['stats']['total_days'] > 0;
+        if (!$daily) {
+            $totals = $attendance->studentAttendanceTotals($student_id, false);
         }
+        $att_total = $totals['stats']['total_days'];
+        $att_present = $totals['stats']['present'];
+        $att_absent = $totals['stats']['absent'];
+        $att_late = $totals['stats']['late'];
+        $att_pct = $totals['percentage'];
         $low_attendance = ($att_total > 0 && $att_pct < 75.0);
 
         // 2. Outstanding Fee Balance & Latest Invoice Details
@@ -681,6 +669,7 @@ class StudentPortalService {
         }
 
         return [
+            'attendance_type'       => $daily || !$att_total ? 'daily' : 'subject',
             'attendance_percentage' => $att_pct,
             'attendance_total'      => $att_total,
             'attendance_present'    => $att_present,

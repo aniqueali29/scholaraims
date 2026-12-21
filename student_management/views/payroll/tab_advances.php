@@ -46,12 +46,14 @@ foreach ($expense_advances as $ea) {
             <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#newAdvanceModal">
                 <i class="fas fa-plus me-1"></i>Issue Expense Advance
             </button>
-            <a href="payroll.php?action=export_loan_balance_csv" class="btn btn-sm btn-outline-success rounded-pill px-3 shadow-sm">
-                <i class="fas fa-file-csv me-1"></i>Export Loans CSV
-            </a>
-            <a href="print_loan_report.php" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill px-3 shadow-sm">
-                <i class="fas fa-print me-1"></i>Print Loan Balances
-            </a>
+            <?php if ($canExportPayroll): ?>
+                <a href="payroll.php?action=export_loan_balance_csv" class="btn btn-sm btn-outline-success rounded-pill px-3 shadow-sm">
+                    <i class="fas fa-file-csv me-1"></i>Export Loans CSV
+                </a>
+                <a href="print_loan_report.php" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill px-3 shadow-sm">
+                    <i class="fas fa-print me-1"></i>Print Loan Balances
+                </a>
+            <?php endif; ?>
         </div>
     </div>
 

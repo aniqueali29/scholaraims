@@ -368,17 +368,6 @@ class PromotionService {
         $hasLifecycle = LifecycleFeature::isAvailable($this->conn);
         $sessionScopedLifecycle = $hasLifecycle && $querySessionId !== null && $querySessionId > 0;
 
-        $selectedSessionIsActive = false;
-        if ($sessionScopedLifecycle) {
-            $sessStmt = $this->conn->prepare("SELECT is_active FROM academic_sessions WHERE id = ? AND institution_id = ? LIMIT 1");
-            if ($sessStmt) {
-                $sessStmt->bind_param("ii", $querySessionId, $this->institutionId);
-                $sessStmt->execute();
-                $selectedSessionIsActive = !empty($sessStmt->get_result()->fetch_assoc()['is_active']);
-                $sessStmt->close();
-            }
-        }
-
         $params = $sessionScopedLifecycle ? [$querySessionId, $this->institutionId] : [$this->institutionId];
         $types = $sessionScopedLifecycle ? "ii" : "i";
 
@@ -451,9 +440,8 @@ class PromotionService {
         $status = strtolower(trim((string)($filters['status'] ?? 'active')));
         if ($status !== 'all' && in_array($status, ['active', 'suspended', 'graduated'], true)) {
             if ($sessionScopedLifecycle && $status === 'active') {
-                if ($selectedSessionIsActive) {
-                    $sql .= " AND sa_scope.status = 'active'";
-                }
+                // The source session can be closed while its students await promotion.
+                $sql .= " AND sa_scope.status = 'active'";
             } else {
                 $sql .= " AND s.status = ?";
                 $params[] = $status;

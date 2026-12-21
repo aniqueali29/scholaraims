@@ -93,7 +93,7 @@
 
   <script src="assets/js/app_command_palette.js?v=<?php echo getAssetVersion() . '_' . filemtime(__DIR__ . '/../../assets/js/app_command_palette.js'); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
 
-  <?php if (checkPermission('announcements')): ?>
+  <?php if (checkPermission('announcements') && checkPermission('announcement_write')): ?>
     <!-- Global communication composer -->
     <?php include __DIR__ . '/modals/compose_messenger.php'; ?>
     <script src="assets/js/app_messenger.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>

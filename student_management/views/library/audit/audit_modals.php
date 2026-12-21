@@ -14,7 +14,7 @@
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form id="newAuditSessionForm" method="POST" onsubmit="return false;">
+            <form id="newAuditSessionForm" method="POST" data-ajax-self="1">
                 <input type="hidden" name="action" value="create_session">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
 
@@ -67,7 +67,7 @@
 <div class="modal fade" id="cancelAuditModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content rounded-4 border-0 shadow">
-            <form id="cancelAuditForm" method="POST" onsubmit="return false;">
+            <form id="cancelAuditForm" method="POST" data-ajax-self="1">
                 <div class="modal-header border-0 pb-0">
                     <h5 class="modal-title fw-bold"><i class="ti ti-alert-triangle text-danger me-2"></i>Cancel Stock Audit</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -97,7 +97,7 @@
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form id="reconcileAuditForm" method="POST" onsubmit="return false;">
+            <form id="reconcileAuditForm" method="POST" data-ajax-self="1">
                 <input type="hidden" name="action" value="reconcile_session">
                 <input type="hidden" name="session_id" value="<?= (int)($active_session_id ?? 0) ?>">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">

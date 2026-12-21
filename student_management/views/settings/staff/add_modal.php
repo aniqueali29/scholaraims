@@ -246,38 +246,9 @@ if (!defined('CSP_NONCE')) exit;
 
                     <!-- TAB 3: Access Permissions Matrix -->
                     <div class="tab-pane fade" id="add-permissions-tab" role="tabpanel" aria-labelledby="add-permissions-tab-btn">
-                        <div class="staff-permission-note bg-light border rounded-3 mb-3 small text-muted d-flex align-items-center gap-2">
-                            <i class="ti ti-info-circle fs-5 text-primary flex-shrink-0"></i>
-                            <span>Permissions are pre-selected based on the chosen <strong>Account Role</strong>. You can customize them below for this staff member.</span>
-                        </div>
-                        <div class="staff-permission-jump-shell">
-                            <button type="button" class="staff-permission-scroll-cue is-left" data-staff-action="scroll-permission-categories" data-direction="left" aria-label="Scroll permission categories left"><i class="ti ti-chevron-left" aria-hidden="true"></i></button>
-                            <nav class="staff-permission-jumpbar" aria-label="Permission categories">
-                                <?php foreach($permission_categories as $category => $permissionKeys): $categoryId = 'add_category_' . md5($category); ?>
-                                <button type="button" class="staff-permission-jump" data-staff-action="jump-permission-category" data-target="<?= $categoryId ?>" aria-controls="<?= $categoryId ?>"><?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?></button>
-                                <?php endforeach; ?>
-                            </nav>
-                            <button type="button" class="staff-permission-scroll-cue is-right" data-staff-action="scroll-permission-categories" data-direction="right" aria-label="Scroll permission categories right"><i class="ti ti-chevron-right" aria-hidden="true"></i></button>
-                        </div>
-                        <div class="staff-permission-categories">
-                            <?php foreach($permission_categories as $category => $permissionKeys): ?>
-                            <section class="staff-permission-category" aria-labelledby="add_category_<?= md5($category) ?>">
-                                <h6 class="staff-permission-category-title" id="add_category_<?= md5($category) ?>"><?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?></h6>
-                                <div class="row staff-permission-grid">
-                                    <?php foreach($permissionKeys as $key): $label = $full_modules_list[$key]; ?>
-                                    <div class="col-md-6">
-                                        <label class="p-3 bg-white rounded-3 border d-block w-100 staff-perm-card staff-clickable" for="add_p_<?= $key ?>">
-                                            <div class="form-check m-0 d-flex align-items-center">
-                                                <input class="form-check-input access-perm staff-clickable me-2" type="checkbox" name="permissions[]" value="<?= $key ?>" id="add_p_<?= $key ?>">
-                                                <span class="form-check-label small fw-bold text-slate-700 staff-clickable"><?= htmlspecialchars((string)$label, ENT_QUOTES, 'UTF-8') ?></span>
-                                            </div>
-                                        </label>
-                                    </div>
-                                    <?php endforeach; ?>
-                                </div>
-                            </section>
-                            <?php endforeach; ?>
-                        </div>
+                        <input type="hidden" name="permissions[]" value="">
+                        <div class="permission-summary"><strong data-permission-count aria-live="polite"></strong><span>Changing roles restores defaults. Clear all removes access.</span></div>
+                        <?php (require __DIR__ . '/permission_editor.php')('add', $permission_categories, $full_modules_list); ?>
                     </div>
 
                 </div>

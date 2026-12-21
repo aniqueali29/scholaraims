@@ -148,7 +148,7 @@
         if (typeof $ !== 'undefined') {
             $(document).off('.homeworkReview');
 
-            $(document).on('click.homeworkReview', '.filter-tab-pill, .filter-pill', function () {
+            $(document).on('click.homeworkReview', '#statusFilterTabs .filter-tab-pill, #statusFilterTabs .filter-pill', function () {
                 const pill = this;
                 const container = pill.closest('#statusFilterTabs') || pill.parentElement;
                 if (container) {

@@ -12,7 +12,8 @@ $secure_token = $_ENV['CRON_TOKEN'] ?? getenv('CRON_TOKEN') ?: '';
 if ($secure_token === '' && defined('APP_ENCRYPTION_KEY') && APP_ENCRYPTION_KEY !== '') {
     $secure_token = hash('sha256', 'cron_backup_scheduler_' . APP_ENCRYPTION_KEY);
 }
-if (php_sapi_name() !== 'cli' && (!isset($_GET['token']) || !hash_equals($secure_token, $_GET['token']))) {
+if (php_sapi_name() !== 'cli' && ($secure_token === '' || !is_string($_GET['token'] ?? null) || !hash_equals($secure_token, $_GET['token']))) {
+    http_response_code(403);
     die("Access Denied.");
 }
 

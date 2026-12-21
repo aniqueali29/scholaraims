@@ -39,14 +39,19 @@ $can_see_departments = isModuleEnabled('departments', $institution) && checkPerm
 $can_see_manage_classes = isModuleEnabled('manage_classes', $institution) && checkPermission('manage_classes');
 $can_see_subjects = isModuleEnabled('subjects', $institution) && checkPermission('subjects');
 $can_see_timetable = isModuleEnabled('timetable', $institution) && (checkPermission('subjects') || checkPermission('timetable'));
-$show_academic = ($can_see_students || $can_see_departments || $can_see_manage_classes || $can_see_subjects || $can_see_timetable);
+$can_see_id = isModuleEnabled('id_cards', $institution) && checkPermission('id_card_builder');
+$can_see_qr = isModuleEnabled('qr_generator', $institution) && checkPermission('qr_generator');
+$show_academic_setup = $can_see_departments || $can_see_manage_classes || $can_see_subjects || $can_see_timetable;
+$show_academic_tools = $can_see_id || $can_see_qr;
+$academic_group_count = (int)$can_see_students + (int)$show_academic_setup + (int)$show_academic_tools;
+$show_academic = $academic_group_count > 0;
 
 // 3. Attendance
 $has_attendance_module = isModuleEnabled('attendance', $institution);
 $can_see_attendance = $has_attendance_module && checkPermission('attendance');
-$can_see_attendance_records = $has_attendance_module && (checkPermission('attendance_records') || checkPermission('attendance'));
-$can_see_attendance_scanning = $has_attendance_module && hasInstitutionWideAcademicScope() && (checkPermission('attendance_scanning') || checkPermission('attendance'));
-$can_see_attendance_scan_records = $has_attendance_module && hasInstitutionWideAcademicScope() && (checkPermission('attendance_scan_records') || checkPermission('attendance'));
+$can_see_attendance_records = $has_attendance_module && checkPermission('attendance_records');
+$can_see_attendance_scanning = $has_attendance_module && hasInstitutionWideScannerScope() && checkPermission('attendance_scanning');
+$can_see_attendance_scan_records = $has_attendance_module && hasInstitutionWideScannerScope() && checkPermission('attendance_scan_records');
 $can_see_exit_authorizations = $has_attendance_module && (checkPermission('student_exit_authorizations_view') || checkPermission('student_exit_authorizations_create') || checkPermission('student_exit_authorizations_revoke'));
 $show_attendance = $can_see_attendance || $can_see_attendance_records || $can_see_attendance_scanning || $can_see_attendance_scan_records || $can_see_exit_authorizations;
 
@@ -70,7 +75,7 @@ $can_see_fee_reports = $has_finance_module && (checkPermission('fee_reports') ||
 $can_see_bank_reconciliation = $has_finance_module && checkPermission('bank_reconciliation_view');
 $can_see_payroll = $has_finance_module && checkPermission('payroll');
 $can_see_daybook = $has_finance_module && (checkPermission('accounting_daybook') || checkPermission('finance'));
-$can_see_finance_settings = $has_finance_module && (checkPermission('finance_settings') || checkPermission('finance'));
+$can_see_finance_settings = $has_finance_module && checkPermission('finance_settings');
 $can_see_finance_help = $has_finance_module && (checkPermission('finance_help') || checkPermission('dashboard_finance') || checkPermission('finance') || checkPermission('fee_invoices'));
 $show_finance = ($can_see_finance_dashboard || $can_see_fees || $can_see_expenses || $can_see_invoices || $can_see_student_fee_structure || $can_see_emergency_receipts || $can_see_fee_reports || $can_see_bank_reconciliation || $can_see_payroll || $can_see_daybook || $can_see_finance_settings || $can_see_finance_help);
 
@@ -85,19 +90,19 @@ $can_see_admission_directory = isModuleEnabled('students', $institution)
         || ($can_see_students && checkPermission('admission_lifecycle')));
 $can_see_admission_vouchers = checkPermission('admission_intake');
 $can_see_admission_collect = checkPermission('admission_collect_fees');
+$can_see_admission_locations = checkPermission('admission_locations');
 $can_see_admission_reports = checkPermission('admission_reports');
 $can_see_admissions_dashboard = checkPermission('dashboard_admissions');
-$show_admission = ($can_see_admissions_dashboard || $can_see_admission_directory || $can_see_admission_vouchers || $can_see_admission_collect || $can_see_admission_reports);
+$show_admission = ($can_see_admissions_dashboard || $can_see_admission_directory || $can_see_admission_vouchers || $can_see_admission_collect || $can_see_admission_locations || $can_see_admission_reports);
 
 // 7. Registration & Examinations
 $can_see_examinations_dashboard = checkPermission('dashboard_examinations');
 $can_see_exam_students = checkPermission('exam_students');
-$can_see_roll_numbers = checkPermission('roll_number_settings');
 $can_see_admit_cards = isModuleEnabled('admit_cards', $institution) && checkPermission('admit_card_builder');
-$can_see_exam_results = checkPermission('exam_results');
-$can_see_id = isModuleEnabled('id_cards', $institution) && checkPermission('id_card_builder');
-$can_see_qr = isModuleEnabled('qr_generator', $institution) && (checkPermission('qr_generator') || checkPermission('id_card_builder'));
-$show_identity = ($can_see_examinations_dashboard || $can_see_exam_students || $can_see_roll_numbers || $can_see_admit_cards || $can_see_exam_results || $can_see_id || $can_see_qr);
+require_once __DIR__ . '/../../../includes/ExaminationNavigation.php';
+$examWorkflows = ExaminationNavigation::pages();
+$can_see_academic_policies = !empty($examWorkflows);
+$show_identity = ($can_see_academic_policies || $can_see_examinations_dashboard || $can_see_exam_students || $can_see_admit_cards);
 
 // 8. Library
 $has_library_module = isModuleEnabled('library', $institution);
@@ -127,7 +132,8 @@ $can_see_system_backups = $is_inst_admin && BackupService::isSingleInstitutionIn
 $can_see_audit_logs = checkPermission('audit_logs');
 $can_see_security_center = checkPermission('security_sessions_view') || checkPermission('security_alerts_view');
 $can_see_student_credentials = checkPermission('student_credentials');
-$show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mgmt || $can_see_role_mgmt || $can_see_module_mgmt || $is_inst_admin || $can_see_audit_logs || $can_see_security_center || $can_see_student_credentials || $can_see_promotion);
+$can_see_roll_numbers = checkPermission('roll_number_settings');
+$show_settings = ($can_see_roll_numbers || $can_see_profile || $can_see_inst_profile || $can_see_staff_mgmt || $can_see_role_mgmt || $can_see_module_mgmt || $is_inst_admin || $can_see_audit_logs || $can_see_security_center || $can_see_student_credentials || $can_see_promotion);
 ?>
     <!-- Sidebar Start -->
     <aside class="left-sidebar d-flex flex-column justify-content-between">
@@ -214,6 +220,9 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                 </a>
                 <ul aria-expanded="false" class="collapse first-level" id="submenu-academic">
                   <?php if ($can_see_students): ?>
+                    <?php if ($academic_group_count > 1): ?>
+                      <li class="academic-group-label"><span class="hide-menu">Student records</span></li>
+                    <?php endif; ?>
                     <li class="sidebar-item">
                       <a class="sidebar-link" href="students.php?context=academic" data-module="students.php?context=academic">
                         <span><i class="ti ti-users"></i></span>
@@ -226,6 +235,9 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                         <span class="hide-menu">Alumni Directory</span>
                       </a>
                     </li>
+                  <?php endif; ?>
+                  <?php if ($show_academic_setup && $academic_group_count > 1): ?>
+                    <li class="academic-group-label"><span class="hide-menu">Academic setup</span></li>
                   <?php endif; ?>
                   <?php if ($can_see_departments): ?>
                     <li class="sidebar-item">
@@ -256,6 +268,25 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                       <a class="sidebar-link" href="timetables.php" data-module="timetables.php">
                         <span><i class="ti ti-calendar-time"></i></span>
                         <span class="hide-menu">Timetable</span>
+                      </a>
+                    </li>
+                  <?php endif; ?>
+                  <?php if ($show_academic_tools && $academic_group_count > 1): ?>
+                    <li class="academic-group-label"><span class="hide-menu">ID &amp; QR tools</span></li>
+                  <?php endif; ?>
+                  <?php if ($can_see_id): ?>
+                    <li class="sidebar-item">
+                      <a class="sidebar-link" href="id_card_builder.php" data-module="id_card_builder.php">
+                        <span><i class="ti ti-id"></i></span>
+                        <span class="hide-menu">Student ID Cards</span>
+                      </a>
+                    </li>
+                  <?php endif; ?>
+                  <?php if ($can_see_qr): ?>
+                    <li class="sidebar-item">
+                      <a class="sidebar-link" href="qr_generator.php" data-module="qr_generator.php">
+                        <span><i class="ti ti-qrcode"></i></span>
+                        <span class="hide-menu">Bulk QR Generator</span>
                       </a>
                     </li>
                   <?php endif; ?>
@@ -349,7 +380,7 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                     <li class="sidebar-item">
                       <a class="sidebar-link" href="homework.php" data-module="homework.php">
                         <span><i class="ti ti-notebook"></i></span>
-                        <span class="hide-menu">Homework</span>
+                        <span class="hide-menu">Assignments</span>
                       </a>
                     </li>
                   <?php endif; ?>
@@ -420,6 +451,14 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                       <a class="sidebar-link" href="admission_collect_fees.php" data-module="admission_collect_fees.php">
                         <span><i class="ti ti-cash"></i></span>
                         <span class="hide-menu">Collect Fees</span>
+                      </a>
+                    </li>
+                  <?php endif; ?>
+                  <?php if ($can_see_admission_locations): ?>
+                    <li class="sidebar-item">
+                      <a class="sidebar-link" href="student_locations.php" data-module="student_locations.php">
+                        <span><i class="ti ti-map-pin"></i></span>
+                        <span class="hide-menu">Admission Locations</span>
                       </a>
                     </li>
                   <?php endif; ?>
@@ -619,30 +658,16 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                     <li class="sidebar-item">
                       <a class="sidebar-link" href="students.php?context=examination" data-module="students.php?context=examination">
                         <span><i class="ti ti-users"></i></span>
-                        <span class="hide-menu">Students</span>
+                        <span class="hide-menu">Student Registration</span>
                       </a>
                     </li>
                     <li class="sidebar-item">
                       <a class="sidebar-link" href="sbte_registration_reports.php" data-module="sbte_registration_reports.php">
                         <span><i class="ti ti-report-analytics"></i></span>
-                        <span class="hide-menu">SBTE Reports</span>
-                      </a>
-                    </li>
-                    <li class="sidebar-item">
-                      <a class="sidebar-link" href="sbte_registration_summary.php" data-module="sbte_registration_summary.php">
-                        <span><i class="ti ti-chart-bar"></i></span>
-                        <span class="hide-menu">SBTE Summary</span>
+                        <span class="hide-menu">Board Registration &amp; Reports</span>
                       </a>
                     </li>
                     <?php endif; ?>
-                  <?php if ($can_see_roll_numbers): ?>
-                    <li class="sidebar-item">
-                      <a class="sidebar-link" href="roll_number_settings.php" data-module="roll_number_settings.php">
-                        <span><i class="ti ti-number"></i></span>
-                        <span class="hide-menu">Roll Number Settings</span>
-                      </a>
-                    </li>
-                  <?php endif; ?>
                   <?php if ($can_see_admit_cards): ?>
                     <li class="sidebar-item">
                       <a class="sidebar-link" href="admit_card_builder.php" data-module="admit_card_builder.php">
@@ -651,28 +676,57 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                       </a>
                     </li>
                   <?php endif; ?>
-                  <?php if ($can_see_exam_results): ?>
+                  <?php
+                    $groupPolicies = isset($examWorkflows['overview']);
+                    $policyTools = array_filter($examWorkflows, static fn($page) => !empty($page['optional']));
+                    $policyStep = 0;
+                    if ($groupPolicies):
+                  ?>
+                    <li class="sidebar-item has-submenu policy-sidebar-group">
+                      <a class="sidebar-link" href="<?= htmlspecialchars($examWorkflows['overview']['module']) ?>" data-nav-module="<?= htmlspecialchars($examWorkflows['overview']['module']) ?>">
+                        <span><i class="ti ti-adjustments" aria-hidden="true"></i></span>
+                        <span class="hide-menu">Academic Policies</span>
+                      </a>
+                      <button type="button" class="policy-steps-toggle" aria-label="Toggle academic policy steps"
+                              aria-expanded="false" aria-controls="submenu-policy-steps">
+                        <i class="ti ti-chevron-right" aria-hidden="true"></i>
+                      </button>
+                      <ul class="collapse second-level" id="submenu-policy-steps" aria-label="Academic policy steps">
+                  <?php endif; ?>
+                  <?php foreach (array_diff_key($examWorkflows, $policyTools) as $workflowKey => $_examLink): ?>
                     <li class="sidebar-item">
-                      <a class="sidebar-link" href="exam_results.php" data-module="exam_results.php">
-                        <span><i class="ti ti-report-analytics"></i></span>
-                        <span class="hide-menu">Exam &amp; Sessional Marks</span>
+                      <a class="sidebar-link" href="<?= htmlspecialchars($_examLink['module']) ?>" data-module="<?= htmlspecialchars($_examLink['module']) ?>">
+                        <?php if ($groupPolicies && $workflowKey !== 'overview'): ?>
+                          <span class="policy-step-number"><?= ++$policyStep ?></span>
+                        <?php else: ?>
+                          <span><i class="<?= htmlspecialchars($_examLink['icon']) ?>"></i></span>
+                        <?php endif; ?>
+                        <span class="hide-menu"><?= htmlspecialchars(['overview'=>'Dashboard','policies'=>'Policies'][$workflowKey] ?? $_examLink['label']) ?></span>
                       </a>
                     </li>
-                  <?php endif; ?>
-                  <?php if ($can_see_id): ?>
-                    <li class="sidebar-item">
-                      <a class="sidebar-link" href="id_card_builder.php" data-module="id_card_builder.php">
-                        <span><i class="ti ti-id"></i></span>
-                        <span class="hide-menu">Student ID Cards</span>
-                      </a>
+                  <?php endforeach; ?>
+                  <?php if ($policyTools): ?>
+                    <li class="sidebar-item has-submenu policy-tools-group">
+                      <button type="button" class="sidebar-link policy-steps-toggle policy-tools-toggle"
+                              aria-expanded="false" aria-controls="submenu-policy-tools">
+                        <span><i class="ti ti-tools" aria-hidden="true"></i></span>
+                        <span class="hide-menu">Optional Tools</span>
+                        <i class="ti ti-chevron-right" aria-hidden="true"></i>
+                      </button>
+                      <ul class="collapse" id="submenu-policy-tools" aria-label="Optional tools">
+                        <?php foreach ($policyTools as $tool): ?>
+                          <li class="sidebar-item">
+                            <a class="sidebar-link" href="<?= htmlspecialchars($tool['module']) ?>" data-module="<?= htmlspecialchars($tool['module']) ?>">
+                              <span><i class="<?= htmlspecialchars($tool['icon']) ?>" aria-hidden="true"></i></span>
+                              <span class="hide-menu"><?= htmlspecialchars($tool['label']) ?></span>
+                            </a>
+                          </li>
+                        <?php endforeach; ?>
+                      </ul>
                     </li>
                   <?php endif; ?>
-                  <?php if ($can_see_qr): ?>
-                    <li class="sidebar-item">
-                      <a class="sidebar-link" href="qr_generator.php" data-module="qr_generator.php">
-                        <span><i class="ti ti-qrcode"></i></span>
-                        <span class="hide-menu">Bulk QR Generator</span>
-                      </a>
+                  <?php if ($groupPolicies): ?>
+                      </ul>
                     </li>
                   <?php endif; ?>
                 </ul>
@@ -811,6 +865,14 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                       <a class="sidebar-link" href="institution_profile.php" data-module="institution_profile.php">
                         <span><i class="ti ti-building"></i></span>
                         <span class="hide-menu">Institution Profile</span>
+                      </a>
+                    </li>
+                  <?php endif; ?>
+                  <?php if ($can_see_roll_numbers): ?>
+                    <li class="sidebar-item">
+                      <a class="sidebar-link" href="roll_number_settings.php" data-module="roll_number_settings.php">
+                        <span><i class="ti ti-number"></i></span>
+                        <span class="hide-menu">Roll Number Settings</span>
                       </a>
                     </li>
                   <?php endif; ?>

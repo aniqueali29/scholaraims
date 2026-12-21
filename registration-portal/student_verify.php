@@ -12,7 +12,8 @@ if (empty($token)) {
 } else {
     try {
         $data = json_decode(base64_decode($token), true);
-        if (!$data || !isset($data['id']) || !isset($data['hash'])) {
+        if (!is_array($data) || !is_string($data['hash'] ?? null)
+            || !filter_var($data['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])) {
             throw new Exception("Invalid or malformed verification token.");
         }
 
@@ -26,8 +27,9 @@ if (empty($token)) {
         $sql = "SELECT s.*, i.institution_name, i.logo_url, d.name as dept_name, t.name as tech_name 
                 FROM students s
                 JOIN institutions i ON s.institution_id = i.id
-                LEFT JOIN departments d ON s.department_id = d.id
-                LEFT JOIN technologies t ON s.technology_id = t.id
+                LEFT JOIN departments d ON s.department_id = d.id AND d.institution_id = s.institution_id
+                LEFT JOIN (technologies t JOIN departments td ON td.id = t.dept_id)
+                    ON s.technology_id = t.id AND td.institution_id = s.institution_id
                 WHERE s.id = ?";
         
         $stmt = $conn->prepare($sql);
@@ -134,7 +136,8 @@ if (empty($token)) {
                 </div>
                 <div class="info-item">
                     <label>Join Year</label>
-                    <div><?= date('Y', strtotime($student['enrollment_date'])) ?></div>
+                    <?php $joined = (string)($student['enrollment_date'] ?? ''); ?>
+                    <div><?= preg_match('/^[1-9][0-9]{3}-/', $joined) ? substr($joined, 0, 4) : 'N/A' ?></div>
                 </div>
                 <div class="info-item">
                     <label>Program Group</label>

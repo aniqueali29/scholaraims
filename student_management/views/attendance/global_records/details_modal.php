@@ -72,14 +72,7 @@
                             <option value="unmarked">Unmarked</option>
                             <option value="leave">Leave</option>
                         </select>
-                        <select id="global-modal-filter-technology" class="form-select session-filter-select js-filter-global-modal-table">
-                            <?php if (!$attendanceService->hasRestrictedTechnologyScope() || count($technologies) > 1): ?><option value="0"><?= $attendanceService->hasRestrictedTechnologyScope() ? 'All Assigned Technologies' : 'All Technologies' ?></option><?php endif; ?>
-                            <?php if (!empty($technologies)): foreach($technologies as $tech): ?>
-                                <option value="<?php echo $tech['id']; ?>">
-                                    <?php echo htmlspecialchars($tech['tech_name'] ?? $tech['name'] ?? ''); ?>
-                                </option>
-                            <?php endforeach; endif; ?>
-                        </select>
+                        <select id="global-modal-filter-technology" aria-label="Filter register by technology" class="form-select session-filter-select js-filter-global-modal-table" disabled></select>
                     </div>
                 </div>
             </div>

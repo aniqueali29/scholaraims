@@ -27,7 +27,11 @@ if (!isset($_GET['email'])) {
 
 $email = trim($_GET['email']);
 $inst = resolveRegistrationInstitution($conn);
-$resolvedInstId = $inst ? (int)$inst['id'] : 0;
+if (!$inst) {
+    http_response_code(404);
+    exit(json_encode(['success' => false, 'message' => 'Registration portal not found.']));
+}
+$resolvedInstId = (int)$inst['id'];
 $sessionId = $resolvedInstId > 0 ? getRegistrationActiveSessionId($conn, $resolvedInstId) : 0;
 
 $isAvailable = RegistrationPortalService::checkEmailAvailability($conn, $email, $resolvedInstId, $sessionId);

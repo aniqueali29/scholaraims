@@ -793,7 +793,7 @@
             return;
         }
 
-        if (e.target.closest('.js-filter-subjects')) {
+        if (e.target.closest('#techInp.js-filter-subjects')) {
             filterSubjects();
             checkConflicts();
             return;

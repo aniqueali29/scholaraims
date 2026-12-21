@@ -11,8 +11,8 @@ if (!empty($capabilities['can_attendance'])) {
     $actions[] = ['module' => 'attendance.php', 'label' => 'Attendance', 'icon' => 'fa-calendar-check', 'background' => 'rgba(37,99,235,0.1)', 'color' => '#2563eb', 'title' => 'Mark daily subject attendance for your assigned classes'];
 }
 if (!empty($capabilities['can_homework'])) {
-    $actions[] = ['module' => 'homework.php', 'label' => 'Homework', 'icon' => 'fa-book-open', 'background' => 'rgba(245,158,11,0.1)', 'color' => '#f59e0b', 'title' => 'Create and assign new homework tasks to students'];
-    $actions[] = ['module' => 'homework_review.php', 'label' => 'Grade HW', 'icon' => 'fa-tasks', 'background' => 'rgba(16,185,129,0.1)', 'color' => '#10b981', 'title' => 'Review and grade pending homework submissions'];
+    $actions[] = ['module' => 'homework.php', 'label' => 'Assignments', 'icon' => 'fa-book-open', 'background' => 'rgba(245,158,11,0.1)', 'color' => '#f59e0b', 'title' => 'Create assignments for students'];
+    $actions[] = ['module' => 'homework_review.php', 'label' => 'Grade Assignments', 'icon' => 'fa-tasks', 'background' => 'rgba(16,185,129,0.1)', 'color' => '#10b981', 'title' => 'Review and grade pending assignment submissions'];
 }
 if (!empty($capabilities['can_quizzes'])) {
     $actions[] = ['module' => 'quizzes.php', 'label' => 'Quizzes', 'icon' => 'fa-brain', 'background' => 'rgba(139,92,246,0.1)', 'color' => '#8b5cf6', 'title' => 'Create, manage, and view quiz assessments'];

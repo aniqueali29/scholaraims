@@ -584,6 +584,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
             throw new Exception("Invalid registered license email address.");
         }
 
+        // A fresh schema can exceed the common 30-second request limit on slower disks.
+        // Check before creating tables, so a locked PHP limit cannot leave a partial install.
+        $requestLimit = (int)ini_get('max_execution_time');
+        if ($requestLimit > 0 && $requestLimit < 240
+            && (!function_exists('set_time_limit') || !@set_time_limit(240))) {
+            throw new Exception('Set PHP max_execution_time to at least 240 seconds for installation and retry.');
+        }
         // Migrations may need the installation key for deterministic hashing.
         $pendingKey = is_file($pendingKeyPath) ? trim((string)file_get_contents($pendingKeyPath)) : '';
         $app_key = read_install_env_value('APP_KEY') ?: (preg_match('/^SA_[a-f0-9]{32}$/', $pendingKey) ? $pendingKey : 'SA_' . bin2hex(random_bytes(16)));
@@ -1270,10 +1277,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
             </div>
             
             <div class="mode-segmented">
-                <button type="button" class="mode-tab active" id="btnModeFresh" onclick="switchMode('fresh')">
+                <button type="button" class="mode-tab active" id="btnModeFresh">
                     <i class="fas fa-sparkles"></i> Fresh Setup
                 </button>
-                <button type="button" class="mode-tab" id="btnModeRestore" onclick="switchMode('restore')">
+                <button type="button" class="mode-tab" id="btnModeRestore">
                     <i class="fas fa-rotate-left"></i> Restore Backup
                 </button>
             </div>
@@ -1301,19 +1308,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
         <?php else: ?>
             <!-- BALANCED 3-SEGMENT STEPPER BAR -->
             <div class="stepper-nav" id="stepperNav">
-                <div class="step-item active" data-step="1" onclick="goToStep(1)">
+                <div class="step-item active" data-step="1">
                     <div class="step-badge" id="stepIcon1">
                         <i class="fas fa-database"></i>
                     </div>
                     <span class="step-label">Database</span>
                 </div>
-                <div class="step-item" data-step="2" onclick="goToStep(2)">
+                <div class="step-item" data-step="2">
                     <div class="step-badge" id="stepIcon2">
                         <i class="fas fa-user-shield"></i>
                     </div>
                     <span class="step-label">Admin</span>
                 </div>
-                <div class="step-item" data-step="3" onclick="goToStep(3)">
+                <div class="step-item" data-step="3">
                     <div class="step-badge" id="stepIcon3">
                         <i class="fas fa-key"></i>
                     </div>
@@ -1343,7 +1350,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
                                 <h6 class="panel-title"><i class="fas fa-database text-primary"></i> Database Configuration</h6>
                                 <p class="panel-desc">Enter your MySQL database server details.</p>
                             </div>
-                            <button type="button" class="btn-test-db" id="btnTestDb" onclick="testDbConnection()">
+                            <button type="button" class="btn-test-db" id="btnTestDb">
                                 <i class="fas fa-bolt text-primary"></i> Test Connection
                             </button>
                         </div>
@@ -1384,7 +1391,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
                                     <div class="input-box">
                                         <i class="fas fa-lock input-icon"></i>
                                         <input type="password" name="db_pass" id="db_pass" class="field-input" placeholder="Leave blank if none">
-                                        <button type="button" class="input-toggle-btn" onclick="togglePass('db_pass', 'dbPassEye')">
+                                        <button type="button" class="input-toggle-btn" id="toggledbPassword">
                                             <i class="fas fa-eye" id="dbPassEye"></i>
                                         </button>
                                     </div>
@@ -1435,7 +1442,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
                                     <div class="input-box">
                                         <i class="fas fa-key input-icon"></i>
                                         <input type="password" name="admin_pass" id="admin_pass" class="field-input" placeholder="Min. 6 characters" required>
-                                        <button type="button" class="input-toggle-btn" onclick="togglePass('admin_pass', 'adminPassEye')">
+                                        <button type="button" class="input-toggle-btn" id="toggleadminPassword">
                                             <i class="fas fa-eye" id="adminPassEye"></i>
                                         </button>
                                     </div>
@@ -1569,13 +1576,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
 
             <!-- Footer Action Controls -->
             <div class="card-footer-bar">
-                <button type="button" class="btn-prev" id="btnPrevStep" onclick="prevStep()" style="visibility: hidden;">
+                <button type="button" class="btn-prev" id="btnPrevStep" style="visibility: hidden;">
                     <i class="fas fa-arrow-left"></i> Back
                 </button>
                 <div class="text-muted small" style="font-size: 0.73rem;" id="stepIndicatorText">
                     Step 1 of 3
                 </div>
-                <button type="button" class="btn-next" id="btnNextStep" onclick="nextStep()">
+                <button type="button" class="btn-next" id="btnNextStep">
                     <span id="nextBtnText">Continue</span> <i class="fas fa-arrow-right ms-1" id="nextBtnIcon"></i>
                 </button>
             </div>
@@ -1633,6 +1640,22 @@ function loadDraft() {
         }
     } catch(e) {}
 }
+
+const installerActions = {
+    btnModeFresh: () => switchMode('fresh'),
+    btnModeRestore: () => switchMode('restore'),
+    btnTestDb: testDbConnection,
+    toggledbPassword: () => togglePass('db_pass', 'dbPassEye'),
+    toggleadminPassword: () => togglePass('admin_pass', 'adminPassEye'),
+    btnPrevStep: prevStep,
+    btnNextStep: nextStep
+};
+Object.entries(installerActions).forEach(([id, handler]) => {
+    document.getElementById(id)?.addEventListener('click', handler);
+});
+document.querySelectorAll('.step-item[data-step]').forEach(item => {
+    item.addEventListener('click', () => goToStep(Number(item.dataset.step)));
+});
 
 function switchMode(mode) {
     currentMode = mode;

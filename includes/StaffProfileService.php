@@ -281,7 +281,7 @@ class StaffProfileService {
             'fee_invoices'         => ['label' => 'Fee Invoices',     'icon' => 'fas fa-file-invoice',    'color' => '#4338ca'],
             'subjects'             => ['label' => 'Subjects',         'icon' => 'fas fa-book',            'color' => '#14b8a6'],
             'timetable'            => ['label' => 'Timetable',        'icon' => 'fas fa-calendar-days',   'color' => '#e11d48'],
-            'homework'             => ['label' => 'Homework',         'icon' => 'fas fa-book-open-reader','color' => '#d97706'],
+            'homework'             => ['label' => 'Assignments',         'icon' => 'fas fa-book-open-reader','color' => '#d97706'],
             'online_classes'       => ['label' => 'Online Classes',   'icon' => 'fas fa-video',           'color' => '#7c3aed'],
             'quizzes'              => ['label' => 'Quizzes',          'icon' => 'fas fa-circle-question', 'color' => '#059669'],
             'announcements'        => ['label' => 'Announcements',    'icon' => 'fas fa-bullhorn',        'color' => '#0284c7'],

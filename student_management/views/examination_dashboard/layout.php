@@ -12,14 +12,11 @@ $sessionName = (string)($institution['active_session']
     ?? $institution['active_session_name']
     ?? 'Active Session');
 
-$registrationCards = [
-    ['all', 'Total Students', 'users', 'primary', $registrationTotal, 'Active students in this session'],
-    ['not_issued', 'Form Not Issued', 'file-off', 'danger', $registrationSummary['not_issued'], 'Registration form still pending'],
-    ['awaiting_return', 'Awaiting Return', 'clock-hour-4', 'warning', $registrationSummary['awaiting_return'], 'Issued but not returned'],
-    ['received', 'REG Received', 'circle-check', 'info', $registrationSummary['received'], 'Returned by the student'],
-    ['sent', 'Sent to SBTE', 'send', 'success', $registrationSummary['sent'], 'Submitted to the board'],
-    ['overdue', 'Overdue Returns', 'alert-triangle', 'danger', $registrationSummary['overdue'], 'Requires follow-up'],
-];
+$priorities = [];
+if ($canViewStudents) {
+    $priorities[] = ['Overdue Returns', $registrationSummary['overdue'], 'alert-triangle', 'danger',
+        'sbte_registration_reports.php?registration_status=overdue&session_id=' . $activeSessionId];
+}
 $registrationStages = [
     ['not_issued', 'Form Not Issued', 'file-off', 'danger'],
     ['awaiting_return', 'Awaiting Return', 'clock-hour-4', 'warning'],
@@ -49,12 +46,7 @@ $registrationStages = [
     <section class="welcome-banner examination-welcome-banner">
         <div class="welcome-pattern"></div>
         <div class="welcome-text">
-            <span class="welcome-role-badge exam-role-badge">
-                <i class="ti ti-certificate"></i>
-                Registration &amp; Examinations
-            </span>
-            <h1 class="welcome-title">Welcome back, <?= $e($_SESSION['name'] ?? 'Examination Team') ?>!</h1>
-            <p class="welcome-subtitle">Registration progress, pending work and examination results in one operational view.</p>
+            <h1 class="welcome-title">Examination Dashboard</h1>
             <?php if (count($dashboardOptions) > 1): ?>
                 <nav class="dash-view-switcher exam-dashboard-switcher" aria-label="Switch dashboard">
                     <?php foreach ($dashboardOptions as $viewKey => $viewMeta):
@@ -81,49 +73,28 @@ $registrationStages = [
     </section>
 
     <?php if ($examinationTools !== []): ?>
-        <section class="admission-dashboard-toolbar exam-dashboard-toolbar" aria-label="Examination quick actions">
-            <div>
-                <span class="admission-toolbar-label">Operational overview</span>
-                <strong><?= $e($sessionName) ?></strong>
-            </div>
-            <div class="admission-quick-actions">
+        <nav class="exam-tools" aria-label="Examination quick actions">
                 <?php foreach ($examinationTools as $tool): ?>
-                    <a class="admission-quick-action is-<?= $e($tool['tone']) ?> js-load-module"
+                    <a class="exam-tool is-<?= $e($tool['tone']) ?> js-load-module"
                        href="<?= $e($tool['module']) ?>"
                        data-module="<?= $e($tool['module']) ?>">
-                        <i class="<?= $e($tool['icon']) ?>"></i><?= $e($tool['label']) ?>
+                        <i class="<?= $e($tool['icon']) ?>" aria-hidden="true"></i><?= $e($tool['label']) ?>
                     </a>
                 <?php endforeach; ?>
-            </div>
-        </section>
+        </nav>
     <?php endif; ?>
 
-    <?php if ($canViewStudents): ?>
-        <section class="admission-kpi-grid exam-kpi-grid" aria-label="Registration summary">
-            <?php foreach ($registrationCards as [$status, $label, $icon, $tone, $value, $sub]):
-                $target = $status === 'overdue'
-                    ? 'sbte_registration_reports.php?registration_status=overdue&session_id=' . $activeSessionId
-                    : 'students.php?context=examination&sbte_status=' . $status . $sessionQuery;
-            ?>
-                <a class="db-card admission-kpi-card admission-kpi-<?= $e($tone) ?> js-load-module"
-                   href="<?= $e($target) ?>"
-                   data-module="<?= $e($target) ?>">
-                    <span class="admission-kpi-copy">
-                        <span class="kpi-label"><?= $e($label) ?></span>
-                        <strong class="admission-kpi-value"><?= number_format((int)$value) ?></strong>
-                        <span class="admission-kpi-sub"><?= $e($sub) ?></span>
-                    </span>
-                    <span class="admission-kpi-icon"><i class="ti ti-<?= $e($icon) ?>"></i></span>
-                </a>
-            <?php endforeach; ?>
-        </section>
-
+    <?php if ($priorities): ?>
         <div class="admission-dashboard-primary exam-dashboard-primary">
-            <section class="db-card admissions-pipeline-card">
+            <?php if ($canViewStudents): ?>
+            <section class="db-card">
                 <div class="db-card-header">
                     <div>
-                        <div class="db-card-title"><i class="ti ti-route me-2 text-primary"></i>Registration Workflow</div>
-                        <p class="admission-card-note">One current registration position per active student.</p>
+                        <h2 class="db-card-title">Registration Workflow</h2>
+                        <?php $allStudents = 'students.php?context=examination&sbte_status=all' . $sessionQuery; ?>
+                        <a class="exam-total js-load-module" href="<?= $e($allStudents) ?>" data-module="<?= $e($allStudents) ?>">
+                            <?= number_format($registrationTotal) ?> active students <i class="ti ti-arrow-up-right"></i>
+                        </a>
                     </div>
                     <a class="db-card-badge js-load-module"
                        href="sbte_registration_summary.php?session_id=<?= $activeSessionId ?>"
@@ -135,20 +106,19 @@ $registrationStages = [
                     <?php if ($registrationTotal === 0): ?>
                         <div class="exam-empty-state"><i class="ti ti-users-off"></i><p>No active students exist for this session.</p></div>
                     <?php else: ?>
-                        <div class="adm-pipeline-grid exam-pipeline-grid">
+                        <div class="admission-kpi-grid exam-pipeline-grid">
                             <?php foreach ($registrationStages as [$key, $label, $icon, $tone]):
                                 $count = (int)$registrationSummary[$key];
                                 $percent = round(($count / $registrationTotal) * 100, 1);
                                 $target = 'students.php?context=examination&sbte_status=' . $key . $sessionQuery;
                             ?>
-                                <a class="adm-pipe-item exam-pipe-<?= $e($tone) ?> js-load-module"
+                                <a class="exam-stage exam-pipe-<?= $e($tone) ?> js-load-module"
                                    href="<?= $e($target) ?>"
                                    data-module="<?= $e($target) ?>">
-                                    <span class="adm-pipe-icon-wrap"><i class="ti ti-<?= $e($icon) ?>"></i></span>
-                                    <span class="adm-pipe-count"><?= number_format($count) ?></span>
-                                    <span class="adm-pipe-label"><?= $e($label) ?></span>
-                                    <progress value="<?= $percent ?>" max="100" aria-label="<?= $e($label) ?>"><?= $percent ?>%</progress>
-                                    <span class="adm-pipe-pct"><?= number_format($percent, 1) ?>% of students</span>
+                                    <span class="exam-stage-name"><i class="ti ti-<?= $e($icon) ?>"></i><?= $e($label) ?></span>
+                                    <progress value="<?= $count ?>" max="<?= $registrationTotal ?>" aria-label="<?= $e($label) ?>"></progress>
+                                    <strong><?= number_format($count) ?></strong>
+                                    <span class="exam-share"><?= number_format($percent, 1) ?>%</span>
                                 </a>
                             <?php endforeach; ?>
                         </div>
@@ -156,22 +126,24 @@ $registrationStages = [
                 </div>
             </section>
 
+            <?php endif; ?>
             <section class="db-card exam-priority-card">
                 <div class="db-card-header">
-                    <div>
-                        <div class="db-card-title"><i class="ti ti-alert-circle me-2 text-warning"></i>Priority Overview</div>
-                        <p class="admission-card-note">Items that need staff attention.</p>
-                    </div>
+                    <h2 class="db-card-title">Priority Overview</h2>
+                    <?php if (array_sum(array_column($priorities, 1)) === 0): ?>
+                        <span class="exam-clear"><i class="ti ti-circle-check"></i> No flags</span>
+                    <?php endif; ?>
                 </div>
                 <div class="db-card-body exam-priority-list">
-                    <?php foreach ([
-                        ['Overdue form returns', $registrationSummary['overdue'], 'alert-triangle', 'danger'],
-                        ['Results not entered', $examSummary['not_entered'], 'edit-off', 'warning'],
-                        ['Withheld results', $examSummary['withheld'], 'lock', 'slate'],
-                        ['Absent results', $examSummary['absent'], 'user-x', 'info'],
-                    ] as [$label, $value, $icon, $tone]): ?>
-                        <div class="exam-priority-row is-<?= $e($tone) ?>">
-                            <span><i class="ti ti-<?= $e($icon) ?>"></i><?= $e($label) ?></span>
+                    <?php foreach ($priorities as [$label, $value, $icon, $tone, $target]): ?>
+                        <div class="exam-priority-row is-<?= $e($tone) ?><?= $value ? ' flagged' : '' ?>">
+                            <?php if ($target): ?>
+                                <a class="js-load-module" href="<?= $e($target) ?>" data-module="<?= $e($target) ?>">
+                                    <i class="ti ti-<?= $e($icon) ?>"></i><?= $e($label) ?> <i class="ti ti-arrow-up-right"></i>
+                                </a>
+                            <?php else: ?>
+                                <span><i class="ti ti-<?= $e($icon) ?>"></i><?= $e($label) ?></span>
+                            <?php endif; ?>
                             <strong><?= number_format((int)$value) ?></strong>
                         </div>
                     <?php endforeach; ?>
@@ -185,10 +157,8 @@ $registrationStages = [
             <div class="db-card">
                 <div class="db-card-header">
                     <div>
-                        <div class="db-card-title"><i class="ti ti-report-analytics me-2 text-primary"></i>Examination Result Activity</div>
-                        <p class="admission-card-note">Result entry and evaluation health for the active session.</p>
+                        <h2 class="db-card-title">Historical result totals</h2>
                     </div>
-                    <a class="db-card-badge js-load-module" href="exam_results.php" data-module="exam_results.php">Open Results <i class="ti ti-arrow-right"></i></a>
                 </div>
                 <div class="db-card-body exam-result-grid">
                     <?php foreach ([
@@ -196,12 +166,12 @@ $registrationStages = [
                         ['Result Records', $examSummary['records'], 'clipboard-data', 'info'],
                         ['Passed', $examSummary['passed'], 'circle-check', 'success'],
                         ['Failed', $examSummary['failed'], 'circle-x', 'danger'],
-                        ['Not Entered', $examSummary['not_entered'], 'edit-off', 'warning'],
-                        ['Pass Rate', number_format((float)$examSummary['pass_rate'], 1) . '%', 'percentage', 'violet'],
+                        ['Absent or withheld', $examSummary['absent'] + $examSummary['withheld'], 'lock', 'warning'],
+                        ['Pass Rate', ($examSummary['passed'] + $examSummary['failed']) > 0 ? number_format((float)$examSummary['pass_rate'], 1) . '%' : 'No grades', 'percentage', 'violet'],
                     ] as [$label, $value, $icon, $tone]): ?>
                         <article class="exam-result-stat is-<?= $e($tone) ?>">
                             <span class="exam-result-icon"><i class="ti ti-<?= $e($icon) ?>"></i></span>
-                            <span><strong><?= $e($value) ?></strong><small><?= $e($label) ?></small></span>
+                            <span><strong><?= is_int($value) ? number_format($value) : $e($value) ?></strong><small><?= $e($label) ?></small></span>
                         </article>
                     <?php endforeach; ?>
                 </div>

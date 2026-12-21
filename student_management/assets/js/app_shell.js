@@ -382,15 +382,6 @@
         '<div class="sa-account-statement-loader-table"><div class="sa-account-statement-loader-head">' + operationalBlock().repeat(6) + '</div>' + ('<div class="sa-account-statement-loader-row">' + operationalBlock().repeat(6) + '</div>').repeat(6) + '</div>',
         'Generating student account statement');
     },
-    showMarksRosterRows: function (target) {
-      return showOperationalTableRows(target, 12, 6, 'sa-marks-roster-loader-row');
-    },
-    hideMarksRosterRows: function (target) {
-      if (typeof target === 'string') target = document.querySelector(target);
-      if (!target) return;
-      target.removeAttribute('aria-busy');
-      target.querySelectorAll(':scope > .sa-marks-roster-loader-row').forEach(function (node) { node.remove(); });
-    },
     showScheduledBillingRows: function (target) {
       return showOperationalTableRows(target, 8, 5, 'sa-scheduled-billing-loader-row');
     },

@@ -19,6 +19,10 @@ $regService = new RegistrationPortalService($conn);
 $context    = $regService->getPortalContext();
 
 $instData        = $context['instData'];
+if (empty($instData['id'])) {
+    http_response_code(404);
+    exit('Registration portal not found.');
+}
 $supportLink     = $context['supportLink'];
 $isRegActive     = $context['isRegActive'];
 $institutionName = $context['institutionName'];

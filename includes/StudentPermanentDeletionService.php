@@ -63,6 +63,8 @@ final class StudentPermanentDeletionService
             return ['status' => 'error', 'message' => 'Please wait one minute before requesting another code.'];
         }
 
+        // Once a resend starts, the previous code must not survive a delivery failure.
+        unset($_SESSION[self::OTP_SESSION_KEY]);
         $licenseEmail = $this->licenseEmail();
         $otp = (string)random_int(100000, 999999);
         $student = $preview['student'];
@@ -352,7 +354,7 @@ final class StudentPermanentDeletionService
             && (int)($state['institution_id'] ?? 0) === $this->institutionId
             && (int)($state['actor_user_id'] ?? 0) === $actorUserId
             && (int)($state['student_id'] ?? 0) === $studentId
-            && (int)($state['expires'] ?? 0) >= time()
+            && (int)($state['expires'] ?? 0) > time()
             && !empty($state['hash']);
     }
 

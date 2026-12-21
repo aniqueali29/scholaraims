@@ -56,11 +56,11 @@ class ModuleService {
             ],
             'academics' => [
                 'name'        => 'Academics Suite',
-                'desc'        => 'Includes Homework, Quizzes, and Online Classes management.',
+                'desc'        => 'Includes Assignments, Quizzes, and Online Classes management.',
                 'icon'        => 'ti ti-book-2',
                 'color'       => '#8b5cf6',
                 'sub_modules' => ['homework', 'quizzes', 'online_classes'],
-                'items'       => ['Assessment Setup', 'Homework', 'Online Classes', 'Quizzes']
+                'items'       => ['Assessment Setup', 'Assignments', 'Online Classes', 'Quizzes']
             ],
             'registration' => [
                 'name'        => 'Online Admissions',
@@ -79,11 +79,11 @@ class ModuleService {
                 'items'       => ['Admit Card Builder', 'Printable Admit Cards', 'Roll Slip Verification']
             ],
             'exam_results' => [
-                'name'        => 'Exam & Sessional Marks',
-                'desc'        => 'Continuous sessional assessment, board exam marks compilation, grace rules, and gazette management.',
+                'name'        => 'Examination results',
+                'desc'        => 'Manage assessments, verify marks and publish results through Academic Policies.',
                 'icon'        => 'ti ti-report-analytics',
                 'color'       => '#0ea5e9',
-                'items'       => ['Sessional Marks Entry', 'Board Exam Marks', '20/80 Weighted Compilation', 'Grace Marks Engine', 'Result Gazette']
+                'items'       => ['Scoring Policies', 'Marks & Verification', 'Results & Gazette', 'Exam Analytics']
             ],
             'id_cards' => [
                 'name'        => 'Student ID Cards',
@@ -110,11 +110,11 @@ class ModuleService {
             ],
             'core_setup' => [
                 'name'        => 'Core School Setup',
-                'desc'        => 'Manage Departments, Classes, Sections, and Subjects configuration.',
+                'desc'        => 'Manage programs, classes, sections, subjects, timetables and roll number settings.',
                 'icon'        => 'ti ti-settings',
                 'color'       => '#64748b',
-                'sub_modules' => ['departments', 'manage_classes', 'subjects', 'timetable'],
-                'items'       => ['Departments', 'Classes & Sections', 'Subjects', 'Timetable']
+                'sub_modules' => ['departments', 'manage_classes', 'subjects', 'timetable', 'roll_number_settings'],
+                'items'       => ['Departments', 'Classes & Sections', 'Subjects', 'Timetable', 'Roll Number Settings']
             ],
             'library' => [
                 'name'        => 'Library Management',
@@ -139,7 +139,7 @@ class ModuleService {
             'fees'           => ['name' => 'My Fees',        'desc' => 'Balances, voucher history, and challan printing.',      'icon' => 'ti ti-receipt-2'],
             'scan'           => ['name' => 'Scan QR',        'desc' => 'Student QR attendance scanning.',                      'icon' => 'ti ti-qrcode'],
             'performance'    => ['name' => 'Performance',    'desc' => 'Academic progress and performance analytics.',         'icon' => 'ti ti-chart-bar'],
-            'homework'       => ['name' => 'Homework',       'desc' => 'Homework tasks, files, and submissions.',              'icon' => 'ti ti-briefcase'],
+            'homework'       => ['name' => 'Assignments',       'desc' => 'Assignments, files, and submissions.',              'icon' => 'ti ti-briefcase'],
             'quizzes'        => ['name' => 'Quizzes',        'desc' => 'Available quizzes, attempts, and review history.',      'icon' => 'ti ti-clipboard-check'],
             'library'        => ['name' => 'Library',        'desc' => 'Borrowed books, due dates, and library history.',       'icon' => 'ti ti-books'],
             'online_classes' => ['name' => 'Online Classes', 'desc' => 'Scheduled virtual classes and joining links.',         'icon' => 'ti ti-video'],
@@ -234,7 +234,9 @@ class ModuleService {
             'fee_report_export'    => 'finance',
             'bank_reconciliation_view' => 'finance',
             'bank_reconciliation_upload' => 'finance',
+            'bank_reconciliation_approve' => 'finance',
             'bank_reconciliation_post' => 'finance',
+            'bank_reconciliation_reject' => 'finance',
             'bank_reconciliation_export' => 'finance',
             'accounting_daybook'   => 'finance',
             'finance_settings'     => 'finance',
@@ -259,6 +261,7 @@ class ModuleService {
             'emergency_receipt_issue' => 'finance',
             'emergency_receipt_reconcile' => 'finance',
             'attendance_records'   => 'attendance',
+            'scanner_institution_wide' => 'attendance',
             'attendance_scanning'  => 'attendance',
             'attendance_scan_records' => 'attendance',
             'attendance_qr_override' => 'attendance',
@@ -291,8 +294,28 @@ class ModuleService {
             'library_audit'        => 'library',
             'student_library'      => 'library',
             'staff_library'        => 'library',
-            'roll_number_settings' => 'admit_cards',
+            'roll_number_settings' => 'core_setup',
             'dashboard_examinations' => 'exam_results',
+            'exam_institution_wide' => 'exam_results',
+            'academic_policy_view' => 'exam_results',
+            'academic_policy_edit' => 'exam_results',
+            'academic_policy_assign' => 'exam_results',
+            'academic_policy_activate' => 'exam_results',
+            'exam_cycle_manage' => 'exam_results',
+            'exam_roster_review' => 'exam_results',
+            'exam_eligibility' => 'exam_results',
+            'exam_marks_enter' => 'exam_results',
+            'exam_permit_issue' => 'exam_results',
+            'exam_publish' => 'exam_results',
+            'exam_policy_convert' => 'exam_results',
+            'exam_audit_view' => 'exam_results',
+            'exam_export' => 'exam_results',
+            'exam_amend' => 'exam_results',
+            'exam_enrollment_approve' => 'exam_results',
+            'exam_hold_manage' => 'exam_results',
+            'exam_exception_approve' => 'exam_results',
+            'exam_marks_verify' => 'exam_results',
+            'academic_policy_approve' => 'exam_results',
         ];
     }
 
@@ -304,7 +327,7 @@ class ModuleService {
             'students', 'attendance', 'performance', 'finance', 'academics', 'registration', 
             'admit_cards', 'id_cards', 'qr_generator', 'announcements', 'core_setup', 'timetable',
             'homework', 'quizzes', 'online_classes', 'registration_form', 
-            'registration_records', 'admit_card_builder', 'id_card_builder', 'departments', 
+            'registration_records', 'admit_card_builder', 'id_card_builder', 'roll_number_settings', 'departments',
             'manage_classes', 'subjects', 'sms_pro', 'staff_management', 
             'module_management', 'audit_logs', 'institution_profile', 'communication_logs',
             'email_center', 'sms_monitoring', 'fee_invoices', 'exam_results',
@@ -355,6 +378,10 @@ class ModuleService {
             if (!$hasSmsEntitlement) {
                 $validated = array_values(array_diff($validated, ['sms_pro']));
             }
+        }
+
+        if (!$validated) {
+            return ['success' => false, 'message' => 'Select at least one available institution module.'];
         }
 
         // 3. Core Anti-Lockout Invariant: 'students' is ALWAYS enabled

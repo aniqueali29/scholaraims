@@ -56,11 +56,11 @@
             <span class="quick-action-label qa-label">Quizzes</span>
         </button>
 
-        <button type="button" data-dashboard-module="homework.php" class="action-btn quick-action-btn qa-btn" title="Assign, track, and grade homework assignments">
+        <button type="button" data-dashboard-module="homework.php" class="action-btn quick-action-btn qa-btn" title="Assign, track, and grade assignments">
             <div class="quick-action-icon" style="background:rgba(249,115,22,0.1);color:#f97316;">
                 <i class="fas fa-book-reader"></i>
             </div>
-            <span class="quick-action-label qa-label">Homework</span>
+            <span class="quick-action-label qa-label">Assignments</span>
         </button>
 
         <button type="button" data-dashboard-module="announcements.php" class="action-btn quick-action-btn qa-btn" title="Broadcast notices to campus community">

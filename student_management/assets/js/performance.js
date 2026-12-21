@@ -696,7 +696,7 @@
     $(document).on('click.performanceModule', '#btnExportPdf', function(e) { e.preventDefault(); exportPerformance('pdf'); });
     $(document).on('click.performanceModule', '#btnExportCsv', function(e) { e.preventDefault(); exportPerformance('csv'); });
 
-    $(document).on('change.performanceModule', '#filter-session, #filter-technology, #filter-class, #filter-section', function() {
+    $(document).on('change.performanceModule', '.performance-page-wrap #filter-session, .performance-page-wrap #filter-technology, .performance-page-wrap #filter-class, .performance-page-wrap #filter-section', function() {
         $('.perf-date-preset-btn').removeClass('active');
         updateFiltersDynamic();
         updateFilterSummaryUI();
@@ -945,7 +945,7 @@
         }
     });
 
-    $(document).on('change.performanceModule input.performanceModule', '#filter-date-start, #filter-date-end', function() {
+    $(document).on('change.performanceModule input.performanceModule', '.performance-page-wrap #filter-date-start, .performance-page-wrap #filter-date-end', function() {
         $('.perf-date-preset-btn').removeClass('active');
         updateFilterSummaryUI();
     });
@@ -1508,7 +1508,7 @@
             } else {
                 let mHtml = '';
                 missed.forEach(m => {
-                    const badgeClass = m.type === 'Homework' ? 'bg-warning-subtle text-warning-emphasis' : 'bg-danger-subtle text-danger';
+                    const badgeClass = m.type === 'Assignment' ? 'bg-warning-subtle text-warning-emphasis' : 'bg-danger-subtle text-danger';
                     mHtml += `
                         <div class="perf-drawer-card p-2 px-3 rounded-3 border bg-white shadow-xs d-flex justify-content-between align-items-center gap-2">
                             <div class="min-w-0">

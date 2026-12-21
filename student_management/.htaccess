@@ -1,4 +1,5 @@
 RewriteEngine On
+RewriteRule ^(?:exam[-_]results(?:_ajax)?(?:\.php)?|views/exam_results/.*)$ - [G,NC]
 
 # Retired migration endpoint must never fall through to the application shell.
 RewriteRule ^create_library_schema\.php$ - [F,L,NC]
@@ -39,8 +40,7 @@ RewriteRule ^roll-number-settings$ index.php?module=roll_number_settings.php [QS
 RewriteRule ^payroll$ index.php?module=payroll.php [QSA,L]
 RewriteRule ^daybook$ index.php?module=daybook.php [QSA,L]
 RewriteRule ^admit-cards$ index.php?module=admit_card_builder.php [QSA,L]
-RewriteRule ^exam-results$ index.php?module=exam_results.php [QSA,L]
-RewriteRule ^exam_results_ajax\.php$ exam_results_ajax.php [QSA,L]
+RewriteRule ^academic-policies$ index.php?module=academic_policies.php [QSA,L]
 RewriteRule ^id-cards$ index.php?module=id_card_builder.php [QSA,L]
 RewriteRule ^qr-generator$ index.php?module=qr_generator.php [QSA,L]
 RewriteRule ^library-analytics$ index.php?module=library_analytics.php [QSA,L]

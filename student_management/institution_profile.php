@@ -55,6 +55,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax_brand_upload']))
     exit;
 }
 
+// ── AJAX: Restore a branding asset to the ScholarAIMS default ────────
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax_brand_remove'])) {
+    header('Content-Type: application/json');
+    if (!verifyCSRFToken()) {
+        echo json_encode(['success' => false, 'message' => 'Invalid or expired security token.']);
+        exit;
+    }
+
+    echo json_encode($institutionService->removeBrandAsset(
+        $institution_id,
+        (string)$_POST['ajax_brand_remove'],
+        $userEmail
+    ));
+    exit;
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax_mail_action'])) {
     header('Content-Type: application/json');
     if (!verifyCSRFToken()) {

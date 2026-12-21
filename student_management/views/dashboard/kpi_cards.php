@@ -65,7 +65,7 @@
         </div>
         <div class="stat-footer">
             <div class="stat-fcell"><span class="stat-flabel">QUIZZES</span><span class="stat-fval"><?php echo $quiz_stats['total'] ?? 0; ?></span></div>
-            <div class="stat-fcell"><span class="stat-flabel">HOMEWORK</span><span class="stat-fval"><?php echo $hw_stats['total'] ?? 0; ?></span></div>
+            <div class="stat-fcell"><span class="stat-flabel">ASSIGNMENTS</span><span class="stat-fval"><?php echo $hw_stats['total'] ?? 0; ?></span></div>
         </div>
     </div>
 

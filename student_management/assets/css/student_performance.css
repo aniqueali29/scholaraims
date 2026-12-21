@@ -157,3 +157,32 @@
         min-width: 520px;
     }
 }
+
+@media print {
+    .exam-print-path > :not(.exam-print-path):not([aria-labelledby="published-exams"]) {
+        display: none !important;
+    }
+    .exam-print-path,
+    .exam-print-path [aria-labelledby="published-exams"],
+    .exam-print-path [aria-labelledby="published-exams"] :is(.card, .card-body, .row, .col-12) {
+        display: block !important;
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: visible !important;
+        position: static !important;
+        box-shadow: none !important;
+        background: white !important;
+    }
+    [aria-labelledby="published-exams"] article {
+        break-inside: avoid;
+        margin-bottom: 4mm;
+        height: auto !important;
+    }
+    [aria-labelledby="published-exams"] article :is(p, dl, dd) {
+        margin-bottom: 1.5mm;
+    }
+}

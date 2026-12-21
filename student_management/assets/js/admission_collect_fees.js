@@ -37,7 +37,7 @@
 
     async function loadResult(redirect) {
         if (typeof window.loadModule === 'function') {
-            window.loadModule(redirect, null, true);
+            await window.loadModule(redirect, null, true);
             return;
         }
 
@@ -83,7 +83,10 @@
             }
             await loadResult(result.redirect);
         } catch (error) {
-            showError(error && error.message ? error.message : 'The fee request could not be completed.');
+            const action = form.elements.namedItem('action')?.value;
+            showError(action === 'collect_invoice' || action === 'collect_admission_form_voucher'
+                ? 'Payment not confirmed. Check the voucher and payment history before retrying.'
+                : (error && error.message ? error.message : 'The fee request could not be completed.'));
             setBusy(form, false);
         }
     }

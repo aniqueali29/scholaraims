@@ -83,6 +83,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $messageType = 'error';
     } else {
         $action = $_POST['action'];
+        requirePageAction('announcements', $action);
         if ($action === 'add_announcement') {
             $rateLimit = (new DatabaseRateLimiter($conn))->check(
                 $institution_id . ':' . (int)($_SESSION['user_id'] ?? 0),

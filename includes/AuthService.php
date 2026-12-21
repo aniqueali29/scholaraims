@@ -504,7 +504,7 @@ class AuthService {
     public function enable2FA(int $userId, string $secret, int $institutionId): bool {
         if ($secret === '') return false;
         $upd = $this->conn->prepare(
-            'UPDATE users SET two_factor_secret = ?, two_factor_enabled = 1 WHERE id = ? AND institution_id = ? AND blocked = 0'
+            'UPDATE users SET two_factor_secret = ?, two_factor_enabled = 1 WHERE id = ? AND institution_id = ? AND blocked = 0 AND two_factor_enabled = 0'
         );
         if (!$upd) return false;
         $upd->bind_param('sii', $secret, $userId, $institutionId);
@@ -906,7 +906,7 @@ class AuthService {
             return $this->verifyTurnstile();
         }
 
-        if (empty($captchaInput) || !isset($_SESSION['captcha_answer']) || (int)$captchaInput !== $_SESSION['captcha_answer']) {
+        if (!ctype_digit($captchaInput) || !isset($_SESSION['captcha_answer']) || (int)$captchaInput !== $_SESSION['captcha_answer']) {
             return "Incorrect CAPTCHA answer. Please try again.";
         }
 

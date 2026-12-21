@@ -7,10 +7,16 @@ require_once __DIR__ . '/../layout/page_header.php';
 require_once __DIR__ . '/../layout/responsive_filter_drawer.php';
 ?>
 
-<div class="sa-module-page students-page-wrap">
+<div class="sa-module-page students-page-wrap<?= !empty($is_examination_context) ? ' examination-roster' : '' ?>">
 
     <?php ob_start(); ?>
-        <div>
+        <div class="d-flex align-items-center gap-2">
+            <?php if (!empty($can_request_dispatch) || !empty($can_review_dispatch)): ?>
+                <button class="btn btn-outline-primary rounded-pill text-nowrap shadow-sm sa-btn-export" type="button"
+                        id="sbteQueueOpen" aria-label="Dispatch corrections" title="Dispatch corrections" aria-haspopup="dialog">
+                    <i class="fas fa-clipboard-check" aria-hidden="true"></i><span class="sa-btn-export-label">Dispatch corrections</span>
+                </button>
+            <?php endif; ?>
             <button class="btn btn-outline-primary rounded-pill text-nowrap shadow-sm sa-btn-export" type="button" data-students-action="open-export-modal" aria-label="Export students" title="Export students">
                 <i class="fas fa-file-export" aria-hidden="true"></i><span class="sa-btn-export-label">Export</span>
             </button>
@@ -52,7 +58,7 @@ require_once __DIR__ . '/../layout/responsive_filter_drawer.php';
         </div>
     <?php endif; ?>
 
-    <!-- Student Filter Toolbar (One Row Responsive) -->
+    <!-- Student Filter Toolbar -->
     <form id="bulkForm" method="POST" action="students.php" data-ajax-self="1">
     <div class="student-filter-bar mb-4">
         <input type="hidden" id="studentsContext" value="<?php echo htmlspecialchars($students_context ?? 'academic', ENT_QUOTES, 'UTF-8'); ?>">
@@ -175,7 +181,7 @@ require_once __DIR__ . '/../layout/responsive_filter_drawer.php';
 
             </div>
 
-            <!-- Search (Single Row Right) -->
+            <!-- Search -->
             <div class="search-wrap">
                 <div class="search-box position-relative d-inline-flex align-items-center">
                     <i class="fas fa-search search-icon"></i>

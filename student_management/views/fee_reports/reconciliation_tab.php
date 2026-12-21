@@ -1,6 +1,6 @@
 <?php
 /**
- * ScholarAIMS - Bank Reconciliation Tab View Partial (Retired / Historical Notice)
+ * ScholarAIMS - Bank Reconciliation Report View Partial
  * Phase 2 Finance Reports & Analytics
  */
 if (!defined('SCHOLARAIMS_EXEC')) {
@@ -8,8 +8,8 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 }
 
 $recon = $bank_reconciliation ?? [
-    'is_retired'          => true,
-    'status_message'      => 'Bank statement scroll automated reconciliation has been safely retired in ScholarAIMS v4.3.0.',
+    'is_retired'          => false,
+    'status_message'      => 'Bank statement reconciliation is active. Uploads are reviewed before posting.',
     'total_batches'       => 0,
     'total_rows'          => 0,
     'matched_rows'        => 0,
@@ -19,8 +19,15 @@ $recon = $bank_reconciliation ?? [
     'unmatched_rows'      => 0,
     'invalid_rows'        => 0,
     'exception_rows'      => 0,
+    'resolved_rows'       => 0,
+    'credited_rows'       => 0,
+    'refunded_rows'       => 0,
+    'rejected_rows'       => 0,
+    'pending_rows'        => 0,
     'total_bank_amount'   => 0.0,
     'total_posted_amount' => 0.0,
+    'total_credited_amount' => 0.0,
+    'total_refunded_amount' => 0.0,
     'difference_amount'   => 0.0,
     'rows'                => [],
 ];
@@ -35,20 +42,31 @@ $isReconciled = (abs($recon['difference_amount']) < 0.01 && $recon['total_rows']
         <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-3">
             <div>
                 <h5 class="fw-bold text-dark mb-1 d-flex align-items-center">
-                    <i class="fas fa-university text-secondary me-2"></i>Bank Reconciliation (Retired / Historical Reference)
+                    <i class="fas fa-university text-secondary me-2"></i>Bank Reconciliation Summary
                 </h5>
                 <p class="text-muted font-size-13 mb-0">
-                    Historical statement records and modern ledger reconciliation reference.
+                    Staged statement rows, posting results, and exceptions for the selected period.
                 </p>
             </div>
             <div class="d-flex align-items-center gap-2">
                 <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-3 py-2 rounded-pill font-size-12 fw-semibold">
-                    <i class="fas fa-archive me-1"></i> Retired Feature (v4.3.0)
+                    <i class="fas fa-check-circle me-1"></i> Active Workflow
                 </span>
                 <span class="badge bg-light text-dark border px-3 py-2 rounded-pill font-size-12">
-                    <i class="fas fa-list-ol me-1 text-secondary"></i> <?= (int)$recon['total_rows'] ?> Historical Rows
+                    <i class="fas fa-list-ol me-1 text-secondary"></i> <?= (int)$recon['total_rows'] ?> Statement Rows
                 </span>
             </div>
+        </div>
+
+        <?php if (!empty($recon['is_truncated'])): ?>
+            <div class="alert alert-warning py-2">Totals cover all <?= (int)$recon['total_rows'] ?> filtered rows. The detail table shows only the newest 1,000 rows.</div>
+        <?php endif; ?>
+
+        <div class="alert alert-light border d-flex flex-wrap gap-3 py-2 font-size-12">
+            <span><strong><?= (int)$recon['pending_rows'] ?></strong> pending</span>
+            <span><strong><?= (int)$recon['credited_rows'] ?></strong> credited (Rs. <?= number_format((float)$recon['total_credited_amount'], 2) ?>)</span>
+            <span><strong><?= (int)$recon['refunded_rows'] ?></strong> externally returned (Rs. <?= number_format((float)$recon['total_refunded_amount'], 2) ?>)</span>
+            <span><strong><?= (int)$recon['rejected_rows'] ?></strong> rejected with evidence</span>
         </div>
 
 
@@ -60,11 +78,11 @@ $isReconciled = (abs($recon['difference_amount']) < 0.01 && $recon['total_rows']
             </div>
             <div class="flex-grow-1">
                 <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-                    <h6 class="fw-bold text-dark mb-0">Automated Statement Scroll Reconciliation Retired</h6>
-                    <span class="badge bg-secondary text-white rounded-pill font-size-11">Inactive in v4.3.0</span>
+                    <h6 class="fw-bold text-dark mb-0">Review Before Posting</h6>
+                    <span class="badge bg-success text-white rounded-pill font-size-11">Active</span>
                 </div>
                 <p class="font-size-13 text-muted mb-2">
-                    Automated bank statement scroll parsing and scroll upload actions were retired in ScholarAIMS v4.3.0 in favor of direct capture receipts and double-entry accounting. Bank transfers, online payments, and counter collections are recorded with transaction audit trails and reconciled directly in the <strong>General Ledger &amp; Daybook</strong> (Bank Book &amp; Cash Book).
+                    Bank statement uploads are staged first. Only reviewed eligible rows are posted through the central fee payment service and reflected in the <strong>General Ledger &amp; Daybook</strong>.
                 </p>
                 <div class="d-flex flex-wrap gap-2">
                     <a href="daybook?tab=reports" data-module="daybook.php?tab=reports" class="btn btn-sm btn-outline-success rounded-pill px-3 py-1 font-size-12 fw-semibold">
@@ -88,7 +106,7 @@ $isReconciled = (abs($recon['difference_amount']) < 0.01 && $recon['total_rows']
             <div class="col-12 col-md-4">
                 <div class="p-3 rounded-2 border bg-white shadow-none h-100 fee-recon-stat-box">
                     <div class="d-flex justify-content-between align-items-center mb-1">
-                        <span class="text-uppercase text-muted font-size-11 fw-bold tracking-wider">Historical Scroll Batches</span>
+                        <span class="text-uppercase text-muted font-size-11 fw-bold tracking-wider">Statement Batches</span>
                         <div class="fee-recon-stat-icon bg-secondary-subtle text-secondary">
                             <i class="fas fa-file-invoice-dollar"></i>
                         </div>
@@ -97,7 +115,7 @@ $isReconciled = (abs($recon['difference_amount']) < 0.01 && $recon['total_rows']
                         <?= (int)$recon['total_batches'] ?>
                     </h4>
                     <span class="font-size-12 text-muted">
-                        <?= (int)$recon['total_rows'] ?> legacy parsed rows
+                        <?= (int)$recon['total_rows'] ?> reviewed/staged rows
                     </span>
                 </div>
             </div>
@@ -105,7 +123,7 @@ $isReconciled = (abs($recon['difference_amount']) < 0.01 && $recon['total_rows']
             <div class="col-12 col-md-4">
                 <div class="p-3 rounded-2 border bg-white shadow-none h-100 fee-recon-stat-box">
                     <div class="d-flex justify-content-between align-items-center mb-1">
-                        <span class="text-uppercase text-muted font-size-11 fw-bold tracking-wider">Legacy Realized Amount</span>
+                        <span class="text-uppercase text-muted font-size-11 fw-bold tracking-wider">Posted Amount</span>
                         <div class="fee-recon-stat-icon bg-success-subtle text-success">
                             <i class="fas fa-check-double"></i>
                         </div>
@@ -114,7 +132,7 @@ $isReconciled = (abs($recon['difference_amount']) < 0.01 && $recon['total_rows']
                         Rs. <?= number_format($recon['total_posted_amount'], 2) ?>
                     </h4>
                     <span class="font-size-12 text-muted">
-                        <?= (int)$recon['posted_rows'] ?> historical rows posted
+                        <?= (int)$recon['posted_rows'] ?> statement rows posted
                     </span>
                 </div>
             </div>
@@ -163,9 +181,9 @@ $isReconciled = (abs($recon['difference_amount']) < 0.01 && $recon['total_rows']
                                     <div class="sa-table-empty-icon icon-secondary">
                                         <i class="fas fa-university"></i>
                                     </div>
-                                    <div class="sa-table-empty-title">Bank Statement Scroll Processing Retired</div>
+                                    <div class="sa-table-empty-title">No Bank Statement Rows</div>
                                     <p class="sa-table-empty-desc mb-3">
-                                        No active or pending bank statement scrolls exist for this period. Direct payment transactions, online collections, and bank transfers are tracked via the <strong>Fee Collections</strong> and <strong>General Ledger</strong> tabs.
+                                        No staged or posted bank statement rows exist for this period. Upload and review statements from the <strong>Bank Reconciliation</strong> workspace.
                                     </p>
                                     <div class="sa-table-empty-actions">
                                         <a href="daybook?tab=reports" data-module="daybook.php?tab=reports" class="btn btn-sm btn-outline-success rounded-pill px-3 py-1.5 fw-semibold">

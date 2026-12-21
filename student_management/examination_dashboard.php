@@ -38,18 +38,14 @@ $dashboardOptions = array_merge(
 
 $canViewStudents = checkPermission('exam_students');
 $canManageStudents = $canViewStudents && checkPermission('exam_students_manage');
-$canUseRollNumbers = checkPermission('roll_number_settings');
 $canUseAdmitCards = isModuleEnabled('admit_cards', $institution) && checkPermission('admit_card_builder');
 $canUseExamResults = checkPermission('exam_results');
-$canUseIdCards = isModuleEnabled('id_cards', $institution) && checkPermission('id_card_builder');
-$canUseQrGenerator = isModuleEnabled('qr_generator', $institution)
-    && (checkPermission('qr_generator') || checkPermission('id_card_builder'));
 
 $examinationTools = [];
 
 if ($canViewStudents) {
     $examinationTools[] = [
-        'label' => 'Students',
+        'label' => 'Student Registration',
         'description' => $canManageStudents
             ? 'View and update registration and examination student profiles.'
             : 'Explore student profiles and export the directory without editing.',
@@ -59,13 +55,11 @@ if ($canViewStudents) {
     ];
 }
 
-if ($canUseRollNumbers) {
+if ($canViewStudents) {
     $examinationTools[] = [
-        'label' => 'Roll Number Settings',
-        'description' => 'Configure roll-number formats, sequences, and admission mappings.',
-        'module' => 'roll_number_settings.php',
-        'icon' => 'ti ti-number',
-        'tone' => 'violet',
+        'label' => 'Board Registration & Reports', 'module' => 'sbte_registration_reports.php',
+        'description' => 'Review SBTE registrations and technology summaries.',
+        'icon' => 'ti ti-report-analytics', 'tone' => 'blue',
     ];
 }
 
@@ -79,35 +73,9 @@ if ($canUseAdmitCards) {
     ];
 }
 
-if ($canUseExamResults) {
-    $examinationTools[] = [
-        'label' => 'Exam & Sessional Marks',
-        'description' => 'Enter, review, and compile examination results.',
-        'module' => 'exam_results.php',
-        'icon' => 'ti ti-report-analytics',
-        'tone' => 'green',
-    ];
-}
+require_once __DIR__ . '/../includes/ExaminationNavigation.php';
+$examinationTools = array_merge($examinationTools, array_values(ExaminationNavigation::workflows()));
 
-if ($canUseIdCards) {
-    $examinationTools[] = [
-        'label' => 'Student ID Cards',
-        'description' => 'Design and print student identity cards in batches.',
-        'module' => 'id_card_builder.php',
-        'icon' => 'ti ti-id',
-        'tone' => 'cyan',
-    ];
-}
-
-if ($canUseQrGenerator) {
-    $examinationTools[] = [
-        'label' => 'Bulk QR Generator',
-        'description' => 'Generate printable QR codes and student labels in bulk.',
-        'module' => 'qr_generator.php',
-        'icon' => 'ti ti-qrcode',
-        'tone' => 'slate',
-    ];
-}
 
 if (!$isAjax && !defined('APP_SHELL_LOADED')) {
     header('Location: index.php?module=examination_dashboard.php');
@@ -124,7 +92,7 @@ if ($canViewStudents && $activeSessionId > 0) {
 
 $examSummary = ['subjects' => 0, 'records' => 0, 'passed' => 0, 'failed' => 0, 'absent' => 0, 'withheld' => 0, 'not_entered' => 0, 'pass_rate' => 0.0];
 if ($canUseExamResults && $activeSessionId > 0) {
-    $institutionWide = hasInstitutionWideAcademicScope();
+    $institutionWide = hasInstitutionWideExamScope();
     $technologyIds = DepartmentService::getUserTechnologyIds($conn, (int)($_SESSION['user_id'] ?? 0));
     $examSummary = (new ExamResultService($conn, $institutionId))->getDashboardSummary(
         $activeSessionId,

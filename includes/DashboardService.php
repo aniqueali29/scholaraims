@@ -319,7 +319,7 @@ class DashboardService {
             WHERE fp.institution_id = ? AND (? = -1 OR s.session_id = ?)
             ORDER BY fp.payment_date DESC, fp.id DESC LIMIT {$source_limit})
             UNION ALL
-            (SELECT 'homework' as type, CONCAT(s.name, ' (', s.class_name, COALESCE(CONCAT(' - ', t.name), ''), ')') as title, CONCAT('submitted homework: ', h.title) as action, hs.submitted_at as ts
+            (SELECT 'homework' as type, CONCAT(s.name, ' (', s.class_name, COALESCE(CONCAT(' - ', t.name), ''), ')') as title, CONCAT('submitted an assignment: ', h.title) as action, hs.submitted_at as ts
             FROM homework_submissions hs JOIN students s ON hs.student_id = s.id LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id) JOIN homework h ON hs.homework_id = h.id AND s.institution_id = h.institution_id
             WHERE h.institution_id = ? AND (? = -1 OR s.session_id = ?)
             ORDER BY hs.submitted_at DESC LIMIT {$source_limit})

@@ -120,6 +120,10 @@ if ($capabilities['dashboard_view'] === 'faculty') {
 
     // Handle CSV Rollup Export
     if (isset($_GET['action']) && $_GET['action'] === 'export_finance_rollup') {
+        if (!checkPermission('fee_report_export')) {
+            http_response_code(403);
+            exit('Report export permission required.');
+        }
         $instName = (string)($institution['name'] ?? ('Institution #' . $institution_id));
         $overviewService->exportFinanceOverviewCsv($filters, $instName);
         exit;

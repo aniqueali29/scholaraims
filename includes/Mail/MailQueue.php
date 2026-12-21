@@ -7,7 +7,8 @@ require_once dirname(__DIR__) . '/audit_helpers.php';
 class MailQueue
 {
     private const WORKER_KEY = 'email_queue';
-    private const WORKER_LOCK = 'scholaraims_email_queue_worker';
+    // Named locks are server-wide. Each installation owns a separate queue.
+    private const WORKER_LOCK_SQL = "CONCAT('sa_mail_', LEFT(SHA2(DATABASE(), 256), 56))";
     private const EXPIRING_TEMPLATES = ['admission_approved', 'admission_confirmed'];
     private const MAX_BODY_BYTES = 1048576;
     private const BUSINESS_TYPES = [
@@ -1043,12 +1044,21 @@ class MailQueue
         }
     }
 
+    private static function workerLock(mysqli $conn, bool $acquire): bool
+    {
+        $key = self::WORKER_LOCK_SQL;
+        $stmt = $conn->prepare($acquire ? "SELECT GET_LOCK($key, 0)" : "SELECT RELEASE_LOCK($key)");
+        if (!$stmt) return false;
+        try {
+            return $stmt->execute() && (int)$stmt->get_result()->fetch_row()[0] === 1;
+        } finally {
+            $stmt->close();
+        }
+    }
+
     public static function acquireWorker(mysqli $conn, string $ownerToken): bool
     {
-        $lock = $conn->query("SELECT GET_LOCK('" . self::WORKER_LOCK . "', 0) AS acquired");
-        if (!$lock || (int)($lock->fetch_assoc()['acquired'] ?? 0) !== 1) {
-            return false;
-        }
+        if (!self::workerLock($conn, true)) return false;
         $stmt = $conn->prepare(
             "INSERT INTO email_worker_heartbeats
                 (worker_key, owner_token, status, started_at, heartbeat_at, last_error)
@@ -1057,14 +1067,14 @@ class MailQueue
                  started_at = NOW(), heartbeat_at = NOW(), last_error = NULL"
         );
         if (!$stmt) {
-            $conn->query("SELECT RELEASE_LOCK('" . self::WORKER_LOCK . "')");
+            self::workerLock($conn, false);
             return false;
         }
         $key = self::WORKER_KEY;
         $stmt->bind_param('ss', $key, $ownerToken);
         $ok = $stmt->execute();
         $stmt->close();
-        if (!$ok) $conn->query("SELECT RELEASE_LOCK('" . self::WORKER_LOCK . "')");
+        if (!$ok) self::workerLock($conn, false);
         return $ok;
     }
 
@@ -1121,7 +1131,7 @@ class MailQueue
             $stmt->execute();
             $stmt->close();
         }
-        $conn->query("SELECT RELEASE_LOCK('" . self::WORKER_LOCK . "')");
+        self::workerLock($conn, false);
     }
 
     public static function workerHealth(mysqli $conn): array

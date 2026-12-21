@@ -30,7 +30,7 @@
 <?php if (($students_context ?? 'academic') === 'academic'): ?>
     <?php
         $academicSbteSummaryCards = [
-            'all' => ['Total Students', 'fa-users', 'primary', (int)($sbte_status_counts['total'] ?? 0)],
+            'all' => ['Total Students', 'fa-users', 'primary', (int)($sbte_status_counts['all'] ?? 0)],
             'not_issued' => ['Form Not Issued', 'fa-file-alt', 'secondary', (int)($sbte_status_counts['not_issued'] ?? 0)],
             'awaiting_return' => ['Awaiting Return', 'fa-clock', 'warning', (int)($sbte_status_counts['awaiting_return'] ?? 0)],
             'received' => ['Registration Received', 'fa-check-circle', 'success', (int)($sbte_status_counts['received'] ?? 0)],
@@ -309,7 +309,7 @@
                                  <?php elseif (($student['status'] ?? 'active') === 'pending_payment'): ?>
                                      <span class="badge-pro badge-pro-gold">Awaiting Payment</span>
                                  <?php elseif (($student['status'] ?? 'active') === 'pending_confirmation'): ?>
-                                     <span class="badge-pro" style="background:#eaf2ff;color:#1769e0;border:1px solid #b8d2ff;">Ready to Confirm</span>
+                                     <span class="badge-pro" style="background:#eaf2ff;color:#1769e0;border:1px solid #b8d2ff;"><?= $isAdmissionReady ? 'Ready to Confirm' : 'Details Missing' ?></span>
                                  <?php elseif (($student['status'] ?? 'active') === 'suspended'): ?>
                                      <span class="badge-pro badge-pro-red">Suspended</span>
                                  <?php else: ?>

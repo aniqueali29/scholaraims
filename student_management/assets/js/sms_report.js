@@ -25,7 +25,7 @@
             e.preventDefault();
             const query = this.value.trim();
 
-            const clearBtn = document.querySelector('.btn-search-clear');
+            const clearBtn = input.parentElement.querySelector('.btn-search-clear');
             if (clearBtn) {
                 clearBtn.style.display = query.length > 0 ? 'inline-flex' : 'none';
             }
@@ -104,27 +104,8 @@
 
     }
 
-    // Delegated Event Handlers
-    if (!window.smsReportHandlersBound) {
-        window.smsReportHandlersBound = true;
-
-        document.addEventListener('click', function(e) {
-            const clearBtn = e.target.closest('.btn-search-clear');
-            if (clearBtn && input) {
-                input.value = '';
-                clearBtn.style.display = 'none';
-                if (suggestions) suggestions.style.display = 'none';
-                input.focus();
-                return;
-            }
-
-            const item = e.target.closest('.js-btn-load-module');
-            if (item) {
-                e.preventDefault();
-                const mod = item.dataset.module;
-                if (typeof loadModule === 'function') loadModule(mod);
-                else window.location.href = mod;
-            }
-        });
-    }
+    // The shared clear button emits input. Keep the reset local to this search.
+    input?.addEventListener('input', function() {
+        if (!input.value.trim() && suggestions) suggestions.style.display = 'none';
+    });
 })();

@@ -4,6 +4,17 @@
   function syncRecoveredPaymentFields(form) {
     var state = form.querySelector('.js-recover-payment-state');
     if (!state) return;
+    var mode = form.querySelector('.js-recovery-mode');
+    var databaseRestore = mode && mode.value === 'database_restore_paid';
+    var unverifiedOption = state.querySelector('option[value="unverified"]');
+    if (unverifiedOption) unverifiedOption.disabled = databaseRestore;
+    if (databaseRestore) state.value = 'paid';
+    var help = form.querySelector('.js-recovery-mode-help');
+    if (help) {
+      help.textContent = databaseRestore
+        ? 'This reconstructs one verified paid voucher, posts accounting once, and restores admission eligibility.'
+        : 'Ordinary recovery remains locked and requires the original create/delete audit.';
+    }
     var evidence = form.querySelector('.js-recover-payment-evidence');
     if (!evidence) return;
     var paid = state.value === 'paid';
@@ -17,7 +28,7 @@
   if (!window.__recoveredPaymentFormsInitialized) {
     window.__recoveredPaymentFormsInitialized = true;
     document.addEventListener('change', function (event) {
-      if (!event.target.matches('.js-recover-payment-state')) return;
+      if (!event.target.matches('.js-recover-payment-state, .js-recovery-mode')) return;
       syncRecoveredPaymentFields(event.target.closest('form'));
     });
     document.addEventListener('submit', function (event) {

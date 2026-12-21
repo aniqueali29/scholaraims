@@ -27,13 +27,14 @@ $user_id = (int)($_SESSION['user_id'] ?? 0);
 $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']);
 
 // 3. Permission Check
-if (!checkPermission('attendance_scan_records') && !checkPermission('attendance')) {
+if (!checkPermission('attendance_scan_records')) {
+    http_response_code(403);
     echo "<div class='alert alert-danger m-4'>You do not have permission to access this module.</div>";
     exit;
 }
-if (!hasInstitutionWideAcademicScope()) {
+if (!hasInstitutionWideScannerScope()) {
     http_response_code(403);
-    echo 'Gate scanner records require institution-wide academic scope.';
+    echo 'Gate scanner records require institution-wide gate scanner scope.';
     exit;
 }
 
@@ -51,7 +52,7 @@ if (empty($_SESSION['csrf_token'])) {
 $csrf_token = $_SESSION['csrf_token'];
 
 // 6. Initialize Attendance Service Layer & Fetch Filter Options
-$attendanceService = new AttendanceService($conn, $institution_id, $active_session_id, $user_id, (string)($_SESSION['role'] ?? ''));
+$attendanceService = new AttendanceService($conn, $institution_id, $active_session_id, $user_id, (string)($_SESSION['role'] ?? ''), scannerScope: true);
 $classes = $attendanceService->getClasses();
 $sections = $attendanceService->getSections();
 $technologies = $attendanceService->getTechnologies();

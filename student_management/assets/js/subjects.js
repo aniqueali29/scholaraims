@@ -432,7 +432,7 @@
     document.addEventListener('change', function(e) {
         if (e.target.matches('#addSubjectModal select, #editSubjectModal select')) syncMappingChoices(e.target.form);
         if (e.target.matches('.js-import-subject-form [name="apply_mapping_updates"]')) updateImportCount(e.target.form);
-        if (e.target.closest('.js-filter-subjects')) filterSubjects();
+        if (e.target.closest('.subjects-page-wrap .js-filter-subjects')) filterSubjects();
         if (e.target.matches('#catalogSubjectSelect, #editCatalogSubjectSelect')) {
             fillMappingDetails(e.target.form, e.target.selectedOptions[0]?.dataset || {});
         }

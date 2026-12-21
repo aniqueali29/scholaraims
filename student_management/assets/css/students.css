@@ -641,6 +641,11 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 /* Responsive card / table layout */
 .students-list-header,
 .students-table-toolbar { display: none; }
+@media (max-width:767.98px) {
+    .student-results-wrap.has-sbte-columns #studentsGrid[data-layout="card"] {
+        --bs-gutter-x:0;
+    }
+}
 
 .sbte-summary-grid {
     display: grid;
@@ -3490,4 +3495,66 @@ html.student-camera-modal-open body {
     .students-loading-row {
         grid-template-columns: 1fr 0.55fr;
     }
+}
+
+/* Keep the multi-row filter panel from covering the roster while scrolling. */
+.examination-roster .student-filter-bar { position: static; }
+.examination-roster.students-list-active .student-filter-drawer-content .search-wrap {
+    grid-column: 1 / -1;
+}
+.examination-roster .student-filter-drawer-content .filters-group {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: .65rem;
+}
+.examination-roster .filters-group .filter-select {
+    width: 100%;
+    text-overflow: ellipsis;
+}
+@media (min-width: 992px) {
+    .students-page-wrap.examination-roster .student-filter-drawer-content {
+        grid-template-columns: auto minmax(0, 1fr);
+    }
+    .examination-roster .student-filter-drawer-content .filters-group {
+        grid-column: 1 / -1;
+        grid-row: 2;
+    }
+    .examination-roster .student-filter-drawer-content .search-wrap {
+        grid-column: 2;
+        grid-row: 1;
+        max-width: none;
+    }
+}
+@media (max-width: 991.98px) {
+    .students-page-wrap.examination-roster > .sa-page-header {
+        flex-wrap: wrap;
+        gap: .75rem;
+    }
+    .examination-roster .sa-page-header-actions { margin-left: auto; }
+}
+#sbteQueue .modal-header, #sbteQueue .modal-body {
+    padding: clamp(1rem, 3vw, 1.5rem);
+}
+#sbteQueue .sbte-queue-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+}
+#sbteQueueStatus { width: min(100%, 14rem); }
+.sbte-queue-empty {
+    padding: 2rem 1rem;
+    border: 1px dashed var(--bs-border-color);
+    border-radius: 1rem;
+    background: var(--bs-tertiary-bg, #f8fafc);
+    text-align: center;
+}
+.sbte-queue-empty p { max-width: 52ch; margin-inline: auto; line-height: 1.65; }
+#sbteQueue summary { cursor: pointer; line-height: 1.8; }
+#sbteQueue details[open] summary { color: var(--bs-primary); }
+#sbteQueue details:last-child { margin-bottom: 0 !important; }
+@media (max-width: 575.98px) {
+    #sbteQueueStatus, #sbteQueue details button { width: 100%; }
+    #sbteQueue .modal-content { border-radius: 0 !important; }
 }

@@ -25,7 +25,7 @@
     <div class="db-card kpi-card">
         <div class="kpi-top">
             <div class="kpi-meta">
-                <span class="kpi-label">Homework Pending Review</span>
+                <span class="kpi-label">Assignments Pending Review</span>
                 <h3 class="kpi-val" id="count_hw_pending"><?= (int)($hw_pending_count ?? 0) ?></h3>
             </div>
             <div class="kpi-icon-wrap" style="background:rgba(245,158,11,0.1);color:#f59e0b;">

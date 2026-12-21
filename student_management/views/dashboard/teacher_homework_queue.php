@@ -7,7 +7,7 @@
     <div class="db-card-header">
         <div class="db-card-title">
             <i class="fas fa-book-reader text-warning me-2"></i>
-            Homework Submissions Queue
+            Assignment Submissions
         </div>
         <a href="javascript:void(0)" class="db-card-badge text-warning" data-dashboard-module="homework_review.php">
             <i class="fas fa-list me-1"></i> Review All
@@ -52,7 +52,7 @@
         <div style="text-align:center;padding:2rem 1rem;color:#64748b">
             <i class="fas fa-inbox fa-3x" style="color:#cbd5e1;margin-bottom:0.75rem"></i>
             <h6 style="font-weight:600;color:#334155;margin-bottom:0.25rem">Inbox Zero</h6>
-            <p style="font-size:0.825rem;color:#64748b;margin-bottom:0">No pending homework submissions awaiting grading.</p>
+            <p style="font-size:0.825rem;color:#64748b;margin-bottom:0">No assignment submissions awaiting grading.</p>
         </div>
     <?php endif; ?>
     </div>

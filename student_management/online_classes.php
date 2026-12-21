@@ -27,7 +27,7 @@ $user_id = (int)$_SESSION['user_id'];
 $isAjax = isset($_GET['ajax']);
 
 // PERMISSION CHECK
-if (!checkPermission('online_classes') && !checkPermission('homework') && !checkPermission('quizzes') && !checkPermission('timetable')) {
+if (!checkPermission('online_classes')) {
     http_response_code(403);
     echo "<div class='alert alert-danger m-4'>You do not have permission to access this module.</div>";
     exit;
@@ -60,6 +60,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $flash_type = 'danger';
     } else {
         $action = $_POST['action'];
+        if (!checkPermission('online_classes')) {
+            http_response_code(403);
+            exit(json_encode(['success' => false, 'message' => 'Online classes permission required.']));
+        }
+        requirePageAction('online_classes', $action);
 
         if ($action === 'preview_online_class_audience') {
             $res = $onlineClassService->getAudiencePreview($_POST, $user_tech_ids, $is_restricted_role);

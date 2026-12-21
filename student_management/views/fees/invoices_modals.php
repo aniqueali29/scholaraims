@@ -4,6 +4,7 @@
  */
 if (!defined('CSP_NONCE')) exit;
 $defaultPaymentMethod = array_key_first($paymentMethods ?? []) ?: 'cash';
+$defaultPaymentMethodIsBank = PaymentMethodService::isBankMethod($defaultPaymentMethod);
 $invoiceExportColumns = [
     'Reference & Student' => [
         'id' => 'Reference ID',
@@ -283,9 +284,9 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
             <form id="bulkPaymentForm">
                 <div class="modal-header"><h5 class="modal-title" id="bulkPaymentModalLabel">Collect Selected Vouchers</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
                 <div class="modal-body">
-                    <div class="alert alert-info py-2">Selected vouchers must belong to one student and academic session. Each voucher is recorded through the standard payment, receipt, notification, and accounting workflow.</div>
+                    <div class="alert alert-info py-2">Selected vouchers must belong to one student and academic session. Bulk collection is cash-only. Voucher and bank deposits must be submitted individually<?php echo !empty($bankReconciliationRequired) ? ' and remain pending until bank verification' : ' through Direct Staff Confirmation'; ?>.</div>
                     <div class="row g-3">
-                        <div class="col-md-6"><label class="form-label">Payment method</label><select class="form-select" name="method" id="bulkPaymentMethod" required><?php foreach (($paymentMethods ?? []) as $methodKey => $methodMeta): ?><option value="<?= htmlspecialchars($methodKey, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($methodMeta['label'], ENT_QUOTES, 'UTF-8') ?></option><?php endforeach; ?></select></div>
+                        <div class="col-md-6"><label class="form-label">Payment method</label><select class="form-select" name="method" id="bulkPaymentMethod" required><?php foreach (($paymentMethods ?? []) as $methodKey => $methodMeta): ?><?php if (!PaymentMethodService::isBankMethod((string)$methodKey)): ?><option value="<?= htmlspecialchars($methodKey, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($methodMeta['label'], ENT_QUOTES, 'UTF-8') ?></option><?php endif; ?><?php endforeach; ?></select></div>
                         <div class="col-md-6"><label class="form-label">Received date</label><input type="date" class="form-control" name="payment_date" value="<?= htmlspecialchars(date('Y-m-d'), ENT_QUOTES, 'UTF-8') ?>" required></div>
                         <div class="col-12"><label class="form-label">Transaction / deposit reference</label><input class="form-control" name="transaction_ref" maxlength="75" placeholder="Required for voucher, deposit slip, cheque, and bank transfer"></div>
                         <div class="col-md-7"><label class="form-label">Payer / depositor name</label><input class="form-control" name="payer_name" maxlength="150" required></div>
@@ -369,6 +370,13 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
                                         <div class="form-text" id="paymentOverrideHint"><?php echo !empty($feePaymentOverrideAvailability['available']) ? 'Otherwise, verify the excess amount with a code sent to ' . htmlspecialchars((string)$feePaymentOverrideAvailability['otp_email'], ENT_QUOTES, 'UTF-8') . '.' : 'Your staff account email is unavailable.'; ?></div>
                                     </div>
                                 </div>
+                                <div class="alert <?php echo !empty($bankReconciliationRequired) ? 'alert-warning' : 'alert-info'; ?> border-0 rounded-3 mt-3 mb-0 small<?php echo $defaultPaymentMethodIsBank ? '' : ' d-none'; ?>" id="bankClaimNotice">
+                                    <?php if (!empty($bankReconciliationRequired)): ?>
+                                        Voucher and bank submissions are saved as <strong>Verification Pending</strong>. They do not mark the invoice paid until bank reconciliation confirms the money.
+                                    <?php else: ?>
+                                        <strong>Direct Staff Confirmation is active.</strong> This voucher or bank payment will mark the invoice paid immediately after you confirm it.
+                                    <?php endif; ?>
+                                </div>
                         </div>
                         <div class="payment-form-block" id="paymentReferenceBlock">
                             <label class="form-label fw-bold small text-secondary" for="paymentTransactionRef">TRANSACTION / DEPOSIT REFERENCE <span id="paymentReferenceRequired" class="text-danger">*</span></label>
@@ -402,7 +410,7 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
                     <button type="button" class="btn btn-light border rounded-pill fw-semibold payment-cancel-btn" data-bs-dismiss="modal">
                         Cancel
                     </button>
-                    <button type="submit" class="btn btn-primary rounded-pill fw-bold payment-submit-btn">
+                    <button type="submit" class="btn btn-primary rounded-pill fw-bold payment-submit-btn" id="paymentSubmitButton">
                         <i class="fas fa-check-circle me-2"></i>CONFIRM &amp; RECORD PAYMENT
                     </button>
                 </div>
@@ -598,6 +606,7 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
                     <label class="form-label small fw-bold text-muted">Method</label>
                     <select class="form-select rounded-pill mb-3" id="admissionVoucherMethod">
                         <?php foreach (($paymentMethods ?? []) as $methodKey => $methodMeta): ?>
+                            <?php if (PaymentMethodService::isBankMethod((string)$methodKey)) continue; ?>
                             <option value="<?php echo htmlspecialchars($methodKey, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($methodMeta['label'], ENT_QUOTES, 'UTF-8'); ?></option>
                         <?php endforeach; ?>
                     </select>
@@ -606,7 +615,7 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
                     <button type="button" class="btn btn-success w-100 rounded-pill fw-bold" id="collectAdmissionVoucherBtn" data-fee-action="collect-admission-voucher">
                         <i class="fas fa-check-circle me-1"></i> Collect Form Fee
                     </button>
-                    <div class="small text-muted text-center mt-2">This records payment on the Admission Form Voucher, not a student fee invoice.</div>
+                    <div class="small text-muted text-center mt-2">This quick collection box accepts cash only. Use Admission &gt; Collect Fees for voucher or bank payments.</div>
                 </div>
             </div>
         </div>

@@ -104,7 +104,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                 $previousVouchers = [];
                 foreach ($vouchers as $voucher) {
                     $voucherStatus = strtolower((string)($voucher['status'] ?? 'unpaid'));
-                    if ($currentVoucher === null && in_array($voucherStatus, ['unpaid', 'partial', 'overdue'], true)) {
+                    if ($currentVoucher === null && (float)($voucher['payable_with_carry'] ?? $voucher['balance_amount'] ?? 0) > 0.009) {
                         $currentVoucher = $voucher;
                     } else {
                         $previousVouchers[] = $voucher;
@@ -123,7 +123,8 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                         <?php
                         $sectionVouchers = $section['vouchers'];
                         $sectionStatus = strtolower((string)($sectionVouchers[0]['status'] ?? 'unpaid'));
-                        $sectionStatusLabel = ucfirst(str_replace('_', ' ', $sectionStatus));
+                        $sectionHasPayable = (float)($sectionVouchers[0]['payable_with_carry'] ?? $sectionVouchers[0]['balance_amount'] ?? 0) > 0.009;
+                        $sectionStatusLabel = $sectionHasPayable ? 'Balance due' : ($sectionStatus === 'paid' ? 'Paid — history only' : ucfirst(str_replace('_', ' ', $sectionStatus)));
                         $showItemStatus = count($sectionVouchers) > 1;
                         ?>
                         <section class="voucher-group <?php echo htmlspecialchars($section['class'], ENT_QUOTES, 'UTF-8'); ?>">
@@ -137,7 +138,8 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                             <?php foreach ($sectionVouchers as $voucher): ?>
                                 <?php
                                 $status = strtolower((string)($voucher['status'] ?? 'unpaid'));
-                                $statusLabel = ucfirst(str_replace('_', ' ', $status));
+                                $hasPayable = (float)($voucher['payable_with_carry'] ?? $voucher['balance_amount'] ?? 0) > 0.009;
+                                $statusLabel = $hasPayable ? 'Balance due' : ($status === 'paid' ? 'Paid — history only' : ucfirst(str_replace('_', ' ', $status)));
                                 $issueDate = !empty($voucher['issue_date']) ? date('d M Y', strtotime((string)$voucher['issue_date'])) : 'Not recorded';
                                 $dueDate = !empty($voucher['due_date']) ? date('d M Y', strtotime((string)$voucher['due_date'])) : 'Not recorded';
                                 $dueTimestamp = !empty($voucher['due_date']) ? strtotime((string)$voucher['due_date']) : false;
@@ -158,6 +160,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                                         <div class="voucher-due-date<?php echo $isUrgent ? ' is-urgent' : ''; ?>"><dt>Due date</dt><dd><?php echo htmlspecialchars($dueDate, ENT_QUOTES, 'UTF-8'); ?></dd></div>
                                         <div><dt>Amount</dt><dd>Rs. <?php echo number_format((float)$voucher['total_amount'], 2); ?></dd></div>
                                         <div><dt>Paid</dt><dd>Rs. <?php echo number_format((float)$voucher['paid_amount'], 2); ?></dd></div>
+                                        <div><dt>Payable now</dt><dd>Rs. <?php echo number_format((float)($voucher['payable_with_carry'] ?? $voucher['balance_amount'] ?? 0), 2); ?></dd></div>
                                     </dl>
                                     <?php if (!empty($voucher['can_open']) && is_string($voucher['token'])): ?>
                                         <?php $voucherUrl = $appBase . 'print-challan?token=' . rawurlencode($voucher['token']); ?>

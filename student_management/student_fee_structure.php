@@ -21,7 +21,7 @@ $institutionId = (int)$institution['id'];
 $sessionId = (int)($institution['active_session_id'] ?? 0);
 $canManage = checkPermission('student_fee_structure_manage');
 $canRequestConcession = checkPermission('student_fee_concession_request');
-$canUsePaidCorrection = checkPermission('admission_lifecycle') && checkPermission('fee_invoices');
+$canUsePaidCorrection = checkPermission('paid_concession_correct') && checkPermission('admission_lifecycle') && checkPermission('fee_invoices');
 $studentService = new StudentService($conn, $institutionId, $sessionId,
     new DateTimeZone($institution['timezone'] ?? 'Asia/Karachi'));
 $concessionService = new FeeExemptionService($conn, $institutionId, $sessionId);

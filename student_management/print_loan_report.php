@@ -19,10 +19,10 @@ requireLogin($_SERVER['REQUEST_URI'] ?? null, false, null, 'Access Denied');
 $institution = requireInstitutionApproval($conn);
 $institution_id = (int)$institution['id'];
 
-$can_manage_payroll = checkPermission('payroll');
+$can_manage_payroll = checkPermission('payroll') && checkPermission('payroll_export');
 if (!$can_manage_payroll) {
     http_response_code(403);
-    die("Access Denied: Permission 'payroll' or 'finance' required.");
+    die("Access Denied: Payroll and payroll export permissions required.");
 }
 
 $payrollService = new PayrollService($conn, (int)($_SESSION['user_id'] ?? 0));

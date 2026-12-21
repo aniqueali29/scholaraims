@@ -34,6 +34,7 @@ class MailSuppression
             (new AuditEventService($conn))->record([
                 'institution_id' => $institutionId,
                 'action_code' => 'EMAIL_SUPPRESSION_RECORDED',
+                'actor_category' => $source === 'brevo_webhook' ? 'system' : null,
                 'module' => 'communication',
                 'target_type' => 'email_suppression',
                 'target_id' => $recipient,

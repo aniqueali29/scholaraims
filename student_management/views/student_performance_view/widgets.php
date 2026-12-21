@@ -30,7 +30,7 @@
     <!-- Homework Tasks -->
     <div class="col-md-4">
         <div class="card border-0 shadow-sm rounded-4 p-4 h-100 bg-white">
-            <h5 class="fw-bold text-dark mb-3"><i class="fas fa-book-open me-2 text-warning"></i>Recent Homework</h5>
+            <h5 class="fw-bold text-dark mb-3"><i class="fas fa-book-open me-2 text-warning"></i>Recent Assignments</h5>
             <?php if (empty($dossier['homework_list'])): ?>
                 <div class="text-center py-4 text-muted"><p class="small mb-0">No recent assignments</p></div>
             <?php else: ?>

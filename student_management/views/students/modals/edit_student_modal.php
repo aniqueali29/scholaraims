@@ -35,9 +35,9 @@ $admissionEditReadOnly = empty($can_access_admission_form) ? 'readonly' : '';
                                     <img id="edit_img_preview" src="assets/img/student_default.png" class="student-photo-preview" alt="Student Photo">
                                     <span class="student-photo-preview-icon" aria-hidden="true"><i class="fas fa-expand"></i></span>
                                 </button>
-                                <input type="file" name="student_image" id="edit_image_input" class="d-none" accept="image/jpeg,image/png,image/webp">
+                                <input type="file" name="student_image" id="edit_image_input" <?= empty($can_edit_student_photo) ? "disabled" : "" ?> class="d-none" accept="image/jpeg,image/png,image/webp">
                                 <div class="d-grid gap-2 w-100">
-                                    <label for="edit_image_input" class="btn btn-outline-primary btn-sm"><i class="fas fa-upload me-1"></i>Upload Photo</label>
+                                    <label <?= empty($can_edit_student_photo) ? "hidden" : "" ?> for="edit_image_input" class="btn btn-outline-primary btn-sm"><i class="fas fa-upload me-1"></i>Upload Photo</label>
                                     <button type="button" id="btnOpenEditStudentCamera" class="btn btn-primary btn-sm"><i class="fas fa-video me-1"></i>Live Photo</button>
                                 </div>
                                 <small class="text-muted">JPG, PNG or WEBP. Maximum 2 MB.</small>

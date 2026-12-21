@@ -836,11 +836,11 @@
             if ((cur.admission_type || '') === 'direct_2nd_year') {
                 actions.push({ id: 'direct_to_regular', label: 'Direct -> Regular', icon: 'fa-arrow-right' });
             }
-            actions.push({ id: 'change_roll', label: 'Change Roll No', icon: 'fa-edit' });
+            if (<?= checkPermission('roll_correction') && checkPermission('admission_lifecycle') ? 'true' : 'false' ?>) actions.push({ id: 'change_roll', label: 'Change Roll No', icon: 'fa-edit' });
             actions.push({ id: 'complete', label: 'Complete Admission', icon: 'fa-graduation-cap' });
             actions.push({ id: 'refund', label: 'Issue Refund', icon: 'fa-hand-holding-usd' });
         } else if (status === 'pending_confirmation') {
-            actions.push({ id: 'change_roll', label: 'Change Roll No', icon: 'fa-edit' });
+            if (<?= checkPermission('roll_correction') && checkPermission('admission_lifecycle') ? 'true' : 'false' ?>) actions.push({ id: 'change_roll', label: 'Change Roll No', icon: 'fa-edit' });
         } else if (status === 'frozen') {
             actions.push({ id: 'resume', label: 'Resume Admission', icon: 'fa-play' });
             actions.push({ id: 'cancel', label: 'Cancel Admission', icon: 'fa-times-circle' });

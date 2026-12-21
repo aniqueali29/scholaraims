@@ -111,7 +111,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && !$is_sus
                         $file_path = 'uploads/homework/' . $new_name;
                         $update_file = true;
                     } else {
-                        $message = 'Failed to save homework attachment file to disk.';
+                        $message = 'Failed to save assignment attachment file to disk.';
                         $messageType = 'error';
                         $upload_ok = false;
                     }
@@ -145,7 +145,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && !$is_sus
                 $hw_id = intval($_POST['homework_id'] ?? 0);
                 $existingHw = $homeworkService->getHomeworkDetails($hw_id);
                 if (!$existingHw || (!$is_admin && (int)($existingHw['created_by'] ?? 0) !== $user_id)) {
-                    $res = ['success' => false, 'message' => 'Unauthorized: You can only edit homework you created.'];
+                    $res = ['success' => false, 'message' => 'Unauthorized: You can only edit assignments you created.'];
                 } else {
                     $res = $homeworkService->updateHomework($hw_id, $hwData, $file_path, $update_file, $user_tech_ids, $is_restricted_role);
                 }
@@ -161,7 +161,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && !$is_sus
                 $hw_id = intval($_POST['homework_id'] ?? 0);
                 $existingHw = $homeworkService->getHomeworkDetails($hw_id);
                 if (!$existingHw || (!$is_admin && (int)($existingHw['created_by'] ?? 0) !== $user_id)) {
-                    $res = ['success' => false, 'message' => 'Unauthorized: You can only delete homework you created.'];
+                    $res = ['success' => false, 'message' => 'Unauthorized: You can only delete assignments you created.'];
                 } else {
                     $res = $homeworkService->deleteHomework($hw_id);
                 }

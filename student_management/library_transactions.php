@@ -50,6 +50,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     }
 
     $action = $_POST['action'];
+    requirePageAction('library_transactions', $action);
 
     if ($action === 'search_issue_options') {
         $type = trim((string)($_POST['option_type'] ?? ''));

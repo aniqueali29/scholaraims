@@ -80,7 +80,10 @@
     let matched = null;
 
     if (element && $(element).is('.sidebar-link')) {
-      matched = $(element);
+      // The group title opens the dashboard and selects the first numbered link.
+      matched = $(element).is('.policy-sidebar-group > a')
+        ? $('#submenu-policy-steps a[data-module]').first()
+        : $(element);
     } else if (url) {
       const rawName = url.split('?')[0].replace(/\.php$/, '');
       const cleanUrl = url.split('?')[0].replace(/\.php$/, '').replace(/_/g, '-');
@@ -167,6 +170,19 @@
         matched = $('#submenu-admission .sidebar-link[data-module="admission_form_vouchers.php"]').first();
       }
 
+      if (['academic_policies', 'academic-policies'].includes(fileBaseName)) {
+        const workspace = params.get('workspace') || 'policies';
+        const links = $('#submenu-identity [data-module^="academic_policies.php"]');
+        const target = links.filter(function () {
+          const query = String(this.dataset.module).split('?')[1] || '';
+          return (new URLSearchParams(query).get('workspace') || 'policies') === workspace;
+        }).first();
+        if (target.length) matched = target;
+      }
+      if (['sbte_registration_summary', 'sbte-registration-summary'].includes(fileBaseName)) {
+        matched = $('#submenu-identity [data-module="sbte_registration_reports.php"]').first();
+      }
+
       let reportSlug = params.get('report') || params.get('tab');
       if (!reportSlug && (rawName.startsWith('fee-reports/') || rawName.startsWith('fee_reports/'))) {
         const slugPart = rawName.replace(/^fee[-_]reports\//, '').split('/')[0];
@@ -232,12 +248,12 @@
       const $ancestorMenus = matched.parents('ul.collapse');
       if ($ancestorMenus.length) {
         $('#sidebarnav ul.collapse').not($ancestorMenus).removeClass('in show').attr('aria-expanded', 'false');
-        $('#sidebarnav a.has-arrow, #sidebarnav a.fee-reports-toggle').removeClass('active').attr('aria-expanded', 'false');
+        $('#sidebarnav a.has-arrow, #sidebarnav a.fee-reports-toggle, #sidebarnav .policy-steps-toggle').removeClass('active').attr('aria-expanded', 'false');
         $('#sidebarnav .sidebar-item.has-submenu').removeClass('selected active');
 
         $ancestorMenus.each(function () {
           const $menu = $(this);
-          const $toggle = $menu.prev('a');
+          const $toggle = $menu.prev('a, .policy-steps-toggle');
           $menu.addClass('in show').attr('aria-expanded', 'true');
           $toggle.addClass('active').attr('aria-expanded', 'true');
           $toggle.closest('.sidebar-item.has-submenu').addClass('selected');
@@ -246,7 +262,7 @@
         // Direct top-level item (e.g. Dashboard): collapse all submenus
         $('#sidebarnav ul.collapse').removeClass('in show').attr('aria-expanded', 'false');
         $('#sidebarnav .sidebar-item.has-submenu').removeClass('selected active');
-        $('#sidebarnav a.has-arrow, #sidebarnav a.fee-reports-toggle').removeClass('active').attr('aria-expanded', 'false');
+        $('#sidebarnav a.has-arrow, #sidebarnav a.fee-reports-toggle, #sidebarnav .policy-steps-toggle').removeClass('active').attr('aria-expanded', 'false');
       }
 
       setTimeout(function () {
@@ -332,7 +348,7 @@
     }
 
     // Sidebar Submenu Accordion Toggle
-    const hasArrowBtn = e.target.closest('#sidebarnav a.has-arrow, #sidebarnav .sidebar-item > a');
+    const hasArrowBtn = e.target.closest('#sidebarnav a.has-arrow, #sidebarnav .sidebar-item > a, #sidebarnav .policy-steps-toggle');
     if (hasArrowBtn && hasArrowBtn.classList.contains('fee-reports-toggle')) return;
     if (hasArrowBtn && hasArrowBtn.nextElementSibling && hasArrowBtn.nextElementSibling.tagName === 'UL') {
       e.preventDefault();

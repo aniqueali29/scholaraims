@@ -58,7 +58,7 @@
     };
 
     window.exportCSV = function(format = 'csv') {
-        const form = document.getElementById('filterForm');
+        const form = document.querySelector('form#filterForm.filter-bar');
         const formData = new FormData(form);
         
         let statusStr = formData.get('status') ? escapeHtml(formData.get('status').toUpperCase()) : '<span class="export-filter-primary">All Statuses</span>';
@@ -560,7 +560,7 @@
 
     window.applyFilters = function(e) {
         if (e && typeof e.preventDefault === 'function') e.preventDefault();
-        const form = (e && e.target && e.target.tagName === 'FORM') ? e.target : document.getElementById('filterForm');
+        const form = (e && e.target && e.target.tagName === 'FORM') ? e.target : document.querySelector('form#filterForm.filter-bar');
         if (!form) return;
         const formData = new FormData(form);
         const params = new URLSearchParams(formData);
@@ -573,7 +573,7 @@
         }
     };
 
-    window.resetFilters = function() {
+    window.resetAdmissionFilters = function() {
         if (typeof window.loadModule === 'function') {
             window.loadModule('student_admissions.php', null, true);
         } else {
@@ -916,7 +916,7 @@
         if (action === 'download-attachments') window.downloadAttachments(actionEl.dataset.id, actionEl.dataset.refId, actionEl);
         else if (action === 'export') window.exportCSV(actionEl.dataset.format || 'csv');
         else if (action === 'refresh') window.refreshAdmissions();
-        else if (action === 'reset-filters') window.resetFilters();
+        else if (action === 'reset-filters') window.resetAdmissionFilters();
         else if (action === 'view-submission') window.viewSubmissionDetails(actionEl.dataset.id, actionEl.dataset.refId, actionEl.dataset.status);
         else if (action === 'view-student') {
             const url = 'students.php?search_roll=' + encodeURIComponent(actionEl.dataset.roll || '');
@@ -940,7 +940,7 @@
     }, admissionsEventOptions);
 
     document.addEventListener('submit', function(e) {
-        if (e.target && e.target.id === 'filterForm') {
+        if (e.target && e.target.matches('form#filterForm.filter-bar')) {
             window.applyFilters(e);
         }
     }, admissionsEventOptions);

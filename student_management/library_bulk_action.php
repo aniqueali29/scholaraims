@@ -29,6 +29,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST' || empty($_POST['csrf_token']) || !has
 }
 
 $action = $_POST['action'] ?? '';
+requirePageAction('library_bulk_action', $action);
 $raw    = $_POST['ids']    ?? '';
 
 // Validate and sanitize IDs

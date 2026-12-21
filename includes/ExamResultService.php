@@ -17,6 +17,45 @@ class ExamResultService {
     private mysqli $conn;
     private int $institutionId;
 
+    // Serialize with cycle activation. Legacy rows remain readable after cutover.
+    private function legacyWritable(int $session=0,int $subject=0,int $result=0): bool
+    {
+        $lock=$this->conn->prepare('SELECT id FROM institutions WHERE id=? FOR UPDATE');
+        $lock->bind_param('i',$this->institutionId);
+        $lock->execute();
+        if (!$lock->get_result()->fetch_row()) return false;
+        if ($result) {
+            $row=$this->conn->prepare('SELECT academic_session_id,subject_id FROM examination_results WHERE institution_id=? AND id=? FOR UPDATE');
+            $row->bind_param('ii',$this->institutionId,$result);
+            $row->execute();
+            [$session,$subject]=$row->get_result()->fetch_row() ?: [0,0];
+        }
+        if (!$session || !$subject) return false;
+        $guard=$this->conn->prepare("SELECT 1 FROM exam_cycle_authority a
+            JOIN exam_cycles c ON c.institution_id=a.institution_id AND c.id=a.cycle_id
+            JOIN exam_papers p ON p.institution_id=c.institution_id AND p.cycle_id=c.id
+            WHERE a.institution_id=? AND c.session_id=? AND p.subject_id=? AND p.state='frozen'
+            AND a.mode='managed' AND a.effective_at<=UTC_TIMESTAMP()
+            AND NOT EXISTS (SELECT 1 FROM exam_cycle_authority x WHERE x.institution_id=a.institution_id
+                AND x.cycle_id=a.cycle_id AND x.revision>a.revision AND x.mode='cancelled')
+            LIMIT 1 FOR UPDATE");
+        $guard->bind_param('iii',$this->institutionId,$session,$subject);
+        if (!$guard->execute()) return false;
+        return !$guard->get_result()->num_rows;
+    }
+
+    private function startLegacyWrite(int $session=0,int $subject=0,int $result=0): bool
+    {
+        if (!$this->conn->begin_transaction()) return false;
+        try {
+            if ($this->legacyWritable($session,$subject,$result)) return true;
+        } catch (Throwable $e) {
+            error_log('Cannot establish examination write authority.');
+        }
+        $this->conn->rollback();
+        return false;
+    }
+
     public function __construct(mysqli $conn, int $institutionId) {
         $this->conn = $conn;
         $this->institutionId = $institutionId;
@@ -130,8 +169,8 @@ class ExamResultService {
         require_once __DIR__ . '/LifecycleFeature.php';
         if (LifecycleFeature::isAvailable($this->conn)) {
             $q .= " AND (
-                        NOT EXISTS (SELECT 1 FROM student_admissions sa_chk WHERE sa_chk.student_id = s.id)
-                        OR EXISTS (SELECT 1 FROM student_admissions sa_act WHERE sa_act.student_id = s.id AND sa_act.academic_session_id = ? AND sa_act.status = 'active')
+                        NOT EXISTS (SELECT 1 FROM student_admissions sa_chk WHERE sa_chk.institution_id=s.institution_id AND sa_chk.student_id = s.id)
+                        OR EXISTS (SELECT 1 FROM student_admissions sa_act WHERE sa_act.institution_id=s.institution_id AND sa_act.student_id = s.id AND sa_act.academic_session_id = ? AND sa_act.status = 'active')
                     )";
             $params = [$subjectId, $sessionId, $this->institutionId, $this->institutionId, $sessionId, $sessionId];
             $types = 'iiiiii';
@@ -167,6 +206,7 @@ class ExamResultService {
         $students = [];
 
         while ($row = $res->fetch_assoc()) {
+            $row['revision'] = $row['result_id'] ? self::resultRevision($row) : '';
             // Decode component marks JSON
             $components = [];
             if (!empty($row['component_marks'])) {
@@ -194,6 +234,27 @@ class ExamResultService {
             'policy' => $policy,
             'students' => $students
         ];
+    }
+
+    private static function resultRevision(array $row): string
+    {
+        $values = [(int)($row['result_id'] ?? $row['id'])];
+        foreach (['policy_id','component_marks','sessional_marks','board_marks','practical_marks','theory_marks',
+                  'status','is_absent','is_withheld','withheld_reason','remarks','updated_at'] as $key) {
+            $values[] = $row[$key] === null ? null : (string)$row[$key];
+        }
+        return hash('sha256', serialize($values));
+    }
+
+    private static function validateMarks(array $marks, array $policy): void
+    {
+        $limits = array_column($policy['components'], 'max_marks', 'component_key');
+        foreach ($marks as $key => $value) {
+            if (!isset($limits[$key]) || !is_numeric($value) || !is_finite((float)$value)
+                || $value < 0 || $value > $limits[$key]) {
+                throw new DomainException('Enter marks between zero and the maximum for each assessment.');
+            }
+        }
     }
 
     /**
@@ -250,7 +311,7 @@ class ExamResultService {
         $passPercentage = (float)$policy['pass_percentage'];
         $graceMarksLimit = (float)$policy['grace_marks_limit'];
 
-        $this->conn->begin_transaction();
+        if (!$this->startLegacyWrite($sessionId,$subjectId)) return ['success'=>false,'message'=>'Legacy editing unavailable. Check the managed exam cycle.'];
         try {
             $upsertSql = "INSERT INTO examination_results (
                 institution_id, academic_session_id, student_id, subject_id, policy_id,
@@ -287,6 +348,7 @@ class ExamResultService {
                 throw new RuntimeException("Failed to prepare upsert query: " . $this->conn->error);
             }
 
+            $existing = $this->conn->prepare('SELECT * FROM examination_results WHERE institution_id=? AND academic_session_id=? AND subject_id=? AND student_id=? FOR UPDATE');
             $savedCount = 0;
             foreach ($entries as $entry) {
                 $studentId = (int)($entry['student_id'] ?? 0);
@@ -298,11 +360,26 @@ class ExamResultService {
                 $checkStmt->execute();
                 $validStudent = (bool)$checkStmt->get_result()->fetch_assoc();
                 $checkStmt->close();
-                if (!$validStudent) continue;
+                if (!$validStudent) throw new DomainException('The roster changed. Reload before saving.');
 
+                $existing->bind_param('iiii', $this->institutionId, $sessionId, $subjectId, $studentId);
+                $existing->execute();
+                $previous = $existing->get_result()->fetch_assoc();
+                if (($entry['revision'] ?? '') !== ($previous ? self::resultRevision($previous) : '')) {
+                    throw new DomainException('Marks changed since you loaded this roster. Reload and compare before saving.');
+                }
                 $isAbsent = !empty($entry['is_absent']) ? 1 : 0;
                 $isWithheld = !empty($entry['is_withheld']) ? 1 : 0;
                 $withheldReason = !empty($entry['withheld_reason']) ? trim((string)$entry['withheld_reason']) : null;
+                if ($previous && $previous['is_withheld'] && !$isWithheld) {
+                    throw new DomainException('Release the held result before changing its status.');
+                }
+                if ($isWithheld) {
+                    $withheldReason = $withheldReason ?: ($previous['withheld_reason'] ?? null);
+                    if (!$withheldReason || $isAbsent) throw new DomainException('A held result requires a reason and cannot be marked absent.');
+                } else {
+                    $withheldReason = null;
+                }
                 $remarks = !empty($entry['remarks']) ? trim((string)$entry['remarks']) : null;
 
                 // Parse component marks
@@ -313,18 +390,20 @@ class ExamResultService {
 
                 // Support direct keys
                 if (array_key_exists('sessional_marks', $entry) && $entry['sessional_marks'] !== null && $entry['sessional_marks'] !== '') {
-                    $componentMarks['sessional'] = (float)$entry['sessional_marks'];
+                    $componentMarks['sessional'] = $entry['sessional_marks'];
                 }
                 if (array_key_exists('board_marks', $entry) && $entry['board_marks'] !== null && $entry['board_marks'] !== '') {
-                    $componentMarks['board'] = (float)$entry['board_marks'];
+                    $componentMarks['board'] = $entry['board_marks'];
                 }
                 if (array_key_exists('theory_marks', $entry) && $entry['theory_marks'] !== null && $entry['theory_marks'] !== '') {
-                    $componentMarks['theory'] = (float)$entry['theory_marks'];
+                    $componentMarks['theory'] = $entry['theory_marks'];
                 }
                 if (array_key_exists('practical_marks', $entry) && $entry['practical_marks'] !== null && $entry['practical_marks'] !== '') {
-                    $componentMarks['practical'] = (float)$entry['practical_marks'];
+                    $componentMarks['practical'] = $entry['practical_marks'];
                 }
 
+                self::validateMarks($componentMarks, $policy);
+                $componentMarks = array_map('floatval', $componentMarks);
                 $sessionalVal = array_key_exists('sessional', $componentMarks) ? (float)$componentMarks['sessional'] : null;
                 $boardVal = array_key_exists('board', $componentMarks) ? (float)$componentMarks['board'] : null;
                 $theoryVal = array_key_exists('theory', $componentMarks) ? (float)$componentMarks['theory'] : null;
@@ -497,19 +576,49 @@ class ExamResultService {
     /**
      * Update individual result status (e.g. withhold or mark absent)
      */
-    public function setResultStatus(int $resultId, string $status, ?string $reason = null, ?int $userId = null): array {
-        $allowed = ['not_entered', 'pass', 'fail', 'grace', 'absent', 'withheld'];
-        if (!in_array($status, $allowed, true)) {
-            return ['success' => false, 'message' => 'Invalid status value.'];
+    public function setResultStatus(int $resultId, string $status, ?string $reason = null, ?int $userId = null, ?string $revision = null): array {
+        if (!in_array($status, ['withheld','release'], true) || ($status === 'withheld' && !trim((string)$reason))) {
+            return ['success'=>false,'message'=>'Choose release or provide a reason for withholding.'];
         }
-
-        $isAbsent = ($status === 'absent') ? 1 : 0;
-        $isWithheld = ($status === 'withheld') ? 1 : 0;
-
-        $this->conn->begin_transaction();
-        $stmt = $this->conn->prepare("UPDATE examination_results SET status = ?, is_absent = ?, is_withheld = ?, withheld_reason = ? WHERE id = ? AND institution_id = ?");
-        $stmt->bind_param('siisii', $status, $isAbsent, $isWithheld, $reason, $resultId, $this->institutionId);
-        $stmt->execute();
+        if (!$this->startLegacyWrite(0,0,$resultId)) return ['success'=>false,'message'=>'Legacy editing unavailable. Check the managed exam cycle.'];
+        try {
+            $read = $this->conn->prepare('SELECT * FROM examination_results WHERE institution_id=? AND id=? FOR UPDATE');
+            $read->bind_param('ii', $this->institutionId, $resultId);
+            $read->execute();
+            $row = $read->get_result()->fetch_assoc();
+            if (!$row || ($revision !== null && $revision !== self::resultRevision($row))) {
+                throw new DomainException('The result changed. Reload the roster first.');
+            }
+            if ($status === 'release') {
+                if (!$row['is_withheld']) throw new DomainException('This result is not on hold.');
+                $policy = (new ExamPolicyService($this->conn,$this->institutionId,(int)$userId))->getPolicyById((int)$row['policy_id']);
+                if (empty($policy['components'])) throw new DomainException('Original grading policy unavailable.');
+                $marks = json_decode($row['component_marks'] ?? '[]', true) ?: [];
+                if (!$marks) {
+                    foreach (['sessional','board','theory','practical'] as $key) {
+                        if ($row[$key.'_marks'] !== null) $marks[$key]=$row[$key.'_marks'];
+                    }
+                }
+                self::validateMarks($marks,$policy);
+                $score = $this->calculateComponentScore($marks,$policy);
+                $final = $score['final_percentage'];
+                $grade = $final === null ? null : self::resolveGrade($final);
+                $status = !$score['is_complete'] ? 'not_entered' : ($score['grace_awarded'] > 0 ? 'grace'
+                    : ($final >= $policy['pass_percentage'] ? 'pass' : 'fail'));
+                $reason = null;
+                $stmt = $this->conn->prepare('UPDATE examination_results SET status=?,is_absent=0,is_withheld=0,withheld_reason=NULL,
+                    raw_percentage=?,weighted_percentage=?,grace_marks=?,final_percentage=?,grade=? WHERE id=? AND institution_id=?');
+                $stmt->bind_param('sddddsii',$status,$score['raw_percentage'],$score['weighted_percentage'],$score['grace_awarded'],$final,$grade,$resultId,$this->institutionId);
+            } else {
+                if ($row['is_absent']) throw new DomainException('Clear absence before withholding.');
+                $stmt = $this->conn->prepare("UPDATE examination_results SET status='withheld',is_withheld=1,withheld_reason=? WHERE id=? AND institution_id=?");
+                $stmt->bind_param('sii',$reason,$resultId,$this->institutionId);
+            }
+            $stmt->execute();
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            return ['success'=>false,'message'=>$e instanceof DomainException ? $e->getMessage() : 'Unable to update the result.'];
+        }
         $affected = $stmt->affected_rows;
         $stmt->close();
 
@@ -599,8 +708,15 @@ class ExamResultService {
         $technologyIds = array_values(array_unique(array_filter(array_map('intval', $technologyIds))));
         if ($restricted && !$technologyIds) return $empty;
 
-        $where = ['er.institution_id = ?', 'er.academic_session_id = ?'];
-        $params = [$this->institutionId, $sessionId];
+        // Match the active subject roster even before its first saved mark.
+        require_once __DIR__ . '/LifecycleFeature.php';
+        $where = ['subj.institution_id = ?', 'subj.is_archived = 0'];
+        $params = [$sessionId, $this->institutionId];
+        if (LifecycleFeature::isAvailable($this->conn)) {
+            $where[] = "(NOT EXISTS (SELECT 1 FROM student_admissions sa WHERE sa.institution_id=s.institution_id AND sa.student_id=s.id)
+                OR EXISTS (SELECT 1 FROM student_admissions sa WHERE sa.institution_id=s.institution_id AND sa.student_id=s.id
+                AND sa.academic_session_id=s.session_id AND sa.status='active'))";
+        }
         $types = 'ii';
         if ($restricted) {
             $where[] = 'subj.technology_id IN (' . implode(',', array_fill(0, count($technologyIds), '?')) . ')';
@@ -610,14 +726,19 @@ class ExamResultService {
 
         $stmt = $this->conn->prepare("SELECT
                 COUNT(DISTINCT er.subject_id) AS subjects,
-                COUNT(*) AS records,
+                COUNT(er.id) AS records,
                 SUM(er.status IN ('pass', 'grace')) AS passed,
                 SUM(er.status = 'fail') AS failed,
                 SUM(er.status = 'absent' OR er.is_absent = 1) AS absent,
                 SUM(er.status = 'withheld' OR er.is_withheld = 1) AS withheld,
-                SUM(er.status = 'not_entered') AS not_entered
-            FROM examination_results er
-            JOIN subjects subj ON subj.id = er.subject_id AND subj.institution_id = er.institution_id
+                SUM(er.id IS NULL OR er.status = 'not_entered') AS not_entered
+            FROM subjects subj
+            JOIN students s ON s.institution_id=subj.institution_id AND s.session_id=? AND s.status='active'
+                AND (COALESCE(TRIM(subj.class_name),'')='' OR s.class_name=TRIM(subj.class_name))
+                AND (COALESCE(TRIM(subj.section),'')='' OR s.section=TRIM(subj.section))
+                AND (COALESCE(subj.technology_id,0)=0 OR subj.technology_id=s.technology_id)
+            LEFT JOIN examination_results er ON er.institution_id=subj.institution_id AND er.subject_id=subj.id
+                AND er.student_id=s.id AND er.academic_session_id=s.session_id
             WHERE " . implode(' AND ', $where));
         if (!$stmt) return $empty;
         $stmt->bind_param($types, ...$params);
@@ -681,7 +802,7 @@ class ExamResultService {
      * Delete an examination result record
      */
     public function deleteResult(int $resultId, ?int $userId = null): array {
-        $this->conn->begin_transaction();
+        if (!$this->startLegacyWrite(0,0,$resultId)) return ['success'=>false,'message'=>'Legacy editing unavailable. Check the managed exam cycle.'];
         $stmt = $this->conn->prepare("DELETE FROM examination_results WHERE id = ? AND institution_id = ?");
         $stmt->bind_param('ii', $resultId, $this->institutionId);
         $stmt->execute();

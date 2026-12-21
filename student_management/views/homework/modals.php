@@ -12,7 +12,7 @@
             
             <div class="modal-header border-bottom py-3 px-4 bg-white">
                 <h5 class="modal-title fw-bold text-dark d-flex align-items-center gap-2 mb-0">
-                    <i class="fas fa-plus-circle text-primary"></i> Assign Homework
+                    <i class="fas fa-plus-circle text-primary"></i> Create Assignment
                 </h5>
                 <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -71,7 +71,7 @@
                         </div>
 
                         <div class="col-md-8">
-                            <label class="form-label small fw-bold text-dark mb-1">Homework Title *</label>
+                            <label class="form-label small fw-bold text-dark mb-1">Assignment Title *</label>
                             <input type="text" name="title" class="form-control rounded-3 shadow-none border" required placeholder="e.g. Chapter 3 Exercises & Notes">
                         </div>
 
@@ -114,7 +114,7 @@
 
                 <div class="modal-footer border-top bg-light py-3 px-4 d-flex justify-content-end gap-2">
                     <button type="button" class="btn btn-light rounded-pill px-4 fw-semibold border shadow-none" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" id="homeworkSubmitButton" class="btn btn-primary rounded-pill px-4 fw-semibold shadow-sm">Assign Homework</button>
+                    <button type="submit" id="homeworkSubmitButton" class="btn btn-primary rounded-pill px-4 fw-semibold shadow-sm">Create Assignment</button>
                 </div>
             </form>
         </div>

@@ -18,14 +18,14 @@ class AttendanceService {
     private ?string $systemIdentity;
     private ?array $allowedTechnologyIds = null;
 
-    public function __construct(mysqli $conn, int $institution_id, int $session_id = -1, int $user_id = 0, string $actorRole = '', ?string $systemIdentity = null) {
+    public function __construct(mysqli $conn, int $institution_id, int $session_id = -1, int $user_id = 0, string $actorRole = '', ?string $systemIdentity = null, bool $scannerScope = false) {
         $this->conn = $conn;
         $this->institution_id = $institution_id;
         $this->session_id = $session_id;
         $this->user_id = $user_id;
         $this->actorRole = $actorRole;
         $this->systemIdentity = $systemIdentity;
-        if ($actorRole !== '' && !hasInstitutionWideAcademicScopeForRole($actorRole)) {
+        if (!$scannerScope && $actorRole !== '' && !hasInstitutionWideAcademicScopeForRole($actorRole)) {
             $this->allowedTechnologyIds = [];
             if ($user_id > 0) {
                 $stmt = $conn->prepare('SELECT DISTINCT t.id FROM user_technologies ut JOIN users u ON u.id = ut.user_id AND u.institution_id = ? AND u.blocked = 0 JOIN technologies t ON t.id = ut.technology_id JOIN departments d ON d.id = t.dept_id AND d.institution_id = u.institution_id WHERE ut.user_id = ?');
@@ -1684,7 +1684,7 @@ class AttendanceService {
                 );
             }
 
-            $saved = $this->persistKioskMutation(function() use ($now, $att, $exitAuthorization, $exitAuthorizationService, $student, $target_date, $actorEmail): bool {
+            $saved = $this->persistKioskMutation(function() use ($now, $att, $exitAuthorization, $exitAuthorizationService, $student, $target_date, $actorEmail, $eventLedger): bool {
                 $ok = true;
                 $attendanceId = null;
                 if ($att && !empty($att['checkin_time'])) {
@@ -1704,13 +1704,22 @@ class AttendanceService {
                         $this->user_id
                     );
                     if (empty($consumed['success'])) throw new RuntimeException((string)$consumed['message']);
-                    if (!logAdminAction(
-                        $this->conn,
-                        $this->institution_id,
-                        $actorEmail !== '' ? $actorEmail : 'Gate Scanner',
-                        'STUDENT_EXIT_AUTHORIZATION_USED',
-                        "Used exit authorization #{$exitAuthorization['id']} for {$student['name']} ({$student['roll_no']})."
-                    )) {
+                    require_once __DIR__ . '/AuditEventService.php';
+                    if (!(new AuditEventService($this->conn))->record([
+                        'institution_id' => $this->institution_id,
+                        'actor_user_id' => $this->user_id > 0 ? $this->user_id : null,
+                        'actor_email' => $actorEmail,
+                        'system_identity' => $this->systemIdentity,
+                        'action_code' => 'STUDENT_EXIT_AUTHORIZATION_USED',
+                        'target_id' => (int)$student['id'],
+                        'summary' => 'Student exit authorization used at the gate.',
+                        'metadata' => [
+                            'authorization_id' => (int)$exitAuthorization['id'],
+                            'attendance_date' => $target_date,
+                            'event_time' => $now,
+                            'scan_event_id' => $eventLedger['event_id'] ?? null,
+                        ],
+                    ])) {
                         throw new RuntimeException('Exit authorization audit event could not be recorded.');
                     }
                 }
@@ -2323,6 +2332,8 @@ class AttendanceService {
             $from .= " LEFT JOIN subjects sub ON sub.id=a.subject_id AND sub.institution_id=a.institution_id
                        LEFT JOIN users u ON u.id=a.marked_by AND u.institution_id=a.institution_id";
         }
+        $combinePrograms = $gate && (int)($filters['technology_id'] ?? $filters['tech_id'] ?? 0) <= 0;
+        $historyWhere = $where;
         $search = trim($filters['search'] ?? '');
         if ($search !== '') {
             $extra = $gate ? '' : ',sub.subject_name,sub.code,a.lecture_start';
@@ -2337,14 +2348,30 @@ class AttendanceService {
         $group = "$date, COALESCE(a.class_name,''), COALESCE(a.section,''), COALESCE(a.technology_id,0)"
             . ($gate ? '' : ', a.subject_id, a.lecture_start');
         $eligible = $student > 0 ? '1' : 'GREATEST(COUNT(*), NULLIF(MAX(a.eligible_count),0))';
+        // Search a combined register as a unit, so View and exports include the same programs.
+        if (!$combinePrograms) $historyWhere = $where;
         $grouped = "SELECT $date AS date, COALESCE(a.class_name,'') AS class_name, COALESCE(a.section,'') AS section,
             COALESCE(a.technology_id,0) AS technology_id, COALESCE(MAX(t.name),'General') AS tech_name,
-            $subject, TIME_FORMAT(MIN($time),'%h:%i %p') AS time,
+            $subject, MIN($time) AS first_time,
             $eligible AS eligible_count, COUNT(*) AS marked_count,
             SUM(a.status='present') AS present, SUM(a.status='late') AS late,
             SUM(a.status='absent') AS absent, SUM(a.status='leave') AS leave_count,
             SUM(a.status='excused') AS excused, SUM(a.status IN ('present','late')) AS turnout_count
-            $from WHERE $where GROUP BY $group";
+            $from WHERE $historyWhere GROUP BY $group";
+        if ($combinePrograms) {
+            // Enrollment snapshots belong to a program. Never infer a total from partial snapshots.
+            $grouped = "SELECT date, class_name, section, 0 AS technology_id,
+                IF(COUNT(*)=1,MAX(tech_name),CONCAT(COUNT(*),' programs')) AS tech_name,
+                0 AS subject_id, '' AS lecture_start, 'Gate scans' AS subject_name, 'Gate register' AS creator,
+                MIN(first_time) AS first_time,
+                IF(COUNT(eligible_count)=COUNT(*),SUM(eligible_count),NULL) AS eligible_count,
+                SUM(marked_count) AS marked_count, SUM(present) AS present, SUM(late) AS late,
+                SUM(absent) AS absent, SUM(leave_count) AS leave_count, SUM(excused) AS excused,
+                SUM(turnout_count) AS turnout_count FROM ($grouped) programs GROUP BY date,class_name,section";
+            if ($search !== '') {
+                $grouped .= " HAVING MAX(LOCATE(?, CONCAT_WS(' ',class_name,section,programs.tech_name,date))) > 0";
+            }
+        }
         $query = function(string $sql) use ($types, $params) {
             $stmt = $this->conn->prepare($sql);
             $stmt->bind_param($types, ...$params);
@@ -2368,7 +2395,7 @@ class AttendanceService {
         $paging = $export ? 'LIMIT 10001' : "LIMIT $limit OFFSET $offset";
         $order = ['date'=>'date','class'=>'class_name','mix'=>'turnout_count','rate'=>'rate'][$filters['sort'] ?? ''] ?? 'date';
         $direction = ($filters['direction'] ?? '') === 'asc' ? 'ASC' : 'DESC';
-        $history = $query("SELECT registers.*, ROUND(100*turnout_count/NULLIF(eligible_count,0),1) AS rate
+        $history = $query("SELECT registers.*, TIME_FORMAT(first_time,'%h:%i %p') AS time, ROUND(100*turnout_count/NULLIF(eligible_count,0),1) AS rate
             FROM ($grouped) registers WHERE $match ORDER BY $order $direction, date DESC, lecture_start DESC,
             class_name, section, technology_id, subject_id $paging")->fetch_all(MYSQLI_ASSOC);
         if ($export && count($history) > 10000) throw new LengthException('Narrow your date range.');
@@ -2395,8 +2422,8 @@ class AttendanceService {
         return $this->registerDetails(false, $date, $class_name, $section, $technology, $student, $subject_id, self::lectureTime($lecture));
     }
 
-    public function getGlobalAttendanceDetails(string $date, string $class_name, string $section = '', ?int $technology = null, int $student = 0): array {
-        return $this->registerDetails(true, $date, $class_name, $section, $technology, $student);
+    public function getGlobalAttendanceDetails(string $date, string $class_name, string $section = '', ?int $technology = null, int $student = 0, bool $generalOnly = false): array {
+        return $this->registerDetails(true, $date, $class_name, $section, $generalOnly ? 0 : ($technology ?: null), $student);
     }
 
     private function registerDetails(bool $gate, string $date, string $class, string $section, ?int $technology,
@@ -2442,39 +2469,110 @@ class AttendanceService {
         $stmt->close();
         $rows = [];
         $counts = ['present'=>0,'late'=>0,'absent'=>0,'leave'=>0,'excused'=>0];
-        $snapshot = 0;
+        $cohorts = [];
         foreach ($records as $row) {
-            $snapshot = max($snapshot, (int)$row['eligible_count']);
+            $key = $gate ? (int)$row['technology_id'] : 0;
+            $cohorts[$key] ??= ['marked'=>0, 'eligible'=>0, 'name'=>$row['tech_name']];
+            $cohorts[$key]['marked']++;
+            $cohorts[$key]['eligible'] = max($cohorts[$key]['eligible'], (int)$row['eligible_count']);
             $counts[$row['status']]++;
             $rows[$row['student_id']] = $row + ['id'=>$row['student_id'], 'is_marked'=>true];
         }
         $marked = count($rows);
-        $eligible = $student > 0 ? $marked : ($snapshot ? max($snapshot,$marked) : null);
+        $eligible = $student > 0 ? $marked : null;
+        if (!$student && $cohorts && !in_array(0, array_column($cohorts, 'eligible'), true)) {
+            $eligible = 0;
+            foreach ($cohorts as $cohort) $eligible += max($cohort['eligible'], $cohort['marked']);
+        }
         $first = $records[0] ?? [];
         if ($marked && !$student && $date === date('Y-m-d')) {
             $tech = $technology ?? (int)$first['technology_id'];
             $roster = $gate ? $this->getActiveGateRoster($date)
                 : $this->getStudentsForAttendance($date, $subject, $class, $section, $tech, '', $lecture);
             foreach ($roster as $member) {
+                $memberTech = (int)$member['technology_id'];
                 if ((string)$member['class_name'] !== $class || (string)$member['section'] !== $section
-                    || (int)$member['technology_id'] !== $tech || isset($rows[$member['id']])) continue;
+                    || ($gate ? !isset($cohorts[$memberTech]) : $memberTech !== $tech) || isset($rows[$member['id']])) continue;
                 $rows[$member['id']] = ['student_id'=>$member['id'],'id'=>$member['id'],'name'=>$member['name'],
                     'student_name'=>$member['name'],'roll_no'=>$member['roll_no'],'class_name'=>$class,'section'=>$section,
-                    'technology_id'=>$tech,'tech_name'=>$first['tech_name'],'subject_id'=>$subject,'subject_name'=>$first['subject_name'] ?? '',
+                    'technology_id'=>$memberTech,'tech_name'=>$cohorts[$gate ? $memberTech : 0]['name'],'subject_id'=>$subject,'subject_name'=>$first['subject_name'] ?? '',
                     'status'=>'unmarked','is_marked'=>false,'checkin_time'=>null,'checkout_time'=>null,'attendance_id'=>null];
             }
             $eligible = max($eligible ?? 0, count($rows));
         }
+        $summary = self::registerTotals($counts, $eligible, $marked, count($rows));
+        $summary['subjects'] = array_unique(array_column($records,'subject_name'));
+        if ($gate && count($cohorts) > 1) {
+            // Preserve each program's enrollment snapshot even when some names are unavailable.
+            $programCounts = [];
+            foreach ($rows as $row) {
+                $key = (int)$row['technology_id'];
+                $programCounts[$key] ??= array_fill_keys(array_keys($counts), 0);
+                if ($row['is_marked']) $programCounts[$key][$row['status']]++;
+                $cohorts[$key]['known'] = ($cohorts[$key]['known'] ?? 0) + 1;
+            }
+            foreach ($cohorts as $key => $cohort) {
+                $size = $cohort['eligible'] || $date === date('Y-m-d')
+                    ? max($cohort['eligible'], $cohort['known']) : null;
+                $summary['programs'][$key] = self::registerTotals(
+                    $programCounts[$key], $size, $cohort['marked'], $cohort['known']
+                );
+            }
+        }
+        return ['summary'=>$summary,'students'=>self::orderRegister(array_values($rows))];
+    }
+
+    private static function registerTotals(array $counts, ?int $eligible, int $marked, int $known): array {
         $turnout = $counts['present'] + $counts['late'];
         $unmarked = $eligible === null ? null : $eligible - $marked;
         $complete = $eligible && $unmarked === 0;
-        $summary = $counts + ['eligible_total'=>$eligible,'marked'=>$marked,'unmarked'=>$unmarked,
-            'unknown_students'=>$eligible === null ? null : max(0,$eligible-count($rows)),
+        return $counts + ['eligible_total'=>$eligible,'marked'=>$marked,'unmarked'=>$unmarked,
+            'unknown_students'=>$eligible === null ? null : max(0,$eligible-$known),
             'turnout'=>$turnout,'attendance_rate'=>$eligible ? round(100*$turnout/$eligible,1) : null,
             'punctuality_rate'=>$turnout ? round(100*$counts['present']/$turnout,1) : null,
-            'is_complete'=>$complete, 'completion_status'=>$complete ? 'Complete' : 'Incomplete',
-            'subjects'=>array_unique(array_column($records,'subject_name'))];
-        return ['summary'=>$summary,'students'=>self::orderRegister(array_values($rows))];
+            'is_complete'=>$complete, 'completion_status'=>$complete ? 'Complete' : 'Incomplete'];
+    }
+
+    public function studentAttendanceTotals(int $student_id, bool $is_daily): array {
+        $inst_id = $this->institution_id;
+        $sessionId = $this->session_id;
+        // 1. Stats Query
+        if ($is_daily) {
+            $attendance_query = "SELECT 
+                COUNT(*) as total_days,
+                SUM(CASE WHEN status = 'present' THEN 1 ELSE 0 END) as present,
+                SUM(CASE WHEN status = 'absent' THEN 1 ELSE 0 END) as absent,
+                SUM(CASE WHEN status = 'late' THEN 1 ELSE 0 END) as late,
+                0 as excused
+                FROM global_attendance 
+                WHERE student_id = ? AND institution_id = ? AND session_id = ?";
+        } else {
+            $attendance_query = "SELECT 
+                COUNT(*) as total_days,
+                SUM(CASE WHEN status = 'present' THEN 1 ELSE 0 END) as present,
+                SUM(CASE WHEN status = 'absent' THEN 1 ELSE 0 END) as absent,
+                SUM(CASE WHEN status = 'late' THEN 1 ELSE 0 END) as late,
+                SUM(CASE WHEN status = 'excused' THEN 1 ELSE 0 END) as excused
+                FROM attendance 
+                WHERE student_id = ? AND institution_id = ? AND session_id = ?";
+        }
+
+        $stats = ['total_days' => 0, 'present' => 0, 'absent' => 0, 'late' => 0, 'excused' => 0];
+        if ($sessionId > 0 && ($stmt = $this->conn->prepare($attendance_query))) {
+            $stmt->bind_param("iii", $student_id, $inst_id, $sessionId);
+            $stmt->execute();
+            $res = $stmt->get_result()->fetch_assoc();
+            if ($res) $stats = array_map('intval', $res);
+            $stmt->close();
+        }
+
+        $total_days = (int)($stats['total_days'] ?? 0);
+        $present_count = (int)($stats['present'] ?? 0);
+        $late_count = (int)($stats['late'] ?? 0);
+        $turnout_count = $present_count + $late_count;
+        $percentage = $total_days > 0 ? round(($turnout_count / $total_days) * 100, 1) : 0.0;
+
+        return ['stats' => $stats, 'percentage' => $percentage];
     }
 
     /**
@@ -2498,46 +2596,14 @@ class AttendanceService {
             ];
         }
 
-        // 1. Stats Query
-        if ($is_daily) {
-            $attendance_query = "SELECT 
-                COUNT(*) as total_days,
-                SUM(CASE WHEN status = 'present' THEN 1 ELSE 0 END) as present,
-                SUM(CASE WHEN status = 'absent' THEN 1 ELSE 0 END) as absent,
-                SUM(CASE WHEN status = 'late' THEN 1 ELSE 0 END) as late,
-                0 as excused
-                FROM global_attendance 
-                WHERE student_id = ? AND institution_id = ? AND session_id = ?";
-        } else {
-            $attendance_query = "SELECT 
-                COUNT(*) as total_days,
-                SUM(CASE WHEN status = 'present' THEN 1 ELSE 0 END) as present,
-                SUM(CASE WHEN status = 'absent' THEN 1 ELSE 0 END) as absent,
-                SUM(CASE WHEN status = 'late' THEN 1 ELSE 0 END) as late,
-                SUM(CASE WHEN status = 'excused' THEN 1 ELSE 0 END) as excused
-                FROM attendance 
-                WHERE student_id = ? AND institution_id = ? AND session_id = ?";
-        }
-
-        $stats = ['total_days' => 0, 'present' => 0, 'absent' => 0, 'late' => 0, 'excused' => 0];
-        if ($stmt = $this->conn->prepare($attendance_query)) {
-            $stmt->bind_param("iii", $student_id, $inst_id, $sessionId);
-            $stmt->execute();
-            $res = $stmt->get_result()->fetch_assoc();
-            if ($res) $stats = $res;
-            $stmt->close();
-        }
-
-        $total_days = (int)($stats['total_days'] ?? 0);
-        $present_count = (int)($stats['present'] ?? 0);
-        $late_count = (int)($stats['late'] ?? 0);
-        $turnout_count = $present_count + $late_count;
-        $percentage = $total_days > 0 ? round(($turnout_count / $total_days) * 100, 1) : 0.0;
+        $totals = $this->studentAttendanceTotals($student_id, $is_daily);
+        $stats = $totals['stats'];
+        $percentage = $totals['percentage'];
 
         // 2. History Query
         $history = [];
         if ($is_daily) {
-            $hist_q = "SELECT a.att_date as date, a.status, a.checkin_time, a.checkout_time, 'Daily Record' as subject_name
+            $hist_q = "SELECT a.att_date as date, a.status, a.checkin_time, a.checkout_time, a.checkout_is_administrative, 'Daily Record' as subject_name
                        FROM global_attendance a 
                        WHERE a.student_id = ? AND a.institution_id = ? AND a.session_id = ?
                        ORDER BY a.att_date DESC LIMIT ? OFFSET ?";
@@ -2559,19 +2625,7 @@ class AttendanceService {
             $stmt->close();
         }
 
-        // 3. Count for Pagination
-        $total_rows = 0;
-        if ($is_daily) {
-            $count_q = $this->conn->prepare("SELECT COUNT(*) as total FROM global_attendance WHERE student_id = ? AND institution_id = ? AND session_id = ?");
-        } else {
-            $count_q = $this->conn->prepare("SELECT COUNT(*) as total FROM attendance WHERE student_id = ? AND institution_id = ? AND session_id = ?");
-        }
-        if ($count_q) {
-            $count_q->bind_param("iii", $student_id, $inst_id, $sessionId);
-            $count_q->execute();
-            $total_rows = (int)($count_q->get_result()->fetch_assoc()['total'] ?? 0);
-            $count_q->close();
-        }
+        $total_rows = $stats['total_days'];
         $total_pages = max(1, (int)ceil($total_rows / $limit));
 
         return [
@@ -3812,7 +3866,8 @@ class AttendanceService {
         $auto = isset($p['auto_send_sms']) ? 1 : 0;
         $am_absent = isset($p['auto_mark_absent']) ? 1 : 0;
         $ap_time = !empty($p['absent_process_time']) ? $p['absent_process_time'] : '18:00:00';
-        $wd = isset($p['working_days']) && is_array($p['working_days']) ? implode(',', $p['working_days']) : (is_string($p['working_days'] ?? '') ? $p['working_days'] : '');
+        $days = $p['working_days'] ?? '';
+        $wd = is_array($days) ? implode(',', $days) : (is_string($days) ? $days : '');
         $debounce = max(1, min(30, intval($p['scan_debounce_seconds'] ?? 3)));
         $popup_seconds = max(1, min(30, intval($p['scan_result_popup_seconds'] ?? 3)));
         $strip_zeros = isset($p['usb_strip_leading_zeros']) ? 1 : 0;

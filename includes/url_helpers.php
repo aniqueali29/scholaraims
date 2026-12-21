@@ -86,7 +86,9 @@ if (!function_exists('getCleanModuleRoute')) {
             'payroll'                   => 'payroll',
             'daybook'                   => 'daybook',
             'admit_card_builder'        => 'admit-cards',
-            'exam_results'              => 'exam-results',
+            'homework'                  => 'assignments',
+            'homework_review'           => 'assignment-review',
+            'academic_policies'         => 'academic-policies',
             'id_card_builder'           => 'id-cards',
             'qr_generator'              => 'qr-generator',
             'library_books'             => 'library-books',
@@ -220,7 +222,7 @@ if (!function_exists('enforceCleanAppRoute')) {
         if (!empty($_GET['export']) && in_array($_GET['export'], ['csv', 'excel', 'pdf'], true)) {
             return;
         }
-        if (!empty($_GET['action']) && in_array($_GET['action'], ['download_csv_template', 'export', 'download', 'csv', 'excel', 'pdf', 'export_csv', 'export_expenses', 'export_payroll_report', 'export_reports_csv', 'export_rollup_csv', 'export_finance_rollup', 'export_annual_statutory_csv', 'export_tax_certificate_csv', 'connect_gdrive', 'gdrive_callback'], true)) {
+        if (!empty($_GET['action']) && in_array($_GET['action'], ['download_csv_template', 'export', 'download', 'csv', 'excel', 'pdf', 'export_csv', 'export_expenses', 'export_payroll_report', 'export_reports_csv', 'export_rollup_csv', 'export_finance_rollup', 'export_bank_letter_csv', 'export_pf_schedule_csv', 'export_loan_balance_csv', 'export_annual_statutory_csv', 'export_tax_certificate_csv', 'connect_gdrive', 'gdrive_callback'], true)) {
             return;
         }
 
@@ -252,6 +254,11 @@ if (!function_exists('enforceCleanAppRoute')) {
             'performance_export.php',
             'library_report_export.php',
             'export_payroll.php',
+            'print_payroll_sheet.php',
+            'print_bank_letter.php',
+            'print_loan_report.php',
+            'print_tax_certificate.php',
+            'print_batch_slips.php',
             'print_salary.php',
             'fee_concession_case.php'
         ];

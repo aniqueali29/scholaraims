@@ -25,12 +25,12 @@
         if (!modalEl) return;
 
         const modal = modalEl.querySelector('.modal-title');
-        if (modal) modal.innerHTML = '<i class="fas fa-plus-circle text-primary"></i> Assign Homework';
+        if (modal) modal.innerHTML = '<i class="fas fa-plus-circle text-primary"></i> Create Assignment';
         
         const actionInput = modalEl.querySelector('input[name="action"]');
         if (actionInput) actionInput.value = 'add_homework';
         const submitButton = document.getElementById('homeworkSubmitButton');
-        if (submitButton) submitButton.textContent = 'Assign Homework';
+        if (submitButton) submitButton.textContent = 'Create Assignment';
         
         modalEl.querySelector('input[name="homework_id"]')?.remove();
         modalEl.querySelector('form')?.reset();
@@ -43,7 +43,7 @@
 
         const classVal = document.getElementById('classInput')?.value || '';
         if (classVal) {
-            window.loadSubjects(classVal);
+            window.loadHomeworkSubjects(classVal);
             window.loadSectionsHW(classVal);
         } else {
             window.loadSectionsHW('');
@@ -61,7 +61,7 @@
         if (!modalEl) return;
 
         const titleEl = modalEl.querySelector('.modal-title');
-        if (titleEl) titleEl.innerHTML = '<i class="fas fa-edit text-info"></i> Edit Homework';
+        if (titleEl) titleEl.innerHTML = '<i class="fas fa-edit text-info"></i> Edit Assignment';
         
         const actionInput = modalEl.querySelector('input[name="action"]');
         if (actionInput) actionInput.value = 'edit_homework';
@@ -94,7 +94,7 @@
             attachmentInfo.style.display = 'none';
         }
 
-        window.loadSubjects(hw.class_name, hw.subject_id);
+        window.loadHomeworkSubjects(hw.class_name, hw.subject_id);
         window.loadSectionsHW(hw.class_name, hw.section);
         queueHomeworkAudiencePreview();
 
@@ -134,7 +134,7 @@
         }
     };
 
-    window.loadSubjects = function (className, selectedId = null) {
+    window.loadHomeworkSubjects = function (className, selectedId = null) {
         const subjectSelect = document.getElementById('subjectSelect');
         if (!subjectSelect) return;
 
@@ -199,7 +199,7 @@
         };
 
         if (typeof window.smartConfirm === 'function') {
-            window.smartConfirm('Delete Assignment', 'Are you sure you want to delete this homework assignment? All students submissions will be permanently lost.', doDelete);
+            window.smartConfirm('Delete Assignment', 'Are you sure you want to delete this assignment? All student submissions will be permanently lost.', doDelete);
         } else if (typeof window.showToast === 'function') {
             window.showToast('Confirmation dialog is unavailable. Please refresh and try again.', 'danger');
         }
@@ -212,7 +212,7 @@
         $(document).off('.homeworkModule');
 
         $(document).on('change.homeworkModule', '#classInput', function () {
-            window.loadSubjects(this.value);
+            window.loadHomeworkSubjects(this.value);
             window.loadSectionsHW(this.value);
             queueHomeworkAudiencePreview();
         });
@@ -220,7 +220,7 @@
         $(document).on('change.homeworkModule', '#deptTechInput', function () {
             const classVal = $('#classInput').val() || '';
             window.loadSectionsHW(classVal);
-            if (classVal) window.loadSubjects(classVal);
+            if (classVal) window.loadHomeworkSubjects(classVal);
             else {
                 $('#subjectSelect').html('<option value="">Select Class First</option>');
             }
@@ -256,7 +256,7 @@
                     if (tbody) {
                         noMatchRow = document.createElement('tr');
                         noMatchRow.id = 'noHomeworkSearchMatch';
-                        noMatchRow.innerHTML = '<td colspan="6" class="text-center py-5 text-muted"><i class="fas fa-search mb-2 fa-2x d-block opacity-50"></i>No matching homework assignments found.</td>';
+                        noMatchRow.innerHTML = '<td colspan="6" class="text-center py-5 text-muted"><i class="fas fa-search mb-2 fa-2x d-block opacity-50"></i>No matching assignments found.</td>';
                         tbody.appendChild(noMatchRow);
                     }
                 } else {
@@ -268,7 +268,7 @@
         };
         window.filterHomeworkList = filterHomework;
 
-        $(document).on('keydown.homeworkModule', '#searchInput', function (e) {
+        $(document).on('keydown.homeworkModule', '.homework-page-wrap #searchInput', function (e) {
             if (e.key !== 'Enter') return;
             e.preventDefault();
             filterHomework();
@@ -280,12 +280,6 @@
 
         $(document).on('click.homeworkModule', '.js-edit-homework', function () {
             window.editHomework(JSON.parse(this.dataset.homework));
-        });
-
-        $(document).on('click.homeworkModule', '.js-load-module', function () {
-            if (typeof window.loadModule === 'function') {
-                window.loadModule(this.dataset.module);
-            }
         });
 
         $(document).on('click.homeworkModule', '.js-delete-homework', function () {
@@ -323,7 +317,7 @@
             const result = await response.json();
             preview.classList.add(result.success ? 'is-valid' : 'is-invalid');
             preview.querySelector('span').textContent = result.success
-                ? `${result.count} active student${Number(result.count) === 1 ? '' : 's'} will receive this homework.`
+                ? `${result.count} active student${Number(result.count) === 1 ? '' : 's'} will receive this assignment.`
                 : (result.message || 'No active students match this audience.');
         } catch (error) {
             preview.classList.add('is-invalid');

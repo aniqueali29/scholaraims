@@ -18,7 +18,7 @@
             <div class="search-shortcut">CTRL + K</div>
           </div>
         </li>
-        <?php if (checkPermission('announcements')): ?>
+        <?php if (checkPermission('announcements') && checkPermission('announcement_write')): ?>
           <li class="nav-item">
             <div class="premium-search-box messenger-header-btn js-open-compose-sms" title="Open Messenger">
               <i class="ti ti-message-2-share"></i>

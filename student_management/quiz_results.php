@@ -56,6 +56,10 @@ if (function_exists('generateCSRFToken')) {
     $csrf_token = $_SESSION['csrf_token'];
 }
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    requirePageAction('quiz_results', $_POST['action'] ?? '');
+}
+
 $quiz_id = intval($_REQUEST['quiz_id'] ?? 0);
 if (!$quiz_id) {
     header("Location: quizzes.php");

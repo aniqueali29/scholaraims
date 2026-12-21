@@ -16,7 +16,7 @@ require_once __DIR__ . '/../layout/page_header.php';
             <?php endforeach; ?>
         </select>
 
-        <select id="filterSection" class="pro-filter-select shadow-none js-homework-filter" style="width: 140px; min-width: 140px;" aria-label="Filter homework by section">
+        <select id="filterSection" class="pro-filter-select shadow-none js-homework-filter" style="width: 140px; min-width: 140px;" aria-label="Filter assignments by section">
             <option value="">All Sections</option>
             <?php foreach ($filter_sections as $section): ?>
                 <option value="<?php echo htmlspecialchars($section, ENT_QUOTES, 'UTF-8'); ?>" <?php echo $section_filter === $section ? 'selected' : ''; ?>>Section <?php echo htmlspecialchars($section); ?></option>
@@ -55,7 +55,7 @@ require_once __DIR__ . '/../layout/page_header.php';
         <!-- Search Input Box -->
         <div class="pro-search-box">
             <i class="fas fa-search pro-search-icon"></i>
-            <input type="text" id="searchInput" class="form-control pro-search-input shadow-none" placeholder="Search homework...">
+            <input type="text" id="searchInput" class="form-control pro-search-input shadow-none" placeholder="Search assignments...">
             <button type="button" class="btn-search-clear" style="display:none;" aria-label="Clear search"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display:block;pointer-events:none;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
         </div>
     </div>
@@ -63,8 +63,8 @@ require_once __DIR__ . '/../layout/page_header.php';
 $homeworkHeaderActions = ob_get_clean();
 renderPageHeader([
     'icon' => 'fas fa-book-reader',
-    'title' => 'Homework',
-    'subtitle' => 'Assign and track student assignments across classes',
+    'title' => 'Assignments',
+    'subtitle' => 'Create assignments and track submissions across classes.',
     'actions' => $homeworkHeaderActions,
 ]);
 ?>

@@ -99,6 +99,28 @@
       '</div><span class="visually-hidden">Loading attendance history...</span></div>';
   }
 
+  function policyBody(workspace) {
+    const dashboard = workspace === 'overview';
+    const stats = dashboard ? '<div class="sap-stats">' +
+      ('<div>' + block('sap-icon') + '<div>' + block('sap-value') + block('sap-line') + '</div></div>').repeat(4) + '</div>' : '';
+    const filters = workspace === 'policies' ? '<div class="sap-filters">' + block('sap-input').repeat(2) + '</div>' : '';
+    const actions = dashboard || workspace === 'policies' ? '' : block('sap-action').repeat(workspace === 'calendar' ? 2 : 1);
+    const row = '<div class="sap-row"><div>' + block('sap-line') + block('sap-detail') + '</div>' + block('sap-pill') + '</div>';
+    const panel = '<div class="sap-panel"><div class="sap-toolbar">' + block('sap-heading') + actions +
+      '</div>' + filters + row.repeat(2) + '</div>';
+    const overview = workspace === 'overview' && document.querySelector('#submenu-policy-steps [data-module$="workspace=calendar"]');
+    return '<div class="sa-policy-loader" role="status" aria-label="Loading examination workspace">' +
+      stats + (overview ? '<div class="sap-overview">' + panel.repeat(2) + '</div>' : panel) + '</div>';
+  }
+
+  function academicPoliciesLoader(url) {
+    const workspace = new URL(url, document.baseURI).searchParams.get('workspace') || 'policies';
+    return '<div class="sa-module-page"><div class="sap-header" aria-hidden="true"><div>' +
+      block('sap-title') + block('sap-subtitle') + '</div>' +
+      (workspace === 'policies' ? block('sap-tools') : '') + '</div>' +
+      policyBody(workspace) + '</div>';
+  }
+
   function examinationDashboardLoader() {
     return '<main class="sa-module-page examination-dashboard db-wrap sa-examination-dashboard-loader" role="status" aria-live="polite" aria-label="Loading Registration and Examinations Dashboard">' +
       '<section class="sa-examination-dashboard-loader-hero"><div>' + block('is-role') + block('is-welcome') + block('is-subtitle') + '</div><div>' + block('is-pill') + block('is-pill') + '</div></section>' +
@@ -302,7 +324,7 @@
       '<span class="visually-hidden">Loading ' + title + '...</span></div>';
   }
 
-  function homeworkLoader() { return learningRegisterLoader('homework', 'Homework'); }
+  function homeworkLoader() { return learningRegisterLoader('homework', 'Assignments'); }
   function onlineClassesLoader() { return learningRegisterLoader('online-classes', 'Online Classes'); }
   function quizzesLoader() { return learningRegisterLoader('quizzes', 'Quizzes'); }
 
@@ -581,12 +603,6 @@
     return '<div class="sa-module-page sa-subject-attendance-loader" role="status" aria-live="polite" aria-label="Loading Subject Attendance"><header class="sa-subject-attendance-loader-header">' + block('is-date') + block('is-action') + '</header><div class="sa-subject-attendance-loader-layout"><main><nav class="sa-subject-attendance-loader-tabs">' + block('is-tab').repeat(3) + '</nav>' + content + '</main>' + summary + '</div><span class="visually-hidden">Loading subject attendance...</span></div>';
   }
 
-  function examResultsLoader() {
-    var filter = '<div>' + block('is-label') + block('is-control') + '</div>';
-    var row = '<div class="sa-exam-results-loader-row">' + block().repeat(12) + '</div>';
-    return '<div class="sa-module-page sa-exam-results-loader" role="status" aria-live="polite" aria-label="Loading Exam and Sessional Marks"><header class="sa-exam-results-loader-header"><div>' + block('is-breadcrumb') + block('is-title') + block('is-subtitle') + '</div><aside>' + block('is-action').repeat(3) + '</aside></header><section class="sa-exam-results-loader-kpis">' + ('<article>' + block('is-icon') + '<div>' + block('is-label') + block('is-value') + '</div></article>').repeat(4) + '</section><section class="sa-exam-results-loader-filters">' + filter.repeat(4) + '</section><section class="sa-exam-results-loader-table"><div class="sa-exam-results-loader-table-title"><div>' + block('is-section-title') + block('is-context') + '</div><aside>' + block('is-pill') + block('is-button') + '</aside></div><div class="sa-exam-results-loader-legend">' + block('is-context') + block('is-pill').repeat(3) + '</div><div class="sa-exam-results-loader-head">' + block().repeat(12) + '</div>' + row.repeat(6) + '</section><span class="visually-hidden">Loading examination marks workspace...</span></div>';
-  }
-
   function dailyScanRecordsLoader() {
     var field = '<div>' + block('is-label') + block('is-control') + '</div>';
     var row = '<div class="sa-daily-records-loader-row">' + block('is-date') + block('is-name') + block('is-mix') + block('is-progress') + block('is-action') + '</div>';
@@ -611,7 +627,7 @@
 
   function homeworkReviewLoader() {
     var row = '<div class="sa-homework-review-loader-row">' + block('is-check') + '<div>' + block('is-avatar') + '<span>' + block('is-name') + block('is-context') + '</span></div>' + block('is-status') + block('is-date') + block('is-grade') + block('is-action') + '</div>';
-    return '<div class="sa-module-page sa-homework-review-loader" role="status" aria-live="polite" aria-label="Loading Homework Submissions">' + registrationToolHeaderLoader(1) + '<div class="sa-homework-review-loader-meta">' + block('is-pill').repeat(4) + '</div><section class="sa-homework-review-loader-kpis">' + ('<article><div>' + block('is-label') + block('is-value') + block('is-context') + '</div>' + block('is-icon') + '</article>').repeat(4) + '</section><section class="sa-homework-review-loader-table"><div class="sa-homework-review-loader-toolbar"><div>' + block('is-tab').repeat(4) + '</div>' + block('is-search') + '</div><div class="sa-homework-review-loader-head">' + block().repeat(6) + '</div>' + row.repeat(7) + '<div class="sa-homework-review-loader-pagination">' + block('is-context') + block('is-pages') + '</div></section><span class="visually-hidden">Loading homework submissions...</span></div>';
+    return '<div class="sa-module-page sa-homework-review-loader" role="status" aria-live="polite" aria-label="Loading Assignment Submissions">' + registrationToolHeaderLoader(1) + '<div class="sa-homework-review-loader-meta">' + block('is-pill').repeat(4) + '</div><section class="sa-homework-review-loader-kpis">' + ('<article><div>' + block('is-label') + block('is-value') + block('is-context') + '</div>' + block('is-icon') + '</article>').repeat(4) + '</section><section class="sa-homework-review-loader-table"><div class="sa-homework-review-loader-toolbar"><div>' + block('is-tab').repeat(4) + '</div>' + block('is-search') + '</div><div class="sa-homework-review-loader-head">' + block().repeat(6) + '</div>' + row.repeat(7) + '<div class="sa-homework-review-loader-pagination">' + block('is-context') + block('is-pages') + '</div></section><span class="visually-hidden">Loading assignment submissions...</span></div>';
   }
 
   function quizBuilderLoader() {
@@ -678,7 +694,6 @@
     finance_help: financeHelpLoader,
     student_locations: studentLocationsLoader,
     attendance: subjectAttendanceLoader,
-    exam_results: examResultsLoader,
     global_attendance_records: dailyScanRecordsLoader,
     staff_management: staffManagementLoader,
     license_status: licenseStatusLoader,
@@ -695,6 +710,7 @@
     fees: feeManagementLoader,
     student_admissions: studentAdmissionsLoader,
     attendance_records: attendanceRecordsLoader,
+    academic_policies: academicPoliciesLoader,
     examination_dashboard: examinationDashboardLoader,
     expense_management: expenseManagementLoader,
     payroll: payrollLoader,
@@ -721,6 +737,7 @@
   };
 
   window.SAPageLoaders = {
+    policyBody,
     show: function (moduleUrl, target) {
       if (!target) return false;
       var loader = loaders[cleanModuleName(moduleUrl)];

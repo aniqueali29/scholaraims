@@ -1,4 +1,24 @@
 (function() {
+    // The portal retains module scripts while replacing their content on navigation.
+    if (!document.documentElement.dataset.examPrintBound) {
+        document.documentElement.dataset.examPrintBound = '1';
+        document.addEventListener('click', event => {
+            const printButton = event.target.closest?.('#print-published-exams');
+            const section = printButton?.closest('section[aria-labelledby="published-exams"]');
+            if (!section || !section.isConnected) return;
+            const path = [];
+            for (let parent = section.parentElement; parent; parent = parent.parentElement) {
+                path.push(parent);
+                parent.classList.add('exam-print-path');
+            }
+            try {
+                window.print();
+            } finally {
+                path.forEach(parent => parent.classList.remove('exam-print-path'));
+            }
+        });
+    }
+
     const ctx = document.getElementById('studentPerfChart');
     if (!ctx || typeof Chart === 'undefined') return;
 

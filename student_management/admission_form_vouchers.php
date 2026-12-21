@@ -83,6 +83,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $notice = ['status' => 'error', 'message' => 'Super Admin admission and fee correction permissions are required.'];
         } elseif ($action === 'recover_deleted_voucher' && (string)($_POST['payment_state'] ?? 'unverified') === 'paid' && !$can_reconcile_recovered_payment) {
             $notice = ['status' => 'error', 'message' => 'Fee reversal permission is required to reconcile a historical paid receipt.'];
+        } elseif ($action === 'recover_deleted_voucher' && (string)($_POST['recovery_mode'] ?? 'deleted_audit') === 'database_restore_paid' && !$can_reconcile_recovered_payment) {
+            $notice = ['status' => 'error', 'message' => 'Super Admin and fee reversal permissions are required for database-restore recovery.'];
         } elseif ($action === 'reconcile_recovered_payment' && !$can_reconcile_recovered_payment) {
             $notice = ['status' => 'error', 'message' => 'Super Admin and fee reversal permissions are required.'];
         } elseif ($action === 'reset_provisional_admission' && !$can_reset_provisional_admission) {
@@ -94,7 +96,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'create_voucher') {
             $notice = $service->create($_POST, $currentUserEmail);
         } elseif ($action === 'recover_deleted_voucher') {
-            $notice = $service->recoverDeletedWithPayment($_POST, $currentUserEmail, (int)($_SESSION['user_id'] ?? 0));
+            $notice = (string)($_POST['recovery_mode'] ?? 'deleted_audit') === 'database_restore_paid'
+                ? $service->recoverDatabaseRestorePaid($_POST, $currentUserEmail, (int)($_SESSION['user_id'] ?? 0))
+                : $service->recoverDeletedWithPayment($_POST, $currentUserEmail, (int)($_SESSION['user_id'] ?? 0));
         } elseif ($action === 'reconcile_recovered_payment') {
             $notice = $service->reconcileRecoveredPayment((int)($_POST['id'] ?? 0), $_POST,
                 $currentUserEmail, (int)($_SESSION['user_id'] ?? 0));
@@ -904,8 +908,21 @@ if (empty($_GET['ajax'])):
                 </div>
                 <div class="modal-body">
                     <div class="alert alert-danger d-none js-recovered-form-error" role="alert"></div>
-                    <div class="alert alert-warning small">The recovered voucher remains locked from collection and admission. Mark it paid only after Finance verifies the original receipt and retained money.</div>
+                    <div class="alert alert-warning small">Use database-restore recovery only when the original paid voucher and its audit were lost from a confirmed backup rollback. Finance must verify the printed receipt and retained money.</div>
                     <div class="row g-3">
+                        <div class="col-12">
+                            <label class="form-label">Recovery basis</label>
+                            <?php if ($can_reconcile_recovered_payment): ?>
+                                <select class="form-select js-recovery-mode" name="recovery_mode">
+                                    <option value="deleted_audit">Normally deleted voucher — verify original audit trail</option>
+                                    <option value="database_restore_paid">Database restore loss — reconstruct verified paid voucher</option>
+                                </select>
+                            <?php else: ?>
+                                <input type="hidden" name="recovery_mode" value="deleted_audit">
+                                <div class="form-control bg-light">Normally deleted voucher — verify original audit trail</div>
+                            <?php endif; ?>
+                            <div class="form-text js-recovery-mode-help">Ordinary recovery remains locked and requires the original create/delete audit.</div>
+                        </div>
                         <div class="col-sm-4"><label class="form-label">Printed voucher number</label><input class="form-control" name="voucher_no" placeholder="V-26378" pattern="V-[0-9]+" required></div>
                         <div class="col-sm-5"><label class="form-label">Candidate name</label><input class="form-control" name="candidate_name" maxlength="150" required></div>
                         <div class="col-sm-3"><label class="form-label">Printed amount (Rs.)</label><input class="form-control" type="number" name="amount" min="0.01" step="0.01" required></div>

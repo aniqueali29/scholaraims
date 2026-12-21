@@ -15,11 +15,11 @@ $actions = [
     [
         'access' => 'homework',
         'icon'   => 'fa-book-open',
-        'label'  => 'Homework',
+        'label'  => 'Assignments',
         'module' => 'student_homework.php',
         'color'  => 'rgba(245,158,11,0.1)',
         'text'   => '#f59e0b',
-        'desc'   => 'View & submit homework tasks'
+        'desc'   => 'View & submit assignments'
     ],
     [
         'access' => 'quizzes',

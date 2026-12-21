@@ -19,6 +19,7 @@ require_once('../includes/AdmissionFormVoucherService.php');
 require_once('../includes/PaymentMethodService.php');
 require_once('../includes/Mail/MailConfig.php');
 require_once('../includes/FeePaymentOverrideService.php');
+require_once('../includes/PaymentChannelPolicyService.php');
 
 $institution = requireInstitutionApproval($conn);
 $institution_id = (int)$institution['id'];
@@ -28,11 +29,11 @@ $userId = (int)($_SESSION['user_id'] ?? 0);
 // Permission Check
 $can_manage_finance = checkPermission('fee_invoice_view') || checkPermission('fee_invoices');
 if (!$can_manage_finance) {
+    http_response_code(403);
     if (isset($_GET['ajax']) || isset($_POST['ajax'])) {
         header('Content-Type: application/json');
         die(json_encode(['status' => 'error', 'message' => 'Access Denied.']));
     }
-    http_response_code(403);
     die("Access Denied.");
 }
 
@@ -41,6 +42,8 @@ if (empty($_SESSION['csrf_token'])) {
 }
 
 $can_issue_invoices = checkPermission('fee_invoice_issue');
+$paymentChannelPolicy = (new PaymentChannelPolicyService($conn, $institution_id))->current();
+$bankReconciliationRequired = !empty($paymentChannelPolicy['bank_reconciliation_required']);
 $can_collect_payments = checkPermission('fee_payment_collect');
 $can_reverse_payments = checkPermission('fee_payment_reverse');
 $can_adjust_payment_dates = checkPermission('fee_payment_date_adjust');
@@ -288,6 +291,7 @@ window.CAN_REVERSE_FEE_PAYMENTS = <?php echo $can_reverse_payments ? 'true' : 'f
 window.CAN_ADJUST_FEE_PAYMENT_DATES = <?php echo $can_adjust_payment_dates ? 'true' : 'false'; ?>;
 window.CAN_CORRECT_COLLECTION_SOURCES = <?php echo $can_correct_collection_sources ? 'true' : 'false'; ?>;
 window.CAN_ADJUST_FEE_INVOICE_DATES = <?php echo $can_adjust_invoices ? 'true' : 'false'; ?>;
+window.BANK_RECONCILIATION_REQUIRED = <?php echo $bankReconciliationRequired ? 'true' : 'false'; ?>;
 window.INSTITUTION_TODAY = <?php echo json_encode((new DateTimeImmutable('today', $inst_tz))->format('Y-m-d')); ?>;
 </script>
 <script nonce="<?php echo CSP_NONCE; ?>" src="assets/js/fee_invoices.js?v=<?php echo htmlspecialchars($feeInvoicesJsVersion, ENT_QUOTES, 'UTF-8'); ?>"></script>

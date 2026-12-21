@@ -165,6 +165,7 @@ body{margin:0;padding:32px;background:#edf2f8;color:var(--ink);font-family:Arial
     <div class="field"><span class="label">Fee category</span><span class="value"><?= $h($receipt['payment_source']) ?></span></div>
     <div class="field"><span class="label">Challan / Consumer number</span><span class="value"><?= $h($receipt['consumer_number'] ?: 'N/A') ?></span></div>
     <div class="field"><span class="label">Transaction reference</span><span class="value"><?= $h($receipt['transaction_ref'] ?: 'Not provided') ?></span></div>
+    <?php if (!empty($receipt['external_reference'])): ?><div class="field"><span class="label">Bank / provider reference</span><span class="value"><?= $h($receipt['external_reference']) ?></span></div><?php endif; ?>
     <div class="field"><span class="label">Received by</span><span class="value"><?= $h($receipt['cashier_name']) ?></span></div>
 </div><?php endif; ?></section>
 

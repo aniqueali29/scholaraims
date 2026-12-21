@@ -139,9 +139,9 @@ if (in_array($source, $financeSources, true)) {
         $hasPreviewPermission = checkPermission('students');
     }
 } elseif ($source === 'attendance_records') {
-    $hasPreviewPermission = checkPermission('attendance_records') || checkPermission('attendance');
+    $hasPreviewPermission = checkPermission('attendance_records');
 } elseif (in_array($source, ['global_attendance', 'global_session_details'], true)) {
-    $hasPreviewPermission = checkPermission('attendance_scan_records') || checkPermission('attendance');
+    $hasPreviewPermission = checkPermission('attendance_scan_records') && hasInstitutionWideScannerScope();
 } elseif (in_array($source, ['admission_reports', 'admissions_comparison', 'admission_workflow'], true)) {
     $hasPreviewPermission = checkPermission('admission_reports')
         || checkPermission('students')
@@ -215,7 +215,7 @@ if ($source === 'homework_submissions') {
     $hwId = (int)($params['homework_id'] ?? $params['id'] ?? 0);
     if ($hwId <= 0) {
         http_response_code(400);
-        die("<div class='container py-5 text-center'><div class='alert alert-warning shadow-sm fw-bold'>Invalid homework preview request.</div></div>");
+        die("<div class='container py-5 text-center'><div class='alert alert-warning shadow-sm fw-bold'>Invalid assignment preview request.</div></div>");
     }
 
     $homeworkService = new HomeworkService($conn, $institution_id, $active_session_id ?: -1, (int)($_SESSION['user_id'] ?? 0));
@@ -230,7 +230,7 @@ if ($source === 'homework_submissions') {
         || ($active_session_id > 0 && !empty($homework['session_id']) && (int)$homework['session_id'] !== $active_session_id)
     ) {
         http_response_code(403);
-        die("<div class='container py-5 text-center'><div class='alert alert-danger shadow-sm fw-bold'>Access Denied: You can only preview homework you are allowed to review.</div></div>");
+        die("<div class='container py-5 text-center'><div class='alert alert-danger shadow-sm fw-bold'>Access Denied: You can only preview assignments you are allowed to review.</div></div>");
     }
 }
 

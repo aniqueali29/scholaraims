@@ -1,55 +1,6 @@
 <?php
-/**
- * ScholarAIMS - Examination Results & Sessional Marks Controller
- * Module E orchestration controller connecting ExamResultService & ExamPolicyService to presentation views.
- */
-
-ob_start();
-
-require_once __DIR__ . '/../includes/bootstrap.php';
-
-$isAjax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
-
-requireLogin($_SERVER['REQUEST_URI'] ?? null, $isAjax, ['success' => false, 'message' => 'Session expired. Please log in again.']);
-
-require_once(__DIR__ . '/../includes/ExamPolicyService.php');
-require_once(__DIR__ . '/../includes/ExamResultService.php');
-require_once(__DIR__ . '/../includes/SessionService.php');
-
-$institution = requireInstitutionApproval($conn);
-$institution_id = (int)$institution['id'];
-$user_role = $_SESSION['role'] ?? '';
-
-// Permission check
-$can_manage = checkPermission('exam_results');
-if (!$can_manage) {
-    if ($isAjax) {
-        header('Content-Type: application/json');
-        echo json_encode(['success' => false, 'message' => 'Access Denied: Insufficient permissions for Examination Results.']);
-        exit;
-    }
-    http_response_code(403);
-    die("Access Denied: Insufficient permissions.");
-}
-
-$policyService = new ExamPolicyService($conn, $institution_id);
-$resultService = new ExamResultService($conn, $institution_id);
-
-// Ensure default policy exists for the institution
-$defaultPolicy = $policyService->ensureDefaultPolicy();
-$policies = $policyService->getAllPolicies();
-$board_label = $policyService->getBoardLabel();
-
-$filters = $resultService->getExamResultFilters();
-$sessions = $filters['sessions'];
-$active_session_id = $filters['active_session_id'];
-$subjects = $filters['subjects'];
-
-if (empty($_SESSION['csrf_token'])) {
-    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-}
-$csrf_token = $_SESSION['csrf_token'];
-
-// Render View Layout
-require_once(__DIR__ . '/views/exam_results/layout.php');
-ob_end_flush();
+// Retired endpoint. Old bookmarks and open tabs must never reach the former result editor.
+http_response_code(410);
+header('Cache-Control: no-store');
+header('Content-Type: text/plain; charset=utf-8');
+exit('This editor has been retired. Open Academic Policies to manage exam results.');

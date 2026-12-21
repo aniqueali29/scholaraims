@@ -113,7 +113,7 @@ if (!$isSelf && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? ''
     $staff = StaffProfileService::getProfileData($conn, $target_id, $institution_id);
     if ($staff) {
         $auditService = new AuditEventService($conn);
-        $auditService->record([
+        if (!$auditService->record([
             'institution_id' => $institution_id,
             'actor_user_id' => isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null,
             'actor_email' => $admin_email,
@@ -131,9 +131,9 @@ if (!$isSelf && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? ''
                 'staff_name' => $staff['name'],
                 'staff_role' => $staff['role'] ?? null,
             ],
-        ]);
-        if (function_exists('logAdminAction')) {
-            logAdminAction($conn, $institution_id, $admin_email, "HR_DOSSIER_EXPORT", "Exported full HR record for: " . $staff['name'] . " (ID: " . $staff['id'] . ")");
+        ])) {
+            http_response_code(500);
+            exit('Unable to record the dossier export. Please try again.');
         }
 
         $safe_name = preg_replace('/[^a-zA-Z0-9]/', '_', $staff['name']);

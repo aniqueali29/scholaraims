@@ -12,7 +12,8 @@ if (!empty($data['is_emergency_blank'])) {
     return;
 }
 
-$isPaidInvoice = strtolower((string)($data['status'] ?? '')) === 'paid' || (float)($data['paid_amount'] ?? 0) >= (float)($data['total_amount'] ?? 0);
+$printPayableAmount = (float)($data['print_payable_amount'] ?? max(0, (float)($data['total_amount'] ?? 0) - (float)($data['paid_amount'] ?? 0)));
+$isPaidInvoice = $printPayableAmount <= 0.009;
 $containerClasses = 'page-container' . (!empty($is_bulk) ? ' bulk-invoice-page' : '');
 $invoiceSuffix = !empty($is_bulk) ? ('_' . (int)($data['invoice_id'] ?? ($voucher_index ?? 0))) : '';
 $activeSessionLabel = !empty($data['session_name']) ? $data['session_name'] : ($institution['active_session'] ?? 'Active');
@@ -33,9 +34,12 @@ $showDiscountBreakdown = $discountAmount > 0
     && (bool)array_intersect($billingModes, ['one_time', 'annual']);
 $grossAmount = (float)($data['total_amount'] ?? 0) + ($showDiscountBreakdown ? $discountAmount : 0);
 $displayVoucherNumber = (string)($data['display_voucher_number'] ?? $data['consumer_number'] ?? $data['voucher_no'] ?? $data['invoice_id']);
-$isEmergencyPaid = !empty($data['emergency_voucher_numbers']);
+$creditSourceReferences = (string)($data['credit_source_references'] ?? $data['emergency_voucher_numbers'] ?? '');
+$creditSourceTypes = (string)($data['credit_source_types'] ?? (!empty($data['emergency_voucher_numbers']) ? 'emergency_receipt' : ''));
+$isCreditPaid = $creditSourceReferences !== '';
+$isEmergencyPaid = $isCreditPaid && $creditSourceTypes === 'emergency_receipt';
+$paymentLabel = str_contains($creditSourceTypes, 'bank_suspense') ? 'Bank Student Credit' : ($isEmergencyPaid ? 'Emergency Voucher' : 'Cash at Bank');
 $carriedInstallments = $data['carried_installments'] ?? [];
-$printPayableAmount = (float)($data['print_payable_amount'] ?? $data['total_amount']);
 ?>
 <div class="<?php echo $containerClasses; ?>" style="--voucher-copy-count: <?php echo (int)$copyCount; ?>;">
     <?php foreach ($copies as $copy_name):
@@ -75,7 +79,7 @@ $printPayableAmount = (float)($data['print_payable_amount'] ?? $data['total_amou
             <div class="row-kv"><span class="key">Session:</span> <span class="val"><b><?php echo htmlspecialchars((string)$activeSessionLabel, ENT_QUOTES, 'UTF-8'); ?></b></span></div>
             <div class="row-kv"><span class="key">Issued Date:</span> <span class="val"><b><?php echo htmlspecialchars(formatDisplayDate($data['issue_date'] ?? null), ENT_QUOTES, 'UTF-8'); ?></b></span></div>
             <div class="row-kv"><span class="key">Due Date:</span> <span class="val"><b><?php echo htmlspecialchars(formatDisplayDate($data['due_date'] ?? null), ENT_QUOTES, 'UTF-8'); ?></b></span></div>
-            <div class="row-kv row-payment"><span class="key">Payment:</span> <span class="val"><b><?php echo $isEmergencyPaid ? 'Emergency Voucher' : 'Cash at Bank'; ?></b></span></div>
+            <div class="row-kv row-payment"><span class="key">Payment:</span> <span class="val"><b><?php echo htmlspecialchars($paymentLabel, ENT_QUOTES, 'UTF-8'); ?></b></span></div>
             <div class="row-kv row-student-name"><span class="key">Name:</span> <span class="val"><b><?php echo htmlspecialchars((string)($data['student_name'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></b></span></div>
             <div class="row-kv"><span class="key">ID/Roll:</span> <span class="val"><b><?php echo htmlspecialchars((string)($data['roll_no'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></b></span></div>
         </div>
@@ -175,7 +179,7 @@ $printPayableAmount = (float)($data['print_payable_amount'] ?? $data['total_amou
         
         <div class="meta-info">
             <?php if (!empty($data['voucher_no']) || !empty($data['consumer_number'])): ?>
-                <strong><?php echo $isEmergencyPaid ? 'System Ref' : 'Ref ID'; ?>: <?php echo htmlspecialchars((string)($data['consumer_number'] ?? $data['voucher_no']), ENT_QUOTES, 'UTF-8'); ?></strong><br>
+                <strong><?php echo $isCreditPaid ? 'System Ref' : 'Ref ID'; ?>: <?php echo htmlspecialchars((string)($data['consumer_number'] ?? $data['voucher_no']), ENT_QUOTES, 'UTF-8'); ?></strong><br>
             <?php endif; ?>
             By: <?php echo htmlspecialchars((string)($_SESSION['username'] ?? 'User'), ENT_QUOTES, 'UTF-8'); ?><br>
             For Bank related query / issue contact Administrator.<br>

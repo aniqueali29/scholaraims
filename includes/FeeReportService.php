@@ -434,13 +434,11 @@ class FeeReportService {
         return [date('Y-m-01'), date('Y-m-t')];
     }
 
-    /**
-     * Bank Reconciliation status report structure.
-     */
-    public static function getBankReconciliationReport(): array {
-        return [
-            'is_retired'             => true,
-            'status_message'         => 'Automated bank statement scroll reconciliation was retired in ScholarAIMS v4.3.0. Direct bank payments are recorded via Fee Invoices and reconciled in the General Ledger & Daybook.',
+    /** Active tenant-scoped bank reconciliation summary for the selected period. */
+    public static function getBankReconciliationReport(mysqli $conn, int $institutionId, string $startDate, string $endDate): array {
+        $report = [
+            'is_retired'             => false,
+            'status_message'         => 'Bank statement reconciliation is active. Uploads are staged for review before eligible rows are posted.',
             'total_batches'          => 0,
             'total_rows'             => 0,
             'matched_rows'           => 0,
@@ -450,11 +448,94 @@ class FeeReportService {
             'unmatched_rows'         => 0,
             'invalid_rows'           => 0,
             'exception_rows'         => 0,
+            'resolved_rows'          => 0,
+            'credited_rows'          => 0,
+            'refunded_rows'          => 0,
+            'rejected_rows'          => 0,
+            'pending_rows'           => 0,
             'total_bank_amount'      => 0.0,
             'total_posted_amount'    => 0.0,
+            'total_credited_amount'  => 0.0,
+            'total_refunded_amount'  => 0.0,
             'difference_amount'      => 0.0,
+            'is_truncated'           => false,
             'rows'                   => [],
         ];
+
+        $summary = $conn->prepare("SELECT COUNT(*) total_rows,COUNT(DISTINCT r.batch_id) total_batches,
+                    SUM(r.match_status='matched') matched_rows,SUM(r.match_status='posted') posted_rows,
+                    SUM(r.match_status='partial') partial_rows,SUM(r.match_status='duplicate') duplicate_rows,
+                    SUM(r.match_status='unmatched') unmatched_rows,SUM(r.match_status='invalid') invalid_rows,
+                    SUM(r.match_status IN ('duplicate','unmatched','invalid')) exception_rows,
+                    SUM(r.match_status='resolved') resolved_rows,
+                    SUM(sp.status='credited') credited_rows,SUM(sp.status='refunded' OR r.reversed_by IS NOT NULL) refunded_rows,
+                    SUM(sp.status='rejected') rejected_rows,
+                    SUM(r.posted_payment_id IS NULL AND r.match_status<>'resolved') pending_rows,
+                    COALESCE(SUM(CASE WHEN r.match_status<>'duplicate' AND COALESCE(sp.status,'')<>'rejected' THEN r.paid_amount ELSE 0 END),0) total_bank_amount,
+                    COALESCE(SUM(CASE WHEN r.reversed_by IS NOT NULL THEN 0 WHEN COALESCE(a.allocation_count,0)>0 THEN a.payment_amount WHEN p.status='captured' THEN p.amount ELSE 0 END),0) total_posted_amount,
+                    COALESCE(SUM(CASE WHEN COALESCE(a.allocation_count,0)>0 THEN a.credit_amount WHEN sp.status='credited' THEN sp.amount ELSE 0 END),0) total_credited_amount,
+                    COALESCE(SUM(CASE WHEN r.reversed_by IS NOT NULL THEN r.paid_amount WHEN COALESCE(a.allocation_count,0)>0 THEN a.refund_amount WHEN sp.status='refunded' THEN sp.amount ELSE 0 END),0) total_refunded_amount
+                FROM fee_bank_scroll_rows r
+                JOIN fee_bank_scroll_batches b ON b.id=r.batch_id AND b.institution_id=r.institution_id
+                LEFT JOIN fee_payments p ON p.id=r.posted_payment_id AND p.institution_id=r.institution_id
+                LEFT JOIN fee_payment_suspense sp ON sp.bank_scroll_row_id=r.id AND sp.institution_id=r.institution_id
+                LEFT JOIN (SELECT institution_id,bank_scroll_row_id,COUNT(*) allocation_count,
+                                  SUM(CASE WHEN allocation_type='payment' THEN amount ELSE 0 END) payment_amount,
+                                  SUM(CASE WHEN allocation_type='student_credit' THEN amount ELSE 0 END) credit_amount,
+                                  SUM(CASE WHEN allocation_type='refund' THEN amount ELSE 0 END) refund_amount
+                           FROM fee_bank_scroll_allocations GROUP BY institution_id,bank_scroll_row_id) a
+                  ON a.bank_scroll_row_id=r.id AND a.institution_id=r.institution_id
+                WHERE r.institution_id=?
+                  AND COALESCE(r.paid_date,b.statement_date,DATE(r.created_at)) BETWEEN ? AND ?");
+        if (!$summary) throw new RuntimeException('Unable to prepare the bank reconciliation summary.');
+        $summary->bind_param('iss', $institutionId, $startDate, $endDate);
+        if (!$summary->execute()) throw new RuntimeException('Unable to load the bank reconciliation summary.');
+        $totals = $summary->get_result()->fetch_assoc() ?: [];
+        $summary->close();
+        foreach (['total_batches','total_rows','matched_rows','posted_rows','partial_rows','duplicate_rows','unmatched_rows','invalid_rows','exception_rows','resolved_rows','credited_rows','refunded_rows','rejected_rows','pending_rows'] as $key) {
+            $report[$key] = (int)($totals[$key] ?? 0);
+        }
+        foreach (['total_bank_amount','total_posted_amount','total_credited_amount','total_refunded_amount'] as $key) {
+            $report[$key] = round((float)($totals[$key] ?? 0), 2);
+        }
+        $report['difference_amount'] = round($report['total_bank_amount'] - $report['total_posted_amount'] - $report['total_credited_amount'] - $report['total_refunded_amount'], 2);
+
+        $stmt = $conn->prepare("SELECT r.*, b.original_filename, b.statement_date,
+                    i.title AS invoice_title, s.name AS student_name, s.roll_no AS student_roll_no,
+                    sp.status AS suspense_status,sp.resolution_type,sp.resolution_reference,
+                    CASE WHEN r.reversed_by IS NOT NULL THEN 0 WHEN COALESCE(a.allocation_count,0)>0 THEN a.payment_amount WHEN p.status = 'captured' THEN p.amount ELSE 0 END AS posted_amount,
+                    CASE WHEN COALESCE(a.allocation_count,0)>0 THEN a.credit_amount WHEN sp.status='credited' THEN sp.amount ELSE 0 END AS credited_amount,
+                    CASE WHEN r.reversed_by IS NOT NULL THEN 'reversed' WHEN r.match_status='resolved' THEN COALESCE(sp.status,'resolved')
+                         WHEN r.posted_payment_id IS NULL THEN 'pending'
+                         WHEN p.status = 'captured' THEN 'posted' ELSE 'exception' END AS posting_status,
+                    r.created_at AS row_created_at
+                FROM fee_bank_scroll_rows r
+                JOIN fee_bank_scroll_batches b ON b.id = r.batch_id AND b.institution_id = r.institution_id
+                LEFT JOIN fee_invoices i ON i.id = r.matched_invoice_id AND i.institution_id = r.institution_id
+                LEFT JOIN students s ON s.id = i.student_id AND s.institution_id = i.institution_id
+                LEFT JOIN fee_payments p ON p.id = r.posted_payment_id AND p.institution_id = r.institution_id
+                LEFT JOIN fee_payment_suspense sp ON sp.bank_scroll_row_id=r.id AND sp.institution_id=r.institution_id
+                LEFT JOIN (SELECT institution_id,bank_scroll_row_id,COUNT(*) allocation_count,
+                                  SUM(CASE WHEN allocation_type='payment' THEN amount ELSE 0 END) payment_amount,
+                                  SUM(CASE WHEN allocation_type='student_credit' THEN amount ELSE 0 END) credit_amount
+                           FROM fee_bank_scroll_allocations GROUP BY institution_id,bank_scroll_row_id) a
+                  ON a.bank_scroll_row_id=r.id AND a.institution_id=r.institution_id
+                WHERE r.institution_id = ?
+                  AND COALESCE(r.paid_date, b.statement_date, DATE(r.created_at)) BETWEEN ? AND ?
+                ORDER BY r.id DESC LIMIT 1000");
+        if (!$stmt) throw new RuntimeException('Unable to prepare the bank reconciliation report.');
+        $stmt->bind_param('iss', $institutionId, $startDate, $endDate);
+        if (!$stmt->execute()) throw new RuntimeException('Unable to load the bank reconciliation report.');
+        $report['rows'] = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        foreach ($report['rows'] as &$row) {
+            $row['paid_amount'] = (float)($row['paid_amount'] ?? 0);
+            $row['posted_amount'] = (float)($row['posted_amount'] ?? 0);
+            $row['credited_amount'] = (float)($row['credited_amount'] ?? 0);
+        }
+        unset($row);
+        $report['is_truncated'] = $report['total_rows'] > count($report['rows']);
+        return $report;
     }
 
     /**
@@ -562,8 +643,8 @@ class FeeReportService {
                 'is_line_itemized'   => false,
             ],
             'bank_reconciliation' => [
-                'is_retired'             => true,
-                'status_message'         => 'Automated bank statement scroll reconciliation was retired in ScholarAIMS v4.3.0. Direct bank payments are recorded via Fee Invoices and reconciled in the General Ledger & Daybook.',
+                'is_retired'             => false,
+                'status_message'         => 'Bank statement reconciliation is active. Uploads are staged for review before eligible rows are posted.',
                 'total_batches'          => 0,
                 'total_rows'             => 0,
                 'matched_rows'           => 0,
@@ -1278,7 +1359,7 @@ class FeeReportService {
         $stmt->close();
 
         // 10. Bank Reconciliation & Bank Scroll Reporting (Phase 2)
-        $result['bank_reconciliation'] = self::getBankReconciliationReport();
+        $result['bank_reconciliation'] = self::getBankReconciliationReport($conn, $institutionId, $startDate, $endDate);
 
         // 11. General Ledger & Daybook Analytics (Phase 5)
         if ($includeLedgerAnalytics) {

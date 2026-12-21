@@ -182,6 +182,7 @@ window.FinanceModule = window.FinanceModule || {};
         document.querySelectorAll('#payModal .method-card').forEach(card => {
             card.classList.toggle('active', card.dataset.method === defaultMethod);
         });
+        window.updateBankClaimMode?.(defaultMethod);
         document.getElementById('payInvId').value = inv.id;
         document.getElementById('payStudentName').innerText = inv.student_name;
         const meta = document.getElementById('payStudentMeta');
@@ -226,10 +227,11 @@ window.FinanceModule = window.FinanceModule || {};
         const method = document.getElementById('selectedMethod')?.value || 'cash';
         const reference = document.getElementById('paymentTransactionRef')?.value.trim() || '';
         const documentedReady = isExcess && Boolean(documented?.checked) && method !== 'cash' && reference !== '';
-        panel?.classList.toggle('d-none', !isExcess);
+        const needsImmediateOverride = isExcess && method === 'cash';
+        panel?.classList.toggle('d-none', !needsImmediateOverride);
         otpWrap?.classList.toggle('d-none', documentedReady);
         if (otp) {
-            otp.required = isExcess && !documentedReady;
+            otp.required = needsImmediateOverride && !documentedReady;
             if (!isExcess) otp.value = '';
         }
         if (collectionHint && isExcess && documented?.checked) {
@@ -279,7 +281,9 @@ window.FinanceModule = window.FinanceModule || {};
             e.stopPropagation();
         }
         const form = e.target;
-        const btn = document.getElementById('bulkStandaloneBtn') || form.querySelector('button[type="submit"]');
+        const btn = form.querySelector('button[type="submit"]');
+        if (btn?.disabled) return false;
+        const unconfirmed = 'Payment not confirmed. Check payment history and bank reconciliation before retrying.';
         const originalText = btn ? btn.innerHTML : '';
 
         if (btn) {
@@ -293,18 +297,24 @@ window.FinanceModule = window.FinanceModule || {};
         fetch(window.ACTION_HUB, { method: 'POST', body: fd })
         .then(parseFeeResponse)
         .then(d => {
-            if (d.status === 'success') {
+            const claimId = Number(d?.claim_id);
+            const receiptId = Number(d?.payment_id);
+            const isClaim = Number.isSafeInteger(claimId) && claimId > 0;
+            if (d?.status === 'success' && (isClaim || (Number.isSafeInteger(receiptId) && receiptId > 0))) {
                 if (fm.payModal) fm.payModal.hide();
-                if (typeof showToast === 'function') showToast(d.message || 'Payment recorded', 'success');
+                const message = isClaim
+                    ? 'Bank claim #' + claimId + '. ' + (d.message || 'Check bank reconciliation before collecting again.')
+                    : 'Receipt #' + receiptId + '. ' + (d.message || 'Payment recorded.');
+                if (typeof showToast === 'function') showToast(message, isClaim ? 'warning' : 'success');
                 if (typeof loadModule === 'function') loadModule(window.MODULE_SELF);
             } else {
                 if (btn) { btn.disabled = false; btn.innerHTML = originalText; }
-                if (typeof showToast === 'function') showToast(d.message || 'Error recording payment', 'danger');
+                if (typeof showToast === 'function') showToast(d?.status === 'error' && d.message ? d.message + ' ' + unconfirmed : unconfirmed, 'danger');
             }
         }).catch(err => {
             if (btn) { btn.disabled = false; btn.innerHTML = originalText; }
             console.error("Payment Submission Error:", err);
-            if (typeof showToast === 'function') showToast('System Error: Failed to process payment record.', 'danger');
+            if (typeof showToast === 'function') showToast(unconfirmed, 'danger');
         });
 
         return false;
@@ -1708,7 +1718,7 @@ window.FinanceModule = window.FinanceModule || {};
     // --- Student Search ---
     var stdSearchTimer = null;
     var stdSearchRequestId = 0;
-    window.filterStudents = function(input) {
+    window.filterInvoiceStudents = function(input) {
         if (!input) return;
         const q = input.value;
         const list = document.getElementById('stdMatchList');
@@ -1744,7 +1754,7 @@ window.FinanceModule = window.FinanceModule || {};
                     students.forEach(s => {
                         const li = document.createElement('li');
                         li.className = 'list-group-item list-group-item-action cursor-pointer';
-                        li.addEventListener('click', () => selectStudent(s.id, s.name, s.class_name, s.roll_number, s.fee_plan_id));
+                        li.addEventListener('click', () => window.selectInvoiceStudent(s.id, s.name, s.class_name, s.roll_number, s.fee_plan_id));
                         const safeName = escapeHtml(s.name);
                         const safeClass = escapeHtml(s.class_name);
                         const safeRoll = escapeHtml(s.roll_number);
@@ -1765,7 +1775,7 @@ window.FinanceModule = window.FinanceModule || {};
         }, 300);
     };
 
-    window.selectStudent = function(id, name, cls, roll, planId) {
+    window.selectInvoiceStudent = function(id, name, cls, roll, planId) {
         document.getElementById('stdSearchInput').value = name + ' (Roll: ' + roll + ')';
         document.getElementById('hiddenStudentId').value = id;
         document.getElementById('stdDropdown').classList.add('d-none');
@@ -2044,7 +2054,19 @@ window.FinanceModule = window.FinanceModule || {};
             if (documented) documented.checked = false;
         }
         document.getElementById('paymentReferenceRequired')?.classList.toggle('d-none', !required);
+        window.updateBankClaimMode(val);
         window.updatePaymentOverridePanel();
+    };
+
+    window.updateBankClaimMode = function(method) {
+        const bank = method !== 'cash';
+        document.getElementById('bankClaimNotice')?.classList.toggle('d-none', !bank);
+        const button = document.getElementById('paymentSubmitButton');
+        if (button) {
+            button.innerHTML = bank && window.BANK_RECONCILIATION_REQUIRED
+                ? '<i class="fas fa-file-shield me-2"></i>SAVE VERIFICATION-PENDING CLAIM'
+                : '<i class="fas fa-check-circle me-2"></i>CONFIRM &amp; RECORD PAYMENT';
+        }
     };
 
     // --- Sort Table ---
@@ -2095,7 +2117,8 @@ window.FinanceModule = window.FinanceModule || {};
 
         const executeNav = async () => {
             const currentFragment = document.getElementById('invoice-list-fragment');
-            if (!currentFragment || typeof window.fetch !== 'function') {
+            if (!currentFragment || (input && !input.isConnected)) return;
+            if (typeof window.fetch !== 'function') {
                 if (typeof loadModule === 'function') loadModule(url);
                 else window.location.href = url;
                 return;
@@ -2121,6 +2144,7 @@ window.FinanceModule = window.FinanceModule || {};
                 const nextFragment = documentFragment.getElementById('invoice-list-fragment');
                 if (!nextFragment) throw new Error('Invoice refresh returned an invalid response.');
 
+                if (!currentFragment.isConnected || controller.signal.aborted) return;
                 currentFragment.replaceWith(nextFragment);
                 window.currentPage = Number(nextFragment.dataset.currentPage || page);
                 window.currentLimit = Number(nextFragment.dataset.currentLimit || window.currentLimit || 25);
@@ -2762,7 +2786,7 @@ window.FinanceModule = window.FinanceModule || {};
                         const targets = new Map();
                         d.payments.forEach(pay => {
                             if (pay.is_snapshot || pay.is_collection_correction || !pay.id) return;
-                            const isEmergency = pay.payment_method === 'student_credit' && pay.student_credit_id;
+                            const isEmergency = pay.payment_method === 'student_credit' && pay.student_credit_id && pay.student_credit_source_type === 'emergency_receipt';
                             if (pay.payment_method === 'student_credit' && !isEmergency) return;
                             const requestKey = String(pay.request_key || '').replace(/#\d+$/, '');
                             const key = isEmergency ? `credit:${pay.student_credit_id}` : `payment:${requestKey || pay.id}`;
@@ -3706,7 +3730,7 @@ window.FinanceModule = window.FinanceModule || {};
             window.currentLimit = Number(el.value || 25);
             return window.searchInvoices(null, 1);
         }
-        if (['filterSession', 'filterDeptTech', 'filterStatus', 'filterRecordType'].includes(el.id)) return window.searchInvoices(e);
+        if (el.matches('select[data-invoice-filter-default]')) return window.searchInvoices(e);
         if (el.id === 'selectAllInvoices') return window.toggleAllInvoices(el);
         if (el.id === 'selectAllPromiseCandidates') {
             document.querySelectorAll('.promise-candidate-check:not(:disabled)').forEach(input => { input.checked = el.checked; });
@@ -3748,9 +3772,9 @@ window.FinanceModule = window.FinanceModule || {};
             e.preventDefault();
             return window.searchInvoices(e);
         }
-        if (e.target.id === 'stdSearchInput') {
+        if (e.target.matches('#createInvoiceForm #stdSearchInput')) {
             e.preventDefault();
-            return window.filterStudents(e.target);
+            return window.filterInvoiceStudents(e.target);
         }
     };
 
@@ -3764,8 +3788,8 @@ window.FinanceModule = window.FinanceModule || {};
             e.target.parentElement?.querySelector('.btn-search-clear')?.classList.toggle('is-visible', !!e.target.value);
             return;
         }
-        if (e.target && e.target.id === 'stdSearchInput') {
-            return window.filterStudents(e.target);
+        if (e.target && e.target.matches('#createInvoiceForm #stdSearchInput')) {
+            return window.filterInvoiceStudents(e.target);
         }
     };
 

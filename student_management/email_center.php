@@ -42,6 +42,7 @@ $service = new EmailCenterService($conn, $institution_id);
 if ($isApiRequest) {
     header('Content-Type: application/json');
     $action = $_GET['action'] ?? $_POST['action'] ?? '';
+    requirePageAction('email_center', $action);
 
     $mutationActions = ['process_queue', 'retry', 'retry_log', 'retry_failed', 'cancel'];
     if (in_array($action, $mutationActions, true) && $_SERVER['REQUEST_METHOD'] !== 'POST') {

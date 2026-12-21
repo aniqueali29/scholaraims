@@ -58,6 +58,23 @@ class FeeInvoiceService {
         $this->concessionService = $concessionService ?? new FeeConcessionService($this->conn, $this->institutionId);
     }
 
+    /** Retain the original challan reference inside the validated historical import transaction. */
+    public function createHistoricalInvoice(int $student, string $ref, string $issued, string $due, float $total, int $actor): int {
+        if (!$this->activeSessionId || $this->institutionId <= 0 || $actor <= 0 || $total <= 0) {
+            throw new DomainException('Invalid historical invoice scope or amount.');
+        }
+        $title = 'Historical challan ' . $ref;
+        $token = bin2hex(random_bytes(32));
+        $stmt = $this->conn->prepare('INSERT INTO fee_invoices
+            (institution_id,session_id,student_id,consumer_number,title,issued_at,due_date,total_amount,issued_by,token)
+            SELECT institution_id,session_id,id,?,?,?,?,?,?,? FROM students
+            WHERE institution_id=? AND session_id=? AND id=?');
+        $stmt->bind_param('ssssdisiii', $ref, $title, $issued, $due, $total, $actor, $token,
+            $this->institutionId, $this->activeSessionId, $student);
+        if (!$stmt->execute() || $stmt->affected_rows !== 1) throw new RuntimeException('Historical invoice creation failed.');
+        return (int)$stmt->insert_id;
+    }
+
     /**
      * Get next dedicated challan sequence number based on institution scope
      */
@@ -439,7 +456,9 @@ class FeeInvoiceService {
             $periodSource = $selectedPlanItemIds === null ? 'all' : implode(',', array_values(array_unique(array_map('intval', $selectedPlanItemIds))));
             $billingContext = [
                 'assignment_id' => $contextAssignmentId,
-                'billing_period_key' => 'manual:' . $dueDate . ':' . substr(hash('sha256', $periodSource), 0, 16),
+                // VARCHAR(32) leaves 14 characters after manual:YYYY-MM-DD:.
+                // Match the prefix already stored by installations that truncated longer keys.
+                'billing_period_key' => 'manual:' . $dueDate . ':' . substr(hash('sha256', $periodSource), 0, 14),
                 'charge_amount' => $amount,
                 'title' => $title,
             ];
@@ -4280,6 +4299,9 @@ class FeeInvoiceService {
     }
 
     public function bulkMarkPaid(array $ids, int $userId, string $userEmail, array $institution, string $method = 'cash', ?string $paymentDate = null, ?string $notes = null, ?string $transactionRef = null, array $payer = []): array {
+        if (PaymentMethodService::isBankMethod($method)) {
+            return ['status' => 'error', 'message' => 'Bank and voucher payments must be submitted individually for bank verification before they can be posted.'];
+        }
         $method = PaymentMethodService::normalize($method);
         if (!PaymentMethodService::isAllowed($method)) {
             return ['status' => 'error', 'message' => 'Invalid payment method selected.'];

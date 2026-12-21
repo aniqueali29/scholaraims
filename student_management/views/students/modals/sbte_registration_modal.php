@@ -11,8 +11,20 @@ $sbteReadOnly = empty($can_manage_examination_students);
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form id="sbteRegistrationForm">
+            <form id="sbteRegistrationForm" class="d-flex flex-column overflow-hidden">
                 <div class="modal-body p-4">
+                    <div id="sbteLocked" hidden class="alert alert-info">
+                        This dispatch is locked.
+                        <?php if (!empty($can_request_dispatch)): ?>
+                        <button type="button" class="btn btn-outline-primary rounded-pill ms-2" id="sbtePropose">Request correction</button>
+                        <?php endif; ?>
+                    </div>
+                    <div id="sbteReasonBox" hidden class="mb-3">
+                        <label class="form-label fw-semibold" for="sbteReason">Reason for correction</label>
+                        <textarea class="form-control" id="sbteReason" name="note" maxlength="500" rows="2"></textarea>
+                        <div class="form-text">Edit the record below. Turning off Sent proposes a reversal to Received. Another reviewer must approve any change.</div>
+                    </div>
+                    <fieldset id="sbteDetails" class="m-0 p-0 border-0">
                     <input type="hidden" id="sbteStudentId" name="student_id">
                     <input type="hidden" id="sbteSessionId" name="session_id">
 
@@ -102,6 +114,7 @@ $sbteReadOnly = empty($can_manage_examination_students);
                             </div>
                         </div>
                     </div>
+                    </fieldset>
                     <?php if ($sbteReadOnly): ?>
                     <div class="alert alert-light border mt-4 mb-0"><i class="fas fa-eye me-2 text-primary"></i>This SBTE record is read-only for your account.</div>
                     <?php endif; ?>

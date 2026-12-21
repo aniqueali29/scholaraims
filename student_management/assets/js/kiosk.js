@@ -191,6 +191,11 @@
             } else if (action === 'stop-camera') {
                 stopCamera();
             } else if (action === 'offline-status') {
+                const reviewLink = document.getElementById('offlineAttendanceApp');
+                if (reviewLink && !reviewLink.hidden && reviewLink.hash === '#needs-review') {
+                    reviewLink.click();
+                    return;
+                }
                 window.SAOfflineAttendance?.syncPending().catch(error => {
                     showScanResult({ success: false, message: error.message || 'Offline synchronization failed.' });
                 });
@@ -1019,8 +1024,15 @@
         const detail = event.detail || {};
         const label = status.querySelector('span');
         const syncDelayed = Number(detail.pending || 0) > 0 && Number(detail.oldestPendingAgeMs || 0) >= 10 * 60 * 1000;
+        const review = Number(detail.review || 0);
+        const reviewLink = document.getElementById('offlineAttendanceApp');
+        if (reviewLink) reviewLink.hash = review > 0 ? 'needs-review' : '';
         status.classList.remove('btn-outline-secondary', 'btn-outline-success', 'btn-outline-warning', 'btn-outline-danger');
-        if (!detail.online) {
+        if (review > 0) {
+            status.classList.add('btn-outline-danger');
+            status.title = 'Review rejected attendance scans';
+            if (label) label.textContent = (detail.online ? '' : 'Offline • ') + review + ' need review';
+        } else if (!detail.online) {
             status.classList.add('btn-outline-warning');
             status.title = 'Synchronize attendance saved on this device';
             if (label) label.textContent = `Offline • ${detail.pending || 0} saved`;

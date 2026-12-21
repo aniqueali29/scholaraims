@@ -409,8 +409,8 @@ class FeeService {
     /**
      * Void Payment
      */
-    public function voidPayment(int $paymentId, string $userEmail, int $actorUserId = 0): array {
-        return $this->paymentService->voidPayment($paymentId, $userEmail, $actorUserId);
+    public function voidPayment(int $paymentId, string $userEmail, int $actorUserId = 0, string $reason = ''): array {
+        return $this->paymentService->voidPayment($paymentId, $userEmail, $actorUserId, $reason);
     }
 
     public function adjustPaymentDate(int $paymentId, string $newDate, string $reason, int $actorUserId, string $actorEmail): array {

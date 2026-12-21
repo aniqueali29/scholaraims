@@ -15,7 +15,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
     <?php include __DIR__ . '/stats.php'; ?>
 
     <!-- Progress Indicator -->
-    <?php include __DIR__ . '/progress.php'; ?>
+    <?php if (!empty($attData['total_rows'])) include __DIR__ . '/progress.php'; ?>
 
     <!-- History Table -->
     <?php include __DIR__ . '/table.php'; ?>

@@ -52,15 +52,16 @@ $action = trim($_REQUEST['action'] ?? '');
 // Action-aware RBAC gating. Role names never override explicit user permissions.
 $hasLifecyclePerm = checkPermission('admission_lifecycle');
 $hasViewHistory = checkPermission('view_lifecycle_history');
-$hasRefundPerm = checkPermission('issue_refund') || checkPermission('finance');
+$hasRefundPerm = checkPermission('issue_refund');
+$canViewRollHistory = $hasLifecyclePerm || $hasViewHistory;
 
 $isAuthorized = false;
-if (in_array($action, ['issue_refund', 'calculate_refund_breakdown'], true)) {
+if ($action === 'issue_refund') {
     $isAuthorized = $hasRefundPerm;
-} elseif (in_array($action, ['get_refund_history'], true)) {
-    $isAuthorized = $hasRefundPerm || $hasViewHistory;
-} elseif (in_array($action, ['get_admission_details', 'search_roll_history'], true)) {
-    $isAuthorized = $hasLifecyclePerm || $hasViewHistory || $hasRefundPerm;
+} elseif ($action === 'search_roll_history') {
+    $isAuthorized = $canViewRollHistory;
+} elseif ($action === 'get_admission_details') {
+    $isAuthorized = $canViewRollHistory || $hasRefundPerm;
 } else {
     // Lifecycle mutation actions (freeze, cancel, transfer, etc.)
     $isAuthorized = $hasLifecyclePerm;
@@ -115,7 +116,9 @@ try {
 
             if ($currentAdm) {
                 $statusHistory = $admService->getAdmissionStatusHistory((int)$currentAdm['id']);
-                $rollHistory = $admService->getAdmissionRollHistory((int)$currentAdm['id']);
+                if ($canViewRollHistory) {
+                    $rollHistory = $admService->getAdmissionRollHistory((int)$currentAdm['id']);
+                }
                 $refunds = $refundService->getAdmissionRefunds((int)$currentAdm['id']);
                 $pendingShiftTransfer = $transferService->getPendingShiftTransferForAdmission((int)$currentAdm['id']);
                 $pendingTechnologyTransfer = $transferService->getPendingTechnologyTransferForAdmission((int)$currentAdm['id']);
@@ -269,7 +272,7 @@ try {
             $admissionId = (int)($_POST['admission_id'] ?? 0);
             $refundAmount = (float)($_POST['refund_amount'] ?? 0);
 
-            if ($refundAmount > 0 && !checkPermission('issue_refund') && !checkPermission('finance')) {
+            if ($refundAmount > 0 && !checkPermission('issue_refund')) {
                 http_response_code(403);
                 echo json_encode(['success' => false, 'error' => 'FORBIDDEN', 'message' => 'Financial permissions required to authorize admission refunds.']);
                 exit;
@@ -514,7 +517,7 @@ try {
         }
 
         case 'change_roll_number': {
-            if (!checkPermission('transfer_student') && !checkPermission('admit_card_builder')) {
+            if (!checkPermission('roll_correction')) {
                 http_response_code(403);
                 echo json_encode(['success' => false, 'error' => 'FORBIDDEN', 'message' => 'Permission required to change roll numbers.']);
                 exit;
@@ -530,11 +533,6 @@ try {
         }
 
         case 'issue_refund': {
-            if (!checkPermission('issue_refund') && !checkPermission('finance')) {
-                http_response_code(403);
-                echo json_encode(['success' => false, 'error' => 'FORBIDDEN', 'message' => 'Financial permissions required to authorize admission refunds.']);
-                exit;
-            }
 
             $admissionId = (int)($_POST['admission_id'] ?? 0);
             $res = $refundService->issueRefund($admissionId, [
@@ -553,11 +551,6 @@ try {
         }
 
         case 'search_roll_history': {
-            if (!checkPermission('view_lifecycle_history') && !checkPermission('admission_lifecycle')) {
-                http_response_code(403);
-                echo json_encode(['success' => false, 'error' => 'FORBIDDEN', 'message' => 'Permission required to search roll history.']);
-                exit;
-            }
 
             $query = trim($_GET['query'] ?? '');
             $results = $admService->searchByRollNumber($query);
@@ -566,6 +559,7 @@ try {
         }
 
         default:
+            http_response_code(400);
             echo json_encode(['success' => false, 'error' => 'UNKNOWN_ACTION', 'message' => "Unknown lifecycle action: '$action'"]);
             exit;
     }

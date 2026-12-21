@@ -30,11 +30,11 @@ $raw_session_id  = $institution['active_session_id'] ?? null;
 
 $can_view_fee_reports = checkPermission('fee_reports') || checkPermission('finance');
 if (!$can_view_fee_reports) {
+    http_response_code(403);
     if (isset($_GET['ajax']) || isset($_POST['ajax'])) {
         header('Content-Type: application/json');
         die(json_encode(['status' => 'error', 'message' => 'Access Denied.']));
     }
-    http_response_code(403);
     die("Access Denied.");
 }
 

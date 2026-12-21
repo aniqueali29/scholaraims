@@ -49,12 +49,14 @@ if ($selectedRunId > 0) {
                 <i class="fas fa-sliders-h me-1"></i>Configure PF Rates
             </button>
             <?php if ($selectedRunId > 0): ?>
-                <a href="payroll.php?action=export_pf_schedule_csv&run_id=<?= $selectedRunId ?>" class="btn btn-sm btn-outline-success rounded-pill px-3 shadow-sm">
-                    <i class="fas fa-file-csv me-1"></i>Export Schedule CSV
-                </a>
-                <a href="print_payroll_sheet.php?type=pf&run_id=<?= $selectedRunId ?>" target="_blank" class="btn btn-sm btn-primary rounded-pill px-3 shadow-sm">
-                    <i class="fas fa-print me-1"></i>Print PF Sheet
-                </a>
+                <?php if ($canExportPayroll): ?>
+                    <a href="payroll.php?action=export_pf_schedule_csv&run_id=<?= $selectedRunId ?>" class="btn btn-sm btn-outline-success rounded-pill px-3 shadow-sm">
+                        <i class="fas fa-file-csv me-1"></i>Export Schedule CSV
+                    </a>
+                    <a href="print_payroll_sheet.php?type=pf&run_id=<?= $selectedRunId ?>" target="_blank" class="btn btn-sm btn-primary rounded-pill px-3 shadow-sm">
+                        <i class="fas fa-print me-1"></i>Print PF Sheet
+                    </a>
+                <?php endif; ?>
             <?php endif; ?>
         </div>
     </div>
@@ -150,11 +152,11 @@ if ($selectedRunId > 0) {
                             <td class="px-3 text-muted"><?= $sr++ ?></td>
                             <td class="px-3">
                                 <div class="fw-bold text-dark"><?= htmlspecialchars($item['staff_name']) ?></div>
-                                <div class="small text-muted">Code: <?= htmlspecialchars($item['employee_code']) ?> | CNIC: <?= htmlspecialchars($item['cnic_no']) ?></div>
+                                <div class="small text-muted">Code: <?= htmlspecialchars($item['employee_code'] ?? '-') ?> | CNIC: <?= htmlspecialchars($item['cnic_no'] ?? '-') ?></div>
                             </td>
                             <td class="px-3">
-                                <div><?= htmlspecialchars($item['designation']) ?></div>
-                                <div class="small text-muted"><?= htmlspecialchars($item['department']) ?></div>
+                                <div><?= htmlspecialchars($item['designation'] ?? '-') ?></div>
+                                <div class="small text-muted"><?= htmlspecialchars($item['department'] ?? '-') ?></div>
                             </td>
                             <td class="px-3 text-end fw-bold">
                                 <?= $currency ?> <?= number_format((float)$item['basic_salary'], 2) ?>

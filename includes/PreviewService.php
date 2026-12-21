@@ -52,7 +52,7 @@ class PreviewService {
             return null;
         }
         if (in_array($source, ['global_attendance', 'global_session_details'], true)
-            && !hasInstitutionWideAcademicScopeForRole((string)($_SESSION['role'] ?? ''))) {
+            && !hasInstitutionWideScannerScope()) {
             return null;
         }
 
@@ -1457,7 +1457,7 @@ class PreviewService {
         $className = $params['class_name'] ?? '';
         $section = $params['section'] ?? '';
 
-        $res = $attendanceService->getGlobalAttendanceDetails($date, $className, $section, (int)($params['technology_id'] ?? 0), (int)($params['student_id'] ?? 0));
+        $res = $attendanceService->getGlobalAttendanceDetails($date, $className, $section, (int)($params['technology_id'] ?? 0), (int)($params['student_id'] ?? 0), !empty($params['general_only']));
         $rows = $res['students'] ?? [];
         $filtered = isset($params['visible_students']);
         if ($filtered) {
@@ -1486,11 +1486,13 @@ class PreviewService {
             ['key' => 'status', 'label' => 'Status', 'type' => 'status']
         ];
 
+        $programCount = count(array_unique(array_column($rows, 'technology_id')));
+        $programLabel = $programCount > 1 ? "$programCount programs" : ($rows[0]['tech_name'] ?? '');
         return [
             'source' => 'global_session_details',
             'doc_type' => $docType,
             'title' => 'Gate Scanner Session Details',
-            'subtitle' => ($filtered ? 'Filtered rows · ' : 'Full register · ') . ($rows[0]['tech_name'] ?? '') . " · Class $className $section - " . date('M d, Y', strtotime($date)),
+            'subtitle' => ($filtered ? 'Filtered rows · ' : 'Full register · ') . $programLabel . " · Class $className $section - " . date('M d, Y', strtotime($date)),
             'institution_name' => $institutionName,
             'filename' => 'gate_attendance_' . preg_replace('/[^a-zA-Z0-9]/', '_', $className . '_' . $section . '_' . $date),
             'columns' => $columns,
@@ -1571,8 +1573,8 @@ class PreviewService {
         return [
             'source' => 'homework_submissions',
             'doc_type' => $docType,
-            'title' => 'Homework Submissions',
-            'subtitle' => (string)($homework['title'] ?? 'Homework Review'),
+            'title' => 'Assignment Submissions',
+            'subtitle' => (string)($homework['title'] ?? 'Assignment Review'),
             'institution_name' => $institutionName,
             'filename' => 'homework_submissions_' . $homeworkId . '_' . date('Y-m-d_His'),
             'columns' => $columns,

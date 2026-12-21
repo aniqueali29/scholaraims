@@ -156,9 +156,11 @@ $renderInvoiceRow = function(array $inv, bool $isChild = false, $parentGroupId =
                                 <i class="fas fa-hand-holding-usd"></i><span class="invoice-btn-label">Collect</span>
                             </button>
                         <?php endif; ?>
+                        <?php if (!empty($inv['token'])): ?>
                         <button class="btn btn-sm btn-white text-dark border rounded-circle shadow-sm btn-action-sm invoice-btn-print" data-fee-action="print-challan" data-token="<?php echo htmlspecialchars($inv['token'], ENT_QUOTES, 'UTF-8'); ?>" title="Print Challan" data-tour="inv-row-challan">
                             <i class="fas fa-print"></i><span class="invoice-btn-label">Challan</span>
                         </button>
+                        <?php endif; ?>
                         <div class="dropdown d-inline-block invoice-action-dropdown-wrap">
                             <button class="btn btn-sm btn-white text-secondary border rounded-circle shadow-sm btn-action-sm dropdown-toggle no-caret invoice-btn-more" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="More Options" data-tour="inv-row-more">
                                 <i class="fas fa-ellipsis-v"></i><span class="invoice-btn-label">More</span>
@@ -247,7 +249,7 @@ $renderAdmissionVoucherRow = function(array $row) use ($renderDatesCell, $can_ma
                         <?php elseif ($isLinked && !empty($row['linked_roll_no'])): ?>
                             <span class="badge bg-light text-dark border font-monospace"><?php echo htmlspecialchars((string)$row['linked_roll_no'], ENT_QUOTES, 'UTF-8'); ?></span>
                         <?php else: ?>
-                            <span class="badge bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25">Pending Verification</span>
+                            <span class="badge bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25"><?php echo $status === 'paid' ? 'Ready for Admission' : 'Form Fee Outstanding'; ?></span>
                         <?php endif; ?>
                         <?php if (!empty($row['session_name'])): ?>
                             <span class="invoice-meta-dot">&bull;</span> <span><?php echo htmlspecialchars((string)$row['session_name'], ENT_QUOTES, 'UTF-8'); ?></span>

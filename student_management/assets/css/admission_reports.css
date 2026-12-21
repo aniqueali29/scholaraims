@@ -187,6 +187,19 @@
     grid-template-columns: repeat(2, minmax(140px, 1fr)) repeat(3, minmax(150px, 1.1fr)) minmax(120px, 0.8fr) 110px;
 }
 
+/* SBTE reports share the shell with a collapsible sidebar. */
+:is(#sbteReportFilters,#sbteSummaryFilters) {
+    grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));
+}
+:is(#sbteReportFilters,#sbteSummaryFilters) :is(.comparison-field,.form-control,.form-select) {
+    min-width:0;
+}
+.sbte-report-page .page-actions {justify-content:flex-end}
+@media (max-width:767.98px) {
+    .sbte-report-page .page-actions > * {flex:1 1 12rem}
+    .sbte-report-page .page-actions .dropdown-toggle {width:100%}
+}
+
 .workflow-filter-grid {
     display: grid;
     grid-template-columns: repeat(6, minmax(130px, 1fr));
@@ -578,12 +591,15 @@
     min-width: 1080px;
 }
 
+.program-funnel-table th,
+.program-funnel-table td,
 .funnel-table th,
 .funnel-table td {
     padding-left: 0.55rem;
     padding-right: 0.55rem;
 }
 
+.program-funnel-table thead th,
 .funnel-table thead th {
     line-height: 1.15;
     overflow-wrap: anywhere;

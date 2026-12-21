@@ -93,16 +93,10 @@ if (!function_exists('numberToWords')) {
 $refId = isset($_GET['ref_id']) ? trim($_GET['ref_id']) : (isset($_GET['ref']) ? trim($_GET['ref']) : '');
 if (empty($refId)) die("Reference ID required");
 
-// Security: Lock PREVIEW mode to admin/staff sessions only
-if ($refId === 'PREVIEW' && (empty($_SESSION['user_id']) || ($_SESSION['role'] ?? '') === 'student')) {
-    die("Unauthorized access to preview mode");
-}
-
 // 2. Fetch Submission + Institution Data
 $data = null;
 if ($refId === 'PREVIEW') {
-    $instRes = $conn->query("SELECT * FROM institutions LIMIT 1");
-    $inst = $instRes->fetch_assoc();
+    $inst = requireRegistrationPreviewInstitution($conn, 'registration_form');
     $data = array_merge($inst, [
         'id' => 'TEMP',
         'amount' => $inst['registration_fee'] ?? 0,
@@ -114,7 +108,7 @@ if ($refId === 'PREVIEW') {
     $institution = resolveRegistrationInstitution($conn);
     if (!$institution) die("Registration portal not found");
     $institutionId = (int)$institution['id'];
-    $stmt = $conn->prepare("SELECT s.*, ses.name AS session_name, inst.institution_name, inst.phone, inst.bank_name, inst.account_title, inst.account_number, inst.challan_instructions, inst.voucher_logo_url, inst.logo_path
+    $stmt = $conn->prepare("SELECT s.*, ses.name AS session_name, inst.institution_name, inst.phone, inst.bank_name, inst.account_title, inst.account_number, inst.challan_instructions, inst.voucher_logo_url, inst.logo_path, inst.currency_symbol, inst.currency_name
                           FROM reg_submissions s
                           JOIN academic_sessions ses ON s.session_id = ses.id AND ses.institution_id = ?
                           JOIN institutions inst ON ses.institution_id = inst.id
@@ -269,10 +263,8 @@ if (!empty($raw_logo)) {
     }
 }
 
-$currencyRes = $conn->query("SELECT currency_symbol, currency_name FROM institutions LIMIT 1");
-$currencyRow = ($currencyRes && $currencyRes->num_rows > 0) ? $currencyRes->fetch_assoc() : [];
-$INST_CURRENCY_SYMBOL = !empty($currencyRow['currency_symbol']) ? $currencyRow['currency_symbol'] : 'Rs.';
-$INST_CURRENCY_NAME   = !empty($currencyRow['currency_name'])   ? $currencyRow['currency_name']   : 'Rupees';
+$INST_CURRENCY_SYMBOL = !empty($data['currency_symbol']) ? $data['currency_symbol'] : 'Rs.';
+$INST_CURRENCY_NAME   = !empty($data['currency_name']) ? $data['currency_name'] : 'Rupees';
 
 $amount_in_words = numberToWords($data['amount'], $INST_CURRENCY_NAME);
 $copies = ['Bank Copy', 'Office Copy', 'Student/Cust File Copy', 'Student/Customer Copy'];

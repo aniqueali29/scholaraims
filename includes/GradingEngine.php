@@ -578,7 +578,12 @@ class GradingEngine {
             }
         }
 
-        // 2. Query explicit scheme assignments prioritized by class, technology, and session scope
+        return self::resolveAudienceScheme($conn,$institutionId,$sessionId,$studentClass,$studentTech);
+    }
+
+    public static function resolveAudienceScheme(mysqli $conn,int $institutionId,int $sessionId,string $studentClass,int $studentTech): ?int
+    {
+        // Query explicit scheme assignments prioritized by class, technology, and session scope
         if ($institutionId > 0) {
             $sql = "SELECT a.scheme_id,
                            (CASE

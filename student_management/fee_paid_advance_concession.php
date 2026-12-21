@@ -4,9 +4,9 @@ require_once __DIR__ . '/../includes/bootstrap.php';
 requireLogin($_SERVER['REQUEST_URI'] ?? null);
 require_once __DIR__ . '/../includes/FeeExemptionService.php';
 
-if (!checkPermission('admission_lifecycle') || !checkPermission('fee_invoices')) {
+if (!checkPermission('paid_concession_correct') || !checkPermission('admission_lifecycle') || !checkPermission('fee_invoices')) {
     http_response_code(403);
-    exit('Access denied: admission and invoice permissions are required.');
+    exit('Access denied: paid concession correction, admission and invoice permissions are required.');
 }
 $institution = requireInstitutionApproval($conn);
 $institutionId = (int)$institution['id'];

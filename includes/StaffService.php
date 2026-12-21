@@ -15,6 +15,7 @@ require_once(__DIR__ . '/StaffPasswordTokenService.php');
 require_once(__DIR__ . '/FeeService.php');
 require_once(__DIR__ . '/DesignationService.php');
 require_once(__DIR__ . '/RolePermissionCatalog.php');
+require_once(__DIR__ . '/RoleService.php');
 
 class StaffService {
     private mysqli $conn;
@@ -239,7 +240,7 @@ class StaffService {
             'available_designations'    => $this->getAvailableDesignations($institutionId),
             'designation_master_list'   => $this->getDesignationMasterList($institutionId),
             'full_modules_list'         => self::FULL_MODULES_LIST,
-            'permission_categories'     => self::PERMISSION_CATEGORIES,
+            'permission_categories'     => self::assignableCategories($_SESSION['role'] ?? '', (array)($_SESSION['permissions'] ?? [])),
             'filters'                   => [
                 'role'        => $roleFilter,
                 'dept'        => $deptFilter,
@@ -626,6 +627,9 @@ class StaffService {
         $email          = trim(strtolower($data['email'] ?? ''));
         $username       = strtolower(trim((string)($data['username'] ?? ($currUser['username'] ?? ''))));
         $role           = strtolower(trim($data['role'] ?? $currUser['role']));
+        if ($role !== strtolower(trim($currUser['role'])) && !checkPermission('staff_access')) {
+            return ['success' => false, 'message' => 'Assign staff roles permission required.'];
+        }
         $phone          = trim($data['phone'] ?? '');
         $staffDepartmentId = array_key_exists('staff_department_id', $data)
             ? (int)$data['staff_department_id']
@@ -644,7 +648,8 @@ class StaffService {
             }
         }
         $employmentType = $this->normalizeEmploymentType($data['employment_type'] ?? '');
-        $baseSalary     = !empty($data['base_salary']) ? (float)$data['base_salary'] : 0.00;
+        $baseSalary     = checkPermission('payroll_config') && checkPermission('payroll')
+            ? (float)($data['base_salary'] ?? $currUser['base_salary']) : $currUser['base_salary'];
         $joiningDate    = !empty($data['joining_date']) ? $data['joining_date'] : $currUser['joining_date'];
         $cnic           = trim($data['cnic'] ?? '');
         $dob            = !empty($data['dob']) ? $data['dob'] : null;
@@ -726,7 +731,7 @@ class StaffService {
 
         $staffStatus = $currUser['staff_status'] ?? 'active';
         $blocked = (int)($currUser['blocked'] ?? 0);
-        if (isset($data['staff_status'])) {
+        if (isset($data['staff_status']) && checkPermission('staff_status_manage')) {
             $candidateStatus = strtolower(trim($data['staff_status']));
             if (in_array($candidateStatus, ['active', 'inactive', 'left'], true)) {
                 $staffStatus = $candidateStatus;
@@ -840,7 +845,7 @@ class StaffService {
         }
 
         $staff['technology_ids'] = $techIds;
-        $staff['permissions'] = $perms;
+        $staff['permissions'] = RolePermissionCatalog::canonicalGrants($perms);
         $staff['permissions_inherited'] = $permissionsInherited;
 
         return ['success' => true, 'data' => $staff];
@@ -883,7 +888,9 @@ class StaffService {
             'fee_invoice_issue' => 'Issue fee invoices and challans',
             'fee_payment_collect' => 'Record student fee payments',
             'admission_collect_fees' => 'Collect admission fees',
+            'bank_reconciliation_approve' => 'Approve bank statements',
             'bank_reconciliation_post' => 'Post bank reconciliations',
+            'bank_reconciliation_reject' => 'Reject bank credits with evidence',
             'fee_payment_reverse' => 'Reverse payments',
             'fee_invoice_discount' => 'Apply invoice discounts',
             'approve_fee_exemption' => 'Approve fee concessions',
@@ -912,6 +919,14 @@ class StaffService {
         ];
     }
 
+    public static function assignableCategories(string $role, array $permissions): array {
+        $allowed = array_diff(RoleService::getAssignablePermissions($role, $permissions), array_keys(RolePermissionCatalog::LEGACY_ALIASES));
+        return array_filter(array_map(
+            static fn(array $keys): array => array_values(array_intersect($keys, $allowed)),
+            self::PERMISSION_CATEGORIES
+        ));
+    }
+
     /**
      * Update granular module permissions for staff
      */
@@ -921,6 +936,15 @@ class StaffService {
 
         if (!$staff) {
             return ['success' => false, 'message' => 'Staff member not found.'];
+        }
+        // A full replacement must never silently discard protected or inherited access.
+        if (strtolower(trim($callerRole)) !== 'super_admin') {
+            $existing = RolePermissionCatalog::resolveEffectivePermissions(
+                $this->conn, $institutionId, $staff['role'], $staff['permissions']
+            );
+            if (!RoleService::canManagePermissionSet(implode(',', $existing), $callerRole, (array)($_SESSION['permissions'] ?? []))) {
+                return ['success' => false, 'message' => 'This account has permissions outside your authority. Ask a super admin to update access.'];
+            }
         }
         $sanitized = $this->sanitizePermissions($permissions, array_keys(self::FULL_MODULES_LIST), $callerRole);
 
@@ -1335,7 +1359,7 @@ class StaffService {
                 if (($res['permissions'] ?? '') === 'all') {
                     return array_keys(self::FULL_MODULES_LIST);
                 }
-                return array_values(array_filter(explode(',', (string)($res['permissions'] ?? ''))));
+                return RolePermissionCatalog::canonicalGrants(array_filter(explode(',', (string)($res['permissions'] ?? ''))));
             }
         }
 
@@ -1571,7 +1595,7 @@ class StaffService {
      */
     private function sanitizePermissions(array $submittedPerms, array $allowedList, string $callerRole): string {
         if (strtolower(trim($callerRole)) !== 'super_admin') {
-            $protectedPermissions = RolePermissionCatalog::CATEGORIES['Administration & Security'] ?? [];
+            $protectedPermissions = RolePermissionCatalog::protectedPermissions();
             $allowedList = array_diff($allowedList, $protectedPermissions);
 
             $callerPermissions = $_SESSION['permissions'] ?? [];

@@ -20,10 +20,10 @@ requireLogin($_SERVER['REQUEST_URI'] ?? null, false, null, 'Access Denied');
 $institution = requireInstitutionApproval($conn);
 $institution_id = (int)$institution['id'];
 
-$can_manage_payroll = checkPermission('payroll');
+$can_manage_payroll = checkPermission('payroll') && checkPermission('payroll_export');
 if (!$can_manage_payroll) {
     http_response_code(403);
-    die("Access Denied: Permission 'payroll' or 'finance' required.");
+    die("Access Denied: Payroll and payroll export permissions required.");
 }
 
 $payrollService = new PayrollService($conn, (int)($_SESSION['user_id'] ?? 0));
@@ -47,37 +47,37 @@ $sheetData = [];
 $sheetTitle = '';
 $legacyFrx = '';
 
-switch ($type) {
-    case 'pf':
-        $sheetData = $payrollService->getMonthlyPfSchedule($institution_id, $runId);
-        $sheetTitle = 'Provident Fund Contribution Schedule';
-        $legacyFrx = 'salary50_pf.frx';
-        break;
-
-    case 'bank':
-        $sheetData = $payrollService->getBankDirectCreditSheet($institution_id, $runId);
-        $sheetTitle = 'Bank Transfer & Direct Credit Advice Register';
-        $legacyFrx = 'salary60.frx';
-        break;
-
-    case 'cash':
-        $sheetData = $payrollService->getCashPaymentSheet($institution_id, $runId);
-        $sheetTitle = 'Cash Salary Disbursement & Receipt Register';
-        $legacyFrx = 'salary71.frx';
-        break;
-
-    case 'cheque':
-        $sheetData = $payrollService->getChequePaymentSheet($institution_id, $runId);
-        $sheetTitle = 'Cheque Salary Disbursement Register';
-        $legacyFrx = 'salary72.frx';
-        break;
-
-    case 'master':
-    default:
-        $sheetData = $payrollService->getMonthlyPayrollMasterSheet($institution_id, $runId);
-        $sheetTitle = 'Master Monthly Payroll Register';
-        $legacyFrx = 'salary50.frx';
-        break;
+try {
+    switch ($type) {
+        case 'pf':
+            $sheetData = $payrollService->getMonthlyPfSchedule($institution_id, $runId);
+            $sheetTitle = 'Provident Fund Contribution Schedule';
+            $legacyFrx = 'salary50_pf.frx';
+            break;
+        case 'bank':
+            $sheetData = $payrollService->getBankDirectCreditSheet($institution_id, $runId);
+            $sheetTitle = 'Bank Transfer & Direct Credit Advice Register';
+            $legacyFrx = 'salary60.frx';
+            break;
+        case 'cash':
+            $sheetData = $payrollService->getCashPaymentSheet($institution_id, $runId);
+            $sheetTitle = 'Cash Salary Disbursement & Receipt Register';
+            $legacyFrx = 'salary71.frx';
+            break;
+        case 'cheque':
+            $sheetData = $payrollService->getChequePaymentSheet($institution_id, $runId);
+            $sheetTitle = 'Cheque Salary Disbursement Register';
+            $legacyFrx = 'salary72.frx';
+            break;
+        case 'master':
+        default:
+            $sheetData = $payrollService->getMonthlyPayrollMasterSheet($institution_id, $runId);
+            $sheetTitle = 'Master Monthly Payroll Register';
+            $legacyFrx = 'salary50.frx';
+            break;
+    }
+} catch (InvalidArgumentException $e) {
+    $sheetData = [];
 }
 
 if (empty($sheetData['run'])) {
@@ -244,36 +244,36 @@ $items = $sheetData['items'] ?? ($sheetData['schedule_items'] ?? []);
 
                 foreach ($items as $item):
                     $totBasic += (float)$item['basic_salary'];
-                    $totAllow += (float)$item['total_allowances'];
-                    $totGross += (float)$item['gross_salary'];
+                    $totAllow += (float)($item['total_gross'] - $item['basic_salary']);
+                    $totGross += (float)$item['total_gross'];
                     $totLeaveDed += ((float)$item['excess_leave_deduction'] + (float)$item['late_joining_deduction']);
                     $totEobi += (float)$item['eobi_employee'];
-                    $totSessi += (float)$item['sessi_employee'];
-                    $totTax += (float)$item['income_tax_deduction'];
-                    $totPf += (float)$item['provident_fund_employee'];
-                    $totLoan += (float)$item['loan_installment'];
+                    $totSessi += (float)$item['sessi_amount'];
+                    $totTax += (float)$item['income_tax'];
+                    $totPf += (float)($item['employee_share'] ?? $item['provident_fund']);
+                    $totLoan += (float)$item['loan_deduction'];
                     $totDed += (float)$item['total_deductions'];
                     $totNet += (float)$item['net_salary'];
                 ?>
                     <tr>
                         <td class="text-center"><?= $sr++ ?></td>
-                        <td><?= htmlspecialchars($item['legacy_employee_code'] ?: ('EMP-' . $item['staff_id'])) ?></td>
+                        <td><?= htmlspecialchars($item['employee_code'] ?: ('EMP-' . $item['staff_id'])) ?></td>
                         <td>
                             <strong><?= htmlspecialchars($item['staff_name']) ?></strong>
-                            <div class="text-muted" style="font-size: 9px;"><?= htmlspecialchars($item['designation'] ?: $item['role']) ?></div>
+                            <div class="text-muted" style="font-size: 9px;"><?= htmlspecialchars($item['designation'] ?: 'Staff') ?></div>
                         </td>
                         <td class="text-end"><?= number_format((float)$item['basic_salary'], 2) ?></td>
-                        <td class="text-end"><?= number_format((float)$item['total_allowances'], 2) ?></td>
-                        <td class="text-end fw-bold"><?= number_format((float)$item['gross_salary'], 2) ?></td>
+                        <td class="text-end"><?= number_format((float)($item['total_gross'] - $item['basic_salary']), 2) ?></td>
+                        <td class="text-end fw-bold"><?= number_format((float)$item['total_gross'], 2) ?></td>
                         <td class="text-end text-danger"><?= number_format((float)$item['excess_leave_deduction'] + (float)$item['late_joining_deduction'], 2) ?></td>
                         <td class="text-end"><?= number_format((float)$item['eobi_employee'], 2) ?></td>
-                        <td class="text-end"><?= number_format((float)$item['sessi_employee'], 2) ?></td>
-                        <td class="text-end"><?= number_format((float)$item['income_tax_deduction'], 2) ?></td>
-                        <td class="text-end"><?= number_format((float)$item['provident_fund_employee'], 2) ?></td>
-                        <td class="text-end"><?= number_format((float)$item['loan_installment'], 2) ?></td>
+                        <td class="text-end"><?= number_format((float)$item['sessi_amount'], 2) ?></td>
+                        <td class="text-end"><?= number_format((float)$item['income_tax'], 2) ?></td>
+                        <td class="text-end"><?= number_format((float)($item['employee_share'] ?? $item['provident_fund']), 2) ?></td>
+                        <td class="text-end"><?= number_format((float)$item['loan_deduction'], 2) ?></td>
                         <td class="text-end text-danger fw-bold"><?= number_format((float)$item['total_deductions'], 2) ?></td>
                         <td class="text-end fw-bold text-dark"><?= number_format((float)$item['net_salary'], 2) ?></td>
-                        <td class="text-center"><span class="badge bg-light text-dark border"><?= strtoupper($item['payment_method']) ?></span></td>
+                        <td class="text-center"><span class="badge bg-light text-dark border"><?= strtoupper($item['disbursement_mode']) ?></span></td>
                     </tr>
                 <?php endforeach; ?>
             </tbody>
@@ -305,8 +305,8 @@ $items = $sheetData['items'] ?? ($sheetData['schedule_items'] ?? []);
                     <th style="width: 12%;">Emp Code</th>
                     <th style="width: 25%;">Staff Member &amp; Role</th>
                     <th style="width: 15%;" class="text-end">Basic Salary</th>
-                    <th style="width: 14%;" class="text-end">Employee Share (<?= (float)($sheetData['employee_rate'] ?? 10) ?>%)</th>
-                    <th style="width: 14%;" class="text-end">Employer Matching (<?= (float)($sheetData['employer_rate'] ?? 10) ?>%)</th>
+                    <th style="width: 14%;" class="text-end">Employee Share</th>
+                    <th style="width: 14%;" class="text-end">Employer Matching</th>
                     <th style="width: 15%;" class="text-end">Total Remittance</th>
                 </tr>
             </thead>
@@ -314,24 +314,24 @@ $items = $sheetData['items'] ?? ($sheetData['schedule_items'] ?? []);
                 <?php $sr = 1; foreach ($items as $item): ?>
                     <tr>
                         <td class="text-center"><?= $sr++ ?></td>
-                        <td><?= htmlspecialchars($item['legacy_employee_code'] ?: ('EMP-' . $item['staff_id'])) ?></td>
+                        <td><?= htmlspecialchars($item['employee_code'] ?: ('EMP-' . $item['staff_id'])) ?></td>
                         <td>
                             <strong><?= htmlspecialchars($item['staff_name']) ?></strong>
-                            <div class="text-muted" style="font-size: 9px;"><?= htmlspecialchars($item['designation'] ?: $item['role']) ?></div>
+                            <div class="text-muted" style="font-size: 9px;"><?= htmlspecialchars($item['designation'] ?: 'Staff') ?></div>
                         </td>
                         <td class="text-end"><?= number_format((float)$item['basic_salary'], 2) ?></td>
-                        <td class="text-end text-danger fw-bold"><?= number_format((float)$item['provident_fund_employee'], 2) ?></td>
-                        <td class="text-end text-primary fw-bold"><?= number_format((float)$item['provident_fund_employer'], 2) ?></td>
-                        <td class="text-end text-success fw-bold"><?= number_format((float)$item['total_pf'], 2) ?></td>
+                        <td class="text-end text-danger fw-bold"><?= number_format((float)($item['employee_share'] ?? $item['provident_fund']), 2) ?></td>
+                        <td class="text-end text-primary fw-bold"><?= number_format((float)$item['employer_share'], 2) ?></td>
+                        <td class="text-end text-success fw-bold"><?= number_format((float)$item['total_contribution'], 2) ?></td>
                     </tr>
                 <?php endforeach; ?>
             </tbody>
             <tfoot>
                 <tr>
                     <td colspan="3" class="text-end">TOTAL PF CONTRIBUTIONS:</td>
-                    <td class="text-end"><?= number_format((float)($sheetData['total_basic'] ?? 0), 2) ?></td>
-                    <td class="text-end text-danger"><?= number_format((float)($sheetData['total_employee_pf'] ?? 0), 2) ?></td>
-                    <td class="text-end text-primary"><?= number_format((float)($sheetData['total_employer_pf'] ?? 0), 2) ?></td>
+                    <td class="text-end"><?= number_format((float)(array_sum(array_column($items, 'basic_salary'))), 2) ?></td>
+                    <td class="text-end text-danger"><?= number_format((float)($sheetData['total_employee_share'] ?? 0), 2) ?></td>
+                    <td class="text-end text-primary"><?= number_format((float)($sheetData['total_employer_share'] ?? 0), 2) ?></td>
                     <td class="text-end text-success fs-6"><?= number_format((float)($sheetData['grand_total_pf'] ?? 0), 2) ?></td>
                 </tr>
             </tfoot>
@@ -354,15 +354,15 @@ $items = $sheetData['items'] ?? ($sheetData['schedule_items'] ?? []);
                 <?php $sr = 1; foreach ($items as $item): ?>
                     <tr>
                         <td class="text-center"><?= $sr++ ?></td>
-                        <td><?= htmlspecialchars($item['legacy_employee_code'] ?: ('EMP-' . $item['staff_id'])) ?></td>
+                        <td><?= htmlspecialchars($item['employee_code'] ?: ('EMP-' . $item['staff_id'])) ?></td>
                         <td>
                             <strong><?= htmlspecialchars($item['staff_name']) ?></strong>
-                            <div class="text-muted" style="font-size: 9px;"><?= htmlspecialchars($item['designation'] ?: $item['role']) ?></div>
+                            <div class="text-muted" style="font-size: 9px;"><?= htmlspecialchars($item['designation'] ?: 'Staff') ?></div>
                         </td>
                         <td><?= htmlspecialchars($item['cnic_no'] ?: '-') ?></td>
                         <td>
                             <strong><?= htmlspecialchars($item['bank_account_no'] ?: '-') ?></strong>
-                            <div class="text-muted" style="font-size: 9px;"><?= htmlspecialchars($item['bank_name'] ?: 'Default Bank') ?></div>
+                            <div class="text-muted" style="font-size: 9px;"><?= htmlspecialchars($item['bank_name'] ?? '') ?></div>
                         </td>
                         <td class="text-end fw-bold"><?= number_format((float)$item['net_salary'], 2) ?></td>
                     </tr>
@@ -393,9 +393,9 @@ $items = $sheetData['items'] ?? ($sheetData['schedule_items'] ?? []);
                 <?php $sr = 1; foreach ($items as $item): ?>
                     <tr>
                         <td class="text-center"><?= $sr++ ?></td>
-                        <td><?= htmlspecialchars($item['legacy_employee_code'] ?: ('EMP-' . $item['staff_id'])) ?></td>
+                        <td><?= htmlspecialchars($item['employee_code'] ?: ('EMP-' . $item['staff_id'])) ?></td>
                         <td><strong><?= htmlspecialchars($item['staff_name']) ?></strong></td>
-                        <td><?= htmlspecialchars($item['designation'] ?: $item['role']) ?> (<?= htmlspecialchars($item['department'] ?: 'Staff') ?>)</td>
+                        <td><?= htmlspecialchars($item['designation'] ?: 'Staff') ?> (<?= htmlspecialchars($item['department'] ?: 'Staff') ?>)</td>
                         <td class="text-end fw-bold"><?= number_format((float)$item['net_salary'], 2) ?></td>
                         <td style="height: 35px; border-bottom: 1px solid #999;">&nbsp;</td>
                     </tr>
@@ -428,7 +428,7 @@ $items = $sheetData['items'] ?? ($sheetData['schedule_items'] ?? []);
                 <?php $sr = 1; foreach ($items as $item): ?>
                     <tr>
                         <td class="text-center"><?= $sr++ ?></td>
-                        <td><?= htmlspecialchars($item['legacy_employee_code'] ?: ('EMP-' . $item['staff_id'])) ?></td>
+                        <td><?= htmlspecialchars($item['employee_code'] ?: ('EMP-' . $item['staff_id'])) ?></td>
                         <td><strong><?= htmlspecialchars($item['staff_name']) ?></strong></td>
                         <td class="text-end fw-bold"><?= number_format((float)$item['net_salary'], 2) ?></td>
                         <td style="border-bottom: 1px dashed #aaa;">&nbsp;</td>

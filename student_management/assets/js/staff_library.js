@@ -53,7 +53,7 @@
             window.applyStaffLibFilters();
         });
 
-        $(document).on('click.staffLibrary', '.btn-search-clear', function() {
+        $(document).on('click.staffLibrary', '#staffLibFilter .btn-search-clear', function() {
             const searchInput = document.getElementById('staffLibSearch');
             if (searchInput) searchInput.value = '';
             $(this).hide();
@@ -61,7 +61,7 @@
         });
 
         $(document).on('input.staffLibrary', '#staffLibSearch', function() {
-            const $btn = $('.btn-search-clear');
+            const $btn = $('#staffLibFilter .btn-search-clear');
             if (this.value.trim().length > 0) {
                 $btn.css('display', 'inline-flex');
             } else {

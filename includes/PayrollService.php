@@ -4084,6 +4084,8 @@ class PayrollService {
                 'income_tax'       => round($tax, 2),
                 'eobi_deduction'   => round($eobi, 2),
                 'sessi_deduction'  => round($sessi, 2),
+                'eobi_employer'    => (float)$it['eobi_employer'],
+                'sessi_employer'   => (float)$it['sessi_employer'],
                 'total_deductions' => round($ded, 2),
                 'net_salary'       => round($net, 2),
                 'status'           => $it['run_status'],
@@ -4507,35 +4509,31 @@ class PayrollService {
         $status = 'issued';
         $notes = trim($data['notes'] ?? '');
 
-        $pMonth = date('F');
-        $pYear = (int)date('Y');
-
-        if ($runId) {
-            $runRowStmt = $this->conn->prepare("SELECT payroll_month, payroll_year FROM staff_payroll_runs WHERE id = ? AND institution_id = ?");
-            $runRowStmt->bind_param("ii", $runId, $institutionId);
-            $runRowStmt->execute();
-            $rRow = $runRowStmt->get_result()->fetch_assoc();
-            $runRowStmt->close();
-            if ($rRow) {
-                $pMonth = $rRow['payroll_month'];
-                $pYear = (int)$rRow['payroll_year'];
-            }
-
-            $calcStmt = $this->conn->prepare("
-                SELECT COUNT(*) as staff_cnt, COALESCE(SUM(net_salary), 0) as total_net
-                FROM staff_payroll_items
-                WHERE institution_id = ? AND payroll_run_id = ? AND (disbursement_mode = 'bank' OR bank_account_no != '')
-            ");
-            $calcStmt->bind_param("ii", $institutionId, $runId);
-            $calcStmt->execute();
-            $calc = $calcStmt->get_result()->fetch_assoc();
-            $calcStmt->close();
-            $staffCount = (int)($calc['staff_cnt'] ?? 0);
-            $totalAmount = (float)($calc['total_net'] ?? 0.0);
-        } else {
-            $staffCount = (int)($data['staff_count'] ?? 0);
-            $totalAmount = (float)($data['total_amount'] ?? 0.0);
+        if (!$runId) {
+            throw new InvalidArgumentException('Select a payroll run for the bank letter.');
         }
+        $runRowStmt = $this->conn->prepare("SELECT payroll_month, payroll_year FROM staff_payroll_runs WHERE id = ? AND institution_id = ?");
+        $runRowStmt->bind_param("ii", $runId, $institutionId);
+        $runRowStmt->execute();
+        $rRow = $runRowStmt->get_result()->fetch_assoc();
+        $runRowStmt->close();
+        if (!$rRow) {
+            throw new InvalidArgumentException('Select a payroll run from this institution.');
+        }
+        $pMonth = $rRow['payroll_month'];
+        $pYear = (int)$rRow['payroll_year'];
+
+        $calcStmt = $this->conn->prepare("
+            SELECT COUNT(*) as staff_cnt, COALESCE(SUM(net_salary), 0) as total_net
+            FROM staff_payroll_items
+            WHERE institution_id = ? AND payroll_run_id = ? AND (disbursement_mode = 'bank' OR bank_account_no != '')
+        ");
+        $calcStmt->bind_param("ii", $institutionId, $runId);
+        $calcStmt->execute();
+        $calc = $calcStmt->get_result()->fetch_assoc();
+        $calcStmt->close();
+        $staffCount = (int)($calc['staff_cnt'] ?? 0);
+        $totalAmount = (float)($calc['total_net'] ?? 0.0);
 
         if (empty($letterNo)) {
             $seqStmt = $this->conn->prepare("SELECT COUNT(*) as cnt FROM payroll_bank_letters WHERE institution_id = ?");
@@ -5311,9 +5309,15 @@ class PayrollService {
     }
 
     public function settleExpenseAdvance(int $institutionId, int $advanceId, float $settleAmount, string $settleType = 'cash', ?int $payrollRunId = null, ?string $receiptNo = null, ?string $notes = null): array {
-        $this->conn->begin_transaction();
+        $settleAmount = round($settleAmount, 2);
+        if (!is_finite($settleAmount) || $settleAmount <= 0 || !in_array($settleType, ['cash', 'expense_claim', 'payroll_deduction'], true)) {
+            throw new InvalidArgumentException('Choose a settlement method and enter a positive amount.');
+        }
+        if (!$this->conn->begin_transaction()) {
+            throw new RuntimeException('Unable to start advance settlement.');
+        }
         try {
-            $stmt = $this->conn->prepare("SELECT * FROM staff_expense_advances WHERE id = ? AND institution_id = ?");
+            $stmt = $this->conn->prepare("SELECT * FROM staff_expense_advances WHERE id = ? AND institution_id = ? FOR UPDATE");
             if (!$stmt) {
                 throw new RuntimeException('Unable to prepare expense advance lookup.');
             }
@@ -5326,10 +5330,17 @@ class PayrollService {
                 throw new InvalidArgumentException("Expense advance record not found.");
             }
 
-            $settleAmount = max(0.0, $settleAmount);
             $advAmount = (float)$adv['advance_amount'];
             $currExpense = (float)$adv['expense_amount'];
             $currRefund = (float)$adv['refund_amount'];
+
+            $remaining = round($advAmount - $currExpense - $currRefund, 2);
+            if ($adv['status'] === 'settled' || $remaining <= 0) {
+                throw new InvalidArgumentException('This advance is already settled.');
+            }
+            if ($settleAmount > $remaining) {
+                throw new InvalidArgumentException('Settlement exceeds the outstanding advance balance.');
+            }
 
             $settleDate = date('Y-m-d');
             $voucher = $receiptNo ?: sprintf("SET-%s-%04d", date('Ym'), (time() % 9000) + 1000);
@@ -5346,8 +5357,7 @@ class PayrollService {
                     WHERE id = ? AND institution_id = ?
                 ");
                 $upd->bind_param("dssdsii", $newRefund, $settleDate, $voucher, $newBal, $newStatus, $advanceId, $institutionId);
-                $upd->execute();
-                $upd->close();
+
             } else {
                 $newExpense = round($currExpense + $settleAmount, 2);
                 $newRefund = $currRefund;
@@ -5360,10 +5370,14 @@ class PayrollService {
                     WHERE id = ? AND institution_id = ?
                 ");
                 $upd->bind_param("dssdsii", $newExpense, $settleDate, $voucher, $newBal, $newStatus, $advanceId, $institutionId);
-                $upd->execute();
-                $upd->close();
+
             }
 
+            $saved = $upd->execute() && $upd->affected_rows === 1;
+            $upd->close();
+            if (!$saved) {
+                throw new RuntimeException('Unable to save advance settlement.');
+            }
             if (!$this->recordAudit(
                 $institutionId,
                 'STAFF_EXPENSE_ADVANCE_SETTLED',
@@ -5380,7 +5394,9 @@ class PayrollService {
             )) {
                 throw new RuntimeException('Expense advance settlement was not saved because audit evidence was unavailable.');
             }
-            $this->conn->commit();
+            if (!$this->conn->commit()) {
+                throw new RuntimeException('Unable to commit advance settlement.');
+            }
         } catch (Throwable $e) {
             $this->conn->rollback();
             throw $e;

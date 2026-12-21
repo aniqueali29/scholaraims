@@ -235,7 +235,7 @@
         }
 
         if (typeof smartConfirm === 'function') {
-            smartConfirm('Are you sure you want to finalize this stock audit session and apply all inventory adjustments to the live catalog?', doReconcile);
+            smartConfirm('Finalize stock audit?', 'Apply all inventory adjustments to the catalog?', doReconcile);
         } else {
             doReconcile();
         }
@@ -275,7 +275,7 @@
             });
         };
         if (typeof smartConfirm === 'function') {
-            smartConfirm('Cancel this stock audit without changing live inventory?', submitCancellation);
+            smartConfirm('Cancel stock audit?', 'Cancel this stock audit without changing inventory?', submitCancellation);
         } else {
             submitCancellation();
         }

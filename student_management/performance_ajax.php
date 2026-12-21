@@ -171,7 +171,7 @@ switch ($action) {
                 'avg_exam_score'            => $s['avg_exam_score'],
                 'avg_quiz_score'            => $s['avg_quiz_score'],
                 'avg_hw_score'              => $s['avg_hw_score'],
-                'attendance_rate'           => $s['attendance_rate'],
+                'attendance_rate'           => $s['attendance_rate'] ?? null,
                 'total_att_days'            => intval($s['total_att_days'] ?? 0),
                 'attendance_data_available' => (intval($s['total_att_days'] ?? 0) > 0),
                 'attendance_data_complete'  => (intval($s['total_att_days'] ?? 0) > 0),

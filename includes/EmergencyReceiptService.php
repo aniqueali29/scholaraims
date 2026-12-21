@@ -330,8 +330,11 @@ final class EmergencyReceiptService {
             $stmt = $this->conn->prepare("UPDATE emergency_receipts SET status='reconciled',student_id=?,handwritten_roll_no=?,amount=?,received_date=?,notes=?,fee_purpose=?,handwritten_fee_description=?,target_kind=?,target_id=NULLIF(?,0),payer_name=?,payer_relationship=?,payer_cnic=?,payer_phone=?,payer_signature_ref=?,reconciled_by=?,reconciled_at=NOW() WHERE id=? AND institution_id=? AND status='available'");
             $stmt->bind_param('isdsssssisssssiii', $studentId, $roll, $amount, $receivedDate, $notes, $feePurpose, $feeDescription, $targetKind, $targetId,$payerName,$payerRelationship,$payerCnic,$payerPhone,$payerSignatureRef,$this->actorUserId, $receiptId, $this->institutionId);
             $stmt->execute(); if ($stmt->affected_rows !== 1) throw new RuntimeException('Receipt was changed by another user. Reload and retry.'); $stmt->close();
-            $stmt = $this->conn->prepare("INSERT INTO student_fee_credits (institution_id,session_id,student_id,emergency_receipt_id,original_amount,available_amount,created_by) VALUES (?,?,?,?,?,?,?)");
-            $stmt->bind_param('iiiiddi', $this->institutionId, $receiptSessionId, $studentId, $receiptId, $amount, $amount, $this->actorUserId);
+            $sourceType = 'emergency_receipt';
+            $stmt = $this->conn->prepare("INSERT INTO student_fee_credits
+                (institution_id,session_id,student_id,emergency_receipt_id,source_type,source_id,source_reference,original_amount,available_amount,created_by)
+                VALUES (?,?,?,?,?,?,?,?,?,?)");
+            $stmt->bind_param('iiiisisddi', $this->institutionId, $receiptSessionId, $studentId, $receiptId, $sourceType, $receiptId, $code, $amount, $amount, $this->actorUserId);
             $stmt->execute(); $creditId=(int)$this->conn->insert_id; $stmt->close();
             $posting = $daybook->postVoucher('CRV',$receivedDate,[
                 ['account_id'=>(int)$cash['id'],'debit'=>$amount,'credit'=>0,'description'=>"Emergency receipt {$code}"],
@@ -367,9 +370,15 @@ final class EmergencyReceiptService {
     }
 
     public function creditOptions(int $creditId): array {
-        $stmt = $this->conn->prepare("SELECT c.id,c.student_id,c.session_id,c.available_amount,c.status,r.receipt_code,r.received_date,r.payer_name,r.payer_relationship,r.payer_cnic,r.payer_phone,r.payer_signature_ref,s.name student_name,s.roll_no
+        $stmt = $this->conn->prepare("SELECT c.id,c.student_id,c.session_id,c.available_amount,c.status,c.source_type,
+                COALESCE(r.receipt_code,sp.external_reference,c.source_reference) receipt_code,
+                COALESCE(r.received_date,sp.original_paid_date,DATE(c.created_at)) received_date,
+                COALESCE(NULLIF(r.payer_name,''),s.name) payer_name,
+                COALESCE(NULLIF(r.payer_relationship,''),'student') payer_relationship,
+                r.payer_cnic,r.payer_phone,r.payer_signature_ref,s.name student_name,s.roll_no
             FROM student_fee_credits c
-            JOIN emergency_receipts r ON r.id=c.emergency_receipt_id AND r.institution_id=c.institution_id
+            LEFT JOIN emergency_receipts r ON r.id=c.emergency_receipt_id AND r.institution_id=c.institution_id
+            LEFT JOIN fee_payment_suspense sp ON c.source_type='bank_suspense' AND sp.id=c.source_id AND sp.institution_id=c.institution_id
             JOIN students s ON s.id=c.student_id AND s.institution_id=c.institution_id
             WHERE c.id=? AND c.institution_id=? LIMIT 1");
         $stmt->bind_param('ii', $creditId, $this->institutionId);
@@ -396,12 +405,12 @@ final class EmergencyReceiptService {
         if ($amount <= 0 || $amount > $maximum + 0.009) return $this->error('Amount exceeds the selected invoice or available credit balance.');
         $result=(new FeePaymentService($this->conn,$this->institutionId,$this->sessionId,$this->timezone))->recordPayment(
             $invoiceId,$amount,'student_credit',$this->actorUserId,$actorEmail,$institution,
-            (string)$options['credit']['received_date'],'Manually allocated from emergency voucher '.$options['credit']['receipt_code'],false,null,$creditId,
+            (string)$options['credit']['received_date'],'Manually allocated from student credit '.$options['credit']['receipt_code'],false,null,$creditId,
             ['name'=>$options['credit']['payer_name'],'relationship'=>$options['credit']['payer_relationship'],'cnic'=>$options['credit']['payer_cnic'],'phone'=>$options['credit']['payer_phone'],'signature_ref'=>$options['credit']['payer_signature_ref']]
         );
         if (($result['status'] ?? '') !== 'success') return $result;
         $this->recordAllocationOutcome($creditId,'Credit was manually allocated to an official invoice.');
-        $result['message']='Emergency credit was allocated to the selected official invoice.';
+        $result['message']='Student credit was allocated to the selected official invoice.';
         return $result;
     }
 
@@ -410,7 +419,7 @@ final class EmergencyReceiptService {
         if (($options['status'] ?? '') !== 'success') return $options;
         $result=$this->autoApplyCredit($creditId,(string)$options['credit']['received_date'],$institution,$actorEmail);
         $this->recordAllocationOutcome($creditId,(string)($result['message'] ?? ''));
-        if (($result['status'] ?? '') === 'success') $result['message']='Emergency credit was linked to an official fee invoice.';
+        if (($result['status'] ?? '') === 'success') $result['message']='Student credit was linked to an official fee invoice.';
         return $result;
     }
 
@@ -460,7 +469,16 @@ final class EmergencyReceiptService {
     }
 
     private function autoApplyCredit(int $creditId, string $receivedDate, array $institution, string $actorEmail, string $targetKind = '', int $targetId = 0, bool $continueAutomatically = true): array {
-        $stmt = $this->conn->prepare("SELECT c.*,r.receipt_code,r.payer_name,r.payer_relationship,r.payer_cnic,r.payer_phone,r.payer_signature_ref FROM student_fee_credits c JOIN emergency_receipts r ON r.id=c.emergency_receipt_id AND r.institution_id=c.institution_id WHERE c.id=? AND c.institution_id=? LIMIT 1");
+        $stmt = $this->conn->prepare("SELECT c.*,
+                COALESCE(r.receipt_code,sp.external_reference,c.source_reference) receipt_code,
+                COALESCE(NULLIF(r.payer_name,''),s.name) payer_name,
+                COALESCE(NULLIF(r.payer_relationship,''),'student') payer_relationship,
+                r.payer_cnic,r.payer_phone,r.payer_signature_ref
+            FROM student_fee_credits c
+            LEFT JOIN emergency_receipts r ON r.id=c.emergency_receipt_id AND r.institution_id=c.institution_id
+            LEFT JOIN fee_payment_suspense sp ON c.source_type='bank_suspense' AND sp.id=c.source_id AND sp.institution_id=c.institution_id
+            JOIN students s ON s.id=c.student_id AND s.institution_id=c.institution_id
+            WHERE c.id=? AND c.institution_id=? LIMIT 1");
         $stmt->bind_param('ii', $creditId, $this->institutionId);
         $stmt->execute(); $credit=$stmt->get_result()->fetch_assoc(); $stmt->close();
         if (!$credit || (float)$credit['available_amount'] <= 0) return $this->error('Student credit is unavailable.');
@@ -543,7 +561,7 @@ final class EmergencyReceiptService {
         }
         $applyAmount=round(min((float)$credit['available_amount'],$outstanding+$unbilled),2);
         if ($applyAmount<=0) return ['status'=>'retained','message'=>'No approved payable fee exists.'];
-        $payment=(new FeePaymentService($this->conn,$this->institutionId,$this->sessionId,$this->timezone))->recordPayment((int)$invoice['id'],$applyAmount,'student_credit',$this->actorUserId,$actorEmail,$institution,$receivedDate,'Applied from emergency voucher '.$credit['receipt_code'],$targetKind === '',null,$creditId,['name'=>$credit['payer_name'],'relationship'=>$credit['payer_relationship'],'cnic'=>$credit['payer_cnic'],'phone'=>$credit['payer_phone'],'signature_ref'=>$credit['payer_signature_ref']]);
+        $payment=(new FeePaymentService($this->conn,$this->institutionId,$this->sessionId,$this->timezone))->recordPayment((int)$invoice['id'],$applyAmount,'student_credit',$this->actorUserId,$actorEmail,$institution,$receivedDate,'Applied from student credit '.$credit['receipt_code'],$targetKind === '',null,$creditId,['name'=>$credit['payer_name'],'relationship'=>$credit['payer_relationship'],'cnic'=>$credit['payer_cnic'],'phone'=>$credit['payer_phone'],'signature_ref'=>$credit['payer_signature_ref']]);
         if (($payment['status'] ?? '')!=='success') return ['status'=>'retained','message'=>$payment['message'] ?? 'Credit remains unapplied.'];
         $stmt=$this->conn->prepare("SELECT consumer_number FROM fee_invoices WHERE id=? AND institution_id=? LIMIT 1");
         $invoiceId=(int)$invoice['id']; $stmt->bind_param('ii',$invoiceId,$this->institutionId); $stmt->execute(); $consumer=(string)($stmt->get_result()->fetch_column() ?: ('#'.$invoiceId)); $stmt->close();

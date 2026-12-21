@@ -149,7 +149,7 @@ final class AdmissionTransferFeeOverrideService
             && (int)($state['actor_user_id'] ?? 0) === $actorUserId
             && (int)($state['admission_id'] ?? 0) === $admissionId
             && hash_equals((string)($state['transfer_type'] ?? ''), $transferType)
-            && (int)($state['expires'] ?? 0) >= time()
+            && (int)($state['expires'] ?? 0) > time()
             && !empty($state['hash']);
     }
 

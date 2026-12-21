@@ -63,7 +63,7 @@
         <div class="stat-card">
             <div>
                 <div class="stat-number"><?php echo round($hw_avg, 1); ?>%</div>
-                <div class="stat-label">Homework Avg</div>
+                <div class="stat-label">Assignment Avg</div>
             </div>
             <div class="icon-circle bg-purple bg-opacity-10 text-purple performance-purple-icon">
                 <i class="fas fa-list-ul"></i>
@@ -88,6 +88,7 @@
 </div>
 
 <div class="row">
+    <?php require __DIR__.'/published_exams.php'; ?>
     <!-- Exam History -->
     <div class="col-lg-12 grid-margin stretch-card">
         <div class="card border rounded-4">
@@ -141,5 +142,5 @@
     </div>
 </div>
 
-<script src="assets/js/student_performance.js"></script>
+<script src="assets/js/student_performance.js?v=<?= getAssetVersion() ?>"></script>
 </div>
