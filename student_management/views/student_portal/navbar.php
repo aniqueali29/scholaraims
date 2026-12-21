@@ -7,15 +7,12 @@
         <button class="navbar-toggler navbar-toggler align-self-center" type="button" data-toggle="minimize">
             <i class="fas fa-bars"></i>
         </button>
-        <button class="navbar-toggler navbar-toggler-right d-lg-none align-self-center" type="button" data-toggle="offcanvas" aria-label="Open navigation">
-            <i class="fas fa-bars"></i>
-        </button>
-
+        <span class="sp-mobile-brand">Student Portal</span>
         <ul class="navbar-nav navbar-nav-right align-items-center">
             <li class="nav-item dropdown portal-notifications">
-                <button type="button" class="nav-link border-0 bg-transparent px-3 portal-notification-toggle" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Notifications">
+                <button type="button" class="nav-link border-0 bg-transparent px-3 portal-notification-toggle" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Notifications, <?= $studentNotificationUnreadCount ?> unread">
                     <i class="fas fa-bell"></i>
-                    <span class="portal-notification-badge<?php echo $studentNotificationUnreadCount > 0 ? '' : ' d-none'; ?>"><?php echo min(99, $studentNotificationUnreadCount); ?></span>
+                    <span class="portal-notification-badge<?php echo $studentNotificationUnreadCount > 0 ? '' : ' d-none'; ?>"><?php echo $studentNotificationUnreadCount > 99 ? '99+' : $studentNotificationUnreadCount; ?></span>
                 </button>
                 <div class="dropdown-menu dropdown-menu-end navbar-dropdown portal-notification-menu">
                     <div class="portal-notification-heading">

@@ -14,16 +14,11 @@
 ?>
 <div class="student-performance-page">
 <!-- Breadcrumb -->
-<div class="row mb-4">
-    <div class="col-12">
-        <div class="d-flex align-items-center text-muted small mb-2">
-            <i class="fas fa-home me-2"></i> Home 
-            <i class="fas fa-chevron-right mx-2 performance-breadcrumb-icon"></i> <?php echo htmlspecialchars($class_name); ?>
-            <i class="fas fa-chevron-right mx-2 performance-breadcrumb-icon"></i> Performance
-        </div>
-    </div>
-</div>
-
+<?php
+$portalTitle = 'Performance';
+$portalDescription = 'Explore your academic progress and published results.';
+include __DIR__ . '/../student_portal/page_heading.php';
+?>
 <!-- Performance Summary Engine Grid -->
 <div class="row g-3 mb-4">
     <div class="col-6">

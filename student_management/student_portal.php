@@ -57,14 +57,11 @@ if (!$u_email && isset($_SESSION['user_id'])) {
 }
 $profilePic = $portalService->getStudentAvatarUrl($student, $u_email, (int)$_SESSION['user_id']);
 $notificationService = new StudentNotificationService($conn, $institution_id);
-$studentNotifications = $student_id ? $notificationService->getForStudent((int)$student_id) : [];
-$notificationModuleMap = ['quiz' => 'quizzes', 'online_class' => 'online_classes', 'homework' => 'homework', 'announcement' => 'announcements'];
-$studentNotifications = array_values(array_filter($studentNotifications, static function(array $notice) use ($notificationModuleMap, $enabledStudentPortalModules): bool {
-    $module = $notificationModuleMap[$notice['source_type'] ?? ''] ?? null;
-    return $module === null || in_array($module, $enabledStudentPortalModules, true);
-}));
-$studentNotificationUnreadCount = count(array_filter($studentNotifications, static fn(array $notice): bool => empty($notice['is_read'])));
-$studentAnnouncementUnreadCount = count(array_filter($studentNotifications, static fn(array $notice): bool => empty($notice['is_read']) && ($notice['source_type'] ?? '') === 'announcement'));
+$notificationSummary = $notificationService->getPortalSummary((int)$student_id, $institution);
+$studentNotifications = $notificationSummary['notifications'];
+$studentNotificationUnreadCount = $notificationSummary['unread_count'];
+$studentAnnouncementUnreadCount = $notificationSummary['announcement_unread_count'];
+$studentModuleCounts = $notificationSummary['module_counts'];
 
 // 6. Resolve Branding Logos
 $base_url = rtrim(getAppBaseUrl(), '/');

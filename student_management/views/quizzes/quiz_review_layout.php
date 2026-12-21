@@ -12,12 +12,12 @@ $isDisqualified = ($attempt['completion_reason'] ?? '') === 'disqualified';
 <div class="row">
     <div class="col-12">
         <!-- Breadcrumb & Back -->
-        <div class="d-flex justify-content-between align-items-center mb-4">
-            <div class="text-muted small">
-                <i class="fas fa-home me-2"></i> Home 
-                <i class="fas fa-chevron-right mx-2 quiz-review-breadcrumb-icon"></i> Quizzes
-                <i class="fas fa-chevron-right mx-2 quiz-review-breadcrumb-icon"></i> Review
-            </div>
+        <?php
+$portalTitle = 'Quiz review';
+$portalDescription = 'Review your score and available answers.';
+include __DIR__ . '/../student_portal/page_heading.php';
+?>
+<div class="sp-controls">
             <button class="btn btn-light btn-sm rounded-pill border px-4 js-btn-load-module" data-module="student_quizzes.php">
                 <i class="fas fa-arrow-left me-2"></i> Back to Quizzes
             </button>

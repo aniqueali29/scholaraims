@@ -9,16 +9,12 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 ?>
 <div class="student-library-page">
     <!-- Breadcrumb -->
-    <div class="row mb-4">
-        <div class="col-12">
-            <div class="d-flex align-items-center text-muted small mb-2">
-                <i class="fas fa-home me-2"></i> Home 
-                <i class="fas fa-chevron-right mx-2 text-muted library-breadcrumb-icon"></i> Library
-            </div>
-        </div>
-    </div>
-
-    <!-- Stat KPIs -->
+    <?php
+$portalTitle = 'Library';
+$portalDescription = 'Check borrowed books, return dates and loan history.';
+include __DIR__ . '/../student_portal/page_heading.php';
+?>
+<!-- Stat KPIs -->
     <?php include __DIR__ . '/kpis.php'; ?>
 
     <!-- Tab Bar -->

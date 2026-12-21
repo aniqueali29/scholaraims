@@ -1,13 +1,11 @@
-<div class="row mb-3 align-items-center">
-    <div class="col-md-6 mb-2 mb-md-0">
-        <div class="d-flex align-items-center text-muted small">
-            <i class="fas fa-home me-2"></i> Home 
-            <i class="fas fa-chevron-right mx-2 text-muted attendance-breadcrumb-icon"></i> <?php echo htmlspecialchars($className ?? 'Class'); ?>
-            <i class="fas fa-chevron-right mx-2 text-muted attendance-breadcrumb-icon"></i> Attendance
-        </div>
-    </div>
-    <div class="col-md-6 text-md-end">
-        <!-- Attendance Switcher -->
+<?php
+$portalTitle = 'Attendance';
+$portalDescription = 'Check daily scans or review attendance by subject.';
+include __DIR__ . '/../student_portal/page_heading.php';
+?>
+<div class="sp-controls">
+    <div>
+<!-- Attendance Switcher -->
         <div class="btn-group p-1 bg-white rounded-pill shadow-sm border border-light attendance-switcher-group" role="group">
             <button type="button" 
                     class="btn rounded-pill px-4 btn-sm fw-bold js-btn-load-module <?php echo $attData['is_daily'] ? 'btn-primary text-white shadow-sm' : 'btn-light text-muted border-0'; ?>"

@@ -13,16 +13,11 @@
 ?>
 <div class="student-profile-page">
 <!-- Breadcrumb -->
-<div class="row mb-4">
-    <div class="col-12">
-        <div class="d-flex align-items-center text-muted small mb-2">
-            <i class="fas fa-home me-2"></i> Home 
-            <i class="fas fa-chevron-right mx-2 profile-breadcrumb-icon"></i> <?php echo htmlspecialchars($student['class_name'] ?? 'Class'); ?>
-            <i class="fas fa-chevron-right mx-2 profile-breadcrumb-icon"></i> Profile
-        </div>
-    </div>
-</div>
-
+<?php
+$portalTitle = 'My profile';
+$portalDescription = 'Review your student record and update your contact details.';
+include __DIR__ . '/../student_portal/page_heading.php';
+?>
 <div class="row">
     <!-- Left Column: Profile Card -->
     <div class="col-md-4 grid-margin stretch-card">

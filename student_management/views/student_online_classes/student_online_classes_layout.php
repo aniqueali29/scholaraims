@@ -23,18 +23,12 @@ if (!$isAjax): ?>
 <?php endif; ?>
 
 <div class="student-online-classes-page">
-    <!-- Breadcrumb -->
-    <div class="row mb-4">
-        <div class="col-12">
-            <div class="d-flex align-items-center text-muted small mb-2">
-                <i class="fas fa-home me-2"></i> Home 
-                <i class="fas fa-chevron-right mx-2 text-muted classes-breadcrumb-icon"></i> <?php echo htmlspecialchars($class_name); ?>
-                <i class="fas fa-chevron-right mx-2 text-muted classes-breadcrumb-icon"></i> Online Classes
-            </div>
-        </div>
-    </div>
-
-    <!-- Stat Cards -->
+    <?php
+$portalTitle = 'Online classes';
+$portalDescription = 'Find scheduled sessions and join your classes.';
+include __DIR__ . '/../student_portal/page_heading.php';
+?>
+<!-- Stat Cards -->
     <?php include __DIR__ . '/stats.php'; ?>
 
     <!-- Classes Schedule Table -->

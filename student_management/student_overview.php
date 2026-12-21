@@ -30,42 +30,4 @@ if (!$student) {
 }
 
 $overview = $portalService->getStudentOverviewData((int)$student_id, $student);
-?>
-
-<div class="student-overview-page">
-    <!-- Welcome Banner -->
-    <?php include __DIR__ . '/views/student_overview/welcome_banner.php'; ?>
-
-    <!-- Quick Stats -->
-    <?php include __DIR__ . '/views/student_overview/quick_stats.php'; ?>
-
-    <div class="row g-4 mb-4">
-        <?php if (isStudentPortalModuleEnabled('fees', $institution)): ?>
-        <div class="col-xl-7">
-            <?php include __DIR__ . '/views/student_overview/fee_summary_card.php'; ?>
-        </div>
-        <?php endif; ?>
-        <div class="col-xl-5">
-            <?php include __DIR__ . '/views/student_overview/student_quick_actions.php'; ?>
-        </div>
-    </div>
-
-    <div class="row">
-        <div class="col-lg-8">
-            <?php if (isStudentPortalModuleEnabled('timetable', $institution)): ?>
-            <?php include __DIR__ . '/views/student_overview/schedule_card.php'; ?>
-            <?php endif; ?>
-            <?php if (isStudentPortalModuleEnabled('announcements', $institution)): ?>
-            <?php include __DIR__ . '/views/student_overview/notices_card.php'; ?>
-            <?php endif; ?>
-        </div>
-        <div class="col-lg-4">
-            <?php if (isStudentPortalModuleEnabled('online_classes', $institution)): ?>
-            <?php include __DIR__ . '/views/student_overview/live_classes_card.php'; ?>
-            <?php endif; ?>
-            <?php if (isStudentPortalModuleEnabled('homework', $institution)): ?>
-            <?php include __DIR__ . '/views/student_overview/pending_homework_card.php'; ?>
-            <?php endif; ?>
-        </div>
-    </div>
-</div>
+require __DIR__ . '/views/student_overview/dashboard.php';

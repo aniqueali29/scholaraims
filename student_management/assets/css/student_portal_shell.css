@@ -402,21 +402,24 @@
   font-size: 17px;
 }
 
-.portal-notification-badge {
-  position: absolute;
-  top: 1px;
-  right: 0;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  border: 2px solid #fff;
-  border-radius: 8px;
-  background: #e11d48;
-  color: #fff !important;
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 12px;
-  text-align: center;
+.navbar .navbar-menu-wrapper .portal-notification-toggle .portal-notification-badge {
+  position:absolute;
+  top:-2px;
+  left:calc(50% + 3px);
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-width:20px;
+  height:20px;
+  padding:0 4px;
+  border:2px solid white;
+  border-radius:999px;
+  background:#d92048;
+  color:white !important;
+  font-size:11px;
+  font-weight:700;
+  line-height:1;
+  font-variant-numeric:tabular-nums;
 }
 
 .portal-notification-menu {
@@ -464,21 +467,29 @@
 .portal-notification-copy small { margin-top: 3px; color: #667085; }
 .portal-notification-empty { padding: 24px 16px; color: #667085; text-align: center; }
 
-.portal-sidebar-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  min-width: 17px;
-  height: 17px;
-  margin-left: 10px !important;
-  padding: 0 4px;
-  background: #e11d48;
-  color: #fff;
-  border-radius: 9px;
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 1;
+#sidebar .portal-sidebar-badge {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  flex:none;
+  min-width:21px;
+  height:20px;
+  margin-left:auto;
+  padding:0 6px;
+  background:#e8eeff;
+  color:#304cbb;
+  border-radius:999px;
+  font-size:11px;
+  font-weight:700;
+  line-height:1;
+  font-variant-numeric:tabular-nums;
+}
+#sidebar .nav-item:is(.active,:hover) .portal-sidebar-badge {background:white;color:#304cbb}
+@media (min-width:992px) {
+  .sidebar-icon-only #sidebar .nav-link {position:relative}
+  .sidebar-icon-only #sidebar .portal-sidebar-badge {
+    position:absolute;right:0;top:0;min-width:16px;height:16px;padding:0 3px;font-size:10px;
+  }
 }
 
 .portal-announcements-link .menu-title {

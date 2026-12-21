@@ -15,24 +15,11 @@ $totalBilled = (float)($account_summary['total_amount'] ?? 0);
 $totalPaid = (float)($account_summary['paid_amount'] ?? 0);
 $outstanding = (float)($account_summary['balance'] ?? 0);
 ?>
-<nav class="d-flex align-items-center text-muted small mb-4" aria-label="Breadcrumb">
-    <i class="fas fa-home me-2"></i>
-    <span>Home</span>
-    <i class="fas fa-chevron-right mx-2 fees-breadcrumb-icon"></i>
-    <span><?php echo htmlspecialchars($class_name, ENT_QUOTES, 'UTF-8'); ?></span>
-    <i class="fas fa-chevron-right mx-2 fees-breadcrumb-icon"></i>
-    <span aria-current="page">Fees</span>
-</nav>
-
-<!-- Info Box -->
-<div class="info-box">
-     <h6 class="fw-bold mb-3"><i class="fas fa-exclamation-circle me-2 text-secondary"></i>Payment Information</h6>
-     <ul class="text-muted small mb-0 ps-3">
-         <li class="mb-1">Fees are due by the 10th of every month (unless specified otherwise)</li>
-         <li class="mb-1">Keep your payment receipts for future reference</li>
-         <li>Late fees may apply after the due date</li>
-     </ul>
-</div>
+<?php
+$portalTitle = 'My fees';
+$portalDescription = 'Review your balance, invoices and payment history.';
+include __DIR__ . '/../student_portal/page_heading.php';
+?>
 
 <div class="row g-3 mb-4 student-fee-summary">
     <div class="col-12 col-md-4"><div class="fee-summary-card">
@@ -62,7 +49,7 @@ $outstanding = (float)($account_summary['balance'] ?? 0);
 
 <!-- Fee Table -->
 <div class="glass-panel p-0 overflow-hidden">
-    <div class="table-responsive">
+    <div class="table-responsive student-invoices">
         <table class="table table-custom mb-0">
             <thead>
                 <tr>
@@ -78,7 +65,7 @@ $outstanding = (float)($account_summary['balance'] ?? 0);
             <tbody>
                 <?php if (empty($invoices)): ?>
                     <tr>
-                        <td colspan="8" class="text-center py-5">
+                        <td colspan="7" class="text-center py-5">
                             <h5 class="text-muted mb-2">No fee records found</h5>
                             <p class="text-muted small">You are all caught up!</p>
                         </td>
@@ -89,35 +76,35 @@ $outstanding = (float)($account_summary['balance'] ?? 0);
                         $consumer_number = $inv['consumer_number'];
                     ?>
                     <tr>
-                        <td>
+                        <td data-label="Ref ID">
                             <span class="text-muted small">#<?php echo $inv['id']; ?></span>
                         </td>
-                        <td class="student-fee-title-cell">
+                        <td data-label="Title" class="student-fee-title-cell">
                             <span class="student-fee-title fw-bold text-dark"><?php echo htmlspecialchars($inv['title']); ?></span>
                         </td>
-                        <td>
+                        <td data-label="Due Date">
                             <span class="text-muted small"><?php echo htmlspecialchars(formatDisplayDate($inv['due_date'] ?? null), ENT_QUOTES, 'UTF-8'); ?></span>
                         </td>
-                        <td>
+                        <td data-label="Amount">
                             <div class="fw-bold text-dark"><?php echo $currency; ?> <?php echo number_format($inv['total_amount']); ?></div>
                             <?php if($inv['paid_amount'] > 0): ?>
                                 <div class="small text-success">Paid: <?php echo $currency; ?> <?php echo number_format($inv['paid_amount']); ?></div>
                             <?php endif; ?>
                         </td>
 
-                        <td class="text-center">
+                        <td data-label="Status" class="text-center">
                             <span class="badge <?php echo $inv['status'] == 'paid' ? 'bg-success' : ($inv['status'] == 'partial' ? 'bg-warning' : 'bg-danger'); ?> bg-opacity-10 text-<?php echo $inv['status'] == 'paid' ? 'success' : ($inv['status'] == 'partial' ? 'warning' : 'danger'); ?> px-3 py-2 rounded-pill">
-                                <?php echo $inv['status'] === 'paid' ? 'Paid — history only' : ucfirst($inv['status']); ?>
+                                <?php echo htmlspecialchars(ucfirst($inv['status'])); ?>
                             </span>
                         </td>
-                        <td class="text-center">
+                        <td data-label="Payment Mode" class="text-center">
                             <?php if ($inv['status'] !== 'paid'): ?>
                                 <div class="small text-muted"><i class="fas fa-building me-1"></i> Cash / Bank</div>
                             <?php else: ?>
                                 <span class="small text-success"><i class="fas fa-check me-1"></i> Cleared</span>
                             <?php endif; ?>
                         </td>
-                        <td class="text-center">
+                        <td data-label="Action" class="text-center">
                              <?php if ($inv['status'] !== 'paid'): ?>
                                 <form method="POST" action="<?php echo htmlspecialchars(getAppBaseUrl() . 'print-challan', ENT_QUOTES, 'UTF-8'); ?>" target="_blank" class="d-inline">
                                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
@@ -127,7 +114,7 @@ $outstanding = (float)($account_summary['balance'] ?? 0);
                                     </button>
                                 </form>
                              <?php else: ?>
-                                <button class="btn btn-light btn-sm rounded-pill border px-3 text-muted" disabled>Paid — history only</button>
+                                <span class="small text-muted" title="Paid — history only">History only</span>
                              <?php endif; ?>
                         </td>
                     </tr>
@@ -137,4 +124,8 @@ $outstanding = (float)($account_summary['balance'] ?? 0);
         </table>
     </div>
 </div>
+<details class="sp-payment-note">
+    <summary>Payment information</summary>
+    <p>Check each invoice for its due date. Keep your payment receipts for future reference. Late fees may apply after the due date.</p>
+</details>
 </div>

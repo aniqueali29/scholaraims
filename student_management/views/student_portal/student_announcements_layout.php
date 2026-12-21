@@ -50,21 +50,11 @@ function getAudienceBadge($audience) {
 ?>
 
 <div class="student-announcements-page">
-<!-- Header -->
-<div class="row mb-5">
-    <div class="col-12">
-        <div class="d-flex align-items-center gap-3 mb-2">
-            <div>
-                <div class="d-flex align-items-center text-muted small mt-1">
-                    <i class="fas fa-home me-2"></i> Home 
-                    <i class="fas fa-chevron-right mx-2 announcement-breadcrumb-icon"></i> <?php echo htmlspecialchars($class_name); ?>
-                    <i class="fas fa-chevron-right mx-2 announcement-breadcrumb-icon"></i> Announcements
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-
+<?php
+$portalTitle = 'Announcements';
+$portalDescription = 'Read the latest notices from your institution.';
+include __DIR__ . '/../student_portal/page_heading.php';
+?>
 <div class="row g-4 mb-5">
     <?php if (empty($announcements)): ?>
         <div class="col-12 text-center py-5">

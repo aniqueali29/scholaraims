@@ -111,10 +111,54 @@ class StudentNotificationService {
         return $this->notifyAcademicAudience($sourceType, $sourceId, $title, $message, $route, $audience, $sessionId);
     }
 
-    public function getForStudent(int $studentId, int $limit = 10): array {
+    public const PORTAL_SOURCES = [
+        'announcement' => 'announcements', 'homework' => 'homework',
+        'quiz' => 'quizzes', 'online_class' => 'online_classes',
+    ];
+
+    private function excludedSources(array $institution): array {
+        return array_keys(array_filter(self::PORTAL_SOURCES,
+            static fn(string $module): bool => !isStudentPortalModuleEnabled($module, $institution)));
+    }
+
+    public function getPortalSummary(int $studentId, array $institution, bool $includeList = true): array {
+        $excluded = $this->excludedSources($institution);
+        $counts = array_fill_keys(array_diff_key(self::PORTAL_SOURCES, array_flip($excluded)), 0);
+        $total = 0;
+        if ($studentId > 0 && $this->institutionId > 0) {
+            $stmt = $this->conn->prepare('SELECT source_type, COUNT(*) AS unread FROM student_notifications
+                WHERE institution_id = ? AND student_id = ? AND is_read = 0 GROUP BY source_type');
+            $stmt->bind_param('ii', $this->institutionId, $studentId);
+            $stmt->execute();
+            foreach ($stmt->get_result() as $row) {
+                $source = $row['source_type'];
+                if (in_array($source, $excluded, true)) continue;
+                $total += (int)$row['unread'];
+                if (isset(self::PORTAL_SOURCES[$source])) {
+                    $counts[self::PORTAL_SOURCES[$source]] = (int)$row['unread'];
+                }
+            }
+            $stmt->close();
+        }
+        $summary = [
+            'unread_count' => $total,
+            'announcement_unread_count' => $counts['announcements'] ?? 0,
+            'module_counts' => $counts,
+        ];
+        if ($includeList) {
+            $summary['notifications'] = $studentId > 0 && $this->institutionId > 0
+                ? $this->getForStudent($studentId, 10, $excluded) : [];
+        }
+        return $summary;
+    }
+
+    public function getForStudent(int $studentId, int $limit = 10, array $excluded = []): array {
         $limit = max(1, min(25, $limit));
-        $stmt = $this->conn->prepare('SELECT id, source_type, title, message, route, is_read, created_at FROM student_notifications WHERE institution_id = ? AND student_id = ? ORDER BY created_at DESC, id DESC LIMIT ?');
-        $stmt->bind_param('iii', $this->institutionId, $studentId, $limit);
+        $filter = $excluded ? ' AND source_type NOT IN (' . implode(',', array_fill(0, count($excluded), '?')) . ')' : '';
+        $stmt = $this->conn->prepare('SELECT id, source_type, title, message, route, is_read, created_at FROM student_notifications
+            WHERE institution_id = ? AND student_id = ?' . $filter . ' ORDER BY is_read ASC, created_at DESC, id DESC LIMIT ?');
+        $params = [$this->institutionId, $studentId, ...$excluded, $limit];
+        $stmt->bind_param('ii' . str_repeat('s', count($excluded)) . 'i', ...$params);
         $stmt->execute();
         $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
@@ -147,12 +191,13 @@ class StudentNotificationService {
         return $ok;
     }
 
-    public function markAllRead(int $studentId, ?string $excludedSourceType = null): int {
+    public function markAllRead(int $studentId, ?string $excludedSourceType = null, ?array $institution = null): int {
+        $excluded = $institution ? $this->excludedSources($institution) : [];
+        if ($excludedSourceType !== null) $excluded[] = $excludedSourceType;
         $sql = 'UPDATE student_notifications SET is_read = 1, read_at = COALESCE(read_at, NOW()) WHERE institution_id = ? AND student_id = ? AND is_read = 0';
-        if ($excludedSourceType !== null) $sql .= ' AND source_type <> ?';
+        if ($excluded) $sql .= ' AND source_type NOT IN (' . implode(',', array_fill(0, count($excluded), '?')) . ')';
         $stmt = $this->conn->prepare($sql);
-        if ($excludedSourceType !== null) $stmt->bind_param('iis', $this->institutionId, $studentId, $excludedSourceType);
-        else $stmt->bind_param('ii', $this->institutionId, $studentId);
+        $stmt->bind_param('ii' . str_repeat('s', count($excluded)), $this->institutionId, $studentId, ...$excluded);
         $stmt->execute();
         $updated = $stmt->affected_rows;
         $stmt->close();

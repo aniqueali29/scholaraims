@@ -8,23 +8,11 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 }
 ?>
 <div class="student-scan-page" data-csrf-token="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES); ?>">
-<!-- Breadcrumb -->
-<div class="row mb-4">
-    <div class="col-12">
-        <div class="d-flex align-items-center justify-content-between bg-white p-3 rounded-4 shadow-sm border border-light">
-            <div>
-                <h4 class="fw-bold mb-1 text-dark">
-                    <i class="fa-solid fa-qrcode text-primary me-2"></i> Scan Attendance QR
-                </h4>
-                <p class="text-muted small mb-0">Point your mobile camera at the live classroom QR code to mark attendance.</p>
-            </div>
-            <span class="badge bg-primary-subtle text-primary px-3 py-2 rounded-pill fw-semibold">
-                Class: <?php echo htmlspecialchars($class_name); ?>
-            </span>
-        </div>
-    </div>
-</div>
-
+<?php
+$portalTitle = 'Scan attendance QR';
+$portalDescription = 'Point your camera at the QR code displayed in class.';
+include __DIR__ . '/../student_portal/page_heading.php';
+?>
 <!-- Scanner UI Container -->
 <div class="row justify-content-center">
     <div class="col-md-8 col-lg-6">
