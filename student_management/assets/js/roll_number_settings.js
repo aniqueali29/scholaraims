@@ -292,12 +292,13 @@
         editor.addEventListener('shown.bs.modal', () => name.focus());
         add.addEventListener('click', () => openEditor(-1));
 
-        function render(shifts) {
+        function render(shifts, studentCounts) {
             catalog = Object.entries(shifts).map(([name, value]) => ({ name, ...value }));
             rows.replaceChildren(...catalog.map(item => {
                 const row = prototype.cloneNode(true);
                 row.querySelector('th').textContent = item.name;
                 row.querySelector('.badge').textContent = item.code;
+                row.querySelector('[data-students]').textContent = studentCounts[item.name.toLowerCase()] ?? 0;
                 const toggle = row.querySelector('input');
                 toggle.checked = item.active;
                 toggle.setAttribute('aria-label', 'Active shift ' + item.name);
@@ -329,6 +330,11 @@
             document.getElementById('copyShiftPattern').hidden = testShift.length < 2;
             const nextShift = Array.from(testShift.options).find(o => o.value.toLowerCase() === activeShiftTemplate);
             setActiveShiftTemplate((nextShift || testShift.options[0]).value.toLowerCase());
+            const retained = getShiftTemplateMap();
+            for (const key of Object.keys(retained)) {
+                if (!Object.hasOwn(codes, key)) delete retained[key];
+            }
+            shiftTemplateMapInput.value = JSON.stringify(retained);
         }
 
         async function save(next, removed = '', fromEditor = false) {
@@ -354,7 +360,7 @@
                 }
                 if (fromEditor) bootstrap.Modal.getInstance(editor)?.hide();
                 shiftForm.dataset.revision = result.revision;
-                render(result.shifts);
+                render(result.shifts, result.studentCounts);
                 notify('success', result.message);
             } catch {
                 notify('danger', 'Unable to confirm the change. Reload and try again.');
@@ -400,7 +406,7 @@
             if (button.matches('[data-edit]')) return openEditor(index);
             const item = catalog[index];
             const next = catalog.filter(row => row !== item);
-            smartConfirm('Delete shift', 'Delete ' + item.name + '? Only unused shifts can be deleted. This cannot be undone.', () => {
+            smartConfirm('Delete shift', 'Delete ' + item.name + '? This also removes its default roll number settings. This cannot be undone.', () => {
                 if (catalog[index] === item) save(next, item.name);
             }, { confirmLabel: 'Delete' });
         });

@@ -55,41 +55,75 @@ final class AcademicShiftService {
         return hash('sha256', json_encode($catalog, JSON_THROW_ON_ERROR));
     }
 
-    // Shift names identify historical records. Check under the catalog write lock.
-    private static function inUse(mysqli $conn, int $id, string $name, string $code): bool {
+    public static function studentCounts(mysqli $conn, int $id): array {
+        $stmt = $conn->prepare('SELECT LOWER(TRIM(shift)) AS shift_name, COUNT(*) AS total
+            FROM students WHERE institution_id = ? GROUP BY LOWER(TRIM(shift))');
+        $stmt->bind_param('i', $id);
+        $stmt->execute();
+        return array_column($stmt->get_result()->fetch_all(MYSQLI_ASSOC), 'total', 'shift_name');
+    }
+
+    // Run under the catalog write lock. The caller rolls back all cleanup on any blocker.
+    private static function prepareRemoval(mysqli $conn, int $id, string $name, string $code): ?string {
         foreach ([
-            'students' => ['shift'],
-            'student_admissions' => ['shift'],
-            'student_admission_status_history' => ['old_shift', 'new_shift'],
-            'student_transfer_requests' => ['old_shift', 'new_shift'],
-            'attendance_sessions' => ['schedule_shift'],
-            'timetables' => ['schedule_shift'],
-            'fee_orphan_counter_receipts' => ['shift'],
+            'students' => ['student', 'shift'],
+            'student_admissions' => ['admission record', 'shift'],
+            'student_admission_status_history' => ['admission history record', 'old_shift', 'new_shift'],
+            'student_transfer_requests' => ['transfer request', 'old_shift', 'new_shift'],
+            'attendance_sessions' => ['attendance session', 'schedule_shift'],
+            'timetables' => ['timetable entry', 'schedule_shift'],
+            'fee_orphan_counter_receipts' => ['historical receipt', 'shift'],
         ] as $table => $fields) {
+            $label = array_shift($fields);
             $conditions = implode(' OR ', array_map(fn($field) => "LOWER(TRIM($field)) = LOWER(?)", $fields));
-            $stmt = $conn->prepare("SELECT 1 FROM $table WHERE institution_id = ? AND ($conditions) LIMIT 1 FOR UPDATE");
+            $stmt = $conn->prepare("SELECT COUNT(*) FROM $table WHERE institution_id = ? AND ($conditions) FOR UPDATE");
             $params = array_fill(0, count($fields), $name);
             $stmt->bind_param('i' . str_repeat('s', count($fields)), $id, ...$params);
             $stmt->execute();
-            if ($stmt->get_result()->fetch_row()) return true;
+            $count = (int)$stmt->get_result()->fetch_row()[0];
+            if ($count) {
+                if ($count > 1) $label = $label === 'timetable entry' ? 'timetable entries' : $label . 's';
+                return "$name is linked to $count $label. Deactivate it instead.";
+            }
         }
         $stmt = $conn->prepare("SELECT 1 FROM roll_number_sequences WHERE institution_id = ?
             AND scope_key LIKE '%:%:%:%' AND SUBSTRING_INDEX(SUBSTRING_INDEX(scope_key, ':', 3), ':', -1) = ? LIMIT 1 FOR UPDATE");
         $stmt->bind_param('is', $id, $code);
         $stmt->execute();
-        if ($stmt->get_result()->fetch_row()) return true;
+        if ($stmt->get_result()->fetch_row()) return "$name has a roll number counter for code $code. Deactivate it instead.";
 
-        $stmt = $conn->prepare('SELECT shift_template_map, shift_code_map FROM roll_number_configurations WHERE institution_id = ? FOR UPDATE');
+        $stmt = $conn->prepare('SELECT id, format_template, shift_template_map, shift_code_map
+            FROM roll_number_configurations WHERE institution_id = ? ORDER BY id FOR UPDATE');
         $stmt->bind_param('i', $id);
         $stmt->execute();
+        // RollNumberService expands the base template and catalog codes into per-shift maps.
+        // Remove only those redundant keys. Never drop an override or change another shift.
+        $defaults = array_change_key_case(self::DEFAULTS);
         foreach ($stmt->get_result() as $config) {
-            foreach ($config as $map) {
-                if (!$map) continue;
-                $keys = array_change_key_case(json_decode($map, true, 512, JSON_THROW_ON_ERROR));
-                if (array_key_exists(strtolower($name), $keys)) return true;
+            $configId = (int)$config['id'];
+            foreach (['shift_template_map' => 'template', 'shift_code_map' => 'code'] as $column => $label) {
+                $raw = $config[$column];
+                if ($raw === null || trim($raw) === '') continue;
+                $map = json_decode($raw, true);
+                if (!is_array($map)) return "Roll number configuration #$configId has an invalid shift $label map.";
+                $changed = false;
+                foreach ($map as $key => $value) {
+                    if (strcasecmp(trim((string)$key), $name) !== 0) continue;
+                    $base = $label === 'template' ? $config['format_template'] : ($defaults[strtolower($name)] ?? $code);
+                    if (!is_string($value) || (trim($value) !== '' && trim($value) !== trim($base))) {
+                        return "$name has a custom shift $label in roll number configuration #$configId. Deactivate it instead.";
+                    }
+                    unset($map[$key]);
+                    $changed = true;
+                }
+                if (!$changed) continue;
+                $json = json_encode((object)$map, JSON_THROW_ON_ERROR);
+                $update = $conn->prepare("UPDATE roll_number_configurations SET $column = ? WHERE institution_id = ? AND id = ?");
+                $update->bind_param('sii', $json, $id, $configId);
+                if (!$update->execute() || $update->affected_rows !== 1) throw new RuntimeException('Shift cleanup failed.');
             }
         }
-        return false;
+        return null;
     }
 
     public static function save(mysqli $conn, int $id, array $input, string $actor, string $removed = '', ?string $revision = null): array {
@@ -126,9 +160,12 @@ final class AcademicShiftService {
                 $conn->rollback();
                 return $error('Shift list changed. Reload the page and try again.');
             }
-            if ($removed !== '' && self::inUse($conn, $id, $removed, $current[$removed]['code'])) {
-                $conn->rollback();
-                return $error('This shift is linked to records or roll number settings. Deactivate it instead.');
+            if ($removed !== '') {
+                $reason = self::prepareRemoval($conn, $id, $removed, $current[$removed]['code']);
+                if ($reason !== null) {
+                    $conn->rollback();
+                    return $error($reason);
+                }
             }
             $stmt = $conn->prepare('UPDATE institutions SET academic_shifts = ? WHERE id = ?');
             $stmt->bind_param('si', $json, $id);
