@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/AcademicShiftService.php';
 /**
  * StudentService - Core Business Logic & Data Operations for Student Management
  * Part of the ScholarAIMS ERP Modularization Architecture
@@ -480,8 +481,8 @@ class StudentService {
         $student_image = 'student_default.png';
         $uploadedStudentImage = null;
 
-        if (!in_array($shift, ['Morning', 'Evening', 'Weekend'], true)) {
-            $shift = 'Morning';
+        if (!in_array($shift, AcademicShiftService::names($this->conn, $this->institutionId), true)) {
+            return ['status' => 'error', 'message' => 'Select an active shift.'];
         }
         if (!preg_match('/^[a-z0-9_-]{1,50}$/', $admission_type)) {
             $admission_type = 'regular';
@@ -687,9 +688,7 @@ class StudentService {
             return ['status' => 'error', 'message' => 'Invalid gender selected.'];
         }
 
-        if (!in_array($shift, ['Morning', 'Evening', 'Weekend'], true)) {
-            $shift = 'Morning';
-        }
+
 
         // Prepare Credential Policy
         require_once(__DIR__ . '/StudentCredentialService.php');
@@ -705,8 +704,8 @@ class StudentService {
             }
         }
 
-        if (!empty($roll_no) && (strlen($roll_no) > 20 || !preg_match('/^[a-zA-Z0-9\s\-]+$/', $roll_no))) {
-            return ['status' => 'error', 'message' => 'Valid Roll Number required (alphanumeric, spaces, hyphens only, max 20 chars).'];
+        if (!empty($roll_no) && (!preg_match('~^[a-zA-Z0-9 _./-]{1,50}$~D', $roll_no))) {
+            return ['status' => 'error', 'message' => 'Use up to 50 letters, digits, spaces or separators (- _ / .) for the roll number.'];
         }
 
         if (!empty($fileData['student_image']['name']) && $fileData['student_image']['error'] === UPLOAD_ERR_OK) {
@@ -753,8 +752,8 @@ class StudentService {
                 $old_roll_no = $rollGen['old_roll_no'] ?? $old_roll_no;
             }
 
-            if (empty($roll_no) || strlen($roll_no) > 20 || !preg_match('/^[a-zA-Z0-9\s\-]+$/', $roll_no)) {
-                throw new Exception('Valid Roll Number required (alphanumeric, spaces, hyphens only).');
+            if (empty($roll_no) || !preg_match('~^[a-zA-Z0-9 _./-]{1,50}$~D', $roll_no)) {
+                throw new Exception('Use up to 50 letters, digits, spaces or separators (- _ / .) for the roll number.');
             }
 
             $stmt_check = $this->conn->prepare("SELECT id FROM students WHERE roll_no = ? AND institution_id = ?");
@@ -1155,8 +1154,8 @@ class StudentService {
             ? $postData['enrollment_date']
             : (new DateTimeImmutable('today', $this->instTz))->format('Y-m-d');
 
-        if (empty($roll_no) || strlen($roll_no) > 20 || !preg_match('/^[a-zA-Z0-9\s\-]+$/', $roll_no)) {
-            return ['status' => 'error', 'message' => 'Valid Roll Number required (alphanumeric, spaces, hyphens only).'];
+        if (empty($roll_no) || !preg_match('~^[a-zA-Z0-9 _./-]{1,50}$~D', $roll_no)) {
+            return ['status' => 'error', 'message' => 'Use up to 50 letters, digits, spaces or separators (- _ / .) for the roll number.'];
         }
         if (empty($student_name) || mb_strlen($student_name) > 100 || !preg_match('/^[a-zA-Z\s\.\'\-]+$/', $student_name)) {
             return ['status' => 'error', 'message' => 'Valid Student Name required (letters, spaces, dots, hyphens only).'];
@@ -1399,8 +1398,8 @@ class StudentService {
         if ($shift === '') {
             $shift = trim((string)($currData['shift'] ?? 'Morning'));
         }
-        if (!in_array($shift, ['Morning', 'Evening', 'Weekend'], true)) {
-            return ['status' => 'error', 'message' => 'Please select a valid Shift (Morning, Evening, or Weekend).'];
+        if ($shift !== ($currData['shift'] ?? '') && !in_array($shift, AcademicShiftService::names($this->conn, $this->institutionId), true)) {
+            return ['status' => 'error', 'message' => 'Select an active shift.'];
         }
 
         if (!$canEditAdmissionForm) {
@@ -3103,7 +3102,8 @@ class StudentService {
         }
         $pre_stmt->close();
 
-        $stmt = $this->conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, father_name, father_cnic, father_profession, religion, admission_form_no, gender, dob, address, cnic, phone, parent_phone, class_name, section, email, department_id, technology_id, fee_plan_id, enrollment_date, status, username) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $shift = AcademicShiftService::names($this->conn, $this->institutionId)[0];
+        $stmt = $this->conn->prepare("INSERT INTO students (institution_id, session_id, shift, roll_no, name, father_name, father_cnic, father_profession, religion, admission_form_no, gender, dob, address, cnic, phone, parent_phone, class_name, section, email, department_id, technology_id, fee_plan_id, enrollment_date, status, username) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
         if (!$stmt) {
             fclose($handle);
             return ['status' => 'error', 'message' => 'Unable to prepare student import statement.'];
@@ -3275,9 +3275,10 @@ class StudentService {
                 if (isset($userRes['error'])) throw new Exception($userRes['message'] ?? 'Account error');
 
                 $gen_username = $userRes['username'];
-                $stmt->bind_param("iissssssssssssssssiiisss",
+                $stmt->bind_param("iissssssssssssssssiiissss",
                     $this->institutionId,
                     $this->activeSessionId,
+                    $shift,
                     $roll,
                     $name,
                     $father,
@@ -3341,7 +3342,6 @@ class StudentService {
                         }
 
                         $admissionType = 'regular';
-                        $shift = 'Morning';
                         $admKey = 'csv_import:' . $studentId;
                         $admRemarks = 'CSV student import';
                         $saStmt = $this->conn->prepare("
@@ -3730,7 +3730,7 @@ class StudentService {
         $class_filter = $filters['class'] ?? '';
         $section_filter = $filters['section'] ?? '';
         $shift_filter = trim((string)($filters['shift'] ?? ''));
-        if (!in_array($shift_filter, ['', 'Morning', 'Evening', 'Weekend'], true)) {
+        if (!in_array($shift_filter, array_merge([''], AcademicShiftService::names($this->conn, $this->institutionId, true)), true)) {
             $shift_filter = '';
         }
         $status_filter = $filters['status'] ?? 'active';

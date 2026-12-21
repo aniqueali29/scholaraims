@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/AcademicShiftService.php';
 
 require_once __DIR__ . '/AuditEventService.php';
 /**
@@ -22,7 +23,15 @@ class RollNumberService {
         $this->actorUserId = $actorUserId;
     }
 
-    private function normalizeJsonMap($value, array $defaults): string {
+    private function configuredShiftCodes(): array {
+        $stmt = $this->conn->prepare('SELECT academic_shifts FROM institutions WHERE id = ?');
+        $stmt->bind_param('i', $this->institutionId);
+        $stmt->execute();
+        $shifts = $stmt->get_result()->fetch_assoc()['academic_shifts'] ?? null;
+        return $shifts === null ? [] : AcademicShiftService::codes(json_decode($shifts, true, 512, JSON_THROW_ON_ERROR));
+    }
+
+    private function normalizeJsonMap($value, array $defaults, bool $classes = false): string {
         $map = is_array($value) ? $value : json_decode((string)$value, true);
         if (!is_array($map)) {
             $map = $defaults;
@@ -32,7 +41,7 @@ class RollNumberService {
         foreach ($map as $key => $code) {
             $key = strtolower(trim((string)$key));
             $code = strtoupper(trim((string)$code));
-            if ($key !== '' && $code !== '' && preg_match('/^[a-z0-9_-]{1,50}$/', $key) && preg_match('/^[A-Z0-9_-]{1,20}$/', $code)) {
+            if ($key !== '' && $code !== '' && ($classes ? strlen($key) <= 100 : preg_match('/^[a-z0-9_-]{1,50}$/', $key)) && preg_match('/^[A-Z0-9_-]{1,20}$/', $code)) {
                 $clean[$key] = $code;
             }
         }
@@ -63,7 +72,7 @@ class RollNumberService {
         }
 
         $clean = [];
-        foreach (['morning', 'evening', 'weekend'] as $shift) {
+        foreach (array_map('strtolower', AcademicShiftService::names($this->conn, $this->institutionId, true)) as $shift) {
             $template = trim((string)($map[$shift] ?? $fallbackTemplate));
             $clean[$shift] = $template !== '' ? $template : $fallbackTemplate;
         }
@@ -74,7 +83,7 @@ class RollNumberService {
     private function resolveShiftTemplate(array $config, array $context): string {
         $fallback = (string)($config['format_template'] ?? '{YEAR_2}-{TECH_CODE}-{SEQ}');
         $shift = strtolower(trim((string)($context['shift'] ?? 'morning')));
-        $key = str_starts_with($shift, 'e') ? 'evening' : (str_starts_with($shift, 'w') ? 'weekend' : 'morning');
+        $key = $shift;
         $map = $this->decodeMap($config['shift_template_map'] ?? null, []);
         $template = trim((string)($map[$key] ?? ''));
         return $template !== '' ? $template : $fallback;
@@ -88,6 +97,14 @@ class RollNumberService {
             }
         }
         return $fallback;
+    }
+
+    public static function templateError(string $pattern): ?string {
+        if (!preg_match('/\{SEQ(?:_PAD[2-5])?\}/i', $pattern)) return 'Include {SEQ} in each shift pattern.';
+        $literal = preg_replace('/\{(?:YEAR_[24]|SESSION|PROGRAM_CODE|TECH_CODE2?|SHIFT_CODE|TYPE_CODE|SECTION|CLASS_CODE|SEQ(?:_PAD[2-5])?)\}/i', '', $pattern);
+        if (preg_match('~[^A-Za-z0-9_./-]~', $literal)) return 'Use the listed fields, letters, digits and separators - _ / . only.';
+        if (strlen($pattern) > 255 || strlen($literal) >= 50) return 'Shorten the pattern. Roll numbers can contain up to 50 characters.';
+        return null;
     }
 
     private function renderTemplate(string $template, array $tokens): string {
@@ -145,23 +162,32 @@ class RollNumberService {
         $startingSeq = max(1, intval($data['starting_seq'] ?? 1));
         $allowManualOverride = !empty($data['allow_manual_override']) ? 1 : 0;
         $isDefault = !empty($data['is_default']) ? 1 : 0;
+        $advanceShared = isset($data['advance_shared_counter']) ? (int)!empty($data['advance_shared_counter']) : ($id ? null : 1);
         $defaultProgramCode = strtoupper(trim((string)($data['default_program_code'] ?? 'GEN'))) ?: 'GEN';
         $shiftCodeMap = $this->normalizeJsonMap($data['shift_code_map'] ?? '', ['morning' => 'M', 'evening' => 'E', 'weekend' => 'W']);
         $admissionTypeCodeMap = $this->normalizeJsonMap($data['admission_type_code_map'] ?? '', ['regular' => 'R', 'direct_2nd_year' => 'D', 'transfer' => 'T', 'readmission' => 'A']);
-        $classCodeMap = $this->normalizeJsonMap($data['class_code_map'] ?? '', ['1st Year' => '1', '2nd Year' => '2', '3rd Year' => '3']);
+        $classCodeMap = $this->normalizeJsonMap($data['class_code_map'] ?? '', ['1st Year' => '1', '2nd Year' => '2', '3rd Year' => '3'], true);
         $oldRollTemplate = trim((string)($data['old_roll_template'] ?? '{YEAR_2}-{TECH_CODE2}-{SEQ}')) ?: '{YEAR_2}-{TECH_CODE2}-{SEQ}';
         $oldRollTemplateDirect = trim((string)($data['old_roll_template_direct'] ?? '{YEAR_2}-{TECH_CODE2}-D-{SEQ}')) ?: '{YEAR_2}-{TECH_CODE2}-D-{SEQ}';
 
+        if ($codes = $this->configuredShiftCodes()) $shiftCodeMap = json_encode($codes);
+        if ($id > 0) {
+            $owner = $this->conn->prepare('SELECT id FROM roll_number_configurations WHERE id = ? AND institution_id = ?');
+            $owner->bind_param('ii', $id, $this->institutionId);
+            $owner->execute();
+            if (!$owner->get_result()->fetch_row()) return ['success' => false, 'message' => 'Configuration not found.'];
+        }
+        if (!preg_match('/^[A-Z0-9_-]{1,20}$/D', $defaultProgramCode) || $startingSeq > 2147483647) {
+            return ['success' => false, 'message' => 'Check the program code and starting sequence.'];
+        }
         $validScopes = ['institution', 'session', 'program_session', 'tech_shift_session'];
         if (!in_array($resetScope, $validScopes, true)) {
-            $resetScope = 'tech_shift_session';
+            return ['success' => false, 'message' => 'Choose a valid counter scope.'];
         }
 
-        // Basic sanity check on template
-        foreach ($this->decodeMap($shiftTemplateMap, []) as $shiftTemplate) {
-            if (empty($shiftTemplate) || (stripos($shiftTemplate, '{SEQ') === false && stripos($shiftTemplate, '{SEQ_PAD') === false)) {
-                return ['success' => false, 'message' => 'Each shift template must contain a sequence token such as {SEQ} or {SEQ_PAD3}.'];
-            }
+        foreach (array_merge([$formatTemplate], $this->decodeMap($shiftTemplateMap, [])) as $pattern) {
+            $error = self::templateError($pattern);
+            if ($error) return ['success' => false, 'message' => $error];
         }
 
         $this->conn->begin_transaction();
@@ -176,17 +202,17 @@ class RollNumberService {
             $stmt = $this->conn->prepare("UPDATE `roll_number_configurations` SET
                 `name` = ?, `format_template` = ?, `shift_template_map` = ?, `default_program_code` = ?, `shift_code_map` = ?,
                 `admission_type_code_map` = ?, `class_code_map` = ?, `old_roll_template` = ?, `old_roll_template_direct` = ?,
-                `reset_scope` = ?, `seq_padding` = ?, `starting_seq` = ?, `allow_manual_override` = ?, `is_default` = ?
+                `reset_scope` = ?, `seq_padding` = ?, `starting_seq` = ?, `allow_manual_override` = ?, `is_default` = ?, `advance_shared_counter` = COALESCE(?, `advance_shared_counter`)
                 WHERE `id` = ? AND `institution_id` = ?");
-            $stmt->bind_param("ssssssssssiiiiii", $name, $formatTemplate, $shiftTemplateMap, $defaultProgramCode, $shiftCodeMap, $admissionTypeCodeMap, $classCodeMap, $oldRollTemplate, $oldRollTemplateDirect, $resetScope, $seqPadding, $startingSeq, $allowManualOverride, $isDefault, $id, $this->institutionId);
+            $stmt->bind_param("ssssssssssiiiiiii", $name, $formatTemplate, $shiftTemplateMap, $defaultProgramCode, $shiftCodeMap, $admissionTypeCodeMap, $classCodeMap, $oldRollTemplate, $oldRollTemplateDirect, $resetScope, $seqPadding, $startingSeq, $allowManualOverride, $isDefault, $advanceShared, $id, $this->institutionId);
             $success = $stmt->execute();
             $stmt->close();
             $configId = $id;
         } else {
             $stmt = $this->conn->prepare("INSERT INTO `roll_number_configurations`
-                (`institution_id`, `name`, `format_template`, `shift_template_map`, `default_program_code`, `shift_code_map`, `admission_type_code_map`, `class_code_map`, `old_roll_template`, `old_roll_template_direct`, `reset_scope`, `seq_padding`, `starting_seq`, `allow_manual_override`, `is_default`)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-            $stmt->bind_param("issssssssssiiii", $this->institutionId, $name, $formatTemplate, $shiftTemplateMap, $defaultProgramCode, $shiftCodeMap, $admissionTypeCodeMap, $classCodeMap, $oldRollTemplate, $oldRollTemplateDirect, $resetScope, $seqPadding, $startingSeq, $allowManualOverride, $isDefault);
+                (`institution_id`, `name`, `format_template`, `shift_template_map`, `default_program_code`, `shift_code_map`, `admission_type_code_map`, `class_code_map`, `old_roll_template`, `old_roll_template_direct`, `reset_scope`, `seq_padding`, `starting_seq`, `allow_manual_override`, `is_default`, `advance_shared_counter`)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt->bind_param("issssssssssiiiii", $this->institutionId, $name, $formatTemplate, $shiftTemplateMap, $defaultProgramCode, $shiftCodeMap, $admissionTypeCodeMap, $classCodeMap, $oldRollTemplate, $oldRollTemplateDirect, $resetScope, $seqPadding, $startingSeq, $allowManualOverride, $isDefault, $advanceShared);
             $success = $stmt->execute();
             $newId = $stmt->insert_id;
             $stmt->close();
@@ -374,6 +400,7 @@ class RollNumberService {
             'weekend' => 'W'
         ]), str_starts_with($shiftRaw, 'e') ? 'E' : (str_starts_with($shiftRaw, 'w') ? 'W' : 'M'));
 
+        $shiftCode = $this->configuredShiftCodes()[$shiftRaw] ?? $shiftCode;
         $admTypeRaw = strtolower(trim($context['admission_type'] ?? 'regular'));
         $typeCode = $this->mapCode($admTypeRaw, $this->decodeMap($config['admission_type_code_map'] ?? null, [
             'regular' => 'R',
@@ -510,7 +537,9 @@ class RollNumberService {
             }
 
             // Active roll numbers must be unique; released transfer/void gaps are reusable.
-            $scanSeq = $startingSeq;
+            // Shared counters must advance even when the visible prefix changes.
+            $scanSeq = empty($config['advance_shared_counter']) || $config['reset_scope'] === 'tech_shift_session'
+                ? $startingSeq : max($startingSeq, $currentSeq + 1);
             $scanLimit = max($startingSeq, $currentSeq + 1) + $maxScanDistance;
             while ($scanSeq <= $scanLimit) {
                 $seqStr = (string)$scanSeq;
@@ -521,6 +550,9 @@ class RollNumberService {
                 $tokens['SEQ_PAD5'] = str_pad($seqStr, 5, '0', STR_PAD_LEFT);
 
                 $candidateRoll = $this->renderTemplate($this->resolveShiftTemplate($config, $context), $tokens);
+                if (strlen($candidateRoll) > 50 || $scanSeq > 2147483647) {
+                    return ['success' => false, 'message' => 'Shorten the roll number pattern or lower the sequence.'];
+                }
                 if (!rollNumberExists($this->conn, $this->institutionId, $candidateRoll)) {
                     $assignedSeq = $scanSeq;
                     $generatedRoll = $candidateRoll;

@@ -47,7 +47,7 @@
         <div class="attendance-filter-group">
             <select id="manualShift" class="attendance-filter-select" data-attendance-change="filter-attendance" aria-label="Shift">
                 <option value="">All shifts</option>
-                <?php foreach (['Morning','Evening','Weekend'] as $period): ?>
+                <?php foreach (AcademicShiftService::names($conn, (int)$institution['id']) as $period): ?>
                     <option <?= $period === $shift ? 'selected' : '' ?>><?= $period ?></option>
                 <?php endforeach; ?>
             </select>

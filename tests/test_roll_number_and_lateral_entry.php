@@ -262,7 +262,7 @@ try {
 
     $expectedYear4 = date('Y');
     test_assert($customGen['success'] === true, "Generated roll using custom pattern");
-    test_assert($customGen['roll_no'] === "$expectedYear4/BS/CIT/PM/N/2/0101", "Roll number matches custom mapped padded template: " . $customGen['roll_no']);
+    test_assert($customGen['roll_no'] === "$expectedYear4/BS/CIT/PM/N/Y2/0101", "Roll number matches custom mapped padded template: " . $customGen['roll_no']);
     test_assert($customGen['old_roll_no'] === "OLD-$expectedYear2-CI-101", "Old roll number matches custom template: " . $customGen['old_roll_no']);
 
     // 7. Test Sequence Counter Reset

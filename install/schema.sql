@@ -414,7 +414,7 @@ CREATE TABLE `attendance` (
 
 CREATE TABLE `attendance_sessions` (
   `lecture_start` char(5) NOT NULL DEFAULT '',
-  `schedule_shift` enum('','Morning','Evening','Weekend') NOT NULL DEFAULT '',
+  `schedule_shift` varchar(20) NOT NULL DEFAULT '',
   `id` int(11) NOT NULL,
   `institution_id` int(11) NOT NULL,
   `session_id` int(11) NOT NULL,
@@ -1948,6 +1948,7 @@ CREATE TABLE `institutions` (
   `is_registration_active` tinyint(1) DEFAULT 1,
   `enable_registration_payment` tinyint(1) DEFAULT 1,
   `has_pro_sms_addon` tinyint(1) DEFAULT 0,
+  `academic_shifts` text DEFAULT NULL,
   `enabled_modules` text DEFAULT NULL,
   `student_portal_modules` text DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
@@ -3507,6 +3508,8 @@ CREATE TABLE `roll_number_configurations` (
   `is_default` tinyint(1) DEFAULT 1,
   `format_template` varchar(255) NOT NULL DEFAULT '{YEAR_2}-{PROGRAM_CODE}-{TECH_CODE}-{SHIFT_CODE}-{TYPE_CODE}-{SEQ}',
   `default_program_code` varchar(20) NOT NULL DEFAULT 'GEN',
+  `shift_template_map` text DEFAULT NULL,
+  `advance_shared_counter` tinyint(1) NOT NULL DEFAULT 0,
   `shift_code_map` text DEFAULT NULL,
   `admission_type_code_map` text DEFAULT NULL,
   `class_code_map` text DEFAULT NULL,
@@ -3590,7 +3593,7 @@ CREATE TABLE `students` (
   `section` varchar(10) DEFAULT NULL,
   `enrollment_date` date DEFAULT NULL,
   `admission_type` enum('regular','direct_2nd_year','transfer','readmission') DEFAULT 'regular',
-  `shift` enum('Morning','Evening','Weekend') DEFAULT 'Morning',
+  `shift` varchar(20) DEFAULT 'Morning',
   `status` enum('active','pending_payment','pending_confirmation','inactive','suspended','graduated') DEFAULT 'active',
   `suspension_reason` text DEFAULT NULL,
   `username` varchar(50) DEFAULT NULL,
@@ -3834,7 +3837,7 @@ CREATE TABLE `technologies` (
 --
 
 CREATE TABLE `timetables` (
-  `schedule_shift` enum('','Morning','Evening','Weekend') NOT NULL DEFAULT '',
+  `schedule_shift` varchar(20) NOT NULL DEFAULT '',
   `id` int(11) NOT NULL,
   `institution_id` int(11) NOT NULL,
   `session_id` int(11) NOT NULL,

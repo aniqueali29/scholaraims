@@ -106,9 +106,9 @@ ob_start();
     <label class="report-filter-label" for="challanShift">Shift</label>
     <select class="form-select report-form-control" id="challanShift" name="challan_shift">
         <option value="all" <?= ($challanFilters['shift'] ?? 'all') === 'all' ? 'selected' : '' ?>>All</option>
-        <option value="Morning" <?= ($challanFilters['shift'] ?? '') === 'Morning' ? 'selected' : '' ?>>Morning</option>
-        <option value="Evening" <?= ($challanFilters['shift'] ?? '') === 'Evening' ? 'selected' : '' ?>>Evening</option>
-        <option value="Weekend" <?= ($challanFilters['shift'] ?? '') === 'Weekend' ? 'selected' : '' ?>>Weekend</option>
+        <?php foreach (AcademicShiftService::names($conn, (int)$institution['id'], true) as $period): ?>
+        <option value="<?= htmlspecialchars($period) ?>" <?= ($challanFilters['shift'] ?? '') === $period ? 'selected' : '' ?>><?= htmlspecialchars($period) ?></option>
+        <?php endforeach; ?>
     </select>
 </div>
 <div class="col-12 col-sm-6 col-md-4 col-lg-1">

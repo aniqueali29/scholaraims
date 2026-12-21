@@ -56,9 +56,33 @@ try {
     $actions = array_column($stmt->get_result()->fetch_all(MYSQLI_ASSOC), 'action_code');
     $stmt->close();
     rollAuditExpect($actions === ['ROLL_NUMBER_CONFIG_CREATED', 'ROLL_NUMBER_SEQUENCE_RESET'], 'Configuration and reset emitted canonical audit evidence.');
+
+    require_once __DIR__ . '/../includes/app_context.php';
+    $rows = [
+        ['name'=>'Morning','code'=>'AM','active'=>1],
+        ['name'=>'Evening','code'=>'E','active'=>0],
+        ['name'=>'Weekend','code'=>'W','active'=>0],
+        ['name'=>'Early Bird','code'=>'EB','active'=>1],
+    ];
+    $invalid = $rows;
+    $invalid[3]['code'] = 'am';
+    rollAuditExpect(AcademicShiftService::save($conn, $institutionId, $invalid, $email)['status'] === 'error', 'Duplicate codes rejected.');
+    rollAuditExpect(AcademicShiftService::save($conn, $institutionId, $rows, $email)['status'] === 'success', 'Shift catalog saved.');
+    rollAuditExpect(AcademicShiftService::names($conn, $institutionId) === ['Morning','Early Bird'], 'Retired shifts hidden.');
+    rollAuditExpect(count(AcademicShiftService::names($conn, $institutionId, true)) === 4, 'Historical shifts retained.');
+    $pattern = 'X/{SHIFT_CODE}/{CLASS_CODE}/{SECTION}/{SEQ}';
+    $settings = ['id'=>$configId,'reset_scope'=>'institution','is_default'=>1,'seq_padding'=>4,'starting_seq'=>7,
+        'class_code_map'=>['1st Year'=>'Y1'], 'format_template'=>'{SHIFT_CODE}-{SEQ}', 'shift_template_map'=>['early bird'=>$pattern]];
+    rollAuditExpect(!$service->saveConfiguration(['format_template'=>'{SEQ_BAD}'] + $settings)['success'], 'Unknown field rejected.');
+    rollAuditExpect($service->saveConfiguration($settings)['success'], 'Custom template saved.');
+    $ctx = ['shift'=>'Early Bird','section'=>'B','tech_code'=>'CS'];
+    $preview = $service->previewRollNumber($pattern, $ctx, 4, 7, $service->getDefaultConfiguration());
+    $issued = $service->generateRollNumber($ctx);
+    rollAuditExpect($issued['roll_no'] === 'X/EB/Y1/B/0007' && $issued['roll_no'] === $preview, 'Custom shift preview and issued roll match.');
+    rollAuditExpect($service->generateRollNumber(['shift'=>'Morning'] + $ctx)['roll_no'] === 'AM-0008', 'Shared counter advances across shifts.');
 } finally {
     if ($institutionId > 0) {
-        foreach (['audit_events', 'roll_number_sequences', 'roll_number_configurations'] as $table) {
+        foreach (['admin_logs', 'audit_events', 'roll_number_sequences', 'roll_number_configurations'] as $table) {
             $stmt = $conn->prepare("DELETE FROM {$table} WHERE institution_id = ?");
             $stmt->bind_param('i', $institutionId);
             $stmt->execute();

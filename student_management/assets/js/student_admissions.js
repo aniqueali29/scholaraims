@@ -651,9 +651,8 @@
                 const shiftValue = String((result.data && (result.data.shift || result.data.session_shift || result.data['shift'])) || 'Morning').toLowerCase();
                 const efShift = document.getElementById('ef_shift');
                 if (efShift) {
-                    if (shiftValue === 'evening') efShift.value = 'Evening';
-                    else if (shiftValue === 'weekend') efShift.value = 'Weekend';
-                    else efShift.value = 'Morning';
+                    const match = Array.from(efShift.options).find(option => option.value.toLowerCase() === shiftValue);
+                    efShift.selectedIndex = match ? match.index : 0;
                 }
 
                 let sessHtml = '';

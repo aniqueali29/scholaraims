@@ -28,13 +28,14 @@ $can_manage = checkPermission('roll_number_settings');
 if (!$can_manage) {
     if ($isAjax) {
         header('Content-Type: application/json');
-        echo json_encode(['success' => false, 'message' => 'Access Denied: Insufficient permissions for Roll Number Settings.']);
+        echo json_encode(['success' => false, 'message' => 'Access Denied: Insufficient permissions for Roll Number & Shift.']);
         exit;
     }
     http_response_code(403);
     die("Access Denied: Insufficient permissions.");
 }
 
+$canManageShifts = hasInstitutionWideAcademicScopeForRole($user_role);
 $rollService = new RollNumberService($conn, $institution_id, (int)($_SESSION['user_id'] ?? 0));
 
 // Handle AJAX POST requests
@@ -45,12 +46,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
 
     // Verify CSRF for mutating actions
-    if (in_array($action, ['save_config', 'save_technology_codes', 'reset_sequence'], true)) {
+    if (in_array($action, ['save_config', 'save_technology_codes', 'reset_sequence', 'save_academic_shifts'], true)) {
         $csrf_token = $_POST['csrf_token'] ?? '';
         if (empty($csrf_token) || !hash_equals($_SESSION['csrf_token'] ?? '', $csrf_token)) {
             echo json_encode(['success' => false, 'message' => 'Invalid or expired CSRF security token.']);
             exit;
         }
+    }
+
+    if ($action === 'save_academic_shifts') {
+        if (!$canManageShifts) {
+            http_response_code(403);
+            echo json_encode(['status' => 'error', 'message' => 'Institution-wide academic access is required to edit shifts.']);
+            exit;
+        }
+        $result = AcademicShiftService::save($conn, $institution_id, (array)($_POST['shifts'] ?? []), (string)($_SESSION['email'] ?? ''));
+        if ($result['status'] === 'success') $result['shifts'] = AcademicShiftService::catalog($conn, $institution_id);
+        echo json_encode($result);
+        exit;
     }
 
     if ($action === 'preview') {
@@ -69,13 +82,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $context = [
             'technology_id'  => intval($_POST['technology_id'] ?? 0),
             'tech_code'      => trim($_POST['tech_code'] ?? 'GEN'),
-            'program_code'   => trim($_POST['program_code'] ?? 'GEN'),
+            'program_code'   => trim($_POST['program_code'] ?? $_POST['default_program_code'] ?? 'GEN'),
+            'class_name'     => trim($_POST['class_name'] ?? '1st Year'),
             'shift'          => trim($_POST['shift'] ?? 'Morning'),
             'admission_type' => trim($_POST['admission_type'] ?? 'regular'),
             'section'        => trim($_POST['section'] ?? 'A'),
             'session_id'     => intval($_POST['session_id'] ?? 0)
         ];
 
+        $config['format_template'] = $template;
+        if ($error = RollNumberService::templateError($template)) {
+            echo json_encode(['success' => false, 'message' => $error]);
+            exit;
+        }
         $preview = $rollService->previewRollNumber($template, $context, $padding, $previewSeq, $config);
         $oldPreview = $rollService->previewOldRollNumber($context, $padding, $previewSeq, $config);
         echo json_encode(['success' => true, 'preview' => $preview, 'old_preview' => $oldPreview]);
@@ -107,7 +126,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $context = [
             'technology_id'  => intval($_POST['technology_id'] ?? 0),
             'tech_code'      => trim($_POST['tech_code'] ?? 'GEN'),
-            'program_code'   => trim($_POST['program_code'] ?? 'GEN'),
+            'program_code'   => trim($_POST['program_code'] ?? $_POST['default_program_code'] ?? 'GEN'),
+            'class_name'     => trim($_POST['class_name'] ?? '1st Year'),
             'shift'          => trim($_POST['shift'] ?? 'Morning'),
             'admission_type' => trim($_POST['admission_type'] ?? 'regular'),
             'section'        => trim($_POST['section'] ?? 'A'),
@@ -125,6 +145,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 // Fetch data for view presentation
 $configurations = $rollService->getConfigurations();
 $defaultConfig = $rollService->getDefaultConfiguration();
+require_once __DIR__ . '/../includes/AcademicClassService.php';
+$rollClasses = (new AcademicClassService($conn, $institution_id))->getActiveClasses();
+$shiftCatalog = AcademicShiftService::catalog($conn, $institution_id);
+$shiftCodes = AcademicShiftService::codes($shiftCatalog);
+$activeShifts = array_keys(array_filter($shiftCatalog, fn($row) => $row['active']));
 
 // Fetch dropdown options and sequence state via service
 $technologies = $rollService->getTechnologiesForDropdown();

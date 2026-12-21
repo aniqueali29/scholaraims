@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/AcademicShiftService.php';
 /**
  * Application Context Helpers
  * Handles institution-wide settings, permissions, and approval logic.

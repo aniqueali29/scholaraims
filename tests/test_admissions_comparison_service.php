@@ -140,7 +140,7 @@ try {
     };
 
     $addAdmission('P1_OLD_DUP', 'P1', 'PREVIOUS', 'B', 'Evening', 'completed', '2023-08-01');
-    $addAdmission('P1_CANONICAL', 'P1', 'PREVIOUS', 'A', 'Morning', 'active', '2023-08-02');
+    $addAdmission('P1_CANONICAL', 'P1', 'PREVIOUS', 'A', 'Morning', 'completed', '2023-08-02');
     $addAdmission('P2_BOUNDARY', 'P2', 'PREVIOUS', 'A', 'Evening', 'frozen', '2024-02-28');
     $addAdmission('P3_UNKNOWN', 'P3', 'PREVIOUS', 'B', 'Night', 'completed', '2024-02-28');
     $addAdmission('P4_OUTSIDE', 'P4', 'PREVIOUS', 'A', 'Morning', 'active', '2024-03-01');

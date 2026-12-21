@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/AcademicShiftService.php';
 /**
  * ScholarAIMS - Admissions & Registration Management Service
  * Encapsulates online application review, document inspection, fuzzy department matching,
@@ -907,7 +908,8 @@ class AdmissionsService {
         if (!preg_match('/^[a-z0-9_-]{1,50}$/', $admission_type)) {
             $admission_type = 'regular';
         }
-        $shift          = in_array($data['shift'] ?? '', ['Morning', 'Evening', 'Weekend']) ? $data['shift'] : 'Morning';
+        $shift = trim($data['shift'] ?? '');
+        if (!in_array($shift, AcademicShiftService::names($this->conn, $this->institutionId), true)) return ['status' => 'error', 'message' => 'Select an active shift.'];
         $name           = sanitizeStudentName($data['full_name'] ?? '');
         $email          = trim($data['email'] ?? '');
         $phone          = trim($data['phone'] ?? '');

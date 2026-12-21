@@ -154,9 +154,7 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                         <div class="col-md-4">
                             <label class="form-label small fw-bold text-muted" for="provisionalShift">Shift</label>
                             <select class="form-select" name="shift" id="provisionalShift" required>
-                                <option value="Morning">Morning</option>
-                                <option value="Evening">Evening</option>
-                                <option value="Weekend">Weekend</option>
+                                <?php foreach (AcademicShiftService::names($conn, (int)$institution['id']) as $period): ?><option value="<?= htmlspecialchars($period) ?>"><?= htmlspecialchars($period) ?></option><?php endforeach; ?>
                             </select>
                         </div>
                         <div class="col-md-4">

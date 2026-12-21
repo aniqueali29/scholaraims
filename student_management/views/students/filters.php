@@ -101,7 +101,7 @@ require_once __DIR__ . '/../layout/responsive_filter_drawer.php';
 
                 <select id="shiftFilter" class="filter-select" aria-label="Filter by shift">
                     <option value="">All Shifts</option>
-                    <?php foreach (['Morning', 'Evening', 'Weekend'] as $shift): ?>
+                    <?php foreach (AcademicShiftService::names($conn, (int)$institution['id'], true) as $shift): ?>
                         <option value="<?php echo $shift; ?>" <?php echo ($shift_filter ?? '') === $shift ? 'selected' : ''; ?>>
                             <?php echo $shift; ?>
                         </option>

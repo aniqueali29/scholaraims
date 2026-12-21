@@ -446,7 +446,7 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                 <label class="form-label small text-muted fw-bold mb-1">Shift <span class="text-danger">*</span></label>
                                 <select class="form-select rounded-pill" name="shift" id="create_shift" required>
                                     <option value="">-- Select Shift --</option>
-                                    <?php foreach (['Morning', 'Evening', 'Weekend'] as $shiftOption): ?>
+                                    <?php foreach (AcademicShiftService::names($conn, (int)$institution['id']) as $shiftOption): ?>
                                         <option value="<?= htmlspecialchars($shiftOption, ENT_QUOTES, 'UTF-8') ?>" <?= (($formData['shift'] ?? '') === $shiftOption ? 'selected' : '') ?>>
                                             <?= htmlspecialchars($shiftOption, ENT_QUOTES, 'UTF-8') ?>
                                         </option>
@@ -456,12 +456,12 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                             </div>
                             <div class="col-12 col-md-6 col-xl-4">
                                 <label class="form-label small text-muted fw-bold mb-1">Registration / Roll No <span class="text-danger">*</span></label>
-                                <input type="text" class="form-control rounded-pill" name="roll_no" id="create_roll_no" required readonly maxlength="20" placeholder="Auto generated from Roll Number Settings" value="<?= htmlspecialchars($formData['roll_no'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                                <input type="text" class="form-control rounded-pill" name="roll_no" id="create_roll_no" required readonly maxlength="50" placeholder="Auto generated from Roll Number & Shift" value="<?= htmlspecialchars($formData['roll_no'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                                 <input type="hidden" name="old_roll_no" id="create_old_roll_no" value="<?= htmlspecialchars($formData['old_roll_no'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                                 <input type="hidden" name="roll_auto" value="1">
                                 <input type="hidden" name="admission_type" value="<?= htmlspecialchars($formData['admission_type'] ?? 'regular', ENT_QUOTES, 'UTF-8') ?>">
                                 <div class="form-text small ps-2" id="rollNumberHint">Select technology, class, section, and shift to generate the next roll number.</div>
-                                <div class="invalid-feedback small ps-2">Valid roll number required (alphanumeric, max 20 chars).</div>
+                                <div class="invalid-feedback small ps-2">Valid roll number required (up to 50 characters).</div>
                             </div>
                             <div class="col-12 col-md-6 col-xl-4">
                                 <label class="form-label small text-muted fw-bold mb-1">Enrollment Date <span class="text-danger">*</span></label>

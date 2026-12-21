@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/AcademicShiftService.php';
 /**
  * Tenant-scoped actual-admissions comparison reporting.
  */
@@ -14,7 +15,9 @@ class AdmissionsComparisonService {
         'all_lifecycle' => ['active', 'frozen', 'completed', 'provisional', 'pending_payment', 'pending_confirmation'],
     ];
     private const ADMISSION_TYPES = ['all', 'regular', 'direct_2nd_year', 'transfer'];
-    private const SHIFTS = ['all', 'Morning', 'Evening', 'Weekend', 'Other / Unmapped'];
+    private function shiftOptions(): array {
+        return array_merge(['all'], AcademicShiftService::names($this->conn, $this->institutionId, true), ['Other / Unmapped']);
+    }
     private const BREAKDOWNS = ['technology_shift', 'city', 'grade'];
     private const ACADEMIC_GRADES = ['A++', 'A+', 'A', 'B+', 'B', 'C+', 'C', 'D+', 'D', 'E', 'F', 'U'];
     private const EXCLUDED_SOURCES = [
@@ -46,7 +49,7 @@ class AdmissionsComparisonService {
                 ['value' => 'all_lifecycle', 'label' => 'Confirmed and provisional'],
             ],
             'admission_types' => self::ADMISSION_TYPES,
-            'shifts' => self::SHIFTS,
+            'shifts' => $this->shiftOptions(),
             'modes' => ['same_point', 'full_session'],
             'breakdowns' => self::BREAKDOWNS,
             'grades' => array_merge(['all'], self::ACADEMIC_GRADES, ['not_recorded']),
@@ -129,7 +132,10 @@ class AdmissionsComparisonService {
             return $this->buildGradeComparison($filters, $aggregates);
         }
         $technologies = $this->technologies($filters['technology_id']);
-        $shiftNames = ['Morning', 'Evening'];
+        // Keep the legacy report columns until a campus configures its own shifts.
+        $setup = $this->fetchOne('SELECT academic_shifts FROM institutions WHERE id = ?', 'i', [$this->institutionId]);
+        $shiftNames = isset($setup['academic_shifts'])
+            ? AcademicShiftService::names($this->conn, $this->institutionId) : ['Morning', 'Evening'];
         foreach ($aggregates as $row) {
             $shift = (string)$row['shift_group'];
             if (!in_array($shift, $shiftNames, true)) {
@@ -238,7 +244,7 @@ class AdmissionsComparisonService {
         $admissionType = (string)($params['admission_type'] ?? 'all');
         if (!in_array($admissionType, self::ADMISSION_TYPES, true)) throw new InvalidArgumentException('Invalid admission type.');
         $shift = (string)($params['shift'] ?? 'all');
-        if (!in_array($shift, self::SHIFTS, true)) throw new InvalidArgumentException('Invalid shift.');
+        if (!in_array($shift, $this->shiftOptions(), true)) throw new InvalidArgumentException('Invalid shift.');
         $technologyId = $this->filterId($params['technology_id'] ?? 0, 'Technology', true);
         if ($technologyId > 0 && !$this->technologies($technologyId)) throw new InvalidArgumentException('Select a valid technology for this institution.');
         $breakdown = (string)($params['breakdown'] ?? 'technology_shift');
@@ -411,7 +417,7 @@ class AdmissionsComparisonService {
             throw new InvalidArgumentException('Invalid admission type.');
         }
         $shift = (string)($params['shift'] ?? 'all');
-        if (!in_array($shift, self::SHIFTS, true)) {
+        if (!in_array($shift, $this->shiftOptions(), true)) {
             throw new InvalidArgumentException('Invalid shift.');
         }
         $technologyId = $this->filterId($params['technology_id'] ?? 0, 'Technology', true);
@@ -520,14 +526,12 @@ class AdmissionsComparisonService {
             $types .= 's';
             $binds[] = $filters['admission_type'];
         }
-        $shiftExpr = "CASE
-            WHEN LOWER(TRIM(ranked.shift)) = 'morning' THEN 'Morning'
-            WHEN LOWER(TRIM(ranked.shift)) = 'evening' THEN 'Evening'
-            WHEN LOWER(TRIM(ranked.shift)) = 'weekend' THEN 'Weekend'
-            ELSE 'Other / Unmapped'
-        END";
+        [$shiftExpr, $shiftParams] = AcademicShiftService::reportGroup(AcademicShiftService::names($this->conn, $this->institutionId, true));
+        $shiftTypes = str_repeat('s', count($shiftParams));
         if ($filters['shift'] !== 'all') {
             $outerWhere[] = $shiftExpr . ' = ?';
+            $types .= $shiftTypes;
+            array_push($binds, ...$shiftParams);
             $types .= 's';
             $binds[] = $filters['shift'];
         }
@@ -549,6 +553,8 @@ class AdmissionsComparisonService {
             $groupBy = 'ranked.academic_session_id, ranked.academic_grade';
             $orderBy = 'ranked.academic_session_id, ranked.academic_grade';
         } else {
+            $types = $shiftTypes . $types;
+            $binds = array_merge($shiftParams, $binds);
             $groupSelect = "ranked.technology_id, {$shiftExpr} AS shift_group";
             $groupBy = 'ranked.academic_session_id, ranked.technology_id, shift_group';
             $orderBy = 'ranked.academic_session_id, ranked.technology_id, shift_group';

@@ -19,7 +19,7 @@ foreach (array_merge(['dashboard_examinations'], RolePermissionCatalog::CATEGORI
 }
 permissionCoverageAssert(
     (ModuleService::getParentModuleMap()['roll_number_settings'] ?? null) === 'core_setup',
-    'Roll Number Settings follows Core School Setup'
+    'Roll Number & Shift follows Core School Setup'
 );
 $pagePermissions = [
     'attendance_records', 'attendance_scanning', 'attendance_scan_records',

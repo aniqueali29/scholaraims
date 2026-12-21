@@ -1142,7 +1142,7 @@
         } else if (actId === 'transfer_shift' || actId === 'transfer_shift_pending') {
             const lifecycleData = getLifecycleData();
             const pendingShift = lifecycleData?.pending_shift_transfer || null;
-            formTitle.textContent = pendingShift ? 'Shift Transfer Pending' : 'Transfer Shift (Morning <-> Evening)';
+            formTitle.textContent = pendingShift ? 'Shift Transfer Pending' : 'Transfer Shift';
             actionInput.value = pendingShift ? '' : 'transfer_shift';
             if (pendingShift) {
                 if (submitBtn) {
@@ -1180,12 +1180,9 @@
                 return;
             }
             const curShift = normalizeLifecycleShift(lifecycleData?.current_admission?.shift || '');
-            const targetShiftDefault = (curShift === 'morning') ? 'Evening' : (curShift === 'evening' ? 'Morning' : (curShift === 'weekend' ? 'Morning' : ''));
-            const shiftOptions = [
-                { value: 'Morning', label: 'Morning' },
-                { value: 'Evening', label: 'Evening' },
-                { value: 'Weekend', label: 'Weekend' }
-            ].map(s => {
+            const availableShifts = <?= json_encode(AcademicShiftService::names($conn, (int)$institution['id']), JSON_HEX_TAG) ?>;
+            const targetShiftDefault = availableShifts.find(name => normalizeLifecycleShift(name) !== curShift);
+            const shiftOptions = availableShifts.map(value => ({value, label: value})).map(s => {
                 const isCurrent = normalizeLifecycleShift(s.value) === curShift;
                 const isSelected = !isCurrent && s.value === targetShiftDefault;
                 return `<option value="${s.value}" ${isCurrent ? 'disabled' : ''} ${isSelected ? 'selected' : ''}>${s.label}${isCurrent ? ' - Current Shift' : ''}</option>`;
@@ -1360,7 +1357,7 @@
                 <div class="col-md-6"><label class="form-label fw-semibold">Program</label><select name="technology_id" class="form-select"><option value="">-- General --</option>${techOptions}</select></div>
                 <div class="col-md-4"><label class="form-label fw-semibold">Class *</label><select name="class_name" class="form-select" id="historyCorrectionClass" required>${classOptions}</select></div>
                 <div class="col-md-4"><label class="form-label fw-semibold">Section *</label><select name="section" class="form-select" id="historyCorrectionSection" required></select></div>
-                <div class="col-md-4"><label class="form-label fw-semibold">Shift *</label><select name="shift" class="form-select" required><option ${currentShift === 'Morning' ? 'selected' : ''}>Morning</option><option ${currentShift === 'Evening' ? 'selected' : ''}>Evening</option><option ${currentShift === 'Weekend' ? 'selected' : ''}>Weekend</option></select></div>
+                <div class="col-md-4"><label class="form-label fw-semibold">Shift *</label><select name="shift" class="form-select" required><?php foreach (AcademicShiftService::names($conn, (int)$institution['id']) as $period): ?><option ${currentShift === '<?= htmlspecialchars($period) ?>' ? 'selected' : ''}><?= htmlspecialchars($period) ?></option><?php endforeach; ?></select></div>
                 <div class="col-md-6"><label class="form-label fw-semibold">Expected New Roll Number</label><input type="text" name="roll_preview" class="form-control fw-semibold text-primary" readonly placeholder="Generating expected roll..."><div class="form-text">The authoritative number is allocated automatically when you confirm.</div></div>
                 <div class="col-md-6"><label class="form-label fw-semibold">Correction Reason *</label><input type="text" name="reason" class="form-control" minlength="10" value="Correct historical dropout and create linked readmission" required></div>
                 <div class="col-12"><label class="form-label fw-semibold">Remarks</label><textarea name="remarks" class="form-control" rows="2"></textarea></div>
@@ -1510,9 +1507,6 @@
 
     function normalizeLifecycleShift(value) {
         const text = String(value || '').toLowerCase().replace(/^shift\s+/, '').trim();
-        if (text.includes('morning')) return 'morning';
-        if (text.includes('evening')) return 'evening';
-        if (text.includes('weekend')) return 'weekend';
         return text;
     }
 

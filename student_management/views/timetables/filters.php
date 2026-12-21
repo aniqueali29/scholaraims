@@ -96,7 +96,7 @@ require_once __DIR__ . '/../layout/page_header.php';
                         <?php endif; ?>
                         <select name="schedule_shift" class="form-select school-select js-tt-filter" data-filter="schedule_shift" aria-label="Shift">
                             <option value="">All shifts</option>
-                            <?php foreach (['Morning', 'Evening', 'Weekend'] as $shiftName): ?>
+                            <?php foreach (AcademicShiftService::names($conn, (int)$institution['id'], true) as $shiftName): ?>
                                 <option <?= $selectedShift === $shiftName ? 'selected' : '' ?>><?= $shiftName ?></option>
                             <?php endforeach; ?>
                         </select>

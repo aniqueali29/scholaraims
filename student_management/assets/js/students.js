@@ -796,7 +796,7 @@
         .then(data => {
             if (data.status !== 'success') throw new Error(data.message || 'Unable to generate roll number.');
             rollInput.value = data.roll_no || '';
-            setEditRollHint('Preview generated from Roll Number Settings. The final number is reserved when you save.');
+            setEditRollHint('Preview generated from Roll Number & Shift. The final number is reserved when you save.');
         })
         .catch(error => {
             rollInput.value = '';

@@ -21,7 +21,7 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 $tools = [
-    'roll_number_settings' => ['settings', 'Administration & Security', 'core_setup'],
+    'roll_number_settings' => ['academic', 'Academic Setup', 'core_setup'],
     'id_card_builder' => ['academic', 'Academic Setup', 'id_cards'],
     'qr_generator' => ['academic', 'Academic Setup', 'qr_generator'],
     'admit_card_builder' => ['identity', 'Registration & Examinations', 'exam_results'],

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/AcademicShiftService.php';
 /**
  * FeeReportService - Financial & Fee Reporting Engine
  * Extracted from FeeService (Phase 2.6) for ScholarAIMS ERP Finance Module
@@ -1562,7 +1563,7 @@ class FeeReportService {
         $requestedSource = $filters['source'] ?? 'all';
         $source = in_array($requestedSource, ['all', 'invoices', 'admissions'], true) ? $requestedSource : 'all';
         $technologyId = max(0, (int)($filters['technology_id'] ?? 0));
-        $validShifts = ['all', 'Morning', 'Evening', 'Weekend'];
+        $validShifts = array_merge(['all'], AcademicShiftService::names($conn, $institutionId, true));
         $requestedShift = (string)($filters['shift'] ?? 'all');
         $shift = in_array($requestedShift, $validShifts, true) ? $requestedShift : 'all';
         $academicYear = trim((string)($filters['academic_year'] ?? 'all'));
@@ -1964,7 +1965,7 @@ class FeeReportService {
         $requestedBalanceStatus = (string)($filters['balance_status'] ?? 'all');
         $balanceStatus = in_array($requestedBalanceStatus, $validBalanceStatuses, true) ? $requestedBalanceStatus : 'all';
         $technologyId = max(0, (int)($filters['technology_id'] ?? 0));
-        $validShifts = ['all', 'Morning', 'Evening', 'Weekend'];
+        $validShifts = array_merge(['all'], AcademicShiftService::names($conn, $institutionId, true));
         $requestedShift = (string)($filters['shift'] ?? 'all');
         $shift = in_array($requestedShift, $validShifts, true) ? $requestedShift : 'all';
         $search = substr(trim((string)($filters['search'] ?? '')), 0, 100);
@@ -2405,7 +2406,7 @@ class FeeReportService {
         $balanceStatus = in_array($requestedBalanceStatus, ['all', 'paid', 'partial', 'unpaid', 'overdue'], true) ? $requestedBalanceStatus : 'all';
         $technologyId = max(0, (int)($filters['technology_id'] ?? 0));
         $requestedShift = $filters['shift'] ?? 'all';
-        $shift = in_array($requestedShift, ['all', 'Morning', 'Evening', 'Weekend'], true) ? $requestedShift : 'all';
+        $shift = in_array($requestedShift, array_merge(['all'], AcademicShiftService::names($conn, $institutionId, true)), true) ? $requestedShift : 'all';
         $academicYear = trim((string)($filters['academic_year'] ?? 'all'));
         if ($academicYear === '') $academicYear = 'all';
         $search = substr(trim((string)($filters['search'] ?? '')), 0, 100);
@@ -3097,7 +3098,7 @@ class FeeReportService {
         $todayDate = $now->format('Y-m-d');
         $technologyId = max(0, (int)($filters['technology_id'] ?? 0));
         $requestedShift = $filters['shift'] ?? 'all';
-        $shift = in_array($requestedShift, ['all', 'Morning', 'Evening', 'Weekend'], true) ? $requestedShift : 'all';
+        $shift = in_array($requestedShift, array_merge(['all'], AcademicShiftService::names($conn, $institutionId, true)), true) ? $requestedShift : 'all';
         $academicYearFilter = (string)($filters['academic_year'] ?? 'all');
         $categoryFilter = strtolower(trim((string)($filters['concession_category'] ?? ($filters['category'] ?? 'all'))));
         $statusFilter = strtolower(trim((string)($filters['status'] ?? 'all')));

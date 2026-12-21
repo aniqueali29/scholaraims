@@ -46,7 +46,7 @@
             <div class="mb-4">
                 <label class="form-label fw-bold small text-uppercase text-muted">Shift and subject</label>
                 <select class="form-select rounded-pill mb-2" id="qrShift" data-attendance-change="qr-filter" aria-label="Shift">
-                    <option value="">Use scheduled shift</option><option>Morning</option><option>Evening</option><option>Weekend</option>
+                    <option value="">Use scheduled shift</option><?php foreach (AcademicShiftService::names($conn, (int)$institution['id']) as $period): ?><option value="<?= htmlspecialchars($period) ?>"><?= htmlspecialchars($period) ?></option><?php endforeach; ?>
                 </select>
                 <select class="form-select rounded-pill" aria-label="Subject" id="qrSubject">
                     <option value="0">Select subject</option>

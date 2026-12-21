@@ -1,12 +1,12 @@
 /**
- * ScholarAIMS - Roll Number Settings & Dynamic Pattern Builder JavaScript
+ * ScholarAIMS - Roll Number & Shift & Dynamic Pattern Builder JavaScript
  * Handles token insertion, live dynamic preview, preset switching, and AJAX saving.
  * Modern UI feedback: 0 native alert/confirm dialogs (uses showToast / smartConfirm).
  */
 
 (function () {
     function initRollNumberSettings() {
-        const rollSettingsRoot = document.querySelector('.rn-settings-page, .rn-card, #rollNumberSettingsForm');
+        const rollSettingsRoot = document.querySelector('.rn-page-wrap');
         if (!rollSettingsRoot || rollSettingsRoot.dataset.rollNumberSettingsInit === '1') {
             return;
         }
@@ -45,7 +45,7 @@
         }
     }
 
-    let activeShiftTemplate = 'morning';
+    let activeShiftTemplate = testShift.value.toLowerCase();
 
     function getShiftTemplateMap() {
         try {
@@ -66,7 +66,8 @@
     function setActiveShiftTemplate(shift) {
         if (!templateInput || !shiftTemplateMapInput) return;
         syncActiveShiftTemplate();
-        activeShiftTemplate = shift || 'morning';
+        activeShiftTemplate = shift;
+        testShift.value = Array.from(testShift.options).find(o => o.value.toLowerCase() === shift).value;
         const map = getShiftTemplateMap();
         templateInput.value = map[activeShiftTemplate] || map.morning || templateInput.value;
         document.querySelectorAll('.rn-shift-template-tab').forEach(btn => {
@@ -144,7 +145,9 @@
      * Fetch real-time preview from server
      */
     let previewDebounce = null;
+    let previewVersion = 0;
     function refreshPreview() {
+        const version = ++previewVersion;
         clearTimeout(previewDebounce);
         previewDebounce = setTimeout(() => {
             syncActiveShiftTemplate();
@@ -171,6 +174,7 @@
             payload.append('old_roll_template_direct', oldRollTemplateDirect ? oldRollTemplateDirect.value : '');
             payload.append('shift', testShift ? testShift.value : 'Morning');
             payload.append('admission_type', testType ? testType.value : 'regular');
+            payload.append('class_name', document.getElementById('testClass').value);
             payload.append('section', testSection ? testSection.value : 'A');
             payload.append('session_id', testSession ? testSession.value : '0');
 
@@ -184,6 +188,8 @@
             })
             .then(res => res.json())
             .then(data => {
+                if (version !== previewVersion) return;
+                if (!data.success && previewDisplay) previewDisplay.textContent = data.message;
                 if (data.success && previewDisplay) {
                     previewDisplay.textContent = data.preview;
 
@@ -198,6 +204,19 @@
         }, 150);
     }
 
+    const classInputs = rollSettingsRoot.querySelectorAll('[data-roll-class]');
+    function syncClassCodes() {
+        const codes = JSON.parse(classCodeMap.value || '{}') || {};
+        const normalized = Object.fromEntries(Object.entries(codes).map(([key, val]) => [key.toLowerCase(), val]));
+        classInputs.forEach(input => normalized[input.dataset.rollClass] = input.value.trim().toUpperCase());
+        classCodeMap.value = JSON.stringify(normalized);
+    }
+    syncClassCodes();
+    classInputs.forEach(input => input.addEventListener('input', () => {
+        syncClassCodes();
+        refreshPreview();
+    }));
+
     // Bind preview listeners
     if (templateInput) {
         templateInput.addEventListener('input', function () {
@@ -209,7 +228,18 @@
     if (testSeq) testSeq.addEventListener('input', refreshPreview);
     if (testSession) testSession.addEventListener('change', refreshPreview);
     if (testTech) testTech.addEventListener('change', refreshPreview);
-    if (testShift) testShift.addEventListener('change', refreshPreview);
+    testShift.addEventListener('change', () => setActiveShiftTemplate(testShift.value.toLowerCase()));
+    document.getElementById('testClass').addEventListener('input', refreshPreview);
+    document.getElementById('startingSeq').addEventListener('input', event => {
+        testSeq.value = event.target.value;
+        refreshPreview();
+    });
+    document.getElementById('copyShiftPattern').addEventListener('click', () => {
+        const map = getShiftTemplateMap();
+        for (const option of testShift.options) map[option.value.toLowerCase()] = templateInput.value;
+        shiftTemplateMapInput.value = JSON.stringify(map);
+        notify('info', 'Pattern copied to active shifts. Save to apply.');
+    });
     if (testType) testType.addEventListener('change', refreshPreview);
     if (testSection) testSection.addEventListener('input', refreshPreview);
     if (defaultProgramCode) defaultProgramCode.addEventListener('input', refreshPreview);
@@ -224,24 +254,95 @@
         btnTestRoll.addEventListener('click', refreshPreview);
     }
 
-    document.querySelectorAll('.rn-shift-template-tab').forEach(tab => {
-        tab.addEventListener('click', function () {
-            setActiveShiftTemplate(this.dataset.shiftTemplate || 'morning');
-        });
-    });
+    const scope = document.getElementById('resetScope');
+    const updateScope = () => document.getElementById('sharedCounterOption').classList.toggle('d-none', scope.value === 'tech_shift_session');
+    scope.addEventListener('change', updateScope);
+    updateScope();
 
-    document.querySelectorAll('.rn-shift-tab').forEach(tab => {
-        tab.addEventListener('click', function () {
-            if (!testShift) return;
-            testShift.value = this.dataset.shift || 'Morning';
-            setActiveShiftTemplate(testShift.value.toLowerCase());
-            document.querySelectorAll('.rn-shift-tab').forEach(btn => {
-                const isActive = btn === this;
-                btn.classList.toggle('active', isActive);
-                btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
-            });
-            testShift.dispatchEvent(new Event('change', { bubbles: true }));
+    const shiftForm = document.getElementById('academicShifts');
+    if (shiftForm) {
+        const rows = shiftForm.querySelector('#shiftRows');
+        const updateCount = () => {
+            document.getElementById('shiftCount').textContent = rows.querySelectorAll(':checked').length + ' active';
+        };
+        shiftForm.addEventListener('change', updateCount);
+        shiftForm.querySelector('#addShift').addEventListener('click', () => {
+            const row = rows.firstElementChild.cloneNode(true);
+            const name = row.querySelector('[data-field=name]');
+            name.readOnly = false;
+            name.required = true;
+            name.maxLength = 20;
+            name.value = '';
+            row.querySelector('[data-field=code]').value = '';
+            row.querySelector('[type=checkbox]').checked = true;
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'btn btn-link text-danger col-auto';
+            remove.textContent = 'Remove';
+            remove.addEventListener('click', () => { row.remove(); updateCount(); });
+            row.append(remove);
+            rows.append(row);
+            updateCount();
+            name.focus();
         });
+        shiftForm.addEventListener('submit', async event => {
+            event.preventDefault();
+            const payload = {};
+            Array.from(rows.children).forEach((row, i) => {
+                row.querySelectorAll('[data-field]').forEach(input => {
+                    payload[`shifts[${i}][${input.dataset.field}]`] = input.type === 'checkbox' ? Number(input.checked) : input.value.trim();
+                });
+            });
+            const save = shiftForm.querySelector('[type=submit]');
+            save.disabled = true;
+            try {
+                const response = await fetch('roll_number_settings.php', {
+                    method: 'POST',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                    body: new URLSearchParams({ ...payload, action: 'save_academic_shifts', csrf_token: csrfToken })
+                });
+                const result = await response.json();
+                notify(result.status === 'success' ? 'success' : 'danger', result.message);
+                if (result.status === 'success') {
+                    rows.querySelectorAll('[data-field=name]').forEach(input => {
+                        input.value = input.value.trim();
+                        input.readOnly = true;
+                    });
+                    syncActiveShiftTemplate();
+                    const templates = getShiftTemplateMap();
+                    const codes = {};
+                    const tabs = rollSettingsRoot.querySelector('.rn-shift-template-tabs');
+                    const tab = tabs.firstElementChild.cloneNode(false);
+                    const fallback = templates[testShift.options[0].value.toLowerCase()];
+                    tabs.replaceChildren();
+                    testShift.replaceChildren();
+                    for (const [name, shift] of Object.entries(result.shifts)) {
+                        const key = name.toLowerCase();
+                        codes[key] = shift.code;
+                        if (!shift.active) continue;
+                        templates[key] ??= fallback;
+                        const button = tab.cloneNode(false);
+                        button.textContent = name;
+                        button.dataset.shiftTemplate = key;
+                        tabs.append(button);
+                        testShift.add(new Option(name + ' · ' + shift.code, name));
+                    }
+                    shiftCodeMap.value = JSON.stringify(codes);
+                    shiftTemplateMapInput.value = JSON.stringify(templates);
+                    document.getElementById('copyShiftPattern').hidden = testShift.length < 2;
+                    const nextShift = Array.from(testShift.options).find(o => o.value.toLowerCase() === activeShiftTemplate);
+                    setActiveShiftTemplate((nextShift || testShift.options[0]).value.toLowerCase());
+                    rows.querySelectorAll('button').forEach(button => button.remove());
+                    rows.querySelectorAll('[data-field=code]').forEach(input => input.value = input.value.trim().toUpperCase());
+                }
+            } catch { notify('danger', 'Unable to save shifts. Please retry.'); }
+            finally { save.disabled = false; }
+        });
+    }
+
+    rollSettingsRoot.querySelector('.rn-shift-template-tabs').addEventListener('click', event => {
+        const tab = event.target.closest('[data-shift-template]');
+        if (tab) setActiveShiftTemplate(tab.dataset.shiftTemplate);
     });
 
     // Token Chips Insertion at Cursor
@@ -313,6 +414,7 @@
         }
 
         const formData = new FormData(configForm);
+        formData.set('format_template', getShiftTemplateMap()[testShift.options[0].value.toLowerCase()]);
         formData.append('action', 'save_config');
         formData.append('csrf_token', csrfToken);
 
@@ -505,6 +607,7 @@
             payload.append('tech_code', techCode);
             payload.append('shift', lateralShift ? lateralShift.value : 'Morning');
             payload.append('admission_type', lateralType ? lateralType.value : 'regular');
+            payload.append('class_name', document.getElementById('testClass').value);
             payload.append('section', 'A');
 
             fetch('roll_number_settings.php', {

@@ -108,7 +108,7 @@ ob_start();
 <div class="col-12 col-sm-6 col-md-4 col-lg-2">
     <label class="report-filter-label" for="installmentShift">Shift</label>
     <select class="form-select report-form-control" id="installmentShift" name="installment_shift">
-        <?php foreach (['all' => 'All shifts', 'Morning' => 'Morning', 'Evening' => 'Evening', 'Weekend' => 'Weekend'] as $value => $label): ?>
+        <?php foreach (['all' => 'All shifts'] + AcademicShiftService::reportOptions($conn, (int)$institution['id']) as $value => $label): ?>
             <option value="<?= $value ?>" <?= ($installmentFilters['shift'] ?? 'all') === $value ? 'selected' : '' ?>><?= $label ?></option>
         <?php endforeach; ?>
     </select>

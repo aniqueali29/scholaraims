@@ -107,9 +107,9 @@ ob_start();
     <label for="dailyFilterShift" class="report-filter-label">Shift</label>
     <select class="form-select report-form-control" id="dailyFilterShift" name="daily_shift">
         <option value="all" <?= ($activeFilters['shift'] ?? 'all') === 'all' ? 'selected' : '' ?>>All</option>
-        <option value="Morning" <?= ($activeFilters['shift'] ?? '') === 'Morning' ? 'selected' : '' ?>>Morning</option>
-        <option value="Evening" <?= ($activeFilters['shift'] ?? '') === 'Evening' ? 'selected' : '' ?>>Evening</option>
-        <option value="Weekend" <?= ($activeFilters['shift'] ?? '') === 'Weekend' ? 'selected' : '' ?>>Weekend</option>
+        <?php foreach (AcademicShiftService::names($conn, (int)$institution['id'], true) as $period): ?>
+        <option value="<?= htmlspecialchars($period) ?>" <?= ($activeFilters['shift'] ?? '') === $period ? 'selected' : '' ?>><?= htmlspecialchars($period) ?></option>
+        <?php endforeach; ?>
     </select>
 </div>
 

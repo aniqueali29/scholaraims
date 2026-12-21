@@ -517,7 +517,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 $class_filter = trim($_GET['class'] ?? '');
 $section_filter = trim($_GET['section'] ?? '');
 $shift_filter = trim($_GET['shift'] ?? '');
-if (!in_array($shift_filter, ['', 'Morning', 'Evening', 'Weekend'], true)) {
+if (!in_array($shift_filter, array_merge([''], AcademicShiftService::names($conn, $institution_id, true)), true)) {
     $shift_filter = '';
 }
 $status_filter = trim($_GET['status'] ?? 'active');

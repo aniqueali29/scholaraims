@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/AcademicShiftService.php';
 require_once __DIR__ . '/MessagingQueueService.php';
 require_once __DIR__ . '/StudentExitAuthorizationService.php';
 require_once __DIR__ . '/SmsService.php';
@@ -2648,7 +2649,7 @@ class AttendanceService {
      * Create QR Attendance Session
      */
     public function createQrSession(string $className, string $section, int $subjectId, int $technologyId, string $host, string $phpSelfDir, bool $allowTimetableOverride = false, string $overrideReason = '', string $requestedShift = '', string $lecture = ''): array {
-        if (!in_array($requestedShift, ['', 'Morning', 'Evening', 'Weekend'], true)) {
+        if (!in_array($requestedShift, array_merge([''], AcademicShiftService::names($this->conn, $this->institution_id, true)), true)) {
             throw new DomainException('Select a valid shift.');
         }
         $subject = $this->getSubjectScope($subjectId);
