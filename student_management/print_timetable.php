@@ -17,7 +17,7 @@ requireLogin($_SERVER['REQUEST_URI'] ?? null);
 $institution = requireInstitutionApproval($conn);
 $institution_id = (int)$institution['id'];
 
-if (!checkPermission('timetable') && !checkPermission('subjects')) {
+if (!checkPermission('timetable')) {
     http_response_code(403);
     die("Access denied.");
 }

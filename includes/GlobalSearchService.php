@@ -27,7 +27,7 @@ class GlobalSearchService {
         $can_search_students = self::canAny(['students', 'attendance', 'performance', 'finance', 'fee_invoices', 'announcements', 'communication_logs']);
         $can_view_student_contacts = self::canAny(['students', 'announcements']);
         $can_search_staff = self::canAny(['staff_management', 'communication_logs']);
-        $can_search_finance = self::canAny(['finance', 'fee_invoices']);
+        $can_search_finance = self::canAny(['fee_invoices', 'fee_invoice_view']);
         $can_search_sms = self::canAny(['communication_logs']);
 
         if (!$can_search_students && !$can_search_staff && !$can_search_finance && !$can_search_sms) {
@@ -54,7 +54,8 @@ class GlobalSearchService {
 
         // 3. Dynamic Data Search
         // A. Students Search
-        if ($can_search_students) {
+        if ($can_search_students && ($intent !== 'fee' || $can_search_finance)
+            && ($intent !== 'attendance' || checkPermission('attendance_records'))) {
             $studentResults = self::searchStudents($conn, $instId, $activeSessionId, $searchTerm, $intent, $is_restricted, $user_tech_ids, $can_view_student_contacts);
             if (!empty($studentResults)) {
                 $results = array_merge($results, $studentResults);
@@ -168,7 +169,7 @@ class GlobalSearchService {
             ['key' => 'performance', 'title' => 'Performance Analytics', 'url' => 'performance.php', 'icon' => 'ti ti-chart-bar', 'tags' => 'reports grades metrics marks result exam', 'permissions' => ['performance']],
             ['key' => 'finance', 'title' => 'Fee Management', 'url' => 'fees.php', 'icon' => 'ti ti-cash', 'tags' => 'structures payments accounting finance bank scroll', 'permissions' => ['fee_management', 'finance']],
             ['key' => 'finance', 'title' => 'Expense Management', 'url' => 'expense_management.php', 'icon' => 'ti ti-receipt', 'tags' => 'expenses tracker accounting costs spending finance bills', 'permissions' => ['expense_management', 'finance']],
-            ['key' => 'fee_invoices', 'title' => 'Fee Invoices & Payments', 'url' => 'fee_invoices.php', 'icon' => 'ti ti-file-invoice', 'tags' => 'invoices payments challan billing finance accounting collect', 'permissions' => ['fee_invoices']],
+            ['key' => 'fee_invoices', 'title' => 'Fee Invoices & Payments', 'url' => 'fee_invoices.php', 'icon' => 'ti ti-file-invoice', 'tags' => 'invoices payments challan billing finance accounting collect', 'permissions' => ['fee_invoices', 'fee_invoice_view']],
             ['key' => 'academics', 'title' => 'Assignments', 'url' => 'homework.php', 'icon' => 'ti ti-notebook', 'tags' => 'assignments homework academics study notes', 'permissions' => ['homework']],
             ['key' => 'academics', 'title' => 'Quizzes & Online Exams', 'url' => 'quizzes.php', 'icon' => 'ti ti-clipboard-text', 'tags' => 'tests examinations academics paper mcqs', 'permissions' => ['quizzes']],
             ['key' => 'registration', 'title' => 'Online Admission Form Builder', 'url' => 'registration_builder.php', 'icon' => 'ti ti-user-plus', 'tags' => 'forms setup admissions online registration', 'permissions' => ['registration_form']],
@@ -176,10 +177,12 @@ class GlobalSearchService {
             ['key' => 'id_cards', 'title' => 'Student ID Cards', 'url' => 'id_card_builder.php', 'icon' => 'ti ti-id', 'tags' => 'academic identity badges print', 'permissions' => ['id_card_builder']],
             ['key' => 'core_setup', 'title' => 'Roll Number Settings', 'url' => 'roll_number_settings.php', 'icon' => 'ti ti-number', 'tags' => 'administration settings pattern sequence roll numbers', 'permissions' => ['roll_number_settings']],
             ['key' => 'qr_generator', 'title' => 'Bulk QR Generator', 'url' => 'qr_generator.php', 'icon' => 'ti ti-qrcode', 'tags' => 'bulk qr generator scan attendance cards admission students', 'permissions' => ['qr_generator']],
-            ['key' => 'communication', 'title' => 'School Announcements', 'url' => 'announcements.php', 'icon' => 'ti ti-speakerphone', 'tags' => 'broadcast notice news general communication', 'permissions' => ['announcements']],
+            ['key' => 'announcements', 'title' => 'School Announcements', 'url' => 'announcements.php', 'icon' => 'ti ti-speakerphone', 'tags' => 'broadcast notice news general communication', 'permissions' => ['announcements']],
             ['key' => 'email_center', 'title' => 'Email Center', 'url' => 'email_center.php', 'icon' => 'ti ti-mail-cog', 'tags' => 'email smtp mail logs queue templates delivery communication', 'permissions' => ['email_administration']],
             ['key' => 'timetable', 'title' => 'Schedules & Timetables', 'url' => 'timetables.php', 'icon' => 'ti ti-calendar', 'tags' => 'slots schedule periods timing classes', 'permissions' => ['timetable']],
-            ['key' => 'core_setup', 'title' => 'School Structure (Subjects/Classes)', 'url' => 'departments.php', 'icon' => 'ti ti-settings', 'tags' => 'setup organization departments classes sections subjects', 'permissions' => ['departments', 'manage_classes', 'subjects']],
+            ['key' => 'core_setup', 'title' => 'Programs', 'url' => 'departments.php', 'icon' => 'ti ti-settings', 'tags' => 'setup organization departments', 'permissions' => ['departments']],
+            ['key' => 'core_setup', 'title' => 'Classes & Sections', 'url' => 'manage_classes.php', 'icon' => 'ti ti-folders', 'tags' => 'setup classes sections', 'permissions' => ['manage_classes']],
+            ['key' => 'core_setup', 'title' => 'Subjects', 'url' => 'subjects.php', 'icon' => 'ti ti-books', 'tags' => 'setup subjects', 'permissions' => ['subjects']],
             ['key' => 'staff_management', 'title' => 'Staff & User Management', 'url' => 'settings/staff_management.php', 'icon' => 'ti ti-users-group', 'tags' => 'teachers employees users password access permissions', 'permissions' => ['staff_management']],
         ];
     }

@@ -175,7 +175,18 @@
     }
 
     function updateDependencyUI() {
-        // Admit Cards is an independent Registration & Examinations module decoupled from Online Admissions
+        document.querySelectorAll('.portal-module-row[data-parent-module]').forEach(row => {
+            const toggle = document.getElementById('mod_' + row.dataset.parentModule);
+            const badge = row.querySelector('.portal-availability');
+            if (!toggle || !badge) return;
+            const enabled = toggle.checked;
+            badge.classList.toggle('is-available', enabled);
+            badge.classList.toggle('is-unavailable', !enabled);
+            badge.title = enabled ? '' : 'Enable the related institution module first';
+            const icon = document.createElement('i');
+            icon.className = enabled ? 'ti ti-check' : 'ti ti-alert-circle';
+            badge.replaceChildren(icon, enabled ? 'Available' : 'Main module disabled');
+        });
     }
 
     function removeAddon(addon, btn) {
@@ -230,7 +241,6 @@
         updateDependencyUI();
     }, 100);
 
-    $(document).on('change.moduleManagement', '#mod_registration', updateDependencyUI);
 
     // Action button clicks
     $(document).on('click.moduleManagement', '[data-module-action]', function (e) {

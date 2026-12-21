@@ -30,37 +30,48 @@ class ModuleService {
                 'icon'  => 'ti ti-users',
                 'color' => '#4f46e5',
                 'locked' => true,
-                'items' => ['Student Profiles', 'Enrollment Records', 'Class/Section Assignment', 'Student Portal Access']
+                'items' => ['Students', 'Student Profiles', 'Alumni Directory', 'Student Credentials',
+                    'Promotion Management', 'Admissions Dashboard', 'Admission Students', 'Admission Intake',
+                    'Collect Fees', 'Admission Locations', 'Admission Reports']
             ],
             'attendance' => [
                 'name'  => 'Attendance System',
                 'desc'  => 'Track subject-wise and daily card-scanning attendance.',
                 'icon'  => 'ti ti-calendar-time',
                 'color' => '#0ea5e9',
-                'items' => ['Subject Attendance', 'Attendance Records', 'Card Scan Kiosk', 'Daily Scan Records']
+                'items' => ['Subject Attendance', 'Subject Attendance Records', 'Card Scanning Attendance',
+                    'Daily Records (Scan)', 'Exit Authorizations', 'Student Attendance', 'Student QR Scan']
             ],
             'performance' => [
                 'name'  => 'Performance Analytics',
                 'desc'  => 'Generate reports and analyze student academic progress.',
                 'icon'  => 'ti ti-chart-bar',
                 'color' => '#10b981',
-                'items' => ['Performance Dashboard', 'Progress Analytics', 'Subject Ranking']
+                'items' => ['Performance Analytics', 'Student Performance']
             ],
             'finance' => [
-                'name'        => 'Finance & Fees',
+                'name'        => 'Finance & Payroll',
                 'desc'        => 'Manage fee structures, payments, and financial records.',
                 'icon'        => 'ti ti-cash',
                 'color'       => '#f59e0b',
                 'sub_modules' => ['fee_invoices'],
-                'items'       => ['Fee Structures', 'Fee Invoices', 'Fee Reports', 'Payroll & EOBI', 'Accounting Daybook']
+                'items'       => [
+                    'Finance Dashboard', 'Fee Management', 'Expense Management', 'Invoices',
+                    'Student Fees & Concessions', 'Emergency Receipts', 'Bank Reconciliation',
+                    'Student Fee Position', 'Technology Summary', 'Payment Register', 'Daily Cash Collection',
+                    'Invoice Payments', 'Outstanding & Overdue', 'Fee Analysis', 'Concessions & Freeship',
+                    'Installment & Legacy', 'Fee Audit & Aging', 'Exam Clearance', 'Payroll & EOBI',
+                    'Accounting Daybook', 'Finance Settings', 'Finance Help', 'My Fees',
+                ]
             ],
             'academics' => [
-                'name'        => 'Academics Suite',
-                'desc'        => 'Includes Assignments, Quizzes, and Online Classes management.',
+                'name'        => 'Learning',
+                'desc'        => 'Manage assessments, assignments, online classes and quizzes. Performance Analytics has its own switch.',
                 'icon'        => 'ti ti-book-2',
                 'color'       => '#8b5cf6',
                 'sub_modules' => ['homework', 'quizzes', 'online_classes'],
-                'items'       => ['Assessment Setup', 'Assignments', 'Online Classes', 'Quizzes']
+                'items'       => ['Assessment Setup', 'Assignments', 'Assignment Review', 'Online Classes',
+                    'Quizzes', 'Create Quiz', 'Quiz Results']
             ],
             'registration' => [
                 'name'        => 'Online Admissions',
@@ -68,7 +79,7 @@ class ModuleService {
                 'icon'        => 'ti ti-user-plus',
                 'color'       => '#ec4899',
                 'sub_modules' => ['registration_form', 'registration_records'],
-                'items'       => ['Admission Form Builder', 'Admission Records', 'Public Applicant Portal']
+                'items'       => ['Admission Form Builder', 'Admission Records', 'Public Applicant Portal', 'Application Status']
             ],
             'exam_results' => [
                 'name'        => 'Registration & Examinations',
@@ -113,7 +124,8 @@ class ModuleService {
                 'icon'        => 'ti ti-settings',
                 'color'       => '#64748b',
                 'sub_modules' => ['departments', 'manage_classes', 'subjects', 'timetable', 'roll_number_settings'],
-                'items'       => ['Departments', 'Classes & Sections', 'Subjects', 'Timetable', 'Roll Number Settings']
+                'items'       => ['Programs', 'Classes & Sections', 'Subjects', 'Timetable', 'Roll Number Settings',
+                    'My Subjects', 'Student Timetable']
             ],
             'library' => [
                 'name'        => 'Library Management',
@@ -121,7 +133,8 @@ class ModuleService {
                 'icon'        => 'ti ti-books',
                 'color'       => '#10b981',
                 'sub_modules' => ['library_analytics', 'library_books', 'library_transactions', 'library_audit', 'student_library', 'staff_library'],
-                'items'       => ['Library Dashboard', 'Book Inventory', 'Book Transactions', 'Student Library', 'Staff Library']
+                'items'       => ['Library Dashboard', 'Book Inventory', 'Book Transactions', 'Stock & Shelf Audits',
+                    'My Library Portal', 'Student Library']
             ]
         ];
     }
@@ -223,7 +236,53 @@ class ModuleService {
      * Get parent module mapping for sub-modules
      */
     public static function getParentModuleMap(): array {
-        return [
+        static $parents;
+        return $parents ??= [
+            'student_payment_lifecycle_view' => 'finance',
+            'fee_collection_source_correct' => 'finance',
+            'paid_concession_correct' => 'finance',
+            'bank_reverse' => 'finance',
+            'daybook_config' => 'finance',
+            'daybook_post' => 'finance',
+            'vendor_manage' => 'finance',
+            'vendor_remove' => 'finance',
+            'expense_write' => 'finance',
+            'expense_remove' => 'finance',
+            'expense_post' => 'finance',
+            'payroll_config' => 'finance',
+            'payroll_statutory' => 'finance',
+            'payroll_adjust' => 'finance',
+            'payroll_loans' => 'finance',
+            'payroll_recover' => 'finance',
+            'payroll_run' => 'finance',
+            'payroll_finalize' => 'finance',
+            'payroll_letters' => 'finance',
+            'payroll_advances' => 'finance',
+            'payroll_settle' => 'finance',
+            'payroll_print' => 'finance',
+            'payroll_export' => 'finance',
+            'class_schedule' => 'academics',
+            'class_cancel' => 'academics',
+            'homework_grade' => 'academics',
+            'homework_bulk_grade' => 'academics',
+            'quiz_attempt_delete' => 'academics',
+            'class_catalog' => 'core_setup',
+            'subject_catalog_manage' => 'core_setup',
+            'registration_design' => 'registration',
+            'registration_open' => 'registration',
+            'registration_payment' => 'registration',
+            'registration_reset' => 'registration',
+            'announcement_write' => 'announcements',
+            'announcement_remove' => 'announcements',
+            'email_worker' => 'announcements',
+            'email_retry' => 'announcements',
+            'email_bulk_retry' => 'announcements',
+            'email_cancel' => 'announcements',
+            'library_maintain' => 'library',
+            'library_bulk' => 'library',
+            'library_circulate' => 'library',
+            'library_damage' => 'library',
+            'sbte_forward' => 'exam_results',
             'fee_invoices'         => 'finance',
             'payroll'              => 'finance',
             'dashboard_finance'    => 'finance',

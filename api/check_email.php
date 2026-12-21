@@ -26,7 +26,7 @@ if (!isset($_GET['email'])) {
 }
 
 $email = trim($_GET['email']);
-$inst = resolveRegistrationInstitution($conn);
+$inst = resolveOnlineAdmissionInstitution($conn);
 if (!$inst) {
     http_response_code(404);
     exit(json_encode(['success' => false, 'message' => 'Registration portal not found.']));

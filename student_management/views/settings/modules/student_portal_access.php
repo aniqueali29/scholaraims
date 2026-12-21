@@ -1,5 +1,6 @@
 <?php
 $portalDependencies = ModuleService::getStudentPortalModuleDependencies();
+$parents = ModuleService::getParentModuleMap();
 ?>
 <section class="module-config-section student-portal-access-section" aria-labelledby="studentPortalAccessTitle">
     <div class="module-section-heading">
@@ -27,7 +28,8 @@ $portalDependencies = ModuleService::getStudentPortalModuleDependencies();
                     $dependency = $portalDependencies[$key] ?? null;
                     $dependencyAvailable = $dependency === null || isModuleEnabled($dependency, $institution);
                 ?>
-                    <tr class="portal-module-row <?= $isActive ? 'is-active' : 'is-inactive' ?>" data-portal-module-card="<?= htmlspecialchars($key, ENT_QUOTES, 'UTF-8') ?>">
+                    <tr class="portal-module-row <?= $isActive ? 'is-active' : 'is-inactive' ?>" data-portal-module-card="<?= htmlspecialchars($key, ENT_QUOTES, 'UTF-8') ?>"
+                        data-parent-module="<?= htmlspecialchars($parents[$dependency] ?? $dependency ?? '', ENT_QUOTES, 'UTF-8') ?>">
                         <td>
                             <div class="module-name-cell">
                                 <span class="module-icon-box"><i class="<?= htmlspecialchars($module['icon'], ENT_QUOTES, 'UTF-8') ?>"></i></span>

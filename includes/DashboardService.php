@@ -179,24 +179,25 @@ class DashboardService {
             || (is_array($sessionPermissions) && in_array('all', $sessionPermissions, true));
         $isAdmin = $hasAllPermissions;
 
-        $canStudents   = $isAdmin || checkPermission('students');
-        $canAttendance = $isAdmin || checkPermission('attendance');
-        $canFinance    = $isAdmin || checkPermission('finance') || checkPermission('fee_invoices');
-        $canHomework   = $isAdmin || checkPermission('homework');
-        $canQuizzes    = $isAdmin || checkPermission('quizzes');
-        $canOnlineClasses = $isAdmin || checkPermission('online_classes');
-        $canPerformance = $isAdmin || checkPermission('performance');
-        $canLibrary    = $isAdmin || checkPermission('library') || checkPermission('library_analytics');
+        // Full access applies only within the institution's enabled modules.
+        $canStudents   = isModuleEnabled('students', $institution) && checkPermission('students');
+        $canAttendance = checkPermission('attendance');
+        $canFinance    = checkPermission('finance') || checkPermission('fee_invoices');
+        $canHomework   = checkPermission('homework');
+        $canQuizzes    = checkPermission('quizzes');
+        $canOnlineClasses = checkPermission('online_classes');
+        $canPerformance = checkPermission('performance');
+        $canLibrary    = checkPermission('library') || checkPermission('library_analytics');
         $canStaff      = $isAdmin || checkPermission('staff_management');
         $canSettings   = $isAdmin || checkPermission('institution_profile') || checkPermission('module_management');
-        $canAdmissions = $isAdmin || checkPermission('registration_records') || checkPermission('registration_form');
-        $canSms        = $isAdmin || checkPermission('sms_monitoring') || checkPermission('announcements');
+        $canAdmissions = checkPermission('registration_records') || checkPermission('registration_form');
+        $canSms        = checkPermission('sms_monitoring') || checkPermission('announcements');
 
         $canExecutive = $isAdmin || checkPermission('dashboard_executive');
         $canFaculty = $isAdmin || checkPermission('dashboard_faculty');
-        $canFinanceView = $isAdmin || checkPermission('dashboard_finance');
+        $canFinanceView = checkPermission('dashboard_finance');
         $canAdmissionsView = $isAdmin || checkPermission('dashboard_admissions');
-        $canExaminationsView = $isAdmin || checkPermission('dashboard_examinations');
+        $canExaminationsView = checkPermission('dashboard_examinations');
         $canLibraryView = $canLibrary;
 
         // Build allowed views list
@@ -274,9 +275,9 @@ class DashboardService {
             'can_online_classes' => $canOnlineClasses,
             'can_performance' => $canPerformance,
             'can_library'    => $canLibrary,
-            'can_library_books' => $isAdmin || checkPermission('library') || checkPermission('library_books'),
-            'can_library_transactions' => $isAdmin || checkPermission('library') || checkPermission('library_transactions'),
-            'can_library_audit' => $isAdmin || checkPermission('library') || checkPermission('library_audit'),
+            'can_library_books' => checkPermission('library') || checkPermission('library_books'),
+            'can_library_transactions' => checkPermission('library') || checkPermission('library_transactions'),
+            'can_library_audit' => checkPermission('library') || checkPermission('library_audit'),
             'can_staff'      => $canStaff,
             'can_settings'   => $canSettings,
             'can_admissions' => $canAdmissions,

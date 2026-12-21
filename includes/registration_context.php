@@ -19,6 +19,14 @@ function requireRegistrationPreviewInstitution(mysqli $conn, string $permission)
     return $institution;
 }
 
+/** New applications and status lookups follow Online Admissions. Issued documents have separate verification. */
+function resolveOnlineAdmissionInstitution(mysqli $conn): ?array {
+    require_once __DIR__ . '/ModuleService.php';
+    $institution = resolveRegistrationInstitution($conn);
+    return $institution && in_array('registration', ModuleService::getEnabledModules($institution), true)
+        ? $institution : null;
+}
+
 function resolveRegistrationInstitution(mysqli $conn): ?array {
     // An explicit or remembered campus must resolve before any form data is read.
     $selected = $_GET['inst_id'] ?? $_GET['institution_id'] ?? $_SESSION['registration_institution_id']
