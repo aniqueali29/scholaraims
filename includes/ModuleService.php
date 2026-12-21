@@ -70,20 +70,19 @@ class ModuleService {
                 'sub_modules' => ['registration_form', 'registration_records'],
                 'items'       => ['Admission Form Builder', 'Admission Records', 'Public Applicant Portal']
             ],
-            'admit_cards' => [
-                'name'        => 'Admit Card Designer',
-                'desc'        => 'Customize and generate examination admit cards, roll slips, and candidate verification.',
-                'icon'        => 'ti ti-id-badge',
-                'color'       => '#14b8a6',
-                'sub_modules' => ['admit_card_builder'],
-                'items'       => ['Admit Card Builder', 'Printable Admit Cards', 'Roll Slip Verification']
-            ],
             'exam_results' => [
-                'name'        => 'Examination results',
-                'desc'        => 'Manage assessments, verify marks and publish results through Academic Policies.',
-                'icon'        => 'ti ti-report-analytics',
+                'name'        => 'Registration & Examinations',
+                'desc'        => 'Manage student and board registration, admit cards, academic policies, exams and results. Staff permissions still apply.',
+                'icon'        => 'ti ti-clipboard-list',
                 'color'       => '#0ea5e9',
-                'items'       => ['Scoring Policies', 'Marks & Verification', 'Results & Gazette', 'Exam Analytics']
+                'items'       => [
+                    'Registration & Examinations Dashboard', 'Student Registration',
+                    'Board Registration & Reports', 'Admit Card Designer',
+                    'Academic Policies Dashboard', 'Scoring Policies', 'Exam Calendar',
+                    'Exam Eligibility', 'Marks & Verification', 'My Exam Papers',
+                    'Results & Gazette', 'Exam Analytics', 'Impact Analysis',
+                    'Policy Pilots', 'Legacy Policies',
+                ]
             ],
             'id_cards' => [
                 'name'        => 'Student ID Cards',
@@ -276,7 +275,6 @@ class ModuleService {
             'grading'              => 'academics',
             'registration_form'    => 'registration',
             'registration_records' => 'registration',
-            'admit_card_builder'   => 'admit_cards',
             'id_card_builder'      => 'id_cards',
             'promotion_management' => 'students',
             'departments'          => 'core_setup',
@@ -296,6 +294,12 @@ class ModuleService {
             'staff_library'        => 'library',
             'roll_number_settings' => 'core_setup',
             'dashboard_examinations' => 'exam_results',
+            'exam_students' => 'exam_results',
+            'exam_students_manage' => 'exam_results',
+            'sbte_correction_request' => 'exam_results',
+            'sbte_correction_review' => 'exam_results',
+            'admit_cards' => 'exam_results',
+            'admit_card_builder' => 'exam_results',
             'exam_institution_wide' => 'exam_results',
             'academic_policy_view' => 'exam_results',
             'academic_policy_edit' => 'exam_results',
@@ -325,9 +329,9 @@ class ModuleService {
     public static function getAllowedModuleSlugs(): array {
         return [
             'students', 'attendance', 'performance', 'finance', 'academics', 'registration', 
-            'admit_cards', 'id_cards', 'qr_generator', 'announcements', 'core_setup', 'timetable',
+            'id_cards', 'qr_generator', 'announcements', 'core_setup', 'timetable',
             'homework', 'quizzes', 'online_classes', 'registration_form', 
-            'registration_records', 'admit_card_builder', 'id_card_builder', 'roll_number_settings', 'departments',
+            'registration_records', 'id_card_builder', 'roll_number_settings', 'departments',
             'manage_classes', 'subjects', 'sms_pro', 'staff_management', 
             'module_management', 'audit_logs', 'institution_profile', 'communication_logs',
             'email_center', 'sms_monitoring', 'fee_invoices', 'exam_results',
