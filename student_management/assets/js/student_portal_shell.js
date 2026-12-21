@@ -63,47 +63,112 @@
           return '<span class="sapl-block ' + (className || '') + '"></span>';
       }
 
+      // Only static labels and layout fragments are used in loading placeholders.
+      function portalSkeleton(label, layout, content) {
+          const block = portalLoaderBlock;
+          return '<div class="sapl-page" role="status" aria-label="Loading ' + label + '">' +
+              '<div aria-hidden="true"><header class="sp-page-heading">' +
+              block('is-crumb') + block('is-heading') + block('is-description') + '</header>' +
+              '<div class="sapl-body sapl-' + layout + '">' + content + '</div></div></div>';
+      }
+
+      function portalMetrics(group, count = 4) {
+          const metric = '<article class="stat-card">' + portalLoaderBlock('is-icon') +
+              '<div>' + portalLoaderBlock('is-label') + portalLoaderBlock('is-value') + '</div></article>';
+          return '<div class="sapl-metrics sapl-' + group + ' cols-' + count + '">' + metric.repeat(count) + '</div>';
+      }
+
+      function portalRegister(group, columns, rows = 4) {
+          const block = portalLoaderBlock;
+          const cells = block('is-cell').repeat(columns);
+          const row = '<div class="sapl-row sapl-' + group + '-row">' + cells + '</div>';
+          return '<div class="sapl-panel sapl-register"><div class="sapl-row sapl-head">' +
+              cells + '</div>' + row.repeat(rows) + '</div>';
+      }
+
+      function portalTabs() {
+          return '<div class="sapl-tabs">' + portalLoaderBlock('is-tab').repeat(2) + '</div>';
+      }
+
       function portalFeesLoader() {
-          const row = '<div class="sapl-fees-row">' + portalLoaderBlock().repeat(7) + '</div>';
-          return '<div class="sapl-page sapl-fees" role="status" aria-live="polite" aria-label="Loading student fee account"><div class="sapl-breadcrumb">' + portalLoaderBlock().repeat(3) + '</div><section class="sapl-fees-info">' + portalLoaderBlock('is-title') + portalLoaderBlock('is-line').repeat(3) + '</section><section class="sapl-fees-kpis">' + ('<article><div>' + portalLoaderBlock('is-value') + portalLoaderBlock('is-label') + '</div>' + portalLoaderBlock('is-icon') + '</article>').repeat(3) + '</section><section class="sapl-fees-table"><div class="sapl-fees-head">' + portalLoaderBlock().repeat(7) + '</div>' + row.repeat(6) + '</section><span class="visually-hidden">Loading student fee account...</span></div>';
+          return portalSkeleton('fees', 'fees', portalMetrics('fees-kpis', 3) + portalRegister('fees', 7, 3));
       }
 
       function portalProfileLoader() {
-          const field = '<div>' + portalLoaderBlock('is-label') + portalLoaderBlock('is-control') + '</div>';
-          return '<div class="sapl-page sapl-profile" role="status" aria-live="polite" aria-label="Loading student profile"><div class="sapl-breadcrumb">' + portalLoaderBlock().repeat(3) + '</div><div class="sapl-profile-layout"><aside><div class="sapl-profile-card">' + portalLoaderBlock('is-avatar') + portalLoaderBlock('is-name') + portalLoaderBlock('is-context') + '<div class="sapl-profile-facts">' + (portalLoaderBlock('is-label') + portalLoaderBlock('is-value')).repeat(6) + '</div></div></aside><section class="sapl-profile-form">' + portalLoaderBlock('is-title') + field.repeat(7) + '<footer>' + portalLoaderBlock('is-button').repeat(2) + '</footer></section></div><span class="visually-hidden">Loading student profile...</span></div>';
+          const block = portalLoaderBlock;
+          const field = '<div>' + block('is-label') + block('is-field') + '</div>';
+          return portalSkeleton('profile', 'profile',
+              '<div class="sapl-profile-layout"><div class="sapl-panel sapl-identity">' +
+              block('is-avatar') + block('is-title') + block('is-line').repeat(4) +
+              '</div><div class="sapl-panel sapl-profile-form">' + block('is-title') + field.repeat(6) + '</div></div>');
       }
 
       function portalSubjectsLoader() {
-          const card = '<article class="sapl-subject-card"><div>' + portalLoaderBlock('is-icon') + portalLoaderBlock('is-code') + '</div>' + portalLoaderBlock('is-title') + portalLoaderBlock('is-line').repeat(2) + '<footer>' + portalLoaderBlock('is-context') + portalLoaderBlock('is-action') + '</footer></article>';
-          return '<div class="sapl-page sapl-subjects" role="status" aria-live="polite" aria-label="Loading student subjects"><div class="sapl-breadcrumb">' + portalLoaderBlock().repeat(3) + '</div><header><div>' + portalLoaderBlock('is-title') + portalLoaderBlock('is-subtitle') + '</div>' + portalLoaderBlock('is-search') + '</header><section>' + card.repeat(6) + '</section><span class="visually-hidden">Loading student subjects...</span></div>';
+          const block = portalLoaderBlock;
+          const card = '<article class="sapl-panel sapl-subject-card">' + block('is-icon') +
+              block('is-title') + block('is-line').repeat(2) + block('is-label') + '</article>';
+          return portalSkeleton('subjects', 'subjects', block('is-search') + '<section>' + card.repeat(6) + '</section>');
       }
 
       function portalTimetableLoader() {
-          const lesson = '<article>' + portalLoaderBlock('is-time') + portalLoaderBlock('is-title') + portalLoaderBlock('is-context').repeat(2) + '</article>';
-          const day = '<section class="sapl-timetable-day">' + portalLoaderBlock('is-day') + '<div>' + lesson.repeat(3) + '</div></section>';
-          return '<div class="sapl-page sapl-timetable" role="status" aria-live="polite" aria-label="Loading weekly timetable"><header><div>' + portalLoaderBlock('is-title') + portalLoaderBlock('is-subtitle') + '</div><aside>' + portalLoaderBlock('is-pill').repeat(2) + '</aside></header><div class="sapl-timetable-grid">' + day.repeat(7) + '</div><span class="visually-hidden">Loading weekly timetable...</span></div>';
+          const block = portalLoaderBlock;
+          const day = '<article>' + block('is-title') + block('is-period').repeat(3) + '</article>';
+          return portalSkeleton('timetable', 'timetable', block('is-label') +
+              '<div class="sapl-panel sapl-timetable-grid">' + day.repeat(7) + '</div>');
       }
 
       function portalAttendanceLoader(moduleUrl) {
-          const subjectMode = new URLSearchParams(String(moduleUrl || '').split('?')[1] || '').get('type') === 'subject';
-          const columns = subjectMode ? 3 : 4;
-          const row = '<div class="sapl-attendance-row">' + portalLoaderBlock().repeat(columns) + '</div>';
-          return '<div class="sapl-page sapl-attendance" role="status" aria-live="polite" aria-label="Loading student attendance"><header><div class="sapl-breadcrumb">' + portalLoaderBlock().repeat(3) + '</div><div>' + portalLoaderBlock('is-tab').repeat(2) + '</div></header><section class="sapl-attendance-kpis">' + ('<article><div>' + portalLoaderBlock('is-value') + portalLoaderBlock('is-label') + '</div>' + portalLoaderBlock('is-icon') + '</article>').repeat(4) + '</section><section class="sapl-attendance-progress"><div>' + portalLoaderBlock('is-title') + portalLoaderBlock('is-value') + '</div>' + portalLoaderBlock('is-progress') + '<footer>' + portalLoaderBlock('is-context').repeat(2) + '</footer></section><section class="sapl-attendance-table is-' + columns + '-columns"><div class="sapl-attendance-head">' + portalLoaderBlock().repeat(columns) + '</div>' + row.repeat(7) + '<footer>' + portalLoaderBlock('is-context') + portalLoaderBlock('is-pages') + '</footer></section><span class="visually-hidden">Loading student attendance...</span></div>';
+          const subjectMode = new URLSearchParams(moduleUrl.split('?')[1]).get('type') === 'subject';
+          const block = portalLoaderBlock;
+          return portalSkeleton('attendance', 'attendance', portalTabs() + portalMetrics('attendance-kpis') +
+              '<div class="sapl-panel sapl-attendance-progress">' + block('is-title') + block('is-line') +
+              block('is-label') + '</div>' + portalRegister('attendance', subjectMode ? 3 : 4));
       }
 
       function portalPerformanceLoader() {
-          const row = '<div class="sapl-performance-row">' + portalLoaderBlock().repeat(4) + '</div>';
-          return '<div class="sapl-page sapl-performance" role="status" aria-live="polite" aria-label="Loading student performance"><div class="sapl-breadcrumb">' + portalLoaderBlock().repeat(3) + '</div><section class="sapl-performance-kpis">' + ('<article><div>' + portalLoaderBlock('is-value') + portalLoaderBlock('is-label') + '</div>' + portalLoaderBlock('is-icon') + '</article>').repeat(4) + '</section><section class="sapl-performance-chart">' + portalLoaderBlock('is-title') + portalLoaderBlock('is-subtitle') + portalLoaderBlock('is-chart') + '</section><section class="sapl-performance-table">' + portalLoaderBlock('is-title') + '<div class="sapl-performance-head">' + portalLoaderBlock().repeat(4) + '</div>' + row.repeat(6) + '</section><span class="visually-hidden">Loading student performance...</span></div>';
+          return portalSkeleton('performance', 'performance', portalMetrics('performance-kpis') +
+              '<div class="sapl-panel sapl-performance-chart">' + portalLoaderBlock('is-title') +
+              portalLoaderBlock('is-chart') + '</div>' + portalRegister('performance', 5));
       }
 
       function portalHomeworkLoader() {
-          const row = '<div class="sapl-homework-row"><div>' + portalLoaderBlock('is-title') + portalLoaderBlock('is-context') + '</div><div>' + portalLoaderBlock('is-title') + portalLoaderBlock('is-context') + '</div>' + portalLoaderBlock('is-status') + '<div>' + portalLoaderBlock('is-action').repeat(2) + '</div></div>';
-          return '<div class="sapl-page sapl-homework" role="status" aria-live="polite" aria-label="Loading assignments"><div class="sapl-breadcrumb">' + portalLoaderBlock().repeat(3) + '</div><section class="sapl-homework-kpis">' + ('<article><div>' + portalLoaderBlock('is-value') + portalLoaderBlock('is-label') + '</div>' + portalLoaderBlock('is-icon') + '</article>').repeat(4) + '</section><section class="sapl-homework-table"><div class="sapl-homework-head">' + portalLoaderBlock().repeat(4) + '</div>' + row.repeat(7) + '</section><span class="visually-hidden">Loading assignments...</span></div>';
+          return portalSkeleton('assignments', 'homework', portalMetrics('homework-kpis') + portalRegister('homework', 4));
       }
 
       function portalQuizzesLoader() {
-          const row = '<div class="sapl-quizzes-row"><div>' + portalLoaderBlock('is-title') + portalLoaderBlock('is-context') + '</div>' + portalLoaderBlock('is-pill') + portalLoaderBlock('is-context') + portalLoaderBlock('is-context') + '<div>' + portalLoaderBlock('is-context').repeat(2) + '</div>' + portalLoaderBlock('is-status') + portalLoaderBlock('is-action') + '</div>';
-          return '<div class="sapl-page sapl-quizzes" role="status" aria-live="polite" aria-label="Loading student quizzes"><div class="sapl-breadcrumb">' + portalLoaderBlock().repeat(3) + '</div><nav>' + portalLoaderBlock('is-tab').repeat(2) + '</nav><section class="sapl-quizzes-panel"><div class="sapl-quizzes-notice">' + portalLoaderBlock('is-icon') + '<span>' + portalLoaderBlock('is-title') + portalLoaderBlock('is-line') + '</span></div><div class="sapl-quizzes-head">' + portalLoaderBlock().repeat(7) + '</div>' + row.repeat(6) + '</section><span class="visually-hidden">Loading student quizzes...</span></div>';
+          return portalSkeleton('quizzes', 'quizzes', portalTabs() +
+              '<div class="sapl-panel sapl-quizzes-notice">' + portalLoaderBlock('is-line').repeat(2) +
+              '</div>' + portalRegister('quizzes', 7));
+      }
+
+      function portalScanLoader() {
+          return portalSkeleton('attendance scanner', 'scan', '<div class="sapl-panel sapl-scan-reader">' +
+              portalLoaderBlock('is-camera') + portalLoaderBlock('is-field') +
+              portalLoaderBlock('sapl-scan-feedback') + '</div>');
+      }
+
+      function portalAnnouncementsLoader() {
+          const block = portalLoaderBlock;
+          const card = '<article class="sapl-panel sapl-announcement-card">' + block('is-pill') +
+              block('is-title') + block('is-line').repeat(2) + block('is-label') + '</article>';
+          return portalSkeleton('announcements', 'announcements', card.repeat(3));
+      }
+
+      function portalOnlineClassesLoader() {
+          return portalSkeleton('online classes', 'online', portalMetrics('online-kpis') + portalRegister('online', 6));
+      }
+
+      function portalLibraryLoader() {
+          return portalSkeleton('library', 'library', portalMetrics('library-kpis', 3) + portalTabs() +
+              '<div class="sapl-filters">' + portalLoaderBlock('is-field').repeat(2) + '</div>' + portalRegister('library', 6));
+      }
+
+      function portalQuizReviewLoader() {
+          const block = portalLoaderBlock;
+          const question = '<div class="sapl-panel sapl-review-question">' + block('is-title') + block('is-line').repeat(2) + '</div>';
+          return portalSkeleton('quiz review', 'review', block('is-pill') +
+              '<div class="sapl-panel sapl-review-summary">' + block('is-title') + block('is-label') +
+              '</div>' + portalMetrics('review-kpis') + question.repeat(3));
       }
 
       function portalOverviewLoader() {
@@ -118,30 +183,6 @@
           return '<div class="sp-home sapl-overview" role="status" aria-label="Loading dashboard">' +
               '<header class="sp-hero"><div>' + block('is-date') + block('is-heading') + block('is-subtitle') + '</div></header>' +
               '<div class="sp-stats">' + stats + '</div><div class="sp-grid">' + panels + '</div></div>';
-      }
-
-      function portalScanLoader() {
-          return '<div class="sapl-page sapl-scan" role="status" aria-live="polite" aria-label="Loading attendance scanner"><header><div>' + portalLoaderBlock('is-title') + portalLoaderBlock('is-subtitle') + '</div>' + portalLoaderBlock('is-status') + '</header><section><div class="sapl-scan-reader">' + portalLoaderBlock('is-frame') + portalLoaderBlock('is-line') + '</div><div class="sapl-scan-feedback">' + portalLoaderBlock('is-context') + '</div></section><span class="visually-hidden">Loading attendance scanner...</span></div>';
-      }
-
-      function portalAnnouncementsLoader() {
-          const notice = '<article class="sapl-announcement-card"><i></i><main><div>' + portalLoaderBlock('is-pill').repeat(2) + '</div>' + portalLoaderBlock('is-title') + portalLoaderBlock('is-line').repeat(3) + '</main><aside>' + portalLoaderBlock('is-date') + portalLoaderBlock('is-action') + '</aside></article>';
-          return '<div class="sapl-page sapl-announcements" role="status" aria-live="polite" aria-label="Loading student announcements"><header>' + portalLoaderBlock('is-icon') + '<div>' + portalLoaderBlock('is-title') + '<div class="sapl-breadcrumb">' + portalLoaderBlock().repeat(3) + '</div></div></header><section>' + notice.repeat(5) + '</section><span class="visually-hidden">Loading student announcements...</span></div>';
-      }
-
-      function portalOnlineClassesLoader() {
-          const row = '<div class="sapl-online-row"><div>' + portalLoaderBlock('is-title') + portalLoaderBlock('is-context') + '</div><div>' + portalLoaderBlock('is-title') + portalLoaderBlock('is-context') + '</div>' + portalLoaderBlock('is-status') + portalLoaderBlock('is-action') + '</div>';
-          return '<div class="sapl-page sapl-online" role="status" aria-live="polite" aria-label="Loading student online classes"><div class="sapl-breadcrumb">' + portalLoaderBlock().repeat(3) + '</div><section class="sapl-online-kpis">' + ('<article><div>' + portalLoaderBlock('is-value') + portalLoaderBlock('is-label') + '</div>' + portalLoaderBlock('is-icon') + '</article>').repeat(4) + '</section><section class="sapl-online-table"><div class="sapl-online-head">' + portalLoaderBlock().repeat(4) + '</div>' + row.repeat(7) + '</section><span class="visually-hidden">Loading student online classes...</span></div>';
-      }
-
-      function portalLibraryLoader() {
-          const row = '<div class="sapl-library-row"><div>' + portalLoaderBlock('is-title') + portalLoaderBlock('is-context') + '</div>' + portalLoaderBlock('is-context') + portalLoaderBlock('is-pill') + portalLoaderBlock('is-pill') + portalLoaderBlock('is-status') + portalLoaderBlock('is-action') + '</div>';
-          return '<div class="sapl-page sapl-library" role="status" aria-live="polite" aria-label="Loading student library"><div class="sapl-breadcrumb">' + portalLoaderBlock().repeat(2) + '</div><section class="sapl-library-kpis">' + ('<article>' + portalLoaderBlock('is-icon') + '<div>' + portalLoaderBlock('is-label') + portalLoaderBlock('is-value') + '</div></article>').repeat(3) + '</section><nav>' + portalLoaderBlock('is-tab').repeat(2) + '</nav><section class="sapl-library-panel"><div class="sapl-library-filters">' + portalLoaderBlock('is-search') + portalLoaderBlock('is-control') + '</div><div class="sapl-library-head">' + portalLoaderBlock().repeat(6) + '</div>' + row.repeat(7) + '</section><span class="visually-hidden">Loading student library...</span></div>';
-      }
-
-      function portalQuizReviewLoader() {
-          const question = '<article class="sapl-review-question"><div>' + portalLoaderBlock('is-title') + portalLoaderBlock('is-status') + '</div>' + portalLoaderBlock('is-line') + portalLoaderBlock('is-line') + '</article>';
-          return '<div class="sapl-page sapl-quiz-review" role="status" aria-live="polite" aria-label="Loading quiz review"><header><div class="sapl-breadcrumb">' + portalLoaderBlock().repeat(3) + '</div>' + portalLoaderBlock('is-action') + '</header><section class="sapl-review-summary"><header><div>' + portalLoaderBlock('is-pill') + portalLoaderBlock('is-title') + portalLoaderBlock('is-subtitle') + '</div>' + portalLoaderBlock('is-status') + '</header><div>' + ('<article>' + portalLoaderBlock('is-label') + portalLoaderBlock('is-value') + '</article>').repeat(4) + '</div></section><section class="sapl-review-breakdown"><header>' + portalLoaderBlock('is-title') + '</header><div>' + question.repeat(5) + '</div></section><span class="visually-hidden">Loading quiz review...</span></div>';
       }
 
       const PORTAL_PAGE_LOADERS = {
@@ -450,7 +491,7 @@
           dock.querySelector('button').addEventListener('click', () => {
               mobileMenu.append(portalSidebar);
               mobileMenu.showModal();
-              mobileMenu.scrollTop = 0;
+              portalSidebar.scrollTop = 0;
           });
           mobileMenu.addEventListener('close', () => {
               if (!mobileMenu.open) dock.before(portalSidebar);

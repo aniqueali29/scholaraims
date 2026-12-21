@@ -239,17 +239,20 @@ body:not(.sidebar-icon-only) #sidebar.sidebar {padding-inline:14px !important}
     .sp-dock [aria-current] i {background:#e7edff}
     #sp-menu {
         position:fixed;inset:auto 0 0;margin:0 auto;width:min(100%,520px);max-width:none;
-        max-height:85dvh;overflow:auto;overscroll-behavior:contain;padding:0 0 env(safe-area-inset-bottom);
+        display:flex;flex-direction:column;max-height:85dvh;overflow:hidden;padding:0 0 env(safe-area-inset-bottom);
         border:none;border-radius:24px 24px 0 0;color:#172744;background:white
     }
     #sp-menu::backdrop {background:rgb(18 34 64 / 46%)}
-    #sp-menu header {position:sticky;top:0;z-index:1;background:white;display:flex;align-items:center;justify-content:space-between;padding:9px 14px 9px 22px;border-bottom:1px solid #e2e8f3;font-size:19px}
+    #sp-menu header {flex:none;background:white;display:flex;align-items:center;justify-content:space-between;padding:9px 14px 9px 22px;border-bottom:1px solid #e2e8f3;font-size:19px}
     #sp-menu form {margin:0}
     #sp-menu button {width:44px;height:44px;color:#33476b;border:none;background:#f4f7fc;border-radius:50%;font-size:20px}
     #sp-menu #sidebar.sidebar {
         display:block;position:static!important;width:100%!important;height:auto!important;min-height:0!important;
-        padding:10px 14px 18px!important;overflow:visible!important;transform:none!important
+        padding:10px 14px 18px!important;overflow:hidden auto!important;transform:none!important;
+        overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#c4cede transparent
     }
+    #sp-menu #sidebar::-webkit-scrollbar {width:5px;height:0}
+    #sp-menu #sidebar::-webkit-scrollbar-thumb {background:#c4cede;border-radius:8px}
     #sp-menu #sidebar .nav-link {min-height:46px}
     #sp-menu #sidebar .menu-title {display:inline!important;font-size:15px}
     #content-area .sp-page-heading nav {display:none}

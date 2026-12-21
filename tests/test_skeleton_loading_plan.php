@@ -242,7 +242,7 @@ $checks = [
         && str_contains($pageLoaders, 'sa-library-loader-toolbar')
         && str_contains($pageLoaders, 'sa-library-loader-table-head')
         && str_contains($pageLoaders, 'sa-library-loader-row'),
-    'homework owns its exact six-column learning register loader' => str_contains($pageLoaders, "function homeworkLoader() { return learningRegisterLoader('homework', 'Homework'); }")
+    'assignments owns its exact six-column learning register loader' => str_contains($pageLoaders, "function homeworkLoader() { return learningRegisterLoader('homework', 'Assignments'); }")
         && str_contains($pageLoaders, 'sa-learning-register-loader-controls')
         && str_contains($pageLoaders, 'sa-learning-register-loader-table-head'),
     'online classes owns its exact six-column learning register loader' => str_contains($pageLoaders, "function onlineClassesLoader() { return learningRegisterLoader('online-classes', 'Online Classes'); }")
@@ -450,9 +450,13 @@ $checks = [
         && str_contains($pageLoaders, 'provisional_admission: provisionalAdmissionLoader')
         && str_contains($pageLoaders, 'sa-provisional-loader-identity')
         && str_contains($pageLoaders, 'sa-provisional-loader-fees'),
+    'student loading states use the portal banner and respect reduced motion' =>
+        str_contains($portalShellJs, '<header class="sp-page-heading">')
+        && str_contains($portalLoaderCss, 'prefers-reduced-motion:reduce')
+        && str_contains($portalLoaderCss, '.sapl-row.sapl-head {display:none}'),
     'student fee account owns summary and seven-column invoice loader' => str_contains($portalShellJs, 'function portalFeesLoader()')
         && str_contains($portalShellJs, "'student_fees_view.php': portalFeesLoader")
-        && str_contains($portalShellJs, 'sapl-fees-kpis')
+        && str_contains($portalShellJs, "portalMetrics('fees-kpis', 3)")
         && str_contains($portalLoaderCss, '.sapl-fees-row'),
     'student profile owns identity card and editable details loader' => str_contains($portalShellJs, 'function portalProfileLoader()')
         && str_contains($portalShellJs, "'student_profile.php': portalProfileLoader")
@@ -476,7 +480,7 @@ $checks = [
         && str_contains($portalLoaderCss, '.sapl-performance-row'),
     'student homework owns four status metrics and assignment register loader' => str_contains($portalShellJs, 'function portalHomeworkLoader()')
         && str_contains($portalShellJs, "'student_homework.php': portalHomeworkLoader")
-        && str_contains($portalShellJs, 'sapl-homework-kpis')
+        && str_contains($portalShellJs, "portalMetrics('homework-kpis')")
         && str_contains($portalLoaderCss, '.sapl-homework-row'),
     'student quizzes owns assessment tabs notice and seven-column loader' => str_contains($portalShellJs, 'function portalQuizzesLoader()')
         && str_contains($portalShellJs, "'student_quizzes.php': portalQuizzesLoader")
@@ -484,8 +488,8 @@ $checks = [
         && str_contains($portalLoaderCss, '.sapl-quizzes-row'),
     'student overview owns module-aware hero metrics and dashboard panels loader' => str_contains($portalShellJs, 'function portalOverviewLoader()')
         && str_contains($portalShellJs, "'student_overview.php': portalOverviewLoader")
-        && str_contains($portalShellJs, "ENABLED_PORTAL_MODULES.has('fees')")
-        && str_contains($portalLoaderCss, '.sapl-overview-lower'),
+        && str_contains($portalShellJs, "ENABLED_PORTAL_MODULES.has(key)")
+        && str_contains($portalLoaderCss, '.sapl-overview .sp-line'),
     'student scan owns scanner header camera frame and result loader' => str_contains($portalShellJs, 'function portalScanLoader()')
         && str_contains($portalShellJs, "'student_scan.php': portalScanLoader")
         && str_contains($portalShellJs, 'sapl-scan-reader')
@@ -496,11 +500,11 @@ $checks = [
         && str_contains($portalLoaderCss, '.sapl-announcement-card'),
     'student online classes owns four metrics and class register loader' => str_contains($portalShellJs, 'function portalOnlineClassesLoader()')
         && str_contains($portalShellJs, "'student_online_classes.php': portalOnlineClassesLoader")
-        && str_contains($portalShellJs, 'sapl-online-kpis')
+        && str_contains($portalShellJs, "portalMetrics('online-kpis')")
         && str_contains($portalLoaderCss, '.sapl-online-row'),
     'student library owns three totals catalog controls and six-column loader' => str_contains($portalShellJs, 'function portalLibraryLoader()')
         && str_contains($portalShellJs, "'student_library.php': portalLibraryLoader")
-        && str_contains($portalShellJs, 'sapl-library-kpis')
+        && str_contains($portalShellJs, "portalMetrics('library-kpis', 3)")
         && str_contains($portalLoaderCss, '.sapl-library-row'),
     'student quiz review owns result summary and question breakdown loader' => str_contains($portalShellJs, 'function portalQuizReviewLoader()')
         && str_contains($portalShellJs, "'student_quiz_review.php': portalQuizReviewLoader")
