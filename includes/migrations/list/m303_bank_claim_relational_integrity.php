@@ -38,9 +38,17 @@ return static function (mysqli $conn): bool {
         }
     }
 
-    if (!$indexExists('fee_bank_scroll_rows', 'uq_bank_scroll_row_inst_id')
-        && !$conn->query('ALTER TABLE fee_bank_scroll_rows ADD UNIQUE KEY uq_bank_scroll_row_inst_id (institution_id,id)')) {
-        throw new RuntimeException('m303 could not add bank-row tenant identity: ' . $conn->error);
+    // Manual claims need these parent keys even on installations without online payments.
+    foreach ([
+        'fee_invoices' => 'uq_fee_invoice_inst_id',
+        'fee_payments' => 'uq_fee_payment_inst_id',
+        'admission_form_vouchers' => 'uq_afv_inst_id',
+        'fee_bank_scroll_rows' => 'uq_bank_scroll_row_inst_id',
+    ] as $table => $index) {
+        if (!$indexExists($table, $index)
+            && !$conn->query("ALTER TABLE `{$table}` ADD UNIQUE KEY `{$index}` (institution_id,id)")) {
+            throw new RuntimeException("m303 could not add tenant identity for {$table}: " . $conn->error);
+        }
     }
 
     $constraints = [
