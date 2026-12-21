@@ -747,8 +747,8 @@
 .exam-room-page {
     min-height: 100vh;
     margin: 0;
-    background: #f4f7fc !important;
-    color: #17233c;
+    background: #f5f7fc !important;
+    color: #172744;
 }
 
 .exam-room-page .exam-header-sticky {
@@ -942,7 +942,8 @@
     display: none;
     align-items: center;
     justify-content: center;
-    background: rgba(15, 23, 42, 0.78);
+    background: #e6edff url("student-campus.svg") right bottom / min(760px, 90%) auto no-repeat;
+    overflow-y: auto;
     backdrop-filter: blur(8px);
 }
 
@@ -954,7 +955,8 @@
     border: 1px solid rgba(255, 255, 255, 0.7);
     border-radius: 22px;
     background: #fff;
-    box-shadow: 0 28px 70px rgba(15, 23, 42, 0.35);
+    box-shadow: 0 16px 48px rgba(38, 71, 144, 0.14);
+    margin: auto;
     text-align: center;
 }
 

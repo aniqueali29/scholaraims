@@ -8,18 +8,12 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 }
 ?>
 <div class="student-homework-page">
-    <!-- Breadcrumb -->
-    <div class="row mb-4">
-        <div class="col-12">
-            <div class="d-flex align-items-center text-muted small mb-2">
-                <i class="fas fa-home me-2"></i> Home 
-                <i class="fas fa-chevron-right mx-2 text-muted homework-breadcrumb-icon"></i> <?php echo htmlspecialchars($class_name); ?>
-                <i class="fas fa-chevron-right mx-2 text-muted homework-breadcrumb-icon"></i> Assignments
-            </div>
-        </div>
-    </div>
-
-    <!-- Alert Message -->
+    <?php
+$portalTitle = 'Assignments';
+$portalDescription = 'Track deadlines, submit your work and review feedback.';
+include __DIR__ . '/../student_portal/page_heading.php';
+?>
+<!-- Alert Message -->
     <?php if ($message): ?>
         <div class="alert alert-<?php echo htmlspecialchars($messageType); ?> alert-dismissible fade show rounded-4" role="alert">
             <?php echo htmlspecialchars($message); ?>

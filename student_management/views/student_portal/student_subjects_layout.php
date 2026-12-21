@@ -8,26 +8,13 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 }
 ?>
 <div class="student-subjects-page">
-<nav class="subject-breadcrumb" aria-label="Breadcrumb">
-    <span><i class="fas fa-home"></i> Home</span>
-    <i class="fas fa-chevron-right subject-breadcrumb-icon"></i>
-    <span><?php echo htmlspecialchars($class_name); ?></span>
-    <?php if ($section): ?>
-        <i class="fas fa-chevron-right subject-breadcrumb-icon"></i>
-        <span>Section <?php echo htmlspecialchars($section); ?></span>
-    <?php endif; ?>
-    <i class="fas fa-chevron-right subject-breadcrumb-icon"></i>
-    <span aria-current="page">Subjects</span>
-</nav>
-
+<?php
+$portalTitle = 'My subjects';
+$portalDescription = 'Find your subjects, instructors and weekly periods.';
+include __DIR__ . '/../student_portal/page_heading.php';
+?>
 <div class="subject-page-header">
-    <div>
-        <div class="subject-title-row">
-            <h2>My Subjects</h2>
-            <span class="subject-count" data-subject-visible-count><?php echo count($subjects); ?> subjects</span>
-        </div>
-        <p><?php echo htmlspecialchars($class_name); ?><?php echo $section ? ' · Section ' . htmlspecialchars($section) : ''; ?></p>
-    </div>
+    <span class="subject-count" data-subject-visible-count><?php echo count($subjects); ?> subjects</span>
     <?php if (!empty($subjects)): ?>
     <label class="subject-search">
         <i class="fas fa-search" aria-hidden="true"></i>

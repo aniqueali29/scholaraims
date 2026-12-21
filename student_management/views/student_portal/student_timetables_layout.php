@@ -8,27 +8,15 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 }
 ?>
 <div class="timetable-wrapper mb-4">
-    <!-- Sophisticated Header -->
-    <div class="tt-header">
-        <div class="tt-header-flex">
-            <div class="tt-title-group">
-                <h2 class="text-white" style="color: #ffffff !important;">Weekly Timetable</h2>
-                <div class="tt-subtitle" style="color: rgba(255, 255, 255, 0.85) !important;">
-                    Class: <?php echo htmlspecialchars($my_class); ?> • 
-                    Academic Session <?php echo date('Y'); ?>-<?php echo date('Y')+1; ?>
-                </div>
-            </div>
-            <div class="tt-header-stats">
-                <div class="stat-badge">
-                    <i class="ti-calendar me-1"></i> Today: <?php echo date('D, M d'); ?>
-                </div>
-                <div class="stat-badge">
-                    <i class="ti-timer me-1"></i> <?php echo $total_today; ?> Classes Today
-                </div>
-            </div>
-        </div>
-    </div>
-
+    <?php
+$portalTitle = 'Weekly timetable';
+$portalDescription = 'Plan your week around classes and breaks.';
+include __DIR__ . '/../student_portal/page_heading.php';
+?>
+<?php if (!$days): ?>
+    <div class="card p-4 text-center">No timetable is available for your current enrollment. Contact the academic office if you expected a schedule.</div>
+    <?php else: ?>
+    <div class="sp-day-label"><i class="ti ti-calendar"></i> <?= date('l, j F') ?> · <?= (int)$total_today ?> <?= $total_today == 1 ? 'class' : 'classes' ?> today</div>
     <!-- Professional Grid -->
     <div class="tt-grid">
         <?php foreach ($days as $day_name): 
@@ -79,4 +67,5 @@ if (!defined('SCHOLARAIMS_EXEC')) {
         </div>
         <?php endforeach; ?>
     </div>
+    <?php endif; ?>
 </div>

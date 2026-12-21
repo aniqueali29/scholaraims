@@ -31,6 +31,8 @@
 /* Student portal: keep the status bar directly below its fixed navbar. */
 .sa-is-impersonating .main-panel > .sa-impersonation-banner {
   position: fixed;
+  /* Below the student navigation and Bootstrap modal backdrop. */
+  z-index: 1030;
   top: 60px;
   left: 220px;
   right: 0;

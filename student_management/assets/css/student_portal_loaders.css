@@ -99,9 +99,9 @@
   .sapl-review-breakdown > div { padding:12px; }.sapl-review-question { padding:15px; }
 }
 
-.sapl-overview-hero { min-height:210px; padding:34px; border-radius:18px; background:#3f3ca8; }.sapl-overview-hero > div { display:grid; gap:13px; width:min(520px,75%); }.sapl-overview-hero .is-title { width:75%; height:34px; }.sapl-overview-hero .is-subtitle { width:100%; height:11px; }.sapl-overview-hero .is-button { width:130px; height:38px; margin-top:10px; border-radius:999px; }
-.sapl-overview-kpis,.sapl-online-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; }.sapl-overview-kpis article,.sapl-online-kpis article { display:flex; align-items:center; gap:14px; min-height:96px; padding:18px; border:1px solid #e2e8f0; border-radius:14px; background:#fff; }.sapl-overview-kpis .is-icon,.sapl-online-kpis .is-icon { width:44px; height:44px; border-radius:12px; }.sapl-overview-kpis .is-label,.sapl-online-kpis .is-label { width:96px; height:9px; }.sapl-overview-kpis .is-value,.sapl-online-kpis .is-value { width:75px; height:22px; margin-top:8px; }
-.sapl-overview-primary { display:grid; grid-template-columns:7fr 5fr; gap:20px; }.sapl-overview-card { display:grid; gap:13px; padding:22px; border:1px solid #e2e8f0; border-radius:14px; background:#fff; }.sapl-overview-card > header { display:flex; justify-content:space-between; padding-bottom:14px; border-bottom:1px solid #edf1f5; }.sapl-overview-card header .is-title { width:165px; height:15px; }.sapl-overview-card header .is-action { width:85px; height:22px; border-radius:999px; }.sapl-overview-card > .is-line { width:100%; height:34px; }.sapl-overview-card.is-actions > div { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }.sapl-overview-card.is-actions .is-action { height:76px; border-radius:12px; }.sapl-overview-lower { display:grid; grid-template-columns:8fr 4fr; gap:20px; }.sapl-overview-lower main,.sapl-overview-lower aside { display:grid; align-content:start; gap:20px; }.sapl-overview-card.is-schedule .is-line { height:48px; }.sapl-overview-card.is-compact .is-line { height:44px; }
+
+.sapl-online-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; }.sapl-online-kpis article { display:flex; align-items:center; gap:14px; min-height:96px; padding:18px; border:1px solid #e2e8f0; border-radius:14px; background:#fff; }.sapl-online-kpis .is-icon { width:44px; height:44px; border-radius:12px; }.sapl-online-kpis .is-label { width:96px; height:9px; }.sapl-online-kpis .is-value { width:75px; height:22px; margin-top:8px; }
+
 
 .sapl-scan > header { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:18px; border:1px solid #e2e8f0; border-radius:14px; background:#fff; }.sapl-scan header .is-title { width:240px; height:21px; }.sapl-scan header .is-subtitle { width:430px; height:10px; margin-top:8px; }.sapl-scan header .is-status { width:105px; height:31px; border-radius:999px; }.sapl-scan > section { display:grid; gap:16px; width:min(620px,100%); margin:0 auto; padding:24px; border:1px solid #e2e8f0; border-radius:16px; background:#fff; }.sapl-scan-reader { display:grid; justify-items:center; gap:18px; }.sapl-scan-reader .is-frame { width:min(390px,100%); aspect-ratio:1; border-radius:16px; }.sapl-scan-reader .is-line { width:270px; height:12px; }.sapl-scan-feedback { min-height:48px; padding:14px; border-radius:10px; background:#f8fafc; }.sapl-scan-feedback .is-context { width:65%; margin:auto; }
 
@@ -109,9 +109,9 @@
 
 .sapl-online-table { overflow:hidden; border:1px solid #e2e8f0; border-radius:12px; background:#fff; }.sapl-online-head,.sapl-online-row { display:grid; grid-template-columns:2fr 1.5fr .8fr 100px; align-items:center; gap:18px; padding:15px 18px; }.sapl-online-head { background:#f8fafc; }.sapl-online-row { min-height:74px; border-top:1px solid #edf1f5; }.sapl-online-row > div { display:grid; gap:8px; }.sapl-online-row .is-title { width:75%; height:13px; }.sapl-online-row .is-context { width:58%; height:9px; }.sapl-online-row .is-status { width:82px; height:27px; border-radius:999px; }.sapl-online-row .is-action { width:88px; height:31px; border-radius:999px; }
 
-@media (max-width:991px) { .sapl-overview-primary,.sapl-overview-lower { grid-template-columns:1fr; }.sapl-overview-kpis,.sapl-online-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:991px) { .sapl-online-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media (max-width:575px) {
-  .sapl-overview-hero { min-height:185px; padding:24px; }.sapl-overview-hero > div { width:100%; }.sapl-overview-hero .is-title { width:90%; height:28px; }.sapl-overview-kpis,.sapl-online-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }.sapl-overview-kpis article,.sapl-online-kpis article { min-height:82px; padding:13px; }.sapl-overview-kpis .is-icon,.sapl-online-kpis .is-icon { width:34px; height:34px; }.sapl-overview-card.is-actions > div { grid-template-columns:repeat(2,minmax(0,1fr)); }.sapl-overview-card { padding:17px; }
+  .sapl-online-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }.sapl-online-kpis article { min-height:82px; padding:13px; }.sapl-online-kpis .is-icon { width:34px; height:34px; }
   .sapl-scan > header { align-items:flex-start; }.sapl-scan header .is-title { width:190px; }.sapl-scan header .is-subtitle { width:220px; }.sapl-scan header .is-status { width:38px; }.sapl-scan > section { padding:18px; }.sapl-scan-reader .is-frame { width:100%; }
   .sapl-announcement-card { grid-template-columns:1fr; gap:15px; min-height:230px; padding:20px; }.sapl-announcement-card .is-title { width:85%; }.sapl-announcement-card > aside { display:flex; justify-content:space-between; align-items:center; padding:14px 0 0; border-top:1px solid #edf1f5; border-left:0; }
   .sapl-online-head { display:none; }.sapl-online-table { display:grid; gap:10px; overflow:visible; border:0; background:transparent; }.sapl-online-row { grid-template-columns:1fr auto; min-height:155px; padding:16px; border:1px solid #e2e8f0; border-radius:10px; background:#fff; }.sapl-online-row > div:first-child,.sapl-online-row > div:nth-child(2) { grid-column:1/-1; }
@@ -136,3 +136,15 @@
   .sapl-homework-row { grid-template-columns:1fr auto; min-height:145px; margin:0; padding:16px; border:1px solid #e2e8f0; border-radius:10px; background:#fff; }.sapl-homework-row > div:first-child,.sapl-homework-row > div:nth-child(2) { grid-column:1/-1; }
   .sapl-quizzes > nav { overflow:hidden; }.sapl-quizzes nav .is-tab { flex:0 0 165px; }.sapl-quizzes-panel { display:grid; gap:10px; overflow:visible; padding:0; border:0; background:transparent; }.sapl-quizzes-notice { align-items:flex-start; }.sapl-quizzes-notice .is-line { width:100%; }.sapl-quizzes-head { display:none; }.sapl-quizzes-row { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; min-width:0; min-height:190px; padding:16px; border:1px solid #e2e8f0; border-radius:12px; background:#fff; }.sapl-quizzes-row > div:first-child { grid-column:1/-1; }
 }
+
+.sapl-overview .sapl-block {background:#dfe6f1}
+.sapl-overview .sp-hero .sapl-block {background:#c3d3f6}
+.sapl-overview .is-date {width:min(55%,165px);height:13px}
+.sapl-overview .is-heading {width:min(78%,275px);height:32px;margin:14px 0 10px}
+.sapl-overview .is-subtitle {width:min(96%,340px);height:14px}
+.sapl-overview .is-title {width:42%;height:18px}
+.sapl-overview .is-tag {width:15%;height:18px;border-radius:12px}
+.sapl-overview :is(article,.sp-line)>div {flex:1}
+.sapl-overview .is-label {width:min(90%,122px)}
+.sapl-overview .is-value {width:62%;height:22px;margin-top:9px}
+.sapl-overview .sp-line .is-value {height:12px;width:45%}

@@ -1,0 +1,294 @@
+body:not(.sidebar-icon-only) #sidebar.sidebar {padding-inline:14px !important}
+#sidebar .sp-group {width:100%; padding:21px 16px 8px; font-size:11px; color:#697891; font-weight:700; text-transform:uppercase; letter-spacing:1.2px}
+#sidebar .sp-group:first-child {padding-top:4px}
+#sidebar .menu-icon.ti {font-size:19px}
+@media(min-width:992px){
+    .sidebar-icon-only .sp-group {display:none}
+    .page-body-wrapper > .main-panel {margin-left:auto}
+    #sidebar.sidebar {
+        position:fixed;
+        left:0;
+        top:60px;
+        min-height:0;
+        height:calc(100dvh - 60px);
+        overflow-y:auto;
+        overscroll-behavior-y:contain;
+        scrollbar-width:thin;
+        scrollbar-color:transparent transparent;
+    }
+    #sidebar.sidebar:hover {scrollbar-color:#94a3b8 transparent}
+}
+#content-area:has(.sp-home){background:#f5f7fc; padding:28px clamp(16px,2.5vw,46px)}
+.sp-home {max-width:1480px;margin:auto; color:#172744;font-size:14px;line-height:1.45; --muted:#60708a;--accent:#3755d8; --edge:#e2e8f3;--gap:20px}
+.sp-home a {color:inherit;text-decoration:none}
+.sp-home a:focus-visible {outline:3px solid #3764ee;outline-offset:2px}
+.sp-home :is(h1,h2,p){color:inherit;margin:0;line-height:1.3}
+.sp-home small {display:block;font-size:13px;color:var(--muted);margin-top:3px}
+.sp-hero {background:#e6edff url("student-campus.svg") right bottom / auto 100% no-repeat;border-radius:20px;padding:26px 32px;display:flex;align-items:center;min-height:164px}
+.sp-hero>div {width:55%;overflow-wrap:anywhere}
+.sp-hero small {color:#354f9c;font-weight:600;margin:0}
+.sp-hero i {font-size:16px;vertical-align:-2px;margin-right:4px}
+.sp-hero h1 {font-size:clamp(26px,2.4vw,36px);font-weight:800;letter-spacing:-1px;margin:10px 0 5px}
+.sp-hero p {font-size:15px;color:#40557e}
+.sp-stats,.sp-grid {display:grid;gap:var(--gap);margin-top:var(--gap);grid-template-columns:repeat(auto-fit,minmax(20%,1fr))}
+.sp-stats:empty {display:none}
+.sp-stats>:is(a,article),.sp-grid section {border:1px solid var(--edge);background:white;border-radius:16px;box-shadow:0 3px 8px #28458005;min-width:0}
+.sp-stats>:is(a,article) {display:flex;gap:14px;align-items:center;padding:21px;color:var(--muted);font-size:13px;font-weight:500}
+.sp-stats a:hover {border-color:#b7c8fa;box-shadow:0 4px 12px #3451c10d}
+.sp-stats strong {display:block;font-size:clamp(20px,1.65vw,26px);letter-spacing:-.6px;color:#152540;font-weight:750;margin-top:3px}
+.sp-stats .ti-arrow-up-right {margin-left:auto;align-self:start;color:#8292ae;font-size:17px}
+.sp-home .blue {color:#325cde;background:#ebf1ff}
+.sp-home .green {color:#007962;background:#def8ee}
+.sp-home .amber {color:#975300;background:#fff3da}
+.sp-home .purple {color:#7345cf;background:#f1ebff}
+.sp-home .red {color:#bd3142;background:#ffebef}
+.sp-icon {display:grid;place-items:center;flex:none;width:46px;height:46px;border-radius:14px;font-size:24px}
+.sp-grid {grid-template-columns:1.12fr 1fr}
+.sp-grid section {padding:22px 24px 12px;overflow-wrap:anywhere}
+.sp-grid section:last-child:nth-child(odd) {grid-column:1/-1}
+.sp-grid header,.sp-amounts {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.sp-grid header {margin-bottom:10px;padding-bottom:15px;border-bottom:1px solid var(--edge)}
+.sp-grid h2 {font-weight:750;font-size:18px;letter-spacing:-.4px}
+.sp-grid header a,.sp-amounts a {font-size:13px;color:var(--accent);font-weight:650}
+.sp-grid header a:hover,.sp-line:hover b {color:#243aa2;text-decoration:underline}
+.sp-grid header i {vertical-align:-2px;font-size:16px}
+.sp-slot,.sp-line {display:flex;align-items:center;gap:16px;min-height:72px}
+.sp-line {padding:12px 0}
+.sp-line+.sp-line {border-top:1px solid #edf1f8}
+.sp-line .sp-icon {width:38px;height:40px;font-size:21px;border-radius:10px}
+.sp-home b {font-weight:650;font-size:15px}
+.sp-home em {font-size:12px;font-weight:650;font-style:normal;margin-left:auto;border-radius:20px;white-space:nowrap;padding:5px 10px}
+.sp-slot time {width:72px;flex:none;font-size:13px;font-weight:700}
+.sp-slot time small {font-size:12px;font-weight:400}
+.sp-slot>div {padding:10px 0}
+.sp-slot .past {color:#61718e;background:#f2f5fa}
+.sp-track {position:relative;display:grid;place-items:center;align-self:stretch;flex:none;width:14px}
+.sp-track:before {content:"";background:#dde5f7;width:2px;height:100%;position:absolute}
+.sp-slot:first-of-type .sp-track:before {top:50%;height:50%}
+.sp-slot:last-of-type .sp-track:before {bottom:50%;height:50%}
+.sp-slot:only-of-type .sp-track:before {display:none}
+.sp-track:after {content:"";width:10px;height:10px;background:#8ca7ed;border-radius:50%;box-shadow:0 0 0 4px white;position:relative}
+.current .sp-track:after {background:#099476;box-shadow:0 0 0 5px #d9faf0}
+.sp-home .sp-empty {text-align:center;padding:42px 0;color:var(--muted)}
+.sp-empty i {display:block;font-size:32px;margin-bottom:10px;color:#7891dc}
+.sp-amounts {margin:22px 0 12px;color:var(--muted);font-size:13px}
+.sp-amounts b {display:block;color:#172744;margin-top:4px;font-size:18px}
+.sp-amounts a {padding:10px 14px;background:#3858db;color:white;border-radius:10px}
+@media(max-width:1350px){
+.sp-stats>:is(a,article) {padding:16px;gap:10px}
+.sp-stats .ti-arrow-up-right {display:none}
+.sp-hero {background-size:52% auto}
+}
+@media(max-width:1150px){
+.sp-stats {grid-template-columns:1fr 1fr}
+.sp-grid {grid-template-columns:1fr}
+}
+@media(max-width:650px){
+#content-area:has(.sp-home){padding:14px}
+.sp-home {--gap:12px}
+.sp-hero {padding:19px 18px 96px;background-size:auto 84px}
+.sp-hero>div {width:100%}
+.sp-hero p {font-size:13px}
+.sp-stats>:is(a,article) {padding:14px;display:block;font-size:12px}
+.sp-stats .sp-icon {width:32px;height:32px;font-size:19px;border-radius:9px;margin-bottom:9px}
+.sp-grid section {padding:16px 14px 8px}
+.sp-slot,.sp-line {gap:9px}
+.sp-slot time {width:62px;font-size:12px}
+.sp-home b {font-size:14px}
+.sp-home em {font-size:11px;padding:4px 7px}
+.sp-grid h2 {font-size:16px}
+.sp-line .sp-icon {display:none}
+}
+/* Shared student pages */
+#content-area:has(.sp-page-heading) {
+    --sp-ink:#172744;
+    --sp-muted:#60708a;
+    --sp-edge:#e2e8f3;
+    --sp-blue:#3858db;
+    color:var(--sp-ink);
+    padding:28px clamp(16px,2.5vw,46px);
+    background:#f5f7fc;
+}
+#content-area > :has(.sp-page-heading) {max-width:1480px;margin-inline:auto}
+#content-area .sp-page-heading {
+    background:#e6edff url("student-campus.svg") right bottom / auto 100% no-repeat;
+    color:var(--sp-ink);
+    border-radius:18px;
+    padding:22px 28px;
+    margin-bottom:22px;
+}
+#content-area .sp-page-heading nav {display:flex;align-items:center;gap:9px;font-size:13px;color:#435989;font-weight:500}
+#content-area .sp-page-heading nav a {color:#304ab4;display:flex;align-items:center;gap:6px;text-decoration:none}
+#content-area .sp-page-heading nav a:focus-visible {outline:2px solid #3755d8;outline-offset:3px}
+#content-area .sp-page-heading h1 {color:var(--sp-ink);font-weight:800;font-size:clamp(25px,2vw,31px);letter-spacing:-.8px;line-height:1.25;margin:10px 0 5px}
+#content-area .sp-page-heading p {color:#40557e;line-height:1.5;font-size:14px;margin:0;max-width:57%}
+#content-area .sp-controls,#content-area .sp-day-label {display:flex;align-items:center;gap:8px;color:var(--sp-muted);font-size:14px;margin-bottom:18px}
+#content-area .timetable-wrapper {background:transparent;border:0;box-shadow:none;overflow:visible}
+#content-area :is(.card,.custom-table-card,.stat-card,.fee-summary-card,.student-subject-card,.announcement-card,.glass-panel,.subject-empty-state,.tt-grid) {
+    border:1px solid var(--sp-edge) !important;
+    border-radius:16px !important;
+    box-shadow:0 3px 8px #28458005 !important;
+    background-color:white;
+    min-width:0;
+}
+#content-area .tt-grid {overflow:auto;background:white}
+#content-area :is(.stat-card,.fee-summary-card) {
+    display:flex;align-items:center;justify-content:flex-start;gap:14px;padding:20px;height:100%;
+}
+#content-area :is(.stat-card,.fee-summary-card)>div:first-child {display:flex;flex-direction:column-reverse;gap:4px}
+#content-area :is(.stat-label,.fee-summary-label,.kpi-label) {font-size:13px;letter-spacing:0;text-transform:none!important;font-weight:500;color:var(--sp-muted);margin:0}
+#content-area :is(.stat-number,.fee-summary-number) {font-size:clamp(20px,1.65vw,26px);letter-spacing:-.6px;font-weight:750;line-height:1.3;color:var(--sp-ink);margin:0}
+#content-area :is(.icon-circle,.kpi-circle) {order:-1;display:grid;place-items:center;flex:none;width:46px;height:46px;border-radius:14px!important;padding:0!important}
+#content-area :is(.icon-circle,.kpi-circle) i {font-size:19px}
+#content-area :is(.table,.table-responsive) {margin-bottom:0}
+#content-area .table>thead>tr>th {background:#f5f8fe;color:#526787;text-transform:none;font-size:13px;letter-spacing:0;font-weight:650;border-color:var(--sp-edge);padding:16px 18px}
+#content-area .table>tbody>tr>td {padding:18px;vertical-align:middle;border-color:var(--sp-edge);font-size:14px;line-height:1.45}
+#content-area .table>tbody>tr:last-child>td {border-bottom:0}
+#content-area .custom-table-card {overflow:hidden}
+#content-area :is(.card-title,.card-header h5,.card-header h6) {font-size:17px;letter-spacing:-.25px;text-transform:none;font-weight:700}
+#content-area .card-header.bg-gradient-primary {background:#3858db!important}
+#content-area .btn-primary {background:#3858db;border-color:#3858db}
+#content-area .btn-primary:hover {background:#2d46ba}
+#content-area :is(.nav-pills,.nav-tabs) {gap:6px;flex-wrap:wrap;border:0}
+#content-area :is(.nav-pills,.nav-tabs) .nav-link {border:0;border-radius:10px;background:#fff;color:#435879;padding:11px 16px;font-size:14px}
+#content-area :is(.nav-pills,.nav-tabs) .nav-link.active {background:#3858db;color:#fff}
+#content-area .student-profile-page :is(.form-control,.form-select) {border-radius:10px;border-color:#d7e1f2;min-height:43px}
+#content-area .student-profile-page label {font-size:14px;font-weight:600}
+#content-area .student-announcements-page .col-12.text-center.py-5 {background:#fff;border-radius:16px;border:1px solid var(--sp-edge)}
+#content-area :focus-visible {outline:3px solid #607eee;outline-offset:2px}
+@media(max-width:1280px) {
+    #content-area .sp-page-heading {background-size:43% auto}
+    #content-area :is(.stat-card,.fee-summary-card) {padding:16px;gap:10px}
+    #content-area .icon-circle {width:36px;height:36px}
+}
+@media(max-width:767px) {
+    #content-area:has(.sp-page-heading) {padding:14px}
+    #content-area .sp-page-heading {padding:18px 18px 20px;background-image:none;margin-bottom:16px}
+    #content-area .sp-page-heading p {max-width:none;font-size:13px}
+    #content-area .stat-card {flex-direction:column;align-items:start}
+    #content-area .attendance-switcher-group {display:flex;width:100%}
+    #content-area .attendance-switcher-group button {padding-inline:10px!important}
+    #content-area .sp-controls>div {width:100%}
+    #content-area :is(.nav-tabs,.nav-pills) .nav-link {padding:10px;font-size:13px}
+    #content-area .table>tbody>tr>td,#content-area .table>thead>tr>th {padding:13px 12px;font-size:13px}
+    #content-area .card-body {padding:17px}
+}
+
+#content-area .sp-payment-note {margin-top:18px;color:var(--sp-muted);font-size:14px}
+#content-area .sp-payment-note summary {font-weight:600;color:var(--sp-blue)}
+#content-area .sp-payment-note p {margin:10px 0}
+#content-area .tt-grid {background:var(--sp-edge)}
+#content-area :is(.tt-day-col,.tt-card,.meta-line,.announcement-card *) {min-width:0;overflow-wrap:anywhere}
+#content-area .tt-day-col.is-today {background:#eef3ff}
+#content-area .tt-day-col.is-today .tt-day-header {background:#dde7ff}
+#content-area .tt-card :is(.tt-card-subject,.meta-line span) {white-space:normal;overflow-wrap:anywhere}
+#content-area .table:has(tbody>tr:only-child>td:only-child[colspan]) {table-layout:fixed;min-width:0!important;width:100%}
+#content-area .table:has(tbody>tr:only-child>td:only-child[colspan]) thead {display:none}
+#content-area .table tbody td:only-child[colspan] {white-space:normal;overflow-wrap:anywhere}
+@media(min-width:992px) {
+    #content-area :is(.student-homework-page,.student-performance-page) .row:has(.stat-card)>.col-6 {width:25%}
+}
+@media(max-width:767px) {
+    #content-area .row {--bs-gutter-x:16px;margin-inline:-8px}
+    #content-area .row>* {padding-inline:8px}
+    #content-area .row .row {margin-inline:0}
+    #content-area .student-announcements-page .row {margin-inline:0}
+    #content-area .tt-day-col:has(.tt-empty) {display:none}
+    #content-area .tt-day-col .tt-content {min-height:0}
+    #content-area .tt-grid:not(:has(.tt-card)) .tt-day-col {display:flex}
+    #content-area .tt-empty {min-height:0;height:0}
+}
+
+/* Mobile portal shell */
+.sp-dock,.sp-mobile-brand,#sp-menu:not([open]) {display:none}
+@media(max-width:991.98px) {
+    :root {--dock-size:calc(68px + env(safe-area-inset-bottom));scroll-padding-block:70px var(--dock-size)}
+    body:has(#sp-menu[open]) {overflow:hidden}
+    .navbar .navbar-menu-wrapper .navbar-toggler {display:none!important}
+    .navbar .navbar-menu-wrapper .sp-mobile-brand {
+        display:block;color:#172744!important;font-size:16px;font-weight:750;letter-spacing:-.45px;white-space:nowrap
+    }
+    .navbar .navbar-menu-wrapper {padding-left:0!important}
+    .navbar .navbar-menu-wrapper .portal-notification-menu {
+        position:fixed!important;inset:60px 12px auto auto!important;transform:none!important;
+        max-height:65dvh;border-radius:16px;border:1px solid #e2e8f3;box-shadow:0 14px 42px #162c5926
+    }
+    .page-body-wrapper > #sidebar {display:none}
+    .page-body-wrapper > .main-panel {min-width:0;padding-bottom:var(--dock-size)}
+    .sa-is-impersonating .page-body-wrapper .main-panel > .sa-impersonation-banner {
+        position:sticky;top:60px;left:auto;overflow-wrap:anywhere;flex-shrink:0
+    }
+    .sa-is-impersonating .page-body-wrapper .main-panel > .content-wrapper {margin-top:0}
+    .sp-dock {
+        display:flex;position:fixed;inset:auto 0 0;z-index:1029;height:var(--dock-size);
+        padding:5px 4px calc(4px + env(safe-area-inset-bottom));background:#fff;
+        border-top:1px solid #e2e8f3;box-shadow:0 -4px 20px #17274408
+    }
+    .sp-dock > :is(a,button) {
+        flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+        gap:3px;background:none;border:0;padding:0;color:#586985;font-size:clamp(10px,2.85vw,12px);
+        font-weight:600;line-height:1.25;text-decoration:none;touch-action:manipulation
+    }
+    .sp-dock i {position:relative;font-size:22px;display:grid;place-items:center;width:47px;height:30px;border-radius:16px}
+    body:has(#sidebar [data-module-count="homework"]:not(.d-none)) .sp-dock a[href="#assignments"] i::after,
+    body:has(#sidebar [data-module-count]:not([data-module-count="homework"],.d-none)) .sp-dock button i::after {
+        content:"";position:absolute;top:1px;right:6px;width:10px;height:10px;
+        border-radius:50%;background:#d92048;border:2px solid white
+    }
+    .sp-dock [aria-current] {color:#304fd6;font-weight:750}
+    .sp-dock [aria-current] i {background:#e7edff}
+    #sp-menu {
+        position:fixed;inset:auto 0 0;margin:0 auto;width:min(100%,520px);max-width:none;
+        max-height:85dvh;overflow:auto;overscroll-behavior:contain;padding:0 0 env(safe-area-inset-bottom);
+        border:none;border-radius:24px 24px 0 0;color:#172744;background:white
+    }
+    #sp-menu::backdrop {background:rgb(18 34 64 / 46%)}
+    #sp-menu header {position:sticky;top:0;z-index:1;background:white;display:flex;align-items:center;justify-content:space-between;padding:9px 14px 9px 22px;border-bottom:1px solid #e2e8f3;font-size:19px}
+    #sp-menu form {margin:0}
+    #sp-menu button {width:44px;height:44px;color:#33476b;border:none;background:#f4f7fc;border-radius:50%;font-size:20px}
+    #sp-menu #sidebar.sidebar {
+        display:block;position:static!important;width:100%!important;height:auto!important;min-height:0!important;
+        padding:10px 14px 18px!important;overflow:visible!important;transform:none!important
+    }
+    #sp-menu #sidebar .nav-link {min-height:46px}
+    #sp-menu #sidebar .menu-title {display:inline!important;font-size:15px}
+    #content-area .sp-page-heading nav {display:none}
+    #content-area .sp-page-heading h1 {margin-top:0}
+    #content-area .sp-page-heading {padding:18px 20px}
+    #content-area :is(.btn,.nav-link,select,input:not([type=radio],[type=checkbox],[type=hidden])) {min-height:42px}
+    #content-area :is(input,textarea,select).form-control {font-size:16px}
+    #content-area .sp-grid header a {padding-block:10px}
+    #content-area .sp-grid header {margin-bottom:0}
+}
+@media(max-width:767px) {
+    #content-area .sp-page-heading {
+        background:#e6edff url("student-campus.svg") right bottom / 38% auto no-repeat;
+        padding:17px 16px;min-height:98px;border-radius:18px
+    }
+    #content-area .sp-page-heading h1 {font-size:22px}
+    #content-area .sp-page-heading p {max-width:64%;font-size:13px}
+    #content-area .table-responsive table:has(.sp-record) {
+        display:block;min-width:0!important;width:100%!important
+    }
+    #content-area table:has(.sp-record) thead {
+        position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)
+    }
+    #content-area table:has(.sp-record) tbody {display:block}
+    #content-area .table-responsive tr.sp-record {display:block;padding:10px 16px;background:white}
+    #content-area .sp-record + .sp-record {border-top:6px solid #f4f7fc}
+    #content-area .table-responsive table tbody tr.sp-record > td {
+        display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:4px 8px;
+        width:100%!important;min-width:0!important;max-width:none;padding:7px 0!important;
+        border:0;white-space:normal;overflow-wrap:anywhere;text-align:right!important;font-size:14px
+    }
+    #content-area .sp-record td > * {max-width:100%;min-width:0;white-space:normal}
+    #content-area .student-homework-page .sp-record .action-btn {width:44px;height:44px}
+    #content-area .student-homework-page .sp-record td:first-child {
+        display:block;text-align:left!important;padding-block:12px!important;border-bottom:1px solid #edf1f8
+    }
+    #content-area .student-homework-page .sp-record td:first-child::before {display:none}
+    #content-area .sp-record .homework-title {font-size:16px;white-space:normal!important}
+    #content-area .sp-record td::before {
+        content:attr(data-sp-label);margin-right:auto;color:#60708a;font-size:12px;font-weight:550
+    }
+}

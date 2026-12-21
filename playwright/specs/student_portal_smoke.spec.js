@@ -31,9 +31,9 @@ test.describe('Student UI Portal & Workflow Review', () => {
     ]);
 
     await expect(page).toHaveURL(/\/portal(?:#.*)?$/, { timeout: 15000 });
-    await expect(page.locator('#content-area .db-card').first()).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText('Personal Fee Summary & Challan')).toBeVisible();
-    await expect(page.getByText('Student Quick Actions')).toBeVisible();
+    await expect(page.locator('.sp-home .sp-grid section').first()).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText('Fee summary')).toBeVisible();
+    await expect(page.locator('#sidebar .sp-group').filter({hasText: 'Academics'})).toBeVisible();
 
     // Screenshot
     await page.screenshot({ path: path.join(screenshotDir, 'workflow_01_student_login.png'), fullPage: false });
@@ -62,12 +62,12 @@ test.describe('Student UI Portal & Workflow Review', () => {
     ]);
 
     await expect(page).toHaveURL(/\/portal(?:#.*)?$/, { timeout: 15000 });
-    await expect(page.locator('#content-area .db-card').first()).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('.sp-home .sp-grid section').first()).toBeVisible({ timeout: 15000 });
 
     await page.evaluate(() => { window.location.hash = 'fees'; });
     await expect(page.getByText('Contract Total')).toBeVisible({ timeout: 15000 });
     await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Home');
-    await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Fees');
+    await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('My fees');
     await expect(page.getByRole('heading', { name: 'My Fees & Vouchers' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Print Current Voucher' })).toHaveCount(0);
     await expect(page.locator('.student-fee-summary .fee-summary-card')).toHaveCount(3);

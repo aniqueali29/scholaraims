@@ -107,18 +107,17 @@
       }
 
       function portalOverviewLoader() {
-          const card = function (className, rows) { return '<section class="sapl-overview-card ' + className + '"><header>' + portalLoaderBlock('is-title') + portalLoaderBlock('is-action') + '</header>' + portalLoaderBlock('is-line').repeat(rows) + '</section>'; };
-          let primary = '<section class="sapl-overview-primary">';
-          if (ENABLED_PORTAL_MODULES.has('fees')) primary += card('is-fees', 4);
-          primary += '<section class="sapl-overview-card is-actions"><header>' + portalLoaderBlock('is-title') + '</header><div>' + portalLoaderBlock('is-action').repeat(6) + '</div></section></section>';
-          let lower = '<section class="sapl-overview-lower"><main>';
-          if (ENABLED_PORTAL_MODULES.has('timetable')) lower += card('is-schedule', 5);
-          if (ENABLED_PORTAL_MODULES.has('announcements')) lower += card('is-notices', 4);
-          lower += '</main><aside>';
-          if (ENABLED_PORTAL_MODULES.has('online_classes')) lower += card('is-compact', 3);
-          if (ENABLED_PORTAL_MODULES.has('homework')) lower += card('is-compact', 3);
-          lower += '</aside></section>';
-          return '<div class="sapl-page sapl-overview" role="status" aria-live="polite" aria-label="Loading student overview"><section class="sapl-overview-hero"><div>' + portalLoaderBlock('is-title') + portalLoaderBlock('is-subtitle') + portalLoaderBlock('is-subtitle') + portalLoaderBlock('is-button') + '</div></section><section class="sapl-overview-kpis">' + ('<article>' + portalLoaderBlock('is-icon') + '<div>' + portalLoaderBlock('is-label') + portalLoaderBlock('is-value') + '</div></article>').repeat(4) + '</section>' + primary + lower + '<span class="visually-hidden">Loading student overview...</span></div>';
+          const enabled = key => ENABLED_PORTAL_MODULES.has(key);
+          const block = portalLoaderBlock;
+          const pair = '<div>' + block('is-label') + block('is-value') + '</div>';
+          const stats = ['attendance', 'timetable', 'quizzes', 'fees'].filter(enabled)
+              .map(() => '<article>' + block('sp-icon') + pair + '</article>').join('');
+          const row = '<div class="sp-line">' + block('sp-icon') + pair + block('is-tag') + '</div>';
+          const panels = ['timetable', 'homework', 'announcements', 'fees'].filter(enabled)
+              .map(() => '<section><header>' + block('is-title') + block('is-tag') + '</header>' + row.repeat(3) + '</section>').join('');
+          return '<div class="sp-home sapl-overview" role="status" aria-label="Loading dashboard">' +
+              '<header class="sp-hero"><div>' + block('is-date') + block('is-heading') + block('is-subtitle') + '</div></header>' +
+              '<div class="sp-stats">' + stats + '</div><div class="sp-grid">' + panels + '</div></div>';
       }
 
       function portalScanLoader() {
@@ -194,7 +193,9 @@
       }
 
       // Handle hash-based navigation
+      let currentPageRequest;
       function handleHashChange() {
+          currentPageRequest?.abort();
           let rawHash = window.location.hash.substring(1);
           if (!rawHash) rawHash = ENABLED_PORTAL_MODULES.has('overview')
               ? 'overview'
@@ -221,7 +222,8 @@
 
           const accessModule = PORTAL_MODULE_ALIASES[hashName] || hashName;
           if (ALLOWED_MODULES.includes(moduleOnly) && ENABLED_PORTAL_MODULES.has(accessModule)) {
-              const moduleLink = document.querySelector(`a[href="#${hashName}"]`) || document.querySelector(`a[href="#student_${hashName}"]`);
+              const activeRoute = hashName === 'quiz_review' ? 'quizzes' : hashName;
+              const moduleLink = document.querySelector(`#sidebar a[href="#${activeRoute}"]`);
               
               // Clean URL in browser address bar: /portal#announcements or /app/portal#announcements
               const cleanPortalUrl = window.SAUrls ? window.SAUrls.portalUrl(hashName + queryStr) : '#'+ hashName + queryStr;
@@ -242,20 +244,20 @@
       // Load initial module on page load
       document.addEventListener("DOMContentLoaded", handleHashChange);
 
-      function updateNotificationBadges(totalCount, announcementCount) {
-          const total = Number(totalCount || 0);
-          const announcements = Number(announcementCount || 0);
-          const badge = document.querySelector('.portal-notification-badge');
-          if (badge) {
-              badge.textContent = Math.min(99, total);
-              badge.classList.toggle('d-none', total === 0);
-          }
-          const announcementBadge = document.querySelector('.portal-sidebar-badge');
-          if (announcementBadge) {
-              announcementBadge.textContent = Math.min(99, announcements);
-              announcementBadge.classList.toggle('d-none', announcements === 0);
-          }
-          document.querySelector('.portal-notification-mark-all')?.classList.toggle('d-none', total <= announcements);
+      function updateNotificationBadges(result) {
+          const total = Number(result.unread_count || 0);
+          const setCount = (badge, count) => {
+              if (!badge) return;
+              badge.textContent = count > 99 ? '99+' : String(count);
+              badge.title = count + ' unread';
+              badge.classList.toggle('d-none', !count);
+          };
+          setCount(document.querySelector('.portal-notification-badge'), total);
+          document.querySelector('.portal-notification-toggle')?.setAttribute('aria-label', 'Notifications, ' + total + ' unread');
+          document.querySelectorAll('#sidebar [data-module-count]').forEach(badge => {
+              setCount(badge, result.module_counts?.[badge.dataset.moduleCount] || 0);
+          });
+          document.querySelector('.portal-notification-mark-all')?.classList.toggle('d-none', total <= result.announcement_unread_count);
       }
 
       function refreshStudentNotifications() {
@@ -264,7 +266,7 @@
               .then(response => response.ok ? response.json() : null)
               .then(result => {
                   if (!result?.success) return;
-                  updateNotificationBadges(result.unread_count, result.announcement_unread_count);
+                  updateNotificationBadges(result);
                   const list = document.querySelector('.portal-notification-list');
                   if (!list) return;
                   list.replaceChildren();
@@ -347,8 +349,9 @@
                           markAll.disabled = false;
                           return;
                       }
-                      document.querySelectorAll('.portal-notification-item.is-unread').forEach(item => item.classList.remove('is-unread'));
-                      updateNotificationBadges(result.unread_count, result.announcement_unread_count);
+                      markAll.disabled = false;
+                      document.querySelectorAll('.portal-notification-item.is-unread:not([data-notification-source="announcement"])').forEach(item => item.classList.remove('is-unread'));
+                      updateNotificationBadges(result);
                   });
               return;
           }
@@ -378,7 +381,7 @@
                       icon.className = 'fas fa-check-double';
                       status.append(icon, document.createTextNode(' Read'));
                       announcementRead.replaceWith(status);
-                      updateNotificationBadges(result.unread_count, result.announcement_unread_count);
+                      updateNotificationBadges(result);
                   })
                   .catch(() => { announcementRead.disabled = false; });
               return;
@@ -395,7 +398,7 @@
                   .then(result => {
                       if (!result?.success) return;
                       notification.classList.remove('is-unread');
-                      updateNotificationBadges(result.unread_count, result.announcement_unread_count);
+                      updateNotificationBadges(result);
                   });
           }
 
@@ -439,7 +442,43 @@
           window.location.hash = cleanHash;
       }
 
+      const mobileWidth = window.matchMedia('(max-width: 991.98px)');
+      const mobileMenu = document.getElementById('sp-menu');
+      const portalSidebar = document.getElementById('sidebar');
+      const dock = document.querySelector('.sp-dock');
+      if (mobileMenu && portalSidebar && dock) {
+          dock.querySelector('button').addEventListener('click', () => {
+              mobileMenu.append(portalSidebar);
+              mobileMenu.showModal();
+              mobileMenu.scrollTop = 0;
+          });
+          mobileMenu.addEventListener('close', () => {
+              if (!mobileMenu.open) dock.before(portalSidebar);
+          });
+          mobileMenu.addEventListener('click', event => {
+              if (event.target.closest('a') || event.clientY < mobileMenu.getBoundingClientRect().top) mobileMenu.close();
+          });
+          mobileWidth.addEventListener('change', () => mobileMenu.close());
+      }
+
+      // Label each field when a wide table stacks on small screens.
+      function labelPortalRows(root) {
+          root.querySelectorAll('.table-responsive table:not(.student-invoices table)').forEach(table => {
+              const headers = table.tHead?.rows[0]?.cells;
+              if (!headers || headers.length < 3 || table.tHead.rows.length !== 1) return;
+              for (const row of table.tBodies[0]?.rows || []) {
+                  if (row.cells.length !== headers.length || row.querySelector('[colspan],[rowspan]')) continue;
+                  row.classList.add('sp-record');
+                  Array.from(row.cells).forEach((cell, index) => {
+                      cell.dataset.spLabel = headers[index].textContent.trim();
+                  });
+              }
+          });
+      }
+
       function loadModuleContent(moduleUrl, element) {
+          currentPageRequest = new AbortController();
+          const { signal } = currentPageRequest;
           const contentArea = document.getElementById('content-area');
           
           // Update Sidebar Active State
@@ -448,20 +487,16 @@
               element.parentElement.classList.add('active');
           }
 
-          // Auto-close sidebar on mobile after selection
-          if (window.innerWidth < 992) {
-              const sidebar = document.getElementById('sidebar');
-              if (sidebar && sidebar.classList.contains('active')) {
-                  sidebar.classList.remove('active');
-                  // Some templates use a toggler button that needs reset
-                  const toggler = document.querySelector('.navbar-toggler-right');
-                  if(toggler && !toggler.classList.contains('collapsed')) {
-                       // toggler.click(); // Avoid triggering click as it might reopen
-                  }
-              }
-              // Force remove 'active' from sidebar-offcanvas if present
-               document.querySelector('.sidebar-offcanvas').classList.remove('active');
-          }
+          mobileMenu?.close();
+          const route = element?.getAttribute('href');
+          const shortcuts = document.querySelectorAll('.sp-dock a');
+          const inDock = Array.from(shortcuts).some(link => link.hash === route);
+          document.querySelectorAll('.sp-dock > *').forEach(item => {
+              const selected = item.matches('a') ? item.hash === route : !inDock;
+              if (selected) item.setAttribute('aria-current', 'page');
+              else item.removeAttribute('aria-current');
+          });
+          if (mobileWidth.matches) window.scrollTo({top: 0, behavior: 'instant'});
 
           // Use exact page geometry when it exists; retain the honest spinner fallback elsewhere.
           if (!showPortalPageLoader(moduleUrl, contentArea) && window.SASkeleton) {
@@ -476,6 +511,7 @@
           }
           const cspNonce = document.querySelector('script[nonce]')?.nonce || '';
           fetch(fetchTarget + (fetchTarget.includes('?') ? '&' : '?') + 'ajax=1', {
+              signal,
               method: 'GET',
               headers: cspNonce ? { 'X-CSP-Nonce': cspNonce } : {}
           })
@@ -484,6 +520,7 @@
                   return response.text();
               })
               .then(async html => {
+                  if (signal.aborted) return;
                   // Safety Check: If response is JSON, we likely got a data response instead of UI
                   if (html.trim().startsWith('{')) {
                       try {
@@ -492,7 +529,9 @@
                              console.warn("Received JSON instead of HTML. Retrying load...");
                              // Avoid infinite loops - only retry if not already retrying
                              if (!moduleUrl.includes('_retry=')) {
-                                 setTimeout(() => loadModule(moduleUrl + (moduleUrl.includes('?') ? '&' : '?') + '_retry=1', element), 400);
+                                 setTimeout(() => {
+                                     if (!signal.aborted) loadModule(moduleUrl + (moduleUrl.includes('?') ? '&' : '?') + '_retry=1', element);
+                                 }, 400);
                                  return;
                              }
                           }
@@ -507,14 +546,17 @@
                   }
 
                   await stylesReady;
+                  if (signal.aborted) return;
                    contentArea.classList.remove('is-portal-page-loading');
                    contentArea.removeAttribute('aria-busy');
                    if (window.SASkeleton) window.SASkeleton.hide(contentArea);
                   contentArea.innerHTML = html;
+                  labelPortalRows(contentArea);
                   // Re-initialize plugins if needed (e.g., DataTables, Charts) here
                   executeScripts(contentArea);
               })
               .catch(error => {
+                  if (signal.aborted) return;
                   console.error('Error loading module:', error);
                    contentArea.classList.remove('is-portal-page-loading');
                    contentArea.removeAttribute('aria-busy');

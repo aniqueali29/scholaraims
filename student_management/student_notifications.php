@@ -30,17 +30,7 @@ if ($studentId <= 0 || $institutionId <= 0) {
 
 $service = new StudentNotificationService($conn, $institutionId);
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
-    $moduleBySource = ['quiz' => 'quizzes', 'online_class' => 'online_classes', 'homework' => 'homework', 'announcement' => 'announcements'];
-    $notifications = array_values(array_filter($service->getForStudent($studentId), static function(array $notice) use ($moduleBySource, $institution): bool {
-        $module = $moduleBySource[$notice['source_type'] ?? ''] ?? null;
-        return $module === null || isStudentPortalModuleEnabled($module, $institution);
-    }));
-    echo json_encode([
-        'success' => true,
-        'unread_count' => count(array_filter($notifications, static fn(array $notice): bool => empty($notice['is_read']))),
-        'announcement_unread_count' => count(array_filter($notifications, static fn(array $notice): bool => empty($notice['is_read']) && ($notice['source_type'] ?? '') === 'announcement')),
-        'notifications' => $notifications
-    ]);
+    echo json_encode(['success' => true] + $service->getPortalSummary($studentId, $institution));
     exit;
 }
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -63,13 +53,11 @@ if ($action === 'mark_read' && $notificationId <= 0) {
 }
 
 if ($action === 'mark_all_read') {
-    $updated = $service->markAllRead($studentId, 'announcement');
+    $updated = $service->markAllRead($studentId, 'announcement', $institution);
     echo json_encode([
         'success' => true,
         'updated' => $updated,
-        'unread_count' => $service->getUnreadCount($studentId),
-        'announcement_unread_count' => $service->getUnreadCountBySource($studentId, 'announcement'),
-    ]);
+    ] + $service->getPortalSummary($studentId, $institution, false));
     exit;
 }
 if ($action !== 'mark_read') {
@@ -80,6 +68,4 @@ if ($action !== 'mark_read') {
 $success = $service->markRead($notificationId, $studentId);
 echo json_encode([
     'success' => $success,
-    'unread_count' => $service->getUnreadCount($studentId),
-    'announcement_unread_count' => $service->getUnreadCountBySource($studentId, 'announcement'),
-]);
+] + $service->getPortalSummary($studentId, $institution, false));

@@ -11,17 +11,12 @@ if (!defined('SCHOLARAIMS_EXEC')) {
     <div class="row">
         <div class="col-12">
             <!-- Breadcrumb -->
-            <div class="row mb-4">
-                <div class="col-12">
-                    <div class="d-flex align-items-center text-muted small mb-2">
-                        <i class="fas fa-home me-2"></i> Home 
-                        <i class="fas fa-chevron-right mx-2 text-muted quiz-breadcrumb-icon"></i> <?php echo htmlspecialchars($class_name); ?>
-                        <i class="fas fa-chevron-right mx-2 text-muted quiz-breadcrumb-icon"></i> Quizzes
-                    </div>
-                </div>
-            </div>
-
-            <!-- Tab Headers -->
+            <?php
+$portalTitle = 'Quizzes';
+$portalDescription = 'See available quizzes and review previous attempts.';
+include __DIR__ . '/../student_portal/page_heading.php';
+?>
+<!-- Tab Headers -->
             <?php include __DIR__ . '/tabs.php'; ?>
 
             <!-- Tab Panes -->

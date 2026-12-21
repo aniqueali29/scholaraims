@@ -17,62 +17,66 @@
     margin-bottom: 20px;
 }
 
-.student-fees-page .table-custom th {
-    font-weight: 600;
-    color: #6b7280;
-    box-shadow: inset 0 -1px 0 0 #e2d9d9;
-    border-bottom: none !important;
-    padding: 15px;
-    text-transform: capitalize;
-    font-size: 0.9rem;
+.student-invoices {
+    container-type: inline-size;
 }
 
-.student-fees-page .table-custom td {
-    vertical-align: middle;
-    padding: 15px;
-    color: #333;
-    font-size: 0.95rem;
-}
-
-.student-fees-page .table-custom {
+.student-invoices .table-custom {
     width: 100%;
-    table-layout: fixed;
+    table-layout: auto;
+    font-variant-numeric: tabular-nums;
 }
 
-.student-fees-page .table-custom .student-fee-title-cell {
-    width: 38%;
+.student-invoices .table-custom :is(th,td) {
+    white-space: nowrap;
 }
 
-.student-fees-page .student-fee-title {
-    display: block;
+.student-invoices .table-custom .student-fee-title-cell {
+    width: 100%;
     white-space: normal;
     overflow-wrap: anywhere;
-    line-height: 1.35;
 }
 
-@media (min-width: 576px) {
-    .student-fees-page .table-responsive {
-        overflow-x: hidden;
-    }
+.student-invoices .student-fee-action-btn {
+    padding-inline: 12px;
+    white-space: nowrap;
+}
 
-    .student-fees-page .table-custom th:nth-child(1) { width: 8%; }
-    .student-fees-page .table-custom th:nth-child(3) { width: 11%; }
-    .student-fees-page .table-custom th:nth-child(4) { width: 11%; }
-    .student-fees-page .table-custom th:nth-child(5) { width: 9%; }
-    .student-fees-page .table-custom th:nth-child(6) { width: 11%; }
-    .student-fees-page .table-custom th:nth-child(7) { width: 12%; }
-
-    .student-fees-page .table-custom th:last-child,
-    .student-fees-page .table-custom td:last-child {
-        padding-left: 8px;
-        padding-right: 8px;
+@container (max-width: 960px) {
+    .student-invoices :is(table,tbody,tr) {display:block}
+    .student-invoices thead {
+        position:absolute;
+        width:1px;
+        height:1px;
+        overflow:hidden;
+        clip-path:inset(50%);
     }
-
-    .student-fees-page .student-fee-action-btn {
-        padding-left: 0.75rem !important;
-        padding-right: 0.75rem !important;
-        white-space: nowrap;
+    .student-invoices tbody tr {
+        padding:12px 16px;
     }
+    .student-invoices tbody tr + tr {
+        border-top:1px solid var(--sp-edge);
+    }
+    #content-area .student-invoices .table tbody tr td[data-label] {
+        display:flex;
+        flex-wrap:wrap;
+        justify-content:flex-end;
+        align-items:center;
+        gap:4px 12px;
+        text-align:right !important;
+        padding:7px 0;
+        border:0;
+        white-space:normal;
+        overflow-wrap:anywhere;
+    }
+    .student-invoices td[data-label]::before {
+        content:attr(data-label);
+        color:var(--sp-muted);
+        font-size:13px;
+        margin-right:auto;
+    }
+    .student-invoices .student-fee-title {max-width:72%}
+    .student-invoices td[colspan] {display:block}
 }
 
 .student-fees-page .icon-circle {
@@ -112,19 +116,4 @@
     font-weight: 400;
     line-height: 1;
     margin-bottom: 2px;
-}
-
-@media (max-width: 575px) {
-    .student-fees-page .student-current-voucher-btn {
-        width: 100%;
-    }
-
-    .student-fees-page .table-responsive {
-        overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
-    }
-
-    .student-fees-page .table-custom {
-        min-width: 760px;
-    }
 }

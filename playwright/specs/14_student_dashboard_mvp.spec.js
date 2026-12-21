@@ -66,17 +66,17 @@ test.describe('Milestone — Student Portal Dashboard & Self-Service Polish', ()
     await expect(page).not.toHaveURL(/login\.php/);
     await expect(page.locator('#content-area')).toBeVisible({ timeout: 10000 });
     await expect(page.locator('.student-overview-page')).toBeVisible({ timeout: 10000 });
-    await expect(page.locator('.welcome-card')).toContainText('Hello, E2E Test Student!');
-    await expect(page.locator('.welcome-card h1')).toHaveCSS('color', 'rgb(255, 255, 255)');
-    await expect(page.locator('.welcome-card p')).toHaveCSS('color', 'rgb(255, 255, 255)');
-    await expect(page.locator('.s-card')).toHaveCount(5);
-    await expect(page.locator('.m-card').filter({ hasText: "Today's Schedule" })).toBeVisible();
-    await expect(page.locator('.m-card').filter({ hasText: 'Online Classes Today' })).toBeVisible();
+    await expect(page.locator('.sp-hero')).toContainText('Hello, E2e!');
+    await expect(page.locator('.sp-hero h1')).toHaveCSS('color', 'rgb(23, 39, 68)');
+    await expect(page.locator('.sp-hero p')).toHaveCSS('color', 'rgb(64, 85, 126)');
+    await expect(page.locator('.sp-stats > a')).toHaveCount(4);
+    await expect(page.locator('.sp-grid section').filter({ hasText: "Today’s schedule" })).toBeVisible();
+    await expect(page.locator('#sidebar a[href="#online_classes"]')).toBeVisible();
     await expect(page.locator('#sidebar')).toHaveCSS('width', '220px');
-    await expect(page.locator('#sidebar')).toHaveCSS('padding-left', '26px');
+    await expect(page.locator('#sidebar')).toHaveCSS('padding-left', '14px');
     await expect(page.locator('#sidebar')).toHaveCSS('padding-top', '34px');
     await expect(page.locator('#sidebar')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
-    await expect(page.locator('#sidebar .nav-item').first().locator('.menu-icon')).toHaveClass(/mdi-view-dashboard-outline/);
+    await expect(page.locator('#sidebar .nav-item').first().locator('.menu-icon')).toHaveClass(/ti-layout-dashboard/);
     await expect(page.locator('.navbar-brand-wrapper')).toHaveCSS('width', '235px');
 
     const notificationToggle = page.locator('.portal-notification-toggle');
@@ -113,7 +113,7 @@ test.describe('Milestone — Student Portal Dashboard & Self-Service Polish', ()
     await expect(page.locator('#content-area')).not.toContainText('PHP Error:');
     const quizTable = page.locator('.student-quizzes-page .table-custom').first();
     await expect(quizTable).toBeVisible();
-    await expect(quizTable.locator('th').first()).toHaveCSS('padding', '15px');
+    await expect(quizTable.locator('th').first()).toHaveCSS('padding', '16px 18px');
 
     await page.goto('student_management/student_portal.php#scan', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('.student-scan-page')).toBeVisible({ timeout: 10000 });
@@ -190,8 +190,8 @@ test.describe('Milestone — Student Portal Dashboard & Self-Service Polish', ()
     await page.goto('student_management/student_portal.php#overview', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('.student-overview-page')).toBeVisible({ timeout: 10000 });
 
-    await expect(page.locator('.welcome-card')).toContainText('Hello, E2E Test Student!');
-    await expect(page.locator('#sidebar')).toContainText('My Subjects');
+    await expect(page.locator('.sp-hero')).toContainText('Hello, E2e!');
+    await expect(page.locator('#sidebar')).toContainText('My subjects');
 
     // Role Absence: Staff dashboard widgets must NOT be in the student workspace
     expect(await page.locator('#attendanceChart').isVisible().catch(() => false)).toBe(false);
@@ -203,17 +203,16 @@ test.describe('Milestone — Student Portal Dashboard & Self-Service Polish', ()
   // ──────────────────────────────────────────────────────────────────────────
   // 14.03 — Top 4 KPI Cards
   // ──────────────────────────────────────────────────────────────────────────
-  test('14.03: Five personal academic stats render current student metrics', async ({ page }) => {
+  test('14.03: Four personal academic stats render current student metrics', async ({ page }) => {
     await page.goto('student_management/student_portal.php#overview', { waitUntil: 'domcontentloaded' });
-    const stats = page.locator('.s-card');
-    await expect(stats).toHaveCount(5);
-    await expect(stats.nth(0)).toContainText('Attendance');
+    const stats = page.locator('.sp-stats > a');
+    await expect(stats).toHaveCount(4);
+    await expect(stats.nth(0)).toContainText(/attendance/i);
     await expect(stats.nth(0)).toContainText('80%');
-    await expect(stats.nth(1)).toContainText('Outstanding Fee');
-    await expect(stats.nth(1)).toContainText('5,500');
-    await expect(stats.nth(2)).toContainText('Pending Assignments');
-    await expect(stats.nth(3)).toContainText('Available Quizzes');
-    await expect(stats.nth(4)).toContainText("Today's Classes");
+    await expect(stats.nth(3)).toContainText('Outstanding balance');
+    await expect(stats.nth(3)).toContainText('5,500');
+    await expect(stats.nth(1)).toContainText('Classes today');
+    await expect(stats.nth(2)).toContainText('Available quizzes');
   });
 
   // ──────────────────────────────────────────────────────────────────────────
@@ -223,48 +222,48 @@ test.describe('Milestone — Student Portal Dashboard & Self-Service Polish', ()
     await page.goto('student_management/student_portal.php#overview', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('.student-overview-page')).toBeVisible({ timeout: 10000 });
 
-    const scheduleCard = page.locator('.m-card').filter({ hasText: "Today's Schedule" }).first();
+    const scheduleCard = page.locator('.sp-grid section').filter({ hasText: "Today’s schedule" }).first();
     await expect(scheduleCard).toBeVisible();
 
     // Verify schedule periods
-    await expect(scheduleCard).toContainText('9:00 AM - 10:00 AM');
+    await expect(scheduleCard.locator('time').first()).toContainText(/9:00 AM\s*10:00 AM/);
     await expect(scheduleCard).toContainText('Lunch & Prayer Break');
   });
 
   // ──────────────────────────────────────────────────────────────────────────
-  // 14.05 — Student Quick Actions Grid
+  // 14.05 — Timetable shortcut
   // ──────────────────────────────────────────────────────────────────────────
-  test('14.05: Student welcome card provides timetable navigation', async ({ page }) => {
+  test('14.05: Schedule provides timetable navigation', async ({ page }) => {
     await page.goto('student_management/student_portal.php#overview', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('.student-overview-page')).toBeVisible({ timeout: 10000 });
 
-    await expect(page.locator('.welcome-card button[data-module="student_timetables.php"]')).toBeVisible();
+    await expect(page.locator('.sp-grid a[href="#timetable"]')).toBeVisible();
   });
 
   // ──────────────────────────────────────────────────────────────────────────
-  // 14.06 — Pending Assignments & Assignments Queue
+  // 14.06 — Assignments & Assignments Queue
   // ──────────────────────────────────────────────────────────────────────────
   test('14.06: Homework & Assignments card renders active assignments with submit action', async ({ page }) => {
     await page.goto('student_management/student_portal.php#overview', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('.student-overview-page')).toBeVisible({ timeout: 10000 });
 
-    const hwCard = page.locator('.m-card').filter({ hasText: 'Pending Assignments' }).first();
+    const hwCard = page.locator('.sp-grid section').filter({ hasText: 'Assignments' }).first();
     await expect(hwCard).toBeVisible();
 
     await expect(hwCard).toContainText('E2E_TEST_STUDENT_DASHBOARD_HOMEWORK');
-    await expect(hwCard.locator('button').filter({ hasText: 'Solve Now' })).toBeVisible();
+    await expect(hwCard.locator('.sp-line[href="#assignments"]').first()).toBeVisible();
   });
 
   // ──────────────────────────────────────────────────────────────────────────
   // 14.07 — Active & Upcoming Quizzes Widget
   // ──────────────────────────────────────────────────────────────────────────
-  test('14.07: Online classes card renders the current session state', async ({ page }) => {
+  test('14.07: Online classes remain accessible when no sessions are scheduled', async ({ page }) => {
     await page.goto('student_management/student_portal.php#overview', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('.student-overview-page')).toBeVisible({ timeout: 10000 });
 
-    const classesCard = page.locator('.m-card').filter({ hasText: 'Online Classes Today' }).first();
+    const classesCard = page.locator('#sidebar a[href="#online_classes"]').first();
     await expect(classesCard).toBeVisible();
-    await expect(classesCard).toContainText('No live sessions today.');
+    await expect(page.locator('.sp-grid h2').filter({ hasText: 'Online classes today' })).toHaveCount(0);
   });
 
   // ──────────────────────────────────────────────────────────────────────────
@@ -274,18 +273,18 @@ test.describe('Milestone — Student Portal Dashboard & Self-Service Polish', ()
     await page.goto('student_management/student_portal.php#overview', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('.student-overview-page')).toBeVisible({ timeout: 10000 });
 
-    await expect(page.locator('.s-card').nth(1)).toContainText('Outstanding Fee');
-    await expect(page.locator('.s-card').nth(1)).toContainText('5,500');
+    await expect(page.locator('.sp-stats > a').nth(3)).toContainText('Outstanding balance');
+    await expect(page.locator('.sp-stats > a').nth(3)).toContainText('5,500');
   });
 
   // ──────────────────────────────────────────────────────────────────────────
-  // 14.09 — Campus Notice Board Feed
+  // 14.09 — Campus Announcements Feed
   // ──────────────────────────────────────────────────────────────────────────
-  test('14.09: Campus Notice Board renders active broadcast notices with priority badge', async ({ page }) => {
+  test('14.09: Campus Announcements renders active broadcast notices with priority badge', async ({ page }) => {
     await page.goto('student_management/student_portal.php#overview', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('.student-overview-page')).toBeVisible({ timeout: 10000 });
 
-    const noticeCard = page.locator('.m-card').filter({ hasText: 'Notice Board' }).first();
+    const noticeCard = page.locator('.sp-grid section').filter({ hasText: 'Announcements' }).first();
     await expect(noticeCard).toBeVisible();
 
     await expect(noticeCard).toContainText('E2E_TEST_STUDENT_DASHBOARD_ANNOUNCEMENT');

@@ -28,16 +28,10 @@ if (!$student_id) {
 }
 
 $ttData = TimetableService::getStudentPortalTimetable($conn, $student_id, $institution_id, $active_session_id);
-if (!$ttData) {
-    die('<div class="alert alert-danger">Student record not found.</div>');
-}
-
-$my_class   = $ttData['my_class'];
-$my_section = $ttData['my_section'];
-$days       = $ttData['days'];
-$timetable  = $ttData['timetable'];
-$current_day = $ttData['current_day'];
-$total_today = $ttData['total_today'];
+$days = $ttData['days'] ?? [];
+$timetable = $ttData['timetable'] ?? [];
+$current_day = $ttData['current_day'] ?? date('l');
+$total_today = count(array_filter($timetable[$current_day] ?? [], fn($slot) => empty($slot['is_break'])));
 
 // 3. Render Presentation Layout Shell
 require_once(__DIR__ . '/views/student_portal/student_timetables_layout.php');

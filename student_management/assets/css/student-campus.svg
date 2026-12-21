@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 180">
+<defs>
+ <g id="win" fill="#5679d5"><rect width="15" height="25" rx="2"/><path stroke="#c0d3ff" d="M7.5 0v25M0 9h15"/></g>
+ <g id="row"><use href="#win"/><use href="#win" x="27"/><use href="#win" x="54"/><use href="#win" x="81"/></g>
+ <g id="wing"><path fill="#bfd2ff" d="M0 0h140v100H0z"/><path stroke="#6585dc" stroke-width="6" d="M-4 0h148"/><use href="#row" x="18" y="13"/><use href="#row" x="18" y="56"/><path stroke="#8fa9f5" stroke-width="3" d="M0 47h140"/></g>
+ <g id="tree"><path fill="#6989dc" d="M0 0C-44 0-12-74 0-74S44 0 0 0"/><path fill="none" stroke="#3556ae" stroke-width="2" d="M0 25v-81M0-14l13-16M0-25l-10-12"/></g>
+ <g id="col"><path fill="#fafcff" d="M0 0h14v77H0z"/><path fill="#cedbff" d="M10 0h4v77h-4z"/><path stroke="#fff" stroke-width="5" d="M-3 0h20M-3 76h20"/></g>
+</defs>
+<circle cx="495" cy="82" r="65" fill="#ffda98"/>
+<path fill="#fff" opacity=".85" d="M87 70q0-12 18-12 12-28 36-8 24-8 28 12 16-2 19 8zM467 48q3-11 20-11 13-27 38-6 21-6 25 8 16-3 21 9z"/>
+<path stroke="#708bce" stroke-width="2" fill="none" d="M202 36q8 0 11 6 3-6 11-6m-49 11q6 0 9 5 3-5 9-5m65-26q6 0 9 5 3-5 9-5"/>
+<path fill="#d6e2ff" d="M0 180Q113 97 241 107L640 56v124"/>
+<path fill="#aec6fc" d="M35 180Q90 148 149 140L640 82v98"/>
+<use href="#wing" x="192" y="88"/><use href="#wing" x="413" y="88"/>
+<path stroke="#4969c3" stroke-width="3" d="M372 50V5"/><path fill="#4164da" d="M373 6q15-9 34 1v17q-17-9-34-1"/>
+<path fill="#809fec" d="M300 79h145v101H300z"/>
+<path fill="#f8faff" stroke="#5270c6" stroke-width="5" d="M287 79l85-43 85 43z"/>
+<circle cx="372" cy="62" r="10" fill="#ccdafa" stroke="#4967bd" stroke-width="2"/>
+<path fill="none" stroke="#4967bd" stroke-width="2" d="M372 55v7l5 3"/>
+<path fill="#3956b1" d="M350 170v-41a22 22 0 0 1 44 0v41"/>
+<use href="#col" x="305" y="87"/><use href="#col" x="330" y="87"/><use href="#col" x="401" y="87"/><use href="#col" x="426" y="87"/>
+<path stroke="#f6f8ff" stroke-width="6" d="M297 168h151m-158 7h165"/>
+<use href="#tree" x="148" y="156"/><use href="#tree" x="187" y="142"/><use href="#tree" x="554" y="153"/><use href="#tree" x="606" y="128"/>
+<path fill="#4563b9" d="M74 180q37-37 68-11 15-26 49-13 18-27 49 2 29-4 41 22zm385 0q17-32 51-22 17-24 51 1 19-19 35-11 16-26 44-15v47z"/>
+</svg>
