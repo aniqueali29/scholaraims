@@ -5,10 +5,11 @@
  * Executive, Faculty, Finance, and Admissions dashboard sections.
  */
 
-require_once __DIR__ . '/../connection/db_config.php';
-require_once __DIR__ . '/../includes/session_config.php';
+// These cases supply resolved grants. Fake user IDs trigger a real tenant
+// lookup and discard the fixture grants on a fresh install.
 require_once __DIR__ . '/../includes/app_context.php';
 require_once __DIR__ . '/../includes/DashboardService.php';
+if (session_status() === PHP_SESSION_NONE) session_start();
 
 $inst = [
     'id' => 1,
@@ -39,9 +40,8 @@ echo "=================================================================\n\n";
 // TEST 1: Global Administrator (Full Access)
 echo "[1. GLOBAL ADMINISTRATOR ACCESS]\n";
 $adminSession = [
-    'user_id' => 1,
     'role' => 'admin',
-    'permissions' => 'all',
+    'permissions' => ['all'],
     'institution_id' => 1
 ];
 $_SESSION = $adminSession;
@@ -61,7 +61,6 @@ assertCondition($capsAdmin['dashboard_links']['examinations']['module'] === 'exa
 // TEST 2: Pure Finance User (e.g. HOD Finance / Accountant)
 echo "\n[2. FINANCE-ONLY ACCESS]\n";
 $financeSession = [
-    'user_id' => 201,
     'role' => 'accountant',
     'permissions' => ['dashboard_finance', 'finance', 'fee_invoices'],
     'institution_id' => 1
@@ -80,7 +79,6 @@ assertCondition(!isset($capsFinance['allowed_views']['admissions']), "Admissions
 // TEST 3: Pure Admissions User (e.g. Admissions Officer / Operator)
 echo "\n[3. ADMISSIONS-ONLY ACCESS]\n";
 $admissionsSession = [
-    'user_id' => 301,
     'role' => 'admissions_hod',
     'permissions' => ['dashboard_admissions', 'students', 'registration_records', 'admission_lifecycle'],
     'institution_id' => 1
@@ -98,7 +96,6 @@ assertCondition(!isset($capsAdmissions['allowed_views']['faculty']), "Faculty vi
 // TEST 4: Pure Faculty Member (e.g. Teacher)
 echo "\n[4. FACULTY-ONLY ACCESS]\n";
 $facultySession = [
-    'user_id' => 401,
     'role' => 'teacher',
     'permissions' => ['dashboard_faculty', 'homework', 'quizzes', 'attendance'],
     'institution_id' => 1
@@ -116,7 +113,6 @@ assertCondition(!isset($capsFaculty['allowed_views']['admissions']), "Admissions
 // TEST 5: Dual Access User (Finance + Admissions Member / Head)
 echo "\n[5. DUAL-ACCESS USER (FINANCE + ADMISSIONS)]\n";
 $dualSession = [
-    'user_id' => 501,
     'role' => 'staff',
     'permissions' => ['dashboard_finance', 'dashboard_admissions', 'finance', 'fee_invoices', 'registration_records', 'registration_form'],
     'institution_id' => 1
@@ -163,7 +159,6 @@ assertCondition($dualCaps['dashboard_view'] === 'admissions', "Authorized switch
 // TEST 7: Operational permissions never imply dashboard access
 echo "\n[7. OPERATIONAL PERMISSIONS DO NOT UNLOCK DASHBOARDS]\n";
 $operationsOnlySession = [
-    'user_id' => 601,
     'role' => 'custom_operator',
     'permissions' => ['students', 'registration_records', 'admission_lifecycle', 'finance', 'fee_invoices'],
     'institution_id' => 1
@@ -175,7 +170,6 @@ assertCondition($operationsOnlyCaps['dashboard_view'] === 'none', 'User without 
 assertCondition($operationsOnlyCaps['dashboard_links'] === [], 'Operational permissions do not expose dashboard links');
 
 $examinationsSession = [
-    'user_id' => 602,
     'role' => 'coordinator',
     'permissions' => ['dashboard_examinations'],
     'institution_id' => 1
@@ -189,7 +183,6 @@ assertCondition($examinationsCaps['dashboard_view'] === 'none', 'Examination-onl
 // TEST 8: Academic HOD and Admissions HOD remain separate
 echo "\n[8. HOD DOMAIN SEPARATION]\n";
 $academicHodSession = [
-    'user_id' => 701,
     'role' => 'hod',
     'permissions' => ['dashboard_faculty', 'students', 'attendance', 'registration_records'],
     'institution_id' => 1
@@ -200,7 +193,6 @@ assertCondition(array_keys($academicHodCaps['allowed_views']) === ['faculty'], '
 assertCondition(!isset($academicHodCaps['allowed_views']['admissions']), 'Academic HOD does not inherit Admissions Dashboard from admission records');
 
 $admissionsHodSession = [
-    'user_id' => 702,
     'role' => 'admissions_hod',
     'permissions' => ['dashboard_admissions', 'students', 'admission_lifecycle'],
     'institution_id' => 1
@@ -213,7 +205,6 @@ assertCondition($admissionsHodCaps['dashboard_view'] === 'admissions', 'Head of 
 // TEST 9: Faculty quick actions mirror effective module permissions
 echo "\n[9. FACULTY QUICK ACTION PERMISSION FILTERING]\n";
 $restrictedFacultySession = [
-    'user_id' => 703,
     'role' => 'hod',
     'permissions' => ['dashboard_faculty', 'attendance'],
     'institution_id' => 1

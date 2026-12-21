@@ -24,17 +24,23 @@ try {
     $institutionId = (int)$conn->insert_id;
     $insert->close();
     $_SESSION['role'] = 'super_admin';
-    $_SESSION['email'] = 'E2E_TEST_automation@example.invalid';
     $_SESSION['institution_id'] = $institutionId;
+    $admin = $conn->prepare("INSERT INTO users (institution_id,name,email,role,password,permissions) VALUES (?, 'E2E_TEST_Admin', ?, 'super_admin', ?, 'all')");
+    $hash = password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT);
+    $admin->bind_param('iss', $institutionId, $email, $hash);
+    $admin->execute();
+    $_SESSION['user_id'] = (int)$conn->insert_id;
+    $_SESSION['email'] = $email;
+    $admin->close();
 
     $service = new ModuleService($conn);
-    $first = $service->updateEnabledModules($institutionId, 'timetable,unknown_module,sms_pro', 'E2E_TEST_automation@example.invalid');
+    $first = $service->updateEnabledModules($institutionId, 'timetable,unknown_module,sms_pro', $email);
     module_assert(($first['success'] ?? false) === true, 'First module update failed.');
     $firstModules = array_flip(explode(',', (string)$first['modules']));
     module_assert(isset($firstModules['students'], $firstModules['core_setup'], $firstModules['timetable']), 'Timetable did not retain its parent module and core student module.');
     module_assert(!isset($firstModules['unknown_module'], $firstModules['sms_pro']), 'Unknown or unentitled modules were persisted.');
 
-    $second = $service->updateEnabledModules($institutionId, 'announcements', 'E2E_TEST_automation@example.invalid');
+    $second = $service->updateEnabledModules($institutionId, 'announcements', $email);
     module_assert(($second['success'] ?? false) === true, 'Second module update failed.');
     $secondModules = array_flip(explode(',', (string)$second['modules']));
     module_assert(isset($secondModules['students'], $secondModules['announcements']), 'Communications module was not persisted with the required student module.');
@@ -43,7 +49,7 @@ try {
 
     $portalCatalog = ModuleService::getStudentPortalModuleCatalog();
     module_assert(count($portalCatalog) === 13, 'Student portal catalog must contain exactly 13 modules.');
-    $portalUpdate = $service->updateStudentPortalModules($institutionId, 'overview,fees,unknown_module', 'E2E_TEST_automation@example.invalid');
+    $portalUpdate = $service->updateStudentPortalModules($institutionId, 'overview,fees,unknown_module', $email);
     module_assert(($portalUpdate['success'] ?? false) === true, 'Student portal module update failed.');
     module_assert(($portalUpdate['modules'] ?? '') === 'overview,fees', 'Student portal module whitelist was not enforced.');
 
@@ -53,7 +59,7 @@ try {
     module_assert(!isStudentPortalModuleEnabled('homework', $portalInstitution), 'Disabled student homework module was allowed.');
     module_assert(!isStudentPortalModuleEnabled('invalid', $portalInstitution), 'Unknown student portal module was allowed.');
 
-    $service->updateStudentPortalModules($institutionId, '', 'E2E_TEST_automation@example.invalid');
+    $service->updateStudentPortalModules($institutionId, '', $email);
     $readPortal = $conn->prepare('SELECT student_portal_modules FROM institutions WHERE id = ?');
     $readPortal->bind_param('i', $institutionId);
     $readPortal->execute();
@@ -91,6 +97,12 @@ try {
     $GLOBALS['institution']['enabled_modules'] = $disabled['modules'];
     module_assert(checkPermission('registration_form') && !checkPermission('admit_card_builder')
         && !checkPermission('exam_students') && !checkPermission('academic_policy_view'), 'Old child flags must not restore registration.');
+    require_once __DIR__ . '/../includes/registration_context.php';
+    $_GET['inst_id'] = $institutionId;
+    module_assert((int)resolveOnlineAdmissionInstitution($conn)['id'] === $institutionId, 'Online Admissions unavailable.');
+    module_assert($service->updateEnabledModules($institutionId, 'students', $email)['success'], 'Unable to disable Online Admissions.');
+    module_assert(resolveOnlineAdmissionInstitution($conn) === null, 'Disabled application still accessible.');
+    module_assert((int)resolveRegistrationInstitution($conn)['id'] === $institutionId, 'Issued document lookup affected.');
     echo "Module configuration check passed.\n";
 } catch (Throwable $e) {
     fwrite(STDERR, "FAIL: {$e->getMessage()}\n");
@@ -102,6 +114,10 @@ try {
         $deleteAudit->execute();
         $deleteAudit->close();
 
+        $deleteAdmin = $conn->prepare('DELETE FROM users WHERE institution_id = ? AND email = ?');
+        $deleteAdmin->bind_param('is', $institutionId, $email);
+        $deleteAdmin->execute();
+        $deleteAdmin->close();
         $deleteInstitution = $conn->prepare('DELETE FROM institutions WHERE id = ?');
         $deleteInstitution->bind_param('i', $institutionId);
         $deleteInstitution->execute();

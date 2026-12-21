@@ -107,7 +107,7 @@ $viewMeta = match($dashView) {
                     <i class="fas fa-list-check"></i>
                     <span>Admission Queue</span>
                 </button>
-                <?php elseif (!empty($capabilities['can_admissions']) || checkPermission('registration_records')): ?>
+                <?php elseif (checkPermission('registration_records')): ?>
                 <button type="button"
                         class="hero-action-btn"
                         data-dashboard-module="student_admissions.php"

@@ -14,7 +14,7 @@ require_once(__DIR__ . '/../includes/session_config.php');
 require_once(__DIR__ . '/../includes/registration_context.php');
 require_once(__DIR__ . '/../includes/RegistrationPortalService.php');
 
-$inst = resolveRegistrationInstitution($conn);
+$inst = resolveOnlineAdmissionInstitution($conn);
 if (!$inst) {
     http_response_code(404);
     echo json_encode(['success' => false, 'message' => 'Registration portal not found']);

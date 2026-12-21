@@ -25,7 +25,7 @@ class RegistrationPortalService {
      * Resolve registration portal configuration and context data
      */
     public function getPortalContext(): array {
-        $instData = resolveRegistrationInstitution($this->conn) ?? [];
+        $instData = resolveOnlineAdmissionInstitution($this->conn) ?? [];
         if (!empty($instData['id'])) {
             $_SESSION['registration_institution_id'] = (int)$instData['id'];
         }
@@ -223,7 +223,7 @@ class RegistrationPortalService {
      * Submit online student registration application form
      */
     public static function submitRegistrationForm(mysqli $conn, array $post, array $files): array {
-        $inst = resolveRegistrationInstitution($conn);
+        $inst = resolveOnlineAdmissionInstitution($conn);
         if (!$inst) {
             return ['status_code' => 404, 'response' => ['success' => false, 'message' => 'Registration portal not found']];
         }

@@ -26,7 +26,7 @@ if (!is_string($_GET['ref_id'] ?? null) || trim($_GET['ref_id']) === '') {
 }
 
 $refId = trim($_GET['ref_id']);
-$institution = resolveRegistrationInstitution($conn);
+$institution = resolveOnlineAdmissionInstitution($conn);
 if (!$institution) {
     http_response_code(404);
     echo json_encode(['success' => false, 'message' => 'Registration portal not found.']);

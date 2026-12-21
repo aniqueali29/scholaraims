@@ -38,7 +38,7 @@ $can_see_promotion = isModuleEnabled('students', $institution) && checkPermissio
 $can_see_departments = isModuleEnabled('departments', $institution) && checkPermission('departments');
 $can_see_manage_classes = isModuleEnabled('manage_classes', $institution) && checkPermission('manage_classes');
 $can_see_subjects = isModuleEnabled('subjects', $institution) && checkPermission('subjects');
-$can_see_timetable = isModuleEnabled('timetable', $institution) && (checkPermission('subjects') || checkPermission('timetable'));
+$can_see_timetable = isModuleEnabled('timetable', $institution) && checkPermission('timetable');
 $can_see_id = isModuleEnabled('id_cards', $institution) && checkPermission('id_card_builder');
 $can_see_qr = isModuleEnabled('qr_generator', $institution) && checkPermission('qr_generator');
 $show_academic_setup = $can_see_departments || $can_see_manage_classes || $can_see_subjects || $can_see_timetable;
@@ -68,7 +68,7 @@ $has_finance_module = isModuleEnabled('finance', $institution);
 $can_see_finance_dashboard = $has_finance_module && checkPermission('dashboard_finance');
 $can_see_fees = $has_finance_module && (checkPermission('fee_management') || checkPermission('finance'));
 $can_see_expenses = $has_finance_module && (checkPermission('expense_management') || checkPermission('finance'));
-$can_see_invoices = $has_finance_module && checkPermission('fee_invoices');
+$can_see_invoices = $has_finance_module && (checkPermission('fee_invoices') || checkPermission('fee_invoice_view'));
 $can_see_student_fee_structure = $has_finance_module && checkPermission('student_fee_structure_view');
 $can_see_emergency_receipts = $has_finance_module && checkPermission('emergency_receipts');
 $can_see_fee_reports = $has_finance_module && (checkPermission('fee_reports') || checkPermission('finance'));
@@ -116,7 +116,7 @@ $show_library = ($can_see_library_analytics || $can_see_library_books || $can_se
 
 // 9. Communication
 $can_see_announcements = isModuleEnabled('announcements', $institution) && checkPermission('announcements');
-$can_see_comm_logs = isModuleEnabled('communication_logs', $institution) && (checkPermission('communication_logs') || checkPermission('announcements') || checkPermission('sms_monitoring'));
+$can_see_comm_logs = isModuleEnabled('communication_logs', $institution) && checkPermission('communication_logs');
 $can_see_email_center = isModuleEnabled('email_center', $institution) && checkPermission('email_administration');
 $can_see_sms_monitor = isModuleEnabled('sms_monitoring', $institution) && checkPermission('sms_monitoring');
 $show_communication = ($can_see_announcements || $can_see_comm_logs || $can_see_email_center || $can_see_sms_monitor);
