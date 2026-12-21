@@ -22,6 +22,13 @@ if (!$can_manage_payroll) {
     die("Access Denied: Insufficient permissions for Payroll & EOBI management.");
 }
 
+$canExportPayroll = checkPermission('payroll_export');
+$action = trim((string)($_GET['action'] ?? ''));
+if (str_starts_with($action, 'export_') && !$canExportPayroll) {
+    http_response_code(403);
+    exit('Payroll export permission is required.');
+}
+
 $payrollService = new PayrollService($conn, (int)($_SESSION['user_id'] ?? 0));
 
 // Fetch data for view presentation via service layer
@@ -50,7 +57,6 @@ if (!empty($payroll_runs)) {
 }
 
 // Handle CSV export request for payroll & statutory reports
-$action = trim($_GET['action'] ?? '');
 if (in_array($action, ['export_payroll_report', 'export_reports_csv'], true)) {
     $filter_year = !empty($_GET['year']) && is_numeric($_GET['year']) ? (int)$_GET['year'] : null;
     $filter_run_id = !empty($_GET['run_id']) && is_numeric($_GET['run_id']) ? (int)$_GET['run_id'] : null;
@@ -75,13 +81,31 @@ if ($action === 'export_tax_certificate_csv') {
 
 if ($action === 'export_bank_letter_csv') {
     $letter_id = !empty($_GET['letter_id']) && is_numeric($_GET['letter_id']) ? (int)$_GET['letter_id'] : 0;
-    $payrollService->exportBankLetterCsv($institution_id, $letter_id, $institution['institution_name'] ?? '');
+    if ($letter_id <= 0) {
+        http_response_code(400);
+        exit('Choose a payroll record to export.');
+    }
+    try {
+        $payrollService->exportBankLetterCsv($institution_id, $letter_id, $institution['institution_name'] ?? '');
+    } catch (InvalidArgumentException $e) {
+        http_response_code(404);
+        exit('Payroll record not found.');
+    }
     exit;
 }
 
 if ($action === 'export_pf_schedule_csv') {
     $run_id = !empty($_GET['run_id']) && is_numeric($_GET['run_id']) ? (int)$_GET['run_id'] : 0;
-    $payrollService->exportPfScheduleCsv($institution_id, $run_id, $institution['institution_name'] ?? '');
+    if ($run_id <= 0) {
+        http_response_code(400);
+        exit('Choose a payroll record to export.');
+    }
+    try {
+        $payrollService->exportPfScheduleCsv($institution_id, $run_id, $institution['institution_name'] ?? '');
+    } catch (InvalidArgumentException $e) {
+        http_response_code(404);
+        exit('Payroll record not found.');
+    }
     exit;
 }
 

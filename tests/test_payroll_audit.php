@@ -125,6 +125,18 @@ try {
     $runId = (int)$run['payroll_run_id'];
     payrollAuditExpect(($service->finalizePayrollRun($institutionId, $runId, $userId, true)['success'] ?? false) === true, 'Payroll run was finalized with audit evidence.');
 
+    foreach ([0, PHP_INT_MAX] as $invalidRun) {
+        try {
+            $service->generateBankLetter($institutionId, [
+                'payroll_run_id' => $invalidRun,
+                'bank_name' => $bankName,
+                'total_amount' => 500,
+            ], $userId);
+            throw new RuntimeException('Bank letter accepted without a valid payroll run.');
+        } catch (InvalidArgumentException $e) {
+            payrollAuditExpect(str_contains($e->getMessage(), 'payroll run'), 'Invalid payroll run rejected before creating a bank letter.');
+        }
+    }
     $letter = $service->generateBankLetter($institutionId, [
         'letter_no' => 'DEV-BL-' . $suffix,
         'payroll_run_id' => $runId,
@@ -141,7 +153,18 @@ try {
         'advance_date' => '2026-10-03',
     ], $userId);
     payrollAuditExpect(($advance['success'] ?? false) === true, 'Expense advance was created with audit evidence.');
+    $expectRejectedSettlement = static function (float $amount) use ($service, $institutionId, $advance): void {
+        try {
+            $service->settleExpenseAdvance($institutionId, (int)$advance['advance_id'], $amount);
+        } catch (InvalidArgumentException $e) {
+            return;
+        }
+        throw new RuntimeException('Unexpected settlement accepted for ' . $amount);
+    };
+    $expectRejectedSettlement(1000.01);
+    $expectRejectedSettlement(0.001);
     payrollAuditExpect(($service->settleExpenseAdvance($institutionId, (int)$advance['advance_id'], 1000)['success'] ?? false) === true, 'Expense advance was settled with audit evidence.');
+    $expectRejectedSettlement(1);
 
     $captureExport = static function (callable $exporter): void {
         $level = ob_get_level();

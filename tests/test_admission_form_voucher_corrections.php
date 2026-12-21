@@ -3,9 +3,12 @@
  * Admission form voucher correction safety checks.
  */
 
+date_default_timezone_set('Asia/Karachi');
+
 require_once __DIR__ . '/../connection/db_config.php';
 require_once __DIR__ . '/../includes/AdmissionFormVoucherService.php';
 require_once __DIR__ . '/../includes/DaybookService.php';
+require_once __DIR__ . '/../includes/BankReconciliationService.php';
 
 function afv_assert(bool $condition, string $message): void {
     if (!$condition) {
@@ -38,6 +41,9 @@ afv_assert(str_contains($voucherPageSource, 'name="action" value="cancel_voucher
     && str_contains($voucherPageSource, "\$status === 'cancelled'")
     && str_contains($voucherPageSource, '>No actions</span>'),
     'Reissued unpaid vouchers expose cancellation, then no empty action menu');
+afv_assert(str_contains($voucherPageSource, 'value="database_restore_paid"')
+    && str_contains($voucherJsSource, "mode.value === 'database_restore_paid'"),
+    'Paid database-restore recovery is explicit and forces payment evidence');
 
 $tz = new DateTimeZone('Asia/Karachi');
 $service = new AdmissionFormVoucherService($conn, $institutionId, $sessionId, $tz);
@@ -52,7 +58,10 @@ $createdIds = [];
 $createdUserId = 0;
 $paperReceiptId = 0;
 $paperBatchId = 0;
+$bankBatchIds = [];
 $previousSmtpEnabled = $_ENV['SMTP_ENABLED'] ?? null;
+$manualModeRow = $conn->query("SELECT manual_bank_verification_mode FROM global_attendance_settings WHERE institution_id={$institutionId}")->fetch_assoc() ?: null;
+$previousManualBankMode = (string)($manualModeRow['manual_bank_verification_mode'] ?? 'direct');
 $sequenceSnapshot = $conn->query("SELECT scope_key, next_seq FROM fee_challan_sequences WHERE institution_id = {$institutionId}")->fetch_all(MYSQLI_ASSOC);
 
 try {
@@ -171,6 +180,47 @@ try {
         && str_contains((string)($missingReversal['message'] ?? ''), 'reversal audit'),
         'Historical receipt cannot be verified without the original payment reversal audit');
 
+    $disasterNumber = 'V-8' . random_int(10000000, 99999999);
+    $disasterInput = [
+        'voucher_no' => $disasterNumber,
+        'candidate_name' => $prefix . '_DATABASE_RESTORE',
+        'father_name' => 'Correction Test',
+        'amount' => $service->getDefaultFormFee(),
+        'issue_date' => date('Y-m-d'),
+        'due_date' => date('Y-m-d', strtotime('+4 days')),
+        'session_id' => $sessionId,
+        'technology_id' => $techId,
+        'evidence_reference' => $prefix . '_PRINTED_RECEIPT',
+        'reason' => 'DEV_TEST database backup rollback incident recovery',
+        'received_date' => date('Y-m-d'),
+        'payment_method' => 'cash',
+        'deposit_reference' => $prefix . '_CASHBOOK_RESTORE',
+        'payment_reason' => 'DEV_TEST Finance verified retained cash after restore',
+    ];
+    afv_assert(($service->recoverDeleted($disasterInput, $email)['status'] ?? '') === 'error',
+        'Ordinary deleted-voucher recovery still rejects records without original audit');
+    afv_assert(($service->recoverDatabaseRestorePaid($disasterInput, $email, $createdUserId)['status'] ?? '') === 'error',
+        'Database-restore recovery requires retained-money confirmation');
+    $disasterRecovered = $service->recoverDatabaseRestorePaid($disasterInput + ['retained_confirmed' => '1'], $email, $createdUserId);
+    afv_assert(($disasterRecovered['status'] ?? '') === 'success', 'Verified paid voucher lost to a database restore can be reconstructed');
+    $createdIds[] = (int)$disasterRecovered['id'];
+    $disasterRow = $conn->query('SELECT status,workflow_status,paid_amount,amount,fee_verified,is_historical,legacy_source,technology_id FROM admission_form_vouchers WHERE id=' . (int)$disasterRecovered['id'])->fetch_assoc() ?: [];
+    afv_assert(($disasterRow['status'] ?? '') === 'paid' && ($disasterRow['workflow_status'] ?? '') === 'form_paid'
+        && abs((float)($disasterRow['paid_amount'] ?? 0) - (float)($disasterRow['amount'] ?? -1)) < .01
+        && (int)($disasterRow['fee_verified'] ?? 0) === 1 && (int)($disasterRow['is_historical'] ?? 1) === 0
+        && ($disasterRow['legacy_source'] ?? '') === 'database_restore_recovery' && (int)($disasterRow['technology_id'] ?? 0) === $techId,
+        'Disaster-recovered payment is admission-eligible without pretending to be an ordinary deletion');
+    $disasterPosting = $conn->query("SELECT av.voucher_no,COUNT(ale.id) entries_count,COALESCE(SUM(ale.debit),0) debits,COALESCE(SUM(ale.credit),0) credits
+        FROM accounting_vouchers av JOIN accounting_ledger_entries ale ON ale.institution_id=av.institution_id AND ale.voucher_id=av.id
+        WHERE av.institution_id={$institutionId} AND av.source_module='admission_form_voucher' AND av.source_id=" . (int)$disasterRecovered['id'] . " AND av.status='posted' GROUP BY av.id")->fetch_assoc() ?: [];
+    afv_assert((int)($disasterPosting['entries_count'] ?? 0) === 2
+        && abs((float)($disasterPosting['debits'] ?? 0) - (float)($disasterPosting['credits'] ?? -1)) < .01,
+        'Disaster recovery posts exactly one balanced accounting voucher');
+    $disasterAudit = $conn->query("SELECT action FROM admin_logs WHERE institution_id={$institutionId} AND action='ADMISSION_FORM_VOUCHER_DISASTER_RECOVER' AND details LIKE '%{$disasterNumber}%' ORDER BY id DESC LIMIT 1")->fetch_assoc() ?: [];
+    afv_assert(($disasterAudit['action'] ?? '') === 'ADMISSION_FORM_VOUCHER_DISASTER_RECOVER', 'Disaster recovery writes its distinct critical audit event');
+    afv_assert(($service->recoverDatabaseRestorePaid($disasterInput + ['retained_confirmed' => '1'], $email, $createdUserId)['status'] ?? '') === 'error',
+        'Disaster recovery cannot duplicate a reconstructed voucher or payment');
+
     $paidThenDeleted = $makeVoucher('PAID_THEN_DELETED');
     $paidThenDeletedRow = $conn->query('SELECT amount, issue_date, due_date, token FROM admission_form_vouchers WHERE id = ' . (int)$paidThenDeleted['id'])->fetch_assoc();
     afv_assert(($service->markPaid((int)$paidThenDeleted['id'], $email)['status'] ?? '') === 'success', 'Original form payment can be recorded for reconciliation fixture');
@@ -265,11 +315,16 @@ try {
     $revertVoucher = $makeVoucher('REVERT');
     $paymentRemark = 'Admission counter receipt #42';
     $receivedDate = date('Y-m-d', strtotime('-5 days'));
-    $paidResult = $service->markPaid((int)$revertVoucher['id'], $email, 'voucher', $paymentRemark, $receivedDate);
-    afv_assert(($paidResult['status'] ?? '') === 'success', 'Voucher can be marked paid for revert test');
+    $bankResult = $service->markPaid((int)$revertVoucher['id'], $email, 'voucher', $paymentRemark, $receivedDate);
+    afv_assert(($bankResult['status'] ?? '') === 'error', 'Admission-form deposit slips cannot bypass bank reconciliation');
+    $bankBlockedRow = $conn->query("SELECT status, paid_amount, fee_verified FROM admission_form_vouchers WHERE id = " . (int)$revertVoucher['id'])->fetch_assoc();
+    afv_assert(($bankBlockedRow['status'] ?? '') === 'unpaid' && (float)($bankBlockedRow['paid_amount'] ?? 0) === 0.0 && (int)($bankBlockedRow['fee_verified'] ?? 0) === 0,
+        'Rejected admission-form bank evidence leaves the voucher fully outstanding');
+    $paidResult = $service->markPaid((int)$revertVoucher['id'], $email, 'cash', $paymentRemark, $receivedDate);
+    afv_assert(($paidResult['status'] ?? '') === 'success', 'Cash voucher can be marked paid for revert test');
     $paidRow = $conn->query("SELECT payment_method, payment_notes, paid_at FROM admission_form_vouchers WHERE id = " . (int)$revertVoucher['id'])->fetch_assoc();
     $paidMethod = (string)($paidRow['payment_method'] ?? '');
-    afv_assert($paidMethod === 'voucher', 'Voucher payment method is stored');
+    afv_assert($paidMethod === 'cash', 'Cash payment method is stored');
     afv_assert(($paidRow['payment_notes'] ?? '') === $paymentRemark, 'Voucher payment remarks are stored separately from issue notes');
     afv_assert(substr((string)($paidRow['paid_at'] ?? ''), 0, 10) === $receivedDate, 'Voucher received date is stored as the financial collection date');
     $accountingVoucher = $conn->query("SELECT id, status FROM accounting_vouchers WHERE institution_id = {$institutionId} AND source_module = 'admission_form_voucher' AND source_id = " . (int)$revertVoucher['id'])->fetch_assoc();
@@ -329,6 +384,48 @@ try {
     afv_assert(($service->collectPaperFormPayment($paperCode, 'DEVTEST8', (string)$paperForm['voucher_no'], $email, $createdUserId, $paperAmount)['status'] ?? '') === 'error', 'Used paper voucher cannot pay the form fee twice');
     afv_assert(($service->revertPaid((int)$paperForm['id'], (string)$paperForm['voucher_no'], 'DEV_TEST correction', $email, $createdUserId)['status'] ?? '') === 'error', 'Paper-backed form payment cannot be reverted without finance reconciliation');
 
+    $atomicForm = $makeVoucher('ATOMIC_BANK_ROLLBACK');
+    $conn->begin_transaction();
+    $atomicResult = $service->markPaid(
+        (int)$atomicForm['id'],
+        $email,
+        'bank_transfer',
+        'DEV_TEST outer transaction rollback',
+        date('Y-m-d'),
+        null,
+        true,
+        ['outer_transaction' => true]
+    );
+    $conn->rollback();
+    $atomicState = $conn->query('SELECT status,paid_amount FROM admission_form_vouchers WHERE id=' . (int)$atomicForm['id'])->fetch_assoc() ?: [];
+    $atomicAccounting = (int)$conn->query("SELECT COUNT(*) FROM accounting_vouchers WHERE institution_id={$institutionId} AND source_module='admission_form_voucher' AND source_id=" . (int)$atomicForm['id'])->fetch_column();
+    afv_assert(($atomicResult['status'] ?? '') === 'success' && ($atomicState['status'] ?? '') === 'unpaid'
+        && (float)($atomicState['paid_amount'] ?? -1) === 0.0 && $atomicAccounting === 0,
+        'Admission-form payment joins an outer reconciliation transaction and rolls back with its bank evidence');
+
+    $conn->query("INSERT INTO global_attendance_settings (institution_id,scanner_class_name,manual_bank_verification_mode) VALUES ({$institutionId},'DEV_TEST Class','reconciliation') ON DUPLICATE KEY UPDATE manual_bank_verification_mode='reconciliation'");
+    $bankForm = $makeVoucher('BANK_VERIFICATION');
+    $bankReference = 'DEV_TEST_BANK_' . bin2hex(random_bytes(4));
+    $bankClaim = $service->collectByRef((string)$bankForm['voucher_no'], $email, 'bank_transfer', 'DEV_TEST pending admission form bank claim', date('Y-m-d'), $createdUserId, $bankReference);
+    $bankPending = $conn->query('SELECT status,paid_amount FROM admission_form_vouchers WHERE id=' . (int)$bankForm['id'])->fetch_assoc() ?: [];
+    afv_assert(($bankClaim['claim_status'] ?? '') === 'pending' && ($bankPending['status'] ?? '') === 'unpaid' && (float)($bankPending['paid_amount'] ?? -1) === 0.0, 'Admission-form bank claim remains unpaid until statement verification');
+    $bankAmount = (float)$conn->query('SELECT amount FROM admission_form_vouchers WHERE id=' . (int)$bankForm['id'])->fetch_column();
+    $reconciliation = new BankReconciliationService($conn, $institutionId, $sessionId, $tz);
+    $staged = $reconciliation->stageManual(['reference' => (string)$bankForm['voucher_no'], 'amount' => $bankAmount, 'date' => date('Y-m-d'), 'transaction_id' => $bankReference], $createdUserId, $email, 'DEV_TEST Bank');
+    $bankBatchIds[] = (int)($staged['batch_id'] ?? 0);
+    afv_assert(($staged['status'] ?? '') === 'success' && (int)($staged['matched_rows'] ?? 0) === 1, 'Exact admission-form bank credit stages as an eligible reconciliation row');
+    $posted = $reconciliation->post((int)$staged['batch_id'], [(int)$staged['row_id']], $createdUserId, $email, ['id' => $institutionId, 'institution_name' => 'DEV_TEST']);
+    $bankVerified = $conn->query('SELECT status,workflow_status,fee_verified FROM admission_form_vouchers WHERE id=' . (int)$bankForm['id'])->fetch_assoc() ?: [];
+    $claimVerified = (string)$conn->query('SELECT status FROM admission_form_bank_claims WHERE institution_id=' . $institutionId . ' AND voucher_id=' . (int)$bankForm['id'])->fetch_column();
+    afv_assert(($posted['status'] ?? '') === 'success' && ($bankVerified['status'] ?? '') === 'paid' && ($bankVerified['workflow_status'] ?? '') === 'form_paid' && (int)($bankVerified['fee_verified'] ?? 0) === 1 && $claimVerified === 'verified', 'Exact bank evidence pays the admission form and unlocks fee setup through the audited workflow');
+    $verifiedBankRevert = $service->revertPaid((int)$bankForm['id'], (string)$bankForm['voucher_no'], 'DEV_TEST generic verified-bank reversal', $email, $createdUserId);
+    $verifiedBankDateEdit = $service->adjustPaymentDate((int)$bankForm['id'], date('Y-m-d', strtotime('-1 day')), 'DEV_TEST generic verified-bank date edit', $createdUserId, $email);
+    $bankProtected = $conn->query('SELECT status,paid_amount,fee_verified FROM admission_form_vouchers WHERE id=' . (int)$bankForm['id'])->fetch_assoc() ?: [];
+    afv_assert(($verifiedBankRevert['status'] ?? '') === 'error' && ($verifiedBankDateEdit['status'] ?? '') === 'error'
+        && ($bankProtected['status'] ?? '') === 'paid' && (float)($bankProtected['paid_amount'] ?? 0) === $bankAmount
+        && (int)($bankProtected['fee_verified'] ?? 0) === 1,
+        'Generic admission-form corrections cannot mutate finalized bank reconciliation evidence');
+
     $studentId = (int)($conn->query("SELECT id FROM students WHERE institution_id = {$institutionId} ORDER BY id LIMIT 1")->fetch_assoc()['id'] ?? 0);
     if ($studentId > 0) {
         $linkedUnpaidVoucher = $makeVoucher('LINKED_UNPAID');
@@ -343,6 +440,12 @@ try {
         afv_assert(($linkedRes['status'] ?? '') === 'error', 'Paid voucher linked to student cannot be reverted here');
     }
 } finally {
+    if ($manualModeRow) {
+        $safeManualMode = $previousManualBankMode === 'reconciliation' ? 'reconciliation' : 'direct';
+        $conn->query("UPDATE global_attendance_settings SET manual_bank_verification_mode='{$safeManualMode}' WHERE institution_id={$institutionId}");
+    } else {
+        $conn->query("DELETE FROM global_attendance_settings WHERE institution_id={$institutionId}");
+    }
     if ($previousSmtpEnabled === null) {
         unset($_ENV['SMTP_ENABLED']);
     } else {
@@ -356,6 +459,13 @@ try {
     if ($paperBatchId > 0) $conn->query("DELETE FROM emergency_receipt_batches WHERE institution_id={$institutionId} AND id={$paperBatchId}");
     if ($ids) {
         $idList = implode(',', $ids);
+        $conn->query("DELETE FROM admission_form_bank_claims WHERE institution_id = {$institutionId} AND voucher_id IN ({$idList})");
+        foreach (array_filter($bankBatchIds) as $bankBatchId) {
+            $conn->query("DELETE FROM fee_bank_scroll_allocations WHERE institution_id={$institutionId} AND bank_scroll_row_id IN (SELECT id FROM fee_bank_scroll_rows WHERE institution_id={$institutionId} AND batch_id=" . (int)$bankBatchId . ")");
+            $conn->query("DELETE FROM fee_payment_suspense WHERE institution_id={$institutionId} AND bank_scroll_row_id IN (SELECT id FROM fee_bank_scroll_rows WHERE institution_id={$institutionId} AND batch_id=" . (int)$bankBatchId . ")");
+            $conn->query("DELETE FROM fee_bank_scroll_rows WHERE institution_id={$institutionId} AND batch_id=" . (int)$bankBatchId);
+            $conn->query("DELETE FROM fee_bank_scroll_batches WHERE institution_id={$institutionId} AND id=" . (int)$bankBatchId);
+        }
         $accountingIds = $conn->query("SELECT id FROM accounting_vouchers WHERE institution_id = {$institutionId} AND source_module = 'admission_form_voucher' AND source_id IN ({$idList})")->fetch_all(MYSQLI_ASSOC);
         $accountingIds = array_map(static fn(array $row): int => (int)$row['id'], $accountingIds);
         if ($accountingIds) {
@@ -367,6 +477,7 @@ try {
         $conn->query("DELETE FROM admission_form_vouchers WHERE institution_id = {$institutionId} AND id IN (" . implode(',', $ids) . ")");
     }
     $safePrefix = $conn->real_escape_string('%' . $prefix . '%');
+    $conn->query("DELETE FROM payment_reference_registry WHERE institution_id = {$institutionId} AND reference_display LIKE '{$safePrefix}'");
     $conn->query("DELETE FROM admin_logs WHERE institution_id = {$institutionId} AND details LIKE '{$safePrefix}'");
     $conn->query("DELETE FROM audit_events WHERE institution_id = {$institutionId} AND (details LIKE '{$safePrefix}' OR summary LIKE '{$safePrefix}')");
     $candidateEmail = $conn->real_escape_string('dev_test_correction_' . strtolower($prefix) . '@example.invalid');

@@ -160,108 +160,6 @@
 .staff-avatar-upload { width: 85px; height: 85px; cursor: pointer; }
 .staff-avatar-preview { width: 100%; height: 100%; background: #f8fafc; }
 .staff-clickable { cursor: pointer; }
-.staff-access-btn { font-size: 0.7rem; white-space: nowrap; }
-.staff-access-tip { font-size: 0.75rem; }
-.staff-permission-note {
-    padding: 0.55rem 1rem;
-}
-.staff-permission-grid {
-    --bs-gutter-x: 0.9rem;
-    --bs-gutter-y: 0.65rem;
-}
-.staff-permission-categories {
-    display: grid;
-    gap: 1.25rem;
-}
-.staff-permission-jump-shell {
-    position: sticky;
-    top: -0.5rem;
-    z-index: 2;
-    margin: 0 -0.15rem 1rem;
-    background: #fff;
-}
-.staff-permission-jumpbar {
-    display: flex;
-    gap: 0.4rem;
-    margin: 0;
-    padding: 0.5rem 1.9rem;
-    overflow-x: auto;
-    background: #fff;
-    -ms-overflow-style: none;
-    scrollbar-width: none;
-    scroll-behavior: smooth;
-    scroll-padding-inline: 1.9rem;
-}
-.staff-permission-jumpbar::-webkit-scrollbar {
-    display: none;
-    width: 0;
-    height: 0;
-}
-.staff-permission-scroll-cue {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    z-index: 3;
-    display: flex;
-    align-items: center;
-    width: 2.15rem;
-    padding: 0;
-    border: 0;
-    color: #4f46e5;
-    background: transparent;
-    font-size: 1rem;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 160ms ease;
-}
-.staff-permission-scroll-cue.is-left {
-    left: 0;
-    justify-content: flex-start;
-    padding-left: 0.2rem;
-    background: linear-gradient(90deg, #fff 58%, rgba(255, 255, 255, 0));
-}
-.staff-permission-scroll-cue.is-right {
-    right: 0;
-    justify-content: flex-end;
-    padding-right: 0.2rem;
-    background: linear-gradient(270deg, #fff 58%, rgba(255, 255, 255, 0));
-}
-.staff-permission-scroll-cue.is-visible {
-    opacity: 1;
-    pointer-events: auto;
-}
-.staff-permission-scroll-cue:hover,
-.staff-permission-scroll-cue:focus-visible {
-    color: #4338ca;
-    outline: none;
-}
-.staff-permission-jump {
-    flex: 0 0 auto;
-    padding: 0.35rem 0.7rem;
-    border: 1px solid #cbd5e1;
-    border-radius: 999px;
-    background: #fff;
-    color: #475569;
-    font-size: 0.72rem;
-    font-weight: 600;
-}
-.staff-permission-jump:hover,
-.staff-permission-jump:focus-visible {
-    border-color: #0d6efd;
-    color: #0d6efd;
-    outline: none;
-}
-.staff-permission-category-title {
-    scroll-margin-top: 3.5rem;
-    margin: 0 0 0.65rem;
-    padding-bottom: 0.45rem;
-    border-bottom: 1px solid #e2e8f0;
-    color: #475569;
-    font-size: 0.72rem;
-    font-weight: 700;
-    letter-spacing: 0.055em;
-    text-transform: uppercase;
-}
 .staff-success-icon {
     width: 56px;
     height: 56px;
@@ -1035,140 +933,24 @@ button.staff-action-btn i {
 }
 
 #manageAccessModal .modal-dialog {
-    max-width: 980px;
-    height: auto;
-    max-height: calc(100vh - 40px);
-    margin: 20px auto;
+    width: min(1080px, 96vw);
+    max-width: none;
+    min-height: 0;
+    height: min(700px, 94dvh);
+    margin: max(3dvh, (100dvh - 700px) / 2) auto;
 }
-
 #manageAccessModal .modal-content {
-    max-height: calc(100vh - 40px);
-    height: auto;
+    height: 100%;
+    border-radius: 18px;
+    overflow: hidden;
+    color: #1e304b;
+}
+#manageAccessModal .modal-body {
     display: flex;
     flex-direction: column;
-    border-radius: 20px;
-    border: none;
-    box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.25);
-    overflow: hidden;
-    background: #ffffff;
-}
-
-#manageAccessModal .modal-body {
-    flex: 1 1 auto;
     min-height: 0;
-    overflow-y: auto !important;
+    overflow: hidden;
 }
-
-#manageAccessModal .modal-header-clean,
-#manageAccessModal .modal-footer {
-    flex-shrink: 0;
-}
-
-.staff-access-card {
-    transition: all 0.15s ease-in-out;
-    background-color: #f8fafc !important;
-    border-color: #e2e8f0 !important;
-    cursor: pointer;
-    padding: 1rem 1.15rem !important;
-}
-
-.staff-access-card .form-check,
-.staff-perm-card .form-check {
-    align-items: center;
-    gap: 0.35rem;
-}
-
-.staff-access-card:hover {
-    background-color: #f1f5f9 !important;
-    border-color: #cbd5e1 !important;
-    transform: translateY(-1px);
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04);
-}
-
-.staff-access-card:has(.form-check-input:checked) {
-    background-color: #eff6ff !important;
-    border-color: #93c5fd !important;
-}
-
-@media (max-width: 991.98px) {
-    #manageAccessModal .modal-dialog {
-        max-width: calc(100% - 30px);
-        margin: 15px auto;
-    }
-}
-
-@media (max-width: 575.98px) {
-    #manageAccessModal .modal-dialog {
-        width: calc(100% - 16px);
-        max-width: none;
-        max-height: calc(100dvh - 16px);
-        margin: 8px auto;
-    }
-
-    #manageAccessModal .modal-content {
-        max-height: calc(100vh - 16px);
-        max-height: calc(100dvh - 16px);
-        border-radius: 14px;
-    }
-
-    #manageAccessModal .modal-header-clean {
-        gap: 0.5rem;
-        padding: 0.8rem 1rem !important;
-    }
-
-    #manageAccessModal .modal-header-clean h5 {
-        min-width: 0;
-        font-size: 1rem;
-        line-height: 1.25;
-    }
-
-    #manageAccessModal .modal-body-clean {
-        overflow-x: hidden !important;
-        padding: 0.75rem 1rem !important;
-    }
-
-    #manageAccessModal .staff-access-intro {
-        align-items: stretch !important;
-        flex-direction: column;
-        gap: 0.65rem;
-        margin-bottom: 0.75rem !important;
-    }
-
-    #manageAccessModal .staff-access-intro > p {
-        line-height: 1.4;
-    }
-
-    #manageAccessModal .staff-access-intro > div {
-        width: 100%;
-    }
-
-    #manageAccessModal .staff-access-btn {
-        flex: 1 1 0;
-        justify-content: center;
-        min-width: 0;
-        padding: 0.4rem 0.55rem !important;
-    }
-
-    #manageAccessModal .staff-access-tip {
-        margin-bottom: 0.75rem !important;
-    }
-
-    #manageAccessModal .staff-access-card {
-        padding: 0.75rem !important;
-    }
-
-    #manageAccessModal .staff-access-footer {
-        padding: 0.75rem 1rem max(0.75rem, env(safe-area-inset-bottom)) !important;
-    }
-
-    #manageAccessModal .staff-access-footer .btn {
-        flex: 1 1 0;
-        min-width: 0;
-        padding-right: 0.75rem !important;
-        padding-left: 0.75rem !important;
-    }
-}
-
 #addStaffModal .modal-content,
 #editStaffModal .modal-content {
     max-height: calc(100vh - 40px);
@@ -1511,18 +1293,4 @@ button.staff-action-btn i {
     flex: 1;
     height: 1px;
     background: #e2e8f0;
-}
-
-.staff-perm-card {
-    transition: all 0.2s ease;
-    border: 1px solid #e2e8f0 !important;
-    padding: 1rem 1.15rem !important;
-}
-.staff-perm-card:hover {
-    background: #f8fafc !important;
-    border-color: #cbd5e1 !important;
-}
-.staff-perm-card:has(.form-check-input:checked) {
-    background: #eff6ff !important;
-    border-color: #93c5fd !important;
 }

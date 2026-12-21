@@ -19,9 +19,9 @@ test.describe('Admission fee workflow toasts', () => {
     const unique = `E2E Toast Voucher ${Date.now()}`;
 
     await page.goto('student_management/index.php?module=admission_form_vouchers.php', { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('h4:has-text("Admission Intake")')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('.sa-page-title:has-text("Admission Intake")')).toBeVisible({ timeout: 10000 });
 
-    await page.locator('[data-bs-target="#issueFormVoucherModal"]').click();
+    await page.locator('[data-bs-target="#issueFormVoucherModal"]:visible').click();
     const createModal = page.locator('#issueFormVoucherModal');
     await expect(createModal).toBeVisible({ timeout: 5000 });
 
@@ -29,7 +29,7 @@ test.describe('Admission fee workflow toasts', () => {
     await createForm.locator('input[name="candidate_name"]').fill(unique);
     await createForm.locator('input[name="father_name"]').fill('E2E Toast Father');
     await createForm.locator('input[name="phone"]').fill('03001234567');
-    await createForm.locator('input[name="email"]').fill(`toast_${Date.now()}@example.com`);
+    await createForm.locator('input[name="email"]').fill(`toast_${Date.now()}@example.invalid`);
 
     const program = createForm.locator('select[name="technology_id"]');
     if (await program.isVisible().catch(() => false)) {
@@ -55,15 +55,16 @@ test.describe('Admission fee workflow toasts', () => {
 
     await page.evaluate(() => { window.__admissionSpaMarker = 'still-here'; });
     await page.getByRole('link', { name: /Collect Fees/ }).click();
-    await expect(page.locator('h4:has-text("Collect Fees")')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('heading', { name: /Collect Fees$/ })).toBeVisible({ timeout: 10000 });
     await expect.poll(() => page.evaluate(() => window.__admissionSpaMarker || null)).toBe('still-here');
 
     await page.locator('input[name="ref"]').fill(voucherRef);
     await page.getByRole('button', { name: /find fee/i }).click();
-    await expect(page.locator('h4:has-text("Collect Fees")')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('heading', { name: /Collect Fees$/ })).toBeVisible({ timeout: 10000 });
     await expect(page.getByRole('link', { name: /all invoices/i })).toHaveCount(0);
     await expect(page.locator('.sa-module-page > .alert.alert-success, .sa-module-page > .alert.alert-danger')).toHaveCount(0);
 
+    await page.locator('select[name="method"]:visible').selectOption({ label: 'Cash' });
     await page.getByRole('button', { name: /collect payment/i }).click();
 
     await expect(page.locator('.toast:has-text("Voucher marked as paid")')).toBeVisible({ timeout: 10000 });

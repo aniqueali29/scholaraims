@@ -32,6 +32,7 @@ require_once(__DIR__ . '/../includes/app_context.php');
 require_once(__DIR__ . '/../includes/FeeService.php');
 require_once(__DIR__ . '/../includes/PayrollService.php');
 require_once(__DIR__ . '/../includes/FinancePeriodService.php');
+require_once(__DIR__ . '/../includes/PaymentChannelPolicyService.php');
 
 // 2. Multi-Tenant Institution Scope
 $institution = requireInstitutionApproval($conn);
@@ -41,7 +42,7 @@ $user_id = (int)($_SESSION['user_id'] ?? 0);
 $user_email = $_SESSION['email'] ?? '';
 
 // 3. RBAC Permission Check: Finance permission or Admin role
-$can_manage = checkPermission('finance_settings') || checkPermission('finance');
+$can_manage = checkPermission('finance_settings');
 if (!$can_manage) {
     if ($isAjax || ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']))) {
         header('Content-Type: application/json');
@@ -61,9 +62,11 @@ try {
     $inst_tz = new DateTimeZone('Asia/Karachi');
 }
 
+require_once __DIR__ . '/../includes/HistoricalFeeImportService.php';
 $feeService = new FeeService($conn, $institution_id, $active_session_id, $inst_tz);
 $payrollService = new PayrollService($conn, (int)($_SESSION['user_id'] ?? 0));
 $financePeriodService = new FinancePeriodService($conn, $institution_id);
+$paymentChannelPolicyService = new PaymentChannelPolicyService($conn, $institution_id);
 
 // 5. CSRF Token
 if (empty($_SESSION['csrf_token'])) {
@@ -78,8 +81,9 @@ if (isset($_GET['action']) && $_GET['action'] === 'download_csv_template') {
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="historical_finance_template.csv"');
     $output = fopen('php://output', 'w');
-    fputcsv($output, ['student_id', 'challan_no', 'issue_date', 'due_date', 'total_amount', 'paid_amount', 'payment_date', 'payment_mode', 'status']);
-    fputcsv($output, ['1001', 'CH-2026-0001', date('Y-m-01'), date('Y-m-10'), '5000.00', '5000.00', date('Y-m-05'), 'cash', 'paid']);
+    fputcsv($output, HistoricalFeeImportService::HEADER);
+    $today = new DateTimeImmutable('today', $inst_tz);
+    fputcsv($output, ['1001', 'CH-2026-0001', $today->format('Y-m-01'), $today->format('Y-m-10'), '5000.00', '5000.00', $today->format('Y-m-d'), 'cash', 'paid']);
     fclose($output);
     exit;
 }
@@ -92,6 +96,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json');
 
     $action = trim($_POST['action'] ?? '');
+    requirePageAction('finance_settings', $action);
 
     // Strict CSRF verification
     $submittedToken = $_POST['csrf_token'] ?? '';
@@ -131,6 +136,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 );
                 break;
 
+            case 'save_manual_bank_verification_mode':
+                $response = $paymentChannelPolicyService->saveManualBankVerificationMode(
+                    (string)($_POST['manual_bank_verification_mode'] ?? 'direct'),
+                    (string)$user_email
+                );
+                break;
+
             // --- Legacy All-In-One Settings (Safe Hydration) ---
             case 'save_settings':
             case 'save_finance_settings':
@@ -142,7 +154,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!isset($_FILES['csv_file']) || ($_FILES['csv_file']['error'] ?? 1) !== UPLOAD_ERR_OK) {
                     $response = ['status' => 'error', 'message' => 'Please select a valid CSV file to upload.'];
                 } else {
-                    $response = $feeService->importHistoricalData($_FILES['csv_file'], $user_id, $user_email);
+                    if (!checkPermission('fee_invoice_issue') || !checkPermission('fee_payment_collect')) {
+                        http_response_code(403);
+                        $response = ['status'=>'error','message'=>'Invoice issue and payment collection permissions are required.'];
+                        break;
+                    }
+                    $importer = new HistoricalFeeImportService($conn, $institution_id, (int)$active_session_id, $inst_tz);
+                    $response = $importer->import($_FILES['csv_file'], $user_id, $user_email, $institution);
                 }
                 break;
 
@@ -204,7 +222,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // --- SESSI Statutory Policy ---
             case 'save_sessi_policy':
                 if (isset($_POST['enable_sessi']) && !isset($_POST['policy_name'])) {
-                    $saved = $payrollService->savePayrollSettings($institution_id, $_POST);
+                    $saved = $payrollService->saveTaxPolicySettings($institution_id, $_POST);
                     $response = [
                         'status'  => $saved ? 'success' : 'error',
                         'message' => $saved ? 'SESSI settings saved successfully.' : 'Failed to save SESSI settings.'
@@ -273,6 +291,7 @@ $sms_settings     = $feeService->getFinanceSettings();
 $due_date_defaults = $feeService->getDueDateDefaults($inst_tz);
 $due_period_defaults = $feeService->getDuePeriodDefaults();
 $finance_period_control = $financePeriodService->getControl();
+$payment_channel_policy = $paymentChannelPolicyService->current();
 $payroll_settings = $payrollService->getPayrollSettings($institution_id);
 $eobi_slabs       = $payrollService->getEobiSlabs($institution_id, false);
 $tax_slabs        = $payrollService->getIncomeTaxSlabs($institution_id, false);

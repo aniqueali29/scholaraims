@@ -38,6 +38,7 @@ if (empty($csrfToken) || empty($_SESSION['csrf_token']) || !hash_equals($_SESSIO
 }
 
 $action = trim($_POST['action'] ?? '');
+requirePageAction('payroll_ajax', $action);
 $user_id = (int)$_SESSION['user_id'];
 $payrollService = new PayrollService($conn, $user_id);
 
@@ -55,7 +56,10 @@ try {
             break;
 
         case 'save_payroll_settings':
-            $saved = $payrollService->savePayrollSettings($institution_id, $_POST);
+            // The older combined form submits both sections in one request.
+            $saved = checkPermission('payroll_statutory')
+                ? $payrollService->savePayrollSettings($institution_id, $_POST)
+                : $payrollService->savePayrollPolicySettings($institution_id, $_POST);
             echo json_encode([
                 'status'  => $saved ? 'success' : 'error',
                 'message' => $saved ? 'Payroll settings saved successfully.' : 'Failed to save payroll settings.'
@@ -106,7 +110,7 @@ try {
             break;
 
         case 'save_income_tax_policy':
-            $saved = $payrollService->savePayrollSettings($institution_id, $_POST);
+            $saved = $payrollService->saveTaxPolicySettings($institution_id, $_POST);
             echo json_encode([
                 'status'  => $saved ? 'success' : 'error',
                 'message' => $saved ? 'Income tax withholding policy saved successfully.' : 'Failed to save income tax policy.'
@@ -137,7 +141,7 @@ try {
 
         case 'save_sessi_policy':
             if (isset($_POST['enable_sessi']) && !isset($_POST['policy_name'])) {
-                $saved = $payrollService->savePayrollSettings($institution_id, $_POST);
+                $saved = $payrollService->saveTaxPolicySettings($institution_id, $_POST);
                 echo json_encode([
                     'status'  => $saved ? 'success' : 'error',
                     'message' => $saved ? 'SESSI settings saved successfully.' : 'Failed to save SESSI settings.'

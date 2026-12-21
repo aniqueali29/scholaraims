@@ -66,7 +66,7 @@ test.describe('Academic audience workflow regression', () => {
     await page.goto('student_management/index.php?module=homework.php', { waitUntil: 'domcontentloaded' });
     await page.locator('.js-reset-homework-modal').click();
     await expect(page.locator('#homeworkAssignmentForm')).toBeVisible();
-    await expect(page.locator('#homeworkSubmitButton')).toHaveText('Assign Homework');
+    await expect(page.locator('#homeworkSubmitButton')).toHaveText('Create Assignment');
 
     const valid = await findValidAudience(page, '#homeworkAudiencePreview', '#deptTechInput', '#classInput');
     expect(valid).toBe(true);

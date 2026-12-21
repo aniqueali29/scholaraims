@@ -42,8 +42,8 @@ test.describe('Phase 4.4 Track 4.4.3 — Academics & Performance Operations Veri
     await expect(page.locator('#searchInput')).toBeVisible();
     await expect(page.locator('.js-homework-filter').first()).toBeVisible();
 
-    // Open Assign Homework Modal
-    const openModalBtn = page.locator('.js-reset-homework-modal, .floating-add-btn[title="Assign Homework"]').first();
+    // Open Create Assignment Modal
+    const openModalBtn = page.locator('.js-reset-homework-modal, .floating-add-btn[title="Create Assignment"]').first();
     await expect(openModalBtn).toBeVisible();
     await openModalBtn.click();
 

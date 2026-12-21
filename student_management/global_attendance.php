@@ -32,7 +32,13 @@ $active_session_id = (int)($institution['active_session_id'] ?? -1);
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 
 // 3. Permission Check
-if (!checkPermission('attendance_scanning') && !checkPermission('attendance_scan_records') && !checkPermission('attendance')) {
+// The records page shares this endpoint only for its two history requests.
+$historyRequest = $_SERVER['REQUEST_METHOD'] === 'POST'
+    && in_array($_POST['action'] ?? '', ['get_global_attendance_history', 'get_global_attendance_details'], true);
+$canScanAttendance = checkPermission('attendance_scanning');
+$canViewScanRecords = checkPermission('attendance_scan_records');
+if ($historyRequest ? !$canViewScanRecords : !$canScanAttendance) {
+    http_response_code(403);
     if ($isAjax) {
         header('Content-Type: application/json');
         echo json_encode(['success' => false, 'message' => 'Unauthorized']);
@@ -41,13 +47,11 @@ if (!checkPermission('attendance_scanning') && !checkPermission('attendance_scan
     }
     exit;
 }
-$canScanAttendance = checkPermission('attendance_scanning') || checkPermission('attendance');
-$canViewScanRecords = checkPermission('attendance_scan_records') || checkPermission('attendance');
 $canConfigureAttendance = checkPermission('attendance');
-if (!hasInstitutionWideAcademicScope()) {
+if (!hasInstitutionWideScannerScope()) {
     http_response_code(403);
-    if ($isAjax) { header('Content-Type: application/json'); echo json_encode(['success' => false, 'message' => 'Gate scanner access requires institution-wide academic scope.']); }
-    else echo 'Gate scanner access requires institution-wide academic scope.';
+    if ($isAjax) { header('Content-Type: application/json'); echo json_encode(['success' => false, 'message' => 'Gate scanner access requires institution-wide gate scanner scope.']); }
+    else echo 'Gate scanner access requires institution-wide gate scanner scope.';
     exit;
 }
 
@@ -56,7 +60,7 @@ generateCSRFToken();
 $csrf_token = $_SESSION['csrf_token'];
 
 // 5. Initialize Service Layer
-$attendanceService = new AttendanceService($conn, $institution_id, $active_session_id, $user_id, (string)($_SESSION['role'] ?? ''));
+$attendanceService = new AttendanceService($conn, $institution_id, $active_session_id, $user_id, (string)($_SESSION['role'] ?? ''), scannerScope: true);
 $settings = $attendanceService->getGlobalAttendanceSettings();
 
 // Pro Addon Safety Check & WhatsApp Mode Enforcement
@@ -334,6 +338,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     }
 
     // 6.6 Fetch Historical Gate Scanner History
+    if (in_array($action, ['get_global_attendance_history', 'get_global_attendance_details'], true) && !$canViewScanRecords) {
+        http_response_code(403);
+        exit(json_encode(['success' => false, 'message' => 'Scan records permission required.']));
+    }
     if ($action === 'get_global_attendance_history') {
         header('Content-Type: application/json');
         if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {

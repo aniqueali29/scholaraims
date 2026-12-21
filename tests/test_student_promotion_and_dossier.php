@@ -41,7 +41,7 @@ try {
 
     // 3. Create two academic sessions in main institution: 2025 and 2026
     $sess1Name = 'DEV_TEST Session 2025 ' . $suffix;
-    $stmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 0)");
+    $stmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 1)");
     $stmt->bind_param('iss', $mainInstId, $sess1Name, $sess1Name);
     promote_assert($stmt->execute(), 'Failed to create 2025 session');
     $sess2025Id = (int)$stmt->insert_id;
@@ -49,7 +49,7 @@ try {
     $stmt->close();
 
     $sess2Name = 'DEV_TEST Session 2026 ' . $suffix;
-    $stmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 1)");
+    $stmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 0)");
     $stmt->bind_param('iss', $mainInstId, $sess2Name, $sess2Name);
     promote_assert($stmt->execute(), 'Failed to create 2026 session');
     $sess2026Id = (int)$stmt->insert_id;
@@ -85,6 +85,16 @@ try {
     // 5. Configure Authoritative Classes & Sections & create 2 test students in 2025 session
     $class1 = 'DEV_Class_1_' . $suffix;
     $class2 = 'DEV_Class_2_' . $suffix;
+    $stmt=$conn->prepare('INSERT INTO academic_classes (institution_id,class_name,academic_year_no,sequence_no,is_active) VALUES (?,?,1,1,1),(?,?,2,2,1)');
+    $stmt->bind_param('isis',$mainInstId,$class1,$mainInstId,$class2);
+    $stmt->execute();
+    $stmt->close();
+    $actor='DEV_TEST_registrar_'.$suffix.'@example.invalid';
+    $stmt=$conn->prepare("INSERT INTO users(institution_id,name,username,email,password,role,is_verified) VALUES (?,'DEV_TEST Registrar',?,?,?,'admin',1)");
+    $password=password_hash(bin2hex(random_bytes(24)),PASSWORD_DEFAULT);
+    $stmt->bind_param('isss',$mainInstId,$actor,$actor,$password);
+    $stmt->execute();
+    $stmt->close();
 
     $cStmt = $conn->prepare("INSERT INTO academic_class_sections (institution_id, class_name, section, is_active) VALUES (?, ?, 'A', 1), (?, ?, 'C', 1), (?, ?, 'A', 1), (?, ?, 'B', 1)");
     $cStmt->bind_param('isisisis', $mainInstId, $class1, $mainInstId, $class1, $mainInstId, $class2, $mainInstId, $class2);
@@ -103,7 +113,7 @@ try {
         'department_id' => $deptId,
         'technology_id' => $techId,
         'session_id' => $sess2025Id,
-    ], [], null, false, 'dev-test-admin@example.invalid');
+    ], [], null, false, $actor);
     promote_assert(($res1['status'] ?? '') === 'success', 'Failed to create student 1: ' . ($res1['message'] ?? ''));
 
     $stmt = $conn->prepare("SELECT id FROM students WHERE institution_id = ? AND roll_no = ?");
@@ -123,7 +133,7 @@ try {
         'department_id' => $deptId,
         'technology_id' => $techId,
         'session_id' => $sess2025Id,
-    ], [], null, false, 'dev-test-admin@example.invalid');
+    ], [], null, false, $actor);
     promote_assert(($res2['status'] ?? '') === 'success', 'Failed to create student 2: ' . ($res2['message'] ?? ''));
 
     $stmt = $conn->prepare("SELECT id FROM students WHERE institution_id = ? AND roll_no = ?");
@@ -133,22 +143,27 @@ try {
     $studentIds[] = $s2Id;
     $stmt->close();
 
+    // Open the next session only after both students have registered.
+    $stmt=$conn->prepare('UPDATE academic_sessions SET is_active=(id=?) WHERE institution_id=? AND id IN (?,?)');
+    $stmt->bind_param('iiii',$sess2026Id,$mainInstId,$sess2025Id,$sess2026Id);
+    promote_assert($stmt->execute() && $stmt->affected_rows===2,'Session rollover failed');
+    $stmt->close();
     // 6. Execute bulk promote:
     // 6a. Negative test: Foreign session rejection guard (P1)
-    $foreignPromoRes = $service->bulkPromote([$s1Id], 'promote', $class2, 'B', $foreignSessId, 'dev-test-admin@example.invalid');
+    $foreignPromoRes = $service->bulkPromote([$s1Id], 'promote', $class2, 'B', $foreignSessId, $actor);
     promote_assert(($foreignPromoRes['status'] ?? '') === 'error', 'bulkPromote unexpectedly allowed foreign academic session');
     promote_assert(stripos($foreignPromoRes['message'] ?? '', 'Invalid target academic session') !== false, 'Expected invalid target session error message');
 
     // 6b. Promote Student 1 to class2, section B, Session 2026
-    $promoteRes = $service->bulkPromote([$s1Id], 'promote', $class2, 'B', $sess2026Id, 'dev-test-admin@example.invalid');
+    $promoteRes = $service->bulkPromote([$s1Id], 'promote', $class2, 'B', $sess2026Id, $actor);
     promote_assert(($promoteRes['status'] ?? '') === 'success', 'bulkPromote failed for student 1: ' . ($promoteRes['message'] ?? ''));
 
     // 6c. Graduate Student 2
-    $gradRes = $service->bulkPromote([$s2Id], 'graduate', null, null, null, 'dev-test-admin@example.invalid');
+    $gradRes = $service->bulkPromote([$s2Id], 'graduate', null, null, null, $actor);
     promote_assert(($gradRes['status'] ?? '') === 'success', 'bulkPromote graduate failed for student 2: ' . ($gradRes['message'] ?? ''));
 
     // 6d. Re-admit Student 2 into class1, section C, Session 2026 (P2)
-    $readmitRes = $service->bulkPromote([$s2Id], 'readmit', $class1, 'C', $sess2026Id, 'dev-test-admin@example.invalid');
+    $readmitRes = $service->bulkPromote([$s2Id], 'readmit', $class1, 'C', $sess2026Id, $actor);
     promote_assert(($readmitRes['status'] ?? '') === 'success', 'bulkPromote readmit failed for student 2: ' . ($readmitRes['message'] ?? ''));
 
     // 7. Verify updated records in database
@@ -238,6 +253,10 @@ try {
         $conn->query("DELETE FROM academic_sessions WHERE id IN ($in)");
     }
     if ($mainInstId > 0) {
+        $stmt=$conn->prepare('DELETE FROM users WHERE institution_id=? AND email=?');
+        $stmt->bind_param('is',$mainInstId,$actor);
+        $stmt->execute();
+        $stmt->close();
         $conn->query("DELETE FROM academic_class_sections WHERE institution_id = $mainInstId AND class_name LIKE 'DEV_Class_%'");
         $conn->query("DELETE FROM academic_classes WHERE institution_id = $mainInstId AND class_name LIKE 'DEV_Class_%'");
     }

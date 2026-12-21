@@ -29,7 +29,7 @@ renderPageHeader([
     'subtitle' => 'Generate and print bulk QR codes and sticker sheets for enrolled students.',
     'breadcrumb' => [
         ['label' => 'Dashboard', 'html' => '<a href="dashboard_home.php" class="text-decoration-none text-muted">Dashboard</a>'],
-        ['label' => 'Registration & Examinations', 'html' => '<span class="text-muted">Registration &amp; Examinations</span>'],
+        ['label' => 'Academic', 'html' => '<span class="text-muted">Academic</span>'],
         ['label' => 'Bulk QR Generator']
     ],
     'actions' => $qrHeaderActions,

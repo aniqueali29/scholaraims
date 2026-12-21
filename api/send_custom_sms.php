@@ -17,14 +17,17 @@ header('Content-Type: application/json');
 requireLogin(null, true, ['status' => 'error', 'message' => 'Unauthorized access']);
 
 if (($_SESSION['role'] ?? '') === 'student') {
+    http_response_code(403);
     exit(json_encode(['status' => 'error', 'message' => 'Unauthorized access']));
 }
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    header('Allow: POST');
+    http_response_code(405);
     exit(json_encode(['status' => 'error', 'message' => 'Invalid request method']));
 }
 
-if (empty($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'] ?? '', $_POST['csrf_token'])) {
+if (!verifyCSRFToken()) {
     http_response_code(403);
     exit(json_encode(['status' => 'error', 'message' => 'Invalid security token']));
 }
@@ -37,7 +40,7 @@ if (!$institutionCheck['approved']) {
 $institution = $institutionCheck['institution'];
 $GLOBALS['institution'] = $institution;
 
-if (!checkPermission('announcements')) {
+if (!checkPermission('announcements') || !checkPermission('announcement_write')) {
     http_response_code(403);
     exit(json_encode(['status' => 'error', 'message' => 'Announcement sending permission required']));
 }

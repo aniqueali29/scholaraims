@@ -4,6 +4,11 @@
  * Refactored Orchestrator Controller (Step 87)
  */
 
+$requestedPage = str_replace('-', '_', strtolower(basename((string)($_GET['module'] ?? ''))));
+if (in_array($requestedPage, ['exam_results','exam_results.php','exam_results_ajax','exam_results_ajax.php'], true)) {
+    require __DIR__ . '/exam_results.php';
+}
+
 ob_start();
 require_once __DIR__ . '/../includes/bootstrap.php';
 require_once __DIR__ . '/../includes/license_helper.php';
@@ -13,6 +18,13 @@ require_once __DIR__ . '/../includes/BackupService.php';
 
 // REQUIRE LOGIN
 requireLogin($_SERVER['REQUEST_URI'] ?? null);
+
+// Return the legacy rollup through the finance controller before SPA redirects.
+if (in_array($requestedPage, ['finance_dashboard', 'finance_dashboard.php'], true)
+    && ($_GET['action'] ?? '') === 'export_finance_rollup') {
+    require __DIR__ . '/finance_dashboard.php';
+    exit;
+}
 
 // Direct standalone printable slips escape hatch: render direct printable document without app shell
 if (isset($_GET['action']) && $_GET['action'] === 'print_slips') {
@@ -54,19 +66,15 @@ if (PHP_SAPI !== 'cli' && empty($_GET['ajax']) && (!isset($_SERVER['HTTP_X_REQUE
   // Legacy finance-dashboard redirection
   $reqMod = basename($_GET['module'] ?? '');
   if (in_array($reqMod, ['finance_dashboard.php', 'finance_dashboard'], true)) {
-    if (isset($_GET['action']) && $_GET['action'] === 'export_finance_rollup') {
-      // Let it pass through so finance_dashboard.php handles CSV export
-    } else {
-      $cleanQuery = $_GET;
-      unset($cleanQuery['module']);
-      $cleanQuery['view'] = 'finance';
-      if (empty($cleanQuery['mode'])) {
-        $cleanQuery['mode'] = 'executive';
-      }
-      $qs = '?' . http_build_query($cleanQuery);
-      header('Location: ' . getAppBaseUrl() . 'dashboard' . $qs, true, 302);
-      exit;
+    $cleanQuery = $_GET;
+    unset($cleanQuery['module']);
+    $cleanQuery['view'] = 'finance';
+    if (empty($cleanQuery['mode'])) {
+      $cleanQuery['mode'] = 'executive';
     }
+    $qs = '?' . http_build_query($cleanQuery);
+    header('Location: ' . getAppBaseUrl() . 'dashboard' . $qs, true, 302);
+    exit;
   }
   // Redirect standalone fee report slugs (e.g. /daily-cash) to canonical /fee-reports/{slug}
   $reqSlug = preg_replace('/\.php$/i', '', $reqMod);
@@ -137,6 +145,11 @@ if ($isGenericDashboardLanding && !$isAjaxRequest && !$hasStandardDashboard) {
   }
   if (checkPermission('exam_students')) {
     header('Location: ' . getAppBaseUrl() . 'students?context=examination', true, 302);
+    exit;
+  }
+  if (empty($_SESSION['impersonation']) &&
+      (checkPermission('academic_policy_view') || checkPermission('exam_marks_enter'))) {
+    header('Location: ' . getAppBaseUrl() . 'academic-policies', true, 302);
     exit;
   }
 }

@@ -45,7 +45,7 @@ foreach (['morning', 'evening', 'weekend'] as $shiftKey) {
         'subtitle' => 'Configure the institutional roll number pattern and sequence counters.',
         'breadcrumb' => [
             ['label' => 'Dashboard', 'html' => '<a href="dashboard_home.php" class="text-decoration-none text-muted">Dashboard</a>'],
-            ['label' => 'Registration & Examinations', 'html' => '<span class="text-muted">Registration &amp; Examinations</span>'],
+            ['label' => 'Settings', 'html' => '<span class="text-muted">Settings</span>'],
             ['label' => 'Roll Number Settings']
         ]
     ]);

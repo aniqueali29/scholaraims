@@ -156,6 +156,17 @@ runTestCase("Case 7: validateAndNormalizeUrl() unit audit", function() {
 });
 
 echo "\n=================================================================\n";
+runTestCase('Signed domain matches controller normalization without changing the installation host', function () {
+    $normalize = new ReflectionMethod(LicenseHelper::class, 'verificationDomain');
+    foreach (['localhost:34871' => 'localhost', '127.0.0.1:8080' => '127.0.0.1',
+              'WWW.School.Example:443' => 'school.example', 'school.example' => 'school.example'] as $host => $expected) {
+        $_SERVER['HTTP_HOST'] = $host;
+        if ($normalize->invoke(null, LicenseHelper::getHost()) !== $expected || LicenseHelper::getHost() !== $host) {
+            return false;
+        }
+    }
+    return true;
+});
 echo "RESULT: $passCount passed, $failCount failed\n";
 echo "=================================================================\n";
 

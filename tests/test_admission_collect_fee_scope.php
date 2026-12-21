@@ -40,18 +40,22 @@ admission_collect_scope_assert((string)($defaultRow['Default'] ?? '') === '0', '
 
 $page = file_get_contents(__DIR__ . '/../student_management/admission_collect_fees.php') ?: '';
 $pageJs = file_get_contents(__DIR__ . '/../student_management/assets/js/admission_collect_fees.js') ?: '';
+admission_collect_scope_assert(str_contains($page, 'Application form fee paid.') && str_contains($page, 'Academic fees paid:') && !str_contains($page, 'This voucher is fully paid.'), 'Form fee and academic fees are identified separately');
+admission_collect_scope_assert(str_contains($page, 'if ($canCollectStudentInvoices && ($form[') && str_contains($page, '->getEligibility((int)$form['), 'Academic details use the admission gate only for authorized collectors');
+admission_collect_scope_assert(str_contains($page, 'Payment recorded. Receipt #') && str_contains($page, 'Check bank reconciliation before collecting again.'), 'Bank claims and captured payment receipts have distinct notices');
 $transferService = file_get_contents(__DIR__ . '/../includes/AdmissionTransferService.php') ?: '';
 admission_collect_scope_assert(strpos($page, 'getTransferTypeForInvoice') !== false, 'Admission collect invoice guard delegates transfer lookup to its service');
 admission_collect_scope_assert(strpos($transferService, "transfer_type IN ('shift', 'technology')") !== false, 'Admission collect service recognizes lifecycle transfer invoices');
 admission_collect_scope_assert(strpos($page, 'admission_collect_form_vouchers_enabled') !== false, 'Admission collect page reads form voucher permission');
 admission_collect_scope_assert(strpos($page, 'admission_collect_shift_transfer_enabled') !== false, 'Admission collect page reads shift transfer permission');
 admission_collect_scope_assert(strpos($page, 'admission_collect_student_invoices_enabled') !== false, 'Admission collect page reads student invoice setting');
-admission_collect_scope_assert(strpos($page, '$canCollectStudentInvoices = $allowStudentInvoiceCollection && checkPermission(\'fee_payment_collect\')') !== false, 'Student invoice collection requires both the setting and payment RBAC permission');
+admission_collect_scope_assert(str_contains($page, '$canCollectStudentInvoices = $manualCollectionAvailable && $allowStudentInvoiceCollection && checkPermission(\'fee_payment_collect\')'), 'Student invoice collection requires manual collection, desk settings and payment RBAC permission');
 admission_collect_scope_assert(strpos($page, '$invoiceCollectionAllowed') !== false, 'Configured standard invoices can pass the Admission desk scope guard');
 admission_collect_scope_assert(strpos($page, '$feeService->recordPayment(') !== false, 'Admission collect page uses centralized invoice payment recording');
 admission_collect_scope_assert(strpos($page, 'name="action" value="find_fee"') !== false && strpos($page, 'retryCreditByReceiptCode') !== false, 'Emergency voucher search uses a CSRF-protected automatic credit-link action');
 admission_collect_scope_assert(strpos($page, "json_encode(['status' => 'redirect', 'redirect' => \$redirect])") !== false && strpos($page, 'data-native-submit') === false, 'Voucher searches and collections use the SPA AJAX redirect contract without full page submissions');
-admission_collect_scope_assert(substr_count($page, 'data-ajax-self') === 6 && strpos($page, 'assets/js/admission_collect_fees.js') !== false, 'Every Collect Fees form is owned by the module AJAX controller');
+preg_match_all('/<form\b[^>]*>/i', $page, $deskForms);
+admission_collect_scope_assert(count($deskForms[0]) >= 7 && !array_filter($deskForms[0], static fn(string $tag): bool => !str_contains($tag, 'data-ajax-self')) && str_contains($page, 'assets/js/admission_collect_fees.js'), 'Every Collect Fees form is owned by the module AJAX controller');
 admission_collect_scope_assert(strpos($pageJs, "document.addEventListener('submit'") !== false && strpos($pageJs, 'event.preventDefault()') !== false && strpos($pageJs, "window.loadModule(redirect") !== false, 'Collect Fees submits through AJAX and refreshes through SPA navigation');
 admission_collect_scope_assert(strpos($page, "student_management/admission_collect_fees.php") !== false && strpos($pageJs, 'withAjax(controllerEndpoint())') !== false, 'Collect Fees AJAX posts to the physical controller instead of the pretty shell route');
 admission_collect_scope_assert(strpos($page, "checkPermission('emergency_receipt_reconcile')") !== false, 'Automatic emergency credit linking requires reconciliation permission');

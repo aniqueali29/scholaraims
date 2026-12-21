@@ -56,6 +56,27 @@ test.describe('Phase 8 — Real Browser Finance Regression Pack', () => {
     await expect(page.locator('#scrollStatPosted')).toBeVisible();
     await expect(page.locator('#scrollStatExceptions')).toBeVisible();
     await expect(page.locator('#bankScrollBatchesTable')).toBeVisible();
+    await expect(page.locator('#bankClaimsViewTab')).toBeVisible();
+    await page.locator('#bankClaimsViewTab').click();
+    await expect(page.locator('#bankClaimsRegisterCard')).toBeVisible();
+    await expect(page.locator('#bankClaimsRegisterBody')).not.toContainText('Unable to load');
+    await expect(page.locator('#bankClaimsRegisterCard')).toContainText('A claim is not a payment');
+    const claimsTable = page.locator('#bankClaimsRegisterCard .bank-table-responsive');
+    await expect(claimsTable).toHaveCSS('max-height', 'none');
+    const claimsOverflow = await claimsTable.evaluate(node => ({
+      clientHeight: node.clientHeight,
+      scrollHeight: node.scrollHeight,
+      overflowY: getComputedStyle(node).overflowY,
+    }));
+    expect(claimsOverflow.scrollHeight).toBeLessThanOrEqual(claimsOverflow.clientHeight + 1);
+    expect(claimsOverflow.overflowY).not.toBe('scroll');
+    await page.setViewportSize({ width: 390, height: 844 });
+    const searchBox = await page.locator('#searchBankClaims').boundingBox();
+    const statusBox = await page.locator('#bankClaimsStatusFilter').boundingBox();
+    expect(searchBox?.width || 0).toBeGreaterThan(300);
+    expect(statusBox?.width || 0).toBeGreaterThan(300);
+    await page.locator('#bankBatchesViewTab').click();
+    await expect(page.locator('#bankScrollBatchesTable')).toBeVisible();
 
     errorMonitor.assertNoErrors('40.01 Bank Reconciliation Workspace');
   });

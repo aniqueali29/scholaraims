@@ -103,9 +103,9 @@ test.describe('Post-Import Production Smoke Tests', () => {
     errorMonitor.assertNoErrors('Smoke 05 Payroll Screen');
   });
 
-  test('Smoke 06: Exam Results & Roster Screen Loads Cleanly', async ({ page }) => {
+  test('Smoke 06: Academic Policies Screen Loads Cleanly', async ({ page }) => {
     const errorMonitor = new ErrorMonitor(page);
-    await page.goto('student_management/exam_results.php', { waitUntil: 'domcontentloaded' });
+    await page.goto('academic-policies?workspace=overview', { waitUntil: 'domcontentloaded' });
     await page.locator('#page-loader').waitFor({ state: 'detached', timeout: 8000 }).catch(() => {});
 
     const bodyContent = await page.content();

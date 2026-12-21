@@ -31,7 +31,10 @@ if (!$can_manage) {
 }
 
 $daybookService = new DaybookService($conn, $institution_id, (int)($_SESSION['user_id'] ?? 0));
-$daybookService->ensureDefaultVoucherTypes();
+// A read-only visit or denied POST must never create accounting records.
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && !isset($_GET['action']) && checkPermission('daybook_config')) {
+    $daybookService->ensureDefaultVoucherTypes();
+}
 
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
@@ -46,6 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json');
 
     $action = trim($_POST['action'] ?? '');
+    requirePageAction('daybook', $action);
 
     // Strict CSRF verification for all state mutations
     if (in_array($action, ['save_account', 'save_voucher_type', 'post_voucher', 'save_account_mapping'], true)) {
@@ -222,4 +226,4 @@ $isAjax = isset($_GET['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && s
 
 require_once(__DIR__ . '/views/daybook/daybook_layout.php');
 
-ob_end_flush();
+if (ob_get_level() > 0) ob_end_flush();

@@ -59,7 +59,7 @@ test('missing admission details draft preserves disabled academic fields and cle
     '    window.__admissionDraftTest = { saveEditStudentDraft, scheduleEditStudentDraft, clearEditStudentDraft, restoreEditStudentDraft };\n\n    function setEditEmailAvailability'
   );
   await page.route('**/draft-test.js', route => route.fulfill({ contentType: 'application/javascript', body: source }));
-  await page.addScriptTag({ url: 'http://localhost/scholaraims/draft-test.js' });
+  await page.addScriptTag({ url: new URL('draft-test.js', test.info().project.use.baseURL).href });
 
   await page.locator('#edit_address').fill('Draft address');
   await page.locator('#edit_ssc_roll_no').fill('SSC-DRAFT-1');

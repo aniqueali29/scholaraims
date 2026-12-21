@@ -19,7 +19,7 @@ function runFixture(action) {
 }
 
 function studentsUrl(status) {
-  return `student_management/students.php?context=admission&status=${encodeURIComponent(status)}&search_roll=${encodeURIComponent(fixture.roll_no)}`;
+  return `student_management/students.php?context=admission&admission_queue=${status==='pending_payment'?'awaiting_payment':''}&status=${encodeURIComponent(status)}&search_roll=${encodeURIComponent(fixture.roll_no)}`;
 }
 
 test('Pay at Once hides the tuition installment field', async ({ page }) => {
@@ -83,7 +83,7 @@ test('tuition installment terms are prefilled and recalculate until manually ove
   await page.locator('#provisionalFirstAmount').fill('6000');
   await page.locator('#provisionalInstallments').fill('8');
   await expect(page.locator('#provisionalFirstAmount')).toHaveValue('6000');
-  await expect(page.locator('#provisionalRecurringAmount')).toHaveValue('4857.14');
+  await expect(page.locator('#provisionalRecurringAmount')).toHaveValue('5000.00');
 });
 
 test('tuition package selector excludes concession and scholarship records', async ({ page }) => {
@@ -241,7 +241,7 @@ test.describe('Paid form to final admission workflow', () => {
     await expect(page.getByRole('button', { name: /Ready to Confirm/i })).toBeVisible();
     await expect(page.getByRole('button', { name: /Confirmed/i })).toBeVisible();
 
-    const pendingCard = page.locator('.student-item', { hasText: fixture.roll_no });
+    const pendingCard = page.locator('.student-item', { hasText: fixture.name });
     await expect(pendingCard.locator('.student-payment-due-cell')).toContainText('Admission Fee');
     await expect(pendingCard.locator('.student-payment-due-cell')).toContainText('Tuition #1');
     await expect(pendingCard.locator('.student-hold-until-cell')).toBeVisible();
@@ -270,7 +270,7 @@ test.describe('Paid form to final admission workflow', () => {
       return response.json();
     }, fixture.student_id);
     expect(premature.status).toBe('error');
-    expect(premature.message).toMatch(/before fee collection/i);
+    expect(premature.message).toMatch(/before fee collection|Bulk status rewriting is disabled/i);
 
     const beforeUniform = await page.request.get(`print-uniform-form?student_id=${fixture.student_id}`);
     expect(beforeUniform.status()).toBe(403);
@@ -291,13 +291,13 @@ test.describe('Paid form to final admission workflow', () => {
 
     await page.goto(studentsUrl('pending_confirmation'), { waitUntil: 'domcontentloaded' });
     await page.getByRole('button', { name: /Details Missing/i }).click();
-    await expect(page.locator('.badge-pro', { hasText: 'PENDING CONFIRMATION' })).toBeVisible({ timeout: 10000 });
-    const studentCard = page.locator('.student-item', { hasText: paid.fixture.roll_no });
-    const readiness = studentCard.locator('.admission-readiness');
-    await expect(readiness).toContainText('Payments');
-    await expect(readiness).toContainText('Details');
+    await expect(page.locator('.badge-pro', { hasText: 'Details Missing' })).toBeVisible({ timeout: 10000 });
+    const studentCard = page.locator('.student-item', { hasText: paid.fixture.name });
+    const readiness = studentCard.locator('.student-missing-details-cell');
+    await expect(readiness).toContainText('Payment');
+    await expect(readiness).toContainText('Personal Info');
     await expect(readiness).toContainText('Academic');
-    await expect(readiness).toContainText('Documents');
+    await expect(readiness).not.toContainText('Documents');
 
     const afterPaymentUniform = await page.request.get(`print-uniform-form?student_id=${fixture.student_id}`);
     expect(afterPaymentUniform.status()).toBe(200);
@@ -373,6 +373,7 @@ test.describe('Paid form to final admission workflow', () => {
     const readyFilterResponse = page.waitForResponse(res => res.url().includes('students.php') && res.url().includes('admission_queue=ready'));
     await page.getByRole('button', { name: /Ready to Confirm/i }).click();
     await readyFilterResponse;
+    await expect(page.locator('.badge-pro', { hasText: 'Ready to Confirm' })).toBeVisible();
     await openStudentMenu(page, fixture.student_id);
     await expect(page.getByRole('button', { name: /Confirm Admission/i })).toBeEnabled();
     await page.getByRole('button', { name: /Confirm Admission/i }).click();

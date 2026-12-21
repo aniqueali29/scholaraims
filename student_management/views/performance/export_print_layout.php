@@ -49,7 +49,7 @@
                     <th class="text-center">Class</th>
                     <th width="80" class="text-center">Exam Avg</th>
                     <th width="80" class="text-center">Quiz Avg</th>
-                    <th width="80" class="text-center">HW Avg</th>
+                    <th width="80" class="text-center">Assignment Avg</th>
                     <th width="100" class="text-center bg-primary bg-opacity-10">Weighted Index</th>
                 </tr>
             </thead>
@@ -83,7 +83,7 @@
         </table>
         
         <div class="mt-4 text-center text-muted small">
-            Calculated Weights: Exams 60% | Quizzes 25% | Homework 15%
+            Calculated Weights: Exams 60% | Quizzes 25% | Assignments 15%
         </div>
     </div>
 

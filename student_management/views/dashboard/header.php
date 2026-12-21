@@ -151,9 +151,9 @@ $viewMeta = match($dashView) {
                 <button type="button" 
                         class="hero-action-btn" 
                         data-dashboard-module="homework.php"
-                        title="Create and Assign Homework">
+                        title="Create Assignment">
                     <i class="fas fa-book-reader"></i>
-                    <span>Assign Homework</span>
+                    <span>Create Assignment</span>
                 </button>
                 <?php endif; ?>
 

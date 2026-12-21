@@ -110,7 +110,7 @@ test.describe('Phase 2.3 — Timetable teacher workflows', () => {
   test('20.02: teacher conflicts and blocked-teacher submissions are rejected', async ({ page }) => {
     const base = {
       technology_id: fixture.technologyId,
-      section: '',
+      section: 'A',
       day: 'Thursday',
       start_time: '11:00',
       end_time: '12:00',
@@ -151,7 +151,7 @@ test.describe('Phase 2.3 — Timetable teacher workflows', () => {
       class_name: fixture.mainClass,
       subject_id: fixture.mainSubjectId,
       staff_id: fixture.defaultTeacherId,
-      section: '',
+      section: 'A',
       day: 'Saturday',
       start_time: '13:00',
       end_time: '14:00',

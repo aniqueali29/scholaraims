@@ -148,11 +148,8 @@
         // 2. Check for form submission
         const form = input.closest('form');
         if (form && form.id === 'filterForm') {
-            if (typeof $ !== 'undefined') {
-                $(form).trigger('submit');
-            } else {
-                form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-            }
+            // Notify native and delegated form handlers before any browser navigation.
+            form.requestSubmit();
             return;
         }
 
@@ -166,19 +163,10 @@
             window.fetchStudents(1);
             return;
         }
-        if (id === 'searchInput' || id === 'homeworkSearchInput') {
-            if (typeof window.loadHomeworkList === 'function') {
-                window.loadHomeworkList(1);
-                return;
-            }
-            if (typeof window.loadOnlineClasses === 'function') {
-                window.loadOnlineClasses(1);
-                return;
-            }
-            if (typeof window.loadQuizzes === 'function') {
-                window.loadQuizzes(1);
-                return;
-            }
+        if (id === 'searchInput') {
+            if (input.closest('.homework-page-wrap')) return window.filterHomeworkList?.();
+            if (input.closest('.online-classes-page-wrap')) return window.loadOnlineClasses?.(1);
+            if (input.closest('.quizzes-page-wrap')) return window.loadQuizzes?.(1);
         }
         if (id === 'invoiceSearchInput' && typeof window.filterInvoices === 'function') {
             window.filterInvoices();
@@ -192,7 +180,7 @@
             window.filterQuizResults();
             return;
         }
-        if (id === 'logSearchInput' || id === 'record-search' || id === 'g-table-search') {
+        if (id === 'g-table-search') {
             if (typeof window.triggerGlobalAttendanceFilter === 'function') {
                 window.triggerGlobalAttendanceFilter();
                 return;
@@ -212,32 +200,13 @@
         // 1. Check for form reset or submit
         const form = input.closest('form');
         if (form && form.id === 'filterForm') {
-            if (typeof $ !== 'undefined') {
-                $(form).trigger('submit');
-            } else {
-                form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-            }
+            // Notify native and delegated form handlers before any browser navigation.
+            form.requestSubmit();
             return;
         }
 
         // 2. Execute module specific reset handlers if available
         const id = input.id;
-
-        if (typeof window.filterHomeworkList === 'function') {
-            window.filterHomeworkList();
-        }
-        if (typeof window.filterQuizList === 'function') {
-            window.filterQuizList();
-        }
-        if (typeof window.filterOnlineClassesList === 'function') {
-            window.filterOnlineClassesList();
-        }
-        if (typeof window.filterSubmissions === 'function') {
-            window.filterSubmissions();
-        }
-        if (typeof window.filterQuizResults === 'function') {
-            window.filterQuizResults();
-        }
 
         if (id === 'staffSearchInput' && typeof window.loadStaffList === 'function') {
             window.loadStaffList(1, undefined, undefined, '');
@@ -255,18 +224,8 @@
             }
         }
 
-        if (id === 'searchInput' || id === 'homeworkSearchInput') {
-            if (document.querySelector('.homework-item') || document.querySelector('#homeworkTable')) {
-                if (typeof window.filterHomeworkList === 'function') {
-                    window.filterHomeworkList();
-                }
-            } else if (typeof window.loadOnlineClasses === 'function' && document.querySelector('#onlineClassesTable, .online-classes-card')) {
-                window.loadOnlineClasses(1);
-                return;
-            } else if (typeof window.loadQuizzes === 'function' && document.querySelector('#quizzesTable, .quiz-item')) {
-                window.loadQuizzes(1);
-                return;
-            }
+        if (['searchInput', 'subSearchInput', 'quizStudentSearch'].includes(id)) {
+            return triggerSearchExecution(input);
         }
 
         if (id === 'invoiceSearch' || id === 'invoiceSearchInput') {
@@ -280,12 +239,13 @@
             }
         }
 
-        if (id === 'subjectSearchInput' && typeof window.loadSubjects === 'function') {
-            window.loadSubjects();
+        if (id === 'staffLibSearch') return window.applyStaffLibFilters?.();
+        if (id === 'subjectSearch') {
+            input.dispatchEvent(new Event('search', { bubbles: true }));
             return;
         }
 
-        if (id === 'logSearchInput' || id === 'record-search' || id === 'g-table-search') {
+        if (id === 'g-table-search') {
             if (typeof window.triggerGlobalAttendanceFilter === 'function') {
                 window.triggerGlobalAttendanceFilter();
                 return;

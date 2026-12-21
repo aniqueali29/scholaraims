@@ -113,6 +113,12 @@ try {
 
     // Students in Tenant A
     $classA = 'Class-A-' . $suffix;
+    $stmt = $conn->prepare('INSERT INTO academic_classes(institution_id,class_name,academic_year_no,sequence_no,is_active) VALUES (?,?,1,1,1)');
+    foreach ([$tenantA,$tenantB] as $fixtureTenant) {
+        $stmt->bind_param('is',$fixtureTenant,$classA);
+        $stmt->execute();
+    }
+    $stmt->close();
     $secA = 'A';
     $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, department_id, technology_id, roll_no, name, class_name, section, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active')");
     $r1 = 'R1-' . $suffix; $n1 = 'Student One ' . $suffix;
@@ -167,22 +173,22 @@ try {
     acad_test_assert($schemeId > 0, "Scheme ID must be positive.");
 
     // Add Categories: Midterm (30%), Final Exam (50%)
-    $cat1 = GradingSetupService::addCategory($conn, $tenantA, $schemeId, 'Midterm Exam', 30.0, 'Simple Average');
+    $cat1 = GradingSetupService::addCategory($conn, $tenantA, $schemeId, 'Midterm Exam', 30.0, 'Simple Average', $adminUserA);
     acad_test_assert(($cat1['status'] ?? '') === 'success', "Failed to add category 1.");
 
-    $cat2 = GradingSetupService::addCategory($conn, $tenantA, $schemeId, 'Final Exam', 50.0, 'Simple Average');
+    $cat2 = GradingSetupService::addCategory($conn, $tenantA, $schemeId, 'Final Exam', 50.0, 'Simple Average', $adminUserA);
     acad_test_assert(($cat2['status'] ?? '') === 'success', "Failed to add category 2.");
 
     // Attempt to activate with partial weight (80%) -> must be rejected
-    $partialAct = GradingSetupService::updateGradingSchemeStatus($conn, $tenantA, $schemeId, 'Active');
+    $partialAct = GradingSetupService::updateGradingSchemeStatus($conn, $tenantA, $schemeId, 'Active', $adminUserA);
     acad_test_assert(($partialAct['status'] ?? '') === 'error', "Scheme with 80% total weight must not be activatable.");
 
     // Add remaining 20% Category
-    $cat3 = GradingSetupService::addCategory($conn, $tenantA, $schemeId, 'Homework & Quizzes', 20.0, 'Simple Average');
+    $cat3 = GradingSetupService::addCategory($conn, $tenantA, $schemeId, 'Homework & Quizzes', 20.0, 'Simple Average', $adminUserA);
     acad_test_assert(($cat3['status'] ?? '') === 'success', "Failed to add category 3.");
 
     // Activate with 100% total weight -> must succeed
-    $fullAct = GradingSetupService::updateGradingSchemeStatus($conn, $tenantA, $schemeId, 'Active');
+    $fullAct = GradingSetupService::updateGradingSchemeStatus($conn, $tenantA, $schemeId, 'Active', $adminUserA);
     acad_test_assert(($fullAct['status'] ?? '') === 'success', "Scheme with 100% total weight must activate cleanly.");
 
     $cats = GradingSetupService::getCategories($conn, $tenantA, $schemeId);
@@ -198,8 +204,15 @@ try {
     // Verify Scoped Grading Scheme Resolution (Class & Technology Precision)
     $scheme2Res = GradingSetupService::createGradingScheme($conn, $tenantA, 'Vocational Track ' . $suffix, $adminUserA);
     $schemeId2 = (int)($scheme2Res['id'] ?? 0);
-    GradingSetupService::addCategory($conn, $tenantA, $schemeId2, 'Practical Exam', 100.0, 'Simple Average');
-    GradingSetupService::updateGradingSchemeStatus($conn, $tenantA, $schemeId2, 'Active');
+    GradingSetupService::addCategory($conn, $tenantA, $schemeId2, 'Practical Exam', 100.0, 'Simple Average', $adminUserA);
+    GradingSetupService::updateGradingSchemeStatus($conn, $tenantA, $schemeId2, 'Active', $adminUserA);
+
+    $auditCheck = $conn->prepare("SELECT COUNT(*) FROM audit_events WHERE institution_id=? AND actor_user_id=?
+        AND actor_category='admin' AND action_code IN ('GRADING_CATEGORY_CREATED','GRADING_SCHEME_STATUS_UPDATED')");
+    $auditCheck->bind_param('ii', $tenantA, $adminUserA);
+    $auditCheck->execute();
+    acad_test_assert((int)$auditCheck->get_result()->fetch_row()[0] === 6, 'Expected four category and two status records attributed to the admin.');
+    $auditCheck->close();
 
     // Create Student 3 in Tenant A, same class, NO technology
     $rA3 = 'RA3-' . $suffix; $nA3 = 'Student General ' . $suffix;
@@ -292,14 +305,23 @@ try {
     acad_test_assert((int)$perfRows[0]['student_id'] === $stdA1 && abs((float)$perfRows[0]['marks'] - 85.0) < 0.01, "Student 1 marks mismatch.");
     acad_test_assert((int)$perfRows[1]['student_id'] === $stdA2 && abs((float)$perfRows[1]['marks'] - 92.5) < 0.01, "Student 2 marks mismatch.");
 
-    // Test Out-of-Range (> max_marks 100)
-    $studentServiceA->saveBulkPerformanceConfigurable($eventId, [$stdA1 => 150.0], $emailA);
+    foreach ([150.0, -1, 'bad', '1.234', false, [], INF, NAN] as $invalid) {
+        $batch = $studentServiceA->saveBulkPerformanceConfigurable($eventId, [$stdA1 => 12, $stdA2 => $invalid], $emailA);
+        acad_test_assert($batch['status'] === 'error', 'Invalid mixed batch was accepted.');
+    }
     $chkStmt = $conn->prepare("SELECT marks FROM performance WHERE assessment_event_id = ? AND student_id = ?");
     $chkStmt->bind_param('ii', $eventId, $stdA1);
     $chkStmt->execute();
     $currentMarks = (float)$chkStmt->get_result()->fetch_assoc()['marks'];
     $chkStmt->close();
-    acad_test_assert(abs($currentMarks - 85.0) < 0.01, "Out-of-range mark (150) must not overwrite valid score.");
+    acad_test_assert(abs($currentMarks - 85.0) < 0.01, "Invalid batch changed the first student's score.");
+    $zero = $studentServiceA->saveBulkPerformanceConfigurable($eventId, [$stdA1 => '0', $stdA2 => ' '], $emailA);
+    acad_test_assert($zero['status'] === 'success', 'A zero mark should be accepted.');
+    $check = $conn->prepare("SELECT marks FROM performance WHERE institution_id=? AND assessment_event_id=? AND student_id IN (?,?) ORDER BY student_id");
+    $check->bind_param('iiii', $tenantA, $eventId, $stdA1, $stdA2);
+    $check->execute();
+    acad_test_assert(array_map('floatval', array_column($check->get_result()->fetch_all(MYSQLI_ASSOC), 'marks')) === [0.0, 92.5], 'Zero or blank handling failed.');
+    $check->close();
 
     // Test Score Overwrite (Update)
     $studentServiceA->saveBulkPerformanceConfigurable($eventId, [$stdA1 => 88.0], $emailA);
@@ -336,7 +358,7 @@ try {
     acad_test_assert(!empty($portalPerf['exams']), "Portal exam history must not be empty.");
     acad_test_assert(($portalPerf['exams'][0]['subject_name'] ?? '') === $subjNameActive, "Portal exam subject name mismatch.");
 
-    $overview = PerformanceService::getStudentPerformanceOverview($conn, $stdA1);
+    $overview = PerformanceService::getStudentPerformanceOverview($conn, $stdA1, $tenantA);
     acad_test_assert(!empty($overview['exams']), "Performance overview exam list must not be empty.");
     echo "  [PASS] Student dossier, portal performance, and academic metrics assembled cleanly\n";
 
@@ -475,6 +497,7 @@ try {
     echo "--- Case 7: Quiz Management & Question Banking ---\n";
     $quizService = new QuizService($conn, $tenantA, $sessA, $adminUserA);
 
+    $conn->query("SET time_zone = '" . date('P') . "'");
     $qStart = new DateTimeImmutable('+5 minutes');
     $qEnd = new DateTimeImmutable('+2 hours');
 
@@ -493,7 +516,7 @@ try {
         'total_marks'        => 20.0,
         'shuffle_questions'  => 1,
         'shuffle_options'    => 1,
-        'violation_limit'    => 3
+        'violation_limit'    => 2
     ];
 
     $questions = [
@@ -662,7 +685,7 @@ try {
     acad_test_assert($foundHistSubj, "Archived subject must remain visible in student performance dossier.");
 
     // 5. Performance History & Portal retains archived subject
-    $perfOverview = PerformanceService::getStudentPerformanceOverview($conn, $stdA1);
+    $perfOverview = PerformanceService::getStudentPerformanceOverview($conn, $stdA1, $tenantA);
     acad_test_assert(!empty($perfOverview['exams']), "Performance overview exam list must not be empty.");
     acad_test_assert(($perfOverview['exams'][0]['subject_name'] ?? '') === $subjNameActive, "Performance overview must preserve archived subject name.");
     acad_test_assert(abs((float)$perfOverview['exams'][0]['marks'] - 88.0) < 0.01, "Performance overview marks mismatch.");
@@ -745,6 +768,10 @@ try {
         $conn->query("DELETE FROM grading_schemes WHERE institution_id = {$tenantA}");
         $conn->query("DELETE FROM subjects WHERE institution_id = {$tenantA}");
         $conn->query("DELETE FROM students WHERE institution_id = {$tenantA}");
+        $stmt = $conn->prepare('DELETE FROM academic_classes WHERE institution_id=?');
+        $stmt->bind_param('i',$tenantA);
+        $stmt->execute();
+        $stmt->close();
         $conn->query("DELETE FROM users WHERE institution_id = {$tenantA}");
         $conn->query("DELETE FROM technologies WHERE dept_id IN (SELECT id FROM departments WHERE institution_id = {$tenantA})");
         $conn->query("DELETE FROM departments WHERE institution_id = {$tenantA}");
@@ -754,6 +781,10 @@ try {
     if ($tenantB > 0) {
         $conn->query("DELETE FROM subjects WHERE institution_id = {$tenantB}");
         $conn->query("DELETE FROM students WHERE institution_id = {$tenantB}");
+        $stmt = $conn->prepare('DELETE FROM academic_classes WHERE institution_id=?');
+        $stmt->bind_param('i',$tenantB);
+        $stmt->execute();
+        $stmt->close();
         $conn->query("DELETE FROM academic_sessions WHERE institution_id = {$tenantB}");
         $conn->query("DELETE FROM institutions WHERE id = {$tenantB}");
     }

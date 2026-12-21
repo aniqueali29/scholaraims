@@ -9,7 +9,7 @@ const screenshotDir = path.join(root, 'playwright/screenshots');
 
 const loaders = [
   ['Provisional Admission Modal', 'showProvisionalAdmissionDetails'],
-  ['Performance Student Picker', 'showPerformanceStudentPicker'],
+  ['Student profile', 'showStudentProfile'],
   ['Permanent-delete Dependency Preview', 'showPermanentDeleteDependencies'],
   ['Student Scan Result', 'showStudentScanResult'],
   ['Assigned Staff Members', 'showAssignedStaffMembers'],

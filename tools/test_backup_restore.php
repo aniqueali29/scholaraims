@@ -6,8 +6,17 @@
  * 2. Restores it into a clean temporary database `scholaraims_restore_test`.
  * 3. Compares all critical metrics and table counts between production and restored db.
  * 
- * Usage: php tools/test_backup_restore.php
+ * Usage: php tools/test_backup_restore.php --with-backup-restore
  */
+
+if (PHP_SAPI !== 'cli' || !in_array('--with-backup-restore', $argv, true) || in_array('--source-only', $argv, true)) {
+    if (PHP_SAPI === 'cli') {
+        fwrite(STDERR, "Restore drill disabled. Verify the isolated database configuration before using --with-backup-restore.\n");
+    } else {
+        http_response_code(403);
+    }
+    exit(2);
+}
 
 define('SUPPRESS_ERROR_HANDLER', true);
 require_once __DIR__ . '/../connection/db_config.php';

@@ -686,8 +686,9 @@
     await window.SAOfflineAttendance.initialize();
     startupState.hidden = true;
     scanner.hidden = false;
+    if (location.hash === '#needs-review') showRecords('review');
     await keepScreenAwake();
-    input.focus({ preventScroll: true });
+    if (location.hash !== '#needs-review') input.focus({ preventScroll: true });
   })().catch(error => {
     setDeviceHealth('danger', 'STARTUP FAILED');
     startupState.hidden = true;

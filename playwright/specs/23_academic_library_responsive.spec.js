@@ -28,7 +28,7 @@ test.describe('Phase 3.3 — Academic and Library responsive layouts', () => {
 
       await openModule(page, 'departments.php', width);
       await expect(page.locator('.sa-module-page')).toContainText('Academic Programs');
-      await expect(page.locator('#departments-stats-container .ec-metric')).toHaveCount(4);
+      await expect(page.locator('#departments-stats-container .ec-metric')).toHaveCount(8);
       if (width === 320) {
         expect(await page.locator('#departments-stats-container').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(1);
       }

@@ -128,7 +128,7 @@ for ($i = 1; $i <= 55; $i++) {
 $pendingTitle = $prefix . 'Pending_With_Large_Balance';
 $pendingToken = hash('sha256', $pendingTitle);
 $pendingConsumer = 'RPT-PENDING-' . substr(hash('sha256', $prefix), 0, 6);
-$stmt = $conn->prepare('INSERT INTO fee_invoices (institution_id, session_id, student_id, title, due_date, total_amount, paid_amount, discount_amount, status, consumer_number, token, created_at) VALUES (?, ?, ?, ?, ?, 9000000, 0, 1000000, \'unpaid\', ?, ?, ?)');
+$stmt = $conn->prepare('INSERT INTO fee_invoices (institution_id, session_id, student_id, title, due_date, total_amount, paid_amount, discount_amount, status, consumer_number, token, created_at) VALUES (?, ?, ?, ?, ?, 8000000, 0, 1000000, \'unpaid\', ?, ?, ?)');
 $stmt->bind_param('iiisssss', $institutionId, $sessionId, $studentId, $pendingTitle, $reportDate, $pendingConsumer, $pendingToken, $createdAt);
 if (!$stmt->execute()) fail('Could not create pending report fixture.');
 $stmt->close();

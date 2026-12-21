@@ -422,6 +422,43 @@
             });
     }
 
+    function removeBrandAsset(btn) {
+        var type = btn.dataset.brandType;
+        var label = btn.dataset.brandLabel || 'branding image';
+        var run = function() {
+            btn.disabled = true;
+            var fd = new FormData();
+            fd.append('ajax_brand_remove', type);
+            fd.append('csrf_token', iphCsrfToken());
+
+            fetch('institution_profile.php', { method: 'POST', body: fd })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (!data.success) {
+                        btn.disabled = false;
+                        if (typeof showToast === 'function') showToast(data.message, 'error');
+                        return;
+                    }
+                    if (typeof showToast === 'function') showToast(data.message, 'success');
+                    if (typeof loadModule === 'function') {
+                        loadModule('institution_profile.php');
+                    } else {
+                        window.location.reload();
+                    }
+                })
+                .catch(function() {
+                    btn.disabled = false;
+                    if (typeof showToast === 'function') showToast('Unable to restore the default image. Please try again.', 'error');
+                });
+        };
+
+        if (typeof window.smartConfirm === 'function') {
+            window.smartConfirm('Use Default Branding', 'Remove the custom ' + label + ' and restore the ScholarAIMS default?', run);
+        } else {
+            run();
+        }
+    }
+
     function ipPreviewLogo(input) {
         if (!input.files || !input.files[0]) return;
         var r = new FileReader();
@@ -546,6 +583,10 @@
 
         $(document).on('change.institutionProfile', '#ipFaviconInput', function() {
             if (typeof ipPreviewFavicon === 'function') ipPreviewFavicon(this);
+        });
+
+        $(document).on('click.institutionProfile', '.js-brand-remove', function() {
+            removeBrandAsset(this);
         });
 
         $(document).on('click.institutionProfile', '#btnStaffManagement', function() {

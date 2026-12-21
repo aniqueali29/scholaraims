@@ -112,6 +112,12 @@ try {
     $rollB = 'R-B-' . substr($suffix, 0, 4);
     $clsA = 'Class_10A';
     $clsB = 'Class_10B';
+    $stmt = $conn->prepare('INSERT INTO academic_classes(institution_id,class_name,academic_year_no,sequence_no,is_active) VALUES (?, ?, 10, 10, 1)');
+    foreach ([[$tenantA,$clsA],[$tenantB,$clsB]] as [$institution,$className]) {
+        $stmt->bind_param('is',$institution,$className);
+        $stmt->execute();
+    }
+    $stmt->close();
 
     $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, name, email, username, roll_no, class_name, section, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'A', 'active')");
     $stmt->bind_param('iisssss', $tenantA, $sessA, $uNameA, $uEmailA, $uUserA, $rollA, $clsA);
@@ -126,26 +132,26 @@ try {
     $stmt->close();
 
     // Seed Attendance Records
-    $stmt = $conn->prepare("INSERT INTO global_attendance (institution_id, student_id, att_date, status, checkin_time) VALUES (?, ?, '2026-09-01', 'present', '08:00:00')");
-    $stmt->bind_param('ii', $tenantA, $studentA);
+    $stmt = $conn->prepare("INSERT INTO global_attendance (institution_id, student_id, session_id, att_date, status, checkin_time) VALUES (?, ?, ?, '2026-09-01', 'present', '08:00:00')");
+    $stmt->bind_param('iii', $tenantA, $studentA, $sessA);
     $stmt->execute();
     $stmt->close();
 
-    $stmt = $conn->prepare("INSERT INTO global_attendance (institution_id, student_id, att_date, status, checkin_time) VALUES (?, ?, '2026-09-01', 'absent', NULL)");
-    $stmt->bind_param('ii', $tenantB, $studentB);
+    $stmt = $conn->prepare("INSERT INTO global_attendance (institution_id, student_id, session_id, att_date, status, checkin_time) VALUES (?, ?, ?, '2026-09-01', 'absent', NULL)");
+    $stmt->bind_param('iii', $tenantB, $studentB, $sessB);
     $stmt->execute();
     $stmt->close();
 
     // Seed Fee Invoices with Secure Tokens
     $tokenA = bin2hex(random_bytes(16)); // 32 chars
     $tokenB = bin2hex(random_bytes(16)); // 32 chars
-    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, student_id, title, total_amount, paid_amount, status, due_date, token, consumer_number) VALUES (?, ?, 'September Tuition A', 5000.00, 0.00, 'unpaid', '2026-09-15', ?, '10001')");
+    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, student_id, title, total_amount, paid_amount, status, due_date, token, consumer_number, challan_sequence_no, created_at) VALUES (?, ?, 'September Tuition A', 5000.00, 0.00, 'unpaid', '2026-09-15', ?, '10001', 41, '2026-09-01')");
     $stmt->bind_param('iis', $tenantA, $studentA, $tokenA);
     $stmt->execute();
     $invA = (int)$stmt->insert_id;
     $stmt->close();
 
-    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, student_id, title, total_amount, paid_amount, status, due_date, token, consumer_number) VALUES (?, ?, 'September Tuition B', 6000.00, 0.00, 'unpaid', '2026-09-15', ?, '10002')");
+    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, student_id, title, total_amount, paid_amount, status, due_date, token, consumer_number, challan_sequence_no, created_at) VALUES (?, ?, 'September Tuition B', 6000.00, 0.00, 'unpaid', '2026-09-15', ?, '10002', 42, '2026-09-01')");
     $stmt->bind_param('iis', $tenantB, $studentB, $tokenB);
     $stmt->execute();
     $invB = (int)$stmt->insert_id;
@@ -195,6 +201,14 @@ try {
     $quizB = (int)$stmt->insert_id;
     $stmt->close();
 
+    $stmt = $conn->prepare("INSERT INTO quiz_questions(quiz_id,question_text,option_a,option_b,option_c,option_d,correct_option,marks)
+        SELECT id,'DEV_TEST Question','One','Two','Three','Four','A',20 FROM quizzes WHERE institution_id=? AND id=?");
+    foreach ([[$tenantA,$quizA],[$tenantB,$quizB]] as [$institution,$quizId]) {
+        $stmt->bind_param('ii',$institution,$quizId);
+        $stmt->execute();
+    }
+    $stmt->close();
+
     // Seed Notifications
     $notifServiceA = new StudentNotificationService($conn, $tenantA);
     $notifServiceA->notifyAudience('quiz', $quizA, 'New Quiz Assigned', 'Quiz A1 is now available.', 'quizzes', ['class_name' => $clsA, 'section' => 'A'], $sessA);
@@ -221,7 +235,7 @@ try {
     // 1. Student Attendance History Scoping
     // -------------------------------------------------------------------------
     echo "[Case 1] Testing Student Attendance History Scoping...\n";
-    $attServiceA = new AttendanceService($conn, $tenantA);
+    $attServiceA = new AttendanceService($conn, $tenantA, $sessA);
     $attSummaryA = $attServiceA->getStudentAttendanceSummary($studentA, 'daily', 1, 50);
     sp_assert((int)($attSummaryA['stats']['total_days'] ?? 0) === 1, "Student A attendance summary should have 1 record");
     sp_assert((int)($attSummaryA['stats']['present'] ?? 0) === 1, "Student A should have 1 present day");
@@ -254,7 +268,7 @@ try {
     $challanA = $feeServiceA->getPrintChallanData($tokenA, $studentA, true, ['id' => $tenantA]);
     sp_assert(!empty($challanA), "Student A failed to retrieve own print challan data");
     sp_assert((int)($challanA['data']['invoice_id'] ?? 0) === $invA, "Invoice ID mismatch in challan data");
-    sp_assert(($challanA['data']['voucher_no'] ?? '') === '2026 - ' . str_pad((string)$invA, 6, '0', STR_PAD_LEFT), "Tenant A challan serial pattern mismatch");
+    sp_assert(($challanA['data']['voucher_no'] ?? '') === '2026 - 000041', "Tenant A challan serial pattern mismatch");
     sp_assert(count($challanA['copies'] ?? []) === 3, "Tenant A challan copy labels were not applied");
     sp_assert(($challanA['line_item_padding'] ?? 0) === 9, "Tenant A challan line padding was not applied");
 
@@ -440,6 +454,10 @@ try {
     if ($tenantA > 0) {
         $conn->query("DELETE hs FROM homework_submissions hs JOIN homework h ON hs.homework_id = h.id WHERE h.institution_id = {$tenantA}");
         $conn->query("DELETE FROM homework WHERE institution_id = {$tenantA}");
+        $stmt = $conn->prepare('DELETE qq FROM quiz_questions qq JOIN quizzes q ON q.id=qq.quiz_id WHERE q.institution_id=?');
+        $stmt->bind_param('i',$tenantA);
+        $stmt->execute();
+        $stmt->close();
         $conn->query("DELETE FROM quizzes WHERE institution_id = {$tenantA}");
         $conn->query("DELETE FROM subjects WHERE institution_id = {$tenantA}");
         $conn->query("DELETE FROM student_notifications WHERE student_id IN (SELECT id FROM students WHERE institution_id = {$tenantA})");
@@ -447,6 +465,10 @@ try {
         $conn->query("DELETE FROM global_attendance WHERE institution_id = {$tenantA}");
         $conn->query("DELETE FROM reg_submissions WHERE session_id IN (SELECT id FROM academic_sessions WHERE institution_id = {$tenantA})");
         $conn->query("DELETE FROM students WHERE institution_id = {$tenantA}");
+        $stmt = $conn->prepare('DELETE FROM academic_classes WHERE institution_id = ?');
+        $stmt->bind_param('i',$tenantA);
+        $stmt->execute();
+        $stmt->close();
         $conn->query("DELETE FROM users WHERE institution_id = {$tenantA}");
         $conn->query("DELETE FROM academic_sessions WHERE institution_id = {$tenantA}");
         $conn->query("DELETE FROM institutions WHERE id = {$tenantA}");
@@ -454,6 +476,10 @@ try {
     if ($tenantB > 0) {
         $conn->query("DELETE hs FROM homework_submissions hs JOIN homework h ON hs.homework_id = h.id WHERE h.institution_id = {$tenantB}");
         $conn->query("DELETE FROM homework WHERE institution_id = {$tenantB}");
+        $stmt = $conn->prepare('DELETE qq FROM quiz_questions qq JOIN quizzes q ON q.id=qq.quiz_id WHERE q.institution_id=?');
+        $stmt->bind_param('i',$tenantB);
+        $stmt->execute();
+        $stmt->close();
         $conn->query("DELETE FROM quizzes WHERE institution_id = {$tenantB}");
         $conn->query("DELETE FROM subjects WHERE institution_id = {$tenantB}");
         $conn->query("DELETE FROM student_notifications WHERE student_id IN (SELECT id FROM students WHERE institution_id = {$tenantB})");
@@ -461,6 +487,10 @@ try {
         $conn->query("DELETE FROM global_attendance WHERE institution_id = {$tenantB}");
         $conn->query("DELETE FROM reg_submissions WHERE session_id IN (SELECT id FROM academic_sessions WHERE institution_id = {$tenantB})");
         $conn->query("DELETE FROM students WHERE institution_id = {$tenantB}");
+        $stmt = $conn->prepare('DELETE FROM academic_classes WHERE institution_id = ?');
+        $stmt->bind_param('i',$tenantB);
+        $stmt->execute();
+        $stmt->close();
         $conn->query("DELETE FROM users WHERE institution_id = {$tenantB}");
         $conn->query("DELETE FROM academic_sessions WHERE institution_id = {$tenantB}");
         $conn->query("DELETE FROM institutions WHERE id = {$tenantB}");

@@ -14,7 +14,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
             <div class="d-flex align-items-center text-muted small mb-2">
                 <i class="fas fa-home me-2"></i> Home 
                 <i class="fas fa-chevron-right mx-2 text-muted homework-breadcrumb-icon"></i> <?php echo htmlspecialchars($class_name); ?>
-                <i class="fas fa-chevron-right mx-2 text-muted homework-breadcrumb-icon"></i> Homework
+                <i class="fas fa-chevron-right mx-2 text-muted homework-breadcrumb-icon"></i> Assignments
             </div>
         </div>
     </div>

@@ -28,7 +28,7 @@ test.describe('Phase 3 — SPA Navigation & Module Integrity', () => {
     { name: 'Timetables', file: 'timetables.php', expectedSelector: '#module-content, .timetable-grid, .card, form' },
     { name: 'Subjects', file: 'subjects.php', expectedSelector: '#module-content, table, .subject-card, .card' },
     { name: 'Departments', file: 'departments.php', expectedSelector: '#module-content, .dept-card, .department-grid, .card' },
-    { name: 'Homework', file: 'homework.php', expectedSelector: '#module-content, .homework-card, table, .card' },
+    { name: 'Assignments', file: 'homework.php', expectedSelector: '#module-content, .homework-card, table, .card' },
     { name: 'Quizzes', file: 'quizzes.php', expectedSelector: '#module-content, .quiz-card, table, .card' },
     { name: 'Assessment Setup', file: 'grading_setup.php', expectedSelector: '#gradingTabs, #schemesContainer' },
     { name: 'Performance', file: 'performance.php', expectedSelector: '#module-content, .performance-container, table, .card' },
@@ -43,6 +43,10 @@ test.describe('Phase 3 — SPA Navigation & Module Integrity', () => {
       const auth = new AuthHelper(page);
       const errorMonitor = new ErrorMonitor(page);
 
+      // Wait for the initial dashboard before asking the router to reload it.
+      if (mod.file === 'dashboard_home.php') {
+        await expect(page.locator('#module-content .db-wrap')).toBeVisible({ timeout: 15000 });
+      }
       // Trigger SPA module navigation
       const navSuccess = await page.evaluate(async (targetModule) => {
         if (typeof window['loadModule'] === 'function') {
@@ -231,35 +235,31 @@ test.describe('Phase 3 — SPA Navigation & Module Integrity', () => {
     await expect(logout).toBeVisible();
   });
 
-  test('02.SPA: Staff access cards are grouped by category', async ({ page }) => {
+  test('02.SPA: Add Staff and Manage Access share the same permission hierarchy', async ({ page }) => {
     await page.goto('staff-management', { waitUntil: 'domcontentloaded' });
-    const modal = page.locator('#manageAccessModal');
-    await expect(modal).toBeAttached({ timeout: 15000 });
-    await modal.evaluate((element) => {
-      element.style.display = 'block';
-      element.classList.add('show');
-    });
-    await expect(modal).toBeVisible();
-    await expect(modal.locator('.staff-permission-category')).toHaveCount(10);
-    const permissionCards = modal.locator('.staff-access-card');
-    expect(await permissionCards.count()).toBeGreaterThanOrEqual(65);
-    const permissionValues = await permissionCards.locator('input[type="checkbox"]').evaluateAll((inputs) =>
-      inputs.map((input) => input.value).filter(Boolean)
-    );
-    expect(new Set(permissionValues).size).toBe(permissionValues.length);
-    await expect(modal.locator('.staff-permission-category-title')).toHaveText([
-      'Academic & Learning',
-      'Attendance',
-      'Admissions & Lifecycle',
-      'Registration & Examinations',
-      'Library',
-      'Finance & Payroll',
-      'Academic Setup',
-      'Communication',
-      'Administration & Security',
-      'Dashboards',
+    const editor = page.locator('#addStaffForm [data-permission-editor]');
+    const access = page.locator('#manageAccessModal [data-permission-editor]');
+    await expect(editor).toBeAttached({ timeout: 15000 });
+    const values = root => root.locator('.access-perm').evaluateAll(inputs => inputs.map(input => input.value));
+    const grants = await values(editor);
+    expect(grants.length).toBeGreaterThanOrEqual(65);
+    expect(new Set(grants).size).toBe(grants.length);
+    expect(await values(access)).toEqual(grants);
+    await page.evaluate(() => window.openAddStaffModal());
+    await page.locator('#add-permissions-tab-btn').click();
+    await expect(editor).not.toHaveAttribute('inert');
+    await expect(editor.locator('.access-list h6')).toHaveText([
+      'Dashboards', 'Academic', 'Attendance', 'Learning', 'Admissions & Lifecycle',
+      'Finance & Payroll', 'Online Admissions', 'Registration & Examinations',
+      'Library', 'Communication', 'Administration & Security',
     ]);
-    await modal.locator('.staff-permission-jump', { hasText: 'Finance & Payroll' }).click();
-    await expect(modal.locator('.staff-permission-category-title', { hasText: 'Finance & Payroll' })).toBeInViewport();
+    const section = editor.locator('[data-permission-section]');
+    if (await section.isVisible()) await section.selectOption({ label: 'Finance & Payroll' });
+    else await editor.getByRole('button', { name: /Finance & Payroll/ }).click();
+    await expect(editor.getByRole('heading', { name: 'Finance & Payroll' })).toBeVisible();
+    const original = await access.locator('.access-perm:checked').count();
+    await editor.locator('[data-checked="0"]').click();
+    await expect(editor.locator('.access-perm:checked')).toHaveCount(0);
+    await expect(access.locator('.access-perm:checked')).toHaveCount(original);
   });
 });

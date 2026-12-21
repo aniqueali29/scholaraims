@@ -74,7 +74,7 @@ try {
     $conn->query("UPDATE institutions SET active_session_id = {$sessB} WHERE id = {$tenantB}");
 
     // Admin User for Tenant A
-    $stmt = $conn->prepare("INSERT INTO users (institution_id, username, email, password, role) VALUES (?, ?, ?, 'hash', 'super_admin')");
+    $stmt = $conn->prepare("INSERT INTO users (institution_id, name, email, password, role) VALUES (?, ?, ?, 'hash', 'super_admin')");
     $uNameA = 'admin_att_' . strtolower($suffix);
     $stmt->bind_param('iss', $tenantA, $uNameA, $emailA);
     $stmt->execute();

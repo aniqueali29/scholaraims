@@ -1565,7 +1565,7 @@
 
     // --- CREATE SINGLE INVOICE ---
     let searchTimer = null;
-    window.filterStudents = function(input) {
+    window.filterFeeStudents = function(input) {
         const q = input.value;
         const list = document.getElementById('stdMatchList');
         const dropdown = document.getElementById('stdDropdown');
@@ -1591,7 +1591,7 @@
                     data.forEach(s => {
                         const li = document.createElement('li');
                         li.className = 'list-group-item list-group-item-action cursor-pointer';
-                        li.addEventListener('click', () => window.selectStudent(s.id, s.name, s.class_name, s.roll_number));
+                        li.addEventListener('click', () => window.selectFeeStudent(s.id, s.name, s.class_name, s.roll_number));
                         const safeName = escapeHtml(s.name);
                         const safeClass = escapeHtml(s.class_name);
                         const safeRoll = escapeHtml(s.roll_number);
@@ -1609,7 +1609,7 @@
         }, 300);
     };
 
-    window.selectStudent = function(id, name, cls, roll) {
+    window.selectFeeStudent = function(id, name, cls, roll) {
         const inp = document.getElementById('stdSearchInput');
         if (inp) inp.value = name + ' (Roll: ' + roll + ')';
         const hiddenInp = document.getElementById('hiddenStudentId');
@@ -1784,6 +1784,8 @@
     window.submitPayment = function(e) {
         e.preventDefault();
         const btn = e.target.querySelector('button[type="submit"]');
+        if (btn?.disabled) return;
+        const unconfirmed = 'Payment not confirmed. Check payment history and bank reconciliation before retrying.';
         const originalText = btn ? btn.innerHTML : '';
         if (btn) {
             btn.disabled = true;
@@ -1795,10 +1797,16 @@
         fetch('fees.php?ajax=1', { method: 'POST', body: fd })
         .then(parseFeeResponse)
         .then(d => {
-            if (d.new_csrf) window.updateCsrfState(d.new_csrf);
-            if (d.status === 'success') {
+            if (d?.new_csrf) window.updateCsrfState(d.new_csrf);
+            const claimId = Number(d?.claim_id);
+            const receiptId = Number(d?.payment_id);
+            const isClaim = Number.isSafeInteger(claimId) && claimId > 0;
+            if (d?.status === 'success' && (isClaim || (Number.isSafeInteger(receiptId) && receiptId > 0))) {
                 if (fm.payModal) fm.payModal.hide();
-                if (typeof showToast === 'function') showToast(d.message || 'Payment recorded successfully', 'success');
+                const message = isClaim
+                    ? 'Bank claim #' + claimId + '. ' + (d.message || 'Check bank reconciliation before collecting again.')
+                    : 'Receipt #' + receiptId + '. ' + (d.message || 'Payment recorded.');
+                if (typeof showToast === 'function') showToast(message, isClaim ? 'warning' : 'success');
                 if (typeof loadModule === 'function') loadModule('fees.php');
                 else window.location.reload();
             } else {
@@ -1806,7 +1814,7 @@
                     btn.disabled = false;
                     btn.innerHTML = originalText;
                 }
-                if (typeof showToast === 'function') showToast(d.message || 'Error recording payment', 'danger');
+                if (typeof showToast === 'function') showToast(d?.status === 'error' && d.message ? d.message + ' ' + unconfirmed : unconfirmed, 'danger');
             }
         })
         .catch(err => {
@@ -1815,6 +1823,7 @@
                 btn.innerHTML = originalText;
             }
             console.error(err);
+            if (typeof showToast === 'function') showToast(unconfirmed, 'danger');
         });
     };
 
@@ -2472,14 +2481,14 @@
         document.addEventListener('input', function(e) {
             if (e.target.matches('#planItemsContainer .plan-item-amt') && typeof window.recalcPlanTotal === 'function') window.recalcPlanTotal();
             if (e.target.matches('[data-fees-input="reset-fee-dropdown"]')) window.resetFeeDropdown(e.target);
-            if (e.target.matches('#stdSearchInput')) window.filterStudents(e.target);
+            if (e.target.matches('[data-fees-submit="submit-create-invoice"] #stdSearchInput')) window.filterFeeStudents(e.target);
             if (e.target.matches('#structuresLiveSearch')) window.applyStructuresLiveFilter();
         });
 
         document.addEventListener('keydown', function(e) {
-            if (!e.target.matches('#stdSearchInput') || e.key !== 'Enter') return;
+            if (!e.target.matches('[data-fees-submit="submit-create-invoice"] #stdSearchInput') || e.key !== 'Enter') return;
             e.preventDefault();
-            window.filterStudents(e.target);
+            window.filterFeeStudents(e.target);
         });
     }
 

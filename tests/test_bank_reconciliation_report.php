@@ -1,9 +1,9 @@
 <?php
 /**
- * ScholarAIMS - Bank Reconciliation Retirement & Safety Test Suite
+ * ScholarAIMS - Active Bank Reconciliation Report & Safety Test Suite
  * Validates:
- * 1. Bank Reconciliation is safely retired from getPaymentReport (returns graceful empty structure)
- * 2. Disabled bank scroll service actions fail safely with clear retirement error messages
+ * 1. Bank Reconciliation is active in getPaymentReport and reports tenant-scoped staged rows
+ * 2. Bank scroll service actions expose the active staged workflow
  * 3. Normal invoice creation, fee payment (bank_transfer), and defaulter reporting remain 100% operational
  * 4. Multi-tenant boundary isolation is strictly preserved across finance reports
  */
@@ -25,6 +25,7 @@ $sessionIds = [];
 $studentIds = [];
 $invoiceIds = [];
 $paymentIds = [];
+$batchIds = [];
 
 $exitCode = 0;
 $passCount = 0;
@@ -43,7 +44,7 @@ function recordFail(string $desc, string $error): void {
     echo "  [FAIL] {$desc} - {$error}\n";
 }
 
-echo "=== Running ScholarAIMS Bank Reconciliation Retirement & Safety Test Suite ===\n";
+echo "=== Running ScholarAIMS Active Bank Reconciliation Report & Safety Test Suite ===\n";
 
 try {
     global $conn;
@@ -141,23 +142,40 @@ try {
     // Update invoice 1 status
     $conn->query("UPDATE fee_invoices SET paid_amount = 5000.00, status = 'paid' WHERE id = {$inv1Id}");
 
+    $sourceHash = hash('sha256', "{$prefix}REPORT_BATCH");
+    $batchStmt = $conn->prepare("INSERT INTO fee_bank_scroll_batches
+        (institution_id, uploaded_by, original_filename, source_sha256, bank_name, statement_date, status, total_rows, matched_rows, posted_rows)
+        VALUES (?, 0, 'DEV_TEST_report.csv', ?, 'DEV_TEST_BANK', '2026-09-02', 'posted', 1, 1, 1)");
+    $batchStmt->bind_param('is', $t1Id, $sourceHash);
+    $batchStmt->execute();
+    $batchId = (int)$conn->insert_id;
+    $batchIds[] = $batchId;
+    $batchStmt->close();
+    $rowStmt = $conn->prepare("INSERT INTO fee_bank_scroll_rows
+        (institution_id, batch_id, `row_number`, reference_no, paid_amount, paid_date, matched_invoice_id, match_status, posted_payment_id)
+        VALUES (?, ?, 1, ?, 5000.00, '2026-09-02', ?, 'posted', ?)");
+    $rowStmt->bind_param('iisii', $t1Id, $batchId, $cons1, $inv1Id, $pay1Id);
+    $rowStmt->execute();
+    $rowStmt->close();
+
     // -------------------------------------------------------------
     // RUN TESTS
     // -------------------------------------------------------------
 
-    // Test 1: getPaymentReport returns safe default empty bank_reconciliation structure without error
-    echo "\n--- Test 1: Safe Empty Bank Reconciliation In Payment Report ---\n";
+    // Test 1: getPaymentReport returns the active bank reconciliation rows
+    echo "\n--- Test 1: Active Bank Reconciliation In Payment Report ---\n";
     $reportT1 = FeeService::getPaymentReport($conn, $t1Id, $s1Id, 'custom', '2026-09-01', '2026-09-30');
     $recon1 = $reportT1['bank_reconciliation'] ?? null;
 
     recon_test_assert($recon1 !== null, "bank_reconciliation key missing from getPaymentReport response");
-    recon_test_assert(is_array($recon1['rows']) && count($recon1['rows']) === 0, "Retired bank_reconciliation should return empty rows array");
-    recon_test_assert($recon1['total_rows'] === 0, "Expected total_rows to be 0 for retired feature");
-    recon_test_assert($recon1['total_batches'] === 0, "Expected total_batches to be 0 for retired feature");
-    recon_test_assert((float)$recon1['total_bank_amount'] === 0.0, "Expected total_bank_amount to be 0.0");
-    recon_test_assert((float)$recon1['total_posted_amount'] === 0.0, "Expected total_posted_amount to be 0.0");
+    recon_test_assert(($recon1['is_retired'] ?? true) === false, "Bank reconciliation must be reported as active");
+    recon_test_assert(is_array($recon1['rows']) && count($recon1['rows']) === 1, "Active report should return its tenant row");
+    recon_test_assert($recon1['total_rows'] === 1, "Expected total_rows to be 1");
+    recon_test_assert($recon1['total_batches'] === 1, "Expected total_batches to be 1");
+    recon_test_assert((float)$recon1['total_bank_amount'] === 5000.0, "Expected total_bank_amount to be 5000.0");
+    recon_test_assert((float)$recon1['total_posted_amount'] === 5000.0, "Expected total_posted_amount to be 5000.0");
     recon_test_assert((float)$recon1['difference_amount'] === 0.0, "Expected difference_amount to be 0.0");
-    recordPass("getPaymentReport returns safe default empty reconciliation structure without querying dormant tables");
+    recordPass("getPaymentReport returns the active tenant-scoped reconciliation row and totals");
 
     // Test 2: Standard collection reporting and defaulter tracking remain 100% functional
     echo "\n--- Test 2: Core Payment Reporting Preserved ---\n";
@@ -174,8 +192,8 @@ try {
     recon_test_assert(count($reportT2['payments']) === 0, "Tenant 2 should have 0 payments");
     recordPass("Tenant 2 payment report is strictly isolated and receives 0 data from Tenant 1");
 
-    // Test 4: Disabled bank scroll service layer actions return safe disabled errors
-    echo "\n--- Test 4: Disabled Service Layer Methods Fail Safely ---\n";
+    // Test 4: Active bank scroll service layer exposes the staged batch
+    echo "\n--- Test 4: Active Service Layer Methods ---\n";
     $feeServiceT1 = new FeeService($conn, $t1Id);
 
     $dummyFile = [
@@ -185,27 +203,63 @@ try {
         'error'    => UPLOAD_ERR_OK,
         'size'     => 100
     ];
-    $uploadRes = $feeServiceT1->uploadBankScroll($dummyFile, 1);
-    recon_test_assert(($uploadRes['status'] ?? '') === 'error', "uploadBankScroll should return error status");
-    recon_test_assert(stripos($uploadRes['message'] ?? '', 'disabled') !== false, "uploadBankScroll error message should indicate disabled feature");
-
     $batchesRes = $feeServiceT1->getBankScrollBatches();
-    recon_test_assert(empty($batchesRes['batches']), "getBankScrollBatches should return empty batches");
-    recon_test_assert($batchesRes['total'] === 0, "getBankScrollBatches should report 0 total");
+    recon_test_assert($batchesRes['total'] === 1, "getBankScrollBatches should report the active batch");
 
-    $batchDetails = $feeServiceT1->getBankScrollBatchDetails(999);
-    recon_test_assert($batchDetails === null, "getBankScrollBatchDetails should return null");
+    $batchDetails = $feeServiceT1->getBankScrollBatchDetails($batchId);
+    recon_test_assert((int)($batchDetails['id'] ?? 0) === $batchId, "getBankScrollBatchDetails should return the tenant batch");
 
-    $batchRows = $feeServiceT1->getBankScrollBatchRows(999);
-    recon_test_assert(empty($batchRows), "getBankScrollBatchRows should return empty array");
+    $batchRows = $feeServiceT1->getBankScrollBatchRows($batchId);
+    recon_test_assert(count($batchRows) === 1 && ($batchRows[0]['match_status'] ?? '') === 'posted', "getBankScrollBatchRows should return the posted row");
 
-    $postRes = $feeServiceT1->postBankScrollRows(999, [1, 2]);
-    recon_test_assert(($postRes['status'] ?? '') === 'error', "postBankScrollRows should return error status");
-    recon_test_assert(stripos($postRes['message'] ?? '', 'disabled') !== false, "postBankScrollRows error message should indicate disabled feature");
+    $exportRes = $feeServiceT1->exportBankScrollExceptions($batchId);
+    recon_test_assert(is_string($exportRes) && str_contains($exportRes, 'Row Number'), "exportBankScrollExceptions should return a CSV export");
+    recordPass("Bank scroll service methods expose the active tenant-scoped batch, rows, and export");
 
-    $exportRes = $feeServiceT1->exportBankScrollExceptions(999);
-    recon_test_assert($exportRes === null, "exportBankScrollExceptions should return null");
-    recordPass("All dormant bank scroll service methods (upload, batch list, rows, post, export) fail safely with disabled responses");
+    // Test 5: full aggregates remain correct when detail rows are truncated and suspense is resolved.
+    echo "\n--- Test 5: Complete Aggregates And Resolved Dispositions ---\n";
+    $largeHash = hash('sha256', "{$prefix}LARGE_REPORT_BATCH");
+    $largeBatch = $conn->prepare("INSERT INTO fee_bank_scroll_batches
+        (institution_id,uploaded_by,original_filename,source_sha256,bank_name,statement_date,status,total_rows)
+        VALUES (?,0,'DEV_TEST_large_report.csv',?,'DEV_TEST_BANK','2026-09-03','reviewed',1001)");
+    $largeBatch->bind_param('is', $t1Id, $largeHash);
+    $largeBatch->execute();
+    $largeBatchId = (int)$conn->insert_id;
+    $batchIds[] = $largeBatchId;
+    $largeBatch->close();
+
+    $duplicateRow = $conn->prepare("INSERT INTO fee_bank_scroll_rows
+        (institution_id,batch_id,`row_number`,reference_no,paid_amount,paid_date,match_status,exception_reason)
+        VALUES (?,?,?,?,1.00,'2026-09-03','duplicate','DEV_TEST duplicate detail row')");
+    for ($rowNo = 1; $rowNo <= 1000; $rowNo++) {
+        $reference = "{$prefix}DUP_{$rowNo}";
+        $duplicateRow->bind_param('iiis', $t1Id, $largeBatchId, $rowNo, $reference);
+        if (!$duplicateRow->execute()) throw new RuntimeException('Unable to create large-report detail fixture.');
+    }
+    $duplicateRow->close();
+
+    $resolvedReference = "{$prefix}CREDITED";
+    $resolvedRow = $conn->prepare("INSERT INTO fee_bank_scroll_rows
+        (institution_id,batch_id,`row_number`,reference_no,paid_amount,paid_date,match_status,exception_reason)
+        VALUES (?,?,1001,?,200.00,'2026-09-03','resolved','Resolved as student credit')");
+    $resolvedRow->bind_param('iis', $t1Id, $largeBatchId, $resolvedReference);
+    $resolvedRow->execute();
+    $resolvedRowId = (int)$conn->insert_id;
+    $resolvedRow->close();
+    $resolvedSuspense = $conn->prepare("INSERT INTO fee_payment_suspense
+        (institution_id,bank_scroll_row_id,external_reference,amount,original_paid_date,status,resolution_type,created_by,resolved_by,resolved_at)
+        VALUES (?,?,?,200.00,'2026-09-03','credited','student_credit',0,0,NOW())");
+    $resolvedSuspense->bind_param('iis', $t1Id, $resolvedRowId, $resolvedReference);
+    $resolvedSuspense->execute();
+    $resolvedSuspense->close();
+
+    $largeReport = FeeReportService::getBankReconciliationReport($conn, $t1Id, '2026-09-01', '2026-09-30');
+    recon_test_assert($largeReport['total_rows'] === 1002 && count($largeReport['rows']) === 1000 && $largeReport['is_truncated'] === true, 'Full totals must not inherit the 1,000-row detail limit');
+    recon_test_assert($largeReport['total_batches'] === 2 && $largeReport['credited_rows'] === 1 && $largeReport['total_credited_amount'] === 200.0, 'Resolved student credit must have an explicit aggregate disposition');
+    recon_test_assert($largeReport['total_bank_amount'] === 5200.0 && $largeReport['difference_amount'] === 0.0, 'Duplicate rows must not inflate economic bank totals or the unresolved difference');
+    $resolvedDetail = array_values(array_filter($largeReport['rows'], static fn(array $row): bool => (int)$row['id'] === $resolvedRowId))[0] ?? [];
+    recon_test_assert(($resolvedDetail['posting_status'] ?? '') === 'credited', 'Resolved student credit must not be labelled pending');
+    recordPass('Complete aggregates, detail truncation, duplicate exclusion, and resolved dispositions are reported accurately');
 
 } catch (Throwable $e) {
     recordFail("Unexpected exception in Bank Reconciliation test suite", $e->getMessage() . "\n" . $e->getTraceAsString());
@@ -213,6 +267,8 @@ try {
     // Teardown test data
     foreach ($institutionIds as $tId) {
         if ($tId > 0) {
+            $conn->query("DELETE FROM fee_bank_scroll_rows WHERE institution_id = {$tId}");
+            $conn->query("DELETE FROM fee_bank_scroll_batches WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM fee_payments WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM fee_invoices WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM students WHERE institution_id = {$tId}");
@@ -223,5 +279,5 @@ try {
     }
 }
 
-echo "\n=== Bank Reconciliation Retirement Test Results: {$passCount} Passed, {$failCount} Failed ===\n";
+echo "\n=== Active Bank Reconciliation Test Results: {$passCount} Passed, {$failCount} Failed ===\n";
 exit($exitCode);

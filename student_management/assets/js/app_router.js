@@ -10,6 +10,9 @@
   window.currentModule = currentModule;
   var activeModuleRequest = null;
   var moduleRequestSerial = 0;
+  let routerPosition = window.history.state?.routerPosition ?? 0;
+  let policyReturn = null;
+  let entryIndex = window.navigation?.currentEntry?.index;
   var forbiddenModules = new Set();
 
   if (typeof window.currentCsrfToken === 'undefined') {
@@ -28,8 +31,10 @@
     'payroll': 'payroll',
     'daybook': 'daybook',
     'admit_card_builder': 'admit-cards',
-    'exam_results': 'exam-results',
-    'exam_results.php': 'exam-results',
+    'homework': 'assignments',
+    'homework_review': 'assignment-review',
+    'academic_policies': 'academic-policies',
+    'academic_policies.php': 'academic-policies',
     'id_card_builder': 'id-cards',
     'qr_generator': 'qr-generator',
     'library_books': 'library-books',
@@ -366,7 +371,7 @@
       return;
     }
     const fallback = nextLink.dataset.module;
-    window.history.replaceState({ module: fallback }, '', getCleanDisplayUrl(fallback));
+    window.history.replaceState({ module: fallback, routerPosition }, '', getCleanDisplayUrl(fallback));
     loadModule(fallback, null, false);
   }
 
@@ -384,6 +389,15 @@
 
   // Function to load modules
   function loadModule(url, element, pushState = true) {
+    const policyPage = document.querySelector('#academic-policies[data-unsaved="1"]');
+    if (policyPage && pushState && typeof window.smartConfirm === 'function') {
+      window.smartConfirm('Leave academic policies?', 'Unsaved edits will be discarded.', () => {
+        if (!policyPage.isConnected) return;
+        policyPage.dataset.unsaved = '0';
+        loadModule(url, element, pushState);
+      });
+      return;
+    }
     const $ = jQuery;
     const requestSerial = ++moduleRequestSerial;
     if (activeModuleRequest && activeModuleRequest.readyState !== 4) {
@@ -480,7 +494,8 @@
         preloadModuleStyles(normalizeModuleCspNonces(response), function (readyResponse) {
           if (requestSerial !== moduleRequestSerial) return;
           if (pendingDisplayUrl) {
-            window.history.pushState({ module: fileUrl }, '', pendingDisplayUrl);
+            window.history.pushState({ module: fileUrl, routerPosition: ++routerPosition }, '', pendingDisplayUrl);
+            entryIndex = window.navigation?.currentEntry?.index;
           }
           clearStaleModuleModals();
           $('#module-content').html(readyResponse);
@@ -526,6 +541,10 @@
           recoverFromForbiddenModule(xhr.responseJSON && xhr.responseJSON.message);
           return;
         }
+        if (xhr.status === 410) {
+          recoverFromForbiddenModule('This page has been retired. Opening an available page.');
+          return;
+        }
         if (xhr.status === 404) {
           renderModuleUnavailable('This module page was not found.');
           return;
@@ -548,6 +567,31 @@
 
   // Handle Back/Forward Browser Buttons
   window.onpopstate = function (event) {
+    // Restore the current entry before asking, so cancellation keeps both the URL and the edited DOM.
+    const nextIndex = window.navigation?.currentEntry?.index;
+    const delta = Number.isInteger(nextIndex) && Number.isInteger(entryIndex)
+      ? nextIndex - entryIndex : event.state?.routerPosition - routerPosition;
+    const policy = document.querySelector('#academic-policies[data-unsaved="1"]');
+    if (policy && Number.isInteger(delta) && typeof window.smartConfirm === 'function') {
+      if (delta) {
+        policyReturn = delta;
+        window.history.go(-delta);
+        return;
+      }
+      if (policyReturn) {
+        const requested = policyReturn;
+        policyReturn = null;
+        window.smartConfirm('Leave academic policies?', 'Unsaved edits will be discarded.', () => {
+          if (!policy.isConnected) return;
+          policy.dataset.unsaved = '0';
+          window.history.go(requested);
+        });
+        return;
+      }
+    }
+    policyReturn = null;
+    entryIndex = nextIndex;
+    routerPosition = event.state?.routerPosition ?? routerPosition;
     if (event.state && event.state.module) {
       loadModule(event.state.module, null, false);
     } else {
@@ -706,7 +750,7 @@
       fileToLoad += (fileToLoad.includes('?') ? '&' : '?') + extraParams.join('&');
     }
 
-    window.history.replaceState({ module: fileToLoad }, '', cleanDisplayUrl);
+    window.history.replaceState({ module: fileToLoad, routerPosition }, '', cleanDisplayUrl);
 
     loadModule(fileToLoad, null, false);
   });

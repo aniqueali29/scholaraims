@@ -48,6 +48,7 @@ matrix_assert(isset($roleCatalog['admission_collect_fees']), "Admission Collect 
 matrix_assert(isset($roleCatalog['admission_reports']), "Admission Reports is independently assignable");
 matrix_assert(isset($roleCatalog['admission_locations']), "Admission Locations is independently assignable");
 matrix_assert(isset($roleCatalog['exam_students']), "Registration & Examination Students is independently assignable");
+matrix_assert(isset($roleCatalog['sbte_correction_request'], $roleCatalog['sbte_correction_review']), "Dispatch request and approval are independently assignable");
 matrix_assert(isset($roleCatalog['exam_students_manage']), "Registration & Examination Students write access is independently assignable");
 matrix_assert(isset($roleCatalog['student_payment_lifecycle_view']), "Student Payment Lifecycle view access is independently assignable");
 matrix_assert(isset($roleCatalog['approve_fee_exemption']), "Fee concession approval is independently assignable");
@@ -92,8 +93,8 @@ $expectedSystemPerms = [
     'accountant'  => 'dashboard_finance,finance,fee_management,expense_management,fee_invoices,fee_invoice_view,fee_invoice_issue,fee_payment_collect,emergency_receipts,emergency_receipt_issue,emergency_receipt_reconcile,fee_invoice_notify,fee_invoice_export,fee_reports,fee_report_export,bank_reconciliation_view,bank_reconciliation_upload,bank_reconciliation_export,accounting_daybook,finance_help,payroll',
     'finance_hod' => 'dashboard_finance,finance,fee_management,expense_management,fee_invoices,fee_invoice_view,fee_invoice_issue,fee_payment_collect,emergency_receipts,emergency_receipt_issue,emergency_receipt_reconcile,fee_invoice_notify,fee_invoice_export,fee_reports,fee_report_export,bank_reconciliation_view,bank_reconciliation_upload,bank_reconciliation_export,accounting_daybook,finance_help,payroll,finance_settings,fee_payment_reverse,fee_payment_date_adjust,admission_form_payment_date_adjust,fee_invoice_discount,fee_invoice_adjust,fee_invoice_delete,fee_plan_configure,approve_fee_exemption,bank_reconciliation_post',
     'operator'    => 'dashboard_admissions,admission_students,registration_records',
-    'admission_officer' => 'dashboard_admissions,admission_students,registration_records,admission_intake,issue_admission_form_voucher,admission_collect_fees,admission_reports,admission_locations,admission_lifecycle,view_lifecycle_history',
-    'admissions_hod' => 'dashboard_admissions,admission_students,registration_records,admission_intake,issue_admission_form_voucher,admission_collect_fees,admission_reports,admission_locations,admission_lifecycle,view_lifecycle_history,delete_admission_form_voucher,override_seat_capacity,freeze_admission,resume_admission,cancel_admission,dropout_student,readmit_student,transfer_student,issue_refund'
+    'admission_officer' => 'dashboard_admissions,admission_students,registration_records,admission_intake,issue_admission_form_voucher,admission_collect_fees,admission_reports,admission_locations,admission_lifecycle,admission_installment_terms,view_lifecycle_history',
+    'admissions_hod' => 'dashboard_admissions,admission_students,registration_records,admission_intake,issue_admission_form_voucher,admission_collect_fees,admission_reports,admission_locations,admission_lifecycle,admission_installment_terms,view_lifecycle_history,delete_admission_form_voucher,override_seat_capacity,freeze_admission,resume_admission,cancel_admission,dropout_student,readmit_student,transfer_student,issue_refund'
 ];
 
 foreach ($expectedSystemPerms as $slug => $expected) {
@@ -153,7 +154,7 @@ foreach (array_keys($roleCatalog) as $permKey) {
 // --- Case 4: Multi-Tenant Custom Role Permissions in Database ---
 echo "--- Case 4: Database-Backed Custom Role Permission Resolution ---\n";
 
-$prefix = 'PERM_TEST_' . time() . '_';
+$prefix = 'DEV_TEST_PERM_' . time() . '_';
 $conn->query("INSERT INTO institutions (institution_name, email, approval_status, plan_type, currency_symbol) VALUES ('{$prefix}Inst', '{$prefix}@test.com', 'approved', 'pro', 'Rs.')");
 $testTenantId = (int)$conn->insert_id;
 matrix_assert($testTenantId > 0, "Created temporary test institution (ID: $testTenantId)");
@@ -161,8 +162,14 @@ matrix_assert(RoleService::seedInitialRoles($conn, $testTenantId), 'Provisioned 
 $staffService = new StaffService($conn);
 matrix_assert($staffService->getRolePermissions($testTenantId, 'admin') === array_keys($staffCatalog), "Admin role defaults expand all canonical permissions for account creation");
 
+$adminEmail = $prefix . 'admin@example.invalid';
+$adminHash = password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT);
+$admin = $conn->prepare("INSERT INTO users(institution_id,name,email,role,password) VALUES (?, 'DEV_TEST_Admin', ?, 'super_admin', ?)");
+$admin->bind_param('iss', $testTenantId, $adminEmail, $adminHash);
+matrix_assert($admin->execute(), 'Seed tenant administrator for role audit events');
+$admin->close();
 $customSlug = 'academic_reg';
-$customRoleRes = RoleService::createRole($conn, $testTenantId, 'Academic Registrar', $customSlug, 'admin@test.com', 'Registrar Officer');
+$customRoleRes = RoleService::createRole($conn, $testTenantId, 'Academic Registrar', $customSlug, $adminEmail, 'Registrar Officer');
 matrix_assert(($customRoleRes['success'] ?? false) === true, "Created custom role 'Academic Registrar'");
 
 // Fetch role id
@@ -175,7 +182,7 @@ matrix_assert($roleId > 0, "Retrieved custom role ID: $roleId");
 
 // Configure permissions on this custom role
 $permsToAssign = ['registration_form', 'registration_records', 'admit_card_builder', 'id_card_builder', 'students'];
-$updRes = RoleService::updatePermissions($conn, $testTenantId, $roleId, $permsToAssign, 'admin@test.com', 'super_admin', ['all'], 'Senior Registrar');
+$updRes = RoleService::updatePermissions($conn, $testTenantId, $roleId, $permsToAssign, $adminEmail, 'super_admin', ['all'], 'Senior Registrar');
 matrix_assert(($updRes['success'] ?? false) === true, "Updated permissions for custom role");
 
 // A NULL user override inherits the role and the access modal must display
@@ -259,8 +266,20 @@ matrix_assert(checkPermission('finance') === false, "Custom role is denied acces
 matrix_assert(checkPermission('audit_logs') === false, "Custom role is denied access to audit_logs");
 matrix_assert(checkPermission('module_management') === false, "Custom role is denied access to module_management");
 
+// A stale session must lose its cached grants if the tenant lookup no longer matches.
+foreach ([0, $testTenantId + 1] as $missingTenant) {
+    unset($GLOBALS['request_perms_refreshed']);
+    $_SESSION['institution_id'] = $missingTenant;
+    $_SESSION['user_id'] = $inheritUserId;
+    $_SESSION['permissions'] = ['all'];
+    unset($GLOBALS['institution']);
+    matrix_assert(!checkPermission('students') && $_SESSION['permissions'] === [],
+        'Missing or mismatched tenant cannot reuse session grants');
+}
+
 // --- Teardown ---
 echo "--- Teardown: Cleaning Test Fixtures ---\n";
+$conn->query("DELETE FROM audit_events WHERE institution_id = $testTenantId");
 $conn->query("DELETE FROM users WHERE institution_id = $testTenantId");
 $conn->query("DELETE FROM staff_departments WHERE institution_id = $testTenantId");
 $conn->query("DELETE FROM roles WHERE institution_id = $testTenantId");

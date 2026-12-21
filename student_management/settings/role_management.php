@@ -4,13 +4,13 @@
  * Thin view controller delegating data seeding & retrieval to RoleService.
  */
 
-require_once('../../includes/security_headers.php');
-require_once('../../connection/db_config.php');
-require_once('../../includes/session_config.php');
-require_once('../../includes/security.php');
-require_once('../../includes/app_context.php');
-require_once('../../includes/RoleService.php');
-require_once('../../includes/DesignationService.php');
+require_once(__DIR__ . '/../../includes/security_headers.php');
+require_once(__DIR__ . '/../../connection/db_config.php');
+require_once(__DIR__ . '/../../includes/session_config.php');
+require_once(__DIR__ . '/../../includes/security.php');
+require_once(__DIR__ . '/../../includes/app_context.php');
+require_once(__DIR__ . '/../../includes/RoleService.php');
+require_once(__DIR__ . '/../../includes/DesignationService.php');
 
 $isAjax = isset($_GET['ajax']) || strtolower((string)($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest';
 requireLogin($_SERVER['REQUEST_URI'] ?? null, $isAjax, ['status' => 'error', 'message' => 'Session expired. Please login again.']);
@@ -40,6 +40,7 @@ $unique_designations_count = $total_designations;
 ?>
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?= file_exists(__DIR__ . '/../assets/css/page_header.css') ? filemtime(__DIR__ . '/../assets/css/page_header.css') : time() ?>">
 <link rel="stylesheet" href="assets/css/responsive_filter_drawer.css?v=<?= file_exists(__DIR__ . '/../assets/css/responsive_filter_drawer.css') ? filemtime(__DIR__ . '/../assets/css/responsive_filter_drawer.css') : time() ?>">
+<link rel="stylesheet" href="assets/css/permission_editor.css?v=<?= filemtime(__DIR__ . '/../assets/css/permission_editor.css') ?>">
 <link rel="stylesheet" href="assets/css/role_management.css?v=<?= file_exists(__DIR__ . '/../assets/css/role_management.css') ? filemtime(__DIR__ . '/../assets/css/role_management.css') : time() ?>">
 
 <div class="sa-module-page" data-csrf-token="<?= htmlspecialchars((string)($_SESSION['csrf_token'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
@@ -53,4 +54,5 @@ $unique_designations_count = $total_designations;
 <?php include(__DIR__ . '/../views/settings/roles/edit_designation_modal.php'); ?>
 <?php include(__DIR__ . '/../views/settings/roles/staff_members_modal.php'); ?>
 
+<script src="assets/js/permission_editor.js?v=<?= filemtime(__DIR__ . '/../assets/js/permission_editor.js') ?>"></script>
 <script src="assets/js/role_management.js?v=<?= file_exists(__DIR__ . '/../assets/js/role_management.js') ? filemtime(__DIR__ . '/../assets/js/role_management.js') : time() ?>"></script>

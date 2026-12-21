@@ -166,7 +166,7 @@ final class FeePaymentOverrideService
             && (int)($state['institution_id'] ?? 0) === $this->institutionId
             && (int)($state['actor_user_id'] ?? 0) === $actorUserId
             && (int)($state['invoice_id'] ?? 0) === $invoiceId
-            && (int)($state['expires'] ?? 0) >= time()
+            && (int)($state['expires'] ?? 0) > time()
             && !empty($state['hash']);
     }
 

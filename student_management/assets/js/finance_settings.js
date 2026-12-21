@@ -109,6 +109,9 @@
     }
 
     bindAjaxForm('voucherBankForm', 'finance_settings.php');
+    bindAjaxForm('manualBankVerificationForm', 'finance_settings.php', function () {
+        setTimeout(() => window.location.reload(), 500);
+    });
     bindAjaxForm('challanPrintForm', 'finance_settings.php');
     bindAjaxForm('dueDateDefaultsForm', 'finance_settings.php');
     bindAjaxForm('accountingPeriodForm', 'finance_settings.php', function () {

@@ -34,9 +34,11 @@ require_once __DIR__ . '/../layout/page_header.php';
         </button>
     </div>
 
+    <?php if (checkPermission('attendance_records')): ?>
     <button type="button" data-attendance-action="load-module" data-module="attendance_records.php" class="btn btn-outline-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm mobile-icon-btn flex-shrink-0" title="Records">
         <i class="fas fa-history me-0 me-md-2"></i><span class="d-none d-md-inline">Records</span>
     </button>
+    <?php endif; ?>
 </div>
 <?php
 $attendanceHeaderActions = ob_get_clean();

@@ -122,6 +122,7 @@
 
     function submitAddStaff(e) {
         e.preventDefault();
+        if (e.target.querySelector('[data-permission-editor]')?.inert) return;
         e.stopPropagation();
         var form = e.target;
         var formData = new FormData(form);
@@ -312,10 +313,33 @@
         });
     }
 
+    function setupAccessEditor(modal, staff, grants) {
+        const form = modal.querySelector('form');
+        const save = form.querySelector('[type=submit]');
+        const rule = form.querySelector('#staffAccessRule');
+        const status = grants.has('all') ? 'All permissions, including future grants' :
+            staff.permissions_inherited ? 'Inherited from role' : 'Custom access';
+        modal.querySelector('#accessName').textContent = [staff.name, status].filter(Boolean).join(' · ');
+        window.initPermissionEditor(form, (summary, dirty, any) => {
+            save.disabled = !dirty;
+            form.querySelector('#accessCount').textContent = summary;
+            rule.textContent = !any ? 'No module access selected.' :
+                grants.has('all') || staff.permissions_inherited ? 'Saving sets custom permissions for this account.' :
+                'Module limits and independent approvals still apply.';
+        });
+    }
+
+    let accessRequest = 0;
     function openManageAccess(id) {
         const accessModalEl = document.getElementById('manageAccessModal');
         const accessModalBody = accessModalEl?.querySelector('.modal-body');
         const accessModal = accessModalEl ? bootstrap.Modal.getOrCreateInstance(accessModalEl) : null;
+        const request = ++accessRequest;
+        accessModalEl.querySelector('[type=submit]').disabled = true;
+        accessModalEl.querySelector('#access_staff_id').value = '';
+        accessModalEl.querySelector('#accessName').textContent = '';
+        accessModalEl.querySelector('#accessCount').textContent = '';
+        accessModalEl.querySelector('#staffAccessRule').textContent = '';
         if (accessModal) accessModal.show();
         if (accessModalBody && window.SAOperationalLoaders) window.SAOperationalLoaders.showStaffAccessControls(accessModalBody);
         else if (accessModalBody && window.SASkeleton) window.SASkeleton.show(accessModalBody, 'form', 'Loading staff access controls');
@@ -326,25 +350,18 @@
         fetch('settings/save_staff.php', { method: 'POST', body: formData, headers: {'X-Requested-With': 'XMLHttpRequest'} })
         .then(response => response.json())
         .then(data => {
+            if (request !== accessRequest) return;
             if (accessModalBody && window.SAOperationalLoaders) window.SAOperationalLoaders.hide(accessModalBody);
             else if (accessModalBody && window.SASkeleton) window.SASkeleton.hide(accessModalBody);
             if (data.success) {
                 var staff = data.data;
                 var staffIdEl = document.getElementById('access_staff_id');
                 if (staffIdEl) staffIdEl.value = staff.id;
-                document.querySelectorAll('.access-perm').forEach(cb => cb.checked = false);
-                if(staff.permissions) {
-                    staff.permissions.forEach(p => {
-                        var el = document.getElementById('acc_p_' + p);
-                        if(el) el.checked = true;
-                    });
-                }
-                var accessRule = document.getElementById('staffAccessRule');
-                if (accessRule) {
-                    accessRule.innerHTML = staff.permissions_inherited
-                        ? '<strong>Inherited access:</strong> Checked boxes are the current <span class="fw-bold">role defaults</span>. Change them and save to create a custom authorization.'
-                        : '<strong>Custom access:</strong> Checked boxes are assigned directly to this account. Saving with every box unchecked gives <span class="fw-bold">no module access</span>.';
-                }
+                const grants = new Set(staff.permissions || []);
+                accessModalEl.querySelectorAll('.access-perm').forEach(cb => {
+                    cb.checked = grants.has('all') || grants.has(cb.value);
+                });
+                setupAccessEditor(accessModalEl, staff, grants);
             } else {
                 if (accessModal) accessModal.hide();
                 if (typeof showToast === 'function') showToast(data.message || "Error fetching access details.", "danger");
@@ -352,6 +369,7 @@
         })
         .catch(err => {
             console.error(err);
+            if (request !== accessRequest) return;
             if (accessModalBody && window.SAOperationalLoaders) window.SAOperationalLoaders.hide(accessModalBody);
             else if (accessModalBody && window.SASkeleton) window.SASkeleton.hide(accessModalBody);
             if (accessModal) accessModal.hide();
@@ -363,6 +381,7 @@
         e.preventDefault();
         e.stopPropagation();
         var form = e.target;
+        if (!form.querySelector('#access_staff_id').value || form.querySelector('[type=submit]').disabled) return;
         var formData = new FormData(form);
         formData.append('action', 'update_permissions');
         formData.append('csrf_token', getCsrf(form));
@@ -779,24 +798,38 @@
             }
         };
 
-        function syncRolePermissions(roleSlug, containerSelector) {
-            if (!roleSlug) return;
-            var formData = new FormData();
-            formData.append('action', 'get_role_permissions');
-            formData.append('role_slug', roleSlug);
-            formData.append('csrf_token', getCsrf());
-
-            fetch('settings/save_staff.php', { method: 'POST', body: formData })
-            .then(r => r.json())
-            .then(data => {
-                if (data.success && data.permissions) {
-                    var container = document.querySelector(containerSelector);
-                    if (!container) return;
-                    container.querySelectorAll('input.access-perm').forEach(cb => {
-                        cb.checked = data.permissions.includes(cb.value);
-                    });
-                }
-            });
+        let defaultsRequest = 0;
+        async function syncRolePermissions(roleSlug, containerSelector) {
+            const form = document.querySelector(containerSelector);
+            if (!form) return;
+            const request = ++defaultsRequest;
+            const editor = form.querySelector('[data-permission-editor]');
+            const count = form.querySelector('[data-permission-count]');
+            const save = form.querySelector('[type=submit]');
+            editor.inert = true;
+            save.disabled = true;
+            count.textContent = 'Loading role permissions…';
+            const body = new FormData();
+            body.append('action', 'get_role_permissions');
+            body.append('role_slug', roleSlug);
+            body.append('csrf_token', getCsrf(form));
+            try {
+                const response = await fetch('settings/save_staff.php', { method: 'POST', body });
+                const data = await response.json();
+                if (request !== defaultsRequest) return;
+                if (!data.success || !Array.isArray(data.permissions)) throw new Error();
+                const permissions = new Set(data.permissions);
+                editor.querySelectorAll('.access-perm').forEach(box => {
+                    box.checked = permissions.has('all') || permissions.has(box.value);
+                });
+                window.initPermissionEditor(form);
+                editor.inert = false;
+                save.disabled = false;
+            } catch {
+                if (request !== defaultsRequest) return;
+                count.textContent = 'Could not load permissions. Select the role again.';
+                window.showToast?.(count.textContent, 'danger');
+            }
         }
         window.syncRolePermissions = syncRolePermissions;
 
@@ -838,16 +871,10 @@
             });
         }
 
-        const editRoleEl = document.getElementById('edit_role');
-        if (editRoleEl) {
-            editRoleEl.addEventListener('change', function() {
-                syncRolePermissions(this.value, '#manageAccessModal');
-            });
-        }
-
-        $('#addStaffModal').on('show.bs.modal', function () {
+        $('#addStaffModal').off('show.bs.modal.permissionDefaults').on('show.bs.modal.permissionDefaults', function () {
             const desigEl = document.getElementById('add_designation');
             const roleEl = document.getElementById('add_role');
+            if (roleEl) syncRolePermissions(roleEl.value, '#addStaffForm');
             if (desigEl && roleEl && !desigEl.value) {
                 const targetDesig = getRoleDefaultTitle(roleEl.value);
                 if (targetDesig) {
@@ -929,29 +956,6 @@
             }
         });
         $techSelect.trigger('change.select2');
-    }
-
-    function syncStaffPermissionScrollCues(shell) {
-        const bar = shell?.querySelector('.staff-permission-jumpbar');
-        const leftCue = shell?.querySelector('.staff-permission-scroll-cue.is-left');
-        const rightCue = shell?.querySelector('.staff-permission-scroll-cue.is-right');
-        if (!bar || !leftCue || !rightCue) return;
-
-        const maxScrollLeft = Math.max(0, bar.scrollWidth - bar.clientWidth);
-        leftCue.classList.toggle('is-visible', bar.scrollLeft > 4);
-        rightCue.classList.toggle('is-visible', maxScrollLeft - bar.scrollLeft > 4);
-    }
-
-    function initStaffPermissionJumpbars(container) {
-        (container || document).querySelectorAll('.staff-permission-jump-shell').forEach(shell => {
-            const bar = shell.querySelector('.staff-permission-jumpbar');
-            if (!bar) return;
-            if (bar.dataset.scrollCuesBound !== '1') {
-                bar.dataset.scrollCuesBound = '1';
-                bar.addEventListener('scroll', () => syncStaffPermissionScrollCues(shell), { passive: true });
-            }
-            window.requestAnimationFrame(() => syncStaffPermissionScrollCues(shell));
-        });
     }
 
     window.openAddStaffModal = openAddStaffModal;
@@ -1099,19 +1103,6 @@
                 window.loadStaffList(Number(el.dataset.page || 1));
             } else if (action === 'trigger-file') {
                 document.getElementById(el.dataset.target || '')?.click();
-            } else if (action === 'set-access') {
-                document.querySelectorAll('.access-perm').forEach(cb => {
-                    cb.checked = el.dataset.checked === '1';
-                });
-            } else if (action === 'jump-permission-category') {
-                document.getElementById(el.dataset.target || '')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            } else if (action === 'scroll-permission-categories') {
-                const shell = el.closest('.staff-permission-jump-shell');
-                const bar = shell?.querySelector('.staff-permission-jumpbar');
-                if (bar) {
-                    const direction = el.dataset.direction === 'left' ? -1 : 1;
-                    bar.scrollBy({ left: direction * Math.max(180, bar.clientWidth * 0.65), behavior: 'smooth' });
-                }
             }
 
         });
@@ -1132,15 +1123,6 @@
             else if (action === 'reset-password') window.submitResetPassword(e);
             else if (action === 'profile-lock') window.submitProfileLock(e);
         }, true);
-
-        document.addEventListener('shown.bs.modal', function(e) {
-            initStaffPermissionJumpbars(e.target);
-        });
-
-        document.addEventListener('shown.bs.tab', function(e) {
-            const pane = e.target?.getAttribute('data-bs-target');
-            if (pane) initStaffPermissionJumpbars(document.querySelector(pane));
-        });
 
         document.addEventListener('input', function(e) {
             if (e.target && e.target.id === 'add_username') {
@@ -1176,8 +1158,10 @@
 
                 if (recRole && rEl) {
                     if (rEl.dataset.userModified !== 'true') {
-                        rEl.value = recRole;
-                        window.syncRolePermissions?.(recRole, '#addStaffForm');
+                        if (rEl.value !== recRole && [...rEl.options].some(option => option.value === recRole)) {
+                            rEl.value = recRole;
+                            window.syncRolePermissions?.(recRole, '#addStaffForm');
+                        }
                         if (hint) hint.classList.add('d-none');
                     } else if (rEl.value !== recRole) {
                         if (hint && hintLink) {

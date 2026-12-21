@@ -31,9 +31,9 @@ try {
 
     foreach ($institutionIds as $institutionId) {
         $settings = $conn->prepare("INSERT INTO global_attendance_settings
-            (institution_id, enable_scanning, checkin_start, checkin_end, checkout_start, checkout_end,
+            (institution_id, scanner_class_name, enable_scanning, checkin_start, checkin_end, checkout_start, checkout_end,
              enable_sms, messaging_mode, auto_send_sms, sms_require_consent, sms_daily_segment_limit)
-            VALUES (?, 1, '07:00:00', '10:00:00', '13:00:00', '18:00:00', 1, 'sms', 1, 0, 100)");
+            VALUES (?, 'E2E_TEST_class', 1, '07:00:00', '10:00:00', '13:00:00', '18:00:00', 1, 'sms', 1, 0, 100)");
         $settings->bind_param('i', $institutionId);
         messaging_assert($settings->execute(), 'Could not create test messaging settings.');
         $settings->close();
@@ -47,6 +47,7 @@ try {
         $stmt->bind_param('isssss', $institutionId, $staffName, $staffEmail, $staffUser, $password, $staffPhone);
         messaging_assert($stmt->execute(), 'Could not create test staff recipient.');
         $userIds[] = (int)$stmt->insert_id;
+        $staffEmails[] = $staffEmail;
         $stmt->close();
 
         $recipient = 'E2E_TEST_queue_' . $institutionId . '@example.invalid';
@@ -149,8 +150,8 @@ try {
     messaging_assert(count($report['logs'] ?? []) === 2, 'Tenant SMS report page did not contain exactly its own rows.');
     messaging_assert(count(array_filter($report['logs'] ?? [], static fn(array $row): bool => $row['phone_number'] === $smsPhones[1])) === 0, 'Tenant SMS report exposed a foreign recipient.');
 
-    messaging_assert(!empty(MessagingQueueService::setConsent($conn, $institutionIds[0], $smsPhones[0], 'sms', 'granted', 'test')['success']), 'Could not create tenant consent.');
-    messaging_assert(!empty(MessagingQueueService::suppressRecipient($conn, $institutionIds[0], $smsPhones[0], 'sms', 'test opt-out', 'test')['success']), 'Could not create tenant suppression.');
+    messaging_assert(!empty(MessagingQueueService::setConsent($conn, $institutionIds[0], $smsPhones[0], 'sms', 'granted', 'test', $staffEmails[0])['success']), 'Could not create tenant consent.');
+    messaging_assert(!empty(MessagingQueueService::suppressRecipient($conn, $institutionIds[0], $smsPhones[0], 'sms', 'test opt-out', 'test', $staffEmails[0])['success']), 'Could not create tenant suppression.');
     messaging_assert(count(MessagingQueueService::listRecipientPolicies($conn, $institutionIds[0])) === 1, 'Owner tenant policy was not visible.');
     messaging_assert(count(MessagingQueueService::listRecipientPolicies($conn, $institutionIds[1])) === 0, 'Recipient policy leaked to another tenant.');
 

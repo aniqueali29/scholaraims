@@ -25,26 +25,12 @@ test('Test fee heads empty filter state', async ({ page }) => {
     await expect(paymentEmptyRow).toContainText('No payment records found');
   }
 
-  // 2. Bank Reconciliation Tab
-  const reconBtn = page.locator('#tab-reconciliation-btn');
-  await reconBtn.click();
-  await expect(page.locator('#tab-reconciliation')).toBeVisible();
-  const reconEmptyRow = page.locator('.bank-scroll-empty-row');
-  if (await reconEmptyRow.isVisible()) {
-    await expect(reconEmptyRow.locator('.sa-table-empty-state')).toBeVisible();
-    await expect(reconEmptyRow).toContainText('Bank Statement Scroll Processing Retired');
-  }
-
-  // 3. Outstanding & Defaulters Tab
-  const defBtn = page.locator('#tab-defaulters-btn');
-  await defBtn.click();
-  await expect(page.locator('#tab-defaulters')).toBeVisible();
+  // Bank uploads and individual reports now have their own routes.
+  await page.goto('bank-reconciliation');
+  await expect(page.locator('#bankScrollBatchesTable')).toBeVisible();
+  await page.goto('fee-reports/defaulters');
   await expect(page.locator('#defaultersTable')).toBeVisible();
-
-  // 4. Other Fees / Fee Heads Tab
-  const tabBtn = page.locator('#tab-fee-heads-btn');
-  await tabBtn.click();
-  await expect(tabBtn).toHaveClass(/active/);
+  await page.goto('fee-reports/fee-heads');
   await expect(page.locator('#tab-fee-heads')).toBeVisible();
 
   // Click SBTE & Board Exams

@@ -102,7 +102,7 @@ test.describe('Student Fee Position report', () => {
     await expect(row.locator('[data-label="Amount Paid"]')).toContainText('5,500,000.00');
     await expect(row.locator('[data-label="Balance Left"]')).toContainText('8,000,000.00');
     await expect(row.locator('[data-label="Records"]')).toContainText('56 invoice(s)');
-    await expect(row.locator('[data-label="Records"]')).toContainText('55 receipt(s)');
+    await expect(row.locator('[data-label="Records"]')).toContainText('55 collection(s)');
     await expect(row.locator('[data-label="Position"]')).toContainText('outstanding');
     await row.locator('.student-statement-toggle').click();
     const statement = page.locator('.student-annual-statement');
@@ -129,7 +129,7 @@ test.describe('Student Fee Position report', () => {
     await expect(statement).toContainText('Charges raised');
     await expect(statement).toContainText('Payments received');
     await expect(statement.locator('.statement-invoice-table .installment-dates').first()).toContainText('Received');
-    await expect(statement.getByRole('link', { name: /Print receipt/ })).toHaveCount(55);
+    await expect(statement.locator('.statement-payment-table a[href*="print-fee-payment-receipt?"][aria-label^="Print "]')).toHaveCount(55);
     const recordOverflows = await statement.locator('.statement-scroll').evaluateAll((elements) => elements.map((element) => element.scrollWidth - element.clientWidth));
     expect(recordOverflows).toEqual([0, 0]);
     const scheduleToggle = statement.getByRole('button', { name: /Annual installment schedule/i });
@@ -176,10 +176,10 @@ test.describe('Student Fee Position report', () => {
     await expect(exportModal.locator('input[name="position_start_date"]')).toHaveValue(fixture.reportDate);
     await expect(exportModal.locator('input[name="position_end_date"]')).toHaveValue(fixture.reportDate);
     await expect(exportModal.locator('input[name="position_status"]')).toHaveValue('outstanding');
-    await expect(exportModal.locator('input[name="export_columns[]"]:checked')).toHaveCount(14);
+    await expect(exportModal.locator('input[name="export_columns[]"]:checked')).toHaveCount(15);
     await exportModal.locator('.fee-position-export-column-customizer > summary').click();
     await exportModal.getByRole('button', { name: 'Select all' }).click();
-    await expect(exportModal.locator('input[name="export_columns[]"]:checked')).toHaveCount(21);
+    await expect(exportModal.locator('input[name="export_columns[]"]:checked')).toHaveCount(22);
     await exportModal.getByRole('button', { name: 'Clear' }).click();
     await expect(exportModal.locator('input[name="export_columns[]"]:checked')).toHaveCount(0);
     await exportModal.locator('input[name="export_columns[]"][data-default="1"]').evaluateAll((inputs) => {
@@ -200,9 +200,10 @@ test.describe('Student Fee Position report', () => {
     const masterModal = page.locator('#studentReceivablesMasterExportModal');
     await expect(masterModal).toBeVisible();
     await expect(masterModal.locator('input[name="position_status"]')).toHaveValue('outstanding');
-    await expect(masterModal.locator('input[name="master_columns[]"]:checked')).toHaveCount(27);
+    await expect(masterModal.locator('input[name="master_columns[]"]:checked')).toHaveCount(28);
+    await masterModal.locator('.fee-position-export-column-customizer > summary').click();
     await masterModal.getByRole('button', { name: 'Select all' }).click();
-    await expect(masterModal.locator('input[name="master_columns[]"]:checked')).toHaveCount(31);
+    await expect(masterModal.locator('input[name="master_columns[]"]:checked')).toHaveCount(32);
     const [masterDownload] = await Promise.all([
       page.waitForEvent('download'),
       masterModal.getByRole('button', { name: 'Download Excel' }).click(),

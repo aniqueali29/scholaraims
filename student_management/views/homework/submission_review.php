@@ -32,11 +32,11 @@ require_once __DIR__ . '/../layout/page_header.php';
     <?php
     $reviewHeaderMeta = ob_get_clean();
     renderPageHeader([
-        'title' => (string)($hw['title'] ?? 'Homework Submissions'),
+        'title' => (string)($hw['title'] ?? 'Assignment Submissions'),
         'meta' => $reviewHeaderMeta,
         'actions' => $reviewHeaderActions,
         'breadcrumb' => [
-            ['html' => '<button type="button" class="btn btn-link text-primary text-decoration-none fw-semibold js-load-homework p-0 align-baseline"><i class="fas fa-arrow-left me-1"></i> Homework</button>'],
+            ['html' => '<button type="button" class="btn btn-link text-primary text-decoration-none fw-semibold js-load-homework p-0 align-baseline"><i class="fas fa-arrow-left me-1"></i> Assignments</button>'],
             ['label' => 'Analytics & Submissions'],
         ],
     ]);

@@ -60,6 +60,14 @@ try {
     [$firstSessionId, $secondSessionId] = $sessionIds;
     [$firstSubjectId, $secondSubjectId] = $subjectIds;
 
+    $actorEmail='e2e-actor-'.strtolower($suffix).'@example.invalid';
+    $actorName='E2E_TEST_Officer_'.$suffix;
+    $stmt=$conn->prepare("INSERT INTO users(institution_id,name,email,password,role) VALUES (?,?,?,'!','admin')");
+    $stmt->bind_param('iss',$firstInstitutionId,$actorName,$actorEmail);
+    grading_assert($stmt->execute(),'Missing grading actor');
+    $actorId=(int)$stmt->insert_id;
+    $stmt->close();
+
     $schemeName = 'E2E Grade Scheme ' . $suffix;
     $stmt = $conn->prepare("INSERT INTO grading_schemes (institution_id, name, status) VALUES (?, ?, 'Active')");
     $stmt->bind_param('is', $firstInstitutionId, $schemeName);
@@ -73,13 +81,21 @@ try {
     $categoryId = (int)$stmt->insert_id;
     $stmt->close();
 
-    $foreignSubject = GradingSetupService::createAssessmentEvent($conn, $firstInstitutionId, $categoryId, 'E2E Foreign Subject', $firstSessionId, $secondSubjectId, 100, '2026-08-30', 0);
+    $foreignSubject = GradingSetupService::createAssessmentEvent($conn, $firstInstitutionId, $categoryId, 'E2E Foreign Subject', $firstSessionId, $secondSubjectId, 100, '2026-08-30', $actorId);
     grading_assert(($foreignSubject['status'] ?? '') === 'error', 'Foreign subject was accepted for an assessment event.');
 
-    $foreignSession = GradingSetupService::createAssessmentEvent($conn, $firstInstitutionId, $categoryId, 'E2E Foreign Session', $secondSessionId, $firstSubjectId, 100, '2026-08-30', 0);
+    $foreignSession = GradingSetupService::createAssessmentEvent($conn, $firstInstitutionId, $categoryId, 'E2E Foreign Session', $secondSessionId, $firstSubjectId, 100, '2026-08-30', $actorId);
     grading_assert(($foreignSession['status'] ?? '') === 'error', 'Foreign session was accepted for an assessment event.');
 
-    $created = GradingSetupService::createAssessmentEvent($conn, $firstInstitutionId, $categoryId, 'E2E Assessment ' . $suffix, $firstSessionId, $firstSubjectId, 100, '2026-08-30', 0);
+    $failedTitle='E2E_TEST_Unattributed_'.$suffix;
+    $failure=GradingSetupService::createAssessmentEvent($conn,$firstInstitutionId,$categoryId,$failedTitle,$firstSessionId,$firstSubjectId,100,'2026-08-30',2147483647);
+    grading_assert($failure['status']==='error','Unaudited assessment was accepted');
+    $stmt=$conn->prepare('SELECT COUNT(*) FROM assessment_events WHERE institution_id=? AND title=?');
+    $stmt->bind_param('is',$firstInstitutionId,$failedTitle);
+    $stmt->execute();
+    grading_assert((int)$stmt->get_result()->fetch_row()[0]===0,'Unaudited event survived rollback');
+    $stmt->close();
+    $created = GradingSetupService::createAssessmentEvent($conn, $firstInstitutionId, $categoryId, 'E2E Assessment ' . $suffix, $firstSessionId, $firstSubjectId, 100, '2026-08-30', $actorId);
     grading_assert(($created['status'] ?? '') === 'success', 'Valid assessment event was not created.');
     $stmt = $conn->prepare('SELECT id FROM assessment_events WHERE institution_id = ? AND title = ?');
     $eventTitle = 'E2E Assessment ' . $suffix;
@@ -100,8 +116,23 @@ try {
     }
 
     $studentService = new StudentService($conn, $firstInstitutionId, $firstSessionId);
-    $saved = $studentService->saveBulkPerformanceConfigurable($eventId, [$studentIds[0] => 75, $studentIds[1] => 80], 'E2E_TEST_automation@example.invalid');
+    $saved = $studentService->saveBulkPerformanceConfigurable($eventId, [$studentIds[0] => 75, $studentIds[1] => 80], $actorEmail);
     grading_assert(($saved['status'] ?? '') === 'success', 'Saving valid marks failed.');
+
+    $invalidSave=$studentService->saveBulkPerformanceConfigurable($eventId,[$studentIds[0]=>25],'E2E_TEST_missing_'.$suffix.'@example.invalid');
+    grading_assert($invalidSave['status']==='error','Unaudited mark update was accepted');
+    $stmt=$conn->prepare("SELECT marks FROM performance WHERE institution_id=? AND assessment_event_id=? AND student_id=?");
+    $stmt->bind_param('iii',$firstInstitutionId,$eventId,$studentIds[0]);
+    $stmt->execute();
+    grading_assert((float)$stmt->get_result()->fetch_row()[0]===75.0,'Mark changed despite rejected audit');
+    $stmt->close();
+    $stmt=$conn->prepare("SELECT action_code FROM audit_events WHERE institution_id=? AND actor_user_id=? AND actor_category='admin'
+        AND action_code IN ('ASSESSMENT_EVENT_CREATED','ASSESSMENT_MARKS_SAVED') ORDER BY action_code");
+    $stmt->bind_param('ii',$firstInstitutionId,$actorId);
+    $stmt->execute();
+    grading_assert(array_column($stmt->get_result()->fetch_all(MYSQLI_ASSOC),'action_code')===
+        ['ASSESSMENT_EVENT_CREATED','ASSESSMENT_MARKS_SAVED'],'Expected one attributed event and mark audit');
+    $stmt->close();
 
     $stmt = $conn->prepare('SELECT student_id FROM performance WHERE assessment_event_id = ? AND institution_id = ?');
     $stmt->bind_param('ii', $eventId, $firstInstitutionId);
@@ -162,6 +193,12 @@ try {
         $stmt->close();
     }
     foreach ($institutionIds as $institutionId) {
+        foreach (['audit_events','admin_logs','users'] as $table) {
+            $stmt=$conn->prepare("DELETE FROM $table WHERE institution_id=?");
+            $stmt->bind_param('i',$institutionId);
+            $stmt->execute();
+            $stmt->close();
+        }
         $stmt = $conn->prepare('DELETE FROM institutions WHERE id = ?');
         $stmt->bind_param('i', $institutionId);
         $stmt->execute();

@@ -1,6 +1,7 @@
 <?php
 defined('APP_SECURE') or define('APP_SECURE', true);
 $query = [
+    'cohort' => $filters['cohort'],
     'session_id' => $filters['sessionId'],
     'technology_id' => $filters['technologyId'],
     'class_name' => $filters['className'],
@@ -37,7 +38,7 @@ $previewParams = ['source' => 'sbte_registration_summary'] + $query;
 <link rel="stylesheet" href="assets/css/admission_reports.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
 
-<div class="sa-module-page finance-container">
+<div class="sa-module-page finance-container sbte-report-page">
     <div class="d-md-flex align-items-center justify-content-between gap-3 mb-4">
         <div>
             <h4 class="fw-bold mb-1 text-dark d-flex align-items-center gap-2"><i class="fas fa-chart-column text-primary"></i><span>Technology &amp; Class Summary</span></h4>
@@ -66,12 +67,18 @@ $previewParams = ['source' => 'sbte_registration_summary'] + $query;
         <div><span>Overdue rule</span><strong>More than <?php echo (int)$filters['overdueDays']; ?> days</strong><small>Since form issue date</small></div>
     </section>
 
-    <?php if ($reportValidationError !== ''): ?><div class="alert alert-danger shadow-sm" role="alert"><i class="fas fa-circle-exclamation me-2"></i><?php echo $e($reportValidationError); ?></div><?php endif; ?>
+
     <?php if ($report['truncated']): ?><div class="alert alert-warning shadow-sm" role="alert">The summary reached the 50,000-student processing limit. Narrow the filters before exporting.</div><?php endif; ?>
 
     <section class="comparison-filter-panel funnel-filter-panel" aria-labelledby="sbteSummaryFilterHeading">
         <div class="comparison-section-heading"><div><h5 id="sbteSummaryFilterHeading">Summary Filters</h5><p>Choose the cohort and milestone date range included in the comparison.</p></div><span class="comparison-scope-tag"><i class="fas fa-filter"></i> Cohort breakdown</span></div>
         <form method="get" action="sbte_registration_summary.php" class="funnel-filter-grid" id="sbteSummaryFilters">
+            <div class="comparison-field"><label for="sbteCohort">Student cohort</label>
+                <select id="sbteCohort" name="cohort" class="form-select">
+                    <option value="active">Active students</option>
+                    <option value="history" <?= $filters['cohort'] === 'history' ? 'selected' : '' ?>>Include inactive, suspended and graduated</option>
+                </select>
+            </div>
             <div class="comparison-field"><label>Session</label><select name="session_id" class="form-select"><option value="0">All Sessions</option><?php foreach ($filterOptions['sessions'] as $session): ?><option value="<?php echo (int)$session['id']; ?>" <?php echo (int)$filters['sessionId'] === (int)$session['id'] ? 'selected' : ''; ?>><?php echo $e($session['session_name']); ?><?php echo !empty($session['is_active']) ? ' (Active)' : ''; ?></option><?php endforeach; ?></select></div>
             <div class="comparison-field"><label>Technology</label><select name="technology_id" class="form-select"><option value="0">All Technologies</option><?php foreach ($filterOptions['technologies'] as $technology): ?><option value="<?php echo (int)$technology['id']; ?>" <?php echo (int)$filters['technologyId'] === (int)$technology['id'] ? 'selected' : ''; ?>><?php echo $e($technology['name']); ?></option><?php endforeach; ?></select></div>
             <div class="comparison-field"><label>Class</label><select name="class_name" class="form-select"><option value="">All Classes</option><?php foreach ($filterOptions['classes'] as $class): ?><option value="<?php echo $e($class['class_name']); ?>" <?php echo $filters['className'] === $class['class_name'] ? 'selected' : ''; ?>><?php echo $e($class['class_name']); ?></option><?php endforeach; ?></select></div>
@@ -109,6 +116,7 @@ $previewParams = ['source' => 'sbte_registration_summary'] + $query;
     </section>
 </div>
 
+<?php require __DIR__.'/../layout/sbte_filter_feedback.php'; ?>
 <script nonce="<?php echo $e(CSP_NONCE); ?>">
 (function () {
     const form = document.getElementById('sbteSummaryFilters');

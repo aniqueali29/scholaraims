@@ -466,13 +466,17 @@ class GradingSetupService {
             return ['status' => 'error', 'message' => 'Cannot create an event. The grading scheme is not Active.'];
         }
 
-        $stmt = $conn->prepare("INSERT INTO assessment_events (institution_id, category_id, title, academic_session_id, subject_id, max_marks, date_conducted, status, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, 'Active', ?)");
-        $stmt->bind_param("iisiidsi", $institution_id, $category_id, $title, $session_id, $subject_id, $max_marks, $date, $user_id);
-        if ($stmt->execute()) {
+        if ($user_id<=0 || !$conn->begin_transaction()) {
+            return ['status'=>'error','message'=>'A staff account and a transaction are required.'];
+        }
+        try {
+            $stmt = $conn->prepare("INSERT INTO assessment_events (institution_id, category_id, title, academic_session_id, subject_id, max_marks, date_conducted, status, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, 'Active', ?)");
+            $stmt->bind_param("iisiidsi", $institution_id, $category_id, $title, $session_id, $subject_id, $max_marks, $date, $user_id);
+            if (!$stmt->execute()) throw new RuntimeException('Assessment insert failed.');
             $eventId = $conn->insert_id;
             $stmt->close();
             require_once __DIR__ . '/AuditEventService.php';
-            (new AuditEventService($conn))->record([
+            $audited = (new AuditEventService($conn))->record([
                 'institution_id' => $institution_id,
                 'actor_user_id' => $user_id > 0 ? $user_id : null,
                 'action_code' => 'ASSESSMENT_EVENT_CREATED',
@@ -481,8 +485,8 @@ class GradingSetupService {
                 'target_id' => (string)$eventId,
                 'target_label' => $title,
                 'outcome' => 'success',
-                'severity' => 'info',
-                'retention_class' => 'operational',
+                'severity' => 'notice',
+                'retention_class' => 'critical',
                 'summary' => "Created assessment event '{$title}'",
                 'details' => "Assessment event created. Subject ID: {$subject_id}, Max marks: {$max_marks}, Date: {$date}.",
                 'metadata' => [
@@ -493,9 +497,11 @@ class GradingSetupService {
                     'date' => $date,
                 ],
             ]);
+            if (!$audited || !$conn->commit()) throw new RuntimeException('Assessment audit or commit failed.');
             return ['status' => 'success', 'message' => 'Assessment Event created.'];
+        } catch (Throwable $error) {
+            $conn->rollback();
+            return ['status'=>'error','message'=>'Could not save the assessment and its audit record.'];
         }
-        $stmt->close();
-        return ['status' => 'error', 'message' => 'Database error.'];
     }
 }

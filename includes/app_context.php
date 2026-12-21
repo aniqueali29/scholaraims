@@ -25,6 +25,11 @@ if (PHP_SAPI !== 'cli' && !defined('APP_SHELL_LOADED')) {
                 'performance_export.php',
                 'library_report_export.php',
                 'export_payroll.php',
+                'print_payroll_sheet.php',
+                'print_bank_letter.php',
+                'print_loan_report.php',
+                'print_tax_certificate.php',
+                'print_batch_slips.php',
                 'print_salary.php',
                 'print_challan.php',
                 'print_admission_form_voucher.php',
@@ -223,7 +228,7 @@ function checkInstitutionApproval($conn, ?int $explicitInstitutionId = null) {
     }
 
     try {
-        // PERFORMANCE: Cache raw institution row in session with 5-minute TTL.
+        // The short cache is only a fallback before a tenant is selected.
         // NOTE: The effective session ID is resolved LIVE on every request (after this block)
         // so the cache never stores a stale session context.
         $cache_ttl = 300;
@@ -231,36 +236,29 @@ function checkInstitutionApproval($conn, ?int $explicitInstitutionId = null) {
             ? $explicitInstitutionId
             : ((session_status() !== PHP_SESSION_NONE) ? (int)($_SESSION['institution_id'] ?? 0) : 0);
         if ($sessionInstitutionId > 0) {
-            if ($explicitInstitutionId === null && session_status() !== PHP_SESSION_NONE &&
-                isset($_SESSION['institution_cache'], $_SESSION['institution_cache_time']) &&
-                (time() - $_SESSION['institution_cache_time'] < $cache_ttl) &&
-                (int)($_SESSION['institution_cache']['id'] ?? 0) === $sessionInstitutionId &&
-                isset($_SESSION['institution_cache']['institution_name'])) {
-                $institution = $_SESSION['institution_cache'];
-            } else {
-                $stmt = $conn->prepare("SELECT * FROM institutions WHERE id = ? LIMIT 1");
-                if (!$stmt) {
-                    return [
-                        'approved'    => false,
-                        'institution' => null,
-                        'message'     => "Institutional context is unavailable.",
-                    ];
-                }
-                $stmt->bind_param("i", $sessionInstitutionId);
-                $stmt->execute();
-                $institution = $stmt->get_result()->fetch_assoc();
-                $stmt->close();
-                if (!$institution) {
-                    return [
-                        'approved'    => false,
-                        'institution' => null,
-                        'message'     => "Institutional registration is incomplete.",
-                    ];
-                }
-                if ($explicitInstitutionId === null && session_status() !== PHP_SESSION_NONE) {
-                    $_SESSION['institution_cache']      = $institution;
-                    $_SESSION['institution_cache_time'] = time();
-                }
+            // Never reuse module enablement from an earlier request for a signed-in tenant.
+            $stmt = $conn->prepare("SELECT * FROM institutions WHERE id = ? LIMIT 1");
+            if (!$stmt) {
+                return [
+                    'approved'    => false,
+                    'institution' => null,
+                    'message'     => "Institutional context is unavailable.",
+                ];
+            }
+            $stmt->bind_param("i", $sessionInstitutionId);
+            $stmt->execute();
+            $institution = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            if (!$institution) {
+                return [
+                    'approved'    => false,
+                    'institution' => null,
+                    'message'     => "Institutional registration is incomplete.",
+                ];
+            }
+            if ($explicitInstitutionId === null && session_status() !== PHP_SESSION_NONE) {
+                $_SESSION['institution_cache']      = $institution;
+                $_SESSION['institution_cache_time'] = time();
             }
         } elseif (session_status() !== PHP_SESSION_NONE &&
             isset($_SESSION['institution_cache'], $_SESSION['institution_cache_time']) &&
@@ -522,12 +520,11 @@ function checkPermission($module) {
         'attendance_records', 'attendance_scanning', 'attendance_scan_records', 'attendance_qr_override',
         'student_exit_authorizations_view', 'student_exit_authorizations_create',
         'student_exit_authorizations_revoke', 'student_exit_authorizations_recurring',
-        'fee_management', 'expense_management', 'fee_reports', 'fee_report_export', 'bank_reconciliation_view', 'bank_reconciliation_upload', 'bank_reconciliation_post', 'bank_reconciliation_export', 'accounting_daybook', 'finance_settings', 'finance_help', 'approve_fee_exemption',
         'fee_invoice_view', 'student_payment_lifecycle_view', 'student_fee_structure_view', 'student_fee_structure_manage', 'student_fee_concession_request', 'fee_invoice_issue', 'fee_payment_collect', 'fee_payment_reverse', 'fee_payment_date_adjust', 'admission_form_payment_date_adjust', 'fee_invoice_discount',
         'emergency_receipts', 'emergency_receipt_issue', 'emergency_receipt_reconcile',
         'fee_invoice_adjust', 'fee_invoice_delete', 'fee_plan_configure', 'fee_invoice_notify', 'fee_invoice_export',
         'library_analytics', 'library_books', 'library_transactions', 'library_audit', 'staff_library',
-        'communication_logs', 'roll_number_settings', 'exam_students', 'exam_students_manage',
+        'communication_logs', 'roll_number_settings', 'exam_students', 'exam_students_manage', 'sbte_correction_request', 'sbte_correction_review',
         'student_credentials', 'student_permanent_delete', 'admission_students', 'admission_lifecycle', 'admission_installment_terms', 'view_lifecycle_history', 'freeze_admission',
         'admission_intake', 'issue_admission_form_voucher', 'delete_admission_form_voucher', 'admission_collect_fees', 'admission_reports', 'admission_locations',
         'resume_admission', 'cancel_admission', 'dropout_student', 'readmit_student',
@@ -536,7 +533,7 @@ function checkPermission($module) {
         'dashboard_finance', 'dashboard_admissions', 'dashboard_examinations', 'timetable_manage'
     ];
     $hasModuleDependency = isset(ModuleService::getParentModuleMap()[$module]);
-    if ($hasModuleDependency || !in_array($module, $core_modules, true)) {
+    if ($hasModuleDependency || (!isset(RolePermissionCatalog::ACTION_LABELS[$module]) && !in_array($module, $core_modules, true))) {
         $inst = $GLOBALS['institution'] ?? null;
         if (!$inst && isset($_SESSION['institution_id']) && ($conn instanceof mysqli && !$conn->connect_error)) {
             $inst_stmt = $conn->prepare("SELECT * FROM institutions WHERE id = ? LIMIT 1");
@@ -558,42 +555,29 @@ function checkPermission($module) {
 
     // Refresh once per request so an administrator's access changes take effect
     // on the target account's very next navigation/API request.
-    if (isset($_SESSION['user_id']) && ($conn instanceof mysqli && !$conn->connect_error) && !isset($GLOBALS['request_perms_refreshed'])) {
-        $sessInstId = !empty($_SESSION['institution_id']) ? (int)$_SESSION['institution_id'] : 0;
-        if ($sessInstId > 0) {
-            $stmt = $conn->prepare("SELECT permissions, role, institution_id FROM users WHERE id = ? AND institution_id = ?");
-            if ($stmt) {
-                $stmt->bind_param("ii", $_SESSION['user_id'], $sessInstId);
-                $stmt->execute();
-                $res = $stmt->get_result();
-            }
-        } else {
-            $stmt = $conn->prepare("SELECT permissions, role, institution_id FROM users WHERE id = ?");
-            if ($stmt) {
-                $stmt->bind_param("i", $_SESSION['user_id']);
-                $stmt->execute();
-                $res = $stmt->get_result();
-            }
+    if (isset($_SESSION['user_id']) && !isset($GLOBALS['request_perms_refreshed'])) {
+        // Never reuse cached grants when the account cannot be confirmed in this institution.
+        $institutionId = (int)($_SESSION['institution_id'] ?? 0);
+        $_SESSION['permissions'] = [];
+        if ($institutionId <= 0 || !($conn instanceof mysqli) || $conn->connect_error) {
+            return false;
         }
-        if (isset($stmt) && $stmt && isset($res)) {
-            if ($row = $res->fetch_assoc()) {
-                $_SESSION['role'] = !empty($row['role']) ? $row['role'] : 'staff';
-                $inst_id = $row['institution_id'];
-
-                $_SESSION['permissions'] = RolePermissionCatalog::resolveEffectivePermissions(
-                    $conn,
-                    (int)$inst_id,
-                    (string)$_SESSION['role'],
-                    $row['permissions'] !== null ? (string)$row['permissions'] : null
-                );
-            }
-            $stmt->close();
+        $stmt = $conn->prepare('SELECT permissions, role FROM users WHERE id = ? AND institution_id = ?');
+        if (!$stmt) return false;
+        $stmt->bind_param('ii', $_SESSION['user_id'], $institutionId);
+        $row = $stmt->execute() ? $stmt->get_result()->fetch_assoc() : null;
+        $stmt->close();
+        if (!$row || empty($row['role']) || strtolower(trim($row['role'])) === 'student') {
+            return false;
         }
+        $_SESSION['role'] = $row['role'];
+        $_SESSION['permissions'] = RolePermissionCatalog::resolveEffectivePermissions(
+            $conn, $institutionId, $row['role'],
+            $row['permissions'] !== null ? (string)$row['permissions'] : null
+        );
         $_SESSION['perms_refresh_time'] = time();
         $GLOBALS['request_perms_refreshed'] = true;
     }
-
-    $role = $_SESSION['role'];
 
     // Evaluate against the unified permission session
     if (isset($_SESSION['permissions']) && is_array($_SESSION['permissions'])) {
@@ -605,6 +589,36 @@ function checkPermission($module) {
     }
 
     return false;
+}
+
+function requirePageAction(string $page, $action): void {
+    $rules = RolePermissionCatalog::ACTION_GATES[$page] ?? null;
+    if (!is_string($action) || !$rules) {
+        http_response_code(400);
+        exit(json_encode(['success' => false, 'status' => 'error', 'message' => 'Invalid action.']));
+    }
+    foreach ((array)($rules[$action] ?? []) as $permission) {
+        if (!checkPermission($permission)) {
+            http_response_code(403);
+            header('Content-Type: application/json');
+            exit(json_encode(['success' => false, 'status' => 'error', 'message' => 'Access denied. Required permission: ' . RolePermissionCatalog::ACTION_LABELS[$permission]]));
+        }
+    }
+}
+
+function hasInstitutionWideScannerScope(): bool {
+    return checkPermission('scanner_institution_wide') || hasInstitutionWideAcademicScope();
+}
+
+/** Examination scope only. Each workflow still requires its own action permissions. */
+function hasInstitutionWideExamScopeFor(string $role, array $permissions): bool {
+    return hasInstitutionWideAcademicScopeForRole($role)
+        || (trim($role) !== '' && strtolower(trim($role)) !== 'student'
+            && RolePermissionCatalog::hasPermission($permissions, 'exam_institution_wide'));
+}
+
+function hasInstitutionWideExamScope(): bool {
+    return checkPermission('exam_institution_wide') || hasInstitutionWideAcademicScope();
 }
 
 /** Institution-wide academic data access; every other staff role is program-scoped. */

@@ -81,8 +81,8 @@ if ($action === 'cleanup') {
 $ids = [];
 $studentIds = [];
 $firstStudentId = 0;
-$statuses = ['unpaid', 'partial', 'paid', 'overdue', 'unpaid', 'unpaid', 'partial', 'exempted'];
-for ($i = 1; $i <= 8; $i++) {
+$statuses = ['unpaid', 'partial', 'paid', 'overdue', 'unpaid', 'unpaid', 'partial', 'exempted', 'partial', 'unpaid', 'unpaid', 'paid', 'overdue'];
+for ($i = 1; $i <= count($statuses); $i++) {
     $roll = 'E2E-' . substr(hash('sha256', $prefix . '_' . $i), 0, 12);
     $name = $prefix . sprintf('Student_%02d_With_A_Very_Long_Name', $i);
     $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, academic_class_id, roll_no, name, class_name, section, status) VALUES (?, ?, ?, ?, ?, ?, 'A', 'active')");

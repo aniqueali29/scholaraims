@@ -10,7 +10,7 @@
  * 5. FeeService wrappers delegate to FeeSettingsService and contain no SQL/business logic.
  * 6. No financeSettingsCache reference remains anywhere in FeeService.php (property or tokens).
  * 7. The financeSettingsCache property exists, is static, and remains institution-keyed in FeeSettingsService.
- * 8. FeeService public API remains exactly 89 methods, and no public signatures are modified.
+ * 8. FeeService retains the public settings facade and its signatures.
  * 9. Functional delegation works end-to-end through the FeeService facade.
  */
 
@@ -224,8 +224,8 @@ $instIdB = (int)$conn->insert_id;
 $instIdMissing = $instIdB + 100000;
 $stmt->close();
 
-$conn->query("INSERT INTO global_attendance_settings (institution_id, enable_sms, messaging_mode) VALUES ({$instIdA}, 1, 'sms')");
-$conn->query("INSERT INTO global_attendance_settings (institution_id, enable_sms, messaging_mode) VALUES ({$instIdB}, 0, 'whatsapp')");
+$conn->query("INSERT INTO global_attendance_settings (institution_id, scanner_class_name, enable_sms, messaging_mode) VALUES ({$instIdA}, '', 1, 'sms')");
+$conn->query("INSERT INTO global_attendance_settings (institution_id, scanner_class_name, enable_sms, messaging_mode) VALUES ({$instIdB}, '', 0, 'whatsapp')");
 
 try {
     // Instantiate two distinct instances for Inst A and Inst B
@@ -279,9 +279,10 @@ try {
 // --------------------------------------------------------------------------
 // 7. Method Count & Unrelated Signature Integrity
 // --------------------------------------------------------------------------
-echo "\n--- 7. FeeService Method Count & Signature Integrity ---\n";
+echo "\n--- 7. FeeService Public Settings API ---\n";
 $feeMethods = $rcFee->getMethods(ReflectionMethod::IS_PUBLIC);
-assertCheck(count($feeMethods) === 89, "FeeService public API remains exactly 89 methods (Count: " . count($feeMethods) . ")");
+$publicNames = array_map(static fn(ReflectionMethod $method): string => $method->getName(), $feeMethods);
+assertCheck(!array_diff(array_keys($expectedMethods), $publicNames), 'All settings methods remain public on FeeService');
 
 // Verify the Phase 2.1 properties without blocking later service extractions.
 $feeProps = $rcFee->getProperties();

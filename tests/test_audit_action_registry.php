@@ -34,6 +34,14 @@ try {
     // -------------------------------------------------------------
     echo "--- Group 1: Authoritative Registry Schema & Format ---\n";
     $allActions = AuditActionRegistry::all();
+    foreach (['CONFIG_CREATED', 'CONFIG_UPDATED', 'PROGRAM_CODES_UPDATED', 'SEQUENCE_RESET'] as $verb) {
+        $code = "ROLL_NUMBER_$verb";
+        registryAssert(in_array('staff', $allActions[$code]['actor_categories'], true), "$code records delegated staff actors");
+    }
+    foreach (['UPDATED', 'DELETED', 'BLOCKED', 'UNBLOCKED', 'ACTIVATED', 'DEACTIVATED', 'DEPARTED', 'DOSSIER_EXPORTED'] as $verb) {
+        $code = "STAFF_$verb";
+        registryAssert(in_array('staff', $allActions[$code]['actor_categories'], true), "$code records delegated staff actors");
+    }
     registryAssert(count($allActions) >= 40, "Registry has at least 40 canonical actions (found " . count($allActions) . ")");
 
     $allowedSeverities = ['info', 'notice', 'warning', 'critical'];

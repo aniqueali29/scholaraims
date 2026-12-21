@@ -19,12 +19,10 @@ if ($refId !== 'PREVIEW' && !preg_match('/^[A-Z0-9\-]+$/i', $refId)) {
     die("Invalid Reference ID format");
 }
 
-if ($refId === 'PREVIEW' && (empty($_SESSION['user_id']) || ($_SESSION['role'] ?? '') === 'student')) {
-    die("Unauthorized access to preview mode");
-}
-
 // 2. Fetch Submission & Field Data via Service Layer
-$institution = resolveRegistrationInstitution($conn);
+$institution = $refId === 'PREVIEW'
+    ? requireRegistrationPreviewInstitution($conn, 'admit_card_builder')
+    : resolveRegistrationInstitution($conn);
 if (!$institution) die("Registration portal not found");
 $regService = new RegistrationPortalService($conn);
 $admitResult = $regService->getAdmitCardData($refId, (int)$institution['id']);
@@ -95,7 +93,7 @@ $appBase = preg_replace('#registration-portal/$#', '', $portalHome);
 $pageTitle    = $isRejected ? ("Application Status | " . $instName) : ("Admit Card | " . $instName);
 
 // 3. Fetch Admit Card Designer Configuration
-$inst_id = (int)($data['institution_id'] ?? 1);
+$inst_id = (int)$institution['id'];
 $admitConfigData = AdmitCardService::getAdmitCardBuilderData($conn, $inst_id, $data);
 $config = $admitConfigData['config'];
 

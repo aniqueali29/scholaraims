@@ -21,7 +21,7 @@
         <a href="javascript:void(0)" data-dashboard-module="homework.php" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-2 px-0">
             <div class="d-flex align-items-center gap-2">
                 <i class="fas fa-book-reader text-warning" style="width:20px;text-align:center"></i>
-                <span style="font-weight:500;color:var(--text-main,#1e293b)">Pending Homework</span>
+                <span style="font-weight:500;color:var(--text-main,#1e293b)">Pending Assignments</span>
             </div>
             <span class="badge bg-light text-dark fw-bold"><?= (int)($sys_overview['pending_hw'] ?? 0) ?></span>
         </a>

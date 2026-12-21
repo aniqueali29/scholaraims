@@ -231,10 +231,10 @@ try {
     payroll_assert($saved2, "Failed to save staff 2 salary structure.");
     echo "[PASS] Staff salary structures configured\n";
 
-    $augustResult = $payrollService->generateMonthlyPayroll($institutionId, 'August', 2026, 1);
+    $augustResult = $payrollService->generateMonthlyPayroll($institutionId, 'August', 2026, $staffId1);
     payroll_assert($augustResult['success'], "Backdated August payroll compilation failed.");
     $augustRunId = (int)$augustResult['payroll_run_id'];
-    $augustRecompile = $payrollService->generateMonthlyPayroll($institutionId, 'August', 2026, 1);
+    $augustRecompile = $payrollService->generateMonthlyPayroll($institutionId, 'August', 2026, $staffId1);
     payroll_assert((int)$augustRecompile['payroll_run_id'] === $augustRunId, "Draft recompilation should reuse the existing August payroll run.");
     $dateStmt = $conn->prepare("SELECT run_date FROM staff_payroll_runs WHERE id = ? AND institution_id = ?");
     $dateStmt->bind_param('ii', $augustRunId, $institutionId);
@@ -255,7 +255,7 @@ try {
     ];
     $monthName = 'September';
     $yearInt = 2026;
-    $payrollResult = $payrollService->generateMonthlyPayroll($institutionId, $monthName, $yearInt, 1, $adjustments);
+    $payrollResult = $payrollService->generateMonthlyPayroll($institutionId, $monthName, $yearInt, $staffId1, $adjustments);
     payroll_assert($payrollResult['success'], "Monthly payroll compilation failed.");
     $runId = (int)$payrollResult['payroll_run_id'];
     payroll_assert($runId > 0, "Payroll run ID must be returned.");
@@ -293,7 +293,7 @@ try {
     echo "[PASS] Monthly EOBI statutory deposit schedule verified (Grand Total: Rs. {$eobiSchedule['grand_total']})\n";
 
     // 12. Finalize Payroll Run
-    $finalized = $payrollService->finalizePayrollRun($institutionId, $runId);
+    $finalized = $payrollService->finalizePayrollRun($institutionId, $runId, $staffId1);
     payroll_assert($finalized, "Finalization failed.");
     $slipAfterFinalize = $payrollService->getStaffPaySlip($institutionId, $runId, $staffId1);
     payroll_assert($slipAfterFinalize['run_status'] === 'finalized', "Run status should be finalized.");
@@ -308,7 +308,7 @@ try {
     // 14. Duplicate generation protection on finalized run
     $lockedThrown = false;
     try {
-        $payrollService->generateMonthlyPayroll($institutionId, 'September', 2026, 1);
+        $payrollService->generateMonthlyPayroll($institutionId, 'September', 2026, $staffId1);
     } catch (RuntimeException $e) {
         if (str_contains($e->getMessage(), 'already finalized and locked')) {
             $lockedThrown = true;
@@ -318,10 +318,10 @@ try {
     echo "[PASS] Duplicate generation on finalized payroll run blocked\n";
 
     // 15. Graceful draft recalculation and race fallback
-    $resOct1 = $payrollService->generateMonthlyPayroll($institutionId, 'October', 2026, 1);
+    $resOct1 = $payrollService->generateMonthlyPayroll($institutionId, 'October', 2026, $staffId1);
     $draftRunId2 = (int)($resOct1['payroll_run_id'] ?? 0);
     payroll_assert($draftRunId2 > 0 && $draftRunId2 !== $runId, "Draft run for new period created.");
-    $resOct2 = $payrollService->generateMonthlyPayroll($institutionId, 'October', 2026, 1);
+    $resOct2 = $payrollService->generateMonthlyPayroll($institutionId, 'October', 2026, $staffId1);
     $recompDraftId = (int)($resOct2['payroll_run_id'] ?? 0);
     payroll_assert($recompDraftId === $draftRunId2, "Recalculating draft run preserved run ID: {$recompDraftId}");
     echo "[PASS] Draft payroll recalculation gracefully handles existing draft run without duplicate key crash\n";
@@ -449,7 +449,7 @@ try {
     // Test 2: Paused loan excluded
     // Test 3: Recovery amount capped at outstanding balance
     // Test 4: Draft payroll generation does not mutate loan balances
-    $novResult = $payrollService->generateMonthlyPayroll($institutionId, 'November', 2026, 1);
+    $novResult = $payrollService->generateMonthlyPayroll($institutionId, 'November', 2026, $staffId1);
     payroll_assert(!empty($novResult['success']), "November payroll generation failed.");
     $novRunId = (int)$novResult['payroll_run_id'];
 
@@ -1343,7 +1343,7 @@ try {
     payroll_assert($confCheque === true, "Staff 3 Cheque salary structure configured.");
 
     // Compile March 2026 payroll run
-    $marchRunRes = $payrollService->generateMonthlyPayroll($institutionId, 'March', 2026, 1);
+    $marchRunRes = $payrollService->generateMonthlyPayroll($institutionId, 'March', 2026, $staffId1);
     payroll_assert(!empty($marchRunRes['payroll_run_id']), "March payroll generated.");
     $marchRunId = (int)$marchRunRes['payroll_run_id'];
 
@@ -1387,7 +1387,7 @@ try {
     require_once __DIR__ . '/../includes/DaybookService.php';
     $daybookTest = new DaybookService($conn, $institutionId);
     $daybookTest->ensureDefaultVoucherTypes();
-    $finMarch = $payrollService->finalizePayrollRun($institutionId, $marchRunId, 1);
+    $finMarch = $payrollService->finalizePayrollRun($institutionId, $marchRunId, $staffId1);
     payroll_assert($finMarch === true || (is_array($finMarch) && !empty($finMarch['success'])), "March payroll run finalized.");
 
     $chqVoucherStmt = $conn->prepare("SELECT id, voucher_no, voucher_type_id FROM accounting_vouchers WHERE institution_id = ? AND source_module = 'payroll_run_cheque' AND source_id = ?");
@@ -1411,6 +1411,7 @@ try {
     echo "\n>>> ALL PAYROLL, EOBI, LOAN RECOVERY, ATTENDANCE, INCOME TAX, SESSI & CHEQUE PARITY TESTS PASSED! <<<\n";
 
 } catch (Throwable $e) {
+    $hadFailure = true;
     echo "\n[FAIL] Test Error: " . $e->getMessage() . "\n";
     echo $e->getTraceAsString() . "\n";
 } finally {

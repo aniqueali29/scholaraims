@@ -841,13 +841,13 @@
                 <td class="px-3 text-muted font-monospace">${escapeHtml(item.cheque_no || '_______________')}</td>
                 <td class="px-3 fw-bold text-end text-success fs-6">Rs. ${net.toLocaleString(undefined, {minimumFractionDigits: 2})}</td>
                 <td class="px-3 text-end">
-                    <form method="POST" action="print_salary.php" target="_blank" class="d-inline print-salary-form">
+                    ${document.querySelector('[data-tour="payroll-container"]')?.dataset.canPrintSlips === '1' ? `<form method="POST" action="print_salary.php" target="_blank" class="d-inline print-salary-form">
                         <input type="hidden" name="csrf_token" value="${escapeHtml(window.csrfToken || '')}">
                         <input type="hidden" name="id" value="${parseInt(item.id, 10) || 0}">
                         <button type="submit" class="btn btn-sm btn-outline-primary rounded-pill px-3" title="Print Salary Slip">
                             <i class="fas fa-print me-1"></i>Slip
                         </button>
-                    </form>
+                    </form>` : ''}
                 </td>
             </tr>`;
         });
@@ -904,13 +904,13 @@
                 <td class="px-3 fw-bold text-primary">${escapeHtml(item.bank_account_no || 'N/A')}</td>
                 <td class="px-3 fw-bold text-end text-success fs-6">Rs. ${net.toLocaleString(undefined, {minimumFractionDigits: 2})}</td>
                 <td class="px-3 text-end">
-                    <form method="POST" action="print_salary.php" target="_blank" class="d-inline print-salary-form">
+                    ${document.querySelector('[data-tour="payroll-container"]')?.dataset.canPrintSlips === '1' ? `<form method="POST" action="print_salary.php" target="_blank" class="d-inline print-salary-form">
                         <input type="hidden" name="csrf_token" value="${escapeHtml(window.csrfToken || '')}">
                         <input type="hidden" name="id" value="${parseInt(item.id, 10) || 0}">
                         <button type="submit" class="btn btn-sm btn-outline-primary rounded-pill px-3" title="Print Salary Slip">
                             <i class="fas fa-print me-1"></i>Slip
                         </button>
-                    </form>
+                    </form>` : ''}
                 </td>
             </tr>`;
         });

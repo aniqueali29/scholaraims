@@ -2,7 +2,7 @@
 /**
  * ScholarAIMS - Fee Reports Legacy Parity Test Suite
  * Validates:
- * 1. Bank Reconciliation tab retirement notice & safe empty structure
+ * 1. Active bank reconciliation summary for a period with no statements
  * 2. Explicit date semantics disclosure on collections, fee heads, and defaulters
  * 3. True item-level fee head allocation (stored item-level paid_amount vs legacy proportional fallback)
  * 4. Daily Cash Collection Register (cashier audit, date filtering, method grouping, and multi-tenant isolation)
@@ -130,22 +130,20 @@ try {
     $studStmt2->close();
 
     // -------------------------------------------------------------
-    // TEST 1: Bank Reconciliation Retirement & Notice Verification
-    // -------------------------------------------------------------
-    echo "\n--- Test 1: Bank Reconciliation Retirement Contract ---\n";
+    // TEST 1: An active report with no uploaded statements
+    echo "\n--- Test 1: Bank Reconciliation Empty Period ---\n";
     $reportT1 = FeeService::getPaymentReport($conn, $t1Id, $s1Id, 'custom', '2026-09-01', '2026-09-30');
     $recon = $reportT1['bank_reconciliation'] ?? null;
     test_assert($recon !== null, "bank_reconciliation key missing");
-    test_assert(!empty($recon['is_retired']), "Expected is_retired flag to be true");
-    test_assert($recon['total_rows'] === 0 && count($recon['rows']) === 0, "Expected empty rows");
-
-    // View partial check: ensure retired notice is present and upload prompt removed
-    $viewContent = file_get_contents(__DIR__ . '/../student_management/views/fee_reports/reconciliation_tab.php');
-    test_assert(stripos($viewContent, 'Bank Reconciliation (Retired / Historical Reference)') !== false, "Expected retired title in view");
-    test_assert(stripos($viewContent, 'Automated Statement Scroll Reconciliation Retired') !== false, "Expected retired notice in view");
-    test_assert(stripos($viewContent, 'upload a bank statement scroll') === false, "View should not urge users to upload bank scrolls");
-    test_assert(strpos($viewContent, 'id="bankScrollTable"') !== false, "Preserve table DOM ID for compatibility");
-    recordPass("Bank reconciliation report returns retired contract and view contains explicit non-misleading notice");
+    test_assert(($recon['is_retired'] ?? null) === false, "Bank reconciliation must remain active");
+    foreach (['total_batches','total_rows','matched_rows','posted_rows','exception_rows'] as $counter) {
+        test_assert(($recon[$counter] ?? null) === 0, "Expected zero $counter for an empty period");
+    }
+    test_assert(($recon['rows'] ?? null) === [], "No bank statement rows expected");
+    test_assert(str_contains($recon['status_message'], 'staged for review'), "Staging guidance missing");
+    test_assert(FeeReportService::resolveReportSlug('reconciliation', null) === 'student-ledger',
+        "The historical reconciliation report must open the fee-to-voucher ledger");
+    recordPass("Active bank reconciliation returns an empty summary and the historical report resolves to the ledger");
 
     // -------------------------------------------------------------
     // TEST 2: Explicit Date Semantics in View Partials
@@ -646,12 +644,10 @@ try {
     recordPass("Installment live and FoxPro snapshot reporting, filters, tenant isolation, and 18-column CSV verified");
 
     // -------------------------------------------------------------
-    // TEST 10: Exam Clearance Report & Policy Editor UI Contract
+    // TEST 10: Exam clearance reporting after retirement of the standalone editor
     // -------------------------------------------------------------
-    echo "\n--- Test 10: Exam Clearance Report & Policy Editor UI Contract ---\n";
+    echo "\n--- Test 10: Exam clearance reporting ---\n";
     $clearanceView = file_get_contents(__DIR__ . '/../student_management/views/fee_reports/admit_card_clearance_tab.php');
-    $policyModal = file_get_contents(__DIR__ . '/../student_management/views/exam_results/policy_modal.php');
-    $examJs = file_get_contents(__DIR__ . '/../student_management/assets/js/exam_results.js');
     test_assert(strpos($controllerContent, "'clearance'") !== false, "Controller must allow the clearance tab");
     test_assert(strpos($controllerContent, 'export_admit_card_clearance_csv') !== false, "Controller must expose the clearance CSV export");
     test_assert(FeeReportService::resolveReportSlug(null, 'clearance') === 'admit-card-clearance', "Legacy tab=clearance must resolve to canonical admit-card-clearance");
@@ -659,9 +655,8 @@ try {
     test_assert(strpos($clearanceView, 'id="admitCardClearanceTable"') !== false, "Clearance table missing");
     test_assert(strpos($clearanceView, 'No student is marked eligible') !== false, "Fail-closed configuration disclosure missing");
     test_assert(strpos($jsContent, '#tab-clearance-btn') !== false, "Fee Reports JavaScript must handle the lazy clearance tab");
-    test_assert(strpos($policyModal, 'id="clearanceRulesContainer"') !== false, "Exam policy editor must expose clearance rule configuration");
-    test_assert(strpos($examJs, 'clearance_rules: []') !== false && strpos($examJs, 'fee_plan_item_id') !== false, "Exam policy editor must submit and preserve clearance rules");
-    recordPass("Exam clearance lazy navigation, fail-closed UI, filters, table, export route, and policy rule editor verified");
+    test_assert(strpos($clearanceView, 'Active clearance rules') !== false, "Existing clearance rules must remain visible");
+    recordPass("Exam clearance navigation, configuration display, filters, table and export route verified");
 
     // -------------------------------------------------------------
     // TEST 11: Other Fee Register Service & Tenant Isolation
@@ -1091,7 +1086,7 @@ try {
     $paid14A = 0.00;
     $status14A = 'paid';
     $ay14A = 1;
-    $inv14Stmt->bind_param('iiissddssdisis', $t1Id, $s1Id, $stud14AId, $title14A, $today, $amt14A, $disc14A, $reason14A, $paid14A, $status14A, $ay14A, $cn14A, $seq14A, $tok14A);
+    $inv14Stmt->bind_param('iiissddsdsisis', $t1Id, $s1Id, $stud14AId, $title14A, $today, $amt14A, $disc14A, $reason14A, $paid14A, $status14A, $ay14A, $cn14A, $seq14A, $tok14A);
     $inv14Stmt->execute();
     $inv14AId = (int)$inv14Stmt->insert_id;
     $invoiceIds[] = $inv14AId;
@@ -1121,7 +1116,7 @@ try {
     $paid14B = 2500.00;
     $status14B = 'partial';
     $ay14B = 2;
-    $inv14Stmt->bind_param('iiissddssdisis', $t1Id, $s1Id, $stud14BId, $title14B, $today, $amt14B, $disc14B, $reason14B, $paid14B, $status14B, $ay14B, $cn14B, $seq14B, $tok14B);
+    $inv14Stmt->bind_param('iiissddsdsisis', $t1Id, $s1Id, $stud14BId, $title14B, $today, $amt14B, $disc14B, $reason14B, $paid14B, $status14B, $ay14B, $cn14B, $seq14B, $tok14B);
     $inv14Stmt->execute();
     $inv14BId = (int)$inv14Stmt->insert_id;
     $invoiceIds[] = $inv14BId;
@@ -1149,7 +1144,7 @@ try {
     $paid14C = 7500.00;
     $status14C = 'paid';
     $ay14C = 3;
-    $inv14Stmt->bind_param('iiissddssdisis', $t1Id, $s1Id, $stud14CId, $title14C, $today, $amt14C, $disc14C, $reason14C, $paid14C, $status14C, $ay14C, $cn14C, $seq14C, $tok14C);
+    $inv14Stmt->bind_param('iiissddsdsisis', $t1Id, $s1Id, $stud14CId, $title14C, $today, $amt14C, $disc14C, $reason14C, $paid14C, $status14C, $ay14C, $cn14C, $seq14C, $tok14C);
     $inv14Stmt->execute();
     $inv14CId = (int)$inv14Stmt->insert_id;
     $invoiceIds[] = $inv14CId;
@@ -1177,7 +1172,7 @@ try {
     $paid14D = 8000.00;
     $status14D = 'paid';
     $ay14D = 1;
-    $inv14Stmt->bind_param('iiissddssdisis', $t1Id, $s1Id, $stud14DId, $title14D, $today, $amt14D, $disc14D, $reason14D, $paid14D, $status14D, $ay14D, $cn14D, $seq14D, $tok14D);
+    $inv14Stmt->bind_param('iiissddsdsisis', $t1Id, $s1Id, $stud14DId, $title14D, $today, $amt14D, $disc14D, $reason14D, $paid14D, $status14D, $ay14D, $cn14D, $seq14D, $tok14D);
     $inv14Stmt->execute();
     $inv14DId = (int)$inv14Stmt->insert_id;
     $invoiceIds[] = $inv14DId;
@@ -1193,7 +1188,7 @@ try {
     $paid14E = 0.00;
     $status14E = 'paid';
     $ay14E = 1;
-    $inv14Stmt->bind_param('iiissddssdisis', $t2Id, $s2Id, $stud2Id, $title14E, $today, $amt14E, $disc14E, $reason14E, $paid14E, $status14E, $ay14E, $cn14E, $seq14E, $tok14E);
+    $inv14Stmt->bind_param('iiissddsdsisis', $t2Id, $s2Id, $stud2Id, $title14E, $today, $amt14E, $disc14E, $reason14E, $paid14E, $status14E, $ay14E, $cn14E, $seq14E, $tok14E);
     $inv14Stmt->execute();
     $inv14EId = (int)$inv14Stmt->insert_id;
     $invoiceIds[] = $inv14EId;

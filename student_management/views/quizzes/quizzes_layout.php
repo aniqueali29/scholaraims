@@ -96,7 +96,11 @@ require_once __DIR__ . '/../layout/page_header.php';
 
 <script src="assets/js/quiz.js?v=<?php echo file_exists('assets/js/quiz.js') ? filemtime('assets/js/quiz.js') : time(); ?>" nonce="<?= CSP_NONCE; ?>"></script>
 <script nonce="<?= CSP_NONCE; ?>">
+(() => {
+const quizPage = document.querySelector('.quizzes-page-wrap');
+if (!quizPage) return;
 function loadQuizzes(pageNum = 1) {
+    if (!quizPage.isConnected) return;
     const classVal = document.getElementById('filterClass')?.value || '';
     const sectionVal = document.getElementById('filterSection')?.value || '';
     const dtVal = document.getElementById('filterDeptTech')?.value || '';
@@ -160,7 +164,7 @@ if (quizSearchInput) {
     quizSearchInput.addEventListener('keydown', function(e) {
         if (e.key !== 'Enter') return;
         e.preventDefault();
-        filterQuizList();
+        filterQuizList(e);
     });
     window.filterQuizList = filterQuizList;
 }
@@ -171,7 +175,7 @@ document.getElementById('btnFloatingCreateQuiz')?.addEventListener('click', (e) 
     else window.location.href = 'index.php?module=create_quiz.php';
 });
 
-document.addEventListener('click', function(e) {
+quizPage.addEventListener('click', function(e) {
     const delBtn = e.target.closest('.js-btn-delete-quiz');
     if (delBtn) {
         const quizId = delBtn.dataset.id;
@@ -239,4 +243,5 @@ document.addEventListener('click', function(e) {
         return;
     }
 });
+})();
 </script>

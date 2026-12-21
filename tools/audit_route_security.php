@@ -131,6 +131,7 @@ $cases = [
     ['POST', '/api/announcement_popup.php', ['announcement_id' => 1]],
     ['POST', '/student_management/student_attendance_ajax.php', ['action' => 'mark_qr_attendance', 'qr_token' => 'abc']],
     ['POST', '/student_management/sms_worker.php', ['action' => 'process_sms_queue']],
+    ['POST', '/student_management/academic_policies_ajax.php', ['action' => 'dashboard']],
     ['POST', '/student_management/session_manager_ajax.php', ['action' => 'create_session', 'name' => 'Test']],
     ['POST', '/student_management/email_center.php', ['ajax' => '1', 'action' => 'process_queue']],
     ['POST', '/student_management/setup_wizard_ajax.php', ['action' => 'create_initial_session', 'session_name' => 'Test']],

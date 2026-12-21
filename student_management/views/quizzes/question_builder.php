@@ -121,11 +121,9 @@ require_once __DIR__ . '/../layout/page_header.php';
                     </div>
 
                     <?php if ($active_session_id > 0): ?>
-                    <div class="quiz-audience-preview mb-3 <?php echo $quiz_grade_category ? '' : 'is-empty'; ?>" role="status">
-                        <i class="fas <?php echo $quiz_grade_category ? 'fa-chart-line' : 'fa-triangle-exclamation'; ?>" aria-hidden="true"></i>
-                        <span><?php echo $quiz_grade_category
-                            ? 'Grading is automatic: this quiz will count toward ' . htmlspecialchars($quiz_grade_category['category_name']) . ' (' . htmlspecialchars($quiz_grade_category['scheme_name']) . ').'
-                            : 'Add a Quiz category to the active grading scheme before publishing.'; ?></span>
+                    <div class="quiz-audience-preview mb-3" role="status">
+                        <i class="fas fa-chart-line" aria-hidden="true"></i>
+                        <span>Automatic grading uses the Quiz category assigned to the selected class, program and session.</span>
                     </div>
                     <?php endif; ?>
 

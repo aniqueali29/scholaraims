@@ -90,6 +90,7 @@ $filters['status']         = $overview['filters']['status'] ?? ($filters['status
 <link rel="stylesheet" href="assets/vendors/intl-tel-input/css/intlTelInput.css">
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists(__DIR__ . '/../assets/css/page_header.css') ? filemtime(__DIR__ . '/../assets/css/page_header.css') : time(); ?>">
 <link rel="stylesheet" href="assets/css/responsive_filter_drawer.css?v=<?php echo file_exists(__DIR__ . '/../assets/css/responsive_filter_drawer.css') ? filemtime(__DIR__ . '/../assets/css/responsive_filter_drawer.css') : getAssetVersion(); ?>">
+<link rel="stylesheet" href="assets/css/permission_editor.css?v=<?= filemtime(__DIR__ . '/../assets/css/permission_editor.css') ?>">
 <link rel="stylesheet" href="assets/css/staff_management.css?v=<?php echo file_exists(__DIR__ . '/../assets/css/staff_management.css') ? filemtime(__DIR__ . '/../assets/css/staff_management.css') : getAssetVersion(); ?>">
 
 <div class="sa-module-page main-wrapper-refined">
@@ -122,6 +123,7 @@ $filters['status']         = $overview['filters']['status'] ?? ($filters['status
     window.currentStaffActorRole = <?= json_encode($currentStaffActorRole) ?>;
 </script>
 <script src="assets/vendors/intl-tel-input/js/intlTelInput.min.js"></script>
+<script src="assets/js/permission_editor.js?v=<?= filemtime(__DIR__ . '/../assets/js/permission_editor.js') ?>"></script>
 <script src="assets/js/staff_management.js?v=<?php echo file_exists(__DIR__ . '/../assets/js/staff_management.js') ? filemtime(__DIR__ . '/../assets/js/staff_management.js') : getAssetVersion(); ?>"></script>
 
 <?php if (!$isAjax): ?>

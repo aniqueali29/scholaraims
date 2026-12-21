@@ -59,6 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $resp = ['status' => 'error', 'message' => 'Invalid CSRF token.'];
     } else {
         $action = $_POST['action'];
+        requirePageAction('manage_classes', $action);
         if (!$can_manage_global_classes && in_array($action, ['rename_class', 'create_class_section', 'remove_class_setup', 'remove_class_section_setup', 'rename_section'], true)) {
             http_response_code(403);
             $resp = ['status' => 'error', 'message' => 'Global class setup requires institution-wide academic access.'];

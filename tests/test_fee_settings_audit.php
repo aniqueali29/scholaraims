@@ -36,7 +36,7 @@ try {
     $institutionIdB = (int)$instStmt->insert_id;
     $instStmt->close();
 
-    $uStmt = $conn->prepare("INSERT INTO users (institution_id, username, email, password, role) VALUES (?, ?, ?, 'hash', 'admin')");
+    $uStmt = $conn->prepare("INSERT INTO users (institution_id, username, email, password, role, name) VALUES (?, ?, ?, 'hash', 'admin', 'DEV_TEST Finance')");
     $uName = "fee_admin_{$suffix}";
     $uEmail = "fee_admin_{$suffix}@example.invalid";
     $uStmt->bind_param('iss', $institutionIdA, $uName, $uEmail);
@@ -55,7 +55,7 @@ try {
     $secStmt->execute();
     $secStmt->close();
 
-    $planStmt = $conn->prepare("INSERT INTO fee_plans (institution_id, name, total_amount, plan_type, is_active) VALUES (?, ?, 5000.00, 'regular', 1)");
+    $planStmt = $conn->prepare("INSERT INTO fee_plans (institution_id, name, total_amount, plan_type, is_active) VALUES (?, ?, 5000.00, 'tuition', 1)");
     $planName = "DEV_TEST Plan {$suffix}";
     $planStmt->bind_param('is', $institutionIdA, $planName);
     $planStmt->execute();

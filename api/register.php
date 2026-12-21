@@ -13,6 +13,8 @@ require_once(__DIR__ . '/../includes/database_rate_limiter.php');
 require_once(__DIR__ . '/../includes/RegistrationPortalService.php');
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    header('Allow: POST');
+    http_response_code(405);
     echo json_encode(['success' => false, 'message' => 'Invalid request method']);
     exit;
 }
@@ -28,6 +30,7 @@ if (!$registrationLimit['allowed']) {
 
 // CSRF Protection
 if (empty($_POST['csrf_token']) || $_POST['csrf_token'] !== ($_SESSION['csrf_token'] ?? '')) {
+    http_response_code(403);
     echo json_encode(['success' => false, 'message' => 'Security token mismatch. Please refresh the page and try again.']);
     exit;
 }

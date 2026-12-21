@@ -436,6 +436,35 @@ class InstitutionService {
     }
 
     /**
+     * Clear a custom branding path so the shared ScholarAIMS fallback is used.
+     */
+    public function removeBrandAsset(int $institutionId, string $type, string $userEmail): array {
+        $assets = [
+            'logo'       => ['query' => 'UPDATE institutions SET logo_path = NULL WHERE id = ?', 'label' => 'Institution logo', 'event' => 'BRANDING_LOGO_RESET'],
+            'logo_small' => ['query' => 'UPDATE institutions SET logo_small_path = NULL WHERE id = ?', 'label' => 'Small logo', 'event' => 'BRANDING_SMALL_LOGO_RESET'],
+            'favicon'    => ['query' => 'UPDATE institutions SET favicon_path = NULL WHERE id = ?', 'label' => 'Favicon', 'event' => 'BRANDING_FAVICON_RESET'],
+        ];
+        if (!isset($assets[$type])) {
+            return ['success' => false, 'message' => 'Invalid branding type specified.'];
+        }
+
+        $asset = $assets[$type];
+        $stmt = $this->conn->prepare($asset['query']);
+        $stmt->bind_param('i', $institutionId);
+        $success = $stmt->execute();
+        $stmt->close();
+
+        if (!$success) {
+            return ['success' => false, 'message' => 'Unable to restore the default branding.'];
+        }
+
+        unset($_SESSION['institution_cache']);
+        logAdminAction($this->conn, $institutionId, $userEmail, $asset['event'], "Restored {$asset['label']} to the ScholarAIMS default");
+
+        return ['success' => true, 'message' => "{$asset['label']} restored to the ScholarAIMS default."];
+    }
+
+    /**
      * Update SMS / WhatsApp gateway settings and encrypted credentials
      */
     public function updateSmsSettings(int $institutionId, array $data, string $userEmail, bool $hasProAddon, bool $allowTransport = true): array {

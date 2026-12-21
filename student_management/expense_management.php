@@ -51,6 +51,7 @@ if (empty($_SESSION['csrf_token'])) {
 $can_manage_finance = checkPermission('expense_management') || checkPermission('finance');
 if (!$can_manage_finance) {
     if ($isAjax || ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']))) {
+        http_response_code(403);
         header('Content-Type: application/json');
         echo json_encode(['status' => 'error', 'message' => 'Unauthorized access. Finance permission required.']);
         exit;
@@ -64,6 +65,7 @@ if (!$can_manage_finance) {
 // ==========================================
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     $action = trim($_POST['action'] ?? '');
+    requirePageAction('expense_management', $action);
 
     // CSRF Verification
     if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'] ?? '', $_POST['csrf_token'])) {

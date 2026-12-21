@@ -2,6 +2,46 @@
   to { transform: translateX(100%); }
 }
 
+/* Examination workspace, shared by route navigation and data fetches. */
+.sa-policy-loader { container-type:inline-size; display:grid; gap:16px; }
+.sap-header,.sap-toolbar,.sap-row,.sap-stats > div { display:flex; gap:12px; align-items:center; }
+.sap-header { margin-bottom:24px; }
+.sap-header > div,.sap-row > div,.sap-stats > div > div { flex:1; min-width:0; }
+.sap-header .sap-title { width:min(18rem,75%); height:30px; }
+.sap-header .sap-subtitle { width:min(32rem,95%); margin-top:12px; height:15px; }
+.sap-header .sap-tools { width:10rem; height:40px; border-radius:24px; }
+.sap-stats > div,.sap-panel {
+  padding:clamp(14px,2vw,24px);
+  background:var(--bs-body-bg,#fff);
+  border:1px solid var(--bs-border-color,#dce6f4);
+  border-radius:17px;
+  min-width:0;
+}
+.sap-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; }
+.sap-stats .sap-icon { width:50px; height:50px; border-radius:13px; }
+.sap-stats .sap-value { height:24px; width:35%; margin-bottom:8px; }
+.sap-overview { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,24rem),1fr)); gap:16px; }
+.sap-panel .sap-heading { width:min(35%,11rem); height:20px; margin-right:auto; }
+.sap-toolbar { min-height:40px; margin-bottom:14px; }
+.sap-toolbar .sap-action { width:24%; max-width:7rem; height:38px; border-radius:24px; }
+.sap-filters { display:grid; grid-template-columns:1fr 18%; gap:14px; margin-bottom:14px; }
+.sap-filters .sap-input { height:42px; border-radius:10px; }
+.sap-row { padding:14px 0; border-top:1px solid #edf1f5; }
+.sa-policy-loader .sap-line { width:min(80%,20rem); height:14px; }
+.sa-policy-loader .sap-detail { width:min(95%,32rem); margin-top:9px; }
+.sap-row .sap-pill { width:min(23%,7rem); height:28px; border-radius:18px; }
+@media (max-width:900px) {
+  .sap-stats { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+}
+@container (max-width:700px) {
+  .sap-filters { grid-template-columns:1fr; }
+  .sap-stats .sap-icon { width:30px; height:30px; }
+}
+@media (max-width:575px) {
+  .sap-header { flex-wrap:wrap; }
+  .sap-header > div { flex-basis:100%; }
+}
+
 /* Roles & permissions: desktop registers and mobile role cards. */
 .sa-roles-loader-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; margin-bottom:18px; }
 .sa-roles-loader-kpis article,.sa-roles-loader-card,.sa-roles-loader-table { background:#fff; border:1px solid #e3e9f1; border-radius:16px; }
@@ -2056,12 +2096,6 @@
 .sa-subject-attendance-loader-individual { max-width:580px; padding:30px 0; margin:auto; text-align:center; }.sa-subject-attendance-loader-individual .is-title { width:52%; margin:0 auto 10px; }.sa-subject-attendance-loader-individual .is-subtitle { width:76%; margin:0 auto 24px; }.sa-subject-attendance-loader-individual > div { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }.sa-subject-attendance-loader-individual .is-control { height:42px; }.sa-subject-attendance-loader-individual > div .is-control:last-child { grid-column:1/-1; }.sa-subject-attendance-loader-individual .is-search { width:100%; height:48px; margin-top:14px; }
 .sa-subject-attendance-loader-summary .is-section-title { width:60%; }.sa-subject-attendance-loader-summary > .is-toggle { width:100%; height:62px; margin:18px 0; }.sa-subject-attendance-loader-summary .is-ring { width:132px; height:132px; margin:18px auto; border-radius:50%; }.sa-subject-attendance-loader-summary > div { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; }.sa-subject-attendance-loader-summary article { padding:12px; background:#f8fafc; border-radius:12px; }.sa-subject-attendance-loader-summary article:last-child { grid-column:1/-1; }.sa-subject-attendance-loader-summary .is-value { width:45%; height:24px; margin-bottom:8px; }.sa-subject-attendance-loader-summary .is-note { width:100%; height:62px; margin-top:16px; }
 
-/* Exam & Sessional Marks: filters, four KPIs and exact 12-column roster. */
-.sa-exam-results-loader-header { display:flex; align-items:center; justify-content:space-between; gap:20px; padding:20px; margin-bottom:18px; background:#fff; border:1px solid #e3e9f1; border-radius:16px; }.sa-exam-results-loader-header > div { width:50%; }.sa-exam-results-loader-header .is-breadcrumb { width:55%; margin-bottom:10px; }.sa-exam-results-loader-header .is-title { width:70%; height:30px; }.sa-exam-results-loader-header .is-subtitle { width:88%; margin-top:9px; }.sa-exam-results-loader-header aside { display:flex; gap:8px; }.sa-exam-results-loader-header .is-action { width:125px; height:40px; }
-.sa-exam-results-loader-kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:18px; }.sa-exam-results-loader-kpis article { display:flex; align-items:center; gap:12px; min-height:96px; padding:16px; background:#fff; border:1px solid #e3e9f1; border-radius:14px; }.sa-exam-results-loader-kpis .is-icon { width:46px; height:46px; flex:0 0 46px; }.sa-exam-results-loader-kpis article div { flex:1; }.sa-exam-results-loader-kpis .is-value { width:38%; height:25px; margin-top:10px; }
-.sa-exam-results-loader-filters { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; padding:16px; margin-bottom:18px; background:#fff; border:1px solid #e3e9f1; border-radius:14px; }.sa-exam-results-loader-filters .is-label { width:58%; margin-bottom:8px; }.sa-exam-results-loader-filters .is-control { width:100%; height:40px; }
-.sa-exam-results-loader-table { overflow:auto; background:#fff; border:1px solid #e3e9f1; border-radius:16px; }.sa-exam-results-loader-table-title,.sa-exam-results-loader-legend { display:flex; align-items:center; justify-content:space-between; gap:16px; min-width:1100px; padding:16px 20px; border-bottom:1px solid #edf1f5; }.sa-exam-results-loader-table-title > div { width:55%; }.sa-exam-results-loader-table-title aside,.sa-exam-results-loader-legend { display:flex; gap:8px; }.sa-exam-results-loader-table-title .is-context { width:80%; margin-top:8px; }.sa-exam-results-loader-table-title .is-pill { width:125px; }.sa-exam-results-loader-table-title .is-button { width:115px; }.sa-exam-results-loader-legend .is-context { width:290px; }.sa-exam-results-loader-legend .is-pill { width:105px; }
-.sa-exam-results-loader-head,.sa-exam-results-loader-row { display:grid; grid-template-columns:42px 90px 1.3fr repeat(2,110px) repeat(5,80px) 130px 60px; gap:10px; align-items:center; min-width:1200px; min-height:68px; padding:10px 16px; border-bottom:1px solid #edf1f5; }.sa-exam-results-loader-head { min-height:50px; background:#f8fafc; }
 
 /* Daily scan records: four KPIs, desktop filter rail and five-column log. */
 .sa-daily-records-loader-kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; margin-bottom:20px; }.sa-daily-records-loader-kpis article { display:flex; align-items:center; justify-content:space-between; min-height:112px; padding:18px; background:#fff; border:1px solid #e3e9f1; border-radius:16px; }.sa-daily-records-loader-kpis article > div { width:calc(100% - 54px); }.sa-daily-records-loader-kpis .is-value { width:38%; height:27px; margin:10px 0; }.sa-daily-records-loader-kpis .is-icon { width:46px; height:46px; border-radius:12px; }
@@ -2074,13 +2108,13 @@
 
 @media (max-width:1100px) {
   .sa-subject-attendance-loader-layout,.sa-daily-records-loader-layout { grid-template-columns:1fr; }.sa-daily-records-loader-filters { display:none; }
-  .sa-exam-results-loader-kpis,.sa-daily-records-loader-kpis { grid-template-columns:repeat(2,1fr); }.sa-exam-results-loader-filters { grid-template-columns:repeat(2,1fr); }
+  .sa-daily-records-loader-kpis { grid-template-columns:repeat(2,1fr); }
   .sa-staff-management-loader-header { align-items:flex-start; flex-direction:column; }.sa-staff-management-loader-header > div:first-child { width:60%; }.sa-staff-management-loader-header > div:last-child { width:100%; justify-content:flex-start; overflow:hidden; }
 }
 @media (max-width:700px) {
-  .sa-subject-attendance-loader,.sa-exam-results-loader,.sa-daily-records-loader,.sa-staff-management-loader { padding:.75rem; }
+  .sa-subject-attendance-loader,.sa-daily-records-loader,.sa-staff-management-loader { padding:.75rem; }
   .sa-subject-attendance-loader-header .is-date { flex:1; }.sa-subject-attendance-loader-header .is-action { width:48px; }.sa-subject-attendance-loader-layout > main,.sa-subject-attendance-loader-summary { padding:14px; }.sa-subject-attendance-loader-filters { grid-template-columns:1fr; }.sa-subject-attendance-loader-student { align-items:flex-start; flex-direction:column; }.sa-subject-attendance-loader-student > div { width:100%; }.sa-subject-attendance-loader-student .is-options,.sa-subject-attendance-loader-student .is-remark { flex:1; width:auto; }.sa-subject-attendance-loader-individual > div { grid-template-columns:1fr; }.sa-subject-attendance-loader-individual > div .is-control:last-child { grid-column:auto; }
-  .sa-exam-results-loader-header { align-items:flex-start; flex-direction:column; }.sa-exam-results-loader-header > div { width:100%; }.sa-exam-results-loader-header aside { width:100%; overflow:hidden; }.sa-exam-results-loader-header .is-action { flex:0 0 105px; }.sa-exam-results-loader-kpis,.sa-exam-results-loader-filters,.sa-daily-records-loader-kpis { grid-template-columns:1fr; }.sa-exam-results-loader-head,.sa-exam-results-loader-row { min-width:1200px; }
+  .sa-daily-records-loader-kpis { grid-template-columns:1fr; }
   .sa-daily-records-loader-head { display:none; }.sa-daily-records-loader-table { display:grid; gap:10px; overflow:visible; border:0; background:transparent; }.sa-daily-records-loader-toolbar,.sa-daily-records-loader-pagination { min-width:0; padding:16px; background:#fff; border:1px solid #e3e9f1; border-radius:14px; }.sa-daily-records-loader-toolbar { align-items:stretch; flex-direction:column; }.sa-daily-records-loader-toolbar .is-search { width:100%; }.sa-daily-records-loader-row { grid-template-columns:repeat(2,1fr); min-width:0; min-height:150px; padding:16px; background:#fff; border:1px solid #e3e9f1; border-radius:14px; }.sa-daily-records-loader-row .is-mix { grid-column:1/-1; }.sa-daily-records-loader-pagination .is-pages { width:120px; }
   .sa-staff-management-loader-header > div:first-child { width:100%; }.sa-staff-management-loader-header .is-control { flex:0 0 120px; }.sa-staff-management-loader-header .is-search { flex:0 0 180px; }.sa-staff-management-loader-head { display:none; }.sa-staff-management-loader-table { display:grid; gap:10px; overflow:visible; border:0; background:transparent; }.sa-staff-management-loader-row { grid-template-columns:repeat(2,1fr); min-width:0; min-height:230px; padding:16px; background:#fff; border:1px solid #e3e9f1; border-radius:14px; }.sa-staff-management-loader-row > div:first-child { grid-column:1/-1; }.sa-staff-management-loader-pagination { background:#fff; border:1px solid #e3e9f1; border-radius:14px; }
 }

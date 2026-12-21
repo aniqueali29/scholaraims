@@ -410,41 +410,22 @@ test.describe('Interactive Finance Guided Tour (ALT + G) QA Suite', () => {
     errorMonitor.assertNoErrors();
   });
 
-  test('52.09: Fee Reports tour switches to Defaulters tab and highlights defaulters table cleanly', async ({ page }) => {
+  test('52.09: Defaulters tour highlights its table without navigating to a different report', async ({ page }) => {
     const errorMonitor = new ErrorMonitor(page);
-
-    await page.goto('fee-reports', { waitUntil: 'domcontentloaded' });
+    await page.goto('fee-reports/defaulters', { waitUntil: 'domcontentloaded' });
     await waitForPageReady(page);
-    await expect(page.locator('.fee-reports-page-wrap')).toBeVisible({ timeout: 15000 });
-
-    const defaultersTabBtn = page.locator('#tab-defaulters-btn, [data-tour="reports-tab-defaulters"]');
-    const collectionsTabBtn = page.locator('#tab-collections-btn, [data-tour="reports-tab-collections"]');
-    await expect(collectionsTabBtn).toHaveClass(/active/);
-
-    // Trigger ALT + G
+    const defaulters = page.locator('#tab-defaulters-btn');
+    await expect(defaulters).toHaveClass(/active/);
     await page.keyboard.press('Alt+KeyG');
     const popover = page.locator('.driver-popover');
     await expect(popover).toBeVisible({ timeout: 6000 });
-
-    const nextBtn = page.locator('.driver-popover-next-btn');
-    let defaultersActivated = false;
-
     for (let i = 0; i < 20; i++) {
-      const isActive = await defaultersTabBtn.evaluate(el => el.classList.contains('active')).catch(() => false);
-      if (isActive) {
-        defaultersActivated = true;
-        break;
-      }
-      if (await nextBtn.isVisible()) {
-        await nextBtn.click();
-        await page.waitForTimeout(350);
-      } else {
-        break;
-      }
+      if ((await popover.innerText()).includes('Overdue Defaulters Table')) break;
+      await popover.locator('.driver-popover-next-btn').click();
+      await page.waitForTimeout(350);
     }
-
-    expect(defaultersActivated, 'Defaulters tab should be activated automatically by the tour').toBe(true);
-    await expect(defaultersTabBtn).toHaveClass(/active/);
+    await expect(popover).toContainText('Overdue Defaulters Table');
+    await expect(defaulters).toHaveClass(/active/);
 
     // Verify defaulters table container is in DOM
     const defaultersTable = page.locator('[data-tour="reports-defaulters-table"]').first();

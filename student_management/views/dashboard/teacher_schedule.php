@@ -51,7 +51,7 @@
         <div style="text-align:center;padding:2rem 1rem;color:#64748b">
             <i class="far fa-calendar-times fa-3x" style="color:#cbd5e1;margin-bottom:0.75rem"></i>
             <h6 style="font-weight:600;color:#334155;margin-bottom:0.25rem">No Classes Scheduled Today</h6>
-            <p style="font-size:0.825rem;color:#64748b;margin-bottom:0">Enjoy your preparation time, or review homework submissions.</p>
+            <p style="font-size:0.825rem;color:#64748b;margin-bottom:0">Enjoy your preparation time, or review assignment submissions.</p>
         </div>
     <?php endif; ?>
     </div>

@@ -293,7 +293,8 @@ try {
         $_ENV['DB_HOST'] ?? getenv('DB_HOST') ?: 'localhost',
         $_ENV['DB_USER'] ?? getenv('DB_USER') ?: 'root',
         $_ENV['DB_PASS'] ?? getenv('DB_PASS') ?: '',
-        $_ENV['DB_NAME'] ?? getenv('DB_NAME') ?: ''
+        $_ENV['DB_NAME'] ?? getenv('DB_NAME') ?: '',
+        (int)($_ENV['DB_PORT'] ?? getenv('DB_PORT') ?: 3306)
     );
     $concurrentConn->set_charset('utf8mb4');
     $concurrentConn->query("SET time_zone = '+05:00'");

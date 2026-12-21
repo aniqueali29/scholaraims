@@ -140,8 +140,8 @@ $student1Id = (int)$stmt->insert_id;
 $stmt->close();
 
 // Admission 1
-$stmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, academic_class_id, department_id, class_name, section, admission_type, shift, status, admission_date, concession_type, created_by_user_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?, 'A', 'regular', 'Morning', 'active', CURDATE(), 'None', ?)");
+$stmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, academic_class_id, department_id, class_name, section, admission_type, shift, status, admission_date, concession_type, created_by_user_id, legacy_import_key)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 'A', 'regular', 'Morning', 'active', CURDATE(), 'None', ?, UUID())");
 $stmt->bind_param('iisiiisi', $institutionId, $student1Id, $roll1, $sessionId, $academicClassId, $departmentId, $className, $userIds['requester']);
 if (!$stmt->execute()) {
     fail_fixture("Failed to create admission 1: " . $stmt->error);
@@ -159,14 +159,14 @@ $invoice1Id = (int)$stmt->insert_id;
 $stmt->close();
 
 $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order)
-    VALUES (?, ?, 'Tuition Fees', 'tuition', 30000.00, 0, 0, 0)");
+    VALUES (?, ?, 'Tuition Fees', 'tuition_academic', 30000.00, 0, 0, 0)");
 $stmt->bind_param('ii', $institutionId, $invoice1Id);
 $stmt->execute();
 $stmt->close();
 
 // Legacy Case 1 (Assignment Required, no assignees)
-$stmt = $conn->prepare("INSERT INTO fee_exemptions (institution_id, session_id, student_id, admission_id, requested_concession_type, reason, authority_reference, requested_by_user_id, status)
-    VALUES (?, ?, ?, ?, 'Quarter', 'Legacy case needing assignment recovery', 'FEX-E2E-LEGACY-001', ?, 'pending')");
+$stmt = $conn->prepare("INSERT INTO fee_exemptions (institution_id, session_id, student_id, admission_id, requested_concession_type, requested_fee_scope, reason, authority_reference, requested_by_user_id, status)
+    VALUES (?, ?, ?, ?, 'Quarter', 'tuition', 'Legacy case needing assignment recovery', 'FEX-E2E-LEGACY-001', ?, 'pending')");
 $stmt->bind_param('iiiii', $institutionId, $sessionId, $student1Id, $admission1Id, $userIds['requester']);
 if (!$stmt->execute()) {
     fail_fixture("Failed to create legacy exemption: " . $stmt->error);
@@ -186,8 +186,8 @@ $student2Id = (int)$stmt->insert_id;
 $stmt->close();
 
 // Admission 2
-$stmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, academic_class_id, department_id, class_name, section, admission_type, shift, status, admission_date, concession_type, created_by_user_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?, 'A', 'regular', 'Morning', 'active', CURDATE(), 'None', ?)");
+$stmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, academic_class_id, department_id, class_name, section, admission_type, shift, status, admission_date, concession_type, created_by_user_id, legacy_import_key)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 'A', 'regular', 'Morning', 'active', CURDATE(), 'None', ?, UUID())");
 $stmt->bind_param('iisiiisi', $institutionId, $student2Id, $roll2, $sessionId, $academicClassId, $departmentId, $className, $userIds['requester']);
 if (!$stmt->execute()) {
     fail_fixture("Failed to create admission 2: " . $stmt->error);
@@ -205,14 +205,14 @@ $invoice2Id = (int)$stmt->insert_id;
 $stmt->close();
 
 $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order)
-    VALUES (?, ?, 'Tuition Fees', 'tuition', 40000.00, 0, 0, 0)");
+    VALUES (?, ?, 'Tuition Fees', 'tuition_academic', 40000.00, 0, 0, 0)");
 $stmt->bind_param('ii', $institutionId, $invoice2Id);
 $stmt->execute();
 $stmt->close();
 
 // Active Case 2 (Approver 1 & Approver 2 assigned)
-$stmt = $conn->prepare("INSERT INTO fee_exemptions (institution_id, session_id, student_id, admission_id, requested_concession_type, reason, authority_reference, requested_by_user_id, status)
-    VALUES (?, ?, ?, ?, 'Half', 'Multi-approver targeted case for decision tests', 'FEX-E2E-ACTIVE-002', ?, 'pending')");
+$stmt = $conn->prepare("INSERT INTO fee_exemptions (institution_id, session_id, student_id, admission_id, requested_concession_type, requested_fee_scope, reason, authority_reference, requested_by_user_id, status)
+    VALUES (?, ?, ?, ?, 'Half', 'tuition', 'Multi-approver targeted case for decision tests', 'FEX-E2E-ACTIVE-002', ?, 'pending')");
 $stmt->bind_param('iiiii', $institutionId, $sessionId, $student2Id, $admission2Id, $userIds['requester']);
 if (!$stmt->execute()) {
     fail_fixture("Failed to create active exemption: " . $stmt->error);
@@ -251,8 +251,8 @@ if (!$stmt->execute()) {
 $student3Id = (int)$stmt->insert_id;
 $stmt->close();
 
-$stmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, academic_class_id, department_id, class_name, section, admission_type, shift, status, admission_date, concession_type, created_by_user_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?, 'A', 'regular', 'Morning', 'active', CURDATE(), 'None', ?)");
+$stmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, academic_class_id, department_id, class_name, section, admission_type, shift, status, admission_date, concession_type, created_by_user_id, legacy_import_key)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 'A', 'regular', 'Morning', 'active', CURDATE(), 'None', ?, UUID())");
 $stmt->bind_param('iisiiisi', $institutionId, $student3Id, $roll3, $sessionId, $academicClassId, $departmentId, $className, $adminUserId);
 $stmt->execute();
 $admission3Id = (int)$stmt->insert_id;
@@ -267,13 +267,13 @@ $invoice3Id = (int)$stmt->insert_id;
 $stmt->close();
 
 $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order)
-    VALUES (?, ?, 'Tuition Fees', 'tuition', 25000.00, 0, 0, 0)");
+    VALUES (?, ?, 'Tuition Fees', 'tuition_academic', 25000.00, 0, 0, 0)");
 $stmt->bind_param('ii', $institutionId, $invoice3Id);
 $stmt->execute();
 $stmt->close();
 
-$stmt = $conn->prepare("INSERT INTO fee_exemptions (institution_id, session_id, student_id, admission_id, requested_concession_type, reason, authority_reference, requested_by_user_id, status)
-    VALUES (?, ?, ?, ?, 'Quarter', 'Admin own case needing assignment recovery', 'FEX-E2E-ADMIN-OWN-003', ?, 'pending')");
+$stmt = $conn->prepare("INSERT INTO fee_exemptions (institution_id, session_id, student_id, admission_id, requested_concession_type, requested_fee_scope, reason, authority_reference, requested_by_user_id, status)
+    VALUES (?, ?, ?, ?, 'Quarter', 'tuition', 'Admin own case needing assignment recovery', 'FEX-E2E-ADMIN-OWN-003', ?, 'pending')");
 $stmt->bind_param('iiiii', $institutionId, $sessionId, $student3Id, $admission3Id, $adminUserId);
 $stmt->execute();
 $adminOwnCaseId = (int)$stmt->insert_id;

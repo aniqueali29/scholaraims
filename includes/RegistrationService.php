@@ -359,17 +359,25 @@ class RegistrationService {
      * Toggle registration open/closed status for a specific academic session.
      */
     public static function toggleSessionRegistration(mysqli $conn, int $inst_id, int $session_id, int $status, string $userEmail): array {
-        $stmtCfg = $conn->prepare("INSERT INTO reg_session_configs (session_id, is_registration_open) VALUES (?, ?) ON DUPLICATE KEY UPDATE is_registration_open = ?");
-        $stmtCfg->bind_param("iii", $session_id, $status, $status);
-        $stmtCfg->execute();
-        $stmtCfg->close();
-
-        $stmtS = $conn->prepare("SELECT name FROM academic_sessions WHERE id = ?");
-        $stmtS->bind_param("i", $session_id);
+        $stmtS = $conn->prepare("SELECT name FROM academic_sessions WHERE id = ? AND institution_id = ?");
+        $stmtS->bind_param("ii", $session_id, $inst_id);
         $stmtS->execute();
         $res = $stmtS->get_result();
-        $sessName = ($res && $r = $res->fetch_assoc()) ? $r['name'] : "ID: $session_id";
+        $session = $res ? $res->fetch_assoc() : null;
         $stmtS->close();
+        if (!$session) {
+            return ['success' => false, 'message' => 'Select a valid academic session.'];
+        }
+        $sessName = $session['name'];
+        $stmtCfg = $conn->prepare("INSERT INTO reg_session_configs (session_id, is_registration_open)
+            SELECT id, ? FROM academic_sessions WHERE id = ? AND institution_id = ?
+            ON DUPLICATE KEY UPDATE is_registration_open = ?");
+        $stmtCfg->bind_param("iiii", $status, $session_id, $inst_id, $status);
+        $saved = $stmtCfg->execute();
+        $stmtCfg->close();
+        if (!$saved) {
+            return ['success' => false, 'message' => 'Could not update session registration.'];
+        }
 
         logAdminAction($conn, $inst_id, $userEmail, "REG_SESSION_TOGGLE", "Toggled registration " . ($status ? 'ON' : 'OFF') . " for session: $sessName");
         return ['success' => true];

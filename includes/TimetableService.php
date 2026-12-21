@@ -687,6 +687,38 @@ class TimetableService {
         return $avail_entries;
     }
 
+    /** Use the same per-institution transaction lock as exam schedule writers. */
+    private function lockExamCalendar(): void {
+        $stmt=$this->conn->prepare('SELECT id FROM institutions WHERE id=? FOR UPDATE');
+        $stmt->bind_param('i',$this->institution_id);
+        $stmt->execute();
+        if (!$stmt->get_result()->fetch_row()) throw new RuntimeException('Institution unavailable.');
+        $stmt->close();
+    }
+
+    private function overlapsExam(int $session,string $day,string $start,string $end,string $room,int $staff): bool {
+        $room=trim(preg_replace('/\s+/u',' ',$room));
+        if ($room==='' && $staff<=0) return false;
+        $stmt=$this->conn->prepare('SELECT s.starts_utc,s.ends_utc,c.timezone FROM exam_schedule_slots s
+            JOIN exam_cycles c ON c.institution_id=s.institution_id AND c.id=s.cycle_id
+            JOIN exam_slot_rooms r ON r.institution_id=s.institution_id AND r.slot_id=s.id
+            JOIN exam_slot_duties d ON d.institution_id=r.institution_id AND d.slot_id=r.slot_id AND d.position_no=r.position_no
+            WHERE s.institution_id=? AND c.session_id=? AND s.revoked_utc IS NULL
+            AND s.ends_utc>UTC_TIMESTAMP() AND (r.room=? OR d.staff_id=?)');
+        $stmt->bind_param('iisi',$this->institution_id,$session,$room,$staff);
+        $stmt->execute();
+        $slots=$stmt->get_result();
+        $stmt->close();
+        foreach ($slots as $slot) {
+            $zone=new DateTimeZone($slot['timezone']);
+            $from=(new DateTimeImmutable($slot['starts_utc'].' UTC'))->setTimezone($zone);
+            $to=(new DateTimeImmutable($slot['ends_utc'].' UTC'))->setTimezone($zone);
+            if ($day===$from->format('l') && $from->format('H:i:s')<str_pad($end,8,':00')
+                && $to->format('H:i:s')>str_pad($start,8,':00')) return true;
+        }
+        return false;
+    }
+
     /**
      * Check conflicts for a slot without saving (AJAX conflict check).
      */
@@ -775,6 +807,10 @@ class TimetableService {
         }
 
         $conflicts = [];
+
+        if ($this->overlapsExam($this->active_session_id,$day,$start,$end,$room,$staff_id)) {
+            $conflicts[] = 'Room or teacher reserved for an examination.';
+        }
 
         // 1. Class & Section Check
         $class_sql = "SELECT id FROM timetables
@@ -988,6 +1024,7 @@ class TimetableService {
             }
             $lock_acquired = true;
 
+            $this->lockExamCalendar();
             if ($slot_id > 0) {
                 $locked_slot = $this->conn->prepare('SELECT id FROM timetables WHERE id = ? AND institution_id = ? AND session_id = ? FOR UPDATE');
                 $locked_slot->bind_param('iii', $slot_id, $this->institution_id, $this->active_session_id);
@@ -1001,6 +1038,10 @@ class TimetableService {
             }
 
             foreach ($all_days as $target_day) {
+                if (!$is_break && $this->overlapsExam($this->active_session_id,$target_day,$start,$end,$room,(int)$staff_id)) {
+                    $error_msgs[] = "Room or teacher reserved for an examination on $target_day.";
+                    continue;
+                }
                 // Check overlaps
                 $ov_sql = "SELECT t.id, t.start_time, t.end_time, t.is_break, t.break_label, s.subject_name FROM timetables t
                            LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id
@@ -1273,6 +1314,7 @@ class TimetableService {
 
         $this->conn->begin_transaction();
         try {
+        $this->lockExamCalendar();
         // Read and lock the source only after acquiring the shared mutation lock.
         $src_sql = "SELECT t.*, s.subject_name, s.code AS subject_code, s.technology_id AS subject_technology_id
                     FROM timetables t
@@ -1464,6 +1506,10 @@ class TimetableService {
                 $s_end = $slot['end_time'];
                 $s_day = $slot['day_of_week'];
 
+                if (!$slot['is_break'] && $this->overlapsExam($to_session_id,$s_day,$s_start,$s_end,$s_room,(int)$s_staff)) {
+                    $skipped_conflict++;
+                    continue;
+                }
                 if ($s_start >= $s_end) {
                     $skipped_invalid++;
                     continue;
@@ -1601,6 +1647,7 @@ class TimetableService {
 
         $this->conn->begin_transaction();
         try {
+        $this->lockExamCalendar();
         $locked = $this->conn->prepare("SELECT t.class_name, t.start_time, t.end_time, t.staff_id, t.room_number, t.section, t.schedule_shift, t.technology_id, s.technology_id AS subject_technology_id FROM timetables t LEFT JOIN subjects s ON s.id = t.subject_id AND s.institution_id = t.institution_id WHERE t.id=? AND t.institution_id=? AND (t.session_id = ? OR ? = -1) FOR UPDATE");
         $locked->bind_param('iiii', $slot_id, $this->institution_id, $this->active_session_id, $this->active_session_id);
         $locked->execute();
@@ -1619,6 +1666,12 @@ class TimetableService {
         $room = $slot_data['room_number'];
         $section = $slot_data['section'];
         $tech_id = !empty($slot_data['technology_id']) ? (int)$slot_data['technology_id'] : null;
+
+        if ($this->overlapsExam($this->active_session_id,$new_day,$start,$end,(string)$room,$staff_id)) {
+            $this->conn->rollback();
+            $release_lock();
+            return ['status'=>'error','message'=>'Room or teacher reserved for an examination.'];
+        }
 
         // Check class overlap
         $ov_stmt = $this->conn->prepare("SELECT id FROM timetables WHERE institution_id=? AND (session_id = ? OR ? = -1) AND class_name=? AND day_of_week=? AND start_time < ? AND end_time > ? AND id != ? AND technology_id <=> ? AND COALESCE(section, '') = ? AND (schedule_shift = '' OR ? = '' OR schedule_shift = ?)");
@@ -3449,7 +3502,7 @@ class TimetableService {
             'subjects' => 'active subject(s)',
             'timetable_slots' => 'active/future timetable slot(s)',
             'attendance_sessions' => 'live attendance session(s)',
-            'homework' => 'current/future homework item(s)',
+            'homework' => 'current or future assignments',
             'quizzes' => 'current/future quiz(zes)',
             'online_classes' => 'current/future online class(es)',
         ];

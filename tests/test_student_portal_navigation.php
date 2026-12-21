@@ -4,6 +4,7 @@ $script = file_get_contents(__DIR__ . '/../student_management/assets/js/student_
 $overview = file_get_contents(__DIR__ . '/../student_management/student_overview.php');
 $quickStats = file_get_contents(__DIR__ . '/../student_management/views/student_overview/quick_stats.php');
 $fees = file_get_contents(__DIR__ . '/../student_management/views/student_portal/student_fees_layout.php');
+$publicVoucher = file_get_contents(__DIR__ . '/../student_management/views/public_fee_voucher/layout.php');
 $profile = file_get_contents(__DIR__ . '/../student_management/views/student_profile/profile_form_layout.php');
 $profileScript = file_get_contents(__DIR__ . '/../student_management/assets/js/student_profile.js');
 $quizList = file_get_contents(__DIR__ . '/../student_management/views/student_quizzes/available_table.php');
@@ -39,6 +40,13 @@ if (!is_string($script)
     || !str_contains($fees, 'aria-label="Breadcrumb"')
     || strpos($fees, 'Payment Information') > strpos($fees, 'student-fee-summary')
     || str_contains($fees, 'Print Current Voucher')
+    || !str_contains($fees, 'Paid — history only')
+    || !is_string($publicVoucher)
+    || !str_contains($publicVoucher, "'Paid — history only'")
+    || !str_contains($publicVoucher, '<dt>Payable now</dt>')
+    || !str_contains($publicVoucher, "\$hasPayable = (float)")
+    || !str_contains($publicVoucher, "'Balance due'")
+    || str_contains($publicVoucher, "\$status === 'paid' ? 0.0")
     || !is_string($profile)
     || !str_contains($profile, 'id="studentProfileEmail"')
     || !str_contains($profile, 'id="studentEmailRequestOtp"')

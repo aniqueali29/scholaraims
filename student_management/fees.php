@@ -19,6 +19,8 @@ require_once __DIR__ . '/../includes/StudentFeePlanService.php';
 require_once __DIR__ . '/../includes/FeePaymentOverrideService.php';
 require_once __DIR__ . '/../includes/EmergencyReceiptService.php';
 require_once __DIR__ . '/../includes/FeeCollectionReconciliationService.php';
+require_once __DIR__ . '/../includes/BankDepositClaimService.php';
+require_once __DIR__ . '/../includes/PaymentChannelPolicyService.php';
 
 $rateLimiter = new DatabaseRateLimiter($conn);
 $securityHelper = new SecurityHelper($conn);
@@ -42,6 +44,8 @@ $admissionLifecycleService = new AdmissionLifecycleService($conn, $institution_i
 $paymentMethods = PaymentMethodService::all();
 $studentFeePlanService = new StudentFeePlanService($conn, $institution_id, $active_session_id, $inst_tz);
 $feePaymentOverrideService = new FeePaymentOverrideService($conn, $institution_id);
+$bankDepositClaimService = new BankDepositClaimService($conn, $institution_id, $active_session_id, $inst_tz);
+$paymentChannelPolicyService = new PaymentChannelPolicyService($conn, $institution_id);
 $businessDate = (new DateTimeImmutable('now', $inst_tz))->format('Y-m-d');
 
 // Global Attendance / Finance Settings
@@ -444,6 +448,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $amount = round(floatval($_POST['amount'] ?? 0), 2);
             $paymentMethod = (string)($_POST['method'] ?? 'cash');
             $transactionReference = trim((string)($_POST['transaction_ref'] ?? ''));
+            if (PaymentMethodService::isBankMethod($paymentMethod) && $paymentChannelPolicyService->requiresManualBankReconciliation()) {
+                $response = $bankDepositClaimService->create([
+                    'invoice_id' => $invoiceId,
+                    'amount' => $amount,
+                    'method' => $paymentMethod,
+                    'reference' => $transactionReference,
+                    'claim_date' => $_POST['payment_date'] ?? null,
+                    'request_key' => $_POST['payment_request_key'] ?? '',
+                    'notes' => $_POST['payment_notes'] ?? '',
+                ], $userId, $userEmail);
+                break;
+            }
             $override = $feePaymentOverrideService->authorize(
                 $invoiceId,
                 $userId,

@@ -40,7 +40,7 @@ contract_check(str_contains($staffAdd, 'Organizational Department') && str_conta
 contract_check(str_contains($staffAdd, 'Academic Program') && str_contains($staffAdd, '(optional)'), 'Academic programs are explicitly optional for non-teaching staff.');
 contract_check(str_contains($service, 'RolePermissionCatalog::CATEGORIES'), 'Role editor shares the canonical staff permission categories.');
 contract_check(str_contains($service, "permissionCategories['Other Permissions']"), 'Uncategorized future permissions remain visible in the role editor.');
-contract_check(str_contains($roleJs, 'data-role-permission-target') && str_contains($roleCss, '.role-permission-category-title'), 'Role permission sections provide category navigation and section styling.');
+contract_check(str_contains($roleJs, 'initPermissionEditor') && str_contains($page, 'permission_editor.css'), 'Role permission sections provide category navigation and section styling.');
 contract_check(str_contains($addRoleModal, 'Create Authority Role') && !str_contains($addRoleModal, 'name="default_designation"'), 'Role creation is separated from designation management.');
 contract_check(
     array_reduce(
@@ -59,10 +59,10 @@ contract_check(
 );
 contract_check(str_contains($roleJs, 'openDesignationMasterForNewTitle'), 'Add New designation opens the Designation Master workflow.');
 contract_check(
-    str_contains($service, 'data-role-permission-scroll')
-        && str_contains($roleJs, 'syncPermissionScrollCues')
-        && str_contains($roleCss, '.role-permission-scroll-cue'),
-    'Permission category strip provides responsive left and right scroll cues.'
+    str_contains($service, 'permission_editor.php')
+        && str_contains($page, 'permission_editor.js')
+        && str_contains($roleJs, 'data-permission-editor'),
+    'The role editor loads the shared permissions hierarchy after the AJAX response.'
 );
 contract_check(!str_contains($view, 'desig-avatar-icon'), 'Designation table rows use clean text without repeated decorative icons.');
 contract_check(str_contains($roleCss, 'white-space: nowrap;'), 'Staff usage badges keep counts, labels, and icons on one line.');

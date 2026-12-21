@@ -30,12 +30,19 @@ $current_secret = $status2FA['secret'];
 $message = $twoFactorRequired && !$is_enabled
     ? 'Two-factor authentication is required for your account before you can continue.'
     : '';
-$new_secret = $current_secret;
-
-// Initial Generation if empty
-if (empty($new_secret)) {
-    $new_secret = $helper->generate2FASecret();
+// Keep the same enrollment key from the QR display through verification.
+// A pending key belongs only to this account in this browser session.
+header('Cache-Control: no-store');
+$pending = $_SESSION['pending_totp_setup'] ?? [];
+$hasPending = !$is_enabled
+    && ($pending['user'] ?? null) === $userId
+    && ($pending['institution'] ?? null) === $institutionId
+    && ($pending['expires'] ?? 0) > time()
+    && !empty($pending['secret']);
+if (!$hasPending) {
+    unset($_SESSION['pending_totp_setup']);
 }
+$new_secret = $hasPending ? $pending['secret'] : '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $authEvent = static function(string $eventType, string $outcome, string $reason) use ($helper, $institutionId, $userId, $email): void {
@@ -55,15 +62,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $message = "Invalid security token. Please refresh the page and try again.";
         $authEvent('two_factor_configuration', 'failure', 'csrf_failed');
     } else {
-        if (isset($_POST['enable'])) {
+        if (isset($_POST['enable']) && !$is_enabled && !$hasPending) {
+            $message = 'Setup expired. Scan the new QR code and enter the new code.';
+            $authEvent('two_factor_configuration', 'failure', 'setup_expired');
+        } elseif (isset($_POST['enable']) && !$is_enabled) {
             $code = trim($_POST['code'] ?? '');
             if ($helper->verifyTOTP($new_secret, $code)) {
                 if ($authService->enable2FA($userId, $new_secret, $institutionId)) {
+                    unset($_SESSION['pending_totp_setup']);
+                    $new_secret = '';
                     $is_enabled = 1;
                     $_SESSION['force_2fa_setup'] = false;
                     $message = "Two-Factor Authentication is now ENABLED.";
                     $helper->logActivity($userId, $email, '2FA Update', 'Enabled 2FA');
                     $authEvent('two_factor_enabled', 'success', 'configuration_updated');
+                } else {
+                    $message = 'Could not enable two-factor authentication. Refresh and try again.';
                 }
             } else {
                 $message = "Invalid Code. Please try again.";
@@ -84,7 +98,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $authEvent('two_factor_configuration', 'failure', 'invalid_code');
                 } elseif ($authService->toggle2FA($userId, false, $institutionId)) {
                     $is_enabled = 0;
-                    $new_secret = $helper->generate2FASecret(); // Reset for next time
+                    $new_secret = '';
                     $message = "Two-Factor Authentication is now DISABLED.";
                     $helper->logActivity($userId, $email, '2FA Update', 'Disabled 2FA');
                     $authEvent('two_factor_disabled', 'success', 'configuration_updated');
@@ -94,6 +108,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+if (!$is_enabled && $new_secret === '') {
+    $new_secret = $helper->generate2FASecret();
+    $_SESSION['pending_totp_setup'] = [
+        'user' => $userId, 'institution' => $institutionId,
+        'expires' => time() + 600, 'secret' => $new_secret,
+    ];
+}
 $otpAuthUri = "otpauth://totp/" . rawurlencode("ScholarAIMS:" . $email) . "?secret=" . rawurlencode($new_secret) . "&issuer=" . rawurlencode("ScholarAIMS");
 
 // Render Presentation Layout Shell

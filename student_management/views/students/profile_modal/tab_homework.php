@@ -5,9 +5,9 @@
 ?>
 <div class="col-md-6">
     <div class="glass-panel h-100">
-        <h5 class="mb-3 text-dark fw-bold"><i class="fas fa-book-open me-2 text-primary"></i>Due Homework</h5>
+        <h5 class="mb-3 text-dark fw-bold"><i class="fas fa-book-open me-2 text-primary"></i>Upcoming Assignments</h5>
         <?php if (empty($homework_list)): ?>
-            <p class="text-muted small">No homework due soon.</p>
+            <p class="text-muted small">No assignments due soon.</p>
         <?php else: ?>
             <div class="d-flex flex-column gap-2">
                 <?php foreach ($homework_list as $hw): ?>

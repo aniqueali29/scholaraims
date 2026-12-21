@@ -88,6 +88,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && !$is_sus
         $resp = ['status' => 'error', 'message' => 'Teachers have read-only access to assigned subjects.'];
     } else {
         $action = $_POST['action'];
+        requirePageAction('subjects', $action);
 
         if ($action === 'add_subject') {
             $resp = $timetableService->addSubject($user_id, $user_email, $_POST, $is_restricted_role, $user_tech_ids);

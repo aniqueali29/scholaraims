@@ -11,6 +11,7 @@ require_once __DIR__ . '/SecurityHelper.php';
 require_once __DIR__ . '/app_context.php';
 require_once __DIR__ . '/StudentNotificationService.php';
 require_once __DIR__ . '/AcademicClassService.php';
+require_once __DIR__ . '/GradingEngine.php';
 require_once __DIR__ . '/AuditEventService.php';
 
 class QuizService {
@@ -63,21 +64,19 @@ class QuizService {
     }
 
     /** The active scheme's quiz bucket; individual quiz events are generated automatically. */
-    public function getAutomaticQuizGradeCategory(): ?array {
+    public function getAutomaticQuizGradeCategory(string $className='',int $technology=0,?int $session=null): ?array {
+        $scheme=GradingEngine::resolveAudienceScheme($this->conn,$this->institution_id,$session ?? $this->active_session_id,$className,$technology);
+        if (!$scheme) return null;
         $stmt = $this->conn->prepare("SELECT gc.id, gc.name AS category_name, gs.name AS scheme_name
                                      FROM grading_categories gc
                                      JOIN grading_schemes gs ON gs.id = gc.scheme_id
                                      WHERE gs.institution_id = ? AND gs.status = 'Active'
-                                       AND gs.id = (
-                                           SELECT MAX(active_gs.id)
-                                           FROM grading_schemes active_gs
-                                           WHERE active_gs.institution_id = ? AND active_gs.status = 'Active'
-                                       )
+                                       AND gs.id = ?
                                        AND LOWER(REPLACE(REPLACE(gc.name, ' ', ''), '-', '')) LIKE '%quiz%'
                                      ORDER BY gc.id
                                      LIMIT 1");
         if (!$stmt) return null;
-        $stmt->bind_param('ii', $this->institution_id, $this->institution_id);
+        $stmt->bind_param('ii', $this->institution_id, $scheme);
         $stmt->execute();
         $category = $stmt->get_result()->fetch_assoc() ?: null;
         $stmt->close();
@@ -440,7 +439,7 @@ class QuizService {
             }
             if ($validQuestionCount === 0) throw new InvalidArgumentException('Add at least one question before publishing.');
 
-            $automaticGradeCategory = $session_id > 0 ? $this->getAutomaticQuizGradeCategory() : null;
+            $automaticGradeCategory = $session_id > 0 ? $this->getAutomaticQuizGradeCategory($class_name,(int)$tech_id,$session_id) : null;
             if ($session_id > 0 && $assessment_event_id <= 0 && !$automaticGradeCategory) {
                 throw new InvalidArgumentException("Add a Quiz category to the active grading scheme before publishing quizzes.");
             }

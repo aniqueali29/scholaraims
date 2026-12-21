@@ -20,6 +20,12 @@ class PaymentMethodService {
             'icon' => 'fas fa-university',
             'accounting_type' => 'bank',
         ],
+        'online_gateway' => [
+            'label' => 'Verified Online Payment',
+            'icon' => 'fas fa-bolt',
+            'accounting_type' => 'bank',
+            'selectable' => false,
+        ],
     ];
 
     private const LEGACY_MAP = [
@@ -30,7 +36,7 @@ class PaymentMethodService {
     ];
 
     public static function all(): array {
-        return self::METHODS;
+        return array_filter(self::METHODS, static fn(array $method): bool => ($method['selectable'] ?? true) === true);
     }
 
     public static function normalize(string $method): string {

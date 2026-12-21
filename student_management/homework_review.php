@@ -35,31 +35,35 @@ function exitHomeworkReviewError(string $message, bool $isAjax, int $statusCode 
     exit("<div class='alert alert-danger m-4'>" . htmlspecialchars($message, ENT_QUOTES, 'UTF-8') . "</div>");
 }
 
-$hw_id = intval($_GET['id'] ?? 0);
-if ($hw_id <= 0) {
-    exitHomeworkReviewError('Invalid Homework ID.', $isAjax, 400);
-}
-
 if (!checkPermission('homework')) {
     exitHomeworkReviewError('You do not have permission to access this module.', $isAjax);
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    requirePageAction('homework_review', $_POST['action'] ?? '');
+}
+
+$hw_id = intval($_GET['id'] ?? 0);
+if ($hw_id <= 0) {
+    exitHomeworkReviewError('Invalid assignment ID.', $isAjax, 400);
 }
 
 $homeworkService = new HomeworkService($conn, $institution_id, $active_session_id, $user_id);
 $hw = $homeworkService->getHomeworkDetails($hw_id);
 
 if (!$hw) {
-    exitHomeworkReviewError('Homework not found or unauthorized access.', $isAjax, 404);
+    exitHomeworkReviewError('Assignment not found or unauthorized access.', $isAjax, 404);
 }
 
 $user_tech_ids = DepartmentService::getUserTechnologyIds($conn, $user_id);
 $is_restricted_role = !$is_admin;
 
 if ($is_restricted_role && (empty($user_tech_ids) || !in_array((int)$hw['technology_id'], array_map('intval', $user_tech_ids), true))) {
-    exitHomeworkReviewError('Access Denied: You can only review homework for your assigned program.', $isAjax);
+    exitHomeworkReviewError('Access Denied: You can only review assignments for your assigned program.', $isAjax);
 }
 
 if (!$is_admin && intval($hw['created_by']) !== $user_id) {
-    exitHomeworkReviewError('Unauthorized: You can only review homework you created.', $isAjax);
+    exitHomeworkReviewError('Unauthorized: You can only review assignments you created.', $isAjax);
 }
 
 // Handle AJAX Grading Actions

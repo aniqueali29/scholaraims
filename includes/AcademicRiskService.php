@@ -216,7 +216,7 @@ class AcademicRiskService {
         $enableMissing  = !empty($data['enable_missing_assessments']) ? 1 : 0;
         $missing        = max(1, intval($data['missing_assessments_threshold'] ?? self::DEFAULT_MISSING_ASSESSMENTS_THRESHOLD));
 
-        $triggerMode    = in_array($data['trigger_mode'] ?? 'any', ['any', 'min_2', 'all'], true) ? $data['trigger_mode'] : 'any';
+        $triggerMode    = $data['trigger_mode'] ?? 'any';
 
         // Check if existing record
         $checkSql = "SELECT id FROM academic_risk_settings WHERE institution_id = ? AND " . 
@@ -247,17 +247,17 @@ class AcademicRiskService {
                         missing_assessments_threshold = ?,
                         trigger_mode = ?,
                         updated_at = NOW()
-                    WHERE id = ?";
+                    WHERE id = ? AND institution_id = ?";
             $stmt = $conn->prepare($sql);
             $stmt->bind_param(
-                "isdiiisdidisi",
+                "isdiiisdidiisii",
                 $enableAvg, $avgSource, $customAvg,
                 $enableFailed, $failedSubj,
                 $enableAtt, $attSource, $customAtt,
                 $enableDecline, $decline,
                 $enableMissing, $missing,
                 $triggerMode,
-                $existing['id']
+                $existing['id'], $institutionId
             );
         } else {
             $sql = "INSERT INTO academic_risk_settings (
@@ -271,7 +271,7 @@ class AcademicRiskService {
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
             $stmt = $conn->prepare($sql);
             $stmt->bind_param(
-                "iiisdiiisdidiss",
+                "iiisdiiisdidiis",
                 $institutionId, $sessionId,
                 $enableAvg, $avgSource, $customAvg,
                 $enableFailed, $failedSubj,

@@ -2112,9 +2112,10 @@
     }
 
     window.filterStudents = async function(page = 1) {
-        const url = buildStudentsListModuleUrl(page);
         const currentRegion = document.getElementById('studentsResultsRegion');
-        if (!currentRegion || typeof window.fetch !== 'function') {
+        if (!currentRegion) return;
+        const url = buildStudentsListModuleUrl(page);
+        if (typeof window.fetch !== 'function') {
             window.location.href = url;
             return;
         }
@@ -2140,6 +2141,7 @@
             template.innerHTML = await response.text();
             const nextRegion = template.content.querySelector('#studentsResultsRegion');
             if (!nextRegion) throw new Error('Students results were not returned.');
+            if (!currentRegion.isConnected || requestController.signal.aborted) return;
 
             currentRegion.replaceWith(nextRegion);
             window.setStudentLayout?.();
@@ -2151,7 +2153,7 @@
                 : url;
             window.history.pushState({ module: url }, '', displayUrl);
         } catch (error) {
-            if (error.name === 'AbortError') return;
+            if (error.name === 'AbortError' || !currentRegion.isConnected || requestController.signal.aborted) return;
             if (typeof showToast === 'function') {
                 showToast('Unable to refresh students. Reloading the page.', 'error');
             }
@@ -3197,6 +3199,133 @@
         return payload;
     }
 
+    const queue = document.getElementById('sbteQueue');
+    if (queue) {
+        const rows = queue.querySelector('#sbteQueueRows');
+        const status = queue.querySelector('#sbteQueueStatus');
+        const more = queue.querySelector('#sbteMore');
+        let generation = 0;
+        let changed = false;
+        function element(tag, style, text) {
+            const node = document.createElement(tag);
+            node.className = style;
+            node.textContent = text;
+            return node;
+        }
+        function fields(record) {
+            const values = {
+                'Form number': record.registration_form_number,
+                'Issued': record.form_issue_date,
+                'Returned': record.form_returned_date,
+                'Dispatch': record.sbte_forward_date || 'Received · dispatch reversed'
+            };
+            record.payments.forEach((payment, i) => {
+                const name = i ? 'Late fee ' + i : 'Registration fee';
+                values[name] = payment.amount;
+                values[name + ' bank date'] = payment.bank_submission_date;
+                values[name + ' challan'] = payment.challan_number;
+            });
+            return values;
+        }
+        function renderCorrection(item) {
+            const card = element('details', 'border rounded-3 p-3 mb-3 text-break', '');
+            const title = '#' + item.id + ' · ' + item.name + ' · ' + item.roll_no + ' · ' + item.session_name;
+            const summary = element('summary', 'fw-semibold', title);
+            const tone = {pending:'warning', approved:'success', rejected:'danger', withdrawn:'secondary'}[item.state];
+            summary.append(element('span', 'badge rounded-pill ms-2 text-capitalize bg-' + tone + '-subtle text-' + tone + '-emphasis', item.state));
+            card.append(summary);
+            card.append(element('p','mt-3 mb-1 small text-muted',(item.requester || 'Former staff') + ' · ' + item.requested_at));
+            card.append(element('p','mb-2',item.reason));
+            const before = fields(item.before_json);
+            const after = fields(item.proposed_json);
+            for (const [key, value] of Object.entries(after)) {
+                if (before[key] === value) continue;
+                const line = element('div','row g-2 border-top py-2 small','');
+                line.append(element('strong','col-12 col-sm-4',key),
+                    element('span','col-6 col-sm-4 text-muted','Original · ' + (before[key] ?? '—')),
+                    element('span','col-6 col-sm-4 fw-semibold','Proposed · ' + value));
+                card.append(line);
+            }
+            if (item.state !== 'pending') {
+                card.append(element('p','small text-muted mt-3 mb-1',(item.reviewer || 'Former staff') + ' · ' + item.decided_at),
+                    element('p','mb-0',item.decision_note));
+                return card;
+            }
+            const note = element('textarea','form-control my-3','');
+            note.placeholder = item.own ? 'Reason for withdrawal' : 'Reason for your decision';
+            note.setAttribute('aria-label',note.placeholder);
+            note.maxLength = 500;
+            const buttons = element('div','d-flex flex-wrap gap-2','');
+            note.addEventListener('input', () => {
+                note.classList.remove('is-invalid');
+                note.removeAttribute('aria-invalid');
+            });
+            card.append(note,buttons);
+            const actions = item.own ? {withdrawn:'Withdraw request'} : {approved:'Approve changes',rejected:'Reject'};
+            for (const [decision,label] of Object.entries(actions)) {
+                const button = element('button','btn rounded-pill ' + (decision==='approved'?'btn-primary':'btn-outline-danger'),label);
+                button.type = 'button';
+                button.onclick = async () => {
+                    if (!note.value.trim()) {
+                        note.classList.add('is-invalid');
+                        note.setAttribute('aria-invalid','true');
+                        note.focus();
+                        window.showToast?.(item.own ? 'Enter a reason for withdrawal.' : 'Enter a reason for your decision.', 'danger');
+                        return;
+                    }
+                    buttons.inert = true;
+                    try {
+                        const result = await sbteRequest('sbte_correct',{correction_id:item.id,decision,note:note.value});
+                        changed ||= decision === 'approved';
+                        window.showToast?.(result.message,'success');
+                        await loadQueue();
+                    } catch (error) { window.showToast?.(error.message,'danger'); }
+                    finally { buttons.inert = false; }
+                };
+                buttons.append(button);
+            }
+            return card;
+        }
+        async function loadQueue(before = 0) {
+            const current = ++generation;
+            if (!before) rows.textContent = 'Loading requests…';
+            more.hidden = true;
+            try {
+                const data = await sbteRequest('sbte_queue',{history:status.value,before_id:before});
+                if (generation !== current) return;
+                if (!before) {
+                    rows.replaceChildren();
+                    if (!data.rows.length) {
+                        const empty = queue.querySelector('#sbteQueueEmpty').content.cloneNode(true);
+                        if (status.value === '1') {
+                            empty.querySelector('h3').textContent = 'No decisions yet';
+                            empty.querySelector('p').textContent = 'Approved, rejected and withdrawn requests will appear here.';
+                        }
+                        rows.append(empty);
+                    }
+                }
+                data.rows.forEach(item => rows.append(renderCorrection(item)));
+                more.hidden = !data.next;
+                more.onclick = () => loadQueue(data.next);
+            } catch (error) {
+                if (current !== generation) return;
+                if (!before) rows.replaceChildren();
+                else more.hidden = false;
+                window.showToast?.(error.message,'danger');
+            }
+        }
+        document.getElementById('sbteQueueOpen').onclick = () => {
+            bootstrap.Modal.getOrCreateInstance(queue).show();
+            loadQueue();
+        };
+        status.onchange = () => loadQueue();
+        queue.addEventListener('hidden.bs.modal', () => {
+            ++generation;
+            rows.replaceChildren();
+            if (changed) window.location.reload();
+        });
+    }
+
     window.openBulkSbteForward = function() {
         const selected = Array.from(document.querySelectorAll('.student-checkbox:checked:not(#selectAll):not(#selectAllMobile)'));
         if (!selected.length) {
@@ -3247,6 +3376,30 @@
         const form = document.getElementById('sbteRegistrationForm');
         if (!modalElement || !form) return;
         form.reset();
+        form.noValidate = true;
+        form.querySelectorAll('[aria-invalid="true"]').forEach(clearSbteInvalid);
+        delete form.dataset.revision;
+        delete form.dataset.correcting;
+        const details = form.querySelector('#sbteDetails');
+        const locked = form.querySelector('#sbteLocked');
+        const save = form.querySelector('#sbteRegistrationSave');
+        const reason = form.querySelector('#sbteReason');
+        details.disabled = true;
+        locked.hidden = true;
+        if (save) save.hidden = true;
+        reason.required = false;
+        form.querySelector('#sbteReasonBox').hidden = true;
+        const propose = form.querySelector('#sbtePropose');
+        if (propose) propose.onclick = () => {
+            form.dataset.correcting = '1';
+            details.disabled = false;
+            locked.hidden = true;
+            form.querySelector('#sbteReasonBox').hidden = false;
+            reason.required = true;
+            save.hidden = false;
+            save.textContent = 'Submit for review';
+            reason.focus();
+        };
         resetSbtePaymentRows();
         document.getElementById('sbteFormReturnedToggle').checked = false;
         document.getElementById('sbteSentToggle').checked = false;
@@ -3263,8 +3416,18 @@
                 student_id: button.dataset.studentId,
                 session_id: button.dataset.sessionId
             });
+            if (document.getElementById('sbteStudentId').value !== button.dataset.studentId ||
+                document.getElementById('sbteSessionId').value !== button.dataset.sessionId) return;
             const student = payload.student || {};
             const registration = payload.registration || {};
+            form.dataset.revision = registration.revision || '';
+            const sent = Boolean(registration.sbte_forward_date);
+            details.disabled = sent || !window.canManageSbteRegistration;
+            locked.hidden = !sent;
+            if (save) {
+                save.hidden = sent;
+                save.textContent = 'Save Progress';
+            }
             const setText = (id, value) => { const element = document.getElementById(id); if (element) element.textContent = value || '—'; };
             setText('sbteStudentName', student.name);
             setText('sbteStudentRoll', student.roll_no);
@@ -3525,15 +3688,44 @@
         }
     });
 
+    function clearSbteInvalid(field) {
+        field.classList.remove('is-invalid');
+        field.removeAttribute('aria-invalid');
+    }
+
+    document.addEventListener('input', function(e) {
+        if (e.target.form?.id === 'sbteRegistrationForm' && e.target.validity.valid) clearSbteInvalid(e.target);
+    });
+
     document.addEventListener('submit', function(e) {
         if (e.target && e.target.id === 'sbteRegistrationForm') {
             e.preventDefault();
             if (!window.canManageSbteRegistration) return;
             const form = e.target;
+            const invalid = form.querySelectorAll('input:invalid, select:invalid, textarea:invalid');
+            if (invalid.length) {
+                invalid.forEach(field => {
+                    field.classList.add('is-invalid');
+                    field.setAttribute('aria-invalid', 'true');
+                });
+                const first = invalid[0];
+                first.focus();
+                const label = first.labels?.[0]?.textContent.trim() || 'Registration';
+                window.showToast(label + ' — ' + first.validationMessage, 'danger');
+                return;
+            }
             const button = document.getElementById('sbteRegistrationSave');
             const values = Object.fromEntries(new FormData(form).entries());
             if (button) button.disabled = true;
-            sbteRequest('sbte_registration_save', values).then((payload) => {
+            values.revision = form.dataset.revision || '';
+            if (form.dataset.correcting) {
+                values.decision = 'request';
+                if (!form.querySelector('#sbteSentToggle').checked) {
+                    values.recall = '1';
+                    values.sbte_forward_date = '';
+                }
+            }
+            sbteRequest(form.dataset.correcting ? 'sbte_correct' : 'sbte_registration_save', values).then((payload) => {
                 if (typeof window.showToast === 'function') window.showToast(payload.message || 'SBTE registration saved.', 'success');
                 bootstrap.Modal.getInstance(document.getElementById('sbteRegistrationModal'))?.hide();
             }).catch((error) => {
@@ -3609,7 +3801,8 @@
         if (e.target && e.target.id === 'sa_type') {
             window.toggleSuspendReason();
         }
-        if (e.target && ['classFilter', 'sectionFilter', 'shiftFilter', 'statusFilter', 'sessionFilter', 'techFilter', 'concessionFilter', 'academicRecordFilter', 'photoStatusFilter', 'sbteStatusFilter', 'studentLimitFilter'].includes(e.target.id)) {
+        // This listener survives SPA navigation. Other pages reuse these filter IDs.
+        if (e.target?.closest('.students-page-wrap') && ['classFilter', 'sectionFilter', 'shiftFilter', 'statusFilter', 'sessionFilter', 'techFilter', 'concessionFilter', 'academicRecordFilter', 'photoStatusFilter', 'sbteStatusFilter', 'studentLimitFilter'].includes(e.target.id)) {
             if (e.target.id === 'statusFilter') {
                 const queueInput = document.getElementById('admissionQueueFilter');
                 if (queueInput) queueInput.value = '';

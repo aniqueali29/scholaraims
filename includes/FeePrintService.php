@@ -251,12 +251,11 @@ class FeePrintService {
 
         require_once __DIR__ . '/FeeCarryForwardService.php';
         $priorOpen = FeeCarryForwardService::priorOpen($this->conn, $this->institutionId, $data);
-        $priorBalance = round(array_sum(array_column($priorOpen, 'balance_amount')), 2);
+        $priorBalance = array_sum(array_column($priorOpen, 'balance_amount'));
+        $data['print_payable_amount'] = FeeCarryForwardService::payableAmount($data, $priorOpen);
         if ($priorBalance > 0) {
-            $currentBalance = round(max(0, (float)$data['total_amount'] - (float)$data['paid_amount']), 2);
             $data['carried_installments'] = $priorOpen;
             $data['carried_balance'] = $priorBalance;
-            $data['print_payable_amount'] = round($priorBalance + $currentBalance, 2);
         }
 
         $emergencyReferences = self::getEmergencyVoucherReferences($this->conn, $this->institutionId, [(int)$data['invoice_id']]);
@@ -456,12 +455,11 @@ class FeePrintService {
             $data['items'] = $itemsByInvoice[$data['invoice_id']] ?? [];
 
             $priorOpen = $carriedByInvoice[(int)$data['invoice_id']] ?? [];
+            $priorBalance = array_sum(array_column($priorOpen, 'balance_amount'));
+            $data['print_payable_amount'] = FeeCarryForwardService::payableAmount($data, $priorOpen);
             if ($priorOpen) {
-                $priorBalance = round(array_sum(array_column($priorOpen, 'balance_amount')), 2);
-                $currentBalance = round(max(0, (float)$data['total_amount'] - (float)$data['paid_amount']), 2);
                 $data['carried_installments'] = $priorOpen;
                 $data['carried_balance'] = $priorBalance;
-                $data['print_payable_amount'] = round($priorBalance + $currentBalance, 2);
             }
 
             $currency_name = defined('INST_CURRENCY_NAME') ? INST_CURRENCY_NAME : 'PKR';
@@ -506,11 +504,15 @@ class FeePrintService {
         $placeholders=implode(',',array_fill(0,count($invoiceIds),'?'));
         $types='i'.str_repeat('i',count($invoiceIds));
         $params=array_merge([$institutionId],$invoiceIds);
-        $stmt=$conn->prepare("SELECT p.invoice_id,GROUP_CONCAT(DISTINCT r.receipt_code ORDER BY r.receipt_code SEPARATOR ', ') emergency_voucher_numbers,SUM(a.amount) emergency_paid_amount
+        $stmt=$conn->prepare("SELECT p.invoice_id,
+                GROUP_CONCAT(DISTINCT COALESCE(r.receipt_code,sp.external_reference,c.source_reference) ORDER BY COALESCE(r.receipt_code,sp.external_reference,c.source_reference) SEPARATOR ', ') credit_source_references,
+                GROUP_CONCAT(DISTINCT c.source_type ORDER BY c.source_type SEPARATOR ',') credit_source_types,
+                SUM(a.amount) credit_paid_amount
             FROM student_fee_credit_applications a
             JOIN fee_payments p ON p.id=a.fee_payment_id AND p.institution_id=a.institution_id AND p.status='captured'
             JOIN student_fee_credits c ON c.id=a.credit_id AND c.institution_id=a.institution_id
-            JOIN emergency_receipts r ON r.id=c.emergency_receipt_id AND r.institution_id=c.institution_id AND r.status='reconciled'
+            LEFT JOIN emergency_receipts r ON r.id=c.emergency_receipt_id AND r.institution_id=c.institution_id AND r.status='reconciled'
+            LEFT JOIN fee_payment_suspense sp ON c.source_type='bank_suspense' AND sp.id=c.source_id AND sp.institution_id=c.institution_id
             WHERE a.institution_id=? AND a.reversed_at IS NULL AND p.invoice_id IN ($placeholders)
             GROUP BY p.invoice_id");
         if (!$stmt) return [];
@@ -522,11 +524,13 @@ class FeePrintService {
 
     private static function applyEmergencyVoucherReference(array &$invoice, ?array $reference): void {
         $paid=(float)($invoice['paid_amount'] ?? 0);
-        if (($invoice['status'] ?? '') !== 'paid' || $paid<=0 || !$reference || (float)($reference['emergency_paid_amount'] ?? 0)+0.009<$paid) return;
-        $codes=trim((string)($reference['emergency_voucher_numbers'] ?? ''));
+        if (($invoice['status'] ?? '') !== 'paid' || $paid<=0 || !$reference || (float)($reference['credit_paid_amount'] ?? 0)+0.009<$paid) return;
+        $codes=trim((string)($reference['credit_source_references'] ?? ''));
         if ($codes==='') return;
         $invoice['display_voucher_number']=$codes;
-        $invoice['emergency_voucher_numbers']=$codes;
+        $invoice['credit_source_references']=$codes;
+        $invoice['credit_source_types']=(string)($reference['credit_source_types'] ?? '');
+        if ($invoice['credit_source_types']==='emergency_receipt') $invoice['emergency_voucher_numbers']=$codes;
     }
 
     /**
@@ -769,6 +773,15 @@ class FeePrintService {
             ];
         }
         $invoiceStmt->close();
+
+        require_once __DIR__ . '/FeeCarryForwardService.php';
+        $carriedByInvoice = FeeCarryForwardService::priorOpenMany($conn, $institutionId, array_column($vouchers, 'id'));
+        foreach ($vouchers as &$voucher) {
+            $priorOpen = $carriedByInvoice[(int)$voucher['id']] ?? [];
+            $voucher['carried_balance'] = round(array_sum(array_column($priorOpen, 'balance_amount')), 2);
+            $voucher['payable_with_carry'] = FeeCarryForwardService::payableAmount($voucher, $priorOpen);
+        }
+        unset($voucher);
 
         $allIssuedPaid = $currentPayableCount > 0 && !$hasCurrentOpenBalance;
         $annualFeesPaid = false;

@@ -24,7 +24,16 @@ async function openInvoices(page, width = 1280, search = prefix, limit = 25) {
   await expect(page.locator('#invoice-list-fragment')).toBeVisible({ timeout: 15000 });
 }
 
+async function openInvoiceFilters(page) {
+  const trigger = page.locator('[data-bs-toggle="offcanvas"][data-bs-target="#invoiceFilterDrawer"]');
+  if (await trigger.isVisible() && !(await page.locator('#invoiceFilterDrawer.show').count())) {
+    await trigger.click();
+    await expect(page.locator('#invoiceFilterDrawer.show')).toBeVisible();
+  }
+}
+
 async function expectModalFrom(page, action, modalId) {
+  if (action === 'open-scanner-modal') await openInvoiceFilters(page);
   const trigger = page.locator(`[data-fee-action="${action}"]`).first();
   if (!(await trigger.isVisible())) {
     const createBtn = page.locator('.invoice-btn-create');
@@ -155,7 +164,7 @@ test.describe('Phase 3.1 — Fee Invoices responsive UI', () => {
     expect(metrics.left).toBeGreaterThanOrEqual(0);
     expect(metrics.right).toBeLessThanOrEqual(metrics.viewport + 1);
     expect(metrics.clippedChildren).toEqual([]);
-    await expect(row.locator('.invoice-cell-due')).toBeVisible();
+    await expect(row.locator('.invoice-cell-dates')).toBeVisible();
     await expect(row.locator('.invoice-cell-amount')).toBeVisible();
     await expect(row.locator('.invoice-cell-paid')).toBeVisible();
     await expect(row.locator('.invoice-cell-balance')).toBeVisible();
@@ -170,12 +179,18 @@ test.describe('Phase 3.1 — Fee Invoices responsive UI', () => {
     await expectModalFrom(page, 'show-scheduled-billing-modal', 'scheduledBillingModal');
     await expectModalFrom(page, 'open-scanner-modal', 'scannerModal');
 
+    await openInvoiceFilters(page);
     const exportButton = page.locator('[data-fee-action="open-export-modal"]');
     await exportButton.focus();
     await page.keyboard.press('Enter');
     await expect(page.locator('#invoiceExportModal')).toBeVisible();
     await closeModal(page, 'invoiceExportModal');
 
+    const drawer = page.locator('#invoiceFilterDrawer.show');
+    if (await drawer.count()) {
+      await drawer.locator('[data-bs-dismiss="offcanvas"]').click();
+      await expect(drawer).toHaveCount(0);
+    }
     const toggle = page.locator('.invoice-installment-toggle').first();
     if (await toggle.isVisible().catch(() => false)) {
       await toggle.tap();
@@ -194,6 +209,10 @@ test.describe('Phase 3.1 — Fee Invoices responsive UI', () => {
 
     const refresh = page.locator('[data-fee-action="refresh-module"]');
     const responsePromise = page.waitForResponse(response => response.url().includes('fee_invoices.php') && response.request().method() === 'GET');
+    await page.keyboard.press('Escape');
+    await firstRow.locator('.invoice-check').tap();
+    await expect(page.locator('#invoiceToolbar')).not.toHaveClass(/active/);
+    await openInvoiceFilters(page);
     await refresh.tap();
     await responsePromise;
     await expect(page.locator('.finance-container')).toBeVisible();
@@ -209,9 +228,9 @@ test.describe('Phase 3.1 — Fee Invoices responsive UI', () => {
   });
 
   test('21.11: pagination preserves page size and exposes loading and error states', async ({ page }) => {
-    await openInvoices(page, 320, prefix, 5);
-    await expect(page.locator('.invoice-row.invoice-installment-summary')).toHaveCount(5);
-    await expect(page.locator('.invoice-pagination-info')).toContainText('Showing 1 to 5 of 8');
+    await openInvoices(page, 320, prefix, 10);
+    await expect(page.locator('.invoice-row.invoice-installment-summary')).toHaveCount(10);
+    await expect(page.locator('.invoice-pagination-info')).toContainText('Showing 1 to 10 of 13');
 
     let delayed = false;
     await page.route('**/student_management/fee_invoices.php*', async route => {
@@ -226,10 +245,11 @@ test.describe('Phase 3.1 — Fee Invoices responsive UI', () => {
     await pageResponse;
     await expect(page.locator('#module-content')).not.toHaveClass(/is-loading/);
     await expect(page.locator('.invoice-row.invoice-installment-summary')).toHaveCount(3);
-    await expect(page.locator('.invoice-pagination-info')).toContainText('Showing 6 to 8 of 8');
+    await expect(page.locator('.invoice-pagination-info')).toContainText('Showing 11 to 13 of 13');
 
     await page.unroute('**/student_management/fee_invoices.php*');
     await page.route('**/student_management/fee_invoices.php*', route => route.fulfill({ status: 500, body: 'E2E_TEST forced module failure' }), { times: 1 });
+    await openInvoiceFilters(page);
     await page.locator('[data-fee-action="refresh-module"]').click();
     await expect(page.locator('.toast, .sa-toast, #toast-container')).toContainText('Invoice refresh failed (500)');
     await expect(page.locator('#invoice-list-fragment')).not.toHaveClass(/is-loading/);
@@ -238,7 +258,8 @@ test.describe('Phase 3.1 — Fee Invoices responsive UI', () => {
   test('21.12: PDF and CSV exports submit current filters to the preview route', async ({ page }) => {
     for (const format of ['pdf', 'csv']) {
       await openInvoices(page, 390);
-      await page.locator('[data-fee-action="open-export-modal"]').click();
+      await openInvoiceFilters(page);
+    await page.locator('[data-fee-action="open-export-modal"]').click();
       const exportModal = page.locator('#invoiceExportModal');
       await expect(exportModal).toBeVisible();
       await expect(exportModal).toHaveClass(/show/);
@@ -352,6 +373,7 @@ test.describe('Phase 3.1 — Fee Invoices responsive UI', () => {
     await expect(page.locator('#scheduledBillingModal')).toHaveCount(1);
     await expect(page.locator('link[href*="fee_invoices.css"]')).toHaveCount(1);
     const fragmentResponse = page.waitForResponse(response => response.url().includes('fragment=invoice-list') && response.request().method() === 'GET');
+    await openInvoiceFilters(page);
     await page.locator('[data-fee-action="refresh-module"]').click();
     const response = await fragmentResponse;
     expect(await response.text()).not.toContain('scheduledBillingModal');
@@ -367,7 +389,8 @@ test.describe('Phase 3.1 — Fee Invoices responsive UI', () => {
       ['show-scheduled-billing-modal', 'scheduledBillingModal'],
       ['show-bulk-modal', 'bulkModal'],
     ]) {
-      const trigger = page.locator(`[data-fee-action="${action}"]`).first();
+      if (action === 'open-scanner-modal') await openInvoiceFilters(page);
+  const trigger = page.locator(`[data-fee-action="${action}"]`).first();
       if (!(await trigger.isVisible())) {
         await page.locator('.invoice-btn-create').tap();
       }

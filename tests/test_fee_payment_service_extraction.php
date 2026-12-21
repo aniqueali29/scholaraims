@@ -4,7 +4,7 @@
  *
  * Verifies:
  * 1. includes/FeePaymentService.php exists and defines FeePaymentService.
- * 2. Exactly 4 approved public domain methods exist on FeePaymentService:
+ * 2. Only the approved public domain methods exist on FeePaymentService:
  *    - lockFinancialScopeAndAssertNoPendingConcession
  *    - recordPayment
  *    - voidPayment
@@ -131,7 +131,7 @@ $declaredMethodNames = array_map(
     fn(ReflectionMethod $method): string => $method->getName(),
     array_filter($payRef->getMethods(), fn(ReflectionMethod $method): bool => $method->getDeclaringClass()->getName() === 'FeePaymentService')
 );
-$expectedMethodNames = array_merge(['__construct', 'validatePaymentDate', 'historicalReceiptEntryEnabled'], $targetPublicMethods);
+$expectedMethodNames = array_merge(['__construct', 'validatePaymentDate', 'historicalReceiptEntryEnabled', 'assertPaymentSourceNotReconciled'], $targetPublicMethods);
 sort($declaredMethodNames);
 sort($expectedMethodNames);
 payment_test_assert($declaredMethodNames === $expectedMethodNames, 'FeePaymentService declares exactly the constructor, approved public methods, and private helpers');
@@ -652,6 +652,19 @@ try {
     payment_test_assert(($receipt['payer_name'] ?? '')===$payer['name'] && ($receipt['payer_cnic'] ?? '')===$payer['cnic'], 'Official receipt exposes payer identity');
     payment_test_assert($payServiceB->getPaymentReceipt($payId1) === null, "Payment receipt lookup fails closed across tenants");
 
+    $conn->begin_transaction();
+    $externalRefPayment = $payServiceA->recordPayment(
+        $invA1, 100.00, 'bank_transfer', $adminUserId, $adminEmail, $institutionDataA,
+        $payDate, 'DEV_TEST external reference trace', false, 'DEV_TEST_INTERNAL_REF', null, [],
+        ['outer_transaction' => true, 'external_reference' => 'BANK-ORIGINAL-REFERENCE-123']
+    );
+    $externalRefPaymentId = (int)($externalRefPayment['payment_id'] ?? 0);
+    $externalRefReceipt = $payServiceA->getPaymentReceipt($externalRefPaymentId);
+    payment_test_assert(($externalRefPayment['status'] ?? '') === 'success'
+        && ($externalRefReceipt['external_reference'] ?? '') === 'BANK-ORIGINAL-REFERENCE-123',
+        'A bank payment preserves its original external reference separately from the internal idempotency reference');
+    $conn->rollback();
+
     // Verify Daybook CRV voucher posted
     payment_test_assert(!empty($res['accounting']['voucher_no']), "Daybook accounting voucher generated: " . ($res['accounting']['voucher_no'] ?? 'none'));
     $voucherNo1 = $res['accounting']['voucher_no'] ?? '';
@@ -666,6 +679,31 @@ try {
     payment_test_assert(!empty($vRow), "Daybook voucher row exists in accounting_vouchers");
     payment_test_assert($vRow['status'] === 'posted', "Daybook voucher status is posted");
     if (!empty($vRow['id'])) $voucherIds[] = (int)$vRow['id'];
+
+    $sourceHash = hash('sha256', "DEV_TEST_BANK_LINK_{$suffix}");
+    $bankBatchStmt = $conn->prepare("INSERT INTO fee_bank_scroll_batches
+        (institution_id, uploaded_by, original_filename, source_sha256, bank_name, statement_date, status, total_rows, matched_rows, posted_rows)
+        VALUES (?, ?, 'DEV_TEST_linked_payment.csv', ?, 'DEV_TEST_BANK', ?, 'posted', 1, 1, 1)");
+    $bankBatchStmt->bind_param('iiss', $tenantA, $adminUserId, $sourceHash, $payDate);
+    $bankBatchStmt->execute();
+    $bankBatchId = (int)$conn->insert_id;
+    $bankBatchStmt->close();
+    $bankRowStmt = $conn->prepare("INSERT INTO fee_bank_scroll_rows
+        (institution_id, batch_id, `row_number`, reference_no, paid_amount, paid_date, matched_invoice_id, match_status, posted_payment_id)
+        VALUES (?, ?, 1, 'DEV_TEST_BANK_LINK', 2500.00, ?, ?, 'posted', ?)");
+    $bankRowStmt->bind_param('iisii', $tenantA, $bankBatchId, $payDate, $invA1, $payId1);
+    $bankRowStmt->execute();
+    $bankRowStmt->close();
+    $blockedBankDateEdit = $payServiceA->adjustPaymentDate($payId1, '2026-08-16', 'Attempt to edit audited bank payment', $adminUserId, $adminEmail);
+    $blockedBankVoid = $payServiceA->voidPayment($payId1, $adminEmail, $adminUserId);
+    payment_test_assert(($blockedBankDateEdit['status'] ?? '') === 'error'
+        && str_contains((string)($blockedBankDateEdit['message'] ?? ''), 'audited reconciliation source'),
+        'A posted bank-scroll payment cannot use the generic received-date correction');
+    payment_test_assert(($blockedBankVoid['status'] ?? '') === 'error'
+        && str_contains((string)($blockedBankVoid['message'] ?? ''), 'audited reconciliation source'),
+        'A posted bank-scroll payment cannot use the generic void action');
+    $conn->query("DELETE FROM fee_bank_scroll_rows WHERE institution_id = {$tenantA} AND batch_id = {$bankBatchId}");
+    $conn->query("DELETE FROM fee_bank_scroll_batches WHERE institution_id = {$tenantA} AND id = {$bankBatchId}");
 
     $correctedDate = '2026-08-16';
     $crossTenantCorrection = $payServiceB->adjustPaymentDate($payId1, $correctedDate, 'Cross-tenant correction probe', $adminUserIdB, $adminEmailB);
@@ -1374,6 +1412,8 @@ try {
     // Delete institution artifacts
     if (!empty($institutionIds)) {
         $instList = implode(',', array_map('intval', $institutionIds));
+        $conn->query("DELETE FROM fee_bank_scroll_rows WHERE institution_id IN ($instList)");
+        $conn->query("DELETE FROM fee_bank_scroll_batches WHERE institution_id IN ($instList)");
         $conn->query("DELETE FROM audit_events WHERE institution_id IN ($instList)");
         $conn->query("DELETE FROM admin_logs WHERE institution_id IN ($instList)");
         $conn->query("DELETE FROM users WHERE institution_id IN ($instList)");

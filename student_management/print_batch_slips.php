@@ -19,23 +19,36 @@ requireLogin($_SERVER['REQUEST_URI'] ?? null, false, null, 'Access Denied');
 $institution = requireInstitutionApproval($conn);
 $institution_id = (int)$institution['id'];
 
-$can_manage_payroll = checkPermission('payroll');
+$can_manage_payroll = checkPermission('payroll') && checkPermission('payroll_print');
 if (!$can_manage_payroll) {
     http_response_code(403);
-    die("Access Denied: Permission 'payroll' or 'finance' required.");
+    die("Payroll and payslip printing permissions are required.");
 }
 
 $payrollService = new PayrollService($conn, (int)($_SESSION['user_id'] ?? 0));
 
-$runId = (int)($_GET['run_id'] ?? 0);
-$staffId = !empty($_GET['staff_id']) ? (int)$_GET['staff_id'] : null;
+$runId = filter_var($_GET['run_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+$staffIds = null;
+if (isset($_GET['staff_id'])) {
+    $staffId = filter_var($_GET['staff_id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if ($staffId === false) {
+        http_response_code(400);
+        exit('Invalid staff selection.');
+    }
+    $staffIds = [$staffId];
+}
 
 if ($runId <= 0) {
     http_response_code(400);
     die("Valid payroll cycle (run_id) is required.");
 }
 
-$batchData = $payrollService->getBatchPaySlips($institution_id, $runId, $staffId);
+try {
+    $batchData = $payrollService->getBatchPaySlips($institution_id, $runId, $staffIds);
+} catch (InvalidArgumentException $e) {
+    http_response_code(404);
+    exit('Payroll cycle not found.');
+}
 $run = $batchData['run'];
 $slips = $batchData['slips'];
 
@@ -160,6 +173,8 @@ $institutionPhone = trim((string)($institution['phone'] ?? ''));
 <div class="print-page-wrapper">
     <?php foreach ($slips as $slip):
         $item = $slip['item'];
+        $pay = $item;
+        require __DIR__ . '/views/staff/payslip_amounts.php';
         $adj = $slip['adjustment'];
         $totDed = (float)$item['total_deductions'];
         $netPay = (float)$item['net_salary'];
@@ -172,8 +187,8 @@ $institutionPhone = trim((string)($institution['phone'] ?? ''));
                     <div class="slip-sub">SALARY PAY SLIP &mdash; <?= strtoupper(htmlspecialchars($run['payroll_month'] . ' ' . $run['payroll_year'])) ?></div>
                 </div>
                 <div class="text-end small">
-                    <div class="fw-bold text-dark">Ref: <?= htmlspecialchars($item['legacy_employee_code'] ?: ('EMP-' . $item['staff_id'])) ?></div>
-                    <div class="text-muted">Pay Mode: <?= strtoupper($item['payment_method']) ?></div>
+                    <div class="fw-bold text-dark">Ref: <?= htmlspecialchars($item['employee_code'] ?: ('EMP-' . $item['staff_id'])) ?></div>
+                    <div class="text-muted">Pay Mode: <?= htmlspecialchars(strtoupper($item['disbursement_mode'] ?: '-')) ?></div>
                 </div>
             </div>
 
@@ -181,14 +196,13 @@ $institutionPhone = trim((string)($institution['phone'] ?? ''));
             <div class="row g-2 mb-2 small">
                 <div class="col-4">
                     <div><strong>Staff Name:</strong> <?= htmlspecialchars($item['staff_name']) ?></div>
-                    <div><strong>Designation:</strong> <?= htmlspecialchars($item['designation'] ?: $item['role']) ?></div>
+                    <div><strong>Designation:</strong> <?= htmlspecialchars($item['designation'] ?: '-') ?></div>
                 </div>
                 <div class="col-4">
                     <div><strong>CNIC No:</strong> <?= htmlspecialchars($item['cnic_no'] ?: '-') ?></div>
-                    <div><strong>Department:</strong> <?= htmlspecialchars($item['department'] ?: 'Academics') ?></div>
+                    <div><strong>Department:</strong> <?= htmlspecialchars($item['department'] ?: '-') ?></div>
                 </div>
                 <div class="col-4 text-end">
-                    <div><strong>Bank:</strong> <?= htmlspecialchars($item['bank_name'] ?: '-') ?></div>
                     <div><strong>Account #:</strong> <?= htmlspecialchars($item['bank_account_no'] ?: '-') ?></div>
                 </div>
             </div>
@@ -220,33 +234,18 @@ $institutionPhone = trim((string)($institution['phone'] ?? ''));
                             </tr>
                         </thead>
                         <tbody>
-                            <tr>
-                                <td>Basic Salary</td>
-                                <td class="text-end"><?= number_format((float)$item['basic_salary'], 2) ?></td>
-                            </tr>
-                            <tr>
-                                <td>House Rent Allowance</td>
-                                <td class="text-end"><?= number_format((float)$item['house_rent_allowance'], 2) ?></td>
-                            </tr>
-                            <tr>
-                                <td>Medical Allowance</td>
-                                <td class="text-end"><?= number_format((float)$item['medical_allowance'], 2) ?></td>
-                            </tr>
-                            <tr>
-                                <td>Conveyance Allowance</td>
-                                <td class="text-end"><?= number_format((float)$item['conveyance_allowance'], 2) ?></td>
-                            </tr>
-                            <?php if ((float)$item['special_allowance'] > 0): ?>
+                            <?php foreach ($payments as $label => $amount): ?>
+                                <?php if ((float)$amount === 0.0) continue; ?>
                                 <tr>
-                                    <td>Special / Other Allowance</td>
-                                    <td class="text-end"><?= number_format((float)$item['special_allowance'], 2) ?></td>
+                                    <td><?= htmlspecialchars($label) ?></td>
+                                    <td class="text-end"><?= number_format((float)$amount, 2) ?></td>
                                 </tr>
-                            <?php endif; ?>
+                            <?php endforeach; ?>
                         </tbody>
                         <tfoot>
                             <tr class="fw-bold bg-light">
                                 <td>GROSS EARNINGS:</td>
-                                <td class="text-end"><?= number_format((float)$item['gross_salary'], 2) ?></td>
+                                <td class="text-end"><?= number_format((float)$item['total_gross'], 2) ?></td>
                             </tr>
                         </tfoot>
                     </table>
@@ -261,44 +260,13 @@ $institutionPhone = trim((string)($institution['phone'] ?? ''));
                             </tr>
                         </thead>
                         <tbody>
-                            <?php if ((float)$item['excess_leave_deduction'] > 0): ?>
+                            <?php foreach ($recoveries as $label => $amount): ?>
+                                <?php if ((float)$amount === 0.0) continue; ?>
                                 <tr>
-                                    <td>Leave / Absence Deduction</td>
-                                    <td class="text-end text-danger"><?= number_format((float)$item['excess_leave_deduction'], 2) ?></td>
+                                    <td><?= htmlspecialchars($label) ?></td>
+                                    <td class="text-end"><?= number_format((float)$amount, 2) ?></td>
                                 </tr>
-                            <?php endif; ?>
-                            <?php if ((float)$item['late_joining_deduction'] > 0): ?>
-                                <tr>
-                                    <td>Late Joining Deduction</td>
-                                    <td class="text-end text-danger"><?= number_format((float)$item['late_joining_deduction'], 2) ?></td>
-                                </tr>
-                            <?php endif; ?>
-                            <tr>
-                                <td>EOBI Contribution (Employee)</td>
-                                <td class="text-end"><?= number_format((float)$item['eobi_employee'], 2) ?></td>
-                            </tr>
-                            <tr>
-                                <td>SESSI Contribution (Employee)</td>
-                                <td class="text-end"><?= number_format((float)$item['sessi_employee'], 2) ?></td>
-                            </tr>
-                            <?php if ((float)$item['income_tax_deduction'] > 0): ?>
-                                <tr>
-                                    <td>Income Tax (Sec 149)</td>
-                                    <td class="text-end text-danger"><?= number_format((float)$item['income_tax_deduction'], 2) ?></td>
-                                </tr>
-                            <?php endif; ?>
-                            <?php if ((float)$item['provident_fund_employee'] > 0): ?>
-                                <tr>
-                                    <td>Provident Fund (Employee)</td>
-                                    <td class="text-end"><?= number_format((float)$item['provident_fund_employee'], 2) ?></td>
-                                </tr>
-                            <?php endif; ?>
-                            <?php if ((float)$item['loan_installment'] > 0): ?>
-                                <tr>
-                                    <td>Staff Loan Recovery</td>
-                                    <td class="text-end"><?= number_format((float)$item['loan_installment'], 2) ?></td>
-                                </tr>
-                            <?php endif; ?>
+                            <?php endforeach; ?>
                         </tbody>
                         <tfoot>
                             <tr class="fw-bold bg-light">

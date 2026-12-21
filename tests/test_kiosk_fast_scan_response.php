@@ -3,6 +3,7 @@
 define('SUPPRESS_ERROR_HANDLER', true);
 require_once __DIR__ . '/../connection/db_config.php';
 require_once __DIR__ . '/../includes/AttendanceService.php';
+require_once __DIR__ . '/../includes/AttendanceKioskDeviceService.php';
 
 function kiosk_fast_assert(bool $condition, string $message): void {
     if (!$condition) throw new RuntimeException($message);
@@ -25,6 +26,11 @@ try {
     $stmt->execute();
     $institutionId = (int)$conn->insert_id;
     $stmt->close();
+    $devices = new AttendanceKioskDeviceService($conn);
+    $branding = $devices->institutionSettings($institutionId);
+    kiosk_fast_assert(($branding['institution_name'] ?? null) === $name && !empty($branding['timezone']),
+        'Device resolves branding and timezone for its institution.');
+    kiosk_fast_assert($devices->institutionSettings(0) === [], 'Missing institution cannot return kiosk settings.');
 
     $sessionName = "DEV_TEST_KIOSK_SESSION_{$suffix}";
     $stmt = $conn->prepare('INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 1)');

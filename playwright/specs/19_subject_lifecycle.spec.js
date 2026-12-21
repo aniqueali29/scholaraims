@@ -99,6 +99,7 @@ async function selectSubjectFilter(page, selector, value) {
   );
   await page.locator(selector).selectOption(value);
   await responsePromise;
+  await expect(page).toHaveURL(/\/subjects(?:\?|$)/);
   await expect(page.locator(selector)).toHaveValue(value);
 }
 
@@ -348,6 +349,10 @@ test.describe('Phase 2.2 — Subject lifecycle', () => {
     const secondId = String(secondResult.subject_id || '');
     const card = name => page.locator('.subject-group-card').filter({ hasText: name });
 
+    // Keep the Students module's delegated listeners alive while exercising Subjects.
+    await page.evaluate(() => window.loadModule('students.php'));
+    await expect(page.locator('.students-page-wrap #classFilter')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => typeof window.filterStudents)).toBe('function');
     await loadSubjects(page);
     await searchSubjects(page, `${subjectPrefix}Filter_`);
     await expect(card(firstName)).toBeVisible();

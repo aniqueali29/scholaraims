@@ -133,18 +133,22 @@ class AdmissionRefundService {
         }
         $studentCredit = null;
         if ($studentCreditId !== null) {
-            $creditStmt = $this->conn->prepare("SELECT c.*,r.receipt_code FROM student_fee_credits c JOIN emergency_receipts r ON r.id=c.emergency_receipt_id AND r.institution_id=c.institution_id WHERE c.id=? AND c.institution_id=? FOR UPDATE");
+            $creditStmt = $this->conn->prepare("SELECT c.*,COALESCE(r.receipt_code,sp.external_reference,c.source_reference) receipt_code
+                FROM student_fee_credits c
+                LEFT JOIN emergency_receipts r ON r.id=c.emergency_receipt_id AND r.institution_id=c.institution_id
+                LEFT JOIN fee_payment_suspense sp ON c.source_type='bank_suspense' AND sp.id=c.source_id AND sp.institution_id=c.institution_id
+                WHERE c.id=? AND c.institution_id=? FOR UPDATE");
             if (!$creditStmt) return $fail(['success'=>false,'error'=>'DB_ERROR','message'=>'Unable to verify the student credit.']);
             $creditStmt->bind_param('ii', $studentCreditId, $this->institutionId);
             $creditStmt->execute();
             $studentCredit = $creditStmt->get_result()->fetch_assoc();
             $creditStmt->close();
-            if (!$studentCredit) return $fail(['success'=>false,'error'=>'CREDIT_NOT_FOUND','message'=>'Unapplied emergency credit was not found.']);
+            if (!$studentCredit) return $fail(['success'=>false,'error'=>'CREDIT_NOT_FOUND','message'=>'Unapplied student credit was not found.']);
             if ((int)$studentCredit['student_id'] !== $studentId || (int)$studentCredit['session_id'] !== $admissionSessionId) {
-                return $fail(['success'=>false,'error'=>'CREDIT_OWNERSHIP_MISMATCH','message'=>'The emergency credit does not belong to this admission.']);
+                return $fail(['success'=>false,'error'=>'CREDIT_OWNERSHIP_MISMATCH','message'=>'The student credit does not belong to this admission.']);
             }
             if (!in_array((string)$studentCredit['status'], ['open','partial'], true) || $amount > (float)$studentCredit['available_amount'] + 0.009) {
-                return $fail(['success'=>false,'error'=>'EXCEEDS_CREDIT_BALANCE','message'=>'Refund amount exceeds the available unapplied emergency credit.']);
+                return $fail(['success'=>false,'error'=>'EXCEEDS_CREDIT_BALANCE','message'=>'Refund amount exceeds the available unapplied student credit.']);
             }
         }
 

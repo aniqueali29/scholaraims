@@ -33,7 +33,7 @@ $tz = new DateTimeZone('Asia/Karachi');
 $testInstitutionId = 1;
 $testSessionId = 1;
 $testUserId = 1;
-$testUserEmail = 'aniqueali000@gmail.com';
+$testUserEmail = 'DEV_TEST_full@example.invalid';
 
 $createdStudentIds = [];
 $createdInvoiceIds = [];
@@ -42,7 +42,7 @@ $fixtureId = bin2hex(random_bytes(4));
 
 try {
     $feeService = new FeeService($conn, $testInstitutionId, $testSessionId, $tz);
-    $attService = new AttendanceService($conn, $testInstitutionId, $testSessionId, $testUserId, $tz);
+    $attService = new AttendanceService($conn, $testInstitutionId, $testSessionId, $testUserId);
 
     echo "--- Step 1: Testing Robust Phone Normalization ---\n";
     test_assert($feeService->normalizePhone('+abc') === '', "normalizePhone('+abc') returns empty string");
@@ -65,15 +65,19 @@ try {
     $validInvoiceToken = bin2hex(random_bytes(32));
 
     // Create Isolated Test Fixtures
-    $conn->query("INSERT INTO students (institution_id, session_id, name, roll_no, class_name, section, parent_phone, phone, status) 
-                  VALUES ($testInstitutionId, $testSessionId, '$validStudentName', '$rn1', '1st Year', 'A', '03162439395', '03162439395', 'active')");
-    test_assert($conn->affected_rows === 1, 'Created valid isolated student fixture: ' . $conn->error);
+    $student = $conn->prepare("INSERT INTO students (institution_id, session_id, name, roll_no, class_name, section, parent_phone, phone, status)
+        SELECT institution_id, ?, ?, ?, class_name, section, ?, ?, 'active'
+        FROM students WHERE institution_id = ? AND session_id = ? AND status = 'active' ORDER BY id LIMIT 1");
+    $parent = $phone = '03162439395';
+    $student->bind_param('issssii', $testSessionId, $validStudentName, $rn1, $parent, $phone, $testInstitutionId, $testSessionId);
+    test_assert($student->execute() && $student->affected_rows === 1, 'Created valid isolated student fixture: ' . $student->error);
     $validStudentId = $conn->insert_id;
     $createdStudentIds[] = $validStudentId;
 
-    $invalidInsert = $conn->query("INSERT INTO students (institution_id, session_id, name, roll_no, class_name, section, parent_phone, phone, status) 
-                  VALUES ($testInstitutionId, $testSessionId, '$invalidStudentName', '$rn2', '1st Year', 'B', '+abc', 'invalid', 'active')");
-    test_assert($invalidInsert === true, 'Created invalid isolated student fixture: ' . $conn->error);
+    $parent = '+abc';
+    $phone = 'invalid';
+    $student->bind_param('issssii', $testSessionId, $invalidStudentName, $rn2, $parent, $phone, $testInstitutionId, $testSessionId);
+    test_assert($student->execute() && $student->affected_rows === 1, 'Created invalid isolated student fixture: ' . $student->error);
     $invalidStudentId = $conn->insert_id;
     $createdStudentIds[] = $invalidStudentId;
 
@@ -198,7 +202,7 @@ try {
     ];
 
     $preCount = (int)$conn->query("SELECT COUNT(*) as c FROM sms_queue WHERE institution_id = $testInstitutionId AND student_id = $invalidStudentId")->fetch_assoc()['c'];
-    $refMethod->invoke($attService, 'checkin', $testStudentObjInvalid, $testAttSettings, '08:00:00');
+    $refMethod->invoke($attService, 'checkin', $testStudentObjInvalid, $testAttSettings, '08:00:00', date('Y-m-d'));
     $postCount = (int)$conn->query("SELECT COUNT(*) as c FROM sms_queue WHERE institution_id = $testInstitutionId AND student_id = $invalidStudentId")->fetch_assoc()['c'];
     test_assert($preCount === $postCount, "AttendanceService does not enqueue SMS when normalized phone is invalid or empty");
 
@@ -213,15 +217,15 @@ try {
     // Guaranteed Teardown of Isolated Test Data
     if (!empty($createdQueueIds)) {
         $idsStr = implode(',', array_map('intval', $createdQueueIds));
-        $conn->query("DELETE FROM sms_queue WHERE id IN ($idsStr)");
+        $conn->query("DELETE FROM sms_queue WHERE institution_id = $testInstitutionId AND id IN ($idsStr)");
     }
     if (!empty($createdInvoiceIds)) {
         $idsStr = implode(',', array_map('intval', $createdInvoiceIds));
-        $conn->query("DELETE FROM fee_invoices WHERE id IN ($idsStr)");
+        $conn->query("DELETE FROM fee_invoices WHERE institution_id = $testInstitutionId AND id IN ($idsStr)");
     }
     if (!empty($createdStudentIds)) {
         $idsStr = implode(',', array_map('intval', $createdStudentIds));
-        $conn->query("DELETE FROM students WHERE id IN ($idsStr)");
+        $conn->query("DELETE FROM students WHERE institution_id = $testInstitutionId AND id IN ($idsStr)");
     }
     echo "--- Guaranteed Test Fixture Teardown Completed ---\n";
 }

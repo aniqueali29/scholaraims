@@ -18,30 +18,25 @@ async function loginFresh(page, account) {
 }
 
 test.describe('Phase 3.4 — Keyboard, focus, and SPA regression checks', () => {
-  test('24.01: Fee Reports filters and Generate work by keyboard with named controls', async ({ page }) => {
+  test('24.01: Daily Cash filters and submission work by keyboard with named controls', async ({ page }) => {
     test.skip(!credentials.accountant?.email || !credentials.accountant?.password, 'Accountant test credentials not configured');
     await loginFresh(page, credentials.accountant);
-    await page.goto('student_management/index.php?module=fee_reports.php', { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('.fee-reports-page-wrap')).toBeVisible({ timeout: 15000 });
-
-    const custom = page.getByRole('button', { name: 'Custom Range', exact: true });
-    await custom.focus();
-    await expect(custom).toBeFocused();
-    await page.keyboard.press('Enter');
-    await expect(page.locator('#customDateRange')).toBeVisible();
-
-    const generate = page.locator('.fee-report-gen-btn');
-    await generate.focus();
+    await page.goto('fee-reports/daily-cash', { waitUntil: 'domcontentloaded' });
+    const date = page.getByLabel('Collection Date', { exact: true });
+    await date.fill('2001-01-01');
+    const filter = page.locator('#dailyFilterSubmitBtn');
+    await expect(filter).toHaveAccessibleName(/Filter/i);
+    await filter.focus();
     await page.keyboard.press('Shift+Tab');
+    await expect(page.locator('#dailyFilterSearch')).toBeFocused();
     await page.keyboard.press('Tab');
-    await expect(generate).toBeFocused();
-    await expect(generate).toBeFocused();
+    await expect(filter).toBeFocused();
     const response = page.waitForResponse(result => result.request().method() === 'GET'
       && result.url().includes('fee_reports.php')
-      && new URL(result.url()).searchParams.get('filter') === 'custom');
+      && new URL(result.url()).searchParams.get('daily_date') === '2001-01-01');
     await page.keyboard.press('Enter');
-    await response;
-    await expect(page.locator('#filterType')).toHaveValue('custom');
+    expect((await response).ok()).toBeTruthy();
+    await expect(date).toHaveValue('2001-01-01');
   });
 
   test('24.02: Department modal traps focus and restores it to its keyboard trigger', async ({ page }) => {
@@ -77,7 +72,11 @@ test.describe('Phase 3.4 — Keyboard, focus, and SPA regression checks', () => 
       await expect(page.locator('#module-content')).not.toBeEmpty();
     }
 
-    expect(requests.filter(url => url.includes('fee_reports.php')).length).toBe(2);
+    // The student fee position panel fetches its own content after the shell loads.
+    const reports = requests.filter(url => url.includes('fee_reports.php')).map(url => new URL(url));
+    const panel = url => url.searchParams.get('student_position_content') === '1';
+    expect(reports.filter(url => !panel(url))).toHaveLength(2);
+    expect(reports.filter(panel).length).toBeLessThanOrEqual(2);
     expect(requests.filter(url => url.includes('library_books.php')).length).toBe(1);
     await expect(page.locator('.modal-backdrop')).toHaveCount(0);
   });
@@ -86,13 +85,9 @@ test.describe('Phase 3.4 — Keyboard, focus, and SPA regression checks', () => 
     test.skip(!credentials.accountant?.email || !credentials.accountant?.password, 'Accountant test credentials not configured');
     await loginFresh(page, credentials.accountant);
     await page.setViewportSize({ width: 640, height: 900 });
-    await page.goto('student_management/index.php?module=fee_reports.php', { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('.fee-reports-page-wrap')).toBeVisible({ timeout: 15000 });
-    await page.locator('[data-fee-reports-filter="custom"]').click();
-    await page.locator('#startDate').fill('2001-01-01');
-    await page.locator('#endDate').fill('2001-01-01');
-
-    const generate = page.locator('.fee-report-gen-btn');
+    await page.goto('fee-reports/daily-cash', { waitUntil: 'domcontentloaded' });
+    await page.locator('#dailyFilterDate').fill('2001-01-01');
+    const generate = page.locator('#dailyFilterSubmitBtn');
     await generate.evaluate(element => element.focus({ focusVisible: true }));
     await expect(generate).toBeFocused();
     const colors = await generate.evaluate(element => {
@@ -102,6 +97,6 @@ test.describe('Phase 3.4 — Keyboard, focus, and SPA regression checks', () => 
     expect(colors[3][0]).toBeGreaterThanOrEqual(3);
     expect(contrastRatio(colors[0], colors[1])).toBeGreaterThanOrEqual(4.5);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
-    await expect(page.locator('.fee-report-controls')).toHaveScreenshot('fee-report-controls-reflow-640.png', { animations: 'disabled' });
+    await expect(page.locator('.fee-report-filter-panel')).toHaveScreenshot('daily-cash-controls-reflow-640.png', { animations: 'disabled' });
   });
 });

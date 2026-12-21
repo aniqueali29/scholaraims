@@ -125,7 +125,8 @@ assert_test(strpos($staffCss, '#editStaffModal .modal-content') !== false && str
 assert_test((bool)preg_match('/@media\s*\(max-width:\s*575\.98px\)[\s\S]*?#addStaffModal \.staff-compact-photo-card,[\s\S]*?#editStaffModal \.staff-compact-photo-card/s', $staffCss), "Add and Edit Staff share the same compact mobile photo uploader");
 assert_test(strpos($addStaffModal, 'me-1"></i>Create') !== false && strpos($editStaffModal, 'me-1"></i>Update') !== false, "Staff modal actions use concise mobile-safe labels");
 assert_test(!str_contains($accessModal, 'Student data scope:') && str_contains($accessModal, '>Update</button>'), "Authorization modal removes redundant scope copy and uses a concise action");
-assert_test(strpos($staffCss, '#manageAccessModal .staff-access-intro') !== false && strpos($staffCss, 'max(0.75rem, env(safe-area-inset-bottom))') !== false, "Authorization modal aligns phone controls and preserves its footer above the safe area");
+$editorCss = file_get_contents(__DIR__ . '/../student_management/assets/css/permission_editor.css');
+assert_test(strpos($editorCss, '#manageAccessModal .access-foot') !== false && strpos($editorCss, 'max(0.75rem, env(safe-area-inset-bottom))') !== false, "Authorization modal aligns phone controls and preserves its footer above the safe area");
 assert_test((bool)preg_match('/@media\s*\(max-width:\s*575\.98px\)[\s\S]*?#editStaffModal \.staff-modal-nav-pills \.nav-link\s*\{[^}]*min-height:\s*34px;/s', $staffCss), "Edit Staff tabs use compact phone sizing");
 assert_test((bool)preg_match('/@media\s*\(max-width:\s*575\.98px\)[\s\S]*?#editStaffModal \.staff-compact-avatar\s*\{[^}]*height:\s*44px;[^}]*width:\s*44px;/s', $staffCss), "Edit Staff photo panel uses a compact phone avatar");
 assert_test((bool)preg_match('/@media\s*\(max-width:\s*767\.98px\)[\s\S]*?\.staff-mobile-list/s', $staffCss), "Staff card layout is scoped to phone widths");

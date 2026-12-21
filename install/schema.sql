@@ -714,6 +714,28 @@ CREATE TABLE `examination_results` (
 -- Table structure for table `student_sbte_registrations`
 --
 
+CREATE TABLE IF NOT EXISTS sbte_dispatch_corrections (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    institution_id INT NOT NULL,
+    registration_id BIGINT UNSIGNED NOT NULL,
+    revision CHAR(64) NOT NULL,
+    before_json LONGTEXT NOT NULL,
+    proposed_json LONGTEXT NOT NULL,
+    reason VARCHAR(500) NOT NULL,
+    requested_by INT NOT NULL,
+    requested_at DATETIME NOT NULL,
+    state ENUM('pending','approved','rejected','withdrawn') NOT NULL DEFAULT 'pending',
+    decided_by INT NULL,
+    decided_at DATETIME NULL,
+    decision_note VARCHAR(500) NULL,
+    pending_registration BIGINT UNSIGNED GENERATED ALWAYS AS (IF(state='pending',registration_id,NULL)) STORED,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_sbte_pending (institution_id,pending_registration),
+    KEY ix_sbte_queue (institution_id,state,id),
+    KEY ix_sbte_requester (institution_id,requested_by,id),
+    CHECK (state NOT IN ('approved','rejected') OR decided_by<>requested_by)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE `student_sbte_registrations` (
   `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT,
   `institution_id` int(11) NOT NULL,
@@ -1138,7 +1160,9 @@ CREATE TABLE `emergency_receipts` (
 CREATE TABLE `student_fee_credits` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   `institution_id` int(11) NOT NULL, `session_id` int(11) DEFAULT NULL,
-  `student_id` int(11) NOT NULL, `emergency_receipt_id` bigint(20) unsigned NOT NULL,
+  `student_id` int(11) NOT NULL, `emergency_receipt_id` bigint(20) unsigned DEFAULT NULL,
+  `source_type` enum('emergency_receipt','bank_suspense') NOT NULL DEFAULT 'emergency_receipt',
+  `source_id` bigint(20) unsigned DEFAULT NULL, `source_reference` varchar(150) DEFAULT NULL,
   `original_amount` decimal(12,2) NOT NULL, `available_amount` decimal(12,2) NOT NULL,
   `status` enum('open','partial','allocated','refunded') NOT NULL DEFAULT 'open',
   `allocation_state` enum('pending','applied','attention') NOT NULL DEFAULT 'pending',
@@ -1148,6 +1172,7 @@ CREATE TABLE `student_fee_credits` (
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`id`), UNIQUE KEY `uq_student_credit_receipt` (`institution_id`,`emergency_receipt_id`),
+  UNIQUE KEY `uq_student_credit_source` (`institution_id`,`source_type`,`source_id`),
   KEY `idx_student_fee_credits_open` (`institution_id`,`student_id`,`status`,`available_amount`),
   KEY `idx_credit_allocation_state` (`institution_id`,`allocation_state`,`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -1262,6 +1287,8 @@ CREATE TABLE `fee_payments` (
   `amount` decimal(10,2) NOT NULL,
   `payment_method` varchar(50) DEFAULT 'cash',
   `transaction_ref` varchar(100) DEFAULT NULL,
+  `external_reference` varchar(150) DEFAULT NULL,
+  `verification_source` varchar(40) NOT NULL DEFAULT 'manual_collection',
   `request_key` varchar(96) DEFAULT NULL,
   `payment_date` date NOT NULL,
   `recorded_by` int(11) DEFAULT NULL,
@@ -1275,6 +1302,25 @@ CREATE TABLE `fee_payments` (
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Canonical payment-reference ownership across payment domains
+--
+
+CREATE TABLE IF NOT EXISTS `payment_reference_registry` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL,
+  `reference_key` varchar(150) NOT NULL,
+  `reference_display` varchar(150) NOT NULL,
+  `source_type` enum('fee_payment','admission_form_voucher') NOT NULL,
+  `source_id` bigint(20) unsigned DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_payment_reference_registry_scope` (`institution_id`,`reference_key`),
+  KEY `idx_payment_reference_registry_source` (`institution_id`,`source_type`,`source_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
 
@@ -1530,6 +1576,7 @@ CREATE TABLE `global_attendance_settings` (
   `admission_collect_form_vouchers_enabled` tinyint(1) NOT NULL DEFAULT 1,
   `admission_collect_shift_transfer_enabled` tinyint(1) NOT NULL DEFAULT 1,
   `admission_collect_student_invoices_enabled` tinyint(1) NOT NULL DEFAULT 0,
+  `manual_bank_verification_mode` enum('direct','reconciliation') NOT NULL DEFAULT 'direct',
   `provisional_admission_enabled` tinyint(1) NOT NULL DEFAULT 1,
   `provisional_seat_hold_hours` int(10) unsigned NOT NULL DEFAULT 72,
   `admission_form_voucher_due_date` date DEFAULT NULL,
@@ -2724,6 +2771,7 @@ CREATE TABLE IF NOT EXISTS `admission_form_vouchers` (
   `amount` decimal(12,2) NOT NULL DEFAULT 1000.00,
   `paid_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
   `payment_method` varchar(50) DEFAULT NULL,
+  `payment_reference` varchar(150) DEFAULT NULL,
   `payment_notes` varchar(500) DEFAULT NULL,
   `status` enum('unpaid','paid','cancelled') NOT NULL DEFAULT 'unpaid',
   `workflow_status` enum('form_issued','form_paid','waitlisted','provisional','converted','expired','cancelled') NOT NULL DEFAULT 'form_issued',
@@ -2745,6 +2793,7 @@ CREATE TABLE IF NOT EXISTS `admission_form_vouchers` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_admission_form_voucher_inst_no` (`institution_id`,`voucher_no`),
   UNIQUE KEY `uniq_admission_form_voucher_token` (`token`),
+  UNIQUE KEY `uq_afv_inst_payment_ref` (`institution_id`,`payment_reference`),
   UNIQUE KEY `uniq_afv_inst_legacy` (`institution_id`,`legacy_source`,`legacy_record_no`),
   KEY `idx_admission_form_voucher_status` (`institution_id`,`status`,`created_at`),
   KEY `idx_admission_form_voucher_session` (`institution_id`,`session_id`),
@@ -4275,6 +4324,7 @@ ALTER TABLE `fee_payments`
   ADD KEY `idx_fee_pay_dashboard_date` (`institution_id`,`status`,`payment_date`),
   ADD KEY `idx_fee_pay_dashboard_recent` (`institution_id`,`status`,`created_at`,`id`),
   ADD KEY `idx_fee_pay_dashboard_method` (`institution_id`,`status`,`payment_method`,`amount`),
+  ADD KEY `idx_fee_payment_verification_source` (`institution_id`,`verification_source`,`status`),
   ADD UNIQUE KEY `uq_fee_payment_request_key` (`institution_id`,`request_key`),
   ADD UNIQUE KEY `uq_inst_txref` (`institution_id`,`transaction_ref`);
 
@@ -5753,6 +5803,9 @@ ALTER TABLE `fee_payments`
   ADD CONSTRAINT `fee_payments_ibfk_1` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
   ADD CONSTRAINT `fee_payments_ibfk_2` FOREIGN KEY (`invoice_id`) REFERENCES `fee_invoices` (`id`) ON DELETE CASCADE;
 
+ALTER TABLE `payment_reference_registry`
+  ADD CONSTRAINT `fk_payment_reference_registry_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE;
+
 ALTER TABLE `fee_collection_reconciliation_payments`
   ADD CONSTRAINT `fk_collection_reconciliation_payment_parent` FOREIGN KEY (`reconciliation_id`) REFERENCES `fee_collection_reconciliations` (`id`) ON DELETE RESTRICT,
   ADD CONSTRAINT `fk_collection_reconciliation_payment_record` FOREIGN KEY (`fee_payment_id`) REFERENCES `fee_payments` (`id`) ON DELETE RESTRICT;
@@ -5930,6 +5983,7 @@ ALTER TABLE `admission_activity`
 -- Constraints for table `admission_form_vouchers`
 --
 ALTER TABLE `admission_form_vouchers`
+  ADD UNIQUE KEY `uq_afv_inst_id` (`institution_id`,`id`),
   ADD CONSTRAINT `fk_afv_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
   ADD CONSTRAINT `fk_afv_session` FOREIGN KEY (`session_id`) REFERENCES `academic_sessions` (`id`) ON DELETE SET NULL,
   ADD CONSTRAINT `fk_afv_technology` FOREIGN KEY (`technology_id`) REFERENCES `technologies` (`id`) ON DELETE SET NULL,
@@ -6429,19 +6483,27 @@ CREATE TABLE IF NOT EXISTS `fee_bank_scroll_batches` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `institution_id` INT NOT NULL,
   `uploaded_by` INT NOT NULL,
+  `approved_by` INT DEFAULT NULL,
+  `approved_at` DATETIME DEFAULT NULL,
   `original_filename` VARCHAR(255) NOT NULL,
   `source_sha256` CHAR(64) DEFAULT NULL,
   `bank_name` VARCHAR(100) DEFAULT NULL,
   `statement_date` DATE DEFAULT NULL,
+  `batch_kind` ENUM('statement','manual_daily') NOT NULL DEFAULT 'statement',
+  `open_group_key` CHAR(64) DEFAULT NULL,
   `status` ENUM('uploaded','reviewed','posted','failed') NOT NULL DEFAULT 'uploaded',
   `total_rows` INT UNSIGNED NOT NULL DEFAULT 0,
   `matched_rows` INT UNSIGNED NOT NULL DEFAULT 0,
   `exception_rows` INT UNSIGNED NOT NULL DEFAULT 0,
   `posted_rows` INT UNSIGNED NOT NULL DEFAULT 0,
+  `resolved_rows` INT UNSIGNED NOT NULL DEFAULT 0,
+  `closed_at` DATETIME DEFAULT NULL,
+  `closed_by` INT DEFAULT NULL,
   `created_at` TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_bank_scroll_source` (`institution_id`,`source_sha256`),
+  UNIQUE KEY `uq_bank_manual_open_group` (`institution_id`,`open_group_key`),
   KEY `idx_inst_scroll_batch` (`institution_id`,`created_at`),
   KEY `idx_batch_status` (`institution_id`,`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -6452,24 +6514,116 @@ CREATE TABLE IF NOT EXISTS `fee_bank_scroll_rows` (
   `batch_id` INT UNSIGNED NOT NULL,
   `row_number` INT UNSIGNED NOT NULL,
   `reference_no` VARCHAR(100) NOT NULL,
+  `reference_key` VARCHAR(100) DEFAULT NULL,
+  `bank_transaction_id` VARCHAR(150) DEFAULT NULL,
+  `bank_transaction_key` CHAR(64) DEFAULT NULL,
   `paid_amount` DECIMAL(12,2) NOT NULL,
   `paid_date` DATE DEFAULT NULL,
   `raw_payload` TEXT DEFAULT NULL,
   `matched_invoice_id` INT DEFAULT NULL,
-  `match_status` ENUM('matched','partial','duplicate','unmatched','invalid','posted') NOT NULL DEFAULT 'unmatched',
+  `matched_admission_form_voucher_id` INT UNSIGNED DEFAULT NULL,
+  `match_status` ENUM('matched','partial','duplicate','unmatched','invalid','posted','resolved') NOT NULL DEFAULT 'unmatched',
   `exception_reason` VARCHAR(255) DEFAULT NULL,
   `posted_payment_id` INT DEFAULT NULL,
+  `reversed_by` INT DEFAULT NULL,
+  `reversed_at` DATETIME DEFAULT NULL,
+  `reversal_reason` VARCHAR(500) DEFAULT NULL,
   `created_at` TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_bank_scroll_row` (`institution_id`,`batch_id`,`row_number`),
   UNIQUE KEY `uq_bank_scroll_payment` (`institution_id`,`posted_payment_id`),
+  UNIQUE KEY `uq_bank_transaction_key` (`institution_id`,`bank_transaction_key`),
   KEY `idx_inst_batch` (`institution_id`,`batch_id`),
   KEY `idx_batch_match_status` (`batch_id`,`match_status`),
   KEY `idx_inst_matched_inv` (`institution_id`,`matched_invoice_id`),
+  KEY `idx_bank_row_form_voucher` (`institution_id`,`matched_admission_form_voucher_id`),
+  KEY `idx_inst_reference_key` (`institution_id`,`reference_key`,`paid_amount`,`paid_date`),
   KEY `idx_inst_dup_lookup` (`institution_id`,`reference_no`,`paid_amount`,`paid_date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS `fee_payment_suspense` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `institution_id` INT NOT NULL,
+  `bank_scroll_row_id` INT UNSIGNED NOT NULL,
+  `external_reference` VARCHAR(150) NOT NULL,
+  `amount` DECIMAL(12,2) NOT NULL,
+  `original_paid_date` DATE NOT NULL,
+  `status` ENUM('pending','applied','refunded','credited','rejected') NOT NULL DEFAULT 'pending',
+  `resolution_type` ENUM('invoice','existing_payment','student_credit','split','refund','rejected') DEFAULT NULL,
+  `target_invoice_id` INT DEFAULT NULL,
+  `target_student_id` INT DEFAULT NULL,
+  `student_credit_id` BIGINT UNSIGNED DEFAULT NULL,
+  `posted_payment_id` INT DEFAULT NULL,
+  `ledger_posting_date` DATE DEFAULT NULL,
+  `resolution_date` DATE DEFAULT NULL,
+  `resolution_method` VARCHAR(40) DEFAULT NULL,
+  `resolution_reference` VARCHAR(150) DEFAULT NULL,
+  `resolution_reason` VARCHAR(500) DEFAULT NULL,
+  `created_by` INT DEFAULT NULL,
+  `resolved_by` INT DEFAULT NULL,
+  `resolved_at` DATETIME DEFAULT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_fee_suspense_row` (`institution_id`,`bank_scroll_row_id`),
+  KEY `idx_fee_suspense_queue` (`institution_id`,`status`,`created_at`),
+  KEY `idx_fee_suspense_payment` (`institution_id`,`posted_payment_id`),
+  KEY `idx_fee_suspense_student_credit` (`institution_id`,`student_credit_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `fee_bank_scroll_allocations` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, `institution_id` INT NOT NULL, `bank_scroll_row_id` INT UNSIGNED NOT NULL,
+  `allocation_type` ENUM('payment','student_credit','refund','rejected') NOT NULL, `amount` DECIMAL(12,2) NOT NULL,
+  `payment_id` INT DEFAULT NULL, `student_credit_id` BIGINT UNSIGNED DEFAULT NULL, `notes` VARCHAR(500) DEFAULT NULL,
+  `created_by` INT DEFAULT NULL, `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`), UNIQUE KEY `uq_bank_row_payment_allocation` (`institution_id`,`bank_scroll_row_id`,`payment_id`),
+  UNIQUE KEY `uq_bank_row_credit_allocation` (`institution_id`,`bank_scroll_row_id`,`student_credit_id`),
+  KEY `idx_bank_row_allocations` (`institution_id`,`bank_scroll_row_id`,`allocation_type`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `fee_bank_deposit_claims` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `institution_id` INT NOT NULL, `session_id` INT DEFAULT NULL, `invoice_id` INT NOT NULL, `student_id` INT NOT NULL,
+  `claimed_amount` DECIMAL(12,2) NOT NULL, `verified_amount` DECIMAL(12,2) DEFAULT NULL, `difference_amount` DECIMAL(12,2) DEFAULT NULL,
+  `payment_method` VARCHAR(50) NOT NULL, `deposit_reference` VARCHAR(100) NOT NULL, `reference_key` VARCHAR(100) NOT NULL,
+  `claim_date` DATE NOT NULL, `status` ENUM('pending','verified','short','excess','rejected') NOT NULL DEFAULT 'pending',
+  `bank_scroll_row_id` INT UNSIGNED DEFAULT NULL, `posted_payment_id` INT DEFAULT NULL, `request_key` VARCHAR(96) DEFAULT NULL,
+  `notes` VARCHAR(500) DEFAULT NULL, `resolution_reason` VARCHAR(500) DEFAULT NULL,
+  `created_by` INT DEFAULT NULL, `resolved_by` INT DEFAULT NULL, `resolved_at` DATETIME DEFAULT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`), UNIQUE KEY `uq_bank_claim_request` (`institution_id`,`request_key`),
+  UNIQUE KEY `uq_bank_claim_row` (`institution_id`,`bank_scroll_row_id`), KEY `idx_bank_claim_queue` (`institution_id`,`status`,`claim_date`),
+  KEY `idx_bank_claim_invoice` (`institution_id`,`invoice_id`,`status`), KEY `idx_bank_claim_reference` (`institution_id`,`reference_key`,`claim_date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `admission_form_bank_claims` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `institution_id` INT NOT NULL, `session_id` INT DEFAULT NULL, `voucher_id` INT UNSIGNED NOT NULL,
+  `claimed_amount` DECIMAL(12,2) NOT NULL, `payment_method` VARCHAR(50) NOT NULL,
+  `deposit_reference` VARCHAR(100) NOT NULL, `reference_key` VARCHAR(100) NOT NULL, `claim_date` DATE NOT NULL,
+  `status` ENUM('pending','verified','rejected') NOT NULL DEFAULT 'pending', `bank_scroll_row_id` INT UNSIGNED DEFAULT NULL,
+  `request_key` VARCHAR(96) DEFAULT NULL, `notes` VARCHAR(500) DEFAULT NULL, `resolution_reason` VARCHAR(500) DEFAULT NULL,
+  `created_by` INT DEFAULT NULL, `resolved_by` INT DEFAULT NULL, `resolved_at` DATETIME DEFAULT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`), UNIQUE KEY `uq_form_bank_claim_request` (`institution_id`,`request_key`),
+  UNIQUE KEY `uq_form_bank_claim_row` (`institution_id`,`bank_scroll_row_id`), KEY `idx_form_bank_claim_queue` (`institution_id`,`status`,`claim_date`),
+  KEY `idx_form_bank_claim_voucher` (`institution_id`,`voucher_id`,`status`), KEY `idx_form_bank_claim_reference` (`institution_id`,`reference_key`,`claim_date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE `fee_invoices` ADD UNIQUE KEY `uq_fee_invoice_inst_id` (`institution_id`,`id`);
+ALTER TABLE `fee_payments` ADD UNIQUE KEY `uq_fee_payment_inst_id` (`institution_id`,`id`);
+ALTER TABLE `fee_bank_scroll_rows` ADD UNIQUE KEY `uq_bank_scroll_row_inst_id` (`institution_id`,`id`);
+ALTER TABLE `fee_bank_deposit_claims`
+  ADD CONSTRAINT `fk_bank_claim_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE RESTRICT,
+  ADD CONSTRAINT `fk_bank_claim_invoice` FOREIGN KEY (`institution_id`,`invoice_id`) REFERENCES `fee_invoices` (`institution_id`,`id`) ON DELETE RESTRICT,
+  ADD CONSTRAINT `fk_bank_claim_student` FOREIGN KEY (`institution_id`,`student_id`) REFERENCES `students` (`institution_id`,`id`) ON DELETE RESTRICT,
+  ADD CONSTRAINT `fk_bank_claim_row` FOREIGN KEY (`bank_scroll_row_id`) REFERENCES `fee_bank_scroll_rows` (`id`) ON DELETE RESTRICT,
+  ADD CONSTRAINT `fk_bank_claim_payment` FOREIGN KEY (`institution_id`,`posted_payment_id`) REFERENCES `fee_payments` (`institution_id`,`id`) ON DELETE RESTRICT;
+ALTER TABLE `admission_form_bank_claims`
+  ADD CONSTRAINT `fk_form_bank_claim_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE RESTRICT,
+  ADD CONSTRAINT `fk_form_bank_claim_voucher` FOREIGN KEY (`institution_id`,`voucher_id`) REFERENCES `admission_form_vouchers` (`institution_id`,`id`) ON DELETE RESTRICT,
+  ADD CONSTRAINT `fk_form_bank_claim_row` FOREIGN KEY (`bank_scroll_row_id`) REFERENCES `fee_bank_scroll_rows` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `active_login_sessions`
   ADD CONSTRAINT `fk_active_login_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
   ADD CONSTRAINT `fk_active_login_owner` FOREIGN KEY (`owner_user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
@@ -6485,6 +6639,498 @@ ALTER TABLE `security_alerts`
 ALTER TABLE `security_alert_deliveries`
   ADD CONSTRAINT `fk_security_alert_delivery_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
   ADD CONSTRAINT `fk_security_alert_delivery_alert` FOREIGN KEY (`security_alert_id`) REFERENCES `security_alerts` (`id`) ON DELETE CASCADE;
+
+CREATE TABLE IF NOT EXISTS academic_policies (
+    id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    institution_id INT NOT NULL,
+    code VARCHAR(40) NOT NULL,
+    family VARCHAR(32) NOT NULL DEFAULT 'examination',
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_policy_tenant (institution_id,id),
+    UNIQUE KEY uq_policy_code (institution_id,family,code),
+    CONSTRAINT fk_academic_policy_owner FOREIGN KEY (institution_id) REFERENCES institutions(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS academic_policy_versions (
+    id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    institution_id INT NOT NULL,
+    policy_id INT UNSIGNED NOT NULL,
+    version_no INT UNSIGNED NOT NULL,
+    author_id INT NOT NULL,
+    evaluator VARCHAR(40) NOT NULL,
+    definition_json LONGTEXT NOT NULL,
+    digest CHAR(64) NOT NULL,
+    state ENUM('draft','submitted','approved','rejected','superseded') NOT NULL DEFAULT 'draft',
+    simulation_json LONGTEXT NULL,
+    review_digest CHAR(64) NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    submitted_at DATETIME NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_policy_version_tenant (institution_id,id),
+    UNIQUE KEY uq_policy_version_number (institution_id,policy_id,version_no),
+    KEY idx_policy_review_queue (institution_id,state,id),
+    CONSTRAINT fk_policy_version_owner FOREIGN KEY (institution_id,policy_id) REFERENCES academic_policies(institution_id,id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS academic_policy_reviews (
+    institution_id INT NOT NULL,
+    version_id INT UNSIGNED NOT NULL,
+    reviewer_id INT NOT NULL,
+    decision ENUM('approved','rejected') NOT NULL,
+    reason VARCHAR(500) NOT NULL,
+    review_digest CHAR(64) NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (institution_id,version_id),
+    CONSTRAINT fk_policy_review_owner FOREIGN KEY (institution_id,version_id) REFERENCES academic_policy_versions(institution_id,id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS academic_policy_assignments (
+    id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    institution_id INT NOT NULL,
+    version_id INT UNSIGNED NOT NULL,
+    technology_id INT NOT NULL DEFAULT 0,
+    session_id INT NOT NULL DEFAULT 0,
+    subject_id INT NOT NULL DEFAULT 0,
+    starts_on DATE NOT NULL,
+    ends_before DATE NULL,
+    created_by INT NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    withdrawn_at DATETIME NULL,
+    withdrawn_by INT NULL,
+    PRIMARY KEY (id),
+    KEY idx_apa_scope (institution_id,withdrawn_at,technology_id,session_id,subject_id,starts_on),
+    KEY idx_apa_version (institution_id,version_id),
+    CONSTRAINT fk_apa_version FOREIGN KEY (institution_id,version_id)
+        REFERENCES academic_policy_versions(institution_id,id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS academic_policy_pilots (
+    id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    institution_id INT NOT NULL,
+    version_id INT UNSIGNED NOT NULL,
+    technology_id INT NOT NULL,
+    session_id INT NOT NULL,
+    subject_id INT NOT NULL,
+    starts_on DATE NOT NULL,
+    ends_before DATE NOT NULL,
+    snapshot_json LONGTEXT NOT NULL,
+    digest CHAR(64) NOT NULL,
+    state ENUM('pending','approved','rejected','stopped') NOT NULL DEFAULT 'pending',
+    requested_by INT NOT NULL,
+    requested_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    reviewed_by INT NULL,
+    reviewed_at DATETIME NULL,
+    reason VARCHAR(500) NULL,
+    stopped_by INT NULL,
+    stopped_at DATETIME NULL,
+    stop_reason VARCHAR(500) NULL,
+    KEY idx_pilot_scope (institution_id,session_id,technology_id,subject_id,state),
+    CONSTRAINT fk_pilot_version FOREIGN KEY (institution_id,version_id)
+        REFERENCES academic_policy_versions(institution_id,id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS exam_cycles (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institution_id INT NOT NULL,
+    session_id INT NOT NULL,
+    code VARCHAR(40) NOT NULL,
+    exam_type VARCHAR(24) NOT NULL,
+    term VARCHAR(60) NOT NULL,
+    timezone VARCHAR(64) NOT NULL,
+    registration_from DATE NOT NULL,
+    registration_until DATE NOT NULL,
+    evidence_cutoff DATE NOT NULL,
+    reference_day DATE NOT NULL,
+    created_by INT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_cycle_code (institution_id,session_id,code),
+    UNIQUE KEY uq_cycle_id (institution_id,id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS exam_papers (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institution_id INT NOT NULL,
+    cycle_id INT UNSIGNED NOT NULL,
+    subject_id INT NOT NULL,
+    technology_id INT NOT NULL,
+    sitting VARCHAR(40) NOT NULL,
+    version_id INT UNSIGNED NOT NULL,
+    state ENUM('pending','frozen','rejected') NOT NULL DEFAULT 'pending',
+    binding_json LONGTEXT NOT NULL,
+    digest CHAR(64) NOT NULL,
+    created_by INT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    reviewer_id INT NULL,
+    reviewed_at DATETIME NULL,
+    reason VARCHAR(500) NULL,
+    current_sitting VARCHAR(40) GENERATED ALWAYS AS (IF(state='rejected',NULL,sitting)) STORED,
+    UNIQUE KEY uq_paper_scope (institution_id,cycle_id,subject_id,technology_id,current_sitting),
+    UNIQUE KEY uq_paper_id (institution_id,cycle_id,id),
+    CONSTRAINT fk_paper_cycle FOREIGN KEY (institution_id,cycle_id) REFERENCES exam_cycles(institution_id,id),
+    CONSTRAINT fk_paper_version FOREIGN KEY (institution_id,version_id) REFERENCES academic_policy_versions(institution_id,id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS exam_schedule_slots (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institution_id INT NOT NULL,
+    cycle_id INT UNSIGNED NOT NULL,
+    paper_id INT UNSIGNED NOT NULL,
+    starts_utc DATETIME NOT NULL,
+    ends_utc DATETIME NOT NULL,
+    room VARCHAR(50) NOT NULL,
+    capacity INT UNSIGNED NOT NULL,
+    invigilator_id INT NOT NULL,
+    created_by INT NOT NULL,
+    created_utc DATETIME NOT NULL,
+    revoked_by INT NULL,
+    revoked_utc DATETIME NULL,
+    active_paper INT UNSIGNED GENERATED ALWAYS AS (IF(revoked_utc IS NULL,paper_id,NULL)) STORED,
+    UNIQUE KEY uq_schedule_paper (institution_id,active_paper),
+    KEY ix_exam_overlap (institution_id,revoked_utc,starts_utc,ends_utc),
+    CONSTRAINT fk_schedule_paper FOREIGN KEY (institution_id,cycle_id,paper_id) REFERENCES exam_papers(institution_id,cycle_id,id),
+    CONSTRAINT chk_exam_time CHECK (ends_utc>starts_utc AND capacity>0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS exam_slot_rooms (
+    institution_id INT NOT NULL,
+    slot_id INT UNSIGNED NOT NULL,
+    position_no INT UNSIGNED NOT NULL,
+    room VARCHAR(50) NOT NULL,
+    capacity INT UNSIGNED NOT NULL,
+    PRIMARY KEY (institution_id,slot_id,position_no),
+    UNIQUE KEY uq_exam_slot_room (institution_id,slot_id,room),
+    KEY ix_exam_room_booking (institution_id,room,slot_id),
+    CONSTRAINT fk_room_slot FOREIGN KEY (slot_id) REFERENCES exam_schedule_slots(id) ON DELETE CASCADE,
+    CHECK (capacity>0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS exam_slot_duties (
+    institution_id INT NOT NULL,
+    slot_id INT UNSIGNED NOT NULL,
+    position_no INT UNSIGNED NOT NULL,
+    staff_id INT NOT NULL,
+    PRIMARY KEY (institution_id,slot_id,staff_id),
+    KEY ix_exam_duty_booking (institution_id,staff_id,slot_id),
+    CONSTRAINT fk_duty_room FOREIGN KEY (institution_id,slot_id,position_no)
+        REFERENCES exam_slot_rooms(institution_id,slot_id,position_no) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS exam_slot_seats (
+    institution_id INT NOT NULL,
+    slot_id INT UNSIGNED NOT NULL,
+    position_no INT UNSIGNED NOT NULL,
+    seat_no INT UNSIGNED NOT NULL,
+    candidate_id INT UNSIGNED NOT NULL,
+    PRIMARY KEY (institution_id,slot_id,candidate_id),
+    UNIQUE KEY uq_exam_room_seat (institution_id,slot_id,position_no,seat_no),
+    CONSTRAINT fk_seat_room FOREIGN KEY (institution_id,slot_id,position_no)
+        REFERENCES exam_slot_rooms(institution_id,slot_id,position_no) ON DELETE CASCADE,
+    CHECK (seat_no>0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS exam_candidates (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institution_id INT NOT NULL,
+    cycle_id INT UNSIGNED NOT NULL,
+    student_id INT NOT NULL,
+    admission_id INT NOT NULL,
+    UNIQUE KEY uq_candidate_student (institution_id,cycle_id,student_id),
+    UNIQUE KEY uq_candidate_admission (institution_id,cycle_id,admission_id),
+    UNIQUE KEY uq_candidate_id (institution_id,cycle_id,id),
+    CONSTRAINT fk_candidate_cycle FOREIGN KEY (institution_id,cycle_id) REFERENCES exam_cycles(institution_id,id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS exam_paper_roster (
+    institution_id INT NOT NULL,
+    cycle_id INT UNSIGNED NOT NULL,
+    paper_id INT UNSIGNED NOT NULL,
+    candidate_id INT UNSIGNED NOT NULL,
+    revision INT UNSIGNED NOT NULL DEFAULT 1,
+    enrollment_json LONGTEXT NOT NULL,
+    PRIMARY KEY (institution_id,paper_id,revision,candidate_id),
+    CONSTRAINT fk_roster_candidate FOREIGN KEY (institution_id,cycle_id,candidate_id) REFERENCES exam_candidates(institution_id,cycle_id,id),
+    CONSTRAINT fk_roster_paper FOREIGN KEY (institution_id,cycle_id,paper_id) REFERENCES exam_papers(institution_id,cycle_id,id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS academic_decisions (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institution_id INT NOT NULL,
+    paper_id INT UNSIGNED NOT NULL,
+    roster_revision INT UNSIGNED NOT NULL DEFAULT 1,
+    candidate_id INT UNSIGNED NOT NULL,
+    stage VARCHAR(32) NOT NULL,
+    revision INT UNSIGNED NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    actor_id INT NOT NULL,
+    snapshot_json LONGTEXT NOT NULL,
+    digest CHAR(64) NOT NULL,
+    recorded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_decision (institution_id,paper_id,roster_revision,candidate_id,stage,revision),
+    UNIQUE KEY uq_decision_id (institution_id,id),
+    CONSTRAINT fk_decision_roster FOREIGN KEY (institution_id,paper_id,roster_revision,candidate_id)
+        REFERENCES exam_paper_roster(institution_id,paper_id,revision,candidate_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS exam_attempts (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institution_id INT NOT NULL,
+    paper_id INT UNSIGNED NOT NULL,
+    candidate_id INT UNSIGNED NOT NULL,
+    roster_revision INT UNSIGNED NOT NULL DEFAULT 1,
+    attempt_no INT UNSIGNED NOT NULL DEFAULT 1,
+    current_revision INT UNSIGNED NOT NULL DEFAULT 0,
+    UNIQUE KEY uq_exam_attempt (institution_id,paper_id,roster_revision,candidate_id,attempt_no),
+    UNIQUE KEY uq_attempt_id (institution_id,id),
+    CONSTRAINT fk_attempt_roster FOREIGN KEY (institution_id,paper_id,roster_revision,candidate_id)
+        REFERENCES exam_paper_roster(institution_id,paper_id,revision,candidate_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS exam_result_revisions (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institution_id INT NOT NULL,
+    attempt_id BIGINT UNSIGNED NOT NULL,
+    revision INT UNSIGNED NOT NULL,
+    entry_decision_id BIGINT UNSIGNED NOT NULL,
+    previous_digest CHAR(64) NOT NULL,
+    state ENUM('draft','submitted','verified','returned') NOT NULL,
+    actor_id INT NOT NULL,
+    marker_id INT NOT NULL,
+    recorded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    result_json LONGTEXT NOT NULL,
+    digest CHAR(64) NOT NULL,
+    UNIQUE KEY uq_attempt_revision (institution_id,attempt_id,revision),
+    UNIQUE KEY uq_exam_revision_id (institution_id,id),
+    CONSTRAINT fk_revision_attempt FOREIGN KEY (institution_id,attempt_id) REFERENCES exam_attempts(institution_id,id),
+    CONSTRAINT fk_revision_decision FOREIGN KEY (institution_id,entry_decision_id) REFERENCES academic_decisions(institution_id,id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS exam_permit_controls (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institution_id INT NOT NULL,
+    cycle_id INT UNSIGNED NOT NULL,
+    paper_id INT UNSIGNED NOT NULL,
+    revision INT UNSIGNED NOT NULL,
+    state ENUM('pending','active','stopped') NOT NULL,
+    actor_id INT NOT NULL,
+    reason VARCHAR(500) NOT NULL,
+    paper_digest CHAR(64) NOT NULL,
+    recorded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_permit_control (institution_id,paper_id,revision),
+    CONSTRAINT fk_permit_paper FOREIGN KEY (institution_id,cycle_id,paper_id) REFERENCES exam_papers(institution_id,cycle_id,id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS exam_permits (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institution_id INT NOT NULL,
+    paper_id INT UNSIGNED NOT NULL,
+    candidate_id INT UNSIGNED NOT NULL,
+    roster_revision INT UNSIGNED NOT NULL DEFAULT 1,
+    control_revision INT UNSIGNED NOT NULL,
+    entry_decision_id BIGINT UNSIGNED NOT NULL,
+    revision INT UNSIGNED NOT NULL,
+    serial VARCHAR(64) NOT NULL,
+    action ENUM('issue','reprint','revoke','replace') NOT NULL,
+    actor_id INT NOT NULL,
+    reason VARCHAR(500) NOT NULL,
+    request_key CHAR(36) NOT NULL,
+    request_hash CHAR(64) NOT NULL,
+    recorded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_permit_change (institution_id,paper_id,candidate_id,revision),
+    UNIQUE KEY uq_permit_retry (institution_id,request_key,candidate_id),
+    CONSTRAINT fk_permit_control FOREIGN KEY (institution_id,paper_id,control_revision)
+        REFERENCES exam_permit_controls(institution_id,paper_id,revision),
+    CONSTRAINT fk_permit_member FOREIGN KEY (institution_id,paper_id,roster_revision,candidate_id)
+        REFERENCES exam_paper_roster(institution_id,paper_id,revision,candidate_id),
+    CONSTRAINT fk_permit_entry FOREIGN KEY (institution_id,entry_decision_id) REFERENCES academic_decisions(institution_id,id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS exam_entry_exceptions (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institution_id INT NOT NULL,
+    paper_id INT UNSIGNED NOT NULL,
+    candidate_id INT UNSIGNED NOT NULL,
+    roster_revision INT UNSIGNED NOT NULL DEFAULT 1,
+    rule_key VARCHAR(32) NOT NULL,
+    evidence_digest CHAR(64) NOT NULL,
+    source_decision_id BIGINT UNSIGNED NOT NULL,
+    expires_on DATE NOT NULL,
+    requested_by INT NOT NULL,
+    justification VARCHAR(500) NOT NULL,
+    evidence_reference VARCHAR(120) NOT NULL,
+    requested_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    state ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+    reviewed_by INT DEFAULT NULL,
+    review_reason VARCHAR(500) DEFAULT NULL,
+    reviewed_at TIMESTAMP NULL DEFAULT NULL,
+    revoked_by INT DEFAULT NULL,
+    revoked_at TIMESTAMP NULL DEFAULT NULL,
+    revoke_reason VARCHAR(500) DEFAULT NULL,
+    KEY idx_exception_scope (institution_id,paper_id,candidate_id,rule_key,id),
+    CONSTRAINT fk_exception_member FOREIGN KEY (institution_id,paper_id,roster_revision,candidate_id)
+        REFERENCES exam_paper_roster(institution_id,paper_id,revision,candidate_id),
+    CONSTRAINT fk_exception_source FOREIGN KEY (institution_id,source_decision_id) REFERENCES academic_decisions(institution_id,id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS exam_cycle_authority (
+    institution_id INT NOT NULL,
+    cycle_id INT UNSIGNED NOT NULL,
+    revision INT UNSIGNED NOT NULL,
+    mode ENUM('pending','managed','paused','cancelled') NOT NULL,
+    effective_at DATETIME NOT NULL,
+    scope_digest CHAR(64) NOT NULL,
+    requested_by INT NOT NULL,
+    reason VARCHAR(500) NOT NULL,
+    approved_by INT NULL,
+    review_reason VARCHAR(500) NULL,
+    recorded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (institution_id,cycle_id,revision),
+    CONSTRAINT fk_authority_cycle FOREIGN KEY (institution_id,cycle_id) REFERENCES exam_cycles(institution_id,id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS exam_publications (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institution_id INT NOT NULL,
+    cycle_id INT UNSIGNED NOT NULL,
+    revision INT UNSIGNED NOT NULL,
+    previous_id BIGINT UNSIGNED NULL,
+    state ENUM('pending','published','rejected') NOT NULL DEFAULT 'pending',
+    manifest_digest CHAR(64) NOT NULL,
+    requested_by INT NOT NULL,
+    reason VARCHAR(500) NOT NULL,
+    requested_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    decided_by INT NULL,
+    decision_reason VARCHAR(500) NULL,
+    decided_at DATETIME NULL,
+    UNIQUE KEY uq_publication_scope (institution_id,cycle_id,id),
+    UNIQUE KEY uq_publication_revision (institution_id,cycle_id,revision),
+    CONSTRAINT fk_publication_cycle FOREIGN KEY (institution_id,cycle_id) REFERENCES exam_cycles(institution_id,id),
+    CONSTRAINT fk_publication_prev FOREIGN KEY (institution_id,cycle_id,previous_id) REFERENCES exam_publications(institution_id,cycle_id,id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS exam_publication_items (
+    institution_id INT NOT NULL,
+    cycle_id INT UNSIGNED NOT NULL,
+    publication_id BIGINT UNSIGNED NOT NULL,
+    paper_id INT UNSIGNED NOT NULL,
+    candidate_id INT UNSIGNED NOT NULL,
+    result_revision_id BIGINT UNSIGNED NOT NULL,
+    held TINYINT(1) NOT NULL,
+    snapshot_json LONGTEXT NOT NULL,
+    digest CHAR(64) NOT NULL,
+    PRIMARY KEY (institution_id,publication_id,paper_id,candidate_id),
+    CONSTRAINT fk_manifest_publication FOREIGN KEY (institution_id,cycle_id,publication_id) REFERENCES exam_publications(institution_id,cycle_id,id),
+    CONSTRAINT fk_manifest_candidate FOREIGN KEY (institution_id,cycle_id,candidate_id) REFERENCES exam_candidates(institution_id,cycle_id,id),
+    CONSTRAINT fk_manifest_paper FOREIGN KEY (institution_id,cycle_id,paper_id) REFERENCES exam_papers(institution_id,cycle_id,id),
+    CONSTRAINT fk_manifest_result FOREIGN KEY (institution_id,result_revision_id) REFERENCES exam_result_revisions(institution_id,id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS exam_current_publications (
+    institution_id INT NOT NULL,
+    cycle_id INT UNSIGNED NOT NULL,
+    publication_id BIGINT UNSIGNED NOT NULL,
+    PRIMARY KEY (institution_id,cycle_id),
+    CONSTRAINT fk_current_publication FOREIGN KEY (institution_id,cycle_id,publication_id) REFERENCES exam_publications(institution_id,cycle_id,id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS exam_enrollment_reviews (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institution_id INT NOT NULL,
+    review_id BIGINT UNSIGNED NOT NULL,
+    target_id INT NOT NULL,
+    state ENUM('open','pending','approved','rejected') NOT NULL DEFAULT 'open',
+    version INT UNSIGNED NOT NULL DEFAULT 0,
+    decision ENUM('retain','reverse') NULL,
+    evidence CHAR(64) NULL,
+    requested_by INT NULL,
+    decided_by INT NULL,
+    history_json LONGTEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_enrollment_review (institution_id,review_id),
+    KEY ix_enrollment_state (institution_id,state,id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS exam_release_reviews (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institution_id INT NOT NULL,
+    cycle_id INT UNSIGNED NOT NULL,
+    publication_id BIGINT UNSIGNED NOT NULL,
+    candidate_id INT UNSIGNED NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    reviewed_at DATETIME NULL,
+    reviewed_by INT NULL,
+    resolution VARCHAR(500) NULL,
+    UNIQUE KEY uq_release_review (institution_id,cycle_id,publication_id,candidate_id),
+    CONSTRAINT fk_release_review_candidate FOREIGN KEY (institution_id,cycle_id,candidate_id) REFERENCES exam_candidates(institution_id,cycle_id,id),
+    CONSTRAINT fk_release_review_publication FOREIGN KEY (institution_id,cycle_id,publication_id) REFERENCES exam_publications(institution_id,cycle_id,id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS exam_policy_conversions (
+    institution_id INT NOT NULL,
+    source_id INT UNSIGNED NOT NULL,
+    source_digest CHAR(64) NOT NULL,
+    version_id INT UNSIGNED NOT NULL,
+    mapping_json LONGTEXT NOT NULL,
+    mapping_digest CHAR(64) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (institution_id,source_id,source_digest),
+    UNIQUE KEY uq_exam_conversion_version (institution_id,version_id),
+    CONSTRAINT fk_exam_conversion_version FOREIGN KEY (institution_id,version_id) REFERENCES academic_policy_versions(institution_id,id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS exam_roster_additions (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institution_id INT NOT NULL,
+    cycle_id INT UNSIGNED NOT NULL,
+    paper_id INT UNSIGNED NOT NULL,
+    admission_id INT NOT NULL,
+    snapshot_json LONGTEXT NOT NULL,
+    digest CHAR(64) NOT NULL,
+    requested_by INT NOT NULL,
+    reason VARCHAR(500) NOT NULL,
+    requested_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    state ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+    decided_by INT NULL,
+    decision_reason VARCHAR(500) NULL,
+    decided_at DATETIME NULL,
+    open_admission INT GENERATED ALWAYS AS (IF(state='rejected',NULL,admission_id)) STORED,
+    UNIQUE KEY uq_exam_roster_addition (institution_id,paper_id,open_admission),
+    KEY idx_exam_addition_cycle (institution_id,cycle_id,state),
+    CONSTRAINT fk_exam_addition_paper FOREIGN KEY (institution_id,cycle_id,paper_id) REFERENCES exam_papers(institution_id,cycle_id,id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS exam_mark_windows (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institution_id INT NOT NULL,
+    paper_id INT UNSIGNED NOT NULL,
+    marker_id INT NOT NULL,
+    opened_by INT NOT NULL,
+    starts_utc DATETIME NOT NULL,
+    ends_utc DATETIME NOT NULL,
+    revoked_by INT NULL,
+    revoked_utc DATETIME NULL,
+    active_paper INT UNSIGNED GENERATED ALWAYS AS (IF(revoked_utc IS NULL,paper_id,NULL)) STORED,
+    UNIQUE KEY uq_exam_active_window (institution_id,active_paper),
+    KEY ix_exam_marker (institution_id,marker_id,revoked_utc,ends_utc),
+    CHECK (starts_utc < ends_utc)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS exam_impact_jobs (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institution_id INT NOT NULL,
+    actor_id INT NOT NULL,
+    version_id INT UNSIGNED NOT NULL,
+    scope_json TEXT NOT NULL,
+    state ENUM('queued','running','checking','complete','stale','cancelled') NOT NULL,
+    revision INT UNSIGNED NOT NULL DEFAULT 0,
+    processed INT UNSIGNED NOT NULL DEFAULT 0,
+    checkpoint_json MEDIUMTEXT NULL,
+    summary_json TEXT NULL,
+    created_utc DATETIME NOT NULL,
+    updated_utc DATETIME NOT NULL,
+    active_actor INT GENERATED ALWAYS AS (IF(state IN ('queued','running','checking'),actor_id,NULL)) STORED,
+    UNIQUE KEY uq_exam_impact_active (institution_id,active_actor),
+    KEY ix_exam_impact_owner (institution_id,actor_id,id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 COMMIT;
 

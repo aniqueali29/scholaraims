@@ -18,6 +18,8 @@ require_once __DIR__ . '/../includes/StaffService.php';
 require_once __DIR__ . '/../includes/PayrollService.php';
 require_once __DIR__ . '/../includes/RoleService.php';
 
+if (session_status() === PHP_SESSION_NONE) session_start();
+
 function spe_assert(bool $condition, string $message): void {
     if (!$condition) {
         echo "  [FAIL] $message\n";
@@ -77,6 +79,10 @@ try {
     $stmtAdmin->execute();
     $adminId = (int)$conn->insert_id;
     $createdUserIds[] = $adminId;
+    $_SESSION['role'] = 'admin';
+    $_SESSION['user_id'] = $adminId;
+    $_SESSION['institution_id'] = $institutionId;
+    $_SESSION['permissions'] = ['staff_status_manage'];
     $stmtAdmin->close();
 
     // -------------------------------------------------------------------------

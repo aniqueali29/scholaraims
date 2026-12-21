@@ -73,7 +73,7 @@
         if (!tabBtn) return;
 
         // Check if tab is already active
-        if (tabBtn.classList.contains('active')) return;
+        if (tabBtn.classList.contains('active') || tabBtn.matches('a[data-module]')) return;
 
         // If tab button is inside a parent tab pane that is inactive, activate parent first
         const parentPane = tabBtn.closest('.tab-pane');
@@ -137,8 +137,13 @@
                     backdrop: 'static',
                     keyboard: false
                 });
-                modalInstance.show();
+                // Bootstrap ignores hide() during a fade. Finish closing if the tour
+                // ended while the modal was still opening.
+                modalElem.addEventListener('shown.bs.modal', () => {
+                    if (currentlyOpenModal !== modalInstance) modalInstance.hide();
+                }, { once: true });
                 currentlyOpenModal = modalInstance;
+                modalInstance.show();
             } catch (e) {}
         }
     }
@@ -153,20 +158,10 @@
             } catch (e) {}
             currentlyOpenModal = null;
         }
-        document.querySelectorAll('.modal.show').forEach(m => {
-            try {
-                const inst = window.bootstrap?.Modal?.getInstance(m);
-                if (inst) inst.hide();
-                else m.classList.remove('show');
-            } catch (e) {}
-        });
         document.querySelectorAll('.modal .driver-active-element').forEach(el => {
             el.classList.remove('driver-active-element');
         });
-        document.querySelectorAll('.modal-backdrop').forEach(b => b.remove());
-        document.body.classList.remove('modal-open');
-        document.body.style.removeProperty('overflow');
-        document.body.style.removeProperty('padding-right');
+        // Bootstrap removes the backdrop and restores scrolling for the owned modal.
     }
 
     /**

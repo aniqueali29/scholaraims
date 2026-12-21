@@ -91,9 +91,11 @@ $is_student_admin = hasInstitutionWideAcademicScope();
 $is_restricted_role = !$is_student_admin;
 $students_context = $requested_students_context;
 $is_examination_context = $students_context === 'examination';
-$can_edit_student_profile = !$is_examination_context || $can_manage_examination_students;
+$profileContext = !$is_examination_context || $can_manage_examination_students;
+$can_edit_student_profile = $profileContext && checkPermission('student_identity_edit');
+$can_edit_student_photo = $profileContext && checkPermission('student_photo_edit');
 $can_open_student_profile = !$is_examination_context || $can_view_examination_students;
-$student_profile_read_only = $is_examination_context && !$can_manage_examination_students;
+$student_profile_read_only = !$can_edit_student_profile;
 $can_manage_admissions = checkPermission('admission_lifecycle');
 $can_manage_student_credentials = !$is_examination_context && checkPermission('student_credentials');
 $can_change_student_status = !$is_examination_context && checkPermission('admission_lifecycle');
@@ -154,6 +156,9 @@ if (empty($_SESSION['csrf_token'])) {
 // Instantiate Service
 $studentService = new StudentService($conn, $institution_id, $active_session_id, $inst_tz);
 $permanentDeletionService = new StudentPermanentDeletionService($conn, $institution_id);
+$dispatch_access = $is_examination_context && $can_view_examination_students && !$is_suspended && empty($_SESSION['impersonation']);
+$can_request_dispatch = $dispatch_access && $can_manage_examination_students && checkPermission('sbte_correction_request');
+$can_review_dispatch = $dispatch_access && checkPermission('sbte_correction_review');
 $sbteRegistrationService = new SbteRegistrationService($conn, $institution_id);
 
 // -------------------------------------------------------------
@@ -226,6 +231,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_fetch'])) {
         exit;
     }
 
+    if (in_array($fetch_action, ['sbte_queue','sbte_correct'], true)) {
+        if (!$is_examination_context || $is_suspended || (!$can_request_dispatch && !$can_review_dispatch)) {
+            http_response_code(403);
+            echo json_encode(['status'=>'error','message'=>'SBTE correction access required.']);
+            exit;
+        }
+        try {
+            $response = $fetch_action === 'sbte_queue'
+                ? $sbteRegistrationService->dispatchQueue($user_id, !empty($_POST['history']), (int)($_POST['before_id'] ?? 0))
+                : $sbteRegistrationService->changeDispatch($user_id, (string)($_POST['decision'] ?? ''), $_POST);
+            echo json_encode($response);
+        } catch (DomainException $e) {
+            http_response_code(409);
+            echo json_encode(['status'=>'error','message'=>$e->getMessage()]);
+        } catch (Throwable $e) {
+            http_response_code(500);
+            echo json_encode(['status'=>'error','message'=>'Unable to process the correction. Refresh and try again.']);
+        }
+        exit;
+    }
+
     if ($fetch_action === 'sbte_registration_data') {
         if (!$is_examination_context || !$can_view_examination_students) {
             http_response_code(403);
@@ -245,7 +271,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_fetch'])) {
         echo json_encode($sbteRegistrationService->save(
             (int)($_POST['student_id'] ?? 0),
             (int)($_POST['session_id'] ?? 0),
-            $_POST,
+            $_POST + ['revision' => ''],
             $user_id,
             $email
         ));
@@ -253,9 +279,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_fetch'])) {
     }
 
     if ($fetch_action === 'sbte_bulk_forward') {
-        if (!$is_examination_context || !$can_manage_examination_students) {
+        if (!$is_examination_context || !$can_manage_examination_students || !checkPermission('sbte_forward')) {
             http_response_code(403);
-            echo json_encode(['status' => 'error', 'message' => 'Registration & Examination Students write access is required.']);
+            echo json_encode(['status' => 'error', 'message' => 'Registration editing and board forwarding permissions are required.']);
             exit;
         }
         echo json_encode($sbteRegistrationService->bulkForward(
@@ -271,7 +297,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_fetch'])) {
     if ($fetch_action === 'student_email_availability') {
         if (!$can_edit_student_profile) {
             http_response_code(403);
-            echo json_encode(['status' => 'error', 'message' => 'Student profiles are read-only in Registration & Examinations.']);
+            echo json_encode(['status' => 'error', 'message' => 'You do not have permission to edit this student.']);
             exit;
         }
         $sid = (int)($_POST['student_id'] ?? 0);
@@ -361,8 +387,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $messageType = $res['status'];
 
         } elseif ($action === 'update_student_photo') {
-            $res = !$can_edit_student_profile
-                ? ['status' => 'error', 'message' => 'Student profiles are read-only in Registration & Examinations.']
+            $res = !$can_edit_student_photo
+                ? ['status' => 'error', 'message' => 'You do not have permission to edit this student.']
                 : $studentService->updateStudentPhoto(
                 (int)($_POST['student_id'] ?? 0),
                 $_FILES['student_image'] ?? [],
@@ -379,8 +405,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $message = $res['message'];
             $messageType = $res['status'];
         } elseif ($action === 'update_student') {
-            $res = !$can_edit_student_profile
-                ? ['status' => 'error', 'message' => 'Student profiles are read-only in Registration & Examinations.']
+            $res = (!$can_edit_student_profile || (!$can_edit_student_photo && !empty($_FILES['student_image']['name'])))
+                ? ['status' => 'error', 'message' => 'You do not have permission to edit this student.']
                 : $studentService->updateStudent($_POST, $_FILES, $user_tech_ids, $student_scope_restricted, $email, $can_access_admission_form, $can_edit_student_financial_contract);
             $message = $res['message'];
             $messageType = $res['status'];
@@ -526,21 +552,7 @@ if ($students_results_only && session_status() === PHP_SESSION_ACTIVE) {
     session_write_close();
 }
 
-$show_sbte_summary = in_array($students_context, ['academic', 'examination'], true);
-$sbte_status_counts = $show_sbte_summary && !$students_deferred
-    ? $sbteRegistrationService->getStatusCounts([
-        'session' => $session_filter,
-        'status' => $status_filter,
-        'class' => $class_filter,
-        'section' => $section_filter,
-        'shift' => $shift_filter,
-        'technology' => $technology_filter,
-    ], $user_tech_ids, $student_scope_restricted)
-    : [];
-if ($students_context === 'academic') {
-    $sbte_status_counts['received'] = (int)($sbte_status_counts['received'] ?? 0) + (int)($sbte_status_counts['sent'] ?? 0);
-}
-
+$sbte_status_counts = [];
 if ($students_deferred) {
     $students = [];
     $students_total = 0;
@@ -565,6 +577,7 @@ if ($students_deferred) {
         'limit'      => $students_limit
     ], $user_tech_ids, $student_scope_restricted);
 
+    $sbte_status_counts = $filterData['sbte_counts'];
     $students = $filterData['students'];
     $students_total = $filterData['total'];
     $students_total_pages = $filterData['totalPages'];

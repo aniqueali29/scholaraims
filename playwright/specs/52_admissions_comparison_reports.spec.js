@@ -20,7 +20,8 @@ test.describe('AR-G4/G5 - Admissions Comparison Reports UI and exports', () => {
   test('52.01: report tabs separate form activity from actual admissions through SPA navigation', async ({ page }) => {
     await openReports(page);
     await expect(page.locator('.admission-report-tab.active')).toContainText('Form Vouchers');
-    await expect(page.getByText('Voucher activity, not total institutional admissions')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Form voucher scope' })).toContainText('Form voucher activity');
+    await expect(page.locator('.funnel-context')).toContainText('promotions excluded');
     await expect(page.locator('.funnel-context')).toBeVisible();
     await expect(page.locator('.funnel-filter-panel')).toBeVisible();
     await expect(page.locator('.funnel-summary .comparison-summary-item')).toHaveCount(6);
@@ -38,7 +39,7 @@ test.describe('AR-G4/G5 - Admissions Comparison Reports UI and exports', () => {
 
     await expect(page.locator('.admission-report-tab.active')).toContainText('Confirmed Admissions');
     await expect(page.locator('#admissionsComparisonFilters')).toBeVisible();
-    await expect(page.locator('.comparison-context')).toContainText('One canonical student per academic session');
+    await expect(page.locator('.comparison-context')).toContainText('First Year and direct-entry admissions per session');
     await expect(page.locator('.comparison-context')).toContainText('2025-2026');
     await expect(page.locator('.comparison-context')).toContainText('2026-2027');
     await expect(page.locator('.comparison-table')).toBeVisible();

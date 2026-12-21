@@ -35,11 +35,17 @@ try {
     } elseif (in_array($action, ['acknowledge_alert', 'resolve_alert'], true)) {
         if (!checkPermission('security_alerts_manage')) throw new RuntimeException('Access denied.');
         $status = $action === 'acknowledge_alert' ? 'acknowledged' : 'resolved';
-        $alertId = (int)($_POST['alert_id'] ?? 0);
+        $alertId = filter_var($_POST['alert_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if (!$alertId) {
+            http_response_code(422);
+            exit(json_encode(['success' => false, 'message' => 'Select a valid alert.']));
+        }
         $conn->begin_transaction();
         try {
-            if ($alertId <= 0 || !(new SecurityAlertService($conn))->transition($institutionId, $alertId, $actorUserId, $status)) {
-                throw new RuntimeException('Alert could not be updated.');
+            if (!(new SecurityAlertService($conn))->transition($institutionId, $alertId, $actorUserId, $status)) {
+                $conn->rollback();
+                http_response_code(409);
+                exit(json_encode(['success' => false, 'message' => 'Alert unavailable or already updated.']));
             }
             $code = $status === 'acknowledged' ? 'SECURITY_ALERT_ACKNOWLEDGED' : 'SECURITY_ALERT_RESOLVED';
             $audited = (new AuditEventService($conn))->record([

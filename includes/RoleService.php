@@ -39,7 +39,7 @@ class RoleService {
             return $allowed;
         }
 
-        $protected = RolePermissionCatalog::CATEGORIES['Administration & Security'] ?? [];
+        $protected = RolePermissionCatalog::protectedPermissions();
         $allowed = array_values(array_diff($allowed, $protected));
         return in_array('all', $callerPermissions, true)
             ? $allowed
@@ -221,7 +221,7 @@ class RoleService {
      * Render the HTML checkbox grid for role permission configuration modal.
      */
     public static function renderRoleEditHtml(array $role, array $designations = [], ?array $visiblePermissions = null): string {
-        $currentPerms = explode(',', (string)($role['permissions'] ?? ''));
+        $currentPerms = RolePermissionCatalog::canonicalGrants(explode(',', (string)($role['permissions'] ?? '')));
         $fullModulesList = self::getModuleCatalog();
         $permissionCategories = self::getPermissionCategories();
         $roleName = htmlspecialchars((string)($role['role_name'] ?? 'Role'));
@@ -237,9 +237,9 @@ class RoleService {
             $permissionCategories['Other Permissions'] = $uncategorizedKeys;
         }
 
-        $html = "<div class='text-muted small mb-3'>Configuring authority & designation for: <b class='text-slate-800'>{$roleName}</b></div>";
+        $html = "<div class='text-muted small mb-3'>Role · <b class='text-slate-800'>{$roleName}</b></div>";
 
-        $html .= "<div class='mb-4 p-3 bg-light rounded-3 border'>";
+        $html .= "<div class='role-editor-settings'><div>";
         $html .= "<label class='form-label small fw-bold mb-1' for='edit_role_default_desig'><i class='ti ti-briefcase text-primary me-1'></i>Official Designation</label>";
         $html .= "<select name='default_designation' id='edit_role_default_desig' class='form-select rounded-3' required>";
         $html .= "<option value=''>-- Select from Designation Master --</option>";
@@ -257,62 +257,23 @@ class RoleService {
         }
         $html .= "<option value='__add_new_designation__'>+ Add New Designation...</option>";
         $html .= "</select>";
-        $html .= "<div class='text-muted small mt-1'>Titles come from Staff Designation Master. Use Add New to create a missing title first.</div>";
+        $html .= "<div class='text-muted small mt-1'>Select a title or add a new designation.</div>";
         $html .= "</div>";
 
         $checked = $isDepartmentHead ? ' checked' : '';
-        $html .= "<div class='mb-4 p-3 rounded-3 border bg-white'>";
+        $html .= "<div class='role-head-option'>";
         $html .= "<div class='form-check form-switch mb-0'>";
         $html .= "<input class='form-check-input' type='checkbox' role='switch' name='is_department_head' value='1' id='edit_role_department_head'{$checked}>";
         $html .= "<label class='form-check-label fw-semibold' for='edit_role_department_head'>Department Head role</label>";
-        $html .= "</div><div class='text-muted small mt-1'>When enabled, this role provides an organizational department in Staff Management.</div></div>";
+        $html .= "</div><div class='text-muted small mt-1'>Creates a department for this role in Staff Management.</div></div></div>";
 
-        $html .= "<div class='d-flex justify-content-between align-items-center mb-2'>";
-        $html .= "<div class='fw-bold small text-slate-700'>Module Permissions</div>";
-        $html .= "<button type='button' class='btn btn-link btn-sm text-decoration-none p-0 fs-xs' id='toggleAllRolePerms'>Select All</button>";
-        $html .= "</div>";
-
-        $html .= "<div class='role-permission-jump-shell'>";
-        $html .= "<button type='button' class='role-permission-scroll-cue is-left' data-role-permission-scroll='left' aria-label='Scroll permission categories left'><i class='ti ti-chevron-left' aria-hidden='true'></i></button>";
-        $html .= "<nav class='role-permission-jumpbar' aria-label='Permission categories'>";
-        foreach ($permissionCategories as $category => $permissionKeys) {
-            $categoryId = 'role_perm_category_' . md5($category);
-            $safeCategory = htmlspecialchars($category, ENT_QUOTES, 'UTF-8');
-            $html .= "<button type='button' class='role-permission-jump' data-role-permission-target='{$categoryId}' aria-controls='{$categoryId}'>{$safeCategory}</button>";
-        }
-        $html .= "</nav>";
-        $html .= "<button type='button' class='role-permission-scroll-cue is-right' data-role-permission-scroll='right' aria-label='Scroll permission categories right'><i class='ti ti-chevron-right' aria-hidden='true'></i></button>";
-        $html .= "</div>";
-
-        $html .= "<div class='role-permission-categories'>";
-        foreach ($permissionCategories as $category => $permissionKeys) {
-            $categoryId = 'role_perm_category_' . md5($category);
-            $safeCategory = htmlspecialchars($category, ENT_QUOTES, 'UTF-8');
-            $html .= "<section class='role-permission-category' id='{$categoryId}' aria-labelledby='{$categoryId}_title'>";
-            $html .= "<h6 class='role-permission-category-title' id='{$categoryId}_title'>{$safeCategory}</h6>";
-            $html .= "<div class='row g-2 role-permission-grid'>";
-
-            foreach ($permissionKeys as $key) {
-                if (!isset($fullModulesList[$key])) continue;
-                if ($visiblePermissions !== null && !in_array($key, $visiblePermissions, true)) continue;
-                $label = $fullModulesList[$key];
-                $checked = in_array($key, $currentPerms, true) || in_array('all', $currentPerms, true) ? 'checked' : '';
-                $sKey = htmlspecialchars($key, ENT_QUOTES, 'UTF-8');
-                $sLabel = htmlspecialchars($label, ENT_QUOTES, 'UTF-8');
-
-                $html .= "<div class='col-12 col-md-6'>";
-                $html .= "<label class='role-permission-option' for='edit_role_p_{$sKey}'>";
-                $html .= "<input class='form-check-input role-perm-cb flex-shrink-0' type='checkbox' name='permissions[]' value='{$sKey}' id='edit_role_p_{$sKey}' {$checked}>";
-                $html .= "<span class='small fw-semibold'>{$sLabel}</span>";
-                $html .= "</label>";
-                $html .= "</div>";
-            }
-
-            $html .= "</div>";
-            $html .= "</section>";
-        }
-
-        $html .= "</div>";
+        $allowed = array_diff(array_keys($fullModulesList), array_keys(RolePermissionCatalog::LEGACY_ALIASES));
+        if ($visiblePermissions !== null) $allowed = array_intersect($allowed, $visiblePermissions);
+        $categories = array_map(static fn($keys) => array_intersect($keys, $allowed), $permissionCategories);
+        $renderEditor = require __DIR__ . '/../student_management/views/settings/staff/permission_editor.php';
+        ob_start();
+        $renderEditor('edit_role', $categories, $fullModulesList, $currentPerms);
+        $html .= ob_get_clean();
         return $html;
     }
 

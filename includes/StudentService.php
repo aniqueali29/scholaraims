@@ -1211,7 +1211,7 @@ class StudentService {
         $currentAdmission = null;
         if (LifecycleFeature::isAvailable($this->conn)) {
             $currentAdmissionStmt = $this->conn->prepare("
-                SELECT id, concession_type, status, academic_session_id, technology_id,
+                SELECT id, concession_type, status, academic_session_id, technology_id, department_id,
                        class_name, section, shift, roll_number
                 FROM student_admissions
                 WHERE institution_id = ? AND student_id = ?
@@ -1345,7 +1345,10 @@ class StudentService {
         }
         $section = $sectionResolution['section'];
 
-        $department_id = $technology_id ? $this->technologyDepartmentId($technology_id) : null;
+        // An existing admission can have a department without a program mapping.
+        $department_id = $technology_id
+            ? $this->technologyDepartmentId($technology_id)
+            : ($currentAdmission['department_id'] ?? null);
         if ($technology_id && $department_id === null) {
             return ['status' => 'error', 'message' => 'Selected technology/program is not valid for this institution.'];
         }
@@ -3503,6 +3506,9 @@ class StudentService {
         $catId = $event['category_id'];
         $subjectId = $event['subject_id'];
         $max_marks = floatval($event['max_marks']);
+        if ($max_marks <= 0 || $max_marks > 999.99) {
+            return ['status' => 'error', 'message' => 'Check the assessment maximum before saving marks.'];
+        }
         $examDate = $event['date_conducted'] ?: date('Y-m-d');
         $examType = $event['title']; // Fallback for legacy displays
         $eventSessionId = (int)$event['academic_session_id'];
@@ -3528,21 +3534,26 @@ class StudentService {
         $insertedCount = 0;
         $updatedCount = 0;
 
-        $this->conn->begin_transaction();
+        if (!$this->conn->begin_transaction()) return ['status'=>'error','message'=>'Transaction unavailable.'];
         try {
             foreach ($scores as $sid => $score) {
-                $sid = intval($sid);
-                if ($sid <= 0 || trim((string)$score) === '' || !is_numeric($score)) continue;
-
-                $marks = floatval($score);
-                if ($marks > $max_marks || $marks < 0) continue; // Skip invalid scores
+                if ($score === null || (is_string($score) && trim($score) === '')) continue;
+                if (!is_int($sid) || $sid <= 0) {
+                    throw new InvalidArgumentException('Invalid student identifier. Reload the roster and try again.');
+                }
 
                 $studentScopeStmt->bind_param('iiissssii', $sid, $this->institutionId, $eventSessionId,
                     $eventClass, $eventClass, $eventSection, $eventSection, $eventTechnologyId, $eventTechnologyId);
                 $studentScopeStmt->execute();
                 if (!$studentScopeStmt->get_result()->fetch_assoc()) continue;
 
-                $percentage = ($max_marks > 0) ? ($marks / $max_marks * 100) : 0;
+                if ((!is_string($score) && !is_int($score) && !is_float($score))
+                    || !preg_match('/^(?:[0-9]+(?:\.[0-9]{0,2})?|\.[0-9]{1,2})$/D', trim((string)$score))
+                    || (float)$score > $max_marks) {
+                    throw new InvalidArgumentException("Enter marks from 0 to $max_marks with up to two decimal places. No marks were saved.");
+                }
+                $marks = (float)$score;
+                $percentage = $marks / $max_marks * 100;
 
                 // Check if result already exists for this event and student
                 $chk_stmt->bind_param("iii", $eventId, $sid, $this->institutionId);
@@ -3551,14 +3562,12 @@ class StudentService {
 
                 if ($exists) {
                     $upd_stmt->bind_param("ddiii", $marks, $percentage, $eventId, $sid, $this->institutionId);
-                    if ($upd_stmt->execute()) {
-                        $updatedCount++;
-                    }
+                    if (!$upd_stmt->execute()) throw new RuntimeException('Performance write failed.');
+                    $updatedCount++;
                 } else {
                     $ins_stmt->bind_param("iiidssddii", $this->institutionId, $sid, $subjectId, $percentage, $examDate, $examType, $marks, $max_marks, $eventId, $catId);
-                    if ($ins_stmt->execute()) {
-                        $insertedCount++;
-                    }
+                    if (!$ins_stmt->execute()) throw new RuntimeException('Performance write failed.');
+                    $insertedCount++;
                 }
             }
             $ins_stmt->close();
@@ -3567,11 +3576,13 @@ class StudentService {
             $studentScopeStmt->close();
 
             $total = $insertedCount + $updatedCount;
-            logAdminAction($this->conn, $this->institutionId, $userEmail, "ASSESSMENT_MARKS_SAVED", "Recorded marks for Assessment Event ID: $eventId (Inserted: $insertedCount, Updated: $updatedCount)");
-            $this->conn->commit();
+            if (!$total) throw new InvalidArgumentException('No eligible marks to save.');
+            $audited = logAdminAction($this->conn, $this->institutionId, $userEmail, "ASSESSMENT_MARKS_SAVED", "Recorded marks for Assessment Event ID: $eventId (Inserted: $insertedCount, Updated: $updatedCount)");
+            if (!$audited || !$this->conn->commit()) throw new RuntimeException('Performance audit or commit failed.');
             return ['status' => 'success', 'message' => "Performance records saved. New: $insertedCount, Updated: $updatedCount."];
         } catch (Throwable $e) {
             $this->conn->rollback();
+            if ($e instanceof InvalidArgumentException) return ['status'=>'error','message'=>$e->getMessage()];
             error_log('Student performance save failed: ' . $e->getMessage());
             return ['status' => 'error', 'message' => 'Unable to save performance records. Please try again or contact an administrator.'];
         }
@@ -3805,7 +3816,13 @@ class StudentService {
             $params = [(int)$querySessionId, $this->institutionId];
             $types = 'ii';
         } else {
-            $where = " FROM students WHERE students.institution_id = ?";
+            $registrationJoin = ($isExaminationContext || $isAcademicContext)
+                ? " LEFT JOIN student_sbte_registrations sbte_scope
+                      ON sbte_scope.institution_id = students.institution_id
+                     AND sbte_scope.student_id = students.id
+                     AND sbte_scope.academic_session_id = students.session_id"
+                : '';
+            $where = " FROM students {$registrationJoin} WHERE students.institution_id = ?";
             $params = [$this->institutionId];
             $types = 'i';
         }
@@ -3919,33 +3936,6 @@ class StudentService {
             $where .= " AND LOWER(COALESCE(TRIM(students.student_image), '')) IN ('', 'student_default.png', 'placeholder.png', 'user-placeholder.png')";
         }
 
-        if ($sbteStatus !== 'all') {
-            if ($sessionScopedLifecycle) {
-                $sbteConditions = [
-                    'not_issued' => 'sbte_scope.form_issue_date IS NULL',
-                    'awaiting_return' => 'sbte_scope.form_issue_date IS NOT NULL AND sbte_scope.form_returned_date IS NULL',
-                    'received' => $isAcademicContext
-                        ? 'sbte_scope.form_returned_date IS NOT NULL'
-                        : 'sbte_scope.form_returned_date IS NOT NULL AND sbte_scope.sbte_forward_date IS NULL',
-                    'sent' => 'sbte_scope.sbte_forward_date IS NOT NULL',
-                ];
-                $where .= ' AND (' . $sbteConditions[$sbteStatus] . ')';
-            } else {
-                $recordCondition = [
-                    'awaiting_return' => 'r.form_issue_date IS NOT NULL AND r.form_returned_date IS NULL',
-                    'received' => $isAcademicContext
-                        ? 'r.form_returned_date IS NOT NULL'
-                        : 'r.form_returned_date IS NOT NULL AND r.sbte_forward_date IS NULL',
-                    'sent' => 'r.sbte_forward_date IS NOT NULL',
-                ];
-                if ($sbteStatus === 'not_issued') {
-                    $where .= ' AND NOT EXISTS (SELECT 1 FROM student_sbte_registrations r WHERE r.institution_id = students.institution_id AND r.student_id = students.id AND r.academic_session_id = students.session_id AND r.form_issue_date IS NOT NULL)';
-                } else {
-                    $where .= ' AND EXISTS (SELECT 1 FROM student_sbte_registrations r WHERE r.institution_id = students.institution_id AND r.student_id = students.id AND r.academic_session_id = students.session_id AND ' . $recordCondition[$sbteStatus] . ')';
-                }
-            }
-        }
-
         if ($use_multi_tech) {
             $tech_ph = implode(',', array_fill(0, count($userTechIds), '?'));
             $technologyColumn = $sessionScopedLifecycle ? 'sa_scope.technology_id' : 'students.technology_id';
@@ -3980,12 +3970,37 @@ class StudentService {
             }
         }
 
-        // Count Total
-        $count_query = "SELECT COUNT(*) AS total" . $where;
+        // Count the full filtered roster once, before applying the selected SBTE card or pagination.
+        $sbteCounts = [];
+        if ($isExaminationContext || $isAcademicContext) {
+            $sentStatus = $isAcademicContext ? 'received' : 'sent';
+            $stage = "CASE WHEN sbte_scope.sbte_forward_date IS NOT NULL THEN '{$sentStatus}'
+                           WHEN sbte_scope.form_returned_date IS NOT NULL THEN 'received'
+                           WHEN sbte_scope.form_issue_date IS NOT NULL THEN 'awaiting_return'
+                           ELSE 'not_issued' END";
+            $count_query = "SELECT {$stage} AS registration_stage, COUNT(*) AS total {$where} GROUP BY registration_stage";
+            $sbteCounts = array_fill_keys($allowedSbteStatuses, 0);
+        } else {
+            $count_query = "SELECT COUNT(*) AS total" . $where;
+        }
         $count_stmt = $this->conn->prepare($count_query);
         $count_stmt->bind_param($types, ...$params);
         $count_stmt->execute();
-        $total = intval($count_stmt->get_result()->fetch_assoc()['total'] ?? 0);
+        $counts = $count_stmt->get_result();
+        if ($sbteCounts) {
+            while ($row = $counts->fetch_assoc()) {
+                $sbteCounts[$row['registration_stage']] = (int)$row['total'];
+                $sbteCounts['all'] += (int)$row['total'];
+            }
+            $total = $sbteCounts[$sbteStatus];
+            if ($sbteStatus !== 'all') {
+                $where .= " AND ({$stage}) = ?";
+                $params[] = $sbteStatus;
+                $types .= 's';
+            }
+        } else {
+            $total = (int)($counts->fetch_assoc()['total'] ?? 0);
+        }
         $count_stmt->close();
 
         if ($showAll) {
@@ -4140,7 +4155,7 @@ class StudentService {
                           WHERE sa2.student_id = students.id AND sa2.institution_id = students.institution_id
                           ORDER BY (sa2.academic_session_id = students.session_id) DESC, (sa2.status = 'active') DESC, sa2.id DESC
                           LIMIT 1
-                      ) " . strstr($where, 'WHERE') . " ORDER BY students.class_name, students.section, LENGTH(students.roll_no), students.roll_no LIMIT ? OFFSET ?";
+                      ) {$registrationJoin} " . strstr($where, 'WHERE') . " ORDER BY students.class_name, students.section, LENGTH(students.roll_no), students.roll_no LIMIT ? OFFSET ?";
         } else {
             $query = "SELECT students.*, {$sbteSelectSql} " . $where . " ORDER BY students.class_name, students.section, LENGTH(students.roll_no), students.roll_no LIMIT ? OFFSET ?";
         }
@@ -4181,6 +4196,7 @@ class StudentService {
         $stmt->close();
 
         return [
+            'sbte_counts' => $sbteCounts,
             'students' => $students,
             'total' => $total,
             'page' => $page,

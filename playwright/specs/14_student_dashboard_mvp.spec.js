@@ -69,7 +69,7 @@ test.describe('Milestone — Student Portal Dashboard & Self-Service Polish', ()
     await expect(page.locator('.welcome-card')).toContainText('Hello, E2E Test Student!');
     await expect(page.locator('.welcome-card h1')).toHaveCSS('color', 'rgb(255, 255, 255)');
     await expect(page.locator('.welcome-card p')).toHaveCSS('color', 'rgb(255, 255, 255)');
-    await expect(page.locator('.s-card')).toHaveCount(4);
+    await expect(page.locator('.s-card')).toHaveCount(5);
     await expect(page.locator('.m-card').filter({ hasText: "Today's Schedule" })).toBeVisible();
     await expect(page.locator('.m-card').filter({ hasText: 'Online Classes Today' })).toBeVisible();
     await expect(page.locator('#sidebar')).toHaveCSS('width', '220px');
@@ -203,16 +203,17 @@ test.describe('Milestone — Student Portal Dashboard & Self-Service Polish', ()
   // ──────────────────────────────────────────────────────────────────────────
   // 14.03 — Top 4 KPI Cards
   // ──────────────────────────────────────────────────────────────────────────
-  test('14.03: Four personal academic stats render current student metrics', async ({ page }) => {
+  test('14.03: Five personal academic stats render current student metrics', async ({ page }) => {
     await page.goto('student_management/student_portal.php#overview', { waitUntil: 'domcontentloaded' });
     const stats = page.locator('.s-card');
-    await expect(stats).toHaveCount(4);
+    await expect(stats).toHaveCount(5);
     await expect(stats.nth(0)).toContainText('Attendance');
     await expect(stats.nth(0)).toContainText('80%');
     await expect(stats.nth(1)).toContainText('Outstanding Fee');
     await expect(stats.nth(1)).toContainText('5,500');
-    await expect(stats.nth(2)).toContainText('Pending Homework');
-    await expect(stats.nth(3)).toContainText("Today's Classes");
+    await expect(stats.nth(2)).toContainText('Pending Assignments');
+    await expect(stats.nth(3)).toContainText('Available Quizzes');
+    await expect(stats.nth(4)).toContainText("Today's Classes");
   });
 
   // ──────────────────────────────────────────────────────────────────────────
@@ -241,7 +242,7 @@ test.describe('Milestone — Student Portal Dashboard & Self-Service Polish', ()
   });
 
   // ──────────────────────────────────────────────────────────────────────────
-  // 14.06 — Pending Homework & Assignments Queue
+  // 14.06 — Pending Assignments & Assignments Queue
   // ──────────────────────────────────────────────────────────────────────────
   test('14.06: Homework & Assignments card renders active assignments with submit action', async ({ page }) => {
     await page.goto('student_management/student_portal.php#overview', { waitUntil: 'domcontentloaded' });
@@ -297,11 +298,11 @@ test.describe('Milestone — Student Portal Dashboard & Self-Service Polish', ()
     await page.goto('student_management/student_portal.php#overview', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('.student-overview-page')).toBeVisible({ timeout: 10000 });
 
-    const homeworkLink = page.locator('#sidebar a[href="#homework"]');
+    const homeworkLink = page.locator('#sidebar a[href="#assignments"]');
     await expect(homeworkLink).toBeVisible();
     await homeworkLink.click();
     await page.waitForTimeout(600);
-    expect(page.url()).toContain('#homework');
+    expect(page.url()).toContain('#assignments');
   });
 
   // ──────────────────────────────────────────────────────────────────────────

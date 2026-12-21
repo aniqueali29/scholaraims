@@ -39,8 +39,9 @@ defined('APP_SECURE') or define('APP_SECURE', true);
                         <div>
                             <h6 class="fw-bold text-dark mb-2"><i class="fas fa-info-circle text-info me-2"></i>Import Guidelines</h6>
                             <ul class="small text-muted ps-3 mb-3 d-flex flex-column gap-1.5">
-                                <li>Ensure student IDs exist in the active institution.</li>
-                                <li>Existing challans with matching numbers will be updated safely.</li>
+                                <li>Use student IDs from this institution. Historical receipts do not send confirmation emails.</li>
+                                <li>Upload up to 500 records from the active session. Matching records are skipped. Conflicts cancel the import.</li>
+                                <li>Use paid, partial or unpaid. Enter cash for receipts and leave unpaid receipt fields blank. Reconcile bank payments separately.</li>
                                 <li>Amounts must be numeric without currency symbols.</li>
                                 <li>Dates should be formatted as <code>YYYY-MM-DD</code>.</li>
                             </ul>

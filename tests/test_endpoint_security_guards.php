@@ -121,7 +121,12 @@ try {
     endpoint_guard_assert($quizCreateContent !== false && str_contains($quizCreateContent, "\$_SESSION['quiz_form_error']"), 'Native quiz publish failures do not return through the styled application shell.');
     endpoint_guard_assert($appRouterContent !== false && str_contains($appRouterContent, "form.is('[data-page-redirect]')"), 'SPA form submissions do not support clean page redirects after successful writes.');
     endpoint_guard_assert($appRouterContent !== false && str_contains($appRouterContent, "hasAttribute('data-native-submit')"), 'SPA router does not honor native mutation forms.');
-    endpoint_guard_assert(str_contains($appRouterContent, 'function recoverFromForbiddenModule') && str_contains($appRouterContent, "window.history.replaceState({ module: fallback }") && str_contains($appRouterContent, 'loadModule(fallback, null, false)'), 'SPA router does not recover stale cross-account routes to Dashboard after a forbidden response.');
+    endpoint_guard_assert(str_contains($appRouterContent, 'function recoverFromForbiddenModule')
+        && str_contains($appRouterContent, 'window.history.replaceState({ module: fallback, routerPosition }')
+        && str_contains($appRouterContent, 'loadModule(fallback, null, false)')
+        && str_contains($appRouterContent, 'xhr.status === 410')
+        && str_contains($appRouterContent, 'xhr.status === 403'),
+        'SPA router must recover forbidden and retired modules using an available sidebar route.');
     foreach (['staff_management.php', 'role_management.php', 'module_management.php'] as $settingsController) {
         $settingsContent = file_get_contents(__DIR__ . '/../student_management/settings/' . $settingsController);
         endpoint_guard_assert($settingsContent !== false && str_contains($settingsContent, 'http_response_code(403)') && str_contains($settingsContent, "'status' => 'error'"), $settingsController . ' does not return a terminal AJAX 403 for forbidden module loads.');
@@ -138,6 +143,24 @@ try {
     endpoint_guard_assert(str_contains($verify2faContent, '$helper->logAuthenticationEvent($authContext'), '2FA verification bypasses the canonical authentication-event writer.');
     endpoint_guard_assert(str_contains($verify2faContent, "unset(\$_SESSION['2fa_pending'], \$_SESSION['2fa_user_id'], \$_SESSION['2fa_login_payload'])"), '2FA verification does not clear pending session state on lockout.');
     $setup2faContent = file_get_contents(__DIR__ . '/../auth/setup_2fa.php');
+    endpoint_guard_assert(
+        str_contains($setup2faContent, "\$_SESSION['pending_totp_setup']")
+        && str_contains($setup2faContent, "unset(\$_SESSION['pending_totp_setup'])")
+        && str_contains($setup2faContent, "\$pending['expires']"),
+        'Two-factor enrollment must retain a bounded pending key through confirmation.'
+    );
+    foreach (['print_admit_card' => 'admit_card_builder', 'print_challan' => 'registration_form'] as $document => $grant) {
+        $print = file_get_contents(__DIR__ . "/../registration-portal/{$document}.php");
+        endpoint_guard_assert(
+            str_contains($print, "requireRegistrationPreviewInstitution(\$conn, '{$grant}')")
+            && !str_contains($print, 'FROM institutions LIMIT 1'),
+            "Preview for {$document} must use the authorized staff institution."
+        );
+    }
+    endpoint_guard_assert(
+        str_contains(file_get_contents(__DIR__ . '/../api/check_status.php'), 'includes/session_config.php'),
+        'Application tracking must retain the registration campus.'
+    );
     endpoint_guard_assert($setup2faContent !== false && !str_contains($setup2faContent, 'save2FASecret('), 'Viewing 2FA setup still persists or rotates a secret without a verified POST.');
     endpoint_guard_assert(str_contains($setup2faContent, 'enable2FA($userId, $new_secret, $institutionId)'), '2FA enablement does not persist the verified secret and enabled state atomically.');
 
@@ -254,7 +277,6 @@ try {
         'student_management/grading_setup_ajax.php',
         'student_management/payroll_ajax.php',
         'student_management/performance_ajax.php',
-        'student_management/exam_results_ajax.php',
         'student_management/attendance_ajax.php',
         'student_management/setup_wizard_ajax.php',
         'student_management/session_manager_ajax.php',
@@ -277,7 +299,6 @@ try {
         'api/view_homework_file.php',
         'api/view_announcement_attachment.php',
         'api/send_custom_sms.php',
-        'student_management/exam_results.php',
         'student_management/homework_review.php',
         'student_management/admin_view_student_modal.php',
         'student_management/admit_card_builder.php',
@@ -301,6 +322,16 @@ try {
     ] as $guardedFile) {
         $guardedContent = file_get_contents(__DIR__ . '/../' . $guardedFile);
         endpoint_guard_assert($guardedContent !== false && str_contains($guardedContent, 'requireLogin('), $guardedFile . ' does not use the shared requireLogin guard.');
+    }
+    $studentRoot = __DIR__ . '/../student_management/';
+    endpoint_guard_assert(!glob($studentRoot . 'views/exam_results/*.php')
+        && !is_file($studentRoot . 'assets/js/exam_results.js')
+        && !is_file($studentRoot . 'assets/css/exam_results.css'),
+        'Retired marks editor views and client assets must stay out of the application.');
+    foreach (['exam_results.php','exam_results_ajax.php'] as $retired) {
+        $stub = file_get_contents(__DIR__ . '/../student_management/' . $retired);
+        endpoint_guard_assert(str_contains($stub, 'http_response_code(410)') && !str_contains($stub, 'require')
+            && !str_contains($stub, '$conn'), 'Retired result endpoints must stop before database access.');
     }
 
     $errorHandlerContent = file_get_contents(__DIR__ . '/../includes/error_handler.php');
@@ -419,7 +450,7 @@ try {
 
     $customMessagingContent = file_get_contents(__DIR__ . '/../api/send_custom_sms.php');
     endpoint_guard_assert(
-        $customMessagingContent !== false && str_contains($customMessagingContent, "if (!checkPermission('announcements'))"),
+        $customMessagingContent !== false && str_contains($customMessagingContent, "if (!checkPermission('announcements') || !checkPermission('announcement_write'))"),
         'Custom communication sending does not require the announcements permission.'
     );
     endpoint_guard_assert(
@@ -436,14 +467,14 @@ try {
     $appFooterContent = file_get_contents(__DIR__ . '/../student_management/views/layout/app_footer.php');
     endpoint_guard_assert(
         $navbarContent !== false
-            && str_contains($navbarContent, "if (checkPermission('announcements'))")
-            && strpos($navbarContent, "if (checkPermission('announcements'))") < strpos($navbarContent, 'js-open-compose-sms'),
+            && str_contains($navbarContent, "if (checkPermission('announcements') && checkPermission('announcement_write'))")
+            && strpos($navbarContent, "if (checkPermission('announcements') && checkPermission('announcement_write'))") < strpos($navbarContent, 'js-open-compose-sms'),
         'Messenger navigation is rendered without the communication sending permission.'
     );
     endpoint_guard_assert(
         $appFooterContent !== false
-            && str_contains($appFooterContent, "if (checkPermission('announcements'))")
-            && strpos($appFooterContent, "if (checkPermission('announcements'))") < strpos($appFooterContent, 'compose_messenger.php'),
+            && str_contains($appFooterContent, "if (checkPermission('announcements') && checkPermission('announcement_write'))")
+            && strpos($appFooterContent, "if (checkPermission('announcements') && checkPermission('announcement_write'))") < strpos($appFooterContent, 'compose_messenger.php'),
         'Messenger composer is rendered without the communication sending permission.'
     );
 

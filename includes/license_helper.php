@@ -222,7 +222,9 @@ class LicenseHelper {
         $domain = self::getHost();
         $secretKey = self::getSecretKey();
         $appInstanceId = hash('sha256', self::getLocalKey() . '_' . $domain);
-        $signedPayload = implode('|', [$license_key, $domain, $timestamp, $appInstanceId]);
+        // The controller normalizes the posted host before verifying the signature.
+        // Keep the original host (including port) in the installation ID and cache.
+        $signedPayload = implode('|', [$license_key, self::verificationDomain($domain), $timestamp, $appInstanceId]);
         $token = $secretKey !== '' ? hash_hmac('sha256', $signedPayload, $secretKey) : '';
 
         // Licensing metadata must never inspect another institution's record.
@@ -387,6 +389,12 @@ class LicenseHelper {
             header('Location: ' . $redirect_url . '?error=' . $error_type);
             exit;
         }
+    }
+
+    private static function verificationDomain(string $host): string {
+        $parts = parse_url(trim($host));
+        $domain = $parts['host'] ?? $parts['path'] ?? trim($host);
+        return substr(strtolower(trim(preg_replace('/^www\./i', '', $domain), '/ ')), 0, 255);
     }
 
     public static function getHost() {

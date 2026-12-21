@@ -14,6 +14,7 @@ enforceCleanAppRoute('emergency_receipts.php');
 
 $institution = requireInstitutionApproval($conn);
 $institution_id = (int)$institution['id'];
+$userEmail = (string)($_SESSION['email'] ?? $_SESSION['username'] ?? '');
 $active_session_id = !empty($institution['active_session_id']) ? (int)$institution['active_session_id'] : null;
 $isAjax = isset($_GET['ajax']) || strtolower($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'xmlhttprequest';
 $canView = isModuleEnabled('finance', $institution) && checkPermission('emergency_receipts');
@@ -61,7 +62,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ],(string)($_POST['reason'] ?? ''));
         }
     } elseif ($action === 'refund_credit') {
-        if (!checkPermission('issue_refund') && !checkPermission('finance')) {
+        if (!checkPermission('issue_refund')) {
             $response=['status'=>'error','message'=>'Refund permission is required.'];
         } else {
             $refund=$refundService->issueRefund((int)($_POST['admission_id'] ?? 0),[
@@ -82,7 +83,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $canIssue=checkPermission('emergency_receipt_issue');
 $canReconcile=checkPermission('emergency_receipt_reconcile');
 $canResolveCredit=$canReconcile;
-$canRefund=checkPermission('issue_refund') || checkPermission('finance');
+$canRefund=checkPermission('issue_refund');
 $pageLimit=(int)($_GET['limit'] ?? 25);
 if (!in_array($pageLimit,[10,25,50,100],true)) $pageLimit=25;
 $data=$service->dashboard((int)($_GET['recent_page'] ?? 1),(int)($_GET['batch_page'] ?? 1),$pageLimit);

@@ -18,7 +18,7 @@
                             <tr>
                                 <td colspan="<?php echo $attData['is_daily'] ? '4' : '3'; ?>" class="text-center py-5 text-muted">
                                     <i class="fas fa-calendar-times fa-3x mb-3 text-secondary opacity-50"></i>
-                                    <p class="mb-0">No attendance logs found for this period.</p>
+                                    <p class="mb-0"><?php echo $sessionId <= 0 ? 'No active academic session.' : 'No attendance logs found for this period.'; ?></p>
                                 </td>
                             </tr>
                         <?php else: ?>
@@ -50,7 +50,10 @@
                                             <div class="text-secondary small">
                                                 <i class="fas fa-sign-in-alt text-success me-1"></i> <?php echo !empty($row['checkin_time']) ? date('h:i A', strtotime($row['checkin_time'])) : '-'; ?>
                                                 <span class="mx-1">|</span>
-                                                <i class="fas fa-sign-out-alt text-danger me-1"></i> <?php echo !empty($row['checkout_time']) ? date('h:i A', strtotime($row['checkout_time'])) : '-'; ?>
+                                                <i class="fas fa-sign-out-alt text-danger me-1"></i> <?php echo !empty($row['checkout_time']) ? date('h:i A', strtotime($row['checkout_time'])) : (!empty($row['checkin_time']) && in_array($status, ['present', 'late'], true) ? 'Pending' : '-'); ?>
+                                                <?php if (!empty($row['checkout_time']) && !empty($row['checkout_is_administrative'])): ?>
+                                                    <span class="text-muted">(Admin)</span>
+                                                <?php endif; ?>
                                             </div>
                                         </td>
                                     <?php endif; ?>

@@ -68,57 +68,46 @@ test_assert($fallbackOpts[2]['label'] === '3rd Year' && $fallbackOpts[2]['year_n
 // -----------------------------------------------------------------------------
 // Test 3: Fixture Seeding for Multi-Session, Multi-Class Reports
 // -----------------------------------------------------------------------------
-$instId = 1;
-$sessA = 8801;
-$sessB = 8802;
-$techId = 1;
+mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+$conn->begin_transaction();
+register_shutdown_function(static function () use ($conn) { $conn->rollback(); });
+$prefix = 'DEV_TEST_CY_' . bin2hex(random_bytes(4));
+$stmt = $conn->prepare("INSERT INTO institutions (institution_name,email,approval_status) VALUES (?,?,'approved')");
+$email = $prefix . '@example.invalid';
+$stmt->bind_param('ss', $prefix, $email);
+$stmt->execute();
+$instId = $conn->insert_id;
 $today = date('Y-m-d');
 $customClass = 'DEV_CY_Class_10';
-
-// Cleanup previous test runs
-$conn->query("DELETE FROM fee_payments WHERE invoice_id IN (9801, 9802, 9803, 9804)");
-$conn->query("DELETE FROM fee_invoice_items WHERE invoice_id IN (9801, 9802, 9803, 9804)");
-$conn->query("DELETE FROM fee_invoices WHERE id IN (9801, 9802, 9803, 9804)");
-$conn->query("DELETE FROM students WHERE roll_no LIKE 'DEV_CY_%'");
-$conn->query("DELETE FROM academic_sessions WHERE id IN ({$sessA}, {$sessB})");
-$conn->query("DELETE FROM academic_classes WHERE institution_id = {$instId} AND class_name = '{$customClass}'");
-
-$conn->query("INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active)
-    VALUES ({$instId}, '{$customClass}', NULL, 99, 1)");
-
-// Seed 2 academic sessions
-$conn->query("INSERT INTO academic_sessions (id, institution_id, name, is_active, created_at) VALUES 
-    ({$sessA}, {$instId}, '2025-2026 CY-Test', 1, NOW()),
-    ({$sessB}, {$instId}, '2026-2027 CY-Test', 0, NOW())
-    ON DUPLICATE KEY UPDATE name=VALUES(name)");
-
-// Seed 4 students:
-// S1: Session A, 1st Year
-// S2: Session A, 2nd Year
-// S3: Session B, 1st Year (same class label, different session)
-// S4: Session A, Class 10 (custom class)
-$conn->query("INSERT INTO students (id, institution_id, session_id, roll_no, name, status, class_name) VALUES
-    (9801, {$instId}, {$sessA}, 'DEV_CY_S1', 'CY Student S1', 'active', '1st Year'),
-    (9802, {$instId}, {$sessA}, 'DEV_CY_S2', 'CY Student S2', 'active', '2nd Year'),
-    (9803, {$instId}, {$sessB}, 'DEV_CY_S3', 'CY Student S3', 'active', '1st Year'),
-    (9804, {$instId}, {$sessA}, 'DEV_CY_S4', 'CY Student S4', 'active', '{$customClass}')
-    ON DUPLICATE KEY UPDATE name=VALUES(name), session_id=VALUES(session_id), class_name=VALUES(class_name)");
-
-// Seed fee invoices
-$conn->query("INSERT INTO fee_invoices (id, institution_id, session_id, student_id, consumer_number, challan_sequence_no, title, total_amount, paid_amount, discount_amount, status, academic_year_no, due_date, created_at) VALUES
-    (9801, {$instId}, {$sessA}, 9801, 'DEV_CY_INV1', 9801, '1st Year Invoice', 5000.00, 5000.00, 0.00, 'paid', 1, '{$today}', '{$today} 10:00:00'),
-    (9802, {$instId}, {$sessA}, 9802, 'DEV_CY_INV2', 9802, '2nd Year Invoice', 6000.00, 6000.00, 0.00, 'paid', 2, '{$today}', '{$today} 10:00:00'),
-    (9803, {$instId}, {$sessB}, 9803, 'DEV_CY_INV3', 9803, '1st Year Invoice Sess B', 5000.00, 5000.00, 0.00, 'paid', 1, '{$today}', '{$today} 10:00:00'),
-    (9804, {$instId}, {$sessA}, 9804, 'DEV_CY_INV4', 9804, 'Class 10 Custom Invoice', 4000.00, 4000.00, 0.00, 'paid', NULL, '{$today}', '{$today} 10:00:00')
-    ON DUPLICATE KEY UPDATE total_amount=VALUES(total_amount), paid_amount=VALUES(paid_amount)");
-
-// Seed fee payments
-$conn->query("INSERT INTO fee_payments (id, institution_id, invoice_id, student_id, session_id, amount, payment_method, status, payment_date, created_at) VALUES
-    (9801, {$instId}, 9801, 9801, {$sessA}, 5000.00, 'cash', 'captured', '{$today}', '{$today} 10:00:00'),
-    (9802, {$instId}, 9802, 9802, {$sessA}, 6000.00, 'cash', 'captured', '{$today}', '{$today} 10:00:00'),
-    (9803, {$instId}, 9803, 9803, {$sessB}, 5000.00, 'cash', 'captured', '{$today}', '{$today} 10:00:00'),
-    (9804, {$instId}, 9804, 9804, {$sessA}, 4000.00, 'cash', 'captured', '{$today}', '{$today} 10:00:00')
-    ON DUPLICATE KEY UPDATE amount=VALUES(amount)");
+$conn->query("INSERT INTO academic_classes (institution_id,class_name,academic_year_no,sequence_no,is_active)
+    VALUES ($instId,'1st Year',1,1,1),($instId,'2nd Year',2,2,1),($instId,'DEV_CY_Class_10',NULL,99,1)");
+$session = $conn->prepare('INSERT INTO academic_sessions (institution_id,name,session_name,is_active) VALUES (?,?,?,?)');
+foreach ([1,0] as $active) {
+    $name = $prefix . $active;
+    $session->bind_param('issi',$instId,$name,$name,$active);
+    $session->execute();
+    $sessions[$active] = $conn->insert_id;
+}
+[$sessB,$sessA] = $sessions;
+$student = $conn->prepare("INSERT INTO students (institution_id,session_id,roll_no,name,status,class_name) VALUES (?,?,?,?,'active',?)");
+$invoice = $conn->prepare("INSERT INTO fee_invoices (institution_id,session_id,student_id,consumer_number,challan_sequence_no,title,total_amount,paid_amount,status,academic_year_no,due_date,created_at)
+    VALUES (?,?,?,?,?, ?,?,?,'paid',?,?,?)");
+$receipt = $conn->prepare("INSERT INTO fee_payments (institution_id,invoice_id,student_id,session_id,amount,payment_method,status,payment_date,created_at)
+    VALUES (?,?,?,?,?,'cash','captured',?,?)");
+$created = $today . ' 10:00:00';
+foreach ([[$sessA,'1st Year',1,5000],[$sessA,'2nd Year',2,6000],[$sessB,'1st Year',1,5000],[$sessA,$customClass,null,4000]] as $index=>[$sid,$class,$year,$amount]) {
+    $seq = $index+1;
+    $roll = 'DEV_CY_S' . $seq;
+    $consumer = $prefix . $seq;
+    $student->bind_param('iisss',$instId,$sid,$roll,$consumer,$class);
+    $student->execute();
+    $studentId = $conn->insert_id;
+    $invoice->bind_param('iiisisddiss',$instId,$sid,$studentId,$consumer,$seq,$class,$amount,$amount,$year,$today,$created);
+    $invoice->execute();
+    $invoiceId = $conn->insert_id;
+    $receipt->bind_param('iiiidss',$instId,$invoiceId,$studentId,$sid,$amount,$today,$created);
+    $receipt->execute();
+}
 
 // -----------------------------------------------------------------------------
 // Test 4: Daily Cash Collection Report Dual Session & Class Filtering
@@ -190,15 +179,5 @@ test_assert(in_array('DEV_CY_S1', $examRollsA1, true) && !in_array('DEV_CY_S3', 
 $examB1 = $examService->getAdmitCardClearanceReport($sessB, ['academic_year' => '1st Year']);
 $examRollsB1 = array_column($examB1['rows'] ?? [], 'roll_no');
 test_assert(in_array('DEV_CY_S3', $examRollsB1, true) && !in_array('DEV_CY_S1', $examRollsB1, true), "Exam Clearance: Session B + 1st Year returns S3 and excludes S1");
-
-// -----------------------------------------------------------------------------
-// Teardown
-// -----------------------------------------------------------------------------
-$conn->query("DELETE FROM fee_payments WHERE invoice_id IN (9801, 9802, 9803, 9804)");
-$conn->query("DELETE FROM fee_invoice_items WHERE invoice_id IN (9801, 9802, 9803, 9804)");
-$conn->query("DELETE FROM fee_invoices WHERE id IN (9801, 9802, 9803, 9804)");
-$conn->query("DELETE FROM students WHERE roll_no LIKE 'DEV_CY_%'");
-$conn->query("DELETE FROM academic_sessions WHERE id IN ({$sessA}, {$sessB})");
-$conn->query("DELETE FROM academic_classes WHERE institution_id = {$instId} AND class_name = '{$customClass}'");
 
 echo ">>> SUCCESS: ALL TESTS PASSED FOR CENTRALIZED CLASS/YEAR OPTIONS & DUAL FILTERING <<<\n";

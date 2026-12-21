@@ -103,7 +103,7 @@ $canViewAll = $canViewAdmin && $canViewStaff && $canViewStudent && $canViewLogin
 
         <!-- Filter Form Dock -->
         <?php ob_start(); ?>
-        <form id="auditFilterForm" class="audit-toolbar-form" method="GET" action="audit_logs.php">
+        <form id="auditFilterForm" class="audit-toolbar-form" method="GET" action="audit_logs.php" data-ajax-self="1">
             <input type="hidden" name="tab" value="<?= htmlspecialchars($tab) ?>">
 
             <div class="audit-filter-grid">

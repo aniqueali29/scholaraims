@@ -64,17 +64,21 @@ echo empty($jsFiles)
     : "  [" . ($jsFail === 0 ? 'PASS' : 'FAIL') . "] {$jsPass} JS files passed ({$jsFail} errors)\n\n";
 
 echo "[3. UI & CSS CONSISTENCY AUDIT]\n";
-passthru('C:/xampp/php/php.exe tools/audit_ui_consistency.php');
+passthru('C:/xampp/php/php.exe tools/audit_ui_consistency.php', $uiExit);
 
 $backupFail = 0;
-$backupArchives = glob(__DIR__ . '/../storage/backups/*.slbackup') ?: [];
-if (!empty($backupArchives) && file_exists(__DIR__ . '/verify_backup_integrity.php')) {
+// Backup checks can export the configured database. Never infer consent from an archive's presence.
+$sourceOnly = in_array('--source-only', $argv, true) || !in_array('--with-backup-restore', $argv, true);
+$backupArchives = $sourceOnly ? [] : (glob(__DIR__ . '/../storage/backups/*.slbackup') ?: []);
+if ($sourceOnly) {
+    echo "Source-only run. Run archive integrity and restore separately on an isolated database.\n";
+} elseif (!empty($backupArchives) && file_exists(__DIR__ . '/verify_backup_integrity.php')) {
     echo "\n[4. BACKUP ARCHIVE INTEGRITY AUDIT]\n";
     passthru('C:/xampp/php/php.exe tools/verify_backup_integrity.php', $backupAuditCode);
     $backupFail = $backupAuditCode === 0 ? 0 : 1;
     if (file_exists(__DIR__ . '/test_backup_restore.php')) {
         echo "\n[5. BACKUP RESTORE DRILL]\n";
-        passthru('C:/xampp/php/php.exe tools/test_backup_restore.php', $restoreDrillCode);
+        passthru('C:/xampp/php/php.exe tools/test_backup_restore.php --with-backup-restore', $restoreDrillCode);
         $backupFail += $restoreDrillCode === 0 ? 0 : 1;
     }
 } else {
@@ -85,10 +89,11 @@ if (!empty($backupArchives) && file_exists(__DIR__ . '/verify_backup_integrity.p
 }
 
 echo "\n=================================================================\n";
-$totalFail = $phpFail + $jsFail + $backupFail;
+$totalFail = $phpFail + $jsFail + $backupFail + (int)($uiExit !== 0);
 if ($totalFail === 0) {
     echo " MODERNIZATION CHECKS PASSED FOR THE INSPECTED SCOPE\n";
 } else {
     echo " VALIDATION FAILED: {$totalFail} ERRORS DETECTED\n";
 }
 echo "=================================================================\n";
+exit($totalFail ? 1 : 0);

@@ -122,6 +122,7 @@ if (!$isAjax): ?>
     </div>
 </div>
 
+<?php require __DIR__.'/views/layout/exam_field_help.php'; ?>
 <script src="assets/js/admit_card_builder.js?v=<?php echo getAssetVersion(); ?>"></script>
 
 <?php if (!$isAjax): ?>

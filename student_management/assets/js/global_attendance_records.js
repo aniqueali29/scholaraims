@@ -351,6 +351,8 @@
         const version = ++detailVersion;
         state.currentSessionRow = row;
         state.globalModalStudents = null;
+        state.programStudents = null;
+        state.selectProgram = null;
         state.summary = null;
         state.visibleRows = null;
 
@@ -379,6 +381,8 @@
 
         // Reset filter inputs
         const searchInput = document.getElementById('global-modal-search');
+        const oldFilter = document.getElementById('global-detail-filter-label');
+        if (oldFilter) oldFilter.style.display = 'none';
         if (searchInput) {
             searchInput.value = '';
             searchInput.oninput = filterGlobalModalTable;
@@ -386,7 +390,7 @@
         const statusSelect = document.getElementById('global-modal-filter-status');
         if (statusSelect) statusSelect.value = '';
         const techSelect = document.getElementById('global-modal-filter-technology');
-        if (techSelect) techSelect.value = '0';
+        if (techSelect) { techSelect.value = ''; techSelect.disabled = true; }
 
         // Reset KPI active state
         modalEl.querySelectorAll('.js-global-modal-kpi-filter').forEach(btn => {
@@ -444,24 +448,43 @@
                 if (version !== detailVersion || !modalEl.isConnected) return;
                 if (res.success) {
                     state.globalModalStudents = res.students || [];
-                    const summary = state.summary = res.summary || {};
+                    const fullSummary = res.summary;
                     controls.forEach(el => el.disabled = false);
-                    const notice = modalEl.querySelector('[data-roster-note]');
-                    notice.textContent = summary.eligible_total == null ? 'Original enrollment unavailable. Showing saved marks only.'
-                        : summary.unknown_students ? summary.unknown_students + ' unmarked students cannot be identified from saved records.' : '';
-                    modalEl.querySelector('[data-other-count]').textContent = summary.leave || 0;
+                    state.selectProgram = tech => {
+                        state.programStudents = tech
+                            ? state.globalModalStudents.filter(s => String(s.technology_id || 0) === tech)
+                            : state.globalModalStudents;
+                        const summary = state.summary = tech ? fullSummary.programs[tech] : fullSummary;
+                        scopeSelect.options[0].textContent = tech ? 'Selected technology' : 'Full register';
+                        if (subTitleEl) subTitleEl.innerText = tech
+                            ? [formattedDate, techSelect.selectedOptions[0].text, row.subject_name].join(' · ')
+                            : [formattedDate, formattedTime].join(' · ');
+                        const notice = modalEl.querySelector('[data-roster-note]');
+                        notice.textContent = summary.eligible_total == null ? 'Original enrollment unavailable. Showing saved marks only.'
+                            : summary.unknown_students ? summary.unknown_students + ' unmarked students cannot be identified from saved records.' : '';
+                        modalEl.querySelector('[data-other-count]').textContent = summary.leave || 0;
 
-                    if (summary.eligible_total !== undefined) {
-                        if (totalEl) totalEl.innerText = summary.eligible_total ?? '—';
-                        if (presEl) presEl.innerText = summary.present ?? 0;
-                        if (lateEl) lateEl.innerText = summary.late ?? 0;
-                        if (absEl) absEl.innerText = summary.absent ?? 0;
-                        if (unmarkEl) unmarkEl.innerText = summary.unmarked ?? '—';
-                        if (rateEl) rateEl.innerText = summary.attendance_rate == null ? '—' : summary.attendance_rate + '%';
-                        updateCompletionBadge(badgeEl, summary.is_complete);
+                        if (summary.eligible_total !== undefined) {
+                            if (totalEl) totalEl.innerText = summary.eligible_total ?? '—';
+                            if (presEl) presEl.innerText = summary.present ?? 0;
+                            if (lateEl) lateEl.innerText = summary.late ?? 0;
+                            if (absEl) absEl.innerText = summary.absent ?? 0;
+                            if (unmarkEl) unmarkEl.innerText = summary.unmarked ?? '—';
+                            if (rateEl) rateEl.innerText = summary.attendance_rate == null ? '—' : summary.attendance_rate + '%';
+                            updateCompletionBadge(badgeEl, summary.is_complete);
+                        }
+                    };
+
+                    if (techSelect) {
+                        const programs = new Map(state.globalModalStudents.map(student =>
+                            [String(student.technology_id || 0), student.tech_name || 'General']));
+                        techSelect.replaceChildren(new Option(programs.size === 1 ? programs.values().next().value : 'All Technologies', ''));
+                        for (const [id, name] of [...programs].sort((a, b) => a[1].localeCompare(b[1]))) {
+                            if (programs.size > 1) techSelect.add(new Option(name, id));
+                        }
+                        techSelect.disabled = programs.size < 2;
                     }
-
-                    renderGlobalModalStudents(state.globalModalStudents);
+                    filterGlobalModalTable();
                     if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(modalBody);
                     else if (window.SASkeleton) window.SASkeleton.hide(modalBody);
                 } else {
@@ -495,7 +518,7 @@
         const body = document.getElementById('global-detail-body');
         if (!body) return;
 
-        const totalEligible = state.summary?.eligible_total ?? (state.globalModalStudents || []).length;
+        const totalEligible = state.summary?.eligible_total ?? (state.programStudents || []).length;
         const showingCount = (students || []).length;
 
         const countShowingEl = document.getElementById('global-detail-showing-count');
@@ -591,14 +614,19 @@
 
         if (!state.globalModalStudents) return;
 
-        const filtered = state.globalModalStudents.filter(s => {
+        if (state.selectedTechnology !== tech || !state.programStudents) {
+            state.selectProgram(tech);
+            state.selectedTechnology = tech;
+        }
+        const roll = student => String(student.roll_no || '').trim().toLowerCase();
+        const exactRoll = search && state.programStudents.some(s => roll(s) === search);
+        const filtered = state.programStudents.filter(s => {
             const mName = (s.name || s.student_name || '').toLowerCase().includes(search);
-            const mRoll = (s.roll_no || '').toLowerCase().includes(search);
+            const mRoll = roll(s).includes(search);
             const mTechName = (s.tech_name || '').toLowerCase().includes(search);
             const mStatus = !status || String(s.status || 'unmarked').toLowerCase() === status;
-            const mTech = tech === '0' || tech === '' || !tech || String(s.technology_id) === tech;
 
-            return (mName || mRoll || mTechName) && mStatus && mTech;
+            return (exactRoll ? roll(s) === search : mName || mRoll || mTechName) && mStatus;
         });
 
         renderGlobalModalStudents(filtered);
@@ -608,7 +636,7 @@
         if (!state.globalModalStudents || !state.currentSessionRow) return;
         const row = state.currentSessionRow;
         const filtered = document.querySelector('#globalRecordDetailsModal [data-report-scope]').value === 'shown';
-        const students = filtered ? state.visibleRows : state.globalModalStudents;
+        const students = filtered ? state.visibleRows : state.programStudents;
         if (!students?.length) return window.showToast('No matching students to export.', 'info');
 
         const printWindow = window.open('', '_blank');
@@ -618,7 +646,11 @@
         }
 
         const dateStr = formatDate(row.date);
-        const timeStr = escapeHtml([row.tech_name,row.subject_name,row.lecture_start || row.time,filtered ? 'Filtered rows' : 'Full register'].filter(Boolean).join(' · '));
+        const programCount = new Set(students.map(s => s.technology_id)).size;
+        const programLabel = programCount > 1 ? `${programCount} programs` : students[0].tech_name;
+        const scopeLabel = filtered ? 'Filtered rows' : state.selectedTechnology ? 'Selected technology' : 'Full register';
+        const registerTime = filtered || state.selectedTechnology ? '' : row.lecture_start || row.time;
+        const timeStr = escapeHtml([programLabel, row.subject_name, registerTime, scopeLabel].filter(Boolean).join(' · '));
         const total = filtered ? students.length : state.summary.eligible_total;
         const present = students.filter(s => s.status === 'present').length;
         const late = students.filter(s => s.status === 'late').length;
@@ -718,7 +750,8 @@
         addInput('source', 'global_session_details');
         addInput('doc_type', format);
         addInput('csrf_token', getCsrfToken());
-        addInput('technology_id', row.technology_id || 0);
+        addInput('technology_id', state.selectedTechnology || row.technology_id || 0);
+        if (state.selectedTechnology === '0') addInput('general_only', '1');
         addInput('student_id', row.student_id || 0);
         if (document.querySelector('#globalRecordDetailsModal [data-report-scope]').value === 'shown') {
             if (!state.visibleRows?.length) return window.showToast('No matching students to export.', 'info');

@@ -5,6 +5,27 @@ require_once __DIR__ . '/AuditEventService.php';
 final class AttendanceKioskDeviceService {
     public function __construct(private mysqli $conn) {}
 
+    public function institutionSettings(int $institutionId): array {
+        if ($institutionId <= 0) return [];
+        // Older installations may not have the optional timezone column yet.
+        $column = $this->conn->prepare("SELECT 1 FROM information_schema.columns
+            WHERE table_schema = DATABASE() AND table_name = 'institutions' AND column_name = 'timezone'");
+        $hasTimezone = $column && $column->execute() && $column->get_result()->num_rows > 0;
+        if ($column) $column->close();
+        $fields = $hasTimezone ? ', timezone' : '';
+        $stmt = $this->conn->prepare("SELECT institution_name, logo_small_path, logo_path, favicon_path{$fields}
+            FROM institutions WHERE id = ? LIMIT 1");
+        if (!$stmt) return [];
+        $stmt->bind_param('i', $institutionId);
+        $settings = $stmt->execute() ? $stmt->get_result()->fetch_assoc() : null;
+        $stmt->close();
+        if (!$settings) return [];
+        $zone = trim((string)($settings['timezone'] ?? ''));
+        $settings['timezone'] = in_array($zone, DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC), true)
+            ? $zone : 'Asia/Karachi';
+        return $settings;
+    }
+
     public function register(int $institutionId, int $sessionId, int $userId, string $deviceName): array {
         $deviceName = trim($deviceName);
         if ($institutionId <= 0 || $sessionId <= 0 || $userId <= 0) {

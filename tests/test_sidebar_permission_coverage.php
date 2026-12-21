@@ -16,11 +16,11 @@ $catalog = RolePermissionCatalog::MODULES;
 permissionCoverageAssert(
     !isset(ModuleService::getParentModuleMap()['exam_students'])
         && !isset(ModuleService::getParentModuleMap()['exam_students_manage']),
-    'Registration students access is independent of the Exam & Sessional Marks module'
+    'Registration students access is independent of the examination results permission'
 );
 permissionCoverageAssert(
-    (ModuleService::getParentModuleMap()['roll_number_settings'] ?? null) === 'admit_cards',
-    'Roll Number Settings follows the Admit Card Designer module'
+    (ModuleService::getParentModuleMap()['roll_number_settings'] ?? null) === 'core_setup',
+    'Roll Number Settings follows Core School Setup'
 );
 $pagePermissions = [
     'attendance_records', 'attendance_scanning', 'attendance_scan_records',
@@ -53,7 +53,6 @@ $requiredChecks = [
     'student_management/finance_help.php' => ['finance_help'],
     'student_management/roll_number_settings.php' => ['roll_number_settings'],
     'student_management/students.php' => ['exam_students', 'exam_students_manage'],
-    'student_management/exam_results.php' => ['exam_results'],
     'student_management/library_books.php' => ['library_books'],
     'student_management/library_transactions.php' => ['library_transactions'],
     'student_management/library_audit.php' => ['library_audit'],
@@ -73,6 +72,12 @@ foreach ($requiredChecks as $relativePath => $permissions) {
 
 $sidebar = (string)file_get_contents($root . '/student_management/views/layout/sidebar.php');
 foreach ($pagePermissions as $permission) {
+    if ($permission === 'exam_results') {
+        $navigation = file_get_contents($root . '/includes/ExaminationNavigation.php');
+        permissionCoverageAssert(str_contains($navigation, "checkPermission('exam_results')"),
+            'Academic Policies checks the examination results grant for managed workflows');
+        continue;
+    }
     if ($permission === 'exam_students_manage') {
         continue;
     }
@@ -82,21 +87,13 @@ foreach ($pagePermissions as $permission) {
     );
 }
 
-$examFiles = $sidebar
-    . (string)file_get_contents($root . '/student_management/exam_results.php')
-    . (string)file_get_contents($root . '/student_management/exam_results_ajax.php')
-    . (string)file_get_contents($root . '/student_management/roll_number_settings.php');
-foreach ([
-    'student_management/exam_results.php' => '$can_manage',
-    'student_management/exam_results_ajax.php' => '$canManage',
-    'student_management/examination_dashboard.php' => '$canUseExamResults',
-    'student_management/views/layout/sidebar.php' => '$can_see_exam_results',
-] as $path => $flag) {
-    permissionCoverageAssert(
-        str_contains((string)file_get_contents($root . '/' . $path), $flag . " = checkPermission('exam_results');"),
-        "{$path} requires the explicit Exam & Sessional Marks grant"
-    );
-}
+$examFiles = $sidebar . (string)file_get_contents($root . '/student_management/roll_number_settings.php');
+permissionCoverageAssert(!str_contains($sidebar, 'exam_results.php'), 'Retired result editor absent from sidebar');
+permissionCoverageAssert(
+    str_contains((string)file_get_contents($root . '/student_management/examination_dashboard.php'),
+        "\$canUseExamResults = checkPermission('exam_results');"),
+    'Historical result totals require the examination results permission'
+);
 permissionCoverageAssert(
     !str_contains($examFiles, "checkPermission('student_management')"),
     'Undefined student_management permission is removed'

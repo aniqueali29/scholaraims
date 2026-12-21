@@ -9,6 +9,7 @@ const screenshotDir = path.resolve(__dirname, '../screenshots');
 
 test.describe('Student UI Portal & Workflow Review', () => {
   test.beforeAll(() => {
+    if (!process.env.E2E_STUDENT_ROLL || !process.env.E2E_STUDENT_PASSWORD) throw Error('Configure the isolated student roll and password');
     if (!fs.existsSync(screenshotDir)) {
       fs.mkdirSync(screenshotDir, { recursive: true });
     }
@@ -20,9 +21,8 @@ test.describe('Student UI Portal & Workflow Review', () => {
 
     await page.goto('auth/login.php', { waitUntil: 'domcontentloaded' });
     
-    // Login with sample imported student: 19-MT-1 / Falcon#969
-    await page.fill('#exampleInputEmail1', '19-MT-1');
-    await page.fill('#exampleInputPassword1', 'Falcon#969');
+    await page.fill('#exampleInputEmail1', process.env.E2E_STUDENT_ROLL || '');
+    await page.fill('#exampleInputPassword1', process.env.E2E_STUDENT_PASSWORD || '');
     await auth.solveMathCaptcha();
 
     await Promise.all([
@@ -52,8 +52,8 @@ test.describe('Student UI Portal & Workflow Review', () => {
     const auth = new AuthHelper(page);
 
     await page.goto('auth/login.php', { waitUntil: 'domcontentloaded' });
-    await page.fill('#exampleInputEmail1', '19-MT-1');
-    await page.fill('#exampleInputPassword1', 'Falcon#969');
+    await page.fill('#exampleInputEmail1', process.env.E2E_STUDENT_ROLL || '');
+    await page.fill('#exampleInputPassword1', process.env.E2E_STUDENT_PASSWORD || '');
     await auth.solveMathCaptcha();
 
     await Promise.all([
@@ -65,7 +65,7 @@ test.describe('Student UI Portal & Workflow Review', () => {
     await expect(page.locator('#content-area .db-card').first()).toBeVisible({ timeout: 15000 });
 
     await page.evaluate(() => { window.location.hash = 'fees'; });
-    await expect(page.getByText('Total Billed')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText('Contract Total')).toBeVisible({ timeout: 15000 });
     await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Home');
     await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Fees');
     await expect(page.getByRole('heading', { name: 'My Fees & Vouchers' })).toHaveCount(0);

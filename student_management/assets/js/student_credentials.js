@@ -273,7 +273,14 @@ function initStudentCredentials() {
         data.set('slip_status', extra.status || document.getElementById('slipStatusFilter').value);
         if (extra.preview) data.set('preview', '1');
         (extra.ids || []).forEach(id => data.append('student_ids[]', id));
-        return fetch('student_credential_settings.php', { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' }, body: data }).then(res => res.json());
+        return fetch('student_credential_settings.php', {
+            method: 'POST',
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+                'Content-Type': 'application/x-www-form-urlencoded'
+            },
+            body: new URLSearchParams(data)
+        }).then(res => res.json());
     };
     const loadSlipRoster = () => {
         if (!slipRoster) return;

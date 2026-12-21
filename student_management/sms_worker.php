@@ -50,14 +50,12 @@ if ($is_cli) {
 
 // GLOBAL CSRF VALIDATION
 if (!$is_cli && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
-    if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
+    if (!verifyCSRFToken()) {
         header('Content-Type: application/json');
         http_response_code(403);
         die(json_encode([
             'success' => false,
             'message' => 'CSRF validation failed',
-            // Lets the background worker recover from a token rotated by another AJAX request.
-            'new_csrf' => $_SESSION['csrf_token'],
         ]));
     }
 }
@@ -101,6 +99,14 @@ if (!$is_cli && !checkPermission('sms_monitoring')) {
     die('Forbidden');
 }
 
+if (!$is_cli && $action === 'process_sms_queue') {
+    if (ob_get_level()) ob_clean();
+    http_response_code(403);
+    header('Content-Type: application/json');
+    echo json_encode(['success' => false, 'message' => 'Queue delivery is handled by the system scheduler.']);
+    exit;
+}
+
 // FETCH INSTITUTION SETTINGS VIA SERVICE
 $settings = SmsService::getInstitutionSettings($conn, $institution_id);
 if (!$settings) {
@@ -110,13 +116,6 @@ if (!$settings) {
 
 // ACTION HANDLER: PROCESS QUEUE
 if ($action === 'process_sms_queue') {
-    if (!$is_cli) {
-        if (ob_get_level()) ob_clean();
-        http_response_code(403);
-        header('Content-Type: application/json');
-        echo json_encode(['success' => false, 'message' => 'Queue delivery is handled by the system scheduler.']);
-        exit;
-    }
     set_time_limit(120);
     if (ob_get_level()) ob_clean();
     header('Content-Type: application/json');

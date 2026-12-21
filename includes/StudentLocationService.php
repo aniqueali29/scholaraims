@@ -92,6 +92,7 @@ class StudentLocationService
             require_once __DIR__ . '/AuditEventService.php';
             (new AuditEventService($this->conn))->record([
                 'institution_id' => $this->institutionId,
+                'actor_user_id' => (int)($_SESSION['user_id'] ?? 0),
                 'action_code' => 'STUDENT_LOCATION_CREATED',
                 'module' => 'student',
                 'target_type' => 'student_location',
@@ -137,6 +138,7 @@ class StudentLocationService
             require_once __DIR__ . '/AuditEventService.php';
             (new AuditEventService($this->conn))->record([
                 'institution_id' => $this->institutionId,
+                'actor_user_id' => (int)($_SESSION['user_id'] ?? 0),
                 'action_code' => 'STUDENT_LOCATION_UPDATED',
                 'module' => 'student',
                 'target_type' => 'student_location',
@@ -167,6 +169,7 @@ class StudentLocationService
             require_once __DIR__ . '/AuditEventService.php';
             (new AuditEventService($this->conn))->record([
                 'institution_id' => $this->institutionId,
+                'actor_user_id' => (int)($_SESSION['user_id'] ?? 0),
                 'action_code' => 'STUDENT_LOCATION_STATUS_UPDATED',
                 'module' => 'student',
                 'target_type' => 'student_location',

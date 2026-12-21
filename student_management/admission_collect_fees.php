@@ -12,9 +12,12 @@ require_once('../includes/security.php');
 require_once('../includes/app_context.php');
 require_once('../includes/FeeService.php');
 require_once('../includes/AdmissionFormVoucherService.php');
+require_once('../includes/AdmissionPaymentGateService.php');
 require_once('../includes/AdmissionTransferService.php');
 require_once('../includes/EmergencyReceiptService.php');
 require_once('../includes/PaymentMethodService.php');
+require_once('../includes/BankDepositClaimService.php');
+require_once('../includes/PaymentChannelPolicyService.php');
 require_once('../includes/url_helpers.php');
 
 requireLogin($_SERVER['REQUEST_URI'] ?? null);
@@ -46,9 +49,12 @@ $feeService = new FeeService($conn, $institution_id, $active_session_id, $inst_t
 $formVoucherService = new AdmissionFormVoucherService($conn, $institution_id, $active_session_id, $inst_tz);
 $transferService = new AdmissionTransferService($conn, $institution_id, $active_session_id, $inst_tz);
 $emergencyReceiptService = new EmergencyReceiptService($conn, $institution_id, $active_session_id, (int)($_SESSION['user_id'] ?? 0), $inst_tz);
+$bankDepositClaimService = new BankDepositClaimService($conn, $institution_id, $active_session_id, $inst_tz);
 $currentUserEmail = (string)($_SESSION['email'] ?? $_SESSION['username'] ?? 'system');
 $userId = (int)($_SESSION['user_id'] ?? 0);
 $paymentMethods = PaymentMethodService::all();
+$paymentChannelPolicy = (new PaymentChannelPolicyService($conn, $institution_id))->current();
+$bankReconciliationRequired = !empty($paymentChannelPolicy['bank_reconciliation_required']);
 $financeSettings = $feeService->getFinanceSettings();
 $allowAdmissionFormVoucherCollection = !empty($financeSettings['admission_collect_form_vouchers_enabled']);
 $allowAdmissionShiftTransferCollection = !empty($financeSettings['admission_collect_shift_transfer_enabled']);
@@ -162,11 +168,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         } elseif ($action === 'collect_invoice') {
             $invoiceId = (int)($_POST['invoice_id'] ?? 0);
-            $invoiceLookup = $feeService->findInvoiceByRef((string)$invoiceId, true);
+            $invoiceLookup = $feeService->findInvoiceByRef($ref, true);
             $invoice = ($invoiceLookup['status'] ?? '') === 'success' ? ($invoiceLookup['invoice'] ?? []) : [];
+            if ((int)($invoice['id'] ?? 0) !== $invoiceId) {
+                $invoice = [];
+            }
             $invoiceType = $invoice ? admissionCollectInvoiceType($transferService, $invoice) : 'student_invoice';
             $invoiceCollectionAllowed = $invoiceType === 'transfer'
-                ? $allowAdmissionShiftTransferCollection
+                ? ($allowAdmissionShiftTransferCollection)
                 : $canCollectStudentInvoices;
             if (!$invoice || !$invoiceCollectionAllowed) {
                 $notice = [
@@ -176,10 +185,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         : 'Challan not found. Please check the reference and try again.',
                 ];
             } else {
-                $notice = $feeService->recordPayment(
+                $method=(string)($_POST['method']??'cash');
+                $notice = PaymentMethodService::isBankMethod($method) && $bankReconciliationRequired
+                    ? $bankDepositClaimService->create([
+                        'invoice_id'=>$invoiceId,
+                        'amount'=>round((float)($_POST['amount']??0),2),
+                        'method'=>$method,
+                        'reference'=>$_POST['transaction_ref']??'',
+                        'claim_date'=>$_POST['payment_date']??null,
+                        'request_key'=>$_POST['payment_request_key']??'',
+                        'notes'=>$_POST['payment_notes']??'',
+                    ],$userId,$currentUserEmail)
+                    : $feeService->recordPayment(
                     $invoiceId,
                     round((float)($_POST['amount'] ?? 0), 2),
-                    (string)($_POST['method'] ?? 'cash'),
+                    $method,
                     $userId,
                     $currentUserEmail,
                     $institution,
@@ -193,11 +213,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'allow_payment_before_issue_date' => checkPermission('fee_payment_date_adjust'),
                         'idempotency_key' => $_POST['payment_request_key'] ?? '',
                     ]
-                );
+                    );
             }
+            if (($notice['status'] ?? '') === 'success' && empty($notice['claim_id']) && empty($notice['payment_id'])) {
+                $notice = ['status' => 'error', 'message' => 'Payment not confirmed. Check payment history before retrying.'];
+            }
+            $notice['collection_ref'] = $ref;
+        } elseif ($action === 'confirm_pending_admission_bank_claim_directly') {
+            $notice = $allowAdmissionFormVoucherCollection
+                ? $formVoucherService->confirmPendingBankClaimDirectly((int)($_POST['claim_id'] ?? 0), $userId, $currentUserEmail)
+                : ['status' => 'error', 'message' => 'Admission form voucher collection is disabled for this desk.'];
         } elseif ($action === 'collect_admission_form_voucher') {
             $notice = $allowAdmissionFormVoucherCollection
-                ? $formVoucherService->collectByRef($ref, $currentUserEmail, (string)($_POST['method'] ?? 'cash'), $_POST['payment_notes'] ?? null, $_POST['payment_date'] ?? null)
+                ? $formVoucherService->collectByRef($ref, $currentUserEmail, (string)($_POST['method'] ?? 'cash'), $_POST['payment_notes'] ?? null, $_POST['payment_date'] ?? null, $userId, (string)($_POST['transaction_ref'] ?? ''))
                 : ['status' => 'error', 'message' => 'Admission form voucher collection is disabled for the Admission desk in Finance Settings.'];
         }
     }
@@ -217,10 +245,10 @@ if ($ref !== '') {
     if (($invoiceLookup['status'] ?? '') === 'success') {
         $invoice = $invoiceLookup['invoice'];
         $invoiceType = admissionCollectInvoiceType($transferService, $invoice);
-        $invoiceCollectionAllowed = $invoiceType === 'transfer'
+        $invoiceDeskEnabled = $invoiceType === 'transfer'
             ? $allowAdmissionShiftTransferCollection
-            : $canCollectStudentInvoices;
-        if ($invoiceCollectionAllowed) {
+            : ($allowStudentInvoiceCollection && checkPermission('fee_payment_collect'));
+        if ($invoiceDeskEnabled) {
             $lookup = ['type' => 'invoice', 'data' => $invoice];
         } elseif (!$notice) {
             $notice = ['status' => 'error', 'message' => admissionCollectInvoiceDeniedMessage($invoiceType, $allowAdmissionShiftTransferCollection, $allowStudentInvoiceCollection, $canCollectStudentInvoices)];
@@ -238,6 +266,12 @@ if ($ref !== '') {
             $voucherLookup = $formVoucherService->findByRef($ref);
             if (($voucherLookup['status'] ?? '') === 'success') {
                 $lookup = ['type' => 'admission_form_voucher', 'data' => $voucherLookup['voucher']];
+                $form = $lookup['data'];
+                if ($canCollectStudentInvoices && ($form['status'] ?? '') === 'paid'
+                    && ($form['workflow_status'] ?? '') === 'provisional' && (int)($form['student_id'] ?? 0) > 0) {
+                    $lookup['gate'] = (new AdmissionPaymentGateService($conn, $institution_id, $inst_tz))
+                        ->getEligibility((int)$form['student_id']);
+                }
             } elseif (!$notice) {
                 $notice = $invoiceLookup['message'] !== 'Voucher not found. Please check the ID and try again.'
                     ? $invoiceLookup
@@ -287,6 +321,7 @@ if (empty($_GET['ajax'])):
             </a>
         </div>
     </div>
+
 
     <div class="card border-0 shadow-sm rounded-4 mb-4">
         <div class="card-body p-4">
@@ -455,6 +490,15 @@ if (empty($_GET['ajax'])):
                     <div class="col-md-4"><div class="p-3 rounded-4 bg-light border"><div class="small text-muted">Paid</div><div class="fw-bold text-success"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format((float)$inv['paid_amount'], 2); ?></div></div></div>
                     <div class="col-md-4"><div class="p-3 rounded-4 bg-light border"><div class="small text-muted">Outstanding</div><div class="fw-bold text-danger"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format($outstanding, 2); ?></div></div></div>
                 </div>
+                <?php if (($notice['collection_ref'] ?? null) === $ref): ?>
+                    <?php if (!empty($notice['claim_id'])): ?>
+                        <div class="alert alert-warning" role="status">Bank claim #<?php echo (int)$notice['claim_id']; ?> (<?php echo htmlspecialchars((string)($notice['claim_status'] ?? 'pending'), ENT_QUOTES, 'UTF-8'); ?>). Check bank reconciliation before collecting again.</div>
+                    <?php elseif (($notice['status'] ?? '') === 'success' && (int)($notice['payment_id'] ?? 0) > 0): ?>
+                        <div class="alert alert-success" role="status">Payment recorded. Receipt #<?php echo (int)$notice['payment_id']; ?>.</div>
+                    <?php else: ?>
+                        <div class="alert alert-danger" role="alert"><?php echo htmlspecialchars((string)($notice['message'] ?? 'Payment not confirmed. Check payment history before retrying.'), ENT_QUOTES, 'UTF-8'); ?></div>
+                    <?php endif; ?>
+                <?php endif; ?>
                 <?php if ($outstanding > 0): ?>
                     <form method="post" action="admission_collect_fees.php" class="row g-3 align-items-end" data-ajax-self>
                         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
@@ -494,6 +538,8 @@ if (empty($_GET['ajax'])):
                             </button>
                         </div>
                     </form>
+                <?php elseif ($outstanding > 0): ?>
+                    <div class="p-3 rounded-4 bg-info-subtle border border-info-subtle text-info-emphasis fw-semibold"><i class="fas fa-bolt me-2"></i>This invoice is awaiting provider-confirmed online payment. Manual collection is disabled.</div>
                 <?php else: ?>
                     <div class="p-3 rounded-4 bg-light border text-success fw-semibold">This invoice is fully paid.</div>
                 <?php endif; ?>
@@ -535,7 +581,8 @@ if (empty($_GET['ajax'])):
                     <div class="col-md-4"><div class="p-3 rounded-4 bg-light border"><div class="small text-muted">Paid</div><div class="fw-bold text-success"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format($voucherPaid, 2); ?></div></div></div>
                     <div class="col-md-4"><div class="p-3 rounded-4 bg-light border"><div class="small text-muted">Outstanding</div><div class="fw-bold text-danger"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format($voucherOutstanding, 2); ?></div></div></div>
                 </div>
-                <?php if ($status === 'unpaid' && $voucherOutstanding > 0): ?>
+                <?php $pendingFormBankClaim = (($voucher['bank_claim']['status'] ?? '') === 'pending'); ?>
+                <?php if ($status === 'unpaid' && $voucherOutstanding > 0 && !$pendingFormBankClaim): ?>
                     <form method="post" action="admission_collect_fees.php" class="row g-3 align-items-end" data-ajax-self>
                         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
                         <input type="hidden" name="action" value="collect_admission_form_voucher">
@@ -557,6 +604,10 @@ if (empty($_GET['ajax'])):
                             <input type="date" name="payment_date" class="form-control rounded-pill" value="<?php echo htmlspecialchars($institutionToday, ENT_QUOTES, 'UTF-8'); ?>" max="<?php echo htmlspecialchars($institutionToday, ENT_QUOTES, 'UTF-8'); ?>" required>
                             <div class="form-text">The actual date the institution received this payment. Future dates are not allowed.</div>
                         </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-muted">Bank / Deposit Reference</label>
+                            <input type="text" name="transaction_ref" class="form-control rounded-pill" maxlength="100" placeholder="Required for voucher or bank transfer">
+                        </div>
                         <div class="col-12">
                             <label class="form-label small fw-bold text-muted">Payment Remarks <span class="fw-normal">(optional)</span></label>
                             <textarea name="payment_notes" class="form-control" rows="2" maxlength="500" placeholder="Example: Form fee received at admission counter"></textarea>
@@ -567,10 +618,43 @@ if (empty($_GET['ajax'])):
                             </button>
                         </div>
                     </form>
+                <?php elseif ($pendingFormBankClaim && !$bankReconciliationRequired): ?>
+                    <div class="p-3 rounded-4 bg-info-subtle border border-info-subtle text-info-emphasis">
+                        <div class="fw-semibold mb-2"><i class="fas fa-user-check me-2"></i>This claim was created before Direct Staff Confirmation was enabled.</div>
+                        <form method="post" action="admission_collect_fees.php" data-ajax-self class="d-flex flex-wrap align-items-center gap-2">
+                            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
+                            <input type="hidden" name="action" value="confirm_pending_admission_bank_claim_directly">
+                            <input type="hidden" name="claim_id" value="<?php echo (int)($voucher['bank_claim']['id'] ?? 0); ?>">
+                            <input type="hidden" name="ref" value="<?php echo htmlspecialchars((string)$voucher['voucher_no'], ENT_QUOTES, 'UTF-8'); ?>">
+                            <span class="small flex-grow-1">Reference <?php echo htmlspecialchars((string)($voucher['bank_claim']['deposit_reference'] ?? ''), ENT_QUOTES, 'UTF-8'); ?> can now be posted directly by authorized staff.</span>
+                            <button class="btn btn-primary rounded-pill fw-semibold" type="submit"><i class="fas fa-check me-1"></i>Confirm Direct Payment</button>
+                        </form>
+                    </div>
+                <?php elseif ($pendingFormBankClaim): ?>
+                    <div class="p-3 rounded-4 bg-warning-subtle border border-warning-subtle text-warning-emphasis fw-semibold">
+                        <i class="fas fa-clock me-2"></i>Bank verification pending for reference <?php echo htmlspecialchars((string)($voucher['bank_claim']['deposit_reference'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>. This form remains unpaid until the bank credit is reconciled.
+                    </div>
                 <?php elseif ($status === 'cancelled'): ?>
                     <div class="p-3 rounded-4 bg-light border text-muted fw-semibold">This voucher is cancelled and cannot be collected.</div>
+                <?php elseif ($status === 'paid'): ?>
+                    <div class="p-3 rounded-4 bg-light border">
+                        <strong class="text-success">Application form fee paid.</strong> Admission and tuition payments are recorded separately.
+                        <?php if (isset($lookup['gate'])):
+                            $gate = $lookup['gate'];
+                            $nextRef = trim((string)($gate['next_invoice']['consumer_number'] ?? ''));
+                        ?>
+                            <div class="mt-2"><?php echo htmlspecialchars((string)$gate['message'], ENT_QUOTES, 'UTF-8'); ?></div>
+                            <?php if (!empty($gate['requirements_configured'])): ?>
+                                <div>Academic fees paid: <?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8') . ' ' . number_format((float)$gate['fee_summary']['total_paid'], 2); ?>
+                                    · Due now: <?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8') . ' ' . number_format((float)$gate['fee_summary']['due_now'], 2); ?></div>
+                            <?php endif; ?>
+                            <?php if (empty($gate['eligible']) && empty($gate['concession_pending']) && $nextRef !== ''): ?>
+                                <a class="btn btn-outline-primary rounded-pill mt-2" href="admission_collect_fees.php?ref=<?php echo rawurlencode($nextRef); ?>">Review academic challan <?php echo htmlspecialchars($nextRef, ENT_QUOTES, 'UTF-8'); ?></a>
+                            <?php endif; ?>
+                        <?php endif; ?>
+                    </div>
                 <?php else: ?>
-                    <div class="p-3 rounded-4 bg-light border text-success fw-semibold">This voucher is fully paid.</div>
+                    <div class="alert alert-warning">Form payment unconfirmed. Review the voucher before collecting again.</div>
                 <?php endif; ?>
             </div>
         </div>
@@ -588,7 +672,7 @@ if (empty($_GET['ajax'])):
         if (typeof window.showToast === 'function') {
             window.showToast(
                 <?php echo json_encode((string)($notice['message'] ?? ''), JSON_UNESCAPED_SLASHES); ?>,
-                <?php echo json_encode(($notice['status'] ?? '') === 'success' ? 'success' : 'danger'); ?>
+                <?php echo json_encode(!empty($notice['claim_id']) ? 'warning' : (($notice['status'] ?? '') === 'success' ? 'success' : 'danger')); ?>
             );
         }
     }

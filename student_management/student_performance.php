@@ -10,6 +10,7 @@ include('../connection/db_config.php');
 require_once('../includes/app_context.php');
 require_once('../includes/student_security_helpers.php');
 require_once('../includes/PerformanceService.php');
+require_once __DIR__.'/../includes/ExamPublicationReader.php';
 
 // Identify Student robustly
 $student_id = getStudentIdForSession($conn);
@@ -26,6 +27,17 @@ if ($institution_id <= 0) {
 
 // Fetch Performance Summary via PerformanceService
 $summary = PerformanceService::getStudentPerformanceOverview($conn, $student_id, $institution_id);
+$released = [];
+$transcriptUnavailable = false;
+if (empty($_SESSION['is_demo']) && empty($_SESSION['impersonation']) && ($_SESSION['role'] ?? '')==='student'
+    && (int)($_SESSION['institution_id'] ?? 0)===$institution_id && in_array('exam_results',ModuleService::getEnabledModules($institution),true)) {
+    try {
+        $released = ExamPublicationReader::transcript($conn,$institution_id,(int)$student_id);
+    } catch (Throwable $e) {
+        $transcriptUnavailable = true;
+        error_log('Student published results unavailable.');
+    }
+}
 
 $class_name     = $summary['class_name'];
 $exams          = $summary['exams'];

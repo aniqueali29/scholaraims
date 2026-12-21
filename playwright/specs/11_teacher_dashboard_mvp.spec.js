@@ -129,7 +129,7 @@ test.describe('Teacher / Faculty Dashboard MVP — Phase 2 E2E Verification', ()
   test('11.05: Homework Queue widget renders with valid teacher-scoped submissions', async ({ page }) => {
     await page.goto('student_management/index.php?module=dashboard_home.php', { waitUntil: 'domcontentloaded' });
 
-    const queueSection = page.locator('text="Homework Submissions Queue"').first();
+    const queueSection = page.locator('text="Assignment Submissions"').first();
     await expect(queueSection).toBeVisible({ timeout: 10000 });
 
     // Either submissions exist or clean empty state

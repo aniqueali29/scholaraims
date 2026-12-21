@@ -11,7 +11,7 @@ require_once('../includes/app_context.php');
 require_once('../includes/StaffService.php');
 
 requireLogin($_SERVER['REQUEST_URI'] ?? null, false, null, 'Unauthorized');
-$canManagePayroll = checkPermission('payroll');
+$canManagePayroll = checkPermission('payroll') && checkPermission('payroll_export');
 if (!$canManagePayroll) {
     http_response_code(403);
     exit('Access denied');

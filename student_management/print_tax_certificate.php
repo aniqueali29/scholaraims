@@ -22,17 +22,17 @@ requireLogin($_SERVER['REQUEST_URI'] ?? null, false, null, 'Access Denied');
 $institution = requireInstitutionApproval($conn);
 $institution_id = (int)$institution['id'];
 
-$can_manage_payroll = checkPermission('payroll');
+$can_manage_payroll = checkPermission('payroll') && checkPermission('payroll_export');
 if (!$can_manage_payroll) {
     http_response_code(403);
-    die("Access Denied: Permission 'payroll' or 'finance' required.");
+    die("Access Denied: Payroll and payroll export permissions required.");
 }
 
 $payrollService = new PayrollService($conn, (int)($_SESSION['user_id'] ?? 0));
 
 $staffId = (int)($_GET['staff_id'] ?? 0);
 $year = (int)($_GET['year'] ?? date('Y'));
-$certType = trim((string)($_GET['type'] ?? 'tax'));
+$certType = trim((string)($_GET['type'] ?? $_GET['cert_type'] ?? 'tax'));
 $periodType = trim((string)($_GET['period_type'] ?? 'fiscal'));
 
 if (!in_array($certType, ['tax', 'eobi', 'sessi'], true)) {
@@ -78,7 +78,7 @@ if (!$certData || empty($certData['staff'])) {
 }
 
 $staff = $certData['staff'];
-$months = $certData['months'] ?? [];
+$months = $certData['monthly_schedule'] ?? [];
 $totals = $certData['totals'] ?? [];
 $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
 $institutionName = trim((string)($institution['institution_name'] ?? 'ScholarAIMS'));
@@ -221,15 +221,15 @@ $institutionPhone = trim((string)($institution['phone'] ?? ''));
                 </tr>
                 <tr>
                     <td class="text-muted">Designation:</td>
-                    <td><?= htmlspecialchars($staff['designation'] ?: $staff['role']) ?></td>
+                    <td><?= htmlspecialchars($staff['designation'] ?: ($staff['role'] ?? 'Staff')) ?></td>
                 </tr>
                 <tr>
                     <td class="text-muted">CNIC No:</td>
-                    <td><strong class="font-monospace"><?= htmlspecialchars($staff['cnic_no'] ?: 'N/A') ?></strong></td>
+                    <td><strong class="font-monospace"><?= htmlspecialchars($staff['cnic'] ?: 'N/A') ?></strong></td>
                 </tr>
                 <tr>
                     <td class="text-muted">Employee Code:</td>
-                    <td><?= htmlspecialchars($staff['legacy_employee_code'] ?: ('EMP-' . $staff['id'])) ?></td>
+                    <td><?= htmlspecialchars($staff['employee_code'] ?: ('EMP-' . $staff['id'])) ?></td>
                 </tr>
             </table>
         </div>
@@ -278,16 +278,16 @@ $institutionPhone = trim((string)($institution['phone'] ?? ''));
             <?php $sr = 1; foreach ($months as $m): ?>
                 <tr>
                     <td class="text-center"><?= $sr++ ?></td>
-                    <td><strong><?= htmlspecialchars($m['month'] . ' ' . $m['year']) ?></strong></td>
+                    <td><strong><?= htmlspecialchars($m['payroll_month'] . ' ' . $m['payroll_year']) ?></strong></td>
                     <td class="text-end"><?= number_format((float)($m['gross_salary'] ?? 0), 2) ?></td>
                     <?php if ($certType === 'tax'): ?>
                         <td class="text-end"><?= number_format((float)($m['taxable_income'] ?? $m['gross_salary'] ?? 0), 2) ?></td>
-                        <td class="text-end fw-bold text-danger"><?= number_format((float)($m['tax_deducted'] ?? 0), 2) ?></td>
+                        <td class="text-end fw-bold text-danger"><?= number_format((float)($m['income_tax'] ?? 0), 2) ?></td>
                     <?php elseif ($certType === 'eobi'): ?>
-                        <td class="text-end"><?= number_format((float)($m['eobi_employee'] ?? 0), 2) ?></td>
+                        <td class="text-end"><?= number_format((float)($m['eobi_deduction'] ?? 0), 2) ?></td>
                         <td class="text-end"><?= number_format((float)($m['eobi_employer'] ?? 0), 2) ?></td>
                     <?php elseif ($certType === 'sessi'): ?>
-                        <td class="text-end"><?= number_format((float)($m['sessi_employee'] ?? 0), 2) ?></td>
+                        <td class="text-end"><?= number_format((float)($m['sessi_deduction'] ?? 0), 2) ?></td>
                         <td class="text-end"><?= number_format((float)($m['sessi_employer'] ?? 0), 2) ?></td>
                     <?php endif; ?>
                 </tr>
@@ -298,14 +298,14 @@ $institutionPhone = trim((string)($institution['phone'] ?? ''));
                 <td colspan="2" class="text-end">ANNUAL TOTALS:</td>
                 <td class="text-end"><?= number_format((float)($totals['total_gross'] ?? 0), 2) ?></td>
                 <?php if ($certType === 'tax'): ?>
-                    <td class="text-end"><?= number_format((float)($totals['total_taxable'] ?? 0), 2) ?></td>
-                    <td class="text-end text-danger fs-6"><?= $currency ?> <?= number_format((float)($totals['total_tax'] ?? 0), 2) ?></td>
+                    <td class="text-end"><?= number_format((float)($totals['total_taxable_income'] ?? 0), 2) ?></td>
+                    <td class="text-end text-danger fs-6"><?= $currency ?> <?= number_format((float)($totals['total_income_tax'] ?? 0), 2) ?></td>
                 <?php elseif ($certType === 'eobi'): ?>
-                    <td class="text-end"><?= number_format((float)($totals['total_employee'] ?? 0), 2) ?></td>
-                    <td class="text-end text-primary fs-6"><?= $currency ?> <?= number_format((float)($totals['total_employer'] ?? 0), 2) ?></td>
+                    <td class="text-end"><?= number_format((float)($totals['total_' . $certType] ?? 0), 2) ?></td>
+                    <td class="text-end text-primary fs-6"><?= $currency ?> <?= number_format((float)(array_sum(array_column($months, $certType . '_employer'))), 2) ?></td>
                 <?php elseif ($certType === 'sessi'): ?>
-                    <td class="text-end"><?= number_format((float)($totals['total_employee'] ?? 0), 2) ?></td>
-                    <td class="text-end text-primary fs-6"><?= $currency ?> <?= number_format((float)($totals['total_employer'] ?? 0), 2) ?></td>
+                    <td class="text-end"><?= number_format((float)($totals['total_' . $certType] ?? 0), 2) ?></td>
+                    <td class="text-end text-primary fs-6"><?= $currency ?> <?= number_format((float)(array_sum(array_column($months, $certType . '_employer'))), 2) ?></td>
                 <?php endif; ?>
             </tr>
         </tfoot>

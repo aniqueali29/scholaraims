@@ -106,6 +106,23 @@ try {
     }
     $stud1Id = (int)$studStmt->insert_id;
     $studentIds[] = $stud1Id;
+    $addAdmission = static function (int $tenant, int $student) use ($conn, $prefix): void {
+        $class = $conn->prepare("INSERT INTO academic_classes (institution_id,class_name,academic_year_no,sequence_no,is_active) VALUES (?,'1st Year',1,1,1)");
+        $class->bind_param('i', $tenant);
+        if (!$class->execute()) throw new RuntimeException($class->error);
+        $department = $conn->prepare('INSERT INTO departments (institution_id, name) VALUES (?, ?)');
+        $key = $prefix . $student;
+        $department->bind_param('is', $tenant, $key);
+        if (!$department->execute()) throw new RuntimeException($department->error);
+        $departmentId = $department->insert_id;
+        $admission = $conn->prepare("INSERT INTO student_admissions
+            (institution_id, student_id, roll_number, academic_session_id, department_id, class_name, section, admission_type, shift, status, admission_date, legacy_import_key)
+            SELECT institution_id, id, roll_no, session_id, ?, '1st Year', section, 'regular', 'Morning', 'active', CURDATE(), ?
+            FROM students WHERE institution_id=? AND id=?");
+        $admission->bind_param('isii', $departmentId, $key, $tenant, $student);
+        if (!$admission->execute() || $admission->affected_rows !== 1) throw new RuntimeException('Admission fixture failed. ' . $admission->error);
+    };
+    $addAdmission($t1Id, $stud1Id);
     $studStmt->close();
 
     // 3. Create Invoices in Tenant 1 (September 2026):
@@ -313,6 +330,18 @@ try {
     fee_heads_test_assert(($invCreated['status'] ?? '') === 'success', "Itemized invoice creation failed: " . ($invCreated['message'] ?? ''));
     $itemizedInvId = (int)$invCreated['invoice_id'];
     $invoiceIds[] = $itemizedInvId;
+    $keyQuery = $conn->prepare('SELECT billing_period_key FROM fee_invoices WHERE institution_id=? AND id=?');
+    $keyQuery->bind_param('ii', $t1Id, $itemizedInvId);
+    $keyQuery->execute();
+    $periodKey = $keyQuery->get_result()->fetch_column();
+    fee_heads_test_assert($periodKey === 'manual:' . $futureDueDate . ':' . substr(hash('sha256', 'all'), 0, 14),
+        'Manual invoice keeps a stable 32-character period key');
+    $repeat = $feeService1->createInvoice($stud1Id, '', 0, $futureDueDate, $testPlanId, 1, $adminEmail, ['name' => 'Tenant 1']);
+    $duplicates = $conn->prepare('SELECT COUNT(*) FROM fee_invoices WHERE institution_id=? AND student_id=? AND billing_period_key=?');
+    $duplicates->bind_param('iis', $t1Id, $stud1Id, $periodKey);
+    $duplicates->execute();
+    fee_heads_test_assert($repeat['status'] === 'error' && (int)$duplicates->get_result()->fetch_column() === 1,
+        'Repeating the same manual charge must leave one invoice for this period');
 
     // Verify fee_invoice_items rows were inserted and match total
     $itemRows = $conn->query("SELECT id, fee_head_title, category_type, amount FROM fee_invoice_items WHERE invoice_id = {$itemizedInvId} AND institution_id = {$t1Id} ORDER BY sort_order ASC")->fetch_all(MYSQLI_ASSOC);
@@ -378,6 +407,7 @@ try {
     }
     $stud2Id = (int)$t2StudStmt->insert_id;
     $studentIds[] = $stud2Id;
+    $addAdmission($t2Id, $stud2Id);
     $t2StudStmt->close();
 
     $feeService2 = new FeeService($conn, $t2Id, $s2Id);
@@ -410,7 +440,7 @@ try {
 
     // Test 11: Bulk Generation Itemization & Idempotency
     echo "\n--- Test 11: Bulk Invoice Generation Itemization ---\n";
-    $bulkFuture = '2026-11-20';
+    $bulkFuture = date('Y-m-d', strtotime('+14 days'));
     $bulkHeadId = (int)$catalogHeads[0]['id'];
     $bulkTemplate = $feeService1->saveStructure('Bulk Itemization Test Fee ' . $suffix, 28000.00, 'one-time', null, null, null, $adminEmail, 'General', '', $bulkHeadId);
     fee_heads_test_assert(($bulkTemplate['status'] ?? '') === 'success', "Bulk template creation failed: " . ($bulkTemplate['message'] ?? ''));
@@ -454,6 +484,13 @@ try {
         $in = implode(',', array_map('intval', $invoiceIds));
         $conn->query("DELETE FROM fee_invoice_items WHERE invoice_id IN ({$in})");
         $conn->query("DELETE FROM fee_invoices WHERE id IN ({$in})");
+    }
+    foreach ($institutionIds as $tenant) {
+        foreach (['student_admissions','departments','academic_classes'] as $table) {
+            $cleanup = $conn->prepare("DELETE FROM $table WHERE institution_id = ?");
+            $cleanup->bind_param('i', $tenant);
+            $cleanup->execute();
+        }
     }
     if (!empty($studentIds)) {
         $in = implode(',', array_map('intval', $studentIds));

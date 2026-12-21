@@ -116,12 +116,27 @@ try {
     sbte_assert(($saved['registration']['lifecycle_status']['key'] ?? '') === 'received', 'Returned form not yet forwarded is reported as REG Received');
     sbte_assert(count($saved['registration']['payments'] ?? []) === 2 && ($saved['registration']['payments'][1]['fee_type'] ?? '') === 'late_fee', 'A late fee round is stored after the primary registration fee');
 
+    $returned = ['registration_form_number'=>$registrationNumber,'form_issue_date'=>'2026-10-01',
+        'payments'=>$paymentEntries,'form_returned_date'=>'2026-10-04'];
+    foreach ([['payments'=>[]], ['revision'=>'stale'], ['form_returned_date'=>'']] as $invalid) {
+        sbte_assert($serviceA->save($studentIds['A'],$sessionIds['A'],$invalid+$returned,0,'dev_test@example.invalid')['status']==='error','Protect returned registration');
+    }
+    sbte_assert($serviceA->bulkForward([$studentIds['A']],$sessionIds['A'],date('Y-m-d',strtotime('+1 day')),0,'dev_test@example.invalid')['status']==='error','Reject future dispatch');
     $bulkForward = $serviceA->bulkForward([$studentIds['A']], $sessionIds['A'], '2026-10-05', 0, 'dev_test@example.invalid');
     sbte_assert(($bulkForward['status'] ?? '') === 'success' && ($bulkForward['sent_count'] ?? 0) === 1, 'Returned SBTE applications can be sent in bulk');
     sbte_assert(($serviceB->bulkForward([$studentIds['A']], $sessionIds['A'], '2026-10-05', 0, 'dev_test@example.invalid')['status'] ?? '') === 'error', 'Bulk SBTE dispatch fails closed across tenants');
     $saved = $serviceA->get($studentIds['A'], $sessionIds['A']);
     sbte_assert(($saved['registration']['total_fees'] ?? '') === '4500.00', 'SBTE progress can be completed in a later save');
     sbte_assert(($saved['registration']['lifecycle_status']['key'] ?? '') === 'sent', 'Completed lifecycle is reported as sent to SBTE');
+    sbte_assert($serviceA->save($studentIds['A'],$sessionIds['A'],$returned,0,'dev_test@example.invalid')['status']==='error','Stale save cannot undo dispatch');
+    $cohortUpdate=$conn->prepare('UPDATE students SET status=? WHERE institution_id=? AND id=?');
+    foreach (['inactive','graduated','suspended','active'] as $state) {
+        $cohortUpdate->bind_param('sii',$state,$institutionIds['A'],$studentIds['A']);
+        $cohortUpdate->execute();
+        $scope=['session_id'=>$sessionIds['A']];
+        sbte_assert(count($serviceA->buildReport($scope)['rows'])===(int)($state==='active')
+            && count($serviceA->buildReport(['cohort'=>'history']+$scope)['rows'])===1,'Active and historical registration cohorts');
+    }
     $statusCounts = $serviceA->getStatusCounts(['session' => $sessionIds['A'], 'status' => 'all']);
     sbte_assert(($statusCounts['sent'] ?? 0) === 1 && ($statusCounts['total'] ?? 0) === 1, 'SBTE summary counts the sent registration in the selected session');
     sbte_assert(array_key_exists('overdue', $statusCounts), 'SBTE dashboard summary includes overdue form returns');
@@ -185,6 +200,31 @@ try {
         'Academic registration received filter includes forms already forwarded to SBTE'
     );
 
+    sbte_assert($academicReceivedDirectory['sbte_counts']['received'] === 1, 'Academic card includes dispatched registrations');
+    $roster = new StudentService($conn, $institutionIds['A'], null, new DateTimeZone('Asia/Karachi'));
+    $base = ['session'=>'all', 'status'=>'all', 'context'=>'examination', 'limit'=>12];
+    $extra = $conn->prepare("INSERT INTO students (institution_id,session_id,roll_no,name,gender,status)
+        VALUES (?,?,?,'DEV_TEST extra','Other','active')");
+    for ($n=1; $n<=24; $n++) {
+        $roll = "DEV_TEST_{$suffix}_{$n}";
+        $extra->bind_param('iis',$institutionIds['A'],$sessionIds['A'],$roll);
+        $extra->execute();
+        $studentIds[] = $extra->insert_id;
+    }
+    $extra->close();
+    $last = $roster->getStudentsPaginated($base + ['page'=>3], [], false);
+    sbte_assert(count($last['students']) === 1 && $last['sbte_counts']['all'] === 25 && $last['total'] === 25,
+        'Count all students across pages');
+    $sent = $roster->getStudentsPaginated($base + ['sbte_status'=>'sent'], [], false);
+    sbte_assert($sent['total'] === 1 && $sent['sbte_counts']['sent'] === 1 && $sent['sbte_counts']['not_issued'] === 24
+        && $sent['sbte_counts']['all'] === 25, 'Status selection preserves counts for the other cards');
+    $matches = $roster->getStudentsPaginated($base + ['search_roll'=>'extra'], [], false);
+    sbte_assert($matches['sbte_counts']['all'] === 24 && $matches['sbte_counts']['sent'] === 0, 'Cards follow roster search');
+    $restricted = $roster->getStudentsPaginated($base, [], true);
+    sbte_assert(array_sum($restricted['sbte_counts']) === 0, 'No counts outside assigned programs');
+
+    require __DIR__.'/fixtures/sbte_corrections.php';
+
     $controller = file_get_contents(__DIR__ . '/../student_management/students.php') ?: '';
     $table = file_get_contents(__DIR__ . '/../student_management/views/students/student_table.php') ?: '';
     $exportModal = file_get_contents(__DIR__ . '/../student_management/views/students/modals/student_export_modal.php') ?: '';
@@ -224,12 +264,17 @@ try {
     sbte_assert(str_contains($reportView, 'search-input-wrapper w-100') && str_contains($reportView, 'sbteReportSearch'), 'SBTE report search enhancer is contained without breaking the filter grid');
     sbte_assert(str_contains($reportView, 'sbteReportPerPage') && str_contains($reportView, 'SBTE registration report pagination') && !str_contains($reportView, 'Showing the first'), 'SBTE report provides filter-preserving pagination and page-size controls');
     sbte_assert(str_contains($summaryController, "checkPermission('exam_students')") && str_contains($summaryView, 'Export Summary') && str_contains($summaryView, 'Sent Rate'), 'Technology and class summary has its own permission-gated page and export UI');
-    sbte_assert(str_contains($preview, "'sbte_registration_summary'") && str_contains($sidebar, 'sbte_registration_summary.php'), 'SBTE summary is available from the examination sidebar and its export is audited');
+    sbte_assert(str_contains($preview, "'sbte_registration_summary'") && str_contains($sidebar, 'sbte_registration_reports.php') && str_contains($reportView, 'sbte_registration_summary.php'), 'SBTE summary is available through Board Registration & Reports and its export is audited');
 
     echo "All SBTE registration workflow checks passed.\n";
 } finally {
     if ($institutionIds) {
         foreach ($institutionIds as $institutionId) {
+            foreach (['sbte_dispatch_corrections','audit_events','users'] as $tableName) {
+                $cleanup=$conn->prepare("DELETE FROM $tableName WHERE institution_id=?");
+                $cleanup->bind_param('i',$institutionId);
+                $cleanup->execute();
+            }
             $delete = $conn->prepare('DELETE FROM admin_logs WHERE institution_id = ?');
             if ($delete) { $delete->bind_param('i', $institutionId); $delete->execute(); $delete->close(); }
         }

@@ -62,6 +62,7 @@ if (isset($_POST['action'])) {
     if (ob_get_length()) ob_clean();
     header('Content-Type: application/json');
     $action = $_POST['action'];
+    requirePageAction('registration_builder', $action);
 
     if ($action === 'add_step') {
         echo json_encode(RegistrationService::addStep($conn, $inst_id, $_POST['title'] ?? '', $_POST['description'] ?? '', $userEmail));

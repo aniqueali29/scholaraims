@@ -459,8 +459,11 @@ class PerformanceService {
         
         if (!empty($studentSubjMetrics)) {
             $subjIds = array_keys($studentSubjMetrics);
-            $idList = implode(',', array_map('intval', $subjIds));
-            $s_res = $conn->query("SELECT id, subject_name FROM subjects WHERE institution_id = " . intval($institution_id) . " AND id IN ($idList)");
+            $idList = implode(',',array_fill(0,count($subjIds),'?'));
+            $subjects = $conn->prepare("SELECT id, subject_name FROM subjects WHERE institution_id = ? AND id IN ($idList)");
+            $subjects->bind_param(str_repeat('i',count($subjIds)+1),$institution_id,...$subjIds);
+            $subjects->execute();
+            $s_res = $subjects->get_result();
             $subjectNames = [];
             if ($s_res) {
                 while ($row = $s_res->fetch_assoc()) $subjectNames[$row['id']] = $row['subject_name'];
@@ -933,7 +936,7 @@ class PerformanceService {
                 $hwRes = $hwStmt->get_result();
                 while ($row = $hwRes->fetch_assoc()) {
                     $missedAssessments[] = [
-                        'type' => 'Homework',
+                        'type' => 'Assignment',
                         'title' => $row['title'],
                         'subject' => $row['subject_name'] ?? 'General',
                         'due_date' => $row['due_date']
@@ -1319,7 +1322,9 @@ class PerformanceService {
             }
             
             $failedSubjects = 0;
+            $assessedSubjects = 0;
             foreach ($subjMet as $sub => $sm) {
+                if ($sm['subject_academic_average'] !== null) $assessedSubjects++;
                 if ($sm['subject_academic_average'] !== null && $sm['subject_academic_average'] < AcademicRiskService::SCHOLARAIMS_BASELINE_PASS_MARK) {
                     $failedSubjects++;
                 }
@@ -1348,11 +1353,14 @@ class PerformanceService {
                 $row['grade_class'] = 'grade-muted';
             }
             
+            $row['assessed_subjects_count'] = $assessedSubjects;
+            $row['failed_subjects_count'] = $failedSubjects;
             $riskStats = [
                 'academic_average' => $metrics['academic_average'],
                 'academic_data_available' => $metrics['assessment_coverage'] > 0,
                 'graded_assessment_count' => 0, // Fallback if missing
-                'failed_subjects' => $failedSubjects,
+                'failed_subjects_count' => $failedSubjects,
+                'assessed_subjects_count' => $assessedSubjects,
                 'attendance_data_available' => false // attendance not fetched yet in bulk history
             ];
             $riskEvaluation = AcademicRiskService::evaluateStudentRisk($riskStats, $riskSettings);
@@ -1869,25 +1877,11 @@ class PerformanceService {
     /**
      * Get complete student performance overview including exam history, subject averages, and weighted composite KPIs
      */
-    public static function getStudentPerformanceOverview(mysqli $conn, int $student_id): array {
-        // 1. Get Student Class and Scope Context
-        $class_name = 'Class';
-        $institution_id = 0;
-        $student_session = 1;
-        $stmt = $conn->prepare("SELECT institution_id FROM students WHERE id = ?");
-        if ($stmt) {
-            $stmt->bind_param("i", $student_id);
-            $stmt->execute();
-            if ($row = $stmt->get_result()->fetch_assoc()) {
-                $institution_id = (int)($row['institution_id'] ?? 0);
-            }
-            $stmt->close();
-        }
+    public static function getStudentPerformanceOverview(mysqli $conn, int $student_id, int $institution_id): array {
         $student = $institution_id > 0 ? self::getStudentDossierProfile($conn, $student_id, $institution_id) : null;
-        if ($student) {
-            $class_name = $student['class_name'] ?? 'Class';
-            $student_session = (int)($student['session_id'] ?? 1);
-        }
+        if (!$student) throw new DomainException('Student unavailable in this institution.');
+        $class_name = $student['class_name'] ?? 'Class';
+        $student_session = (int)($student['session_id'] ?? 1);
 
         // 2. Fetch exam records
         $exams = [];

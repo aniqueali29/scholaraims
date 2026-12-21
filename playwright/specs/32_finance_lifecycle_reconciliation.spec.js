@@ -289,25 +289,21 @@ test.describe('Phase 4.3 — Finance Lifecycle & Fee Reconciliation', () => {
 
     // Try overpaying: set huge amount
     const amountInput = modal.locator('#payAmount');
+    await modal.locator('[data-method="cash" i]').click();
     await amountInput.fill('999999999');
 
     const submitBtn = modal.locator('button[type="submit"]');
     await submitBtn.click();
 
-    // Verify toast error is surfaced
-    await expect(page.locator('.toast, .sa-toast, #toast-container, .alert-danger')).toBeVisible({ timeout: 8000 });
-    // Modal stays open or rejects overpayment
-    expect(page.url()).toMatch(/(fee_invoices\.php|invoices)/);
-
-    // Now record a valid small partial payment
+    await expect(modal).toBeVisible();
+    await expect(modal).toContainText('This amount exceeds the selected voucher balance');
+    await expect(modal.getByPlaceholder('6-digit code')).toBeVisible();
     await amountInput.fill('150.00');
-    // Select cash method
-    const cashCard = modal.locator('.method-card').first();
-    await cashCard.click();
-
+    const recorded = page.waitForResponse(r => r.request().postData()?.includes('record_payment'));
     await submitBtn.click();
-    // Toast notification appears
-    await expect(page.locator('.toast, .sa-toast, #toast-container').first()).toBeVisible({ timeout: 8000 });
+    const result = await (await recorded).json();
+    expect(result.status, result.message).toBe('success');
+    await expect(modal).toBeHidden();
 
     errorMonitor.assertNoErrors('32.07 Payment Overpayment Guard');
   });
@@ -323,23 +319,19 @@ test.describe('Phase 4.3 — Finance Lifecycle & Fee Reconciliation', () => {
     await page.goto(`student_management/index.php?module=fee_invoices.php&q_inv=${encodeURIComponent(prefix)}&f_sess=all`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('.finance-container')).toBeVisible({ timeout: 15000 });
 
-    // Open Student Ledger for the fixture student
-    const invoiceRow = page.locator('.invoice-row.invoice-installment-child').first();
-    const summaryToggle = page.locator('.invoice-installment-toggle').first();
-    if (await summaryToggle.isVisible().catch(() => false)) {
-      await summaryToggle.click();
-    }
-    await invoiceRow.locator('.invoice-btn-more').click();
-    const ledgerBtn = invoiceRow.locator('button[data-fee-action="open-ledger"]');
-    await expect(ledgerBtn).toBeVisible({ timeout: 8000 });
+    const paidRow = page.locator('tr').filter({hasText: prefix + 'Student_03'}).first();
+    await paidRow.locator('.invoice-btn-more').first().click();
+    const ledgerBtn = paidRow.locator('button[data-fee-action="open-ledger"]').first();
     await ledgerBtn.click();
 
     const ledgerModal = page.locator('#ledgerModal');
     await expect(ledgerModal).toBeVisible({ timeout: 8000 });
 
-    // Check if any payment exists in ledger
+    await ledgerModal.locator('#ledgerPaymentsTab').click();
+    await expect(ledgerModal.locator('#tab-payments [data-fee-action="void-payment"]')).toHaveCount(2);
     const voidBtn = page.locator('button[data-fee-action="void-payment"]').first();
-    if (await voidBtn.isVisible({ timeout: 4000 }).catch(() => false)) {
+    await expect(voidBtn).toBeVisible();
+    {
       await voidBtn.click();
 
       // smartConfirm dialog appears
@@ -391,36 +383,19 @@ test.describe('Phase 4.3 — Finance Lifecycle & Fee Reconciliation', () => {
     errorMonitor.assertNoErrors('32.09 Print Security Guards');
   });
 
-  test('32.10: Fee reports tab renders filters and updates cleanly on date and status change', async ({ page }) => {
+  test('32.10: Fee reports tab renders filters and updates cleanly on daily cash date change', async ({ page }) => {
     test.skip(!credentials.accountant?.email || !credentials.accountant?.password, 'Accountant test credentials not configured');
 
     const errorMonitor = new ErrorMonitor(page);
     const auth = new AuthHelper(page);
     await auth.login(credentials.accountant.email, credentials.accountant.password);
 
-    await page.goto('student_management/index.php?module=fee_reports.php', { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('#reportFilterForm')).toBeVisible({ timeout: 15000 });
-
-    // Assert inputs and filter buttons render
-    await expect(page.locator('[data-tour="reports-quick-filters"], .filter-btn').first()).toBeVisible();
-    await expect(page.locator('#startDate')).toBeAttached();
-    await expect(page.locator('#endDate')).toBeAttached();
-
-    // Click quick preset button (e.g. This Month or Custom)
-    const monthPreset = page.locator('button[data-fee-reports-filter="this_month"]');
-    if (await monthPreset.isVisible().catch(() => false)) {
-      await monthPreset.click();
-      await page.waitForTimeout(300);
-    }
-
-    // Submit filter form
-    const submitBtn = page.locator('#reportFilterForm button[type="submit"]');
-    await submitBtn.click();
-    await page.waitForLoadState('domcontentloaded');
-
-    // Confirm reports view rendered cleanly without errors
-    await expect(page.locator('#reportFilterForm')).toBeVisible();
-
+    await page.goto('fee-reports/daily-cash');
+    await expect(page.locator('#dailyCashFilterForm')).toBeVisible();
+    await page.locator('#dailyFilterDate').fill('2026-01-14');
+    await page.locator('#dailyFilterSubmitBtn').click();
+    await expect(page).toHaveURL(/daily_date=2026-01-14/);
+    await expect(page.locator('#dailyCashTable')).toBeVisible();
     errorMonitor.assertNoErrors('32.10 Fee Reports Filters');
   });
 });

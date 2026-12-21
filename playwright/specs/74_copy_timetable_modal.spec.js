@@ -20,6 +20,7 @@ test('copy timetable modal is wide, viewport-bound, and internally scrollable', 
   await expect(footer).toBeVisible();
   await expect(footer.locator('.js-submit-copy')).toBeVisible();
 
+  await dialog.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
   const desktopBox = await dialog.boundingBox();
   expect(desktopBox).not.toBeNull();
   expect(desktopBox.width).toBeGreaterThanOrEqual(850);
@@ -36,6 +37,7 @@ test('copy timetable modal is wide, viewport-bound, and internally scrollable', 
   await expect(footer).toBeVisible();
   await expect(footer.locator('.btn-modal-cancel')).toBeVisible();
 
+  await dialog.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
   const mobileBox = await dialog.boundingBox();
   expect(mobileBox).not.toBeNull();
   expect(mobileBox.x).toBeGreaterThanOrEqual(0);

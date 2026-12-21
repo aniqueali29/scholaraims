@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../connection/db_config.php';
+$conn->query("SET time_zone = '" . date('P') . "'");
 require_once __DIR__ . '/../includes/QuizService.php';
 require_once __DIR__ . '/../includes/PreviewService.php';
 require_once __DIR__ . '/../includes/PerformanceService.php';
@@ -591,23 +592,36 @@ try {
     $shadowImportKey = 'E2E_TEST_QUIZ_SHADOW_' . $suffix;
     $shadowAdmissionStmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, department_id, technology_id, academic_class_id, class_name, section, admission_type, shift, status, admission_date, legacy_import_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'B', 'regular', 'Morning', 'active', CURDATE(), ?)");
     $shadowAdmissionStmt->bind_param('iisiiiiss', $firstInstitutionId, $canonicalStudentId, $shadowAdmissionRoll, $canonicalSessionId, $departmentIds[0], $technologyIds[0], $canonicalClassId, $className, $shadowImportKey);
-    quiz_assert($shadowAdmissionStmt->execute(), 'Could not create overlapping active-admission fixture.');
-    $shadowAdmissionId = (int)$shadowAdmissionStmt->insert_id;
-    $admissionIds[] = $shadowAdmissionId;
-    $shadowAdmissionStmt->close();
-    $canonicalPreview = $canonicalSessionService->getAudiencePreview([
-        'class_name' => $className,
-        'section' => 'A',
-        'session_id' => $canonicalSessionId,
-        'department_id' => $departmentIds[0],
-        'technology_id' => $technologyIds[0],
-    ]);
-    quiz_assert(($canonicalPreview['success'] ?? true) === false, 'Audience preview counted an older active admission instead of the canonical latest admission.');
-    $shadowSections = $canonicalSessionService->getClassSections();
-    quiz_assert(!(bool)array_filter($shadowSections, static fn(array $row): bool => ($row['class_name'] ?? '') === $className
-        && ($row['section'] ?? '') === 'A'
-        && (int)($row['technology_id'] ?? 0) === $technologyIds[0]), 'Class/section selector exposed an older non-canonical active admission.');
-    quiz_assert($conn->query("DELETE FROM student_admissions WHERE id = {$shadowAdmissionId} AND institution_id = {$firstInstitutionId}") === true, 'Could not remove overlapping active-admission fixture.');
+    try {
+        $overlapInserted = $shadowAdmissionStmt->execute();
+    } catch (mysqli_sql_exception $e) {
+        if (!in_array($e->getCode(), [1062, 1644], true)) throw $e;
+        $overlapInserted = false;
+    }
+    if (!$overlapInserted) {
+        quiz_assert(($shadowAdmissionStmt->errno === 1062 && str_contains($shadowAdmissionStmt->error, 'uq_sa_one_active_student'))
+            || ($shadowAdmissionStmt->errno === 1644 && $shadowAdmissionStmt->error === 'Student already has an active admission'),
+            'Expected the active admission uniqueness constraint to reject the overlap.');
+        $shadowAdmissionStmt->close();
+    } else {
+        // Legacy schemas may still permit overlapping admissions.
+        $shadowAdmissionId = (int)$shadowAdmissionStmt->insert_id;
+        $admissionIds[] = $shadowAdmissionId;
+        $shadowAdmissionStmt->close();
+        $canonicalPreview = $canonicalSessionService->getAudiencePreview([
+            'class_name' => $className,
+            'section' => 'A',
+            'session_id' => $canonicalSessionId,
+            'department_id' => $departmentIds[0],
+            'technology_id' => $technologyIds[0],
+        ]);
+        quiz_assert(($canonicalPreview['success'] ?? true) === false, 'Audience preview counted an older active admission instead of the canonical latest admission.');
+        $shadowSections = $canonicalSessionService->getClassSections();
+        quiz_assert(!(bool)array_filter($shadowSections, static fn(array $row): bool => ($row['class_name'] ?? '') === $className
+            && ($row['section'] ?? '') === 'A'
+            && (int)($row['technology_id'] ?? 0) === $technologyIds[0]), 'Class/section selector exposed an older non-canonical active admission.');
+        quiz_assert($conn->query("DELETE FROM student_admissions WHERE id = {$shadowAdmissionId} AND institution_id = {$firstInstitutionId}") === true, 'Could not remove overlapping active-admission fixture.');
+    }
     $canonicalSections = $canonicalSessionService->getClassSections();
     quiz_assert((bool)array_filter($canonicalSections, static fn(array $row): bool => ($row['class_name'] ?? '') === $className
         && ($row['section'] ?? '') === 'A'

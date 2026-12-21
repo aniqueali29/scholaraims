@@ -36,6 +36,7 @@ function cleanup(mysqli $conn, int $institutionId, string $prefix): void {
     $stmt->execute();
     $stmt->close();
 
+    $conn->prepare('DELETE FROM academic_class_sections WHERE institution_id = ? AND class_name LIKE ?')->execute([$institutionId, $prefix . '%']);
     $stmt = $conn->prepare('DELETE FROM academic_classes WHERE institution_id = ? AND class_name LIKE ?');
     $stmt->bind_param('is', $institutionId, $like);
     $stmt->execute();
@@ -125,6 +126,7 @@ foreach ([$mainClass, $conflictClass] as $className) {
     $stmt->bind_param('is', $institutionId, $className);
     if (!$stmt->execute()) fail('Could not create timetable class fixture: ' . $stmt->error);
     $classIds[$className] = (int)$stmt->insert_id;
+    $conn->prepare("INSERT INTO academic_class_sections (institution_id,class_name,section,is_active) VALUES (?,?,'A',1)")->execute([$institutionId,$className]);
     $stmt->close();
 }
 $subjects = [];

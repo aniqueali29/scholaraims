@@ -95,37 +95,25 @@ test.describe('Phase 4.4 Track 4.4.1 — Attendance Engines & Verification', () 
     await expect(page.locator('#offlineDeviceName')).toBeVisible();
     await page.evaluate(() => {
       document.getElementById('offlineAttendanceApp')?.addEventListener('click', event => event.preventDefault(), { once: true });
-      window.dispatchEvent(new CustomEvent('attendance-offline-status', { detail: { online: true, pending: 0, failed: 1 } }));
+      window.dispatchEvent(new CustomEvent('attendance-offline-status', { detail: { online: true, pending: 0, review: 1 } }));
     });
     await expect(page.locator('#offlineAttendanceStatus')).toContainText('1 need review');
     await page.locator('#offlineAttendanceStatus').click();
     await expect(page.locator('#offlineAttendanceApp')).toHaveAttribute('href', /#needs-review$/);
-    await page.evaluate(() => window.dispatchEvent(new CustomEvent('attendance-offline-status', { detail: { online: true, pending: 0, failed: 0 } })));
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('attendance-offline-status', { detail: { online: true, pending: 0, review: 0 } })));
     await page.locator('#settingsModal .cg-absolute-close').click();
     await expect(page.locator('#settingsModal')).not.toBeVisible();
 
     await context.setOffline(true);
     const input = page.locator('#qrInput');
-    await input.fill(fixture.rollNo);
+    await input.fill(process.env.E2E_KIOSK_ROLL || fixture.rollNo);
     await input.press('Enter');
 
     await expect(page.locator('#scanResultMsg')).toContainText('Saved safely on this device', { timeout: 10000 });
     await page.locator('[data-bs-target="#settingsModal"]').click();
     await page.locator('#cg-tab-hardware-btn').click();
     await expect(page.locator('#offlineAttendanceStatus')).toContainText('Offline • 1 saved', { timeout: 10000 });
-    const queued = await page.evaluate(async () => {
-      const contextData = window.kioskOfflineContext;
-      const dbName = `scholaraims-attendance-${Number(contextData.institutionId)}-${Number(contextData.sessionId)}`;
-      return new Promise((resolve, reject) => {
-        const open = indexedDB.open(dbName, 1);
-        open.onerror = () => reject(open.error);
-        open.onsuccess = () => {
-          const count = open.result.transaction('scans', 'readonly').objectStore('scans').count();
-          count.onerror = () => reject(count.error);
-          count.onsuccess = () => resolve(count.result);
-        };
-      });
-    });
+    const queued = await page.evaluate(async () => (await window.SAOfflineAttendance.getPendingScans()).length);
     expect(queued).toBe(1);
   });
 

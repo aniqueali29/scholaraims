@@ -48,6 +48,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     }
 
     $action = $_POST['action'];
+    requirePageAction('library_books', $action);
 
     if ($action === 'download_import_template') {
         LibraryService::downloadBooksCsvTemplate();

@@ -210,4 +210,4 @@ function getTestCredentials() {
   };
 }
 
-module.exports = { AuthHelper, getTestCredentials };
+module.exports = { AuthHelper, getTestCredentials, generateTotp };

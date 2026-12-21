@@ -1,9 +1,18 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
 const { ErrorMonitor } = require('../helpers/error-monitor');
-const { AuthHelper } = require('../helpers/auth.helper');
+const { AuthHelper, generateTotp } = require('../helpers/auth.helper');
 
-const RELEASE_BASE = 'http://localhost/scholaraims_release_installer_440rc1/';
+const RELEASE_BASE = process.env.RELEASE_TEST_HOME || '';
+test.use({ trace: 'off', video: 'off', screenshot: 'off' });
+test.beforeEach(() => {
+  test.skip(!RELEASE_BASE, 'Requires an explicitly isolated release installation');
+  expect(RELEASE_BASE).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/scholaraims\/$/);
+  expect(process.env.DB_NAME).toMatch(/^DEV_TEST_exam_[a-z0-9]+_install$/i);
+  expect(process.env.DB_USER).toMatch(/^DEV_TEST_/i);
+  expect(Number(process.env.DB_PORT)).toBeGreaterThan(1024);
+  expect(Number(process.env.DB_PORT)).not.toBe(3306);
+});
 const adminCredentials = {
   email: 'release_admin_440rc1@scholaraims.test',
   password: process.env.RELEASE_TEST_ADMIN_PASSWORD || ''
@@ -17,13 +26,28 @@ const installerLicense = {
 /**
  * Helper: Login to fresh installation using newly created installer admin
  */
+let releaseSecret = "";
 async function loginAsReleaseAdmin(page) {
   const auth = new AuthHelper(page);
   await page.goto(`${RELEASE_BASE}auth/login.php`, { waitUntil: 'domcontentloaded' });
-  await auth.login(adminCredentials.email, adminCredentials.password, '/student_management', `${RELEASE_BASE}auth/login.php`);
+  if (!releaseSecret) {
+    await page.fill('#exampleInputEmail1', adminCredentials.email);
+    await page.fill('#exampleInputPassword1', adminCredentials.password);
+    await auth.solveMathCaptcha();
+    await page.click('#loginSubmit');
+    await page.waitForURL(/setup_2fa/);
+    releaseSecret = (await page.locator('.secret-key').innerText()).trim();
+    await page.fill('#twoFactorCode', generateTotp(releaseSecret));
+    await page.getByRole('button', { name: /Enable two-factor security/ }).click();
+    await expect(page.locator('body')).toContainText('Authentication is now ENABLED');
+    await page.goto(RELEASE_BASE + 'dashboard');
+    return;
+  }
+  process.env.E2E_ADMIN_TOTP_SECRET = releaseSecret;
+  await auth.login(adminCredentials.email, adminCredentials.password, '/dashboard', `${RELEASE_BASE}auth/login.php`);
 }
 
-test.describe.serial('ScholarAIMS v4.4.0-rc1 Customer-Facing Installer & Post-Install Browser Validation', () => {
+test.describe.serial('ScholarAIMS Customer-Facing Installer & Post-Install Browser Validation', () => {
 
   test('Phase C: Complete the real customer-facing installer wizard', async ({ page }) => {
     test.setTimeout(180000);
@@ -35,12 +59,12 @@ test.describe.serial('ScholarAIMS v4.4.0-rc1 Customer-Facing Installer & Post-In
     const response = await page.goto(`${RELEASE_BASE}install/index.php`, { waitUntil: 'domcontentloaded' });
     expect(response?.status()).toBe(200);
     await expect(page.locator('#freshForm')).toBeVisible();
-    await expect(page.locator('body')).toContainText('v4.4.0-rc1');
+    await expect(page.locator('body')).toContainText('v' + process.env.RELEASE_TEST_VERSION);
 
-    await page.locator('#db_host').fill('localhost');
-    await page.locator('#db_name').fill('scholaraims_release_installer_440rc1');
-    await page.locator('#db_user').fill('root');
-    await page.locator('#db_pass').fill('');
+    await page.locator('#db_host').fill('127.0.0.1:' + process.env.DB_PORT);
+    await page.locator('#db_name').fill(process.env.DB_NAME);
+    await page.locator('#db_user').fill(process.env.DB_USER);
+    await page.locator('#db_pass').fill(process.env.DB_PASS);
     await page.locator('#btnTestDb').click();
     await expect(page.locator('#dbStatusPill')).toContainText('Connected!', { timeout: 15000 });
 

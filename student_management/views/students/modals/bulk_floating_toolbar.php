@@ -5,14 +5,14 @@
  */
 ?>
 <!-- Floating Bulk Action Toolbar -->
-<?php if (!empty($can_change_student_status) || (!empty($is_examination_context) && !empty($can_manage_examination_students)) || !empty($can_delete_students)): ?>
+<?php if (!empty($can_change_student_status) || (!empty($is_examination_context) && !empty($can_manage_examination_students) && checkPermission('sbte_forward')) || !empty($can_delete_students)): ?>
 <div id="bulkFloatingToolbar">
     <?php if (!empty($can_change_student_status)): ?>
     <button type="button" id="floatBtnStatus" class="btn btn-warning btn-sm rounded-pill px-4">
         <i class="fas fa-user-shield me-1"></i> Status
     </button>
     <?php endif; ?>
-    <?php if (!empty($is_examination_context) && !empty($can_manage_examination_students)): ?>
+    <?php if (!empty($is_examination_context) && !empty($can_manage_examination_students) && checkPermission('sbte_forward')): ?>
     <button type="button" id="floatBtnSbte" class="btn btn-primary btn-sm rounded-pill px-4">
         <i class="fas fa-paper-plane me-1"></i> <span id="floatSbteText">Send to SBTE</span>
     </button>

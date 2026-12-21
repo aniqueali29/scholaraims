@@ -17,6 +17,8 @@ require_once __DIR__ . '/email_service.php';
 require_once __DIR__ . '/AdmissionPaymentGateService.php';
 require_once __DIR__ . '/FeeSettingsService.php';
 require_once __DIR__ . '/FeeInvoiceService.php';
+require_once __DIR__ . '/PaymentChannelPolicyService.php';
+require_once __DIR__ . '/PaymentReferenceService.php';
 
 class AdmissionFormVoucherService {
     private mysqli $conn;
@@ -45,6 +47,35 @@ class AdmissionFormVoucherService {
             throw new DomainException('Received date cannot be in the future.');
         }
         return $value;
+    }
+
+    private function assertPaymentSourceMutable(int $voucherId, ?string $paymentMethod = null): void {
+        if ($paymentMethod === 'online_gateway') {
+            throw new DomainException('This admission form was paid from authenticated provider evidence and cannot be changed here. Use the dedicated audited provider correction workflow.');
+        }
+
+        $stmt = $this->conn->prepare("SELECT 1
+            FROM admission_form_bank_claims c
+            WHERE c.institution_id=? AND c.voucher_id=? AND c.status='verified'
+            UNION ALL
+            SELECT 1
+            FROM fee_bank_scroll_rows br
+            WHERE br.institution_id=? AND br.matched_admission_form_voucher_id=? AND br.match_status IN ('posted','resolved')
+            LIMIT 1");
+        if (!$stmt) throw new RuntimeException('Unable to verify the admission-form payment source.');
+        $stmt->bind_param(
+            'iiii',
+            $this->institutionId,
+            $voucherId,
+            $this->institutionId,
+            $voucherId
+        );
+        $stmt->execute();
+        $finalEvidence = $stmt->get_result()->num_rows > 0;
+        $stmt->close();
+        if ($finalEvidence) {
+            throw new DomainException('This admission-form payment is linked to final provider or bank evidence and cannot be changed here. Reverse the source through its dedicated audited workflow first.');
+        }
     }
 
     private function buildListWhere(array $filters, string &$types, array &$params): array {
@@ -584,6 +615,39 @@ class AdmissionFormVoucherService {
         return $voucherNo;
     }
 
+    private function normalizeRecoveryVoucherInput(array $data): array {
+        $input = [
+            'number' => strtoupper(trim((string)($data['voucher_no'] ?? ''))),
+            'name' => trim((string)($data['candidate_name'] ?? '')),
+            'father' => trim((string)($data['father_name'] ?? '')),
+            'reference' => trim((string)($data['evidence_reference'] ?? '')),
+            'reason' => trim((string)($data['reason'] ?? '')),
+            'session_id' => (int)($data['session_id'] ?? 0),
+            'technology_id' => (int)($data['technology_id'] ?? 0),
+            'amount' => filter_var($data['amount'] ?? null, FILTER_VALIDATE_FLOAT),
+            'issue_date' => trim((string)($data['issue_date'] ?? '')),
+            'due_date' => trim((string)($data['due_date'] ?? '')),
+        ];
+        $input['technology_id'] = $input['technology_id'] > 0 ? $input['technology_id'] : null;
+        if (!preg_match('/^V-[0-9]{1,12}$/', $input['number']) || $input['name'] === '' || mb_strlen($input['name']) > 150
+            || mb_strlen($input['father']) > 150 || $input['reference'] === '' || mb_strlen($input['reference']) > 100
+            || mb_strlen($input['reason']) < 10 || mb_strlen($input['reason']) > 500 || $input['amount'] === false || $input['amount'] <= 0
+            || !$this->belongsToInstitution('academic_sessions', $input['session_id'])
+            || ($input['technology_id'] !== null && !$this->technologyBelongsToInstitution($input['technology_id']))) {
+            throw new DomainException('Enter the printed voucher, candidate, amount, session, evidence reference and correction reason.');
+        }
+        foreach ([$input['issue_date'], $input['due_date']] as $date) {
+            $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $date, $this->instTz);
+            if (!$parsed || $parsed->format('Y-m-d') !== $date) {
+                throw new DomainException('Enter valid issue and due dates from the paper voucher.');
+            }
+        }
+        if ($input['due_date'] < $input['issue_date'] || $input['issue_date'] > (new DateTimeImmutable('today', $this->instTz))->format('Y-m-d')) {
+            throw new DomainException('Check the original issue and due dates.');
+        }
+        return $input;
+    }
+
     public function create(array $data, string $createdBy): array {
         $candidateName = substr(trim((string)($data['candidate_name'] ?? '')), 0, 150);
         if ($candidateName === '') {
@@ -659,7 +723,25 @@ class AdmissionFormVoucherService {
             $id = (int)$stmt->insert_id;
             $stmt->close();
 
-            $voucherNo = $this->allocateVoucherNo($sessionId, $issueDate, $id);
+            $voucherNo = '';
+            for ($attempt = 0; $attempt < 100; $attempt++) {
+                $candidate = $this->allocateVoucherNo($sessionId, $issueDate, $id);
+                $numberCheck = $this->conn->prepare('SELECT 1 FROM admission_form_vouchers WHERE institution_id = ? AND voucher_no = ? LIMIT 1');
+                if (!$numberCheck) {
+                    throw new RuntimeException($this->conn->error);
+                }
+                $numberCheck->bind_param('is', $this->institutionId, $candidate);
+                $numberCheck->execute();
+                $alreadyUsed = (bool)$numberCheck->get_result()->fetch_row();
+                $numberCheck->close();
+                if (!$alreadyUsed) {
+                    $voucherNo = $candidate;
+                    break;
+                }
+            }
+            if ($voucherNo === '') {
+                throw new RuntimeException('Unable to allocate an unused admission form voucher number.');
+            }
             $upd = $this->conn->prepare("UPDATE admission_form_vouchers SET voucher_no = ? WHERE id = ? AND institution_id = ?");
             if (!$upd) {
                 throw new RuntimeException($this->conn->error);
@@ -684,33 +766,14 @@ class AdmissionFormVoucherService {
 
     /** Restore the printed identity of a deleted form voucher as a locked historical record. */
     public function recoverDeleted(array $data, string $actor): array {
-        $number = strtoupper(trim((string)($data['voucher_no'] ?? '')));
-        $name = trim((string)($data['candidate_name'] ?? ''));
-        $father = trim((string)($data['father_name'] ?? ''));
-        $reference = trim((string)($data['evidence_reference'] ?? ''));
-        $reason = trim((string)($data['reason'] ?? ''));
-        $sessionId = (int)($data['session_id'] ?? 0);
-        $technologyId = (int)($data['technology_id'] ?? 0);
-        $technologyId = $technologyId > 0 ? $technologyId : null;
-        $amount = filter_var($data['amount'] ?? null, FILTER_VALIDATE_FLOAT);
-        $issueDate = trim((string)($data['issue_date'] ?? ''));
-        $dueDate = trim((string)($data['due_date'] ?? ''));
-        if (!preg_match('/^V-[0-9]{1,12}$/', $number) || $name === '' || mb_strlen($name) > 150
-            || mb_strlen($father) > 150 || $reference === '' || mb_strlen($reference) > 100
-            || mb_strlen($reason) < 10 || mb_strlen($reason) > 500 || $amount === false || $amount <= 0
-            || !$this->belongsToInstitution('academic_sessions', $sessionId)
-            || ($technologyId !== null && !$this->technologyBelongsToInstitution($technologyId))) {
-            return ['status' => 'error', 'message' => 'Enter the printed voucher, candidate, amount, session, evidence reference and correction reason.'];
+        try {
+            $input = $this->normalizeRecoveryVoucherInput($data);
+        } catch (DomainException $e) {
+            return ['status' => 'error', 'message' => $e->getMessage()];
         }
-        foreach ([$issueDate, $dueDate] as $date) {
-            $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $date, $this->instTz);
-            if (!$parsed || $parsed->format('Y-m-d') !== $date) {
-                return ['status' => 'error', 'message' => 'Enter valid issue and due dates from the paper voucher.'];
-            }
-        }
-        if ($dueDate < $issueDate || $issueDate > (new DateTimeImmutable('today', $this->instTz))->format('Y-m-d')) {
-            return ['status' => 'error', 'message' => 'Check the original issue and due dates.'];
-        }
+        ['number' => $number, 'name' => $name, 'father' => $father, 'reference' => $reference,
+            'reason' => $reason, 'session_id' => $sessionId, 'technology_id' => $technologyId,
+            'amount' => $amount, 'issue_date' => $issueDate, 'due_date' => $dueDate] = $input;
 
         $this->conn->begin_transaction();
         try {
@@ -811,6 +874,113 @@ class AdmissionFormVoucherService {
         }
         return ['status' => 'success', 'id' => $recovered['id'], 'message' =>
             "Voucher {$data['voucher_no']} recovered and its original receipt reconciled. It remains locked from collection and admission."];
+    }
+
+    /** Reconstruct a paid voucher lost after a verified database restore, without weakening deleted-record recovery. */
+    public function recoverDatabaseRestorePaid(array $data, string $actor, int $actorId): array {
+        if ($actorId <= 0 || ($data['retained_confirmed'] ?? '') !== '1') {
+            return ['status' => 'error', 'message' => 'Finance must verify the retained payment before disaster recovery.'];
+        }
+        try {
+            $input = $this->normalizeRecoveryVoucherInput($data);
+            $receivedDate = $this->validatePaymentDate((string)($data['received_date'] ?? ''));
+        } catch (DomainException $e) {
+            return ['status' => 'error', 'message' => $e->getMessage()];
+        }
+        if ($input['technology_id'] === null) {
+            return ['status' => 'error', 'message' => 'Select the verified program for an admission-eligible recovery.'];
+        }
+        $paymentReference = trim((string)($data['deposit_reference'] ?? ''));
+        $paymentReason = trim((string)($data['payment_reason'] ?? ''));
+        $method = PaymentMethodService::normalize((string)($data['payment_method'] ?? ''));
+        if (mb_strlen($paymentReference) < 5 || mb_strlen($paymentReference) > 100
+            || mb_strlen($paymentReason) < 10 || mb_strlen($paymentReason) > 500
+            || !PaymentMethodService::isAllowed($method) || $method === 'online_gateway') {
+            return ['status' => 'error', 'message' => 'Enter the verified original payment method, reference and correction reason.'];
+        }
+        if ($receivedDate < $input['issue_date']) {
+            return ['status' => 'error', 'message' => 'Receipt date cannot precede the printed voucher issue date.'];
+        }
+
+        $this->conn->begin_transaction();
+        try {
+            $check = $this->conn->prepare('SELECT id FROM admission_form_vouchers WHERE institution_id = ? AND voucher_no = ? LIMIT 1 FOR UPDATE');
+            $check->bind_param('is', $this->institutionId, $input['number']);
+            $check->execute();
+            $existing = $check->get_result()->fetch_assoc();
+            $check->close();
+            if ($existing) throw new DomainException('That voucher number already exists. No record was changed.');
+
+            $auditLike = '%' . $input['number'] . '%';
+            $auditCheck = $this->conn->prepare("SELECT id FROM admin_logs WHERE institution_id = ?
+                AND action IN ('ADMISSION_FORM_VOUCHER_CREATE','ADMISSION_FORM_VOUCHER_DELETE')
+                AND details LIKE ? LIMIT 1 FOR UPDATE");
+            $auditCheck->bind_param('is', $this->institutionId, $auditLike);
+            $auditCheck->execute();
+            $hasOriginalAudit = (bool)$auditCheck->get_result()->fetch_assoc();
+            $auditCheck->close();
+            if ($hasOriginalAudit) {
+                throw new DomainException('Original voucher audit exists. Use the ordinary deleted-voucher recovery instead.');
+            }
+
+            $ledgerSuffix = '% - ' . $input['number'];
+            $descriptionLike = '% for ' . $input['number'] . '%';
+            $postingCheck = $this->conn->prepare("SELECT av.id FROM accounting_vouchers av
+                WHERE av.institution_id = ? AND av.status = 'posted'
+                  AND (av.description LIKE ? OR EXISTS (
+                      SELECT 1 FROM accounting_ledger_entries ale
+                      WHERE ale.institution_id = av.institution_id AND ale.voucher_id = av.id
+                        AND ale.description LIKE ?
+                  )) LIMIT 1 FOR UPDATE");
+            $postingCheck->bind_param('iss', $this->institutionId, $descriptionLike, $ledgerSuffix);
+            $postingCheck->execute();
+            $hasPosting = (bool)$postingCheck->get_result()->fetch_assoc();
+            $postingCheck->close();
+            if ($hasPosting) throw new DomainException('Accounting already references this printed voucher. Finance must investigate before recovery.');
+
+            $token = bin2hex(random_bytes(24));
+            $notes = mb_substr('Database restore recovery; evidence: ' . $input['reference'], 0, 255);
+            $insert = $this->conn->prepare("INSERT INTO admission_form_vouchers
+                (institution_id, session_id, technology_id, voucher_no, token, candidate_name, candidate_name_at_issue,
+                 father_name, amount, issue_date, due_date, notes, legacy_source, is_historical,
+                 status, workflow_status, created_by)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'database_restore_recovery', 0, 'unpaid', 'form_issued', ?)");
+            $insert->bind_param('iiisssssdssss', $this->institutionId, $input['session_id'], $input['technology_id'],
+                $input['number'], $token, $input['name'], $input['name'], $input['father'], $input['amount'],
+                $input['issue_date'], $input['due_date'], $notes, $actor);
+            if (!$insert->execute()) throw new RuntimeException('Unable to reconstruct the missing voucher.');
+            $newId = (int)$insert->insert_id;
+            $insert->close();
+
+            $paymentNotes = mb_substr('Database restore recovery; evidence ' . $input['reference'] . '; ' . $paymentReason, 0, 500);
+            $payment = $this->markPaid($newId, $actor, $method, $paymentNotes, $receivedDate, null, true, [
+                'outer_transaction' => true,
+                'payment_reference' => $paymentReference,
+            ]);
+            if (($payment['status'] ?? '') !== 'success') {
+                throw new DomainException((string)($payment['message'] ?? 'The verified payment could not be restored.'));
+            }
+            if (empty($payment['accounting']['success'])) {
+                throw new DomainException((string)($payment['accounting']['message'] ?? 'Accounting must be configured before recovery.'));
+            }
+
+            $accountingVoucher = (string)($payment['accounting']['voucher_no'] ?? '');
+            $audit = "Reconstructed paid admission form voucher {$input['number']} after database restore as active record ID {$newId}; "
+                . "original received {$receivedDate}; method {$method}; payment reference {$paymentReference}; "
+                . "evidence {$input['reference']}; reason {$input['reason']}; payment reason {$paymentReason}; "
+                . "accounting voucher {$accountingVoucher}.";
+            if (!logAdminAction($this->conn, $this->institutionId, $actor, 'ADMISSION_FORM_VOUCHER_DISASTER_RECOVER', $audit)) {
+                throw new RuntimeException('Unable to record the disaster-recovery audit.');
+            }
+            if (!$this->conn->commit()) throw new RuntimeException('Unable to commit voucher disaster recovery.');
+            return ['status' => 'success', 'id' => $newId, 'message' =>
+                "Paid voucher {$input['number']} was reconstructed, posted to accounting and restored for admission processing."];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            if ($e instanceof DomainException) return ['status' => 'error', 'message' => $e->getMessage()];
+            error_log('Admission form database-restore recovery failed: ' . $e->getMessage());
+            return ['status' => 'error', 'message' => 'Unable to reconstruct this paid voucher. No recovery changes were saved.'];
+        }
     }
 
     /** Record a retained historical receipt without reopening a recovered voucher for collection or admission. */
@@ -965,13 +1135,29 @@ class AdmissionFormVoucherService {
         }
     }
 
-    public function markPaid(int $id, string $userEmail, string $method = 'cash', ?string $paymentNotes = null, ?string $paymentDate = null, ?array $paperVoucher = null): array {
+    public function markPaid(int $id, string $userEmail, string $method = 'cash', ?string $paymentNotes = null, ?string $paymentDate = null, ?array $paperVoucher = null, bool $bankVerified = false, array $execution = []): array {
+        $manageTransaction = empty($execution['outer_transaction']);
+        $directStaffConfirmation = !empty($execution['direct_staff_confirmation']);
+        $paymentReference = mb_substr(trim((string)($execution['payment_reference'] ?? '')), 0, 150);
+        $paymentReference = $paymentReference !== '' ? $paymentReference : null;
         if ($id <= 0) {
             return ['status' => 'error', 'message' => 'Invalid voucher.'];
         }
         $method = PaymentMethodService::normalize($method);
         if (!PaymentMethodService::isAllowed($method)) {
             return ['status' => 'error', 'message' => 'Invalid payment method selected.'];
+        }
+        if ($method === 'online_gateway') {
+            return ['status' => 'error', 'message' => 'Verified online payments can only be posted from authenticated provider evidence.'];
+        }
+        if (PaymentMethodService::isBankMethod($method) && !$bankVerified && !$directStaffConfirmation) {
+            return ['status' => 'error', 'message' => 'Admission-form bank and deposit-slip payments cannot be marked paid before bank reconciliation. Use cash collection here.'];
+        }
+        if ($directStaffConfirmation && (new PaymentChannelPolicyService($this->conn, $this->institutionId))->requiresManualBankReconciliation()) {
+            return ['status' => 'error', 'message' => 'Direct staff confirmation is disabled because this institution requires bank reconciliation.'];
+        }
+        if ($directStaffConfirmation && PaymentMethodService::isBankMethod($method) && $paymentReference === null) {
+            return ['status' => 'error', 'message' => 'A bank transaction, voucher, or deposit-slip reference is required.'];
         }
         $paymentNotes = trim((string)$paymentNotes);
         if (mb_strlen($paymentNotes) > 500) {
@@ -988,7 +1174,16 @@ class AdmissionFormVoucherService {
         $emailDelivery = ['status' => 'skipped', 'accepted' => false, 'message' => 'No candidate email address.'];
         $accounting = ['success' => false, 'message' => 'Accounting voucher posting failed.'];
         try {
-            $this->conn->begin_transaction();
+            if ($manageTransaction) $this->conn->begin_transaction();
+            if ($paymentReference !== null) {
+                $duplicate = $this->conn->prepare("SELECT payment_reference FROM admission_form_vouchers WHERE institution_id=? AND payment_reference=? AND id<>? UNION ALL SELECT transaction_ref FROM fee_payments WHERE institution_id=? AND transaction_ref=? LIMIT 1");
+                $duplicate->bind_param('isiis', $this->institutionId, $paymentReference, $id, $this->institutionId, $paymentReference);
+                $duplicate->execute();
+                $referenceUsed = (bool)$duplicate->get_result()->fetch_column();
+                $duplicate->close();
+                if ($referenceUsed) throw new DomainException('This bank or provider payment reference has already been used.');
+                (new PaymentReferenceService($this->conn, $this->institutionId))->reserve($paymentReference, 'admission_form_voucher', $id);
+            }
             $paperReceipt = null;
             if ($paperVoucher !== null) {
                 $code = strtoupper(trim((string)($paperVoucher['code'] ?? '')));
@@ -1004,17 +1199,17 @@ class AdmissionFormVoucherService {
                 if ($issuedDate !== '' && $receivedDate < $issuedDate) throw new DomainException('Received date cannot be earlier than the paper voucher issue date.');
             }
             $stmt = $this->conn->prepare("UPDATE admission_form_vouchers
-                SET status = 'paid', workflow_status = 'form_paid', paid_amount = amount, payment_method = ?, payment_notes = ?, fee_verified = 1, paid_at = ?, updated_at = CURRENT_TIMESTAMP
+                SET status = 'paid', workflow_status = 'form_paid', paid_amount = amount, payment_method = ?, payment_reference = ?, payment_notes = ?, fee_verified = 1, paid_at = ?, updated_at = CURRENT_TIMESTAMP
                 WHERE id = ? AND institution_id = ? AND status = 'unpaid' AND (student_id IS NULL OR student_id = 0)");
             if (!$stmt) {
                 throw new RuntimeException('Unable to update voucher.');
             }
-            $stmt->bind_param("sssii", $method, $paymentNotes, $paidAt, $id, $this->institutionId);
+            $stmt->bind_param("ssssii", $method, $paymentReference, $paymentNotes, $paidAt, $id, $this->institutionId);
             $stmt->execute();
             $ok = $stmt->affected_rows > 0;
             $stmt->close();
             if (!$ok) {
-                $this->conn->rollback();
+                if ($manageTransaction) $this->conn->rollback();
                 return ['status' => 'error', 'message' => 'Voucher not found or already processed.'];
             }
 
@@ -1080,14 +1275,17 @@ class AdmissionFormVoucherService {
                     }
                 }
             }
-            if (!$this->conn->commit()) throw new RuntimeException('Unable to commit admission form collection.');
+            if ($manageTransaction && !$this->conn->commit()) throw new RuntimeException('Unable to commit admission form collection.');
         } catch (Throwable $e) {
-            $this->conn->rollback();
+            if ($manageTransaction) $this->conn->rollback();
             error_log('Admission form voucher payment failed: ' . $e->getMessage());
+            if ($e instanceof mysqli_sql_exception && (int)$e->getCode() === 1062) {
+                return ['status' => 'error', 'message' => 'This bank or provider payment reference has already been used.'];
+            }
             return ['status' => 'error', 'message' => $e instanceof DomainException ? $e->getMessage() : 'Unable to mark the voucher as paid.'];
         }
 
-        $emailDelivery = EmailService::dispatchStagedResult($this->institutionId, $emailDelivery);
+        if ($manageTransaction) $emailDelivery = EmailService::dispatchStagedResult($this->institutionId, $emailDelivery);
         $message = 'Voucher marked as paid.';
         if (!empty($accounting['voucher_no'])) {
             $message .= ' Accounting voucher: ' . $accounting['voucher_no'] . '.';
@@ -1310,7 +1508,7 @@ class AdmissionFormVoucherService {
         }
 
         $stmt = $this->conn->prepare("
-            SELECT id, voucher_no, candidate_name, student_id, status, is_historical
+            SELECT id, voucher_no, candidate_name, student_id, status, is_historical, payment_method
             FROM admission_form_vouchers
             WHERE id = ? AND institution_id = ?
             LIMIT 1
@@ -1344,9 +1542,10 @@ class AdmissionFormVoucherService {
 
         $this->conn->begin_transaction();
         try {
+            $this->assertPaymentSourceMutable($id, (string)($voucher['payment_method'] ?? ''));
             $upd = $this->conn->prepare("
                 UPDATE admission_form_vouchers
-                SET status = 'unpaid', workflow_status = 'form_issued', paid_amount = 0.00, payment_method = NULL, payment_notes = NULL, fee_verified = 0, paid_at = NULL, waitlisted_at = NULL, updated_at = CURRENT_TIMESTAMP
+                SET status = 'unpaid', workflow_status = 'form_issued', paid_amount = 0.00, payment_method = NULL, payment_reference = NULL, payment_notes = NULL, fee_verified = 0, paid_at = NULL, waitlisted_at = NULL, updated_at = CURRENT_TIMESTAMP
                 WHERE id = ? AND institution_id = ? AND status = 'paid' AND (student_id IS NULL OR student_id = 0)
             ");
             if (!$upd) {
@@ -1440,10 +1639,68 @@ class AdmissionFormVoucherService {
             return ['status' => 'error', 'message' => 'Admission Form Voucher not found.'];
         }
 
+        $claim = $this->conn->prepare("SELECT id,status,deposit_reference,claim_date FROM admission_form_bank_claims
+            WHERE institution_id=? AND voucher_id=? ORDER BY id DESC LIMIT 1");
+        $voucherId = (int)$row['id'];
+        $claim->bind_param('ii', $this->institutionId, $voucherId);
+        $claim->execute();
+        $row['bank_claim'] = $claim->get_result()->fetch_assoc() ?: null;
+        $claim->close();
+
         return ['status' => 'success', 'voucher' => $row];
     }
 
-    public function collectByRef(string $ref, string $userEmail, string $method = 'cash', ?string $paymentNotes = null, ?string $paymentDate = null): array {
+    public function createBankClaimByRef(string $ref, string $userEmail, int $actorUserId, string $method, string $depositReference, ?string $paymentNotes = null, ?string $paymentDate = null): array {
+        $found = $this->findByRef($ref);
+        if (($found['status'] ?? '') !== 'success') return $found;
+        $voucher = $found['voucher'];
+        $method = PaymentMethodService::normalize($method);
+        $depositReference = mb_substr(trim($depositReference), 0, 100);
+        if (!PaymentMethodService::isAllowed($method) || !PaymentMethodService::isBankMethod($method)) return ['status' => 'error', 'message' => 'Select a voucher or bank payment method.'];
+        if ($depositReference === '') return ['status' => 'error', 'message' => 'Enter the bank transaction, voucher, or deposit-slip reference.'];
+        try {
+            $claimDate = $this->validatePaymentDate($paymentDate);
+            $notes = mb_substr(trim((string)$paymentNotes), 0, 500);
+            $referenceKey = mb_substr(mb_strtolower((string)preg_replace('/[^A-Za-z0-9]/u', '', $depositReference)), 0, 100);
+            $requestKey = 'form_' . hash('sha256', $this->institutionId . '|' . (int)$voucher['id'] . '|' . $referenceKey . '|' . $claimDate);
+            $this->conn->begin_transaction();
+            $lock = $this->conn->prepare("SELECT id,session_id,amount,status,is_historical FROM admission_form_vouchers WHERE id=? AND institution_id=? FOR UPDATE");
+            $voucherId = (int)$voucher['id'];
+            $lock->bind_param('ii', $voucherId, $this->institutionId);
+            $lock->execute();
+            $current = $lock->get_result()->fetch_assoc();
+            $lock->close();
+            if (!$current || (string)$current['status'] !== 'unpaid' || (int)$current['is_historical'] === 1) throw new DomainException('This admission form voucher is not open for bank verification.');
+            $prior = $this->conn->prepare('SELECT id,status FROM admission_form_bank_claims WHERE institution_id=? AND request_key=? LIMIT 1');
+            $prior->bind_param('is', $this->institutionId, $requestKey);
+            $prior->execute();
+            $existing = $prior->get_result()->fetch_assoc();
+            $prior->close();
+            if ($existing) {
+                $this->conn->rollback();
+                return ['status' => 'success', 'message' => 'This admission-form bank claim was already submitted.', 'claim_id' => (int)$existing['id'], 'claim_status' => (string)$existing['status']];
+            }
+            $sessionId = (int)($current['session_id'] ?? $this->activeSessionId ?? 0);
+            $amount = (float)$current['amount'];
+            $insert = $this->conn->prepare("INSERT INTO admission_form_bank_claims (institution_id,session_id,voucher_id,claimed_amount,payment_method,deposit_reference,reference_key,claim_date,request_key,notes,created_by) VALUES (?,NULLIF(?,0),?,?,?,?,?,?,?,?,?)");
+            $insert->bind_param('iiidssssssi', $this->institutionId, $sessionId, $voucherId, $amount, $method, $depositReference, $referenceKey, $claimDate, $requestKey, $notes, $actorUserId);
+            if (!$insert->execute()) throw new RuntimeException('Unable to save the admission-form bank claim.');
+            $claimId = (int)$this->conn->insert_id;
+            $insert->close();
+            if (!logAdminAction($this->conn, $this->institutionId, $userEmail, 'BANK_DEPOSIT_CLAIM_CREATED', "Created pending admission-form bank claim #{$claimId} for voucher {$voucher['voucher_no']}; amount {$amount}; reference {$depositReference}")) throw new RuntimeException('The bank claim audit could not be recorded.');
+            $this->conn->commit();
+            return ['status' => 'success', 'message' => 'Bank claim saved as Verification Pending. The admission form remains unpaid until bank confirmation.', 'claim_id' => $claimId, 'claim_status' => 'pending'];
+        } catch (DomainException $e) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => $e->getMessage()];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            error_log('Admission form bank claim failed: ' . $e->getMessage());
+            return ['status' => 'error', 'message' => 'The admission-form bank claim could not be saved.'];
+        }
+    }
+
+    public function collectByRef(string $ref, string $userEmail, string $method = 'cash', ?string $paymentNotes = null, ?string $paymentDate = null, int $actorUserId = 0, string $depositReference = ''): array {
         $found = $this->findByRef($ref);
         if (($found['status'] ?? '') !== 'success') {
             return $found;
@@ -1458,7 +1715,75 @@ class AdmissionFormVoucherService {
             return ['status' => 'error', 'message' => 'Admission Form Voucher is cancelled.'];
         }
 
-        return $this->markPaid((int)$voucher['id'], $userEmail, $method, $paymentNotes, $paymentDate);
+        if (!PaymentMethodService::isBankMethod($method)) {
+            return $this->markPaid((int)$voucher['id'], $userEmail, $method, $paymentNotes, $paymentDate);
+        }
+        if ((new PaymentChannelPolicyService($this->conn, $this->institutionId))->requiresManualBankReconciliation()) {
+            return $this->createBankClaimByRef($ref, $userEmail, $actorUserId, $method, $depositReference, $paymentNotes, $paymentDate);
+        }
+        $depositReference = trim($depositReference);
+        if ($depositReference === '') return ['status' => 'error', 'message' => 'Enter the bank transaction, voucher, or deposit-slip reference.'];
+        $directNote = 'Direct staff confirmation. Bank reference: ' . mb_substr($depositReference, 0, 100);
+        if (trim((string)$paymentNotes) !== '') $directNote .= '. ' . trim((string)$paymentNotes);
+        return $this->markPaid((int)$voucher['id'], $userEmail, $method, mb_substr($directNote, 0, 500), $paymentDate, null, false, [
+            'direct_staff_confirmation' => true,
+            'payment_reference' => $depositReference,
+        ]);
+    }
+
+    public function confirmPendingBankClaimDirectly(int $claimId, int $actorUserId, string $userEmail): array
+    {
+        if ($claimId <= 0) return ['status' => 'error', 'message' => 'Invalid bank claim.'];
+        if ((new PaymentChannelPolicyService($this->conn, $this->institutionId))->requiresManualBankReconciliation()) {
+            return ['status' => 'error', 'message' => 'Direct staff confirmation is disabled because this institution requires bank reconciliation.'];
+        }
+        $this->conn->begin_transaction();
+        try {
+            $stmt = $this->conn->prepare("SELECT c.id,c.voucher_id,c.payment_method,c.deposit_reference,c.claim_date,c.claimed_amount,v.voucher_no,v.amount,v.paid_amount,v.status
+                FROM admission_form_bank_claims c
+                JOIN admission_form_vouchers v ON v.id=c.voucher_id AND v.institution_id=c.institution_id
+                WHERE c.id=? AND c.institution_id=? AND c.status='pending' AND c.bank_scroll_row_id IS NULL
+                LIMIT 1 FOR UPDATE");
+            $stmt->bind_param('ii', $claimId, $this->institutionId);
+            $stmt->execute();
+            $claim = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            if (!$claim) throw new DomainException('This pending admission-form bank claim is no longer available.');
+            if ((string)$claim['status'] !== 'unpaid' || abs((float)$claim['claimed_amount'] - ((float)$claim['amount'] - (float)$claim['paid_amount'])) > 0.009) {
+                throw new DomainException('The claim no longer matches the voucher balance. Review it in reconciliation.');
+            }
+            $note = 'Direct staff confirmation of pending claim #' . $claimId . '. Bank reference: ' . (string)$claim['deposit_reference'];
+            $paid = $this->markPaid(
+                (int)$claim['voucher_id'],
+                $userEmail,
+                (string)$claim['payment_method'],
+                mb_substr($note, 0, 500),
+                (string)$claim['claim_date'],
+                null,
+                false,
+                [
+                    'outer_transaction' => true,
+                    'direct_staff_confirmation' => true,
+                    'payment_reference' => (string)$claim['deposit_reference'],
+                ]
+            );
+            if (($paid['status'] ?? '') !== 'success') throw new DomainException((string)($paid['message'] ?? 'Unable to post the voucher payment.'));
+            $update = $this->conn->prepare("UPDATE admission_form_bank_claims SET status='verified',resolution_reason='Direct staff confirmation; reconciliation disabled',resolved_by=?,resolved_at=NOW() WHERE id=? AND institution_id=? AND status='pending'");
+            $update->bind_param('iii', $actorUserId, $claimId, $this->institutionId);
+            if (!$update->execute() || $update->affected_rows !== 1) throw new RuntimeException('Unable to finalize the direct bank claim.');
+            $update->close();
+            if (!logAdminAction($this->conn, $this->institutionId, $userEmail, 'BANK_DEPOSIT_CLAIM_CONFIRMED_DIRECT', "Directly confirmed admission-form bank claim #{$claimId} for {$claim['voucher_no']}; reference {$claim['deposit_reference']}.")) {
+                throw new RuntimeException('Unable to record the direct-confirmation audit.');
+            }
+            $this->conn->commit();
+            if (isset($paid['email_delivery'])) $paid['email_delivery'] = EmailService::dispatchStagedResult($this->institutionId, $paid['email_delivery']);
+            $paid['message'] = 'Payment confirmed directly. The admission form is now paid and the pending bank claim is closed.';
+            return $paid;
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            error_log('[AdmissionFormVoucherService::confirmPendingBankClaimDirectly] ' . $e->getMessage());
+            return ['status' => 'error', 'message' => $e instanceof DomainException ? $e->getMessage() : 'The pending bank claim could not be confirmed directly.'];
+        }
     }
 
     public function lookupPaperFormPayment(string $paperCode, string $verificationCode, string $formReference): array {
@@ -1499,7 +1824,7 @@ class AdmissionFormVoucherService {
 
         $this->conn->begin_transaction();
         try {
-            $stmt = $this->conn->prepare("SELECT voucher_no, candidate_name, paid_amount, paid_at, status, is_historical
+            $stmt = $this->conn->prepare("SELECT voucher_no, candidate_name, paid_amount, paid_at, status, is_historical, payment_method
                 FROM admission_form_vouchers
                 WHERE id = ? AND institution_id = ? FOR UPDATE");
             if (!$stmt) throw new RuntimeException('Unable to prepare the admission-form date correction.');
@@ -1513,6 +1838,7 @@ class AdmissionFormVoucherService {
             if (($voucher['status'] ?? '') !== 'paid' || empty($voucher['paid_at'])) {
                 throw new DomainException('Only a paid admission form received date can be corrected.');
             }
+            $this->assertPaymentSourceMutable($voucherId, (string)($voucher['payment_method'] ?? ''));
             $oldPaidAt = (string)$voucher['paid_at'];
             $oldDate = substr($oldPaidAt, 0, 10);
             if ($oldDate === $newDate) throw new DomainException('The selected received date is already recorded.');

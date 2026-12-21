@@ -74,6 +74,8 @@ $excludedPatterns = [
     '^uploads/(?!\\.htaccess$|\\.gitkeep$)',
     '^registration-portal\/uploads',
     '^backups(?:\/|$)',
+    '^(?:outputs|reports)(?:/|$)',
+    '^storage/tmp(?:/|$)',
     '^storage\/registration_uploads',
     '^storage\/locks',
     '^storage\/exports(?:\/|$)',
@@ -97,7 +99,7 @@ $excludedPatterns = [
     '^tests',
     '^node_modules',
     '^\.env\.e2e',
-    '^tools\/(?!cli_only\.php$|run_database_migrations\.php$|run_email_queue_worker\.php$|reconcile_uncertain_email\.php$|check_email_provider_health\.php$|install_email_queue_scheduler\.ps1$|run_sms_queue_worker\.php$|run_provisional_expiry_worker\.php$|install_sms_queue_scheduler\.ps1$|install_queue_workers\.sh$)',
+    '^tools\/(?!cli_only\.php$|run_database_migrations\.php$|run_email_queue_worker\.php$|reconcile_uncertain_email\.php$|check_email_provider_health\.php$|install_email_queue_scheduler\.ps1$|run_sms_queue_worker\.php$|run_attendance_worker\.php$|run_exam_impact_worker\.php$|run_provisional_expiry_worker\.php$|install_sms_queue_scheduler\.ps1$|install_queue_workers\.sh$)',
 ];
 
 $files = new RecursiveIteratorIterator(
@@ -108,6 +110,9 @@ $files = new RecursiveIteratorIterator(
 $count = 0;
 foreach ($files as $file) {
     $filePath = $file->getRealPath();
+    if ($file->isLink() || !$filePath || !str_starts_with($filePath, $rootDir . DIRECTORY_SEPARATOR)) {
+        throw new RuntimeException('Unexpected file outside release tree or symbolic link.');
+    }
     $relative = substr($filePath, strlen($rootDir) + 1);
     $normalized = str_replace('\\', '/', $relative);
 
@@ -123,7 +128,9 @@ foreach ($files as $file) {
         continue;
     }
 
-    $zip->addFile($filePath, $normalized);
+    if (!$zip->addFile($filePath, $normalized)) {
+        throw new RuntimeException("Cannot package {$normalized}");
+    }
     $count++;
 }
 
@@ -133,6 +140,13 @@ if (file_exists($envExample)) {
     $zip->addFile($envExample, '.env.example');
 }
 
+foreach (['email_queue', 'sms_queue', 'provisional_expiry', 'attendance', 'exam_impact'] as $worker) {
+    if ($zip->locateName("tools/run_{$worker}_worker.php") === false) {
+        $zip->unchangeAll();
+        $zip->close();
+        throw new RuntimeException("Missing required worker: {$worker}");
+    }
+}
 if (!$zip->close()) {
     fwrite(STDERR, "Error: Unable to finalize {$zipPath}\n");
     exit(1);

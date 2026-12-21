@@ -79,7 +79,7 @@ test.describe('Fee Reports dedicated pages and sidebar navigation', () => {
     await expect(exportModal.locator('input[name="position_date_basis"]')).toHaveValue('due');
     await expect(exportModal.locator('input[name="position_start_date"]')).toHaveValue('2026-10-01');
     await expect(exportModal.locator('input[name="position_end_date"]')).toHaveValue('2026-10-31');
-    await expect(exportModal.locator('input[name="export_columns[]"]')).toHaveCount(21);
+    await expect(exportModal.locator('input[name="export_columns[]"]')).toHaveCount(22);
     errors.assertNoErrors();
   });
 

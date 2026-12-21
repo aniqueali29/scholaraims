@@ -484,7 +484,21 @@ test.describe('Offline attendance browser storage', () => {
     })).toBe(4);
   });
 
-  test('standalone kiosk shell cold-starts after the network is disconnected', async ({ page, context }) => {
+  test('standalone kiosk shell cold-starts after the network is disconnected', async ({ playwright, baseURL }) => {
+    const context = await playwright.chromium.launchPersistentContext('', { baseURL, channel: process.env.E2E_SYNC_CHANNEL || 'chrome', headless: true });
+    try {
+    const page = await context.newPage();
+    // Chromium may disable Background Sync in private contexts. Keep native checks by default.
+    if (process.env.E2E_SIMULATE_BACKGROUND_SYNC === '1') {
+      await page.addInitScript(() => {
+        const tags = new Set();
+        const sync = {
+          async register(tag) { tags.add(tag); },
+          async getTags() { return Array.from(tags); },
+        };
+        Object.defineProperty(ServiceWorkerRegistration.prototype, 'sync', { get: () => sync });
+      });
+    }
     await page.route('**/attendance_kiosk_api.php', async route => {
       const payload = JSON.parse(route.request().postData() || '{}');
       if (payload.action === 'roster') {
@@ -736,6 +750,9 @@ test.describe('Offline attendance browser storage', () => {
     await expect(page.locator('#pendingCount')).toHaveText('0', { timeout: 10000 });
     await expect(page.locator('#deviceState')).toContainText('STORAGE NOT PROTECTED');
     await expect(page.locator('#scanResultModal')).toBeHidden();
+    } finally {
+      await context.close();
+    }
   });
 
   test('a new PC can pair from the standalone app with only a device setup key', async ({ page }) => {

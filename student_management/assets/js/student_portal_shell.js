@@ -30,7 +30,7 @@
           'fees': 'student_fees_view.php',
           'scan': 'student_scan.php',
           'performance': 'student_performance.php',
-          'homework': 'student_homework.php',
+          'assignments': 'student_homework.php',
           'quizzes': 'student_quizzes.php',
           'quiz_review': 'student_quiz_review.php',
           'announcements': 'student_announcements.php',
@@ -38,8 +38,8 @@
           'library': 'student_library.php',
           'profile': 'student_profile.php'
       };
-      const HASH_ALIASES = { timetables: 'timetable' };
-      const PORTAL_MODULE_ALIASES = { quiz_review: 'quizzes' };
+      const HASH_ALIASES = { timetables: 'timetable', homework: 'assignments' };
+      const PORTAL_MODULE_ALIASES = { quiz_review: 'quizzes', assignments: 'homework' };
       const ENABLED_PORTAL_MODULES = new Set((document.body.dataset.portalModules || '').split(',').filter(Boolean));
 
       const MODULE_STYLES = {
@@ -98,7 +98,7 @@
 
       function portalHomeworkLoader() {
           const row = '<div class="sapl-homework-row"><div>' + portalLoaderBlock('is-title') + portalLoaderBlock('is-context') + '</div><div>' + portalLoaderBlock('is-title') + portalLoaderBlock('is-context') + '</div>' + portalLoaderBlock('is-status') + '<div>' + portalLoaderBlock('is-action').repeat(2) + '</div></div>';
-          return '<div class="sapl-page sapl-homework" role="status" aria-live="polite" aria-label="Loading student homework"><div class="sapl-breadcrumb">' + portalLoaderBlock().repeat(3) + '</div><section class="sapl-homework-kpis">' + ('<article><div>' + portalLoaderBlock('is-value') + portalLoaderBlock('is-label') + '</div>' + portalLoaderBlock('is-icon') + '</article>').repeat(4) + '</section><section class="sapl-homework-table"><div class="sapl-homework-head">' + portalLoaderBlock().repeat(4) + '</div>' + row.repeat(7) + '</section><span class="visually-hidden">Loading student homework...</span></div>';
+          return '<div class="sapl-page sapl-homework" role="status" aria-live="polite" aria-label="Loading assignments"><div class="sapl-breadcrumb">' + portalLoaderBlock().repeat(3) + '</div><section class="sapl-homework-kpis">' + ('<article><div>' + portalLoaderBlock('is-value') + portalLoaderBlock('is-label') + '</div>' + portalLoaderBlock('is-icon') + '</article>').repeat(4) + '</section><section class="sapl-homework-table"><div class="sapl-homework-head">' + portalLoaderBlock().repeat(4) + '</div>' + row.repeat(7) + '</section><span class="visually-hidden">Loading assignments...</span></div>';
       }
 
       function portalQuizzesLoader() {

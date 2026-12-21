@@ -2,11 +2,14 @@
 
 require_once __DIR__ . '/audit_helpers.php';
 
+require_once __DIR__ . '/SbteDispatchCorrections.php';
+
 class SbteRegistrationService {
+    use SbteDispatchCorrections;
     private mysqli $conn;
     private int $institutionId;
 
-    public function __construct(mysqli $conn, int $institutionId) {
+    public function __construct(mysqli $conn, int $institutionId, private ?AuditEventWriterInterface $correctionAudit = null) {
         $this->conn = $conn;
         $this->institutionId = $institutionId;
     }
@@ -28,6 +31,7 @@ class SbteRegistrationService {
         if (!$date || ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0)) || $date->format('Y-m-d') !== $value) {
             throw new DomainException("{$label} must be a valid date.");
         }
+        if (!in_array($label, ['Date from','Date to'], true) && $value > date('Y-m-d')) throw new DomainException("{$label} cannot be in the future.");
         return $value;
     }
 
@@ -153,9 +157,10 @@ class SbteRegistrationService {
             throw new InvalidArgumentException('Date from cannot be later than date to.');
         }
 
+        $cohort = ($input['cohort'] ?? 'active') === 'history' ? 'history' : 'active';
         $where = [
             's.institution_id = ?',
-            "s.status NOT IN ('pending_payment', 'pending_confirmation')",
+            $cohort === 'active' ? "s.status = 'active'" : "s.status NOT IN ('pending_payment', 'pending_confirmation')",
             '(s.session_id = sess.id OR sa.id IS NOT NULL)',
         ];
         $params = [$this->institutionId];
@@ -332,7 +337,7 @@ class SbteRegistrationService {
         unset($group);
 
         return [
-            'filters' => compact('sessionId', 'technologyId', 'className', 'section', 'status', 'dateBasis', 'dateFrom', 'dateTo', 'overdueDays', 'search'),
+            'filters' => compact('cohort', 'sessionId', 'technologyId', 'className', 'section', 'status', 'dateBasis', 'dateFrom', 'dateTo', 'overdueDays', 'search'),
             'rows' => $rows,
             'summary' => $summary,
             'breakdown' => array_values($breakdown),
@@ -473,6 +478,7 @@ class SbteRegistrationService {
                 'challan_number' => $registration['challan_number'],
             ];
         }
+        $registration['revision'] = hash('sha256', serialize($registration));
         $registration['lifecycle_status'] = $this->lifecycleStatus(
             $registration['form_issue_date'],
             $registration['form_returned_date'],
@@ -506,6 +512,8 @@ class SbteRegistrationService {
                   AND r.student_id IN ({$placeholders})
                   AND r.form_returned_date IS NOT NULL
                   AND r.form_returned_date <= ?
+                  AND r.total_fees IS NOT NULL AND r.received_date IS NOT NULL
+                  AND NULLIF(TRIM(r.challan_number),'') IS NOT NULL
                   AND NOT EXISTS (
                       SELECT 1 FROM student_sbte_fee_entries sfe
                       WHERE sfe.institution_id = r.institution_id AND sfe.registration_id = r.id
@@ -546,9 +554,6 @@ class SbteRegistrationService {
             $forwardDate = $this->optionalDate($data['sbte_forward_date'] ?? null, 'SBTE forward date');
             $paymentEntries = $this->parsePaymentEntries($data);
             $primaryPayment = $paymentEntries[0] ?? null;
-            $totalFees = $primaryPayment['amount'] ?? null;
-            $receivedDate = $primaryPayment['bank_submission_date'] ?? null;
-            $challanNumber = $primaryPayment['challan_number'] ?? null;
             $prerequisitesComplete = $registrationNumber !== null && $formIssueDate !== null;
             $currentPayments = $current['registration']['payments'] ?? [];
             if (!$prerequisitesComplete && ($paymentEntries || $currentPayments)) {
@@ -556,9 +561,24 @@ class SbteRegistrationService {
             }
             $primaryPaymentComplete = $primaryPayment !== null
                 && !in_array(null, [$primaryPayment['amount'], $primaryPayment['bank_submission_date'], $primaryPayment['challan_number']], true);
-            $wasAlreadyReturned = !empty($current['registration']['form_returned_date']);
-            if ($formReturnedDate !== null && !$primaryPaymentComplete && !$wasAlreadyReturned) {
+            $prior = $current['registration'];
+            if ($prior['sbte_forward_date']) throw new DomainException('This registration has already been dispatched and is locked.');
+            if ($prior['form_returned_date'] && (!$formReturnedDate || count($paymentEntries) < count($currentPayments))) {
+                throw new DomainException('A returned form must retain its return date and recorded fee rounds.');
+            }
+            if ($formReturnedDate !== null && !$primaryPaymentComplete) {
                 throw new DomainException('Complete the first five registration fields before marking the form as returned.');
+            }
+            if ($prior['form_returned_date']) {
+                foreach ($currentPayments as $i => $paid) {
+                    foreach (['amount','bank_submission_date','challan_number'] as $field) {
+                        if ($paid[$field] === null) continue;
+                        $next = $paymentEntries[$i][$field] ?? null;
+                        if ($next === null || ($field === 'amount' ? (float)$next !== (float)$paid[$field] : (string)$next !== (string)$paid[$field])) {
+                            throw new DomainException('Recorded fee evidence cannot be replaced after return.');
+                        }
+                    }
+                }
             }
             $hasIncompletePayment = array_filter($paymentEntries, static fn(array $entry): bool => in_array(null, [$entry['amount'], $entry['bank_submission_date'], $entry['challan_number']], true));
             if ($forwardDate !== null && $hasIncompletePayment) {
@@ -579,55 +599,24 @@ class SbteRegistrationService {
 
         $this->conn->begin_transaction();
         try {
-            $stmt = $this->conn->prepare("INSERT INTO student_sbte_registrations
-                (institution_id, student_id, academic_session_id, registration_form_number, form_issue_date,
-                 total_fees, received_date, challan_number, form_returned_date, sbte_forward_date, created_by, updated_by)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON DUPLICATE KEY UPDATE registration_form_number = VALUES(registration_form_number),
-                    form_issue_date = VALUES(form_issue_date), total_fees = VALUES(total_fees),
-                    received_date = VALUES(received_date), challan_number = VALUES(challan_number),
-                    form_returned_date = VALUES(form_returned_date),
-                    sbte_forward_date = VALUES(sbte_forward_date), updated_by = VALUES(updated_by)");
-            if (!$stmt) throw new RuntimeException('Unable to prepare the SBTE registration update.');
-            $stmt->bind_param('iiisssssssii', $this->institutionId, $studentId, $sessionId, $registrationNumber,
-                $formIssueDate, $totalFees, $receivedDate, $challanNumber, $formReturnedDate, $forwardDate, $userId, $userId);
-            if (!$stmt->execute()) throw new RuntimeException('Unable to update the SBTE registration.');
-            $stmt->close();
-
-            $idStmt = $this->conn->prepare("SELECT id FROM student_sbte_registrations WHERE institution_id = ? AND student_id = ? AND academic_session_id = ? LIMIT 1");
-            if (!$idStmt) throw new RuntimeException('Unable to locate the SBTE registration.');
-            $idStmt->bind_param('iii', $this->institutionId, $studentId, $sessionId);
-            $idStmt->execute();
-            $registrationId = (int)($idStmt->get_result()->fetch_assoc()['id'] ?? 0);
-            $idStmt->close();
-            if ($registrationId <= 0) throw new RuntimeException('Unable to locate the saved SBTE registration.');
-
-            $deleteStmt = $this->conn->prepare("DELETE FROM student_sbte_fee_entries WHERE institution_id = ? AND registration_id = ?");
-            if (!$deleteStmt) throw new RuntimeException('Unable to prepare the SBTE fee update.');
-            $deleteStmt->bind_param('ii', $this->institutionId, $registrationId);
-            if (!$deleteStmt->execute()) throw new RuntimeException('Unable to replace the SBTE fee entries.');
-            $deleteStmt->close();
-
-            if ($paymentEntries) {
-                $paymentStmt = $this->conn->prepare("INSERT INTO student_sbte_fee_entries
-                    (institution_id, registration_id, sequence_no, fee_type, amount, bank_submission_date, challan_number, created_by, updated_by)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
-                if (!$paymentStmt) throw new RuntimeException('Unable to prepare the SBTE fee entries.');
-                foreach ($paymentEntries as $entry) {
-                    $sequence = (int)$entry['sequence_no'];
-                    $feeType = (string)$entry['fee_type'];
-                    $amount = $entry['amount'];
-                    $bankDate = $entry['bank_submission_date'];
-                    $challan = $entry['challan_number'];
-                    $paymentStmt->bind_param('iiissssii', $this->institutionId, $registrationId, $sequence, $feeType, $amount, $bankDate, $challan, $userId, $userId);
-                    if (!$paymentStmt->execute()) throw new RuntimeException('Unable to save an SBTE fee entry.');
-                }
-                $paymentStmt->close();
+            $lock = $this->conn->prepare('SELECT id FROM students WHERE institution_id=? AND id=? FOR UPDATE');
+            $lock->bind_param('ii', $this->institutionId, $studentId);
+            $lock->execute();
+            $lock->get_result();
+            $registrationLock = $this->conn->prepare('SELECT id FROM student_sbte_registrations WHERE institution_id=? AND student_id=? AND academic_session_id=? FOR UPDATE');
+            $registrationLock->bind_param('iii', $this->institutionId, $studentId, $sessionId);
+            $registrationLock->execute();
+            $registrationLock->get_result();
+            $fresh = $this->get($studentId, $sessionId);
+            if (($fresh['registration']['revision'] ?? null) !== $prior['revision']
+                || ($data['revision'] ?? $prior['revision']) !== $prior['revision']) {
+                throw new DomainException('Registration changed. Reopen the form before saving.');
             }
+            $this->persistRegistration($studentId,$sessionId,$registrationNumber,$formIssueDate,$paymentEntries,$formReturnedDate,$forwardDate,$userId);
             $this->conn->commit();
         } catch (Throwable $e) {
             $this->conn->rollback();
-            return ['status' => 'error', 'message' => 'Unable to save the SBTE registration record.'];
+            return ['status' => 'error', 'message' => $e instanceof DomainException ? $e->getMessage() : 'Unable to save the SBTE registration record.'];
         }
 
         $status = $this->lifecycleStatus($formIssueDate, $formReturnedDate, $forwardDate);
@@ -637,5 +626,66 @@ class SbteRegistrationService {
         $saved = $this->get($studentId, $sessionId);
         $saved['message'] = 'SBTE registration saved.';
         return $saved;
+    }
+
+    // Caller holds the registration lock and owns the transaction.
+    private function persistRegistration(int $studentId,int $sessionId,?string $registrationNumber,?string $formIssueDate,
+        array $paymentEntries,?string $formReturnedDate,?string $forwardDate,int $userId, ?array $previousFees = null): void
+    {
+        $totalFees = $paymentEntries[0]['amount'] ?? null;
+        $receivedDate = $paymentEntries[0]['bank_submission_date'] ?? null;
+        $challanNumber = $paymentEntries[0]['challan_number'] ?? null;
+        $stmt = $this->conn->prepare("INSERT INTO student_sbte_registrations
+            (institution_id, student_id, academic_session_id, registration_form_number, form_issue_date,
+             total_fees, received_date, challan_number, form_returned_date, sbte_forward_date, created_by, updated_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE registration_form_number = VALUES(registration_form_number),
+                form_issue_date = VALUES(form_issue_date), total_fees = VALUES(total_fees),
+                received_date = VALUES(received_date), challan_number = VALUES(challan_number),
+                form_returned_date = VALUES(form_returned_date),
+                sbte_forward_date = VALUES(sbte_forward_date), updated_by = VALUES(updated_by)");
+        if (!$stmt) throw new RuntimeException('Unable to prepare the SBTE registration update.');
+        $stmt->bind_param('iiisssssssii', $this->institutionId, $studentId, $sessionId, $registrationNumber,
+            $formIssueDate, $totalFees, $receivedDate, $challanNumber, $formReturnedDate, $forwardDate, $userId, $userId);
+        if (!$stmt->execute()) throw new RuntimeException('Unable to update the SBTE registration.');
+        $stmt->close();
+
+        $idStmt = $this->conn->prepare("SELECT id FROM student_sbte_registrations WHERE institution_id = ? AND student_id = ? AND academic_session_id = ? LIMIT 1");
+        if (!$idStmt) throw new RuntimeException('Unable to locate the SBTE registration.');
+        $idStmt->bind_param('iii', $this->institutionId, $studentId, $sessionId);
+        $idStmt->execute();
+        $registrationId = (int)($idStmt->get_result()->fetch_assoc()['id'] ?? 0);
+        $idStmt->close();
+        if ($registrationId <= 0) throw new RuntimeException('Unable to locate the saved SBTE registration.');
+
+        // Approved corrections preserve the original fee IDs and creator attribution.
+        if ($previousFees === null) {
+            $deleteStmt = $this->conn->prepare("DELETE FROM student_sbte_fee_entries WHERE institution_id = ? AND registration_id = ?");
+            if (!$deleteStmt) throw new RuntimeException('Unable to prepare the SBTE fee update.');
+            $deleteStmt->bind_param('ii', $this->institutionId, $registrationId);
+            if (!$deleteStmt->execute()) throw new RuntimeException('Unable to replace the SBTE fee entries.');
+            $deleteStmt->close();
+        }
+
+        if ($paymentEntries) {
+            $paymentStmt = $this->conn->prepare("INSERT INTO student_sbte_fee_entries
+                (institution_id, registration_id, sequence_no, fee_type, amount, bank_submission_date, challan_number, created_by, updated_by)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE fee_type=VALUES(fee_type), amount=VALUES(amount),
+                    bank_submission_date=VALUES(bank_submission_date), challan_number=VALUES(challan_number),
+                    updated_by=VALUES(updated_by)");
+            if (!$paymentStmt) throw new RuntimeException('Unable to prepare the SBTE fee entries.');
+            foreach ($paymentEntries as $index => $entry) {
+                if (($previousFees[$index] ?? null) === $entry) continue;
+                $sequence = (int)$entry['sequence_no'];
+                $feeType = (string)$entry['fee_type'];
+                $amount = $entry['amount'];
+                $bankDate = $entry['bank_submission_date'];
+                $challan = $entry['challan_number'];
+                $paymentStmt->bind_param('iiissssii', $this->institutionId, $registrationId, $sequence, $feeType, $amount, $bankDate, $challan, $userId, $userId);
+                if (!$paymentStmt->execute()) throw new RuntimeException('Unable to save an SBTE fee entry.');
+            }
+            $paymentStmt->close();
+        }
     }
 }

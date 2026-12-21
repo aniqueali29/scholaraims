@@ -1,11 +1,34 @@
 <?php
 
+/** Staff previews always use the signed-in institution, never the public form selector. */
+function requireRegistrationPreviewInstitution(mysqli $conn, string $permission): array {
+    require_once __DIR__ . '/app_context.php';
+    require_once __DIR__ . '/security.php';
+    if (empty($_SESSION['user_id']) || empty($_SESSION['institution_id']) || ($_SESSION['role'] ?? '') === 'student') {
+        http_response_code(403);
+        exit('Unauthorized access to preview mode');
+    }
+    requireLogin();
+    $institution = requireInstitutionApproval($conn);
+    if ((int)$institution['id'] !== (int)$_SESSION['institution_id']
+        || !checkPermission($permission)
+        || ($permission === 'admit_card_builder' && !isModuleEnabled('admit_card_builder', $institution))) {
+        http_response_code(403);
+        exit('Unauthorized access to preview mode');
+    }
+    return $institution;
+}
+
 function resolveRegistrationInstitution(mysqli $conn): ?array {
-    $paramInstId = (int)($_GET['inst_id'] ?? $_GET['institution_id'] ?? 0);
-    if ($paramInstId > 0) {
+    // An explicit or remembered campus must resolve before any form data is read.
+    $selected = $_GET['inst_id'] ?? $_GET['institution_id'] ?? $_SESSION['registration_institution_id']
+        ?? $_SESSION['institution_id'] ?? ($_ENV['REGISTRATION_INSTITUTION_ID'] ?? getenv('REGISTRATION_INSTITUTION_ID') ?: null);
+    if ($selected !== null) {
+        $instId = filter_var($selected, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if (!$instId) return null;
         $stmt = $conn->prepare("SELECT * FROM institutions WHERE id = ? AND approval_status = 'approved' LIMIT 1");
         if ($stmt) {
-            $stmt->bind_param("i", $paramInstId);
+            $stmt->bind_param("i", $instId);
             $stmt->execute();
             $row = $stmt->get_result()->fetch_assoc();
             $stmt->close();
@@ -14,23 +37,7 @@ function resolveRegistrationInstitution(mysqli $conn): ?array {
                 return $row;
             }
         }
-    }
-
-    $regSessionInstId = (int)($_SESSION['registration_institution_id'] ?? $_SESSION['institution_id'] ?? 0);
-    $configuredInstId = (int)($_ENV['REGISTRATION_INSTITUTION_ID'] ?? getenv('REGISTRATION_INSTITUTION_ID') ?: 0);
-    $instId = $regSessionInstId > 0 ? $regSessionInstId : $configuredInstId;
-
-    if ($instId > 0) {
-        $stmt = $conn->prepare("SELECT * FROM institutions WHERE id = ? AND approval_status = 'approved' LIMIT 1");
-        if ($stmt) {
-            $stmt->bind_param("i", $instId);
-            $stmt->execute();
-            $row = $stmt->get_result()->fetch_assoc();
-            $stmt->close();
-            if ($row) {
-                return $row;
-            }
-        }
+        return null;
     }
 
     $host = strtolower(preg_replace('/^www\./', '', $_SERVER['HTTP_HOST'] ?? ''));
@@ -51,25 +58,12 @@ function resolveRegistrationInstitution(mysqli $conn): ?array {
         }
     }
 
-    $countRes = $conn->query("SELECT COUNT(*) AS total FROM institutions WHERE approval_status = 'approved'");
-    $total = (int)(($countRes ? $countRes->fetch_assoc() : [])['total'] ?? 0);
-    if ($total === 1) {
-        $res = $conn->query("SELECT * FROM institutions WHERE approval_status = 'approved' LIMIT 1");
-        if ($res && ($row = $res->fetch_assoc())) {
-            $_SESSION['registration_institution_id'] = (int)$row['id'];
-            return $row;
-        }
+    // A default is unambiguous only for a single approved institution.
+    $res = $conn->query("SELECT * FROM institutions WHERE approval_status = 'approved' LIMIT 2");
+    if ($res && $res->num_rows === 1 && ($row = $res->fetch_assoc())) {
+        $_SESSION['registration_institution_id'] = (int)$row['id'];
+        return $row;
     }
-
-    // Localhost / Development fallback when multiple tenants exist
-    if ($host === 'localhost' || $host === '127.0.0.1' || $host === '') {
-        $res = $conn->query("SELECT * FROM institutions WHERE approval_status = 'approved' ORDER BY id ASC LIMIT 1");
-        if ($res && ($row = $res->fetch_assoc())) {
-            $_SESSION['registration_institution_id'] = (int)$row['id'];
-            return $row;
-        }
-    }
-
     return null;
 }
 

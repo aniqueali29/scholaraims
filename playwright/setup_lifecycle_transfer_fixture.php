@@ -131,8 +131,8 @@ $stmt->close();
 $stmt = $conn->prepare("
     INSERT INTO student_admissions (
         institution_id, student_id, roll_number, academic_session_id, department_id, technology_id,
-        class_name, academic_class_id, section, admission_type, shift, status, admission_date, remarks, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'A', 'regular', 'Morning', 'active', CURDATE(), 'E2E pending transfer fixture', CURRENT_TIMESTAMP)
+        class_name, academic_class_id, section, admission_type, shift, status, admission_date, remarks, created_at, legacy_import_key
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'A', 'regular', 'Morning', 'active', CURDATE(), 'E2E pending transfer fixture', CURRENT_TIMESTAMP, UUID())
 ");
 $stmt->bind_param('iisiiisi', $institutionId, $studentId, $roll, $sessionId, $departmentId, $techId, $className, $academicClassId);
 if (!$stmt->execute()) {

@@ -104,6 +104,7 @@ test.describe.serial('Fee concession targeted staff assignment workflow', () => 
     await loginAs(page, auth, fixture.users.approver2.email, fixture.password);
     await page.goto(`student_management/fee_concession_case.php?id=${fixture.legacyCase.id}`, { waitUntil: 'domcontentloaded' });
     await page.locator('.decision-action-approve button[type="submit"]').click();
+    await page.waitForLoadState('domcontentloaded');
     await expect(page.locator('.status-stamp')).toContainText(/approved/i);
 
     // Revoked Approver 1 attempts to visit decided case -> HTTP 403 Forbidden

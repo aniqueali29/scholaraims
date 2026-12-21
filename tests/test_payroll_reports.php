@@ -29,9 +29,9 @@ try {
     // 1. Create Test Institutions
     $conn->query("DELETE FROM audit_events WHERE institution_id IN ($institutionIdA, $institutionIdB)");
     $conn->query("DELETE FROM institutions WHERE id IN ($institutionIdA, $institutionIdB)");
-    $conn->query("INSERT INTO institutions (id, institution_name, email, phone, address, status) VALUES 
+    report_assert($conn->query("INSERT INTO institutions (id, institution_name, email, phone, address, approval_status) VALUES
         ($institutionIdA, 'DEV_TEST_Payroll_A', 'payroll_a@test.com', '12345678', 'Address A', 'approved'),
-        ($institutionIdB, 'DEV_TEST_Payroll_B', 'payroll_b@test.com', '87654321', 'Address B', 'approved')");
+        ($institutionIdB, 'DEV_TEST_Payroll_B', 'payroll_b@test.com', '87654321', 'Address B', 'approved')"), 'Create test institutions');
     echo "[PASS] Test institutions seeded (A: $institutionIdA, B: $institutionIdB)\n";
 
     // Clean any residual test data
@@ -165,10 +165,9 @@ try {
     ob_start();
     try {
         $payrollService->exportPayrollReportCsv($institutionIdA, 2026, null, 'Test College A');
-    } catch (Throwable $t) {
-        // In case exit is called, or we catch
+    } finally {
+        $csvOutput = ob_get_clean();
     }
-    $csvOutput = ob_get_clean();
 
     // Verify UTF-8 BOM prefix
     $bom = chr(0xEF) . chr(0xBB) . chr(0xBF);

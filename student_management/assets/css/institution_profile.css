@@ -385,13 +385,20 @@
     background: #ffffff;
     box-shadow: 0 4px 16px rgba(37, 99, 235, 0.08);
 }
+.iph-brand-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+}
 .iph-brand-title {
     font-size: 0.68rem;
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.8px;
     color: #4b5563;
-    margin-bottom: 8px;
+    margin: 0;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -400,6 +407,28 @@
     text-overflow: ellipsis;
 }
 .iph-brand-title i { color: #2563eb; }
+.iph-brand-remove {
+    width: 24px;
+    height: 24px;
+    flex: 0 0 24px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid #fecaca;
+    border-radius: 50%;
+    background: #fff;
+    color: #dc2626;
+    cursor: pointer;
+    transition: all .2s ease;
+}
+.iph-brand-remove:hover,
+.iph-brand-remove:focus-visible {
+    color: #fff;
+    background: #dc2626;
+    border-color: #dc2626;
+    outline: none;
+}
+.iph-brand-remove:disabled { opacity: .55; cursor: wait; }
 
 .iph-brand-flex {
     display: flex;

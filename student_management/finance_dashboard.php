@@ -8,7 +8,7 @@ ob_start();
 
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
-include('../connection/db_config.php');
+require_once __DIR__ . '/../connection/db_config.php';
 require_once('../includes/security.php');
 
 requireLogin($_SERVER['REQUEST_URI'] ?? null, !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
@@ -41,7 +41,8 @@ $userRole = $_SESSION['role'] ?? '';
 // RBAC Permission Check
 $can_manage_finance = checkPermission('finance') || checkPermission('fee_invoices');
 if (!$can_manage_finance) {
-    if ($isAjax) {
+    http_response_code(403);
+    if ($isAjax || ($_GET['action'] ?? '') === 'export_finance_rollup') {
         header('Content-Type: application/json');
         echo json_encode(['status' => 'error', 'message' => 'Unauthorized access. Finance permission required.']);
         exit;
@@ -73,6 +74,10 @@ $filters = [
 
 // Handle CSV Export
 if (isset($_GET['action']) && $_GET['action'] === 'export_finance_rollup') {
+    if (!checkPermission('fee_report_export')) {
+        http_response_code(403);
+        exit('Report export permission required.');
+    }
     $filters = [
         'preset'     => trim($_GET['preset'] ?? 'this_month'),
         'start_date' => trim($_GET['start_date'] ?? ''),

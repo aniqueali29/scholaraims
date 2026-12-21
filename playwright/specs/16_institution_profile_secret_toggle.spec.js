@@ -40,7 +40,7 @@ test.describe('Institution Profile Secret Toggles', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload({ waitUntil: 'domcontentloaded' });
 
-    await expect(page.locator('#tab-smtp .iph-email-summary')).toBeVisible();
+    await expect(page.locator('#tab-smtp [aria-label="Email setup summary"]')).toBeVisible();
     await expect(page.locator('#tab-smtp .iph-template-table tbody tr').first()).toBeVisible();
     await page.locator('#tab-smtp .iph-template-table .iph-icon-action').first().click();
     await expect(page.locator('.iph-template-editor').first()).toBeVisible();

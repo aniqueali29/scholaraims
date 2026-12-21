@@ -223,13 +223,27 @@ try {
     $stmt->bind_param('iiis', $institutionId, $sessionId, $studentIds['RECUR'], $yesterday);
     $stmt->execute();
     $stmt->close();
-    $replay = $attendance->syncOfflineKioskScans([[
+    $kioskAttendance = new AttendanceService($conn, $institutionId, $sessionId, 0, '', 'attendance_kiosk_device');
+    $kioskEvents = [[
         'event_id' => 'a8888888-8888-4888-8888-888888888888',
         'roll_no' => "DEV-EXIT-RECUR-{$suffix}",
         'captured_at' => "$yesterday 10:00:00",
-    ]], $settings + ['working_days' => 'Mon,Tue,Wed,Thu,Fri,Sat,Sun'], 'staff', $actorEmail);
+    ]];
+    $kioskSettings = $settings + ['working_days' => 'Mon,Tue,Wed,Thu,Fri,Sat,Sun'];
+    $replay = $kioskAttendance->syncOfflineKioskScans($kioskEvents, $kioskSettings);
     exit_auth_assert(!empty($replay['results'][0]['checkout']) && !empty($replay['results'][0]['exit_authorization']),
-        'An approved early checkout can sync after the capture date');
+        'An approved early checkout can sync after the capture date using the kiosk identity: ' . ($replay['results'][0]['message'] ?? ''));
+    $duplicate = $kioskAttendance->syncOfflineKioskScans($kioskEvents, $kioskSettings);
+    exit_auth_assert(!empty($duplicate['results'][0]['replayed']), 'Retrying the same kiosk exit replays the committed result');
+    $stmt = $conn->prepare("SELECT actor_user_id, actor_category, actor_identifier_snapshot FROM audit_events
+        WHERE institution_id = ? AND action_code = 'STUDENT_EXIT_AUTHORIZATION_USED' AND actor_category = 'system'");
+    $stmt->bind_param('i', $institutionId);
+    $stmt->execute();
+    $kioskAudits = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmt->close();
+    exit_auth_assert(count($kioskAudits) === 1 && $kioskAudits[0]['actor_user_id'] === null
+        && $kioskAudits[0]['actor_identifier_snapshot'] === 'attendance_kiosk_device',
+        'Kiosk exit has exactly one audit record attributed to the device identity');
 
     $revoked = $service->revoke((int)$recurring['id'], 'DEV_TEST authorization withdrawn', $userId, $actorEmail);
     exit_auth_assert(!empty($revoked['success']) && $service->findUsableForCheckout($studentIds['RECUR'], date('Y-m-d'), date('H:i:s')) === null, 'Revoked recurring authorization is rejected');

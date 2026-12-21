@@ -22,7 +22,8 @@ try {
     $stmt->bind_param('iss', $institutionId, $sessionName, $sessionName); $stmt->execute(); $sessionId = (int)$stmt->insert_id; $stmt->close();
 
     $username = "dev_hist_{$suffix}";
-    $stmt = $conn->prepare("INSERT INTO users (institution_id,username,email,password,role) VALUES (?,?,?,'hash','admin')");
+    $stmt = $conn->prepare("INSERT INTO users (institution_id,name,email,password,role) VALUES (?,?,?,'hash','admin')");
+    if (!$stmt) throw new RuntimeException($conn->error);
     $stmt->bind_param('iss', $institutionId, $username, $actorEmail); $stmt->execute(); $userId = (int)$stmt->insert_id; $stmt->close();
 
     $conn->query("INSERT INTO academic_classes (institution_id,class_name,sequence_no,is_active) VALUES ({$institutionId},'DEV_TEST Class',1,1)");
@@ -46,7 +47,7 @@ try {
     if (!$stmt->execute()) throw new RuntimeException('Fixture invoice failed: ' . $stmt->error);
     $invoiceId = (int)$stmt->insert_id; $stmt->close();
 
-    $conn->query("INSERT INTO global_attendance_settings (institution_id,allow_historical_fee_receipts) VALUES ({$institutionId},0)");
+    $conn->query("INSERT INTO global_attendance_settings (institution_id,scanner_class_name,allow_historical_fee_receipts) VALUES ({$institutionId},'',0)");
     $service = new FeePaymentService($conn, $institutionId, $sessionId, new DateTimeZone('Asia/Karachi'));
     $blocked = $service->recordPayment($invoiceId, 75.00, 'cash', $userId, $actorEmail, ['institution_name' => $institutionName], $receivedDate);
     $check(($blocked['status'] ?? '') === 'error', 'historical received date is blocked while the finance toggle is disabled');

@@ -53,6 +53,15 @@ finance_permission_assert(!RolePermissionCatalog::hasPermission($legacyOverride,
 
 $feesController = file_get_contents(__DIR__ . '/../student_management/fees.php');
 finance_permission_assert($feesController !== false, 'Finance controller is readable');
+$financeSettingsController = file_get_contents(__DIR__ . '/../student_management/finance_settings.php');
+$sidebarSource = file_get_contents(__DIR__ . '/../student_management/views/layout/sidebar.php');
+finance_permission_assert($financeSettingsController !== false && $sidebarSource !== false, 'Finance settings permission boundaries are readable');
+finance_permission_assert(
+    str_contains($financeSettingsController, '$can_manage = checkPermission(\'finance_settings\');')
+        && !str_contains($financeSettingsController, "checkPermission('finance_settings') || checkPermission('finance')")
+        && str_contains($sidebarSource, '$can_see_finance_settings = $has_finance_module && checkPermission(\'finance_settings\');'),
+    'Generic finance permission cannot expose or modify high-impact finance settings'
+);
 $actionContracts = [
     "'record_payment' => ['fee_payment_collect']",
     "'void_payment' => ['fee_payment_reverse']",
@@ -134,6 +143,11 @@ finance_permission_assert(
     'Invoice issue-date correction requires schedule-adjustment permission and an audit reason'
 );
 finance_permission_assert(
+    str_contains($invoiceScript, "const btn = form.querySelector('button[type=\"submit\"]');")
+        && !str_contains($invoiceScript, "document.getElementById('bulkStandaloneBtn') || form.querySelector"),
+    'Fee Invoices disables only the submitted payment form button while recording a payment'
+);
+finance_permission_assert(
     str_contains($invoicePageController, "checkPermission('admission_form_payment_date_adjust')")
         && str_contains($invoiceTableView, 'open-admission-form-payment-date-correction')
         && str_contains($invoiceModalView, 'adjust_admission_form_payment_date'),
@@ -166,6 +180,30 @@ finance_permission_assert(
         && str_contains($invoicePageController, "['all', '', 'paid', 'unpaid', 'cancelled']")
         && str_contains($invoiceServiceSource, "['paid', 'unpaid', 'cancelled']"),
     'Cancelled admission-form vouchers use the same supported status mapping on screen and export'
+);
+
+$payrollRoot = __DIR__ . '/../student_management/';
+$payroll = file_get_contents($payrollRoot . 'payroll.php');
+finance_permission_assert(
+    str_contains($payroll, "\$canExportPayroll = checkPermission('payroll_export')")
+        && str_contains($payroll, "str_starts_with(\$action, 'export_') && !\$canExportPayroll")
+        && strpos($payroll, '!$canExportPayroll') < strpos($payroll, '->exportPayrollReportCsv('),
+    'Payroll CSV actions check export rights before dispatch'
+);
+foreach (['print_payroll_sheet', 'print_loan_report', 'print_bank_letter', 'print_tax_certificate', 'export_payroll'] as $report) {
+    finance_permission_assert(
+        str_contains(file_get_contents($payrollRoot . $report . '.php'), "checkPermission('payroll') && checkPermission('payroll_export')"),
+        $report . ' requires payroll and export access'
+    );
+}
+
+$bankHandler = file_get_contents(__DIR__ . '/../student_management/bank_reconciliation.php');
+$bankService = file_get_contents(__DIR__ . '/../includes/BankReconciliationService.php');
+finance_permission_assert(
+    str_contains($bankHandler, "checkPermission('fee_payment_date_adjust')")
+        && str_contains($bankService, 'bool $canCorrectReceivedDates = false')
+        && str_contains($bankService, "'allow_payment_before_issue_date' => \$canCorrectReceivedDates"),
+    'Bank payments default to no date override and use the received-date permission.'
 );
 
 echo "Finance granular permission checks passed.\n";

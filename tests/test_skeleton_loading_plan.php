@@ -31,7 +31,6 @@ $studentAdmissionsJs = file_get_contents($root . '/student_management/assets/js/
 $classesJs = file_get_contents($root . '/student_management/assets/js/classes.js');
 $daybookJs = file_get_contents($root . '/student_management/assets/js/daybook.js');
 $departmentsJs = file_get_contents($root . '/student_management/assets/js/departments.js');
-$examResultsJs = file_get_contents($root . '/student_management/assets/js/exam_results.js');
 $promotionManagementJs = file_get_contents($root . '/student_management/assets/js/promotion_management.js');
 $emailCenterJs = file_get_contents($root . '/student_management/assets/js/email_center.js');
 $smsReportJs = file_get_contents($root . '/student_management/assets/js/sms_report.js');
@@ -161,10 +160,6 @@ $checks = [
         && str_contains($shellJs, 'sa-enrollment-loader-fields')
         && str_contains($studentAdmissionsJs, 'window.SAOperationalLoaders.showEnrollment(enrollModalBody)')
         && str_contains($studentAdmissionsJs, 'window.SAOperationalLoaders.hide(enrollModalBody)'),
-    'examination marks uses exact twelve-column roster rows' => str_contains($shellJs, 'showMarksRosterRows: function')
-        && str_contains($shellJs, 'sa-marks-roster-loader-row')
-        && str_contains($examResultsJs, 'window.SAOperationalLoaders.showMarksRosterRows(marksTableBody)')
-        && str_contains($examResultsJs, 'window.SAOperationalLoaders.hideMarksRosterRows(marksTableBody)'),
     'scheduled billing preview uses exact eight-column request rows' => str_contains($shellJs, 'showScheduledBillingRows: function')
         && str_contains($invoiceJs, 'window.SAOperationalLoaders.showScheduledBillingRows')
         && str_contains($invoiceJs, 'window.SAOperationalLoaders.hideTableRows(tbody)'),
@@ -224,6 +219,13 @@ $checks = [
         && str_contains($pageLoaders, 'sa-promotion-loader-config')
         && str_contains($pageLoaders, 'sa-promotion-loader-summary')
         && str_contains($pageLoaders, 'sa-promotion-loader-table'),
+    'academic policy routes share the workflow skeleton through the initial data request' =>
+        str_contains($pageLoaders, 'academic_policies: academicPoliciesLoader')
+        && str_contains($pageLoaders, 'function policyBody(')
+        && str_contains($pageLoaderCss, '.sap-panel')
+        && !str_contains($pageLoaders, 'sap-guide')
+        && str_contains(file_get_contents($root . '/student_management/assets/js/academic_policies.js'), 'SAPageLoaders.policyBody(')
+        && !str_contains(file_get_contents($root . '/student_management/views/academic_policies/layout.php'), '>Loading…<'),
     'classes and sections owns its metrics and responsive class map loader' => str_contains($pageLoaders, 'function classesLoader()')
         && str_contains($pageLoaders, 'sa-classes-loader-kpis')
         && str_contains($pageLoaders, 'sa-classes-loader-map')
@@ -348,10 +350,8 @@ $checks = [
         && str_contains($pageLoaders, 'manualMode')
         && str_contains($pageLoaders, 'sa-subject-attendance-loader-individual')
         && str_contains($pageLoaders, 'sa-subject-attendance-loader-roster'),
-    'exam results owns four KPIs filters and exact roster loader' => str_contains($pageLoaders, 'function examResultsLoader()')
-        && str_contains($pageLoaders, 'sa-exam-results-loader-kpis')
-        && str_contains($pageLoaders, 'sa-exam-results-loader-filters')
-        && str_contains($pageLoaders, 'sa-exam-results-loader-row'),
+    'retired editor has no page or roster loader' => !str_contains($pageLoaders, 'examResultsLoader')
+        && !str_contains($shellJs, 'showMarksRosterRows'),
     'daily scan records owns KPI filter rail and log loader' => str_contains($pageLoaders, 'function dailyScanRecordsLoader()')
         && str_contains($pageLoaders, 'sa-daily-records-loader-kpis')
         && str_contains($pageLoaders, 'sa-daily-records-loader-filters')

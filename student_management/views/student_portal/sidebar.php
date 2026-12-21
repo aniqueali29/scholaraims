@@ -58,9 +58,9 @@
         <?php endif; ?>
         <?php if (isStudentPortalModuleEnabled('homework', $institution)): ?>
         <li class="nav-item">
-            <a class="nav-link" href="#homework">
+            <a class="nav-link" href="#assignments">
                 <i class="mdi mdi-briefcase-outline menu-icon"></i>
-                <span class="menu-title">Homework</span>
+                <span class="menu-title">Assignments</span>
             </a>
         </li>
         <?php endif; ?>

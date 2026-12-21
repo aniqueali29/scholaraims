@@ -25,8 +25,8 @@ try {
     requireLogin($_SERVER['REQUEST_URI'] ?? null, true, ['success' => false, 'message' => 'Unauthorized']);
     
     // CSRF check
-    if ($_SERVER['REQUEST_METHOD'] === 'POST' && (empty($_POST['csrf_token']) || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token']))) {
-        error_log("ATT_DEBUG: CSRF Check FAILED. Sent: " . ($_POST['csrf_token'] ?? 'none') . " | Sess: " . ($_SESSION['csrf_token'] ?? 'none'));
+    if (!verifyCSRFToken()) {
+        http_response_code(403);
         ob_clean(); echo json_encode(['success' => false, 'message' => 'Invalid or missing CSRF token. Please refresh the page.']); exit;
     }
 
@@ -36,7 +36,10 @@ try {
     }
     
     $GLOBALS['institution'] = $check['institution'];
-    if (!checkPermission('attendance_records') && !checkPermission('attendance')) {
+    $action = $_POST['action'] ?? '';
+    $historyRequest = in_array($action, ['get_attendance_history', 'get_attendance_details', 'get_session_details'], true);
+    if ($historyRequest ? !checkPermission('attendance_records') : !checkPermission('attendance')) {
+        http_response_code(403);
         ob_clean(); echo json_encode(['success' => false, 'message' => 'Forbidden: Insufficient privileges']); exit;
     }
 
@@ -48,18 +51,10 @@ try {
     $active_session_id = (int)$institution['active_session_id'];
     $user_id = (int)$_SESSION['user_id'];
     $attendanceService = new AttendanceService($conn, $institution_id, $active_session_id, $user_id, (string)($_SESSION['role'] ?? ''));
-    $action = $_POST['action'] ?? '';
-
     $lecture = AttendanceService::lectureTime($_POST['lecture_start'] ?? '');
     $shift = trim($_POST['schedule_shift'] ?? '');
     $requested = ['new_only' => true, 'lecture_start' => $lecture, 'class_name' => trim($_POST['class_name'] ?? ''), 'section' => trim($_POST['section'] ?? ''),
         'technology_id' => (int)($_POST['technology_id'] ?? 0), 'schedule_shift' => $shift];
-    $writeActions = ['create_session', 'stop_qr_session', 'mark_individual', 'mark_remaining_absent', 'mark_multi_roll'];
-    if (in_array($action, $writeActions, true) && !checkPermission('attendance')) {
-        http_response_code(403);
-        ob_clean(); echo json_encode(['success' => false, 'message' => 'Forbidden: Attendance write permission required']); exit;
-    }
-
     $attendanceService->syncTimezone($institution['timezone'] ?? null);
 
     $validateDate = function($date) {

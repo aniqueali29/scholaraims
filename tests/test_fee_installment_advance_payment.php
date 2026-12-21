@@ -58,7 +58,7 @@ try {
     $studentId = (int)$stmt->insert_id;
     $stmt->close();
 
-    $stmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, academic_session_id, roll_number, department_id, technology_id, class_name, section, admission_type, shift, status, admission_date) VALUES (?, ?, ?, ?, ?, ?, '1st Year', 'A', 'regular', 'Morning', 'active', CURDATE())");
+    $stmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, academic_session_id, roll_number, department_id, technology_id, class_name, section, admission_type, shift, status, admission_date, legacy_import_key) VALUES (?, ?, ?, ?, ?, ?, '1st Year', 'A', 'regular', 'Morning', 'active', CURDATE(), CONCAT('DEV_TEST_',UUID()))");
     $stmt->bind_param('iiisii', $institutionId, $studentId, $sessionId, $rollNo, $departmentId, $technologyId);
     $stmt->execute();
     $stmt->close();
@@ -93,7 +93,7 @@ try {
     $institution = ['institution_name' => $institutionName];
     $invoiceService = new FeeInvoiceService($conn, $institutionId, $sessionId);
     $first = $invoiceService->createAssignmentCharge($studentId, $assignmentId, 'scheduled', 0.0, $firstDueDate, $userId, $email, $institution);
-    advance_payment_assert(($first['status'] ?? '') === 'success', 'Initial Rs. 5,000 installment is issued');
+    advance_payment_assert(($first['status'] ?? '') === 'success', 'Initial Rs. 5,000 installment is issued. ' . ($first['message'] ?? ''));
     $firstInvoiceId = (int)($first['invoice_id'] ?? 0);
     if ($firstInvoiceId > 0) $invoiceIds[] = $firstInvoiceId;
     $firstConsumerNumber = (string)($conn->query("SELECT consumer_number FROM fee_invoices WHERE id = {$firstInvoiceId} AND institution_id = {$institutionId}")->fetch_column() ?: '');

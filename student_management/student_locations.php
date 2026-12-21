@@ -14,7 +14,7 @@ $institution = requireInstitutionApproval($conn);
 $institution_id = (int)$institution['id'];
 $isAjax = isset($_GET['ajax']) || (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower((string)$_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
 $role = $_SESSION['role'] ?? '';
-$canManage = checkPermission('admission_locations') || checkPermission('students');
+$canManage = checkPermission('admission_locations');
 
 if (!$canManage) {
     http_response_code(403);

@@ -3,12 +3,15 @@ const { test, expect } = require('@playwright/test');
 const { ErrorMonitor } = require('../helpers/error-monitor');
 const { AuthHelper } = require('../helpers/auth.helper');
 
-const RELEASE_BASE = 'http://localhost/scholaraims_release_test/';
+const RELEASE_BASE = process.env.RELEASE_BASE_URL || 'http://localhost/scholaraims_release_test/';
+if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/scholaraims(_release_test)?\/$/.test(RELEASE_BASE)) {
+  throw new Error('Release validation requires an isolated localhost installation');
+}
 
 test.describe('ScholarAIMS Fresh Production Release Package Verification', () => {
   const adminCredentials = {
     email: 'release_admin@scholaraims.test',
-    password: 'ReleaseAdminPass123!'
+    password: process.env.RELEASE_TEST_ADMIN_PASSWORD || 'ReleaseAdminPass123!'
   };
 
   /**
@@ -115,12 +118,12 @@ test.describe('ScholarAIMS Fresh Production Release Package Verification', () =>
       'student_management/assets/vendors/bootstrap/js/bootstrap.bundle.min.js',
       'student_management/assets/vendors/font-awesome-6/css/all.min.css',
       'student_management/assets/vendors/tabler-icons/tabler-icons.min.css',
-      'student_management/assets/vendors/datatables/datatables.min.css',
+      'student_management/assets/vendors/datatables/dataTables.bootstrap5.min.css',
       'student_management/assets/vendors/qrcode/qrcode.min.js',
       'student_management/assets/vendors/html5-qrcode/html5-qrcode.min.js',
       'student_management/assets/vendors/jszip/jszip.min.js',
       'student_management/assets/vendors/pdfmake/pdfmake.min.js',
-      'student_management/assets/vendors/sortable/sortable.min.js',
+      'student_management/assets/vendors/sortable/Sortable.min.js',
       'student_management/assets/css/app_shell.css'
     ];
 

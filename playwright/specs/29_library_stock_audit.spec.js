@@ -4,6 +4,15 @@ const { AuthHelper, getTestCredentials } = require('../helpers/auth.helper');
 
 const credentials = getTestCredentials();
 
+async function cancelTestAudit(page, name) {
+  await expect(page.locator('#auditWorkbenchContainer')).toContainText(name);
+  await page.locator('[data-bs-target="#cancelAuditModal"]').click();
+  await page.locator('#cancelAuditReason').fill('E2E_TEST completed');
+  await page.locator('#btnConfirmCancelAudit').click();
+  await page.locator('#smartConfirmBtn').click();
+  await expect(page.locator('#auditWorkbenchContainer')).toHaveCount(0);
+}
+
 test.describe('Milestone 5 — Physical Stock-Take & Shelf Audit Reconciliation', () => {
   test.beforeEach(async ({ page }) => {
     test.skip(!credentials.admin?.email || !credentials.admin?.password, 'Admin test credentials not configured');
@@ -35,12 +44,15 @@ test.describe('Milestone 5 — Physical Stock-Take & Shelf Audit Reconciliation'
     await expect(modal.locator('select[name="target_category"]')).toBeVisible();
 
     // Submit session creation
+    const name = 'E2E_TEST_Stock_' + Date.now();
+    await modal.locator('input[name="session_name"]').fill(name);
     await modal.locator('#btnCreateSessionSubmit').click();
 
     // Should redirect to active workbench with scanner terminal
     await expect(page.locator('#auditWorkbenchContainer')).toBeVisible({ timeout: 15000 });
     await expect(page.locator('#auditScanBarcodeInput')).toBeVisible();
     await expect(page.locator('#kpiExpTitles')).toBeVisible();
+    await cancelTestAudit(page, name);
   });
 
   test('29.03: Live Scanner Terminal accepts input and updates progress in real time', async ({ page }) => {
@@ -54,7 +66,8 @@ test.describe('Milestone 5 — Physical Stock-Take & Shelf Audit Reconciliation'
 
     const modal = page.locator('#newAuditSessionModal');
     await expect(modal).toBeVisible();
-    await modal.locator('input[name="session_name"]').fill('E2E Live Scanner Test ' + Date.now());
+    const name = 'E2E_TEST_Scanner_' + Date.now();
+    await modal.locator('input[name="session_name"]').fill(name);
     await modal.locator('#btnCreateSessionSubmit').click();
 
     // Strictly expect the active workbench and barcode input
@@ -78,5 +91,19 @@ test.describe('Milestone 5 — Physical Stock-Take & Shelf Audit Reconciliation'
 
     // Strictly assert scanned copy KPI counter incremented from 0
     await expect(page.locator('#kpiScannedCopies')).not.toHaveText('0', { timeout: 10000 });
+    if (process.env.E2E_STOCK_RECONCILE === '1') {
+      expect(new URL(page.url()).hostname).toBe('127.0.0.1');
+      expect(process.env.DB_NAME).toMatch(/^DEV_TEST_exam_[a-z0-9]+$/i);
+      expect(isbnToScan).toBe('9780306406157');
+      await page.locator('[data-bs-target="#reconcileModal"]').click();
+      await page.locator('#reconcileReasonInput').fill('E2E_TEST synthetic stock count');
+      await page.locator('#btnConfirmReconcile').click();
+      const response = page.waitForResponse(r => r.request().postData()?.includes('reconcile_session'));
+      await page.locator('#smartConfirmBtn').click();
+      expect((await (await response).json()).success).toBe(true);
+      await expect(page.locator('#auditWorkbenchContainer')).toHaveCount(0);
+      return;
+    }
+    await cancelTestAudit(page, name);
   });
 });

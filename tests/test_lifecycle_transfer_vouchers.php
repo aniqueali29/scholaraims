@@ -160,7 +160,9 @@ try {
     ): array {
         $techId ??= $sourceTechnologyId;
         $stmt = $conn->prepare("INSERT INTO students (institution_id, roll_no, name, session_id, department_id, technology_id, academic_class_id, class_name, section, shift, admission_type, status, created_at) VALUES (?, ?, 'Test Transfer Student', ?, ?, ?, ?, ?, ?, ?, 'regular', 'active', CURRENT_TIMESTAMP)");
-        $stmt->bind_param("isiiiisss", $institutionId, $roll, $sessionId, $fixtureDeptId, $techId, $academicClassId, $className, $section, $shift);
+        // The profile uses an enum. Preserve the legacy display label on the admission.
+        $profileShift = preg_replace('/^Shift /', '', $shift);
+        $stmt->bind_param("isiiiisss", $institutionId, $roll, $sessionId, $fixtureDeptId, $techId, $academicClassId, $className, $section, $profileShift);
         if (!$stmt->execute()) {
             throw new RuntimeException('Student fixture insert failed: ' . $stmt->error);
         }
@@ -168,7 +170,7 @@ try {
         $stmt->close();
         $createdStudentIds[] = $sid;
 
-        $admStmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, department_id, technology_id, academic_class_id, class_name, section, admission_type, shift, status, admission_date, remarks, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'regular', ?, 'active', CURDATE(), 'Fixture', CURRENT_TIMESTAMP)");
+        $admStmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, department_id, technology_id, academic_class_id, class_name, section, admission_type, shift, status, admission_date, remarks, legacy_import_key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'regular', ?, 'active', CURDATE(), 'Fixture', CONCAT('DEV_TEST_',UUID()), CURRENT_TIMESTAMP)");
         $admStmt->bind_param("iisiiiisss", $institutionId, $sid, $roll, $sessionId, $fixtureDeptId, $techId, $academicClassId, $className, $section, $shift);
         if (!$admStmt->execute()) {
             throw new RuntimeException('Admission fixture insert failed: ' . $admStmt->error);
@@ -845,7 +847,7 @@ try {
     $requestDateBeforePayment = $conn->query("SELECT effective_date FROM student_transfer_requests WHERE invoice_id = $dateInvoiceId AND institution_id = $institutionId")->fetch_assoc()['effective_date'] ?? '';
     assert_test($requestDateBeforePayment !== '2000-01-01', 'Forged browser effective date was not stored');
 
-    $authoritativePaymentDate = date('Y-m-d');
+    $authoritativePaymentDate = (new DateTimeImmutable('today', new DateTimeZone('Asia/Karachi')))->format('Y-m-d');
     $datePayment = $paymentService->recordPayment(
         $dateInvoiceId,
         $dateInvoiceTotal,
@@ -855,7 +857,7 @@ try {
         ['institution_name' => 'DEV_TEST Institution'],
         $authoritativePaymentDate
     );
-    assert_test(($datePayment['status'] ?? '') === 'success', 'Transfer voucher payment succeeded');
+    assert_test(($datePayment['status'] ?? '') === 'success', 'Transfer voucher payment succeeded. ' . ($datePayment['message'] ?? ''));
     $completedDate = $conn->query("SELECT effective_date FROM student_transfer_requests WHERE invoice_id = $dateInvoiceId AND institution_id = $institutionId")->fetch_assoc()['effective_date'] ?? '';
     assert_test($completedDate === $authoritativePaymentDate, 'Completed transfer stores the captured payment date as its effective date');
     $historyDate = $conn->query("SELECT effective_date FROM student_admission_status_history WHERE institution_id = $institutionId AND admission_id = {$dateCandidate['admission_id']} AND action_type = 'transfer_shift' ORDER BY id DESC LIMIT 1")->fetch_assoc()['effective_date'] ?? '';

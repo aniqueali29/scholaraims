@@ -115,12 +115,14 @@ foreach ($bank_letters as $bl) {
                             </td>
                             <td class="px-3 text-end">
                                 <div class="btn-group btn-group-sm">
-                                    <a href="print_bank_letter.php?id=<?= (int)$bl['id'] ?>" target="_blank" class="btn btn-outline-primary" title="Print Letter (bank_letter.frx)">
-                                        <i class="fas fa-print"></i>
-                                    </a>
-                                    <a href="payroll.php?action=export_bank_letter_csv&letter_id=<?= (int)$bl['id'] ?>" class="btn btn-outline-success" title="Export CSV Schedule">
-                                        <i class="fas fa-file-csv"></i>
-                                    </a>
+                                    <?php if ($canExportPayroll): ?>
+                                        <a href="print_bank_letter.php?letter_id=<?= (int)$bl['id'] ?>" target="_blank" class="btn btn-outline-primary" title="Print Letter (bank_letter.frx)">
+                                            <i class="fas fa-print"></i>
+                                        </a>
+                                        <a href="payroll.php?action=export_bank_letter_csv&letter_id=<?= (int)$bl['id'] ?>" class="btn btn-outline-success" title="Export CSV Schedule">
+                                            <i class="fas fa-file-csv"></i>
+                                        </a>
+                                    <?php endif; ?>
                                     <button type="button" class="btn btn-outline-danger btn-delete-bank-letter" data-letter-id="<?= (int)$bl['id'] ?>" title="Delete Advice Letter">
                                         <i class="fas fa-trash"></i>
                                     </button>

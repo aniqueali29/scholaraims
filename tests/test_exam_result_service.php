@@ -181,6 +181,7 @@ try {
     exam_assert(count($rosterA['students']) === 4, "Roster contains all 4 students in Class-X");
 
     // 8. Test saving student marks with 20/80 weighted calculation:
+    exam_assert($resultServiceA->getDashboardSummary($sessionA)['not_entered'] >= 4, 'Unsaved roster entries counted on dashboard');
     // Student 1: Sessional 90/100 (weight 20% -> 18%), Board 52.5/100 (weight 80% -> 42%)
     // Total = 18 + 42 = 60.0% -> pass, Grade B
     // Student 2: Sessional 25/100 (weight 20% -> 5%), Board 40/100 (weight 80% -> 32%)
@@ -241,6 +242,19 @@ try {
     exam_assert((float)$s3['final_percentage'] === 32.0, "Student 3 final percentage is 32.00%");
     exam_assert($s3['status'] === 'fail', "Student 3 status is 'fail'");
     exam_assert($s3['grade'] === 'F', "Student 3 grade is 'F'");
+
+    $readFailing = fn()=>array_column($resultServiceA->getSubjectRoster($sessionA,$subjectA1)['students'],null,'student_id')[$studentA3];
+    $saveFailing = fn($data)=>$resultServiceA->saveMarks($sessionA,$subjectA1,[$data+$entriesA[2]],null,$userA)['success'];
+    exam_assert(!$saveFailing(['revision'=>$s3['revision'],'components'=>['board'=>150]]),'Reject excessive marks');
+    exam_assert(!$saveFailing(['revision'=>$s3['revision'],'components'=>['board'=>-1]]),'Reject negative marks');
+    exam_assert($saveFailing(['revision'=>$s3['revision'],'is_withheld'=>1,'withheld_reason'=>'DEV_TEST hold']),'Save hold with marks');
+    exam_assert(!$saveFailing(['revision'=>$s3['revision']]),'Reject stale save');
+    exam_assert($saveFailing(['revision'=>$readFailing()['revision'],'is_withheld'=>1]),'Retain reason when editing');
+    $held=$readFailing();
+    exam_assert($held['withheld_reason']==='DEV_TEST hold','Hold reason preserved');
+    exam_assert(!$resultServiceA->setResultStatus($held['result_id'],'pass',null,$userA,$held['revision'])['success'],'Reject manual pass');
+    exam_assert($resultServiceA->setResultStatus($held['result_id'],'release',null,$userA,$held['revision'])['success'],'Release held result');
+    exam_assert($readFailing()['status']==='fail' && $readFailing()['grade']==='F','A failing result stays failed after release');
 
     // Check Student 4 (Absent)
     $s4 = $studentsById[$studentA4];

@@ -107,7 +107,7 @@ $outstanding = (float)($account_summary['balance'] ?? 0);
 
                         <td class="text-center">
                             <span class="badge <?php echo $inv['status'] == 'paid' ? 'bg-success' : ($inv['status'] == 'partial' ? 'bg-warning' : 'bg-danger'); ?> bg-opacity-10 text-<?php echo $inv['status'] == 'paid' ? 'success' : ($inv['status'] == 'partial' ? 'warning' : 'danger'); ?> px-3 py-2 rounded-pill">
-                                <?php echo ucfirst($inv['status']); ?>
+                                <?php echo $inv['status'] === 'paid' ? 'Paid — history only' : ucfirst($inv['status']); ?>
                             </span>
                         </td>
                         <td class="text-center">
@@ -127,7 +127,7 @@ $outstanding = (float)($account_summary['balance'] ?? 0);
                                     </button>
                                 </form>
                              <?php else: ?>
-                                <button class="btn btn-light btn-sm rounded-pill border px-3 text-muted" disabled>Paid</button>
+                                <button class="btn btn-light btn-sm rounded-pill border px-3 text-muted" disabled>Paid — history only</button>
                              <?php endif; ?>
                         </td>
                     </tr>

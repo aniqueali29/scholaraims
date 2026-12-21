@@ -277,7 +277,7 @@ class HomeworkService {
 
         $allowedTechnologyIds = array_values(array_unique(array_filter(array_map('intval', $allowedTechnologyIds))));
         if ($isRestricted && (!$technologyId || !in_array($technologyId, $allowedTechnologyIds, true))) {
-            return ['success' => false, 'message' => 'You can only assign homework to an assigned program.'];
+            return ['success' => false, 'message' => 'You can only create assignments for your assigned program.'];
         }
 
         $students = $this->getAssignedStudents($className, $section, $technologyId, $departmentId);
@@ -476,8 +476,8 @@ class HomeworkService {
                     'outcome' => 'success',
                     'severity' => 'info',
                     'retention_class' => 'operational',
-                    'summary' => "Assigned homework '{$title}' to Class {$class_name}",
-                    'details' => "Homework assignment created. Subject ID: {$subject_id}, Class: {$class_name}, Section: " . ($section ?: 'All') . ", Due date: {$due_date}",
+                    'summary' => "Assigned '{$title}' to Class {$class_name}",
+                    'details' => "Assignment created. Subject ID: {$subject_id}, Class: {$class_name}, Section: " . ($section ?: 'All') . ", Due date: {$due_date}",
                     'metadata' => [
                         'homework_id' => $hw_id,
                         'subject_id' => $subject_id,
@@ -488,14 +488,14 @@ class HomeworkService {
                     ],
                 ]);
                 if (!$auditOk) {
-                    throw new RuntimeException('Unable to record homework assignment audit event.');
+                    throw new RuntimeException('Unable to record assignment audit event.');
                 }
                 $this->conn->commit();
             } catch (Throwable $e) {
                 $this->conn->rollback();
                 return ['success' => false, 'message' => $e->getMessage()];
             }
-            return ['success' => true, 'id' => $hw_id, 'title' => $title, 'class_name' => $class_name, 'message' => 'Homework assigned successfully!'];
+            return ['success' => true, 'id' => $hw_id, 'title' => $title, 'class_name' => $class_name, 'message' => 'Assignment created successfully!'];
         } else {
             $err = $stmt->error;
             $stmt->close();
@@ -536,7 +536,7 @@ class HomeworkService {
         $ownedHomework = (bool)$ownershipStmt->get_result()->fetch_assoc();
         $ownershipStmt->close();
         if (!$ownedHomework) {
-            return ['success' => false, 'message' => 'Homework not found.'];
+            return ['success' => false, 'message' => 'Assignment not found.'];
         }
 
         $this->conn->begin_transaction();
@@ -568,8 +568,8 @@ class HomeworkService {
                     'outcome' => 'success',
                     'severity' => 'info',
                     'retention_class' => 'operational',
-                    'summary' => "Updated homework '{$title}' (Class: {$class_name})",
-                    'details' => "Homework assignment #{$hw_id} updated. Class: {$class_name}, Section: " . ($section ?: 'All') . ", Due: {$due_date}",
+                    'summary' => "Updated assignment '{$title}' (Class: {$class_name})",
+                    'details' => "Assignment #{$hw_id} updated. Class: {$class_name}, Section: " . ($section ?: 'All') . ", Due: {$due_date}",
                     'metadata' => [
                         'homework_id' => $hw_id,
                         'subject_id' => $subject_id,
@@ -580,14 +580,14 @@ class HomeworkService {
                     ],
                 ]);
                 if (!$auditOk) {
-                    throw new RuntimeException('Unable to record homework update audit event.');
+                    throw new RuntimeException('Unable to record assignment update audit event.');
                 }
                 $this->conn->commit();
             } catch (Throwable $e) {
                 $this->conn->rollback();
                 return ['success' => false, 'message' => $e->getMessage()];
             }
-            return ['success' => true, 'id' => $hw_id, 'title' => $title, 'class_name' => $class_name, 'message' => 'Homework updated successfully!'];
+            return ['success' => true, 'id' => $hw_id, 'title' => $title, 'class_name' => $class_name, 'message' => 'Assignment updated successfully!'];
         } else {
             $err = $stmt->error;
             $stmt->close();
@@ -600,7 +600,7 @@ class HomeworkService {
      * Delete a homework assignment and cleanup file
      */
     public function deleteHomework(int $hw_id): array {
-        if (!$hw_id) return ['success' => false, 'message' => 'Invalid homework ID.'];
+        if (!$hw_id) return ['success' => false, 'message' => 'Invalid assignment ID.'];
 
         $qs = $this->conn->prepare("SELECT file_path, title, class_name, assessment_event_id FROM homework WHERE id=? AND institution_id=?");
         $qs->bind_param("ii", $hw_id, $this->institution_id);
@@ -624,7 +624,7 @@ class HomeworkService {
             $stmt->close();
             if ($deleted === 0) {
                 $this->conn->rollback();
-                return ['success' => false, 'message' => 'Homework not found.'];
+                return ['success' => false, 'message' => 'Assignment not found.'];
             }
             (new StudentNotificationService($this->conn, $this->institution_id))->deleteBySource('homework', $hw_id);
             $automaticEventId = (int)($r['assessment_event_id'] ?? 0);
@@ -634,7 +634,7 @@ class HomeworkService {
                 if (!$eventStmt->execute()) {
                     $eventStmt->close();
                     $this->conn->rollback();
-                    return ['success' => false, 'message' => 'Homework grading data could not be cleaned up, so deletion was safely cancelled.'];
+                    return ['success' => false, 'message' => 'Assignment grading data could not be cleaned up, so deletion was safely cancelled.'];
                 }
                 $eventStmt->close();
             }
@@ -645,12 +645,12 @@ class HomeworkService {
                 'module' => 'homework',
                 'target_type' => 'homework',
                 'target_id' => (string)$hw_id,
-                'target_label' => $r['title'] ?? ('Homework #' . $hw_id),
+                'target_label' => $r['title'] ?? ('Assignment #' . $hw_id),
                 'outcome' => 'success',
                 'severity' => 'notice',
                 'retention_class' => 'operational',
-                'summary' => "Deleted homework '{$r['title']}' (Class: {$r['class_name']})",
-                'details' => "Homework assignment #{$hw_id} deleted along with associated notifications and attachments.",
+                'summary' => "Deleted assignment '{$r['title']}' (Class: {$r['class_name']})",
+                'details' => "Assignment #{$hw_id} deleted along with associated notifications and attachments.",
                 'metadata' => [
                     'homework_id' => $hw_id,
                     'title' => $r['title'] ?? '',
@@ -659,15 +659,15 @@ class HomeworkService {
             ]);
             if (!$auditOk) {
                 $this->conn->rollback();
-                return ['success' => false, 'message' => 'Unable to record homework deletion audit event.'];
+                return ['success' => false, 'message' => 'Unable to record assignment deletion audit event.'];
             }
             $this->conn->commit();
-            return ['success' => true, 'title' => $r['title'] ?? '', 'class_name' => $r['class_name'] ?? '', 'message' => 'Homework deleted successfully.'];
+            return ['success' => true, 'title' => $r['title'] ?? '', 'class_name' => $r['class_name'] ?? '', 'message' => 'Assignment deleted successfully.'];
         } else {
             $err = $stmt->error;
             $stmt->close();
             $this->conn->rollback();
-            return ['success' => false, 'message' => 'Error deleting homework: ' . $err];
+            return ['success' => false, 'message' => 'Error deleting assignment: ' . $err];
         }
     }
 
@@ -814,8 +814,8 @@ class HomeworkService {
                 'outcome' => 'success',
                 'severity' => 'info',
                 'retention_class' => 'operational',
-                'summary' => "Graded homework submission #{$sub_id} (Status: {$status}, Grade: " . ($grade ?? 'N/A') . ")",
-                'details' => "Submission #{$sub_id} for homework #{$hw_id} updated. Status: {$status}, Grade: {$grade}",
+                'summary' => "Graded assignment submission #{$sub_id} (Status: {$status}, Grade: " . ($grade ?? 'N/A') . ")",
+                'details' => "Submission #{$sub_id} for assignment #{$hw_id} updated. Status: {$status}, Grade: {$grade}",
                 'metadata' => [
                     'submission_id' => $sub_id,
                     'homework_id' => $hw_id,
@@ -844,7 +844,7 @@ class HomeworkService {
         $verify->execute();
         if (!$verify->get_result()->num_rows) {
             $verify->close();
-            return ['success' => false, 'error' => 'Unauthorized or invalid homework assignment.'];
+            return ['success' => false, 'error' => 'Unauthorized or invalid assignment.'];
         }
         $verify->close();
 
@@ -886,12 +886,12 @@ class HomeworkService {
                 'module' => 'homework',
                 'target_type' => 'homework',
                 'target_id' => (string)$hw_id,
-                'target_label' => 'Homework #' . $hw_id,
+                'target_label' => 'Assignment #' . $hw_id,
                 'outcome' => 'success',
                 'severity' => 'info',
                 'retention_class' => 'operational',
-                'summary' => "Bulk graded {$affected} submissions for homework #{$hw_id} (Status: {$status})",
-                'details' => "Bulk grade update on homework #{$hw_id}. Count: {$affected}, Status: {$status}, Grade: " . ($grade ?? 'N/A'),
+                'summary' => "Bulk graded {$affected} submissions for assignment #{$hw_id} (Status: {$status})",
+                'details' => "Bulk grade update on assignment #{$hw_id}. Count: {$affected}, Status: {$status}, Grade: " . ($grade ?? 'N/A'),
                 'metadata' => [
                     'homework_id' => $hw_id,
                     'affected_students' => $affected,
@@ -1039,12 +1039,12 @@ class HomeworkService {
                 'module' => 'homework',
                 'target_type' => 'homework',
                 'target_id' => (string)$hw_id,
-                'target_label' => 'Homework #' . $hw_id,
+                'target_label' => 'Assignment #' . $hw_id,
                 'outcome' => 'success',
                 'severity' => 'info',
                 'retention_class' => 'student_activity',
-                'summary' => "Student submitted homework #{$hw_id}",
-                'details' => "Homework assignment #{$hw_id} submitted by student #{$student_id}.",
+                'summary' => "Student submitted assignment #{$hw_id}",
+                'details' => "Assignment #{$hw_id} submitted by student #{$student_id}.",
                 'metadata' => [
                     'homework_id' => $hw_id,
                     'student_id' => $student_id,
@@ -1071,7 +1071,7 @@ class HomeworkService {
      * Export homework submissions as downloadable CSV with formula injection protection
      */
     public function exportSubmissionsCsv(array $submissions, array $hw): void {
-        $cleanTitle = preg_replace('/[^a-zA-Z0-9]/', '_', $hw['title'] ?? 'Homework');
+        $cleanTitle = preg_replace('/[^a-zA-Z0-9]/', '_', $hw['title'] ?? 'Assignment');
         $filename = "Homework_Submissions_" . $cleanTitle . "_" . date('Y-m-d') . ".csv";
 
         $hwId = (int)($hw['id'] ?? 0);
@@ -1082,12 +1082,12 @@ class HomeworkService {
             'module' => 'homework',
             'target_type' => 'homework',
             'target_id' => (string)$hwId,
-            'target_label' => (string)($hw['title'] ?? ('Homework #' . $hwId)),
+            'target_label' => (string)($hw['title'] ?? ('Assignment #' . $hwId)),
             'outcome' => 'success',
             'severity' => 'info',
             'retention_class' => 'operational',
-            'summary' => "Exported CSV of submissions for homework #{$hwId} (" . count($submissions) . " records)",
-            'details' => "Exported homework submission records to CSV format.",
+            'summary' => "Exported CSV of submissions for assignment #{$hwId} (" . count($submissions) . " records)",
+            'details' => "Exported assignment submission records to CSV format.",
             'metadata' => [
                 'homework_id' => $hwId,
                 'record_count' => count($submissions),

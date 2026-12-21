@@ -45,13 +45,16 @@ echo "========================================================================\n
 echo "            Staff Lifecycle Status (Active / Inactive / Left)           \n";
 echo "========================================================================\n\n";
 
-// Pre-cleanup of any lingering test fixtures
-$conn->query("DELETE FROM users WHERE email LIKE 'dev_test_%' OR email LIKE '%@legacy.scholaraims.internal' OR name LIKE 'DEV_TEST_%'");
-
-// 1. Resolve Target Institution
-$instRes = $conn->query("SELECT id, name FROM institutions ORDER BY id ASC LIMIT 1");
+// Never purge shared test accounts or imported staff. Teardown uses the IDs created below.
+if (!preg_match('/^DEV_TEST_[a-z0-9_]+$/iD', (string)getenv('DB_NAME')) ||
+    strcasecmp($conn->query('SELECT DATABASE()')->fetch_row()[0], getenv('DB_NAME')) !== 0 ||
+    !in_array(getenv('DB_HOST'), ['127.0.0.1', 'localhost'], true)) {
+    throw new RuntimeException('Use an isolated local DEV_TEST database.');
+}
+$instRes = $conn->query("SELECT id, institution_name AS name FROM institutions WHERE institution_name LIKE 'DEV_TEST%' ORDER BY id LIMIT 1");
 $instRow = $instRes ? $instRes->fetch_assoc() : null;
-$institutionId = $instRow ? (int)$instRow['id'] : 1;
+if (!$instRow) throw new RuntimeException('Seed a DEV_TEST institution first.');
+$institutionId = (int)$instRow['id'];
 echo "Resolved Target Institution: ID $institutionId (" . ($instRow['name'] ?? 'Default') . ")\n\n";
 
 $secHelper = new SecurityHelper($conn);
@@ -198,6 +201,9 @@ try {
     // -------------------------------------------------------------
     echo "\n5. Testing CRUD & Blocked State Synchronization...\n";
 
+    $_SESSION['role'] = 'admin';
+    $_SESSION['user_id'] = $adminUserId;
+    $_SESSION['institution_id'] = $institutionId;
     // Update active staff to inactive
     $updateData = [
         'id' => $activeStaffId,
@@ -208,7 +214,7 @@ try {
         'role' => 'teacher',
         'staff_status' => 'inactive'
     ];
-    $upRes = $staffService->updateStaff($institutionId, $updateData, null, 'test_admin@scholaraims.test');
+    $upRes = $staffService->updateStaff($institutionId, $updateData, null, 'dev_test_admin@scholaraims.test');
     expectTrue($upRes['success'] === true, "updateStaff successfully changed status to inactive" . ($upRes['success'] ? '' : $upRes['message']));
 
     $chkStmt = $conn->prepare("SELECT staff_status, blocked FROM users WHERE id = ?");
@@ -221,7 +227,7 @@ try {
 
     // Re-activate staff via updateStaff
     $updateData['staff_status'] = 'active';
-    $upRes2 = $staffService->updateStaff($institutionId, $updateData, null, 'test_admin@scholaraims.test');
+    $upRes2 = $staffService->updateStaff($institutionId, $updateData, null, 'dev_test_admin@scholaraims.test');
     expectTrue($upRes2['success'] === true, "updateStaff successfully changed status back to active");
 
     $chkStmt = $conn->prepare("SELECT staff_status, blocked FROM users WHERE id = ?");
@@ -233,7 +239,7 @@ try {
     expectTrue((int)$chkRow['blocked'] === 0, "Database synchronized blocked = 0 when changing to active");
 
     // Toggle block on active staff -> becomes inactive / blocked
-    $toggleRes1 = $staffService->toggleBlock($institutionId, $activeStaffId, 'test_admin@scholaraims.test');
+    $toggleRes1 = $staffService->toggleBlock($institutionId, $activeStaffId, 'dev_test_admin@scholaraims.test');
     expectTrue($toggleRes1['success'] === true, "toggleBlock toggled active staff to blocked");
 
     $chkStmt = $conn->prepare("SELECT staff_status, blocked FROM users WHERE id = ?");
@@ -245,7 +251,7 @@ try {
     expectTrue($chkRow['staff_status'] === 'inactive', "toggleBlock set staff_status = 'inactive'");
 
     // Toggle block back on inactive staff -> becomes active / unblocked
-    $toggleRes2 = $staffService->toggleBlock($institutionId, $activeStaffId, 'test_admin@scholaraims.test');
+    $toggleRes2 = $staffService->toggleBlock($institutionId, $activeStaffId, 'dev_test_admin@scholaraims.test');
     expectTrue($toggleRes2['success'] === true, "toggleBlock unblocked staff");
 
     $chkStmt = $conn->prepare("SELECT staff_status, blocked FROM users WHERE id = ?");
@@ -257,7 +263,7 @@ try {
     expectTrue($chkRow['staff_status'] === 'active', "toggleBlock set staff_status = 'active'");
 
     // 5b. Toggle block on departed ('left') staff MUST BE REJECTED
-    $leftToggleRes = $staffService->toggleBlock($institutionId, $leftStaffId, 'test_admin@scholaraims.test');
+    $leftToggleRes = $staffService->toggleBlock($institutionId, $leftStaffId, 'dev_test_admin@scholaraims.test');
     expectTrue($leftToggleRes['success'] === false, "toggleBlock on departed ('left') staff is rejected");
     expectTrue(stripos($leftToggleRes['message'] ?? '', 'departed') !== false || stripos($leftToggleRes['message'] ?? '', 'left') !== false, "toggleBlock error explains that left staff cannot be unblocked via toggle");
 
@@ -508,7 +514,7 @@ try {
 
     // Transition staff to 'left'
     $updateData['staff_status'] = 'left';
-    $staffService->updateStaff($institutionId, $updateData, null, 'test_admin@scholaraims.test');
+    $staffService->updateStaff($institutionId, $updateData, null, 'dev_test_admin@scholaraims.test');
 
     // Verify historical archive was NOT deleted or altered
     $archChk = $conn->prepare("SELECT id, staff_id, net_salary FROM legacy_payroll_archive WHERE id = ?");

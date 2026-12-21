@@ -205,7 +205,6 @@ $classes = $quizService->getClasses();
 $class_sections = $quizService->getClassSections();
 $departments = $quizService->getDepartmentsWithPrograms();
 $subjects = $quizService->getSubjects();
-$quiz_grade_category = $quizService->getAutomaticQuizGradeCategory();
 
 // 11. Render Presentation Layout Shell
 require_once(__DIR__ . '/views/quizzes/create_quiz_layout.php');

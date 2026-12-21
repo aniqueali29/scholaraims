@@ -59,7 +59,10 @@ try {
     $_SERVER['REMOTE_ADDR'] = $ips[1];
     $wrongResult = $auth->attemptLogin($email, 'WrongPassword!42', '42', $security);
     auth_event_assert(($wrongResult['success'] ?? true) === false, 'Known-account invalid password is rejected.');
-    $successResult = $auth->attemptLogin($email, $password, '42', $security);
+    // Equal operands in the subtraction challenge produce a valid zero.
+    $_SESSION['captcha_answer'] = 0;
+    $successResult = $auth->attemptLogin($email, $password, '0', $security);
+    $_SESSION['captcha_answer'] = 42;
     auth_event_assert(($successResult['success'] ?? false) === true, 'Known-account valid password succeeds.');
     $sessionResult = (new AuthSessionService($conn))->establish($successResult, $security);
     auth_event_assert(($sessionResult['success'] ?? false) === true, 'Successful authentication establishes the canonical active session.');

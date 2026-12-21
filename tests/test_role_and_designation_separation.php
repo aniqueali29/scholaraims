@@ -267,6 +267,12 @@ try {
         'role'        => 'coordinator',
         'designation' => ''
     ];
+    // The service checks the signed-in actor separately from the email used for auditing.
+    $previousSession = $_SESSION ?? [];
+    $_SESSION = ['role' => 'staff', 'permissions' => ['staff_edit'], 'institution_id' => $instAId];
+    $denied = $staffService->updateStaff($instAId, $updateData2, null, $adminAEmail);
+    assertTest(empty($denied['success']) && str_contains($denied['message'], 'Assign staff roles'), 'Editing a profile alone does not allow role changes');
+    $_SESSION = ['role' => 'super_admin', 'user_id' => $adminAId, 'institution_id' => $instAId, 'permissions' => ['all']];
     $updRes2 = $staffService->updateStaff($instAId, $updateData2, null, $adminAEmail);
     assertTest(($updRes2['success'] ?? false) === true, "Updated staff 2 to coordinator role with empty designation");
 
@@ -329,6 +335,7 @@ try {
     $updResCust2 = $staffService->updateStaff($instAId, $updateDataCustom2, null, $adminAEmail);
     assertTest(($updResCust2['success'] ?? false) === true, "Updated staff 2 with custom role and distinct custom designation");
 
+    $_SESSION = $previousSession;
     $uStmtCust2 = $conn->prepare("SELECT role, designation FROM users WHERE id = ? AND institution_id = ?");
     $uStmtCust2->bind_param("ii", $staff2Id, $instAId);
     $uStmtCust2->execute();

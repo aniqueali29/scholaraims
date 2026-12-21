@@ -33,6 +33,7 @@ test.describe('Deferred directory loaders', () => {
     await page.goto('student_management/index.php?module=fee_invoices.php', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('#invoiceDeferredRoot.invoice-loading-shell')).toBeVisible();
     await expect(page.locator('#invoice-list-fragment')).toBeVisible({ timeout: 15000 });
+    await page.getByRole('button', { name: 'Open Filter invoices' }).click();
     await expect(page.locator('#invoiceSearch')).toBeVisible();
     await expect(page.locator('#invoiceDeferredRoot')).not.toHaveAttribute('aria-busy');
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);

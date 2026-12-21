@@ -73,7 +73,10 @@
         });
     }
 
+    let roleRequest = 0;
     function editRole(id) {
+        const request = ++roleRequest;
+        document.querySelector('#editRoleForm [data-permission-count]').textContent = '';
         const idInput = document.getElementById('edit_role_id_val');
         if (idInput) idInput.value = id;
 
@@ -86,6 +89,7 @@
         }
         if (saveBtn) {
             saveBtn.classList.remove('d-none');
+            saveBtn.disabled = true;
             saveBtn.innerText = 'Save Role & Designation';
         }
 
@@ -113,15 +117,20 @@
         })
         .then(r => r.text())
         .then(html => {
+            if (request !== roleRequest) return;
             const content = document.getElementById('roleEditContent');
             if (content) {
                 if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(content);
                 content.innerHTML = html;
-                initPermissionJumpbar(content);
+                if (content.querySelector('[data-permission-editor]')) {
+                    window.initPermissionEditor(content.closest('form'));
+                    saveBtn.disabled = false;
+                }
             }
         })
         .catch(err => {
             console.error('Get role error:', err);
+            if (request !== roleRequest) return;
             const content = document.getElementById('roleEditContent');
             if (content) {
                 if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(content);
@@ -130,35 +139,10 @@
         });
     }
 
-    function syncPermissionScrollCues(shell) {
-        if (!shell) return;
-        const bar = shell.querySelector('.role-permission-jumpbar');
-        const leftCue = shell.querySelector('.role-permission-scroll-cue.is-left');
-        const rightCue = shell.querySelector('.role-permission-scroll-cue.is-right');
-        if (!bar || !leftCue || !rightCue) return;
-
-        const maxScrollLeft = Math.max(0, bar.scrollWidth - bar.clientWidth);
-        leftCue.classList.toggle('is-visible', bar.scrollLeft > 4);
-        rightCue.classList.toggle('is-visible', maxScrollLeft - bar.scrollLeft > 4);
-    }
-
-    function initPermissionJumpbar(container) {
-        const scope = container || document;
-        scope.querySelectorAll('.role-permission-jump-shell').forEach(shell => {
-            const bar = shell.querySelector('.role-permission-jumpbar');
-            if (!bar) return;
-            if (bar.dataset.scrollCuesBound !== '1') {
-                bar.dataset.scrollCuesBound = '1';
-                bar.addEventListener('scroll', () => syncPermissionScrollCues(shell), { passive: true });
-            }
-            window.requestAnimationFrame(() => syncPermissionScrollCues(shell));
-        });
-    }
-
     function submitEditRole(e) {
         if (e) e.preventDefault();
         const form = e ? e.target : document.getElementById('editRoleForm');
-        if (!form) return;
+        if (!form || form.querySelector('[type=submit]').disabled) return;
 
         const formData = new FormData(form);
         formData.append('action', 'update_permissions');
@@ -1175,36 +1159,6 @@
                 return;
             }
 
-            if (e.target && e.target.id === 'toggleAllRolePerms') {
-                e.preventDefault();
-                const container = document.getElementById('roleEditContent');
-                if (!container) return;
-                const checkboxes = container.querySelectorAll('.role-perm-cb:not(:disabled)');
-                const allChecked = Array.from(checkboxes).length > 0 && Array.from(checkboxes).every(cb => cb.checked);
-                checkboxes.forEach(cb => cb.checked = !allChecked);
-                e.target.textContent = allChecked ? 'Select All' : 'Deselect All';
-                return;
-            }
-
-            const permissionJump = e.target.closest('[data-role-permission-target]');
-            if (permissionJump) {
-                e.preventDefault();
-                const target = document.getElementById(permissionJump.dataset.rolePermissionTarget || '');
-                if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                return;
-            }
-
-            const permissionScrollCue = e.target.closest('[data-role-permission-scroll]');
-            if (permissionScrollCue) {
-                e.preventDefault();
-                const shell = permissionScrollCue.closest('.role-permission-jump-shell');
-                const bar = shell ? shell.querySelector('.role-permission-jumpbar') : null;
-                if (!bar) return;
-                const direction = permissionScrollCue.dataset.rolePermissionScroll === 'left' ? -1 : 1;
-                bar.scrollBy({ left: direction * Math.max(180, bar.clientWidth * 0.65), behavior: 'smooth' });
-                return;
-            }
-
             const roleFilterReset = e.target.closest('[data-role-filter-reset]');
             if (roleFilterReset) {
                 e.preventDefault();
@@ -1339,6 +1293,7 @@
 
         document.addEventListener('hidden.bs.modal', function(e) {
             if (!e.target || e.target.id !== 'editRoleModal') return;
+            ++roleRequest;
             const content = document.getElementById('roleEditContent');
             if (content && window.SAOperationalLoaders) window.SAOperationalLoaders.hide(content);
         });

@@ -15,14 +15,18 @@ if (!preg_match('/^scholaraims_dev_test_m134_[0-9]+$/', $testDatabase)) {
     throw new RuntimeException('Unsafe temporary database name.');
 }
 
-$testConn = new mysqli($servername, $username, $password);
+$testConn = new mysqli($servername, $username, $password, null, $dbport);
 if ($testConn->connect_error) {
     throw new RuntimeException('Could not connect for m134 migration test.');
 }
 
+if (!$testConn->query("CREATE DATABASE `{$testDatabase}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")) {
+    throw new RuntimeException('Could not create the isolated payroll test database.');
+}
 try {
-    $testConn->query("CREATE DATABASE `{$testDatabase}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
-    $testConn->select_db($testDatabase);
+    if (!$testConn->select_db($testDatabase)) {
+        throw new RuntimeException('Could not initialize the isolated payroll test database.');
+    }
     $testConn->query('CREATE TABLE institutions (id INT PRIMARY KEY)');
     $testConn->query('CREATE TABLE roles (id INT AUTO_INCREMENT PRIMARY KEY, institution_id INT NOT NULL, permissions TEXT NULL)');
     $testConn->query('CREATE TABLE users (id INT AUTO_INCREMENT PRIMARY KEY, institution_id INT NOT NULL, permissions TEXT NULL)');

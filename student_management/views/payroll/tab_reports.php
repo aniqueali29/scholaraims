@@ -74,11 +74,13 @@ $exportUrl = 'payroll.php?' . $exportQuery;
                 <?php endif; ?>
             </form>
 
-            <div class="payroll-report-export-actions">
-                <a href="<?= htmlspecialchars($exportUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-sm btn-outline-success rounded-pill px-3">
-                    <i class="fas fa-file-csv me-1"></i>Export CSV
-                </a>
-            </div>
+            <?php if ($canExportPayroll): ?>
+                <div class="payroll-report-export-actions">
+                    <a href="<?= htmlspecialchars($exportUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-sm btn-outline-success rounded-pill px-3">
+                        <i class="fas fa-file-csv me-1"></i>Export CSV
+                    </a>
+                </div>
+            <?php endif; ?>
         </div>
     </div>
 
@@ -359,11 +361,13 @@ $exportUrl = 'payroll.php?' . $exportQuery;
                                                 <i class="fas fa-eye me-2 text-primary"></i>View Register
                                             </a>
                                         </li>
-                                        <li>
-                                            <button type="button" class="dropdown-item py-2" data-payroll-action="preview-payroll-report" data-year="<?= (int)($r['payroll_year'] ?? 0) ?>" data-run-id="<?= (int)$r['id'] ?>">
-                                                <i class="fas fa-file-csv me-2 text-success"></i>Export Run CSV
-                                            </button>
-                                        </li>
+                                        <?php if ($canExportPayroll): ?>
+                                            <li>
+                                                <button type="button" class="dropdown-item py-2" data-payroll-action="preview-payroll-report" data-year="<?= (int)($r['payroll_year'] ?? 0) ?>" data-run-id="<?= (int)$r['id'] ?>">
+                                                    <i class="fas fa-file-csv me-2 text-success"></i>Export Run CSV
+                                                </button>
+                                            </li>
+                                        <?php endif; ?>
                                     </ul>
                                 </div>
                             </td>

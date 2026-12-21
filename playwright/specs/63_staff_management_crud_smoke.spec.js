@@ -99,7 +99,7 @@ test.describe('Phase 4.7 — Staff Management critical CRUD smoke', () => {
     await expect(addModal.locator('#add_username')).not.toHaveValue('');
     await addModal.locator('#add_username').fill(username);
     await addModal.locator('#add_staff_phone').fill('+923001234567');
-    await addModal.locator('#add_role').selectOption('staff');
+    await addModal.locator('#add_role').selectOption('teacher');
     await addModal.locator('#add_staff_status').selectOption('active');
     await selectFirstAvailableOption(addModal.locator('#add_staff_department_id'));
     await addModal.locator('#add_department_tech').selectOption(`${fixture.department_id}|0`);
@@ -119,7 +119,7 @@ test.describe('Phase 4.7 — Staff Management critical CRUD smoke', () => {
     await expect(editModal.locator('#edit_username')).toHaveValue(username);
     await editModal.locator('#edit_name').fill(editedName);
     await editModal.locator('#edit_username').fill(editedUsername);
-    await editModal.locator('#edit_role').selectOption('staff');
+    await editModal.locator('#edit_role').selectOption('teacher');
     await editModal.locator('#edit_department_tech').selectOption(`${fixture.department_id}|0`);
     await editModal.locator('#edit_tech_select').selectOption(String(fixture.technology_id));
     await editModal.locator('button[type="submit"]').last().click();
@@ -132,7 +132,7 @@ test.describe('Phase 4.7 — Staff Management critical CRUD smoke', () => {
     await expect(accessModal).toBeVisible({ timeout: 10000 });
     const permissionBox = accessModal.locator('input.access-perm').first();
     if (await permissionBox.count()) {
-      await permissionBox.setChecked(true);
+      await permissionBox.setChecked(!(await permissionBox.isChecked()));
     }
     await accessModal.locator('button[type="submit"]').click();
     await expect(accessModal).toBeHidden({ timeout: 15000 });

@@ -24,7 +24,7 @@
 
 <?php include('../includes/layout/nav.php'); ?>
 
-<div class="sa-module-page finance-container" data-tour="payroll-container">
+<div class="sa-module-page finance-container" data-tour="payroll-container" data-can-print-slips="<?= checkPermission('payroll_print') ? '1' : '0' ?>">
 
     <?php
     require_once __DIR__ . '/../layout/page_header.php';
@@ -160,9 +160,11 @@
                         <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" id="btnOpenMonthAdjustmentsModal" data-bs-toggle="modal" data-bs-target="#monthAdjustmentsModal" data-tour="payroll-btn-adjustments">
                             <i class="fas fa-calendar-check me-1"></i>Leave &amp; Adjustments
                         </button>
-                        <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3" id="btnExportPayroll" data-payroll-action="preview-payroll-report" data-tour="payroll-btn-export">
-                            <i class="fas fa-file-excel me-1"></i>Export Payroll
-                        </button>
+                        <?php if ($canExportPayroll): ?>
+                            <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3" id="btnExportPayroll" data-payroll-action="preview-payroll-report" data-tour="payroll-btn-export">
+                                <i class="fas fa-file-excel me-1"></i>Export Payroll
+                            </button>
+                        <?php endif; ?>
                         <span class="badge bg-light text-dark px-3 py-2 rounded-pill border">Showing Last 12 Cycles</span>
                     </div>
                 </div>
@@ -687,25 +689,27 @@
                         <p class="text-muted small mb-0">Bank transfer advice sheets and cheque disbursement registers</p>
                     </div>
                     <div class="payroll-disbursement-actions">
-                        <div class="dropdown">
-                            <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3 dropdown-toggle" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-expanded="false">
-                                <i class="fas fa-file-export me-1"></i>Export
-                            </button>
-                            <ul class="dropdown-menu dropdown-menu-end payroll-action-menu shadow border-0">
-                                <li>
-                                    <button type="button" class="dropdown-item" data-payroll-action="export-bank-csv">
-                                        <i class="fas fa-file-csv text-success"></i>
-                                        <span>Bank CSV</span>
-                                    </button>
-                                </li>
-                                <li>
-                                    <button type="button" class="dropdown-item" data-payroll-action="export-cheque-csv">
-                                        <i class="fas fa-money-check text-success"></i>
-                                        <span>Cheque CSV</span>
-                                    </button>
-                                </li>
-                            </ul>
-                        </div>
+                        <?php if ($canExportPayroll): ?>
+                            <div class="dropdown">
+                                <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3 dropdown-toggle" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-expanded="false">
+                                    <i class="fas fa-file-export me-1"></i>Export
+                                </button>
+                                <ul class="dropdown-menu dropdown-menu-end payroll-action-menu shadow border-0">
+                                    <li>
+                                        <button type="button" class="dropdown-item" data-payroll-action="export-bank-csv">
+                                            <i class="fas fa-file-csv text-success"></i>
+                                            <span>Bank CSV</span>
+                                        </button>
+                                    </li>
+                                    <li>
+                                        <button type="button" class="dropdown-item" data-payroll-action="export-cheque-csv">
+                                            <i class="fas fa-money-check text-success"></i>
+                                            <span>Cheque CSV</span>
+                                        </button>
+                                    </li>
+                                </ul>
+                            </div>
+                        <?php endif; ?>
                     </div>
                 </div>
 
@@ -754,12 +758,14 @@
                         <p class="text-muted small mb-0">Institution-managed EOBI &amp; SESSI statutory schedules, compatible with provincial social security and pension formats</p>
                     </div>
                     <div class="d-flex gap-2">
-                        <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3" data-payroll-action="export-statutory-csv">
-                            <i class="fas fa-file-csv me-1"></i>Export CSV
-                        </button>
-                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" data-payroll-action="print-page">
-                            <i class="fas fa-print me-1"></i>Print Schedule
-                        </button>
+                        <?php if ($canExportPayroll): ?>
+                            <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3" data-payroll-action="export-statutory-csv">
+                                <i class="fas fa-file-csv me-1"></i>Export CSV
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" data-payroll-action="print-page">
+                                <i class="fas fa-print me-1"></i>Print Schedule
+                            </button>
+                        <?php endif; ?>
                     </div>
                 </div>
 
@@ -905,6 +911,7 @@
 
                             <hr class="my-3 text-muted">
 
+                            <?php if (checkPermission('payroll_statutory')): ?>
                             <h6 class="fw-bold mb-3 text-dark d-flex align-items-center">
                                 <i class="fas fa-file-invoice-dollar me-2 text-primary"></i>Income Tax Withholding Policy
                             </h6>
@@ -952,6 +959,7 @@
                                 </div>
                             </div>
 
+                            <?php endif; ?>
                             <button type="submit" class="btn btn-primary w-100 rounded-pill py-2.5 fw-bold shadow-sm">
                                 <i class="fas fa-save me-2"></i>Save Settings
                             </button>
@@ -1550,9 +1558,11 @@
             <div class="modal-header border-0 pb-0 no-print">
                 <h5 class="fw-bold text-dark mb-0"><i class="fas fa-file-invoice-dollar me-2 text-primary"></i>Staff Pay Slip</h5>
                 <div class="d-flex gap-2">
-                    <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" data-payroll-action="print-page">
-                        <i class="fas fa-print me-1"></i>Print Slip
-                    </button>
+                    <?php if (checkPermission('payroll_print')): ?>
+                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" data-payroll-action="print-page">
+                            <i class="fas fa-print me-1"></i>Print Slip
+                        </button>
+                    <?php endif; ?>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
             </div>

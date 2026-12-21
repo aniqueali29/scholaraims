@@ -159,7 +159,7 @@
             queueAudiencePreview();
         });
 
-        $(document).on('change.onlineClassesModule', '#sectionSelect', function () {
+        $(document).on('change.onlineClassesModule', '#addClassModal #sectionSelect', function () {
             const classVal = $('#classSelectOnline').val() || 'All';
             loadSubjectsOnline(classVal);
             queueAudiencePreview();
@@ -218,13 +218,13 @@
         };
         window.filterOnlineClassesList = filterOnlineClasses;
 
-        $(document).on('keydown.onlineClassesModule', '#searchInput', function(e) {
+        $(document).on('keydown.onlineClassesModule', '.online-classes-page-wrap #searchInput', function(e) {
             if (e.key !== 'Enter') return;
             e.preventDefault();
             filterOnlineClasses(e);
         });
 
-        $(document).on('change.onlineClassesModule', '#filterClass, #filterSection, #filterDeptTech', function() {
+        $(document).on('change.onlineClassesModule', '.online-classes-page-wrap #filterClass, .online-classes-page-wrap #filterSection, .online-classes-page-wrap #filterDeptTech', function() {
             loadOnlineClasses(1);
         });
 

@@ -294,6 +294,10 @@ test.describe('Phase 13 — Repeated SPA Module Initialization & Event Listener 
       }
     });
 
+    await page.locator('#indvClass').selectOption({ index: 1 });
+    await page.locator('#indvLecture').fill('09:00');
+    await page.locator('#indvSubject option[value]:not([value=""]):not([value="0"])').first().waitFor({ state: 'attached' });
+    await page.locator('#indvSubject').selectOption({ index: 1 });
     await individualSearch.fill(`E2E_LIVE_${Date.now()}`);
     await expect.poll(() => individualSearchRequests, { timeout: 3000 }).toBe(1);
   });

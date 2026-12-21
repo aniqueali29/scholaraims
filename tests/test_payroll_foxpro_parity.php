@@ -58,11 +58,12 @@ try {
     assertCondition($testInstId > 0, "Created isolated test institution (ID: $testInstId).");
 
     // Create Test Staff User
-    $userStmt = $conn->prepare("INSERT INTO users (institution_id, username, email, name, role, blocked) VALUES (?, ?, ?, 'DEV_TEST Parity Staff', 'teacher', 0)");
+    $userStmt = $conn->prepare("INSERT INTO users (institution_id, username, email, name, role, blocked, password) VALUES (?, ?, ?, 'DEV_TEST Parity Staff', 'teacher', 0, ?)");
     $uname = 'dev_test_user_' . strtolower($suffix);
     $uemail = 'dev_test_user_' . strtolower($suffix) . '@example.invalid';
-    $userStmt->bind_param("iss", $testInstId, $uname, $uemail);
-    $userStmt->execute();
+    $hash = password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT);
+    $userStmt->bind_param("isss", $testInstId, $uname, $uemail, $hash);
+    if (!$userStmt->execute()) throw new RuntimeException('Unable to seed payroll staff.');
     $testStaffId = (int)$conn->insert_id;
     $userStmt->close();
     assertCondition($testStaffId > 0, "Created test staff user (ID: $testStaffId).");

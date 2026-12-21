@@ -15,7 +15,12 @@ $exitService = file_get_contents($root . '/includes/StudentExitAuthorizationServ
 $attendanceWorker = file_get_contents($root . '/tools/run_attendance_worker.php');
 
 $checks = [
-    'subject writes require full attendance permission' => str_contains($subjectController, "in_array(\$action, \$writeActions, true) && !checkPermission('attendance')"),
+    'attendance uses shared CSRF validation without logging tokens' =>
+        str_contains($subjectController, 'if (!verifyCSRFToken())')
+        && !preg_match('/error_log\([^\n]*csrf_token/i', $subjectController),
+    'only history uses records access and other actions require attendance' =>
+        str_contains($subjectController, "\$historyRequest = in_array(\$action, ['get_attendance_history', 'get_attendance_details', 'get_session_details'], true)")
+        && str_contains($subjectController, "\$historyRequest ? !checkPermission('attendance_records') : !checkPermission('attendance')"),
     'write action list includes all subject mutations' => !array_filter(
         ['create_session', 'stop_qr_session', 'mark_individual', 'mark_remaining_absent', 'mark_multi_roll'],
         static fn(string $action): bool => !str_contains($subjectController, "'{$action}'")

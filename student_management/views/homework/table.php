@@ -10,7 +10,7 @@
                 <i class="fas fa-book-reader" style="font-size:2rem;color:#94a3b8;"></i>
             </div>
             <div>
-                <div style="font-weight:700;font-size:1rem;color:#111827;margin-bottom:6px;">No homework assigned yet</div>
+                <div style="font-weight:700;font-size:1rem;color:#111827;margin-bottom:6px;">No assignments yet</div>
                 <div style="font-size:0.875rem;color:#6b7280;">Assignments for selected classes will appear here.</div>
             </div>
         </div>
@@ -19,7 +19,7 @@
             <table class="table table-hover align-middle mb-0" id="homeworkTable">
                 <thead>
                     <tr>
-                        <th class="ps-4" style="width: 25%;">HOMEWORK DETAILS</th>
+                        <th class="ps-4" style="width: 25%;">ASSIGNMENT DETAILS</th>
                         <th>TARGET</th>
                         <th>TIMELINE</th>
                         <th class="text-center">STATS</th>
@@ -149,7 +149,7 @@
                                     <?php if (!$is_overdue && $can_manage_hw): ?>
                                     <li>
                                         <button type="button" class="dropdown-item rounded-2 py-2 mb-1 js-edit-homework" data-homework="<?php echo htmlspecialchars(json_encode($hw), ENT_QUOTES, 'UTF-8'); ?>">
-                                            <i class="fas fa-edit me-2 text-info"></i>Edit Homework
+                                            <i class="fas fa-edit me-2 text-info"></i>Edit Assignment
                                         </button>
                                     </li>
                                     <?php endif; ?>
@@ -219,6 +219,6 @@
 </div>
 
 <!-- Floating Action Button -->
-<button type="button" class="floating-add-btn shadow-lg js-reset-homework-modal" title="Assign Homework">
+<button type="button" class="floating-add-btn shadow-lg js-reset-homework-modal" title="Create Assignment">
     <i class="fas fa-plus"></i>
 </button>

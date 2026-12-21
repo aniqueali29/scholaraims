@@ -236,9 +236,9 @@ class FeeSettingsService {
         $this->conn->begin_transaction();
         try {
             $stmt = $this->conn->prepare("INSERT INTO global_attendance_settings (
-                institution_id, small_payment_due_days, lifecycle_transfer_auto_cancel_days, invoice_due_days, billing_default_due_days, allow_historical_fee_receipts,
+                institution_id, scanner_class_name, small_payment_due_days, lifecycle_transfer_auto_cancel_days, invoice_due_days, billing_default_due_days, allow_historical_fee_receipts,
                 small_payment_counted_weekdays, small_payment_closure_dates
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, '', ?, ?, ?, ?, ?, ?, ?)
             ON DUPLICATE KEY UPDATE
                 small_payment_due_days = VALUES(small_payment_due_days),
                 lifecycle_transfer_auto_cancel_days = VALUES(lifecycle_transfer_auto_cancel_days),
@@ -266,7 +266,8 @@ class FeeSettingsService {
             return ['status' => 'success', 'message' => 'Due-date defaults saved successfully.'];
         } catch (Throwable $e) {
             $this->conn->rollback();
-            return ['status' => 'error', 'message' => 'Failed to save due-date defaults: ' . $e->getMessage()];
+            error_log('[FeeSettingsService::saveDueDateDefaults] ' . $e->getMessage());
+            return ['status' => 'error', 'message' => 'Unable to save due-date defaults.'];
         }
     }
 
@@ -393,7 +394,7 @@ class FeeSettingsService {
             }
         }
 
-        $this->conn->begin_transaction();
+        if (!$this->conn->begin_transaction()) throw new RuntimeException('Could not persist finance settings.');
         try {
             unset(self::$financeSettingsCache[$this->institutionId]);
 
@@ -407,12 +408,12 @@ class FeeSettingsService {
             if ($exists) {
                 $upd = $this->conn->prepare("UPDATE global_attendance_settings SET enable_sms=?, messaging_mode=?, enable_sms_fees=?, sms_template_fees=?, late_fee_type=?, late_fee_value=?, late_fee_grace_days=?, late_fee_enabled=?, late_fee_apply_on_print=?, admission_collect_form_vouchers_enabled=?, admission_collect_shift_transfer_enabled=?, admission_collect_student_invoices_enabled=?, provisional_admission_enabled=?, provisional_seat_hold_hours=? WHERE institution_id=?");
                 $upd->bind_param("isissdiiiiiiiii", $enable_sms, $msg_mode, $sms_fees, $template_fees, $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print, $admission_collect_form_vouchers_enabled, $admission_collect_shift_transfer_enabled, $admission_collect_student_invoices_enabled, $provisional_admission_enabled, $provisional_seat_hold_hours, $this->institutionId);
-                $upd->execute();
+                if (!$upd->execute()) throw new RuntimeException('Could not persist finance settings.');
                 $upd->close();
             } else {
-                $ins = $this->conn->prepare("INSERT INTO global_attendance_settings (institution_id, enable_sms, messaging_mode, enable_sms_fees, sms_template_fees, late_fee_type, late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print, admission_collect_form_vouchers_enabled, admission_collect_shift_transfer_enabled, admission_collect_student_invoices_enabled, provisional_admission_enabled, provisional_seat_hold_hours) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                $ins = $this->conn->prepare("INSERT INTO global_attendance_settings (institution_id, scanner_class_name, enable_sms, messaging_mode, enable_sms_fees, sms_template_fees, late_fee_type, late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print, admission_collect_form_vouchers_enabled, admission_collect_shift_transfer_enabled, admission_collect_student_invoices_enabled, provisional_admission_enabled, provisional_seat_hold_hours) VALUES (?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
                 $ins->bind_param("iisissdiiiiiiii", $this->institutionId, $enable_sms, $msg_mode, $sms_fees, $template_fees, $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print, $admission_collect_form_vouchers_enabled, $admission_collect_shift_transfer_enabled, $admission_collect_student_invoices_enabled, $provisional_admission_enabled, $provisional_seat_hold_hours);
-                $ins->execute();
+                if (!$ins->execute()) throw new RuntimeException('Could not persist finance settings.');
                 $ins->close();
             }
 
@@ -424,7 +425,7 @@ class FeeSettingsService {
                 $instStmt = $this->conn->prepare("UPDATE institutions SET bank_name = ?, account_title = ?, account_number = ?, registration_fee = ?, challan_instructions = ?, challan_copy_labels = ?, challan_line_padding = ?, challan_serial_pattern = ?, challan_sequence_scope = ?, lifecycle_shift_transfer_fee = ?, lifecycle_technology_transfer_fee = ? WHERE id = ?");
                 $instStmt->bind_param("sssdssissddi", $bank_name, $account_title, $account_number, $registration_fee, $challan_instructions, $challan_copy_labels, $challan_line_padding, $challan_serial_pattern, $challan_sequence_scope, $shift_transfer_fee, $tech_transfer_fee, $this->institutionId);
             }
-            $instStmt->execute();
+            if (!$instStmt->execute()) throw new RuntimeException('Could not persist finance settings.');
             $instStmt->close();
 
             if (isset($_SESSION['institution_cache'])) {
@@ -479,7 +480,7 @@ class FeeSettingsService {
                 throw new RuntimeException("Failed to record audit event for finance settings update.");
             }
 
-            $this->conn->commit();
+            if (!$this->conn->commit()) throw new RuntimeException('Could not persist finance settings.');
             return ['status' => 'success', 'message' => 'Settings saved successfully.'];
         } catch (Throwable $e) {
             $this->conn->rollback();
@@ -639,7 +640,7 @@ class FeeSettingsService {
             $oldInstStmt->close();
         }
 
-        $this->conn->begin_transaction();
+        if (!$this->conn->begin_transaction()) throw new RuntimeException('Could not persist finance settings.');
         try {
             unset(self::$financeSettingsCache[$this->institutionId]);
 
@@ -653,19 +654,19 @@ class FeeSettingsService {
             if ($exists) {
                 $upd = $this->conn->prepare("UPDATE global_attendance_settings SET late_fee_type = ?, late_fee_value = ?, late_fee_grace_days = ?, late_fee_enabled = ?, late_fee_apply_on_print = ?, admission_collect_form_vouchers_enabled = ?, admission_collect_shift_transfer_enabled = ?, admission_collect_student_invoices_enabled = ?, provisional_admission_enabled = ?, provisional_seat_hold_hours = ?, billing_cycle_start_month = ?, billing_final_settlement_month = ?, billing_default_due_days = ?, billing_final_settlement_enabled = ?, billing_catch_up_policy = ? WHERE institution_id = ?");
                 $upd->bind_param("sdiiiiiiiiiiiisi", $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print, $admission_collect_form_vouchers_enabled, $admission_collect_shift_transfer_enabled, $admission_collect_student_invoices_enabled, $provisional_admission_enabled, $provisional_seat_hold_hours, $billing_cycle_start_month, $billing_final_settlement_month, $billing_default_due_days, $billing_final_settlement_enabled, $billing_catch_up_policy, $this->institutionId);
-                $upd->execute();
+                if (!$upd->execute()) throw new RuntimeException('Could not persist finance settings.');
                 $upd->close();
             } else {
-                $ins = $this->conn->prepare("INSERT INTO global_attendance_settings (institution_id, late_fee_type, late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print, admission_collect_form_vouchers_enabled, admission_collect_shift_transfer_enabled, admission_collect_student_invoices_enabled, provisional_admission_enabled, provisional_seat_hold_hours, billing_cycle_start_month, billing_final_settlement_month, billing_default_due_days, billing_final_settlement_enabled, billing_catch_up_policy) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                $ins = $this->conn->prepare("INSERT INTO global_attendance_settings (institution_id, scanner_class_name, late_fee_type, late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print, admission_collect_form_vouchers_enabled, admission_collect_shift_transfer_enabled, admission_collect_student_invoices_enabled, provisional_admission_enabled, provisional_seat_hold_hours, billing_cycle_start_month, billing_final_settlement_month, billing_default_due_days, billing_final_settlement_enabled, billing_catch_up_policy) VALUES (?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
                 $ins->bind_param("isdiiiiiiiiiiiis", $this->institutionId, $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print, $admission_collect_form_vouchers_enabled, $admission_collect_shift_transfer_enabled, $admission_collect_student_invoices_enabled, $provisional_admission_enabled, $provisional_seat_hold_hours, $billing_cycle_start_month, $billing_final_settlement_month, $billing_default_due_days, $billing_final_settlement_enabled, $billing_catch_up_policy);
-                $ins->execute();
+                if (!$ins->execute()) throw new RuntimeException('Could not persist finance settings.');
                 $ins->close();
             }
 
             // 2. Update institutions challan printing columns without touching banking, logo, or fee policy defaults.
             $instStmt = $this->conn->prepare("UPDATE institutions SET challan_instructions = ?, challan_copy_labels = ?, challan_line_padding = ?, challan_serial_pattern = ?, challan_sequence_scope = ? WHERE id = ?");
             $instStmt->bind_param("ssissi", $challan_instructions, $challan_copy_labels, $challan_line_padding, $challan_serial_pattern, $challan_sequence_scope, $this->institutionId);
-            $instStmt->execute();
+            if (!$instStmt->execute()) throw new RuntimeException('Could not persist finance settings.');
             $instStmt->close();
 
             if (isset($_SESSION['institution_cache'])) {
@@ -713,7 +714,7 @@ class FeeSettingsService {
                 throw new RuntimeException("Failed to record audit event for challan print settings update.");
             }
 
-            $this->conn->commit();
+            if (!$this->conn->commit()) throw new RuntimeException('Could not persist finance settings.');
             return ['status' => 'success', 'message' => 'Challan and invoice print settings saved successfully.'];
         } catch (Throwable $e) {
             $this->conn->rollback();

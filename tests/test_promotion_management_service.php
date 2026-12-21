@@ -397,6 +397,21 @@ try {
     pm_assert(count($activeAdmissions) === 1 && (int)$activeAdmissions[0]['academic_session_id'] === $sess2026Id, 'Promotion leaves exactly one active admission in the target session');
     $sourceAdmissions = array_values(array_filter($admissionState, static fn(array $row): bool => (int)$row['academic_session_id'] === $sess2025Id));
     pm_assert(($sourceAdmissions[0]['status'] ?? '') === 'transferred', 'Promotion closes the source admission');
+    $conn->begin_transaction();
+    try {
+        $close = $conn->prepare('UPDATE academic_sessions SET is_active=0 WHERE institution_id=? AND id=?');
+        $close->bind_param('ii', $mainInstId, $sess2025Id);
+        $close->execute();
+        $close->close();
+        $priorSession = ['session_id' => $sess2025Id, 'student_ids' => [$s1Id]];
+        pm_assert(!$promoSvc->previewStudents($priorSession + ['status' => 'active']),
+            'Active filter must exclude transferred admissions in the previous session');
+        $historical = $promoSvc->previewStudents($priorSession + ['status' => 'all']);
+        pm_assert(count($historical) === 1 && $historical[0]['status'] === 'transferred',
+            'All statuses must preserve the original admission for historical review');
+    } finally {
+        $conn->rollback();
+    }
 
     $stmt = $conn->prepare("SELECT COUNT(*) FROM student_promotion_history WHERE institution_id = ? AND student_id = ?");
     $stmt->bind_param('ii', $mainInstId, $s1Id);

@@ -6,6 +6,7 @@
 
 header('Content-Type: application/json');
 require_once(__DIR__ . '/../connection/db_config.php');
+require_once(__DIR__ . '/../includes/session_config.php');
 require_once(__DIR__ . '/../includes/database_rate_limiter.php');
 require_once(__DIR__ . '/../includes/registration_context.php');
 require_once(__DIR__ . '/../includes/RegistrationPortalService.php');
@@ -19,7 +20,7 @@ if (!$limit['allowed']) {
     exit;
 }
 
-if (!isset($_GET['ref_id'])) {
+if (!is_string($_GET['ref_id'] ?? null) || trim($_GET['ref_id']) === '') {
     echo json_encode(['success' => false, 'message' => 'Reference ID is required']);
     exit;
 }

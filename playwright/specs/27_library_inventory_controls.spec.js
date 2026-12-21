@@ -15,7 +15,7 @@ test.describe('Milestone 3 — Low-Stock Controls, Stock Audit History & Reserva
     await expect(page.locator('.lib-books-card-container')).toBeVisible({ timeout: 15000 });
 
     // Open Add Book Modal
-    await page.locator('[data-bs-target="#addBookModal"]').click();
+    await page.locator('.btn-add-main[data-bs-target="#addBookModal"]').click();
     await expect(page.locator('#addBookModal')).toBeVisible();
     await expect(page.locator('#addBookModal input[name="low_stock_threshold"]')).toBeVisible();
     await expect(page.locator('#addBookModal input[name="low_stock_threshold"]')).toHaveValue('2');

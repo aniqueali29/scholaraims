@@ -82,6 +82,7 @@ $feesJsCode = file_get_contents(__DIR__ . '/../student_management/assets/js/fees
 assertTest(strpos($feesJsCode, 'fees.php?tab=settings') === false, "fees.js has zero remaining calls to fees.php?tab=settings");
 assertTest(strpos($feesJsCode, 'finance_settings.php?tab=voucher_bank') !== false, "fees.js redirects payment settings saves to finance_settings.php?tab=voucher_bank");
 assertTest(strpos($feesJsCode, 'finance_settings.php?tab=data_import') !== false, "fees.js redirects historical imports to finance_settings.php?tab=data_import");
+$financeSettingsCode = file_get_contents(__DIR__ . '/../student_management/finance_settings.php');
 
 // --------------------------------------------------------------------------
 // 3. Multi-Tenant Institutions Setup

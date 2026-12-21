@@ -19,12 +19,12 @@
  *    - exportConcessionCsv
  * 3. Exact FeeService/FeeReportService reflection signature parity (names, types, defaults, return types).
  * 4. FeeService façade wrappers are pure delegates (0 direct SQL queries, 0 loops, 0 transactions).
- * 5. FeeService public API remains strictly 106 methods.
+ * 5. FeeService public API remains strictly 107 methods.
  * 6. FeeService no longer retains dead private helper formatChallanSerial.
  * 7. FeeService does not have an unnecessary feeReportService instance property.
  * 8. Dependency ownership: FeeReportService calls FeeCatalogService directly, FeePrintService::formatChallanSerial directly, ExamPolicyService directly.
  * 9. Functional & multi-tenant isolation testing for all 7 report generation methods:
- *    - getPaymentReport (both modern and legacy global-$conn conventions, retired bank-reconciliation defaults)
+ *    - getPaymentReport (both modern and legacy global-$conn conventions, active bank-reconciliation defaults)
  *    - getReceivableAgingReport (aging buckets, totals, tenant isolation)
  *    - getChallanRegisterReport (serial formatting, status/date filters, totals, tenant isolation)
  *    - getStudentInstallmentBalanceReport (schedules 1..14, FoxPro legacy separation, tenant isolation)
@@ -155,10 +155,10 @@ foreach ($targetMethods as $methodName) {
 // =========================================================================
 echo "\n--- 3. Façade Invariants & Wrapper Purity ---\n";
 
-// FeeService public API count invariant: exactly 106 public methods
+// FeeService public API count invariant: 107 public methods including voidPayment
 $publicMethods = $feeRef->getMethods(ReflectionMethod::IS_PUBLIC);
 $publicCount = count($publicMethods);
-report_test_assert($publicCount === 106, "FeeService public API remains strictly 106 methods (actual: $publicCount)");
+report_test_assert($publicCount === 107, "FeeService public API remains strictly 106 methods (actual: $publicCount)");
 
 // FeeService no longer retains dead helper formatChallanSerial
 report_test_assert(!$feeRef->hasMethod('formatChallanSerial'), "FeeService no longer retains formatChallanSerial after Phase 2.6 extraction");
@@ -319,9 +319,9 @@ try {
 
     // Invoice 1 Items:
     // Item 1: Tuition
-    $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_head_code, fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order) VALUES (?, ?, 'TUI', 'Tuition Fee', 'tuition', 4000.00, 500.00, 2000.00, 1)");
+    $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_head_code, fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order) VALUES (?, ?, 'TUI', 'Tuition Fee', 'tuition_academic', 4000.00, 500.00, 2000.00, 1)");
     $stmt->bind_param('ii', $tenantA, $invA1);
-    $stmt->execute();
+    report_test_assert($stmt->execute(), "Tuition allocation is stored for the concession export");
     $itemIds[] = (int)$stmt->insert_id;
     $stmt->close();
 

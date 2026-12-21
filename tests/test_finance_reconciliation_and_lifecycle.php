@@ -15,6 +15,7 @@
 
 require_once __DIR__ . '/../connection/db_config.php';
 require_once __DIR__ . '/../includes/FeeService.php';
+require_once __DIR__ . '/../includes/BankReconciliationService.php';
 require_once __DIR__ . '/../includes/StudentService.php';
 
 function fin_test_assert(bool $condition, string $message): void {
@@ -74,7 +75,7 @@ try {
     $secStmt->close();
 
     // Users
-    $uStmt = $conn->prepare("INSERT INTO users (institution_id, username, email, password, role) VALUES (?, ?, ?, 'hash', 'admin')");
+    $uStmt = $conn->prepare("INSERT INTO users (institution_id, username, email, password, role, name) VALUES (?, ?, ?, 'hash', 'admin', 'DEV_TEST_finance')");
     $uNameA = "admin_a_{$suffix}";
     $uEmailA = "admin_a_{$suffix}@example.invalid";
     $uStmt->bind_param('iss', $tenantA, $uNameA, $uEmailA);
@@ -86,6 +87,14 @@ try {
     $uStmt->bind_param('iss', $tenantB, $uNameB, $uEmailB);
     $uStmt->execute();
     $adminUserB = (int)$conn->insert_id;
+    $bankActors = [];
+    foreach (['reviewer', 'poster'] as $role) {
+        $username = "DEV_TEST_{$role}_{$suffix}";
+        $email = $username . '@example.invalid';
+        $uStmt->bind_param('iss', $tenantA, $username, $email);
+        fin_test_assert($uStmt->execute(), 'Failed to provision independent bank actor.');
+        $bankActors[$role] = [(int)$conn->insert_id, $email];
+    }
     $uStmt->close();
 
     // Sessions
@@ -125,21 +134,28 @@ try {
     $studentB1 = (int)$conn->insert_id;
     $stdStmt->close();
 
+    $department = $conn->prepare("INSERT INTO departments (institution_id, name) VALUES (?, 'DEV_TEST_Finance')");
+    foreach ([$tenantA, $tenantB] as $tenant) {
+        $department->bind_param('i', $tenant);
+        fin_test_assert($department->execute(), 'Department fixture failed');
+        $departments[$tenant] = $department->insert_id;
+    }
+    $department->close();
     $admissionKeyA1 = "DEV_TEST:FINANCE:{$suffix}:A1";
-    $admissionA1 = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, class_name, section, admission_type, shift, status, admission_date, legacy_import_key) VALUES (?, ?, ?, ?, 'Grade 10', 'A', 'regular', 'Morning', 'active', CURDATE(), ?)");
-    $admissionA1->bind_param('iisis', $tenantA, $studentA1, $rollA1, $sessionA, $admissionKeyA1);
-    $admissionA1->execute();
+    $admissionA1 = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, class_name, section, admission_type, shift, status, admission_date, legacy_import_key, department_id) VALUES (?, ?, ?, ?, 'Grade 10', 'A', 'regular', 'Morning', 'active', CURDATE(), ?, ?)");
+    $admissionA1->bind_param('iisisi', $tenantA, $studentA1, $rollA1, $sessionA, $admissionKeyA1, $departments[$tenantA]);
+    fin_test_assert($admissionA1->execute(), 'Admission fixture failed');
     $admissionA1->close();
 
-    $admissionStmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, class_name, section, admission_type, shift, status, admission_date, legacy_import_key) VALUES (?, ?, ?, ?, 'Grade 10', 'A', ?, 'Morning', 'active', CURDATE(), ?)");
+    $admissionStmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, class_name, section, admission_type, shift, status, admission_date, legacy_import_key, department_id) VALUES (?, ?, ?, ?, 'Grade 10', 'A', ?, 'Morning', 'active', CURDATE(), ?, ?)");
     $admissionKeyA2 = "DEV_TEST:FINANCE:{$suffix}:A2";
     $admissionTypeA2 = 'direct_2nd_year';
-    $admissionStmt->bind_param('iisiss', $tenantA, $studentA2, $rollA2, $sessionA, $admissionTypeA2, $admissionKeyA2);
-    $admissionStmt->execute();
+    $admissionStmt->bind_param('iisissi', $tenantA, $studentA2, $rollA2, $sessionA, $admissionTypeA2, $admissionKeyA2, $departments[$tenantA]);
+    fin_test_assert($admissionStmt->execute(), 'Admission fixture failed');
     $admissionKeyB1 = "DEV_TEST:FINANCE:{$suffix}:B1";
     $admissionTypeB1 = 'regular';
-    $admissionStmt->bind_param('iisiss', $tenantB, $studentB1, $rollB1, $sessionB, $admissionTypeB1, $admissionKeyB1);
-    $admissionStmt->execute();
+    $admissionStmt->bind_param('iisissi', $tenantB, $studentB1, $rollB1, $sessionB, $admissionTypeB1, $admissionKeyB1, $departments[$tenantB]);
+    fin_test_assert($admissionStmt->execute(), 'Admission fixture failed');
     $admissionStmt->close();
 
     $feeServiceA = new FeeService($conn, $tenantA, $sessionA);
@@ -279,10 +295,14 @@ try {
     // -----------------------------------------------------------------
     echo "--- Case 3: Single Invoice Creation with Plan Inheritance ---\n";
     $normalDueDate = (new DateTime('now', new DateTimeZone('Asia/Karachi')))->modify('+10 days')->format('Y-m-d');
-    // Invoice with amount = 0 inherits plan total (650.00)
-    $inv1Res = $feeServiceA->createInvoice($studentA1, '', 0, $normalDueDate, $planA, $adminUserA, $uEmailA, ['institution_name' => $nameA], null);
-    fin_test_assert(($inv1Res['status'] ?? '') === 'success', "Failed to create invoice with inherited plan: " . ($inv1Res['message'] ?? ''));
-    $inv1Id = (int)$inv1Res['invoice_id'];
+    // Initial assignment already invoices the contract. Do not bill the same package twice.
+    $issued = $conn->prepare("SELECT id FROM fee_invoices WHERE institution_id = ? AND student_id = ? AND fee_plan_id = ?");
+    $issued->bind_param('iii', $tenantA, $studentA1, $planA);
+    $issued->execute();
+    $issuedRows = $issued->get_result()->fetch_all(MYSQLI_ASSOC);
+    $issued->close();
+    fin_test_assert(count($issuedRows) === 1, 'Expected one initial package invoice.');
+    $inv1Id = (int)$issuedRows[0]['id'];
 
     $inv1Stmt = $conn->prepare("SELECT total_amount, title, fee_plan_id, challan_sequence_no FROM fee_invoices WHERE id = ?");
     $inv1Stmt->bind_param('i', $inv1Id);
@@ -448,9 +468,9 @@ try {
     // -----------------------------------------------------------------
     echo "--- Case 6: Late Fee Penalty Engine ---\n";
     // Configure late fee policy: fixed penalty 25.00, grace 0 days
-    $setStmt = $conn->prepare("INSERT INTO global_attendance_settings (institution_id, late_fee_type, late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print) VALUES (?, 'fixed', 25.00, 0, 1, 0) ON DUPLICATE KEY UPDATE late_fee_type = 'fixed', late_fee_value = 25.00, late_fee_grace_days = 0, late_fee_enabled = 1, late_fee_apply_on_print = 0");
+    $setStmt = $conn->prepare("INSERT INTO global_attendance_settings (institution_id, scanner_class_name, late_fee_type, late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print) VALUES (?, '', 'fixed', 25.00, 0, 1, 0) ON DUPLICATE KEY UPDATE late_fee_type = 'fixed', late_fee_value = 25.00, late_fee_grace_days = 0, late_fee_enabled = 1, late_fee_apply_on_print = 0");
     $setStmt->bind_param('i', $tenantA);
-    $setStmt->execute();
+    fin_test_assert($setStmt->execute(), "Could not initialize penalty settings.");
     $setStmt->close();
 
     // Pick one bulk invoice and backdate its due date to 5 days ago
@@ -717,7 +737,8 @@ try {
 
     // 1. Upload only stages the statement; it must not mutate the invoice.
     $scrollFile = tempnam(sys_get_temp_dir(), 'DEV_TEST_RECON_');
-    file_put_contents($scrollFile, "reference_no,amount,date\n{$consA1},500.00," . date('Y-m-d') . "\n");
+    $statementDate = (new DateTimeImmutable('today', new DateTimeZone('Asia/Karachi')))->format('Y-m-d');
+    file_put_contents($scrollFile, "reference_no,amount,date\n{$consA1},500.00,{$statementDate}\n");
     $dummyFile = [
         'name'     => "DEV_TEST_bank_scroll_1.csv",
         'type'     => 'text/csv',
@@ -726,7 +747,7 @@ try {
         'size'     => filesize($scrollFile)
     ];
     $_SESSION['email'] = $uEmailA;
-    $uploadRes = $feeServiceA->uploadBankScroll($dummyFile, $adminUserA, 'Test Bank Alfalah', date('Y-m-d'));
+    $uploadRes = $feeServiceA->uploadBankScroll($dummyFile, $adminUserA, 'Test Bank Alfalah', $statementDate);
     fin_test_assert(($uploadRes['status'] ?? '') === 'success', "Bank statement staging failed: " . ($uploadRes['message'] ?? ''));
     $batchId = (int)($uploadRes['batch_id'] ?? 0);
     $stagedInvoice = $conn->query("SELECT paid_amount FROM fee_invoices WHERE id = {$invA1Id}")->fetch_assoc();
@@ -736,8 +757,14 @@ try {
     fin_test_assert(count($rows) === 1 && ($rows[0]['match_status'] ?? '') === 'matched', 'The exact consumer reference is matched for review.');
 
     // 2. Posting the selected reviewed row uses FeePaymentService and creates the BRV.
-    $postRes = $feeServiceA->postBankScrollRows($batchId, [(int)$rows[0]['id']], $adminUserA, $uEmailA, ['institution_name' => $nameA]);
-    fin_test_assert(($postRes['status'] ?? '') === 'success' && (int)($postRes['posted_count'] ?? 0) === 1, "Matched reconciliation row failed to post: " . ($postRes['message'] ?? ''));
+    $bank = new BankReconciliationService($conn, $tenantA, $sessionA, new DateTimeZone('Asia/Karachi'));
+    [$posterId, $posterEmail] = $bankActors['poster'];
+    $selectedRows = [(int)$rows[0]['id']];
+    $early = $feeServiceA->postBankScrollRows($batchId, $selectedRows, $posterId, $posterEmail, ['institution_name' => $nameA]);
+    fin_test_assert($early['status'] === 'error', 'An unapproved statement was posted.');
+    $bank->approveStatement($batchId, ...$bankActors['reviewer']);
+    $postRes = $feeServiceA->postBankScrollRows($batchId, $selectedRows, $posterId, $posterEmail, ['institution_name' => $nameA]);
+    fin_test_assert(($postRes['status'] ?? '') === 'success' && (int)($postRes['posted_count'] ?? 0) === 1, "Matched reconciliation row failed to post: " . ($bank->getRows($batchId)[0]['exception_reason'] ?? $postRes['message'] ?? ''));
     $payRowA1 = $conn->query("SELECT id, payment_method FROM fee_payments WHERE invoice_id = {$invA1Id} AND status = 'captured'")->fetch_assoc();
     fin_test_assert($payRowA1 !== null && $payRowA1['payment_method'] === 'bank_transfer', "Fee payment record not found or wrong method");
 
@@ -755,7 +782,6 @@ try {
     // 3. Re-uploading the same file is idempotently rejected.
     $duplicateUpload = $feeServiceA->uploadBankScroll($dummyFile, $adminUserA, 'Test Bank Alfalah', date('Y-m-d'));
     fin_test_assert(($duplicateUpload['status'] ?? '') === 'error' && (int)($duplicateUpload['batch_id'] ?? 0) === $batchId, 'The same source statement cannot be uploaded twice.');
-    @unlink($scrollFile);
 
 
     // -----------------------------------------------------------------
@@ -952,6 +978,9 @@ try {
     fwrite(STDERR, $e->getTraceAsString() . "\n");
     $exitCode = 1;
 } finally {
+    if (isset($scrollFile) && is_string($scrollFile) && is_file($scrollFile)) {
+        unlink($scrollFile);
+    }
     // Teardown test institutions and related records
     foreach ([$tenantA, $tenantB] as $tId) {
         if ($tId > 0) {
@@ -979,6 +1008,7 @@ try {
             $conn->query("DELETE FROM students WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM academic_sessions WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM admin_logs WHERE institution_id = {$tId}");
+            $conn->query("DELETE FROM departments WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM academic_classes WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM academic_class_sections WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM audit_events WHERE institution_id = {$tId}");

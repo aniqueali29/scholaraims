@@ -113,7 +113,7 @@ try {
     $sectionId = (int)$stmt->insert_id;
     $stmt->close();
 
-    $stmt = $conn->prepare("INSERT INTO global_attendance_settings (institution_id, provisional_seat_hold_hours) VALUES (?, 48)");
+    $stmt = $conn->prepare("INSERT INTO global_attendance_settings (institution_id, scanner_class_name, provisional_seat_hold_hours) VALUES (?, 'DEV_TEST Class', 48)");
     $stmt->bind_param('i', $institutionId);
     $stmt->execute();
     $stmt->close();
@@ -307,7 +307,7 @@ try {
     $workflowAfterWrongPlan = (string)($conn->query("SELECT workflow_status FROM admission_form_vouchers WHERE id = " . (int)$firstVoucher['id'])->fetch_assoc()['workflow_status'] ?? '');
     provisionalAssert($workflowAfterWrongPlan === 'form_paid', 'Session-mismatched package rejection leaves the paid voucher reusable');
 
-    $concurrentConn = new mysqli($servername, $username, $password, $dbname);
+    $concurrentConn = new mysqli($servername, $username, $password, $dbname, $dbport);
     $concurrentConn->query('SET SESSION innodb_lock_wait_timeout = 1');
     $conn->begin_transaction();
     (new ProgramCapacityService($conn, $institutionId, $sessionId))->assertAndLockSeat($technologyId, $sessionId, null, false, null, $email);
@@ -997,8 +997,8 @@ try {
     $closingMonth = (int)substr($businessDate, 5, 2);
     $sessionStart = substr($businessDate, 0, 4) . '-01-01';
     $conn->query("UPDATE academic_sessions SET start_date = '{$sessionStart}' WHERE id = {$sessionId} AND institution_id = {$institutionId}");
-    $conn->query("INSERT INTO global_attendance_settings (institution_id, billing_cycle_start_month, billing_final_settlement_month, billing_final_settlement_enabled)
-        VALUES ({$institutionId}, {$closingMonth}, {$closingMonth}, 1)
+    $conn->query("INSERT INTO global_attendance_settings (institution_id, scanner_class_name, billing_cycle_start_month, billing_final_settlement_month, billing_final_settlement_enabled)
+        VALUES ({$institutionId}, 'DEV_TEST Class', {$closingMonth}, {$closingMonth}, 1)
         ON DUPLICATE KEY UPDATE billing_cycle_start_month = VALUES(billing_cycle_start_month),
             billing_final_settlement_month = VALUES(billing_final_settlement_month), billing_final_settlement_enabled = 1");
     $financeCache = new ReflectionProperty(FeeSettingsService::class, 'financeSettingsCache');

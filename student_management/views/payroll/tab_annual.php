@@ -102,37 +102,39 @@ $exportCertUrl = 'payroll.php?' . http_build_query([
                 </button>
             </form>
 
-            <div class="dropdown">
-                <button class="btn btn-sm btn-outline-success rounded-pill px-3 shadow-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                    <i class="fas fa-file-csv me-1"></i>Export CSV
-                </button>
-                <ul class="dropdown-menu dropdown-menu-end shadow border-0 rounded-3">
-                    <li>
-                        <a class="dropdown-item py-2" href="<?= htmlspecialchars($exportAllUrl) ?>">
-                            <i class="fas fa-table-cells me-2 text-primary"></i>Combined Annual Return (All)
-                        </a>
-                    </li>
-                    <li>
-                        <a class="dropdown-item py-2" href="<?= htmlspecialchars($exportEobiUrl) ?>">
-                            <i class="fas fa-receipt me-2 text-warning"></i>Annual EOBI Return CSV
-                        </a>
-                    </li>
-                    <li>
-                        <a class="dropdown-item py-2" href="<?= htmlspecialchars($exportSessiUrl) ?>">
-                            <i class="fas fa-shield-alt me-2 text-info"></i>Annual SESSI Return CSV
-                        </a>
-                    </li>
-                    <li>
-                        <a class="dropdown-item py-2" href="<?= htmlspecialchars($exportTaxUrl) ?>">
-                            <i class="fas fa-coins me-2 text-purple"></i>Annual Income Tax Schedule CSV
-                        </a>
-                    </li>
-                </ul>
-            </div>
+            <?php if ($canExportPayroll): ?>
+                <div class="dropdown">
+                    <button class="btn btn-sm btn-outline-success rounded-pill px-3 shadow-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                        <i class="fas fa-file-csv me-1"></i>Export CSV
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow border-0 rounded-3">
+                        <li>
+                            <a class="dropdown-item py-2" href="<?= htmlspecialchars($exportAllUrl) ?>">
+                                <i class="fas fa-table-cells me-2 text-primary"></i>Combined Annual Return (All)
+                            </a>
+                        </li>
+                        <li>
+                            <a class="dropdown-item py-2" href="<?= htmlspecialchars($exportEobiUrl) ?>">
+                                <i class="fas fa-receipt me-2 text-warning"></i>Annual EOBI Return CSV
+                            </a>
+                        </li>
+                        <li>
+                            <a class="dropdown-item py-2" href="<?= htmlspecialchars($exportSessiUrl) ?>">
+                                <i class="fas fa-shield-alt me-2 text-info"></i>Annual SESSI Return CSV
+                            </a>
+                        </li>
+                        <li>
+                            <a class="dropdown-item py-2" href="<?= htmlspecialchars($exportTaxUrl) ?>">
+                                <i class="fas fa-coins me-2 text-purple"></i>Annual Income Tax Schedule CSV
+                            </a>
+                        </li>
+                    </ul>
+                </div>
 
-            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 shadow-sm" data-payroll-action="print-annual">
-                <i class="fas fa-print me-1"></i>Print Report
-            </button>
+                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 shadow-sm" data-payroll-action="print-annual">
+                    <i class="fas fa-print me-1"></i>Print Report
+                </button>
+            <?php endif; ?>
         </div>
     </div>
 
@@ -334,9 +336,11 @@ $exportCertUrl = 'payroll.php?' . http_build_query([
                         </h6>
                         <span class="text-muted small">Statutory schedule of employee and employer EOBI deposits</span>
                     </div>
-                    <a href="<?= htmlspecialchars($exportEobiUrl) ?>" class="btn btn-sm btn-outline-warning rounded-pill px-3 shadow-sm">
-                        <i class="fas fa-file-csv me-1"></i>Export EOBI Return CSV
-                    </a>
+                    <?php if ($canExportPayroll): ?>
+                        <a href="<?= htmlspecialchars($exportEobiUrl) ?>" class="btn btn-sm btn-outline-warning rounded-pill px-3 shadow-sm">
+                            <i class="fas fa-file-csv me-1"></i>Export EOBI Return CSV
+                        </a>
+                    <?php endif; ?>
                 </div>
 
                 <div class="table-responsive rounded-3 border mb-4">
@@ -408,9 +412,11 @@ $exportCertUrl = 'payroll.php?' . http_build_query([
                         </h6>
                         <span class="text-muted small">Statutory schedule of provincial social security contributions</span>
                     </div>
-                    <a href="<?= htmlspecialchars($exportSessiUrl) ?>" class="btn btn-sm btn-outline-info rounded-pill px-3 shadow-sm">
-                        <i class="fas fa-file-csv me-1"></i>Export SESSI Return CSV
-                    </a>
+                    <?php if ($canExportPayroll): ?>
+                        <a href="<?= htmlspecialchars($exportSessiUrl) ?>" class="btn btn-sm btn-outline-info rounded-pill px-3 shadow-sm">
+                            <i class="fas fa-file-csv me-1"></i>Export SESSI Return CSV
+                        </a>
+                    <?php endif; ?>
                 </div>
 
                 <div class="table-responsive rounded-3 border mb-4">
@@ -482,9 +488,11 @@ $exportCertUrl = 'payroll.php?' . http_build_query([
                         </h6>
                         <span class="text-muted small">Statutory deductions made under Section 149 of the Income Tax Ordinance, 2001</span>
                     </div>
-                    <a href="<?= htmlspecialchars($exportTaxUrl) ?>" class="btn btn-sm btn-outline-primary rounded-pill px-3 shadow-sm">
-                        <i class="fas fa-file-csv me-1"></i>Export Income Tax CSV
-                    </a>
+                    <?php if ($canExportPayroll): ?>
+                        <a href="<?= htmlspecialchars($exportTaxUrl) ?>" class="btn btn-sm btn-outline-primary rounded-pill px-3 shadow-sm">
+                            <i class="fas fa-file-csv me-1"></i>Export Income Tax CSV
+                        </a>
+                    <?php endif; ?>
                 </div>
 
                 <div class="table-responsive rounded-3 border mb-4">
@@ -574,17 +582,17 @@ $exportCertUrl = 'payroll.php?' . http_build_query([
                         </div>
 
                         <div class="col-md-6 align-self-end text-md-end">
-                            <?php if ($staff_tax_certificate['has_records']): ?>
+                            <?php if ($canExportPayroll && $staff_tax_certificate['has_records']): ?>
                                 <a href="<?= htmlspecialchars($exportCertUrl) ?>" class="btn btn-sm btn-outline-success rounded-pill px-2 shadow-sm me-1">
                                     <i class="fas fa-file-csv me-1"></i>CSV
                                 </a>
-                                <a href="print_tax_certificate.php?cert_type=tax&staff_id=<?= (int)$selected_staff_id ?>&year=<?= $selectedYear ?>&period_type=<?= $periodType ?>" target="_blank" class="btn btn-sm btn-primary rounded-pill px-2 shadow-sm me-1">
+                                <a href="print_tax_certificate.php?type=tax&staff_id=<?= (int)$selected_staff_id ?>&year=<?= $selectedYear ?>&period_type=<?= $periodType ?>" target="_blank" class="btn btn-sm btn-primary rounded-pill px-2 shadow-sm me-1">
                                     <i class="fas fa-print me-1"></i>Tax Cert
                                 </a>
-                                <a href="print_tax_certificate.php?cert_type=eobi&staff_id=<?= (int)$selected_staff_id ?>&year=<?= $selectedYear ?>&period_type=<?= $periodType ?>" target="_blank" class="btn btn-sm btn-outline-warning rounded-pill px-2 shadow-sm me-1">
+                                <a href="print_tax_certificate.php?type=eobi&staff_id=<?= (int)$selected_staff_id ?>&year=<?= $selectedYear ?>&period_type=<?= $periodType ?>" target="_blank" class="btn btn-sm btn-outline-warning rounded-pill px-2 shadow-sm me-1">
                                     <i class="fas fa-receipt me-1"></i>EOBI Cert
                                 </a>
-                                <a href="print_tax_certificate.php?cert_type=sessi&staff_id=<?= (int)$selected_staff_id ?>&year=<?= $selectedYear ?>&period_type=<?= $periodType ?>" target="_blank" class="btn btn-sm btn-outline-info rounded-pill px-2 shadow-sm">
+                                <a href="print_tax_certificate.php?type=sessi&staff_id=<?= (int)$selected_staff_id ?>&year=<?= $selectedYear ?>&period_type=<?= $periodType ?>" target="_blank" class="btn btn-sm btn-outline-info rounded-pill px-2 shadow-sm">
                                     <i class="fas fa-shield-alt me-1"></i>SESSI Cert
                                 </a>
                             <?php endif; ?>

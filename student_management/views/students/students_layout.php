@@ -46,6 +46,9 @@ $studentsJsVersion = getAssetVersion() . '_' . (file_exists($studentsJsFile) ? f
 
 <?php
 // Include View Partials
+if (!empty($can_request_dispatch) || !empty($can_review_dispatch)) {
+    require __DIR__.'/modals/sbte_corrections.php';
+}
 include(__DIR__ . '/filters.php');
 if (!empty($import_details)) {
     echo '<div class="alert alert-light border rounded-4 shadow-sm mb-4">';
@@ -81,6 +84,7 @@ include(__DIR__ . '/modals.php');
 <script src="assets/vendors/cropperjs/cropper.min.js"></script>
 <?php if (!$isAjax): ?>
 <script src="assets/vendors/bootstrap/js/bootstrap.bundle.min.js"></script>
+<?php if (!empty($is_examination_context)) require_once __DIR__.'/../../../includes/toast_notifications.php'; ?>
 <?php endif; ?>
 
 <script nonce="<?php echo CSP_NONCE; ?>">
@@ -115,6 +119,7 @@ include(__DIR__ . '/modals.php');
     })();
     <?php endif; ?>
 </script>
+<?php if (!empty($is_examination_context)) require __DIR__.'/../layout/exam_field_help.php'; ?>
 <script src="assets/js/students.js?v=<?php echo $studentsJsVersion; ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
 <?php if (!empty($can_view_payment_lifecycle)): ?>
 <script src="assets/js/student_payment_lifecycle.js?v=<?php echo getAssetVersion() . '_' . filemtime(__DIR__ . '/../../assets/js/student_payment_lifecycle.js'); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>

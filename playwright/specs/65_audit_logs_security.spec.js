@@ -20,8 +20,8 @@ test.describe('Audit logs classification and access', () => {
     await expect(page.getByRole('tab', { name: 'Staff & User Activity' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Student Activity' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Login History' })).toBeVisible();
-    await expect(page.getByText('Student Actions Today', { exact: true })).toBeVisible();
-    await expect(page.getByText('Failed Logins Today', { exact: true })).toBeVisible();
+    await expect(page.getByText('Student actions', { exact: true })).toBeVisible();
+    await expect(page.getByText('Failed logins', { exact: true })).toBeVisible();
     await expect(page.locator('input[name="date_from"]')).toBeVisible();
     await expect(page.locator('input[name="date_to"]')).toBeVisible();
     await expect(page.locator('select[name="module"]')).toBeVisible();
@@ -104,7 +104,10 @@ test.describe('Audit logs classification and access', () => {
     test.skip(!credentials.accountant.email || !credentials.accountant.password, 'Accountant credentials are not configured');
     await new AuthHelper(page).login(credentials.accountant.email, credentials.accountant.password);
     await page.goto('student_management/audit_logs.php', { waitUntil: 'domcontentloaded' });
-    await expect(page.getByText(/module is disabled or you do not have access/i)).toBeVisible();
+    // The shell may redirect to the first permitted module. Check the actual data endpoint too.
+    const denied = await page.request.get('student_management/audit_logs.php?ajax=1', { maxRedirects: 0 });
+    expect(denied.status()).toBe(403);
+    expect(await denied.text()).toMatch(/access denied|do not have (?:permission|access)/i);
     await expect(page.getByRole('tab', { name: 'All Activity' })).toHaveCount(0);
     await expect(page.getByRole('tab', { name: 'Admin Activity' })).toHaveCount(0);
     const previewResponse = await page.goto('student_management/preview.php?source=audit_logs&doc_type=csv&tab=admin', { waitUntil: 'domcontentloaded' });

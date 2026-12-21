@@ -40,6 +40,7 @@ $userEmail = $_SESSION['email'] ?? 'Unknown Admin';
 $callerRole = strtolower(trim((string)($_SESSION['role'] ?? '')));
 $callerId = (int)($_SESSION['user_id'] ?? $_SESSION['id'] ?? 0);
 $action = $_POST['action'] ?? '';
+requirePageAction('settings/save_staff', $action);
 
 $staffService = new StaffService($conn);
 

@@ -67,13 +67,9 @@ $timeZone = 'Asia/Karachi';
 $institutionName = 'ScholarAIMS';
 $institutionLogoUrl = '';
 $institutionFaviconUrl = '';
-$timeZoneStmt = $conn->prepare('SELECT institution_name, logo_small_path, logo_path, favicon_path FROM institutions WHERE id = ? LIMIT 1');
-if ($timeZoneStmt) {
-    $institutionId = (int)$device['institution_id'];
-    $timeZoneStmt->bind_param('i', $institutionId);
-    $timeZoneStmt->execute();
-    $institution = $timeZoneStmt->get_result()->fetch_assoc() ?: [];
-    $timeZoneStmt->close();
+$institution = $deviceService->institutionSettings((int)$device['institution_id']);
+if ($institution) {
+    $timeZone = $institution['timezone'];
     $institutionName = trim((string)($institution['institution_name'] ?? '')) ?: 'ScholarAIMS';
     $resolveLocalBrandAsset = static function (string $path): string {
         $relativePath = ltrim(str_replace('\\', '/', trim($path)), '/');
@@ -89,21 +85,6 @@ if ($timeZoneStmt) {
         if ($institutionLogoUrl !== '') break;
     }
     $institutionFaviconUrl = $resolveLocalBrandAsset((string)($institution['favicon_path'] ?? ''));
-    $timezoneColumn = $conn->query("SHOW COLUMNS FROM institutions LIKE 'timezone'");
-    if ($timezoneColumn && $timezoneColumn->num_rows > 0) {
-        $timezoneStmt = $conn->prepare('SELECT timezone FROM institutions WHERE id = ? LIMIT 1');
-        if ($timezoneStmt) {
-            $timezoneStmt->bind_param('i', $institutionId);
-            $timezoneStmt->execute();
-            $configuredTimeZone = trim((string)($timezoneStmt->get_result()->fetch_assoc()['timezone'] ?? ''));
-            $timezoneStmt->close();
-            try {
-                if ($configuredTimeZone !== '') $timeZone = (new DateTimeZone($configuredTimeZone))->getName();
-            } catch (Throwable) {
-                $timeZone = 'Asia/Karachi';
-            }
-        }
-    }
 }
 date_default_timezone_set($timeZone);
 
