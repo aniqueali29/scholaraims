@@ -70,6 +70,23 @@ try {
     rollAuditExpect(AcademicShiftService::save($conn, $institutionId, $rows, $email)['status'] === 'success', 'Shift catalog saved.');
     rollAuditExpect(AcademicShiftService::names($conn, $institutionId) === ['Morning','Early Bird'], 'Retired shifts hidden.');
     rollAuditExpect(count(AcademicShiftService::names($conn, $institutionId, true)) === 4, 'Historical shifts retained.');
+    $revision = AcademicShiftService::revision(AcademicShiftService::catalog($conn, $institutionId));
+    $without = array_slice($rows, 0, 3);
+    rollAuditExpect(AcademicShiftService::save($conn, $institutionId, $without, $email)['status'] === 'error', 'Implicit removal blocked.');
+    rollAuditExpect(AcademicShiftService::save($conn, $institutionId, $without, $email, 'Early Bird', 'stale')['status'] === 'error', 'Stale deletion blocked.');
+    rollAuditExpect(AcademicShiftService::save($conn, $institutionId, $without, $email, 'Early Bird', $revision)['status'] === 'success', 'Unused shift removed.');
+    rollAuditExpect(AcademicShiftService::save($conn, $institutionId, $rows, $email)['status'] === 'success', 'Shift recreated.');
+    $stmt = $conn->prepare("INSERT INTO students (institution_id, name, roll_no, shift) VALUES (?, 'DEV_TEST Shift', 'DEV_TEST_89', 'Early Bird')");
+    $stmt->bind_param('i', $institutionId);
+    $stmt->execute();
+    rollAuditExpect(AcademicShiftService::save($conn, $institutionId, $without, $email, 'Early Bird', $revision)['status'] === 'error', 'Student reference blocks deletion.');
+    $rename = $rows;
+    $rename[3]['name'] = 'Early';
+    rollAuditExpect(AcademicShiftService::save($conn, $institutionId, $rename, $email, 'Early Bird', $revision)['status'] === 'error', 'Student reference blocks rename.');
+    $stmt = $conn->prepare("SELECT roll_no FROM students WHERE institution_id = ? AND shift = 'Early Bird'");
+    $stmt->bind_param('i', $institutionId);
+    $stmt->execute();
+    rollAuditExpect($stmt->get_result()->fetch_row()[0] === 'DEV_TEST_89', 'Existing student shift and roll preserved.');
     $pattern = 'X/{SHIFT_CODE}/{CLASS_CODE}/{SECTION}/{SEQ}';
     $settings = ['id'=>$configId,'reset_scope'=>'institution','is_default'=>1,'seq_padding'=>4,'starting_seq'=>7,
         'class_code_map'=>['1st Year'=>'Y1'], 'format_template'=>'{SHIFT_CODE}-{SEQ}', 'shift_template_map'=>['early bird'=>$pattern]];
@@ -82,7 +99,7 @@ try {
     rollAuditExpect($service->generateRollNumber(['shift'=>'Morning'] + $ctx)['roll_no'] === 'AM-0008', 'Shared counter advances across shifts.');
 } finally {
     if ($institutionId > 0) {
-        foreach (['admin_logs', 'audit_events', 'roll_number_sequences', 'roll_number_configurations'] as $table) {
+        foreach (['students', 'admin_logs', 'audit_events', 'roll_number_sequences', 'roll_number_configurations'] as $table) {
             $stmt = $conn->prepare("DELETE FROM {$table} WHERE institution_id = ?");
             $stmt->bind_param('i', $institutionId);
             $stmt->execute();

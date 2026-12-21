@@ -60,8 +60,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             echo json_encode(['status' => 'error', 'message' => 'Institution-wide academic access is required to edit shifts.']);
             exit;
         }
-        $result = AcademicShiftService::save($conn, $institution_id, (array)($_POST['shifts'] ?? []), (string)($_SESSION['email'] ?? ''));
-        if ($result['status'] === 'success') $result['shifts'] = AcademicShiftService::catalog($conn, $institution_id);
+        try {
+            $rows = json_decode((string)($_POST['catalog'] ?? '[]'), true, 8, JSON_THROW_ON_ERROR);
+            $result = AcademicShiftService::save($conn, $institution_id, $rows, (string)($_SESSION['email'] ?? ''),
+                (string)($_POST['removed'] ?? ''), (string)($_POST['revision'] ?? ''));
+            if ($result['status'] === 'success') {
+                $result['shifts'] = AcademicShiftService::catalog($conn, $institution_id);
+                $result['revision'] = AcademicShiftService::revision($result['shifts']);
+            }
+        } catch (Throwable $e) {
+            $result = ['status' => 'error', 'message' => 'Could not save shifts. Reload and try again.'];
+        }
         echo json_encode($result);
         exit;
     }
