@@ -19,6 +19,7 @@ return [
             'Classes' => 'manage_classes class_catalog',
             'Subjects' => 'subjects subject_catalog_manage',
             'Timetable' => 'timetable timetable_manage',
+            'Roll Number & Shift' => 'roll_number_settings',
             'Promotion Management' => 'promotion_management',
         ],
         'Attendance' => [
@@ -94,7 +95,6 @@ return [
             'Roles & Designations' => 'role_management',
             'Module Configuration' => 'module_management',
             'Institution Profile' => 'institution_profile',
-            'Roll Number Settings' => 'roll_number_settings',
             'Audit Logs' => 'audit_logs audit_admin_activity audit_staff_activity audit_student_activity audit_login_history audit_sensitive audit_export audit_dpa_export audit_dpa_redact audit_system_events',
             'Security Center' => 'security_sessions_view security_sessions_revoke security_alerts_view security_alerts_manage',
             'Student Credentials' => 'student_credentials',

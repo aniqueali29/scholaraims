@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/AcademicShiftService.php';
 /**
  * AdmissionTransferService - Domain Service for Academic Transfers & Roll Number Reallocations
  * ScholarAIMS Enterprise Admission Lifecycle Architecture
@@ -565,15 +566,6 @@ class AdmissionTransferService {
     private function normalizeShiftName(string $shift): string {
         $shift = strtolower(trim($shift));
         $shift = preg_replace('/^shift\s+/', '', $shift);
-        if (strpos($shift, 'morning') !== false) {
-            return 'morning';
-        }
-        if (strpos($shift, 'evening') !== false) {
-            return 'evening';
-        }
-        if (strpos($shift, 'weekend') !== false) {
-            return 'weekend';
-        }
         return $shift;
     }
 
@@ -1814,7 +1806,7 @@ class AdmissionTransferService {
     public function transferShift(int $admissionId, array $data, int $userId): array {
         $userEmail = $this->resolveUserEmail($userId, $data['user_email'] ?? '');
         $newShift = trim($data['new_shift'] ?? '');
-        if (!in_array(strtolower($newShift), ['morning', 'evening', 'weekend'])) {
+        if (!in_array(strtolower($newShift), array_map('strtolower', AcademicShiftService::names($this->conn, $this->institutionId)))) {
             return ['success' => false, 'error' => 'INVALID_SHIFT', 'message' => 'Invalid shift specified.'];
         }
 

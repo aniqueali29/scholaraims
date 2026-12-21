@@ -125,7 +125,7 @@ try {
     http_response_code(400);
     exit('Invalid lecture start time.');
 }
-$shift = in_array($_GET['schedule_shift'] ?? '', ['Morning', 'Evening', 'Weekend'], true) ? $_GET['schedule_shift'] : '';
+$shift = in_array($_GET['schedule_shift'] ?? '', AcademicShiftService::names($conn, $institution_id, true), true) ? $_GET['schedule_shift'] : '';
 $active_tab = (!empty($class_filter) || $shift !== '' || $lecture !== '' || $technology_filter > 0 || $section_filter !== '') ? 'manual-mode' : 'individual-mode';
 
 // 9. Query Attendance Data via Service Layer

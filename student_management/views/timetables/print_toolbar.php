@@ -25,7 +25,7 @@ if (!defined('SCHOLARAIMS_ROOT')) {
             <!-- View Mode -->
             <select name="schedule_shift" class="toolbar-select auto-submit" aria-label="Shift">
                 <option value="">All shifts</option>
-                <?php foreach (['Morning','Evening','Weekend'] as $shiftName): ?>
+                <?php foreach (AcademicShiftService::names($conn, (int)$institution['id'], true) as $shiftName): ?>
                     <option <?= ($_POST['schedule_shift'] ?? '') === $shiftName ? 'selected' : '' ?>><?= $shiftName ?></option>
                 <?php endforeach; ?>
             </select>

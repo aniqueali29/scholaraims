@@ -176,7 +176,7 @@ final class RolePermissionCatalog {
         'student_credentials'    => 'Student Credentials & Passwords',
         'student_permanent_delete' => 'Permanently Remove Students (OTP Protected)',
         'promotion_management'   => 'Promotion Management',
-        'roll_number_settings'   => 'Roll Number Settings',
+        'roll_number_settings'   => 'Roll Number & Shift',
         'exam_students'          => 'Student Registration - view roster',
         'sbte_correction_request' => 'SBTE dispatch corrections - Request (requires student registration write access)',
         'sbte_correction_review'  => 'SBTE dispatch corrections - Approve or reject (requires registration read access)',
@@ -344,13 +344,12 @@ final class RolePermissionCatalog {
         ],
         'Academic Setup' => [
             'id_card_builder', 'qr_generator',
-            'departments', 'manage_classes', 'subjects', 'timetable', 'timetable_manage', 'promotion_management',
+            'departments', 'manage_classes', 'subjects', 'timetable', 'timetable_manage', 'roll_number_settings', 'promotion_management',
         ],
         'Communication' => [
             'announcements', 'communication_logs', 'email_administration', 'sms_monitoring',
         ],
         'Administration & Security' => [
-            'roll_number_settings',
             'institution_profile', 'staff_management', 'role_management', 'module_management', 'audit_logs',
             'audit_admin_activity', 'audit_staff_activity', 'audit_student_activity',
             'audit_login_history', 'audit_authentication', 'audit_sensitive', 'audit_sensitive_data',
@@ -495,7 +494,7 @@ final class RolePermissionCatalog {
     ];
 
     public static function protectedPermissions(): array {
-        return array_merge(self::CATEGORIES['Administration & Security'], self::CATEGORIES['Staff directory permissions'], self::CATEGORIES['Email operations permissions']);
+        return array_merge(['roll_number_settings'], self::CATEGORIES['Administration & Security'], self::CATEGORIES['Staff directory permissions'], self::CATEGORIES['Email operations permissions']);
     }
 
     public static function systemRoles(): array {

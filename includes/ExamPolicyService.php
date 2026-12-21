@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/AcademicShiftService.php';
 /**
  * ScholarAIMS - Configurable Examination Policy Service
  *
@@ -565,7 +566,7 @@ class ExamPolicyService {
         $clearanceStatus = in_array($requestedStatus, $validStatuses, true) ? $requestedStatus : 'all';
         $technologyId = max(0, (int)($filters['technology_id'] ?? 0));
         $className = substr(trim((string)($filters['class_name'] ?? '')), 0, 100);
-        $validShifts = ['all', 'Morning', 'Evening', 'Weekend'];
+        $validShifts = array_merge(['all'], AcademicShiftService::names($this->conn, $this->institutionId, true));
         $requestedShift = (string)($filters['shift'] ?? 'all');
         $shift = in_array($requestedShift, $validShifts, true) ? $requestedShift : 'all';
         $academicYear = trim((string)($filters['academic_year'] ?? 'all'));

@@ -283,7 +283,7 @@
             if (data.status === 'success') {
                 rollNoInput.value = data.roll_no || '';
                 if (oldRollNoInput) oldRollNoInput.value = data.old_roll_no || '';
-                setRollHint('Auto generated from Roll Number Settings.', false);
+                setRollHint('Auto generated from Roll Number & Shift.', false);
             } else {
                 rollNoInput.value = '';
                 if (oldRollNoInput) oldRollNoInput.value = '';
@@ -1068,9 +1068,9 @@
                 if (rollNoInput) rollNoInput.classList.add('is-invalid');
                 showFeedback('Roll Number is required. Complete placement fields to generate it.', true);
                 isValid = false;
-            } else if (!/^[a-zA-Z0-9\s\-]+$/.test(rollVal) || rollVal.length > 20) {
+            } else if (!/^[a-zA-Z0-9 _./-]{1,50}$/.test(rollVal)) {
                 if (rollNoInput) rollNoInput.classList.add('is-invalid');
-                showFeedback('Roll Number must be alphanumeric and cannot exceed 20 characters.', true);
+                showFeedback('Use up to 50 letters, digits, spaces or separators (- _ / .) for the roll number.', true);
                 isValid = false;
             }
 

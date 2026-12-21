@@ -426,7 +426,7 @@
 
   function rollNumberSettingsLoader() {
     var field = '<div>' + block('is-label') + block('is-control') + '</div>';
-    return '<div class="sa-module-page sa-roll-settings-loader" role="status" aria-live="polite" aria-label="Loading Roll Number Settings">' +
+    return '<div class="sa-module-page sa-roll-settings-loader" role="status" aria-live="polite" aria-label="Loading Roll Number & Shift">' +
       registrationToolHeaderLoader(0) +
       '<nav class="sa-roll-settings-loader-tabs">' + block('is-tab').repeat(3) + '</nav>' +
       '<div class="sa-roll-settings-loader-grid"><section class="sa-roll-settings-loader-form"><div class="sa-registration-tool-loader-card-head">' + block('is-section-title') + block('is-pill') + '</div>' + field.repeat(2) + '<div class="sa-roll-settings-loader-field-grid">' + field.repeat(3) + '</div>' + block('is-toggle') + block('is-button') + '</section>' +

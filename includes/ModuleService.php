@@ -120,11 +120,11 @@ class ModuleService {
             ],
             'core_setup' => [
                 'name'        => 'Core School Setup',
-                'desc'        => 'Manage programs, classes, sections, subjects, timetables and roll number settings.',
+                'desc'        => 'Manage programs, classes, sections, subjects, timetables, roll number formats and academic shifts.',
                 'icon'        => 'ti ti-settings',
                 'color'       => '#64748b',
                 'sub_modules' => ['departments', 'manage_classes', 'subjects', 'timetable', 'roll_number_settings'],
-                'items'       => ['Programs', 'Classes & Sections', 'Subjects', 'Timetable', 'Roll Number Settings',
+                'items'       => ['Programs', 'Classes & Sections', 'Subjects', 'Timetable', 'Roll Number & Shift',
                     'My Subjects', 'Student Timetable']
             ],
             'library' => [

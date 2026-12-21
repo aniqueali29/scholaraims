@@ -28,9 +28,7 @@
                 <label for="qrShift" class="form-label fw-bold small text-uppercase text-muted">Shift</label>
                 <select class="form-select rounded-pill" id="qrShift">
                     <option value="">Use scheduled shift</option>
-                    <option>Morning</option>
-                    <option>Evening</option>
-                    <option>Weekend</option>
+                    <?php foreach (AcademicShiftService::names($conn, (int)$institution['id']) as $period): ?><option value="<?= htmlspecialchars($period) ?>"><?= htmlspecialchars($period) ?></option><?php endforeach; ?>
                 </select>
             </div>
             <div class="mb-3">

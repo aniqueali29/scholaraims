@@ -49,9 +49,7 @@ if (!defined('CSP_NONCE')) exit;
                     <div class="enroll-input-group">
                         <label class="enroll-label">Shift</label>
                         <select name="shift" id="ef_shift" class="enroll-input">
-                            <option value="Morning">Morning</option>
-                            <option value="Evening">Evening</option>
-                            <option value="Weekend">Weekend</option>
+                            <?php foreach (AcademicShiftService::names($conn, (int)$institution['id']) as $period): ?><option value="<?= htmlspecialchars($period) ?>"><?= htmlspecialchars($period) ?></option><?php endforeach; ?>
                         </select>
                     </div>
                     <div class="enroll-input-group">

@@ -1,10 +1,10 @@
 <?php
+require_once __DIR__ . '/AcademicShiftService.php';
 
 require_once __DIR__ . '/AcademicClassService.php';
 require_once __DIR__ . '/ProgramCapacityService.php';
 
 final class AdmissionPlacementValidationService {
-    public const SHIFTS = ['Morning', 'Evening', 'Weekend'];
     public const ADMISSION_TYPES = ['regular', 'direct_2nd_year'];
 
     public function __construct(
@@ -25,7 +25,7 @@ final class AdmissionPlacementValidationService {
         if ($technologyId <= 0) $errors['technology_id'] = 'Select a Technology / Program.';
         if ($className === '') $errors['class_name'] = 'Select a Class / Grade.';
         if ($section === '') $errors['section'] = 'Select a Section.';
-        if (!in_array($shift, self::SHIFTS, true)) $errors['shift'] = 'Select a valid Shift (Morning, Evening, or Weekend).';
+        if (!in_array($shift, AcademicShiftService::names($this->conn, $this->institutionId), true)) $errors['shift'] = 'Select an active shift.';
         if (!in_array($admissionType, self::ADMISSION_TYPES, true)) {
             $errors['admission_type'] = 'Select Regular or Direct 2nd Year admission.';
         }

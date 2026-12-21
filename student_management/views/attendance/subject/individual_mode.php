@@ -38,7 +38,7 @@
                 </div>
                 <div class="col-12">
                     <select class="form-select individual-mode-select mb-2" id="indvShift" data-attendance-change="individual-filter" aria-label="Shift">
-                        <option value="">All shifts</option><option>Morning</option><option>Evening</option><option>Weekend</option>
+                        <option value="">All shifts</option><?php foreach (AcademicShiftService::names($conn, (int)$institution['id']) as $period): ?><option value="<?= htmlspecialchars($period) ?>"><?= htmlspecialchars($period) ?></option><?php endforeach; ?>
                     </select>
                     <select class="form-select individual-mode-select" id="indvSubject" data-attendance-change="trigger-search">
                         <option value="0">Select subject</option>

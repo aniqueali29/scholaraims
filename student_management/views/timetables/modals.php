@@ -45,9 +45,7 @@
                                     <label for="slotShift" class="form-label-sm">Shift</label>
                                     <select id="slotShift" name="schedule_shift" class="form-select-clean js-check-conflicts mb-3">
                                         <option value="">All shifts (shared period)</option>
-                                        <option>Morning</option>
-                                        <option>Evening</option>
-                                        <option>Weekend</option>
+                                        <?php foreach (AcademicShiftService::names($conn, (int)$institution['id']) as $period): ?><option value="<?= htmlspecialchars($period) ?>"><?= htmlspecialchars($period) ?></option><?php endforeach; ?>
                                     </select>
                                     <div class="form-check form-switch p-3 bg-light rounded-3 border">
                                         <input class="form-check-input ms-0 me-2 js-toggle-break-ui" type="checkbox" name="is_break" id="breakToggle">

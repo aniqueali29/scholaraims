@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/AcademicShiftService.php';
 /**
  * Tenant-scoped admission workflow snapshot reporting.
  */
@@ -14,7 +15,9 @@ class AdmissionWorkflowReportService {
 
     private const STAGES = ['all', 'awaiting_payment', 'details_missing', 'ready', 'confirmed'];
     private const HOLD_STATES = ['all', 'active', 'expiring', 'expired', 'none'];
-    private const SHIFTS = ['all', 'Morning', 'Evening', 'Weekend', 'Other / Unmapped'];
+    private function shiftOptions(): array {
+        return array_merge(['all'], AcademicShiftService::names($this->conn, $this->institutionId, true), ['Other / Unmapped']);
+    }
     private const ADMISSION_TYPES = ['all', 'regular', 'direct_2nd_year', 'transfer'];
     private const EXCLUDED_SOURCES = [
         'foxpro_hierarchy_backfill',
@@ -45,7 +48,7 @@ class AdmissionWorkflowReportService {
             ),
             'stages' => self::STAGES,
             'hold_states' => self::HOLD_STATES,
-            'shifts' => self::SHIFTS,
+            'shifts' => $this->shiftOptions(),
             'admission_types' => self::ADMISSION_TYPES,
         ];
     }
@@ -307,7 +310,7 @@ class AdmissionWorkflowReportService {
         $admissionType = (string)($params['admission_type'] ?? 'all');
         if (!in_array($stage, self::STAGES, true)) throw new InvalidArgumentException('Invalid workflow stage.');
         if (!in_array($holdState, self::HOLD_STATES, true)) throw new InvalidArgumentException('Invalid hold state.');
-        if (!in_array($shift, self::SHIFTS, true)) throw new InvalidArgumentException('Invalid shift.');
+        if (!in_array($shift, $this->shiftOptions(), true)) throw new InvalidArgumentException('Invalid shift.');
         if (!in_array($admissionType, self::ADMISSION_TYPES, true)) throw new InvalidArgumentException('Invalid admission type.');
         return [
             'session_id' => $sessionId,
@@ -342,7 +345,10 @@ class AdmissionWorkflowReportService {
             $binds[] = $filters['admission_type'];
         }
         if ($filters['shift'] !== 'all') {
-            $where[] = "CASE WHEN LOWER(TRIM(ranked.admission_shift)) = 'morning' THEN 'Morning' WHEN LOWER(TRIM(ranked.admission_shift)) = 'evening' THEN 'Evening' WHEN LOWER(TRIM(ranked.admission_shift)) = 'weekend' THEN 'Weekend' ELSE 'Other / Unmapped' END = ?";
+            [$group, $params] = AcademicShiftService::reportGroup(AcademicShiftService::names($this->conn, $this->institutionId, true), true);
+            $where[] = $group . ' = ?';
+            $types .= str_repeat('s', count($params));
+            array_push($binds, ...$params);
             $types .= 's';
             $binds[] = $filters['shift'];
         }
@@ -376,13 +382,11 @@ class AdmissionWorkflowReportService {
         return $this->fetchAll($sql, $types, $binds);
     }
 
+    private ?array $shiftLabels = null;
+
     private function normalizedShift(string $shift): string {
-        return match (strtolower(trim($shift))) {
-            'morning' => 'Morning',
-            'evening' => 'Evening',
-            'weekend' => 'Weekend',
-            default => 'Other / Unmapped',
-        };
+        $this->shiftLabels ??= array_change_key_case(AcademicShiftService::reportOptions($this->conn, $this->institutionId));
+        return $this->shiftLabels[strtolower(trim($shift))] ?? 'Other / Unmapped';
     }
 
     public function stageLabel(string $stage): string {

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/AcademicShiftService.php';
 /**
  * AdmissionLifecycleService - Domain Service for Managing Admission State Transitions & Auditing
  * ScholarAIMS Enterprise Admission Lifecycle Architecture
@@ -229,7 +230,7 @@ class AdmissionLifecycleService {
 
     public function previewShiftTransferRoll(int $admissionId, string $shift): array {
         $targetShift = strtolower(trim((string)preg_replace('/^shift\s+/i', '', $shift)));
-        if ($admissionId <= 0 || !in_array($targetShift, ['morning', 'evening', 'weekend'], true)) {
+        if ($admissionId <= 0 || !in_array($targetShift, array_map('strtolower', AcademicShiftService::names($this->conn, $this->institutionId)), true)) {
             return ['success' => false, 'error' => 'INVALID_REQUEST', 'message' => 'Please select a valid target shift.'];
         }
 
@@ -265,8 +266,8 @@ class AdmissionLifecycleService {
         $technologyId = (int)($data['technology_id'] ?? 0);
         $className = trim((string)($data['class_name'] ?? ''));
         $section = trim((string)($data['section'] ?? ''));
-        $shift = ucfirst(strtolower(trim((string)($data['shift'] ?? ''))));
-        if ($sessionId <= 0 || $departmentId <= 0 || !in_array($shift, ['Morning', 'Evening', 'Weekend'], true)) {
+        $shift = trim((string)($data['shift'] ?? ''));
+        if ($sessionId <= 0 || $departmentId <= 0 || !in_array($shift, AcademicShiftService::names($this->conn, $this->institutionId), true)) {
             return ['success' => false, 'error' => 'INVALID_REQUEST', 'message' => 'Select an active session, department, and shift.'];
         }
 
@@ -1001,6 +1002,9 @@ class AdmissionLifecycleService {
         }
         $section = $sectionResolution['section'];
         $shift = !empty($data['shift']) ? trim($data['shift']) : ($prevAdm['shift'] ?? $student['shift'] ?? 'Morning');
+        if (!in_array($shift, AcademicShiftService::names($this->conn, $this->institutionId), true)) {
+            return ['success' => false, 'error' => 'INVALID_SHIFT', 'message' => 'Choose an active shift.'];
+        }
         $admType = !empty($data['admission_type']) ? trim($data['admission_type']) : 'readmission';
         $formNo = !empty($data['admission_form_no']) ? trim($data['admission_form_no']) : ($prevAdm['admission_form_no'] ?? null);
         $reason = !empty($data['reason']) ? trim($data['reason']) : 'Re-admission into session';
@@ -1237,6 +1241,9 @@ class AdmissionLifecycleService {
         $className = trim((string)($data['class_name'] ?? ''));
         $section = trim((string)($data['section'] ?? ''));
         $shift = trim((string)($data['shift'] ?? 'Morning')) ?: 'Morning';
+        if (!in_array($shift, AcademicShiftService::names($this->conn, $this->institutionId), true)) {
+            return ['success' => false, 'error' => 'INVALID_SHIFT', 'message' => 'Choose an active shift.'];
+        }
         $newRoll = trim((string)($data['roll_number'] ?? ''));
 
         $classService = new AcademicClassService($this->conn, $this->institutionId);

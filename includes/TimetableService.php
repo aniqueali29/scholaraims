@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/AcademicShiftService.php';
 /**
  * TimetableService - Encapsulates all scheduling, period management,
  * teacher/room conflict detection, timetable copying, and grid assembly.
@@ -746,7 +747,7 @@ class TimetableService {
 
     private function checkDayConflicts(array $data, bool $is_restricted_role, array $user_tech_ids): array {
         $shift = trim((string)($data['schedule_shift'] ?? ''));
-        if (!in_array($shift, ['', 'Morning', 'Evening', 'Weekend'], true)) {
+        if (!in_array($shift, array_merge([''], AcademicShiftService::names($this->conn, $this->institution_id)), true)) {
             return ['status' => 'error', 'message' => 'Choose a valid shift.', 'conflicts' => []];
         }
         $slot_id = (int)($data['slot_id'] ?? 0);
@@ -866,7 +867,7 @@ class TimetableService {
      */
     public function saveSlot(int $user_id, string $user_email, array $data, bool $is_restricted_role = false, array $user_tech_ids = []): array {
         $shift = trim((string)($data['schedule_shift'] ?? ''));
-        if (!in_array($shift, ['', 'Morning', 'Evening', 'Weekend'], true)) {
+        if (!in_array($shift, array_merge([''], AcademicShiftService::names($this->conn, $this->institution_id)), true)) {
             return ['status' => 'error', 'message' => 'Choose a valid shift.', 'conflicts' => []];
         }
         if ($this->active_session_id <= 0) {
@@ -3964,7 +3965,7 @@ class TimetableService {
         }
 
         $printShift = (string)($post_data['schedule_shift'] ?? '');
-        if (!in_array($printShift, ['Morning', 'Evening', 'Weekend'], true)) $printShift = '';
+        if (!in_array($printShift, AcademicShiftService::names($this->conn, $this->institution_id, true), true)) $printShift = '';
         $raw_slots = [];
         $sql = "SELECT t.*,
                        s.subject_name, s.code as subject_code,
@@ -4162,7 +4163,7 @@ class TimetableService {
             $selected_technology = (int)$technologies[0]['id'];
         }
         $selectedShift = $view_mode === 'class' ? ($params['schedule_shift'] ?? '') : '';
-        if (!in_array($selectedShift, ['Morning', 'Evening', 'Weekend'], true)) $selectedShift = '';
+        if (!in_array($selectedShift, AcademicShiftService::names($this->conn, $this->institution_id, true), true)) $selectedShift = '';
         $availability_day = $params['day'] ?? date('l');
         $valid_days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
         if (!in_array($availability_day, $valid_days, true)) {

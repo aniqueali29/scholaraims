@@ -41,7 +41,8 @@ $can_see_subjects = isModuleEnabled('subjects', $institution) && checkPermission
 $can_see_timetable = isModuleEnabled('timetable', $institution) && checkPermission('timetable');
 $can_see_id = isModuleEnabled('id_cards', $institution) && checkPermission('id_card_builder');
 $can_see_qr = isModuleEnabled('qr_generator', $institution) && checkPermission('qr_generator');
-$show_academic_setup = $can_see_departments || $can_see_manage_classes || $can_see_subjects || $can_see_timetable;
+$can_see_roll_numbers = checkPermission('roll_number_settings');
+$show_academic_setup = $can_see_roll_numbers || $can_see_departments || $can_see_manage_classes || $can_see_subjects || $can_see_timetable;
 $show_academic_tools = $can_see_id || $can_see_qr;
 $academic_group_count = (int)$can_see_students + (int)$show_academic_setup + (int)$show_academic_tools;
 $show_academic = $academic_group_count > 0;
@@ -132,8 +133,7 @@ $can_see_system_backups = $is_inst_admin && BackupService::isSingleInstitutionIn
 $can_see_audit_logs = checkPermission('audit_logs');
 $can_see_security_center = checkPermission('security_sessions_view') || checkPermission('security_alerts_view');
 $can_see_student_credentials = checkPermission('student_credentials');
-$can_see_roll_numbers = checkPermission('roll_number_settings');
-$show_settings = ($can_see_roll_numbers || $can_see_profile || $can_see_inst_profile || $can_see_staff_mgmt || $can_see_role_mgmt || $can_see_module_mgmt || $is_inst_admin || $can_see_audit_logs || $can_see_security_center || $can_see_student_credentials || $can_see_promotion);
+$show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mgmt || $can_see_role_mgmt || $can_see_module_mgmt || $is_inst_admin || $can_see_audit_logs || $can_see_security_center || $can_see_student_credentials || $can_see_promotion);
 ?>
     <!-- Sidebar Start -->
     <aside class="left-sidebar d-flex flex-column justify-content-between">
@@ -268,6 +268,14 @@ $show_settings = ($can_see_roll_numbers || $can_see_profile || $can_see_inst_pro
                       <a class="sidebar-link" href="timetables.php" data-module="timetables.php">
                         <span><i class="ti ti-calendar-time"></i></span>
                         <span class="hide-menu">Timetable</span>
+                      </a>
+                    </li>
+                  <?php endif; ?>
+                  <?php if ($can_see_roll_numbers): ?>
+                    <li class="sidebar-item">
+                      <a class="sidebar-link" href="roll_number_settings.php" data-module="roll_number_settings.php">
+                        <span><i class="ti ti-number"></i></span>
+                        <span class="hide-menu">Roll Number &amp; Shift</span>
                       </a>
                     </li>
                   <?php endif; ?>
@@ -865,14 +873,6 @@ $show_settings = ($can_see_roll_numbers || $can_see_profile || $can_see_inst_pro
                       <a class="sidebar-link" href="institution_profile.php" data-module="institution_profile.php">
                         <span><i class="ti ti-building"></i></span>
                         <span class="hide-menu">Institution Profile</span>
-                      </a>
-                    </li>
-                  <?php endif; ?>
-                  <?php if ($can_see_roll_numbers): ?>
-                    <li class="sidebar-item">
-                      <a class="sidebar-link" href="roll_number_settings.php" data-module="roll_number_settings.php">
-                        <span><i class="ti ti-number"></i></span>
-                        <span class="hide-menu">Roll Number Settings</span>
                       </a>
                     </li>
                   <?php endif; ?>

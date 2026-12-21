@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/AcademicShiftService.php';
 /**
  * Creates the paid-form, seat-reserved admission record before final enrollment.
  */
@@ -40,7 +41,7 @@ class ProvisionalAdmissionService {
         if ($voucherRef === '' || $className === '' || $section === '') {
             return ['status' => 'error', 'message' => 'Paid form voucher, class, and section are required.'];
         }
-        if (!in_array($shift, ['Morning', 'Evening', 'Weekend'], true)) {
+        if (!in_array($shift, AcademicShiftService::names($this->conn, $this->institutionId), true)) {
             return ['status' => 'error', 'message' => 'Select a valid shift.'];
         }
         if (!in_array($admissionType, ['regular', 'direct_2nd_year'], true)) {

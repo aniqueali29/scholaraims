@@ -26,7 +26,7 @@ $shiftTemplateMap = json_decode((string)$shiftTemplateMapRaw, true);
 if (!is_array($shiftTemplateMap)) {
     $shiftTemplateMap = [];
 }
-foreach (['morning', 'evening', 'weekend'] as $shiftKey) {
+foreach (array_keys($shiftCodes) as $shiftKey) {
     if (empty($shiftTemplateMap[$shiftKey])) {
         $shiftTemplateMap[$shiftKey] = $fallbackRollTemplate;
     }
@@ -41,12 +41,12 @@ foreach (['morning', 'evening', 'weekend'] as $shiftKey) {
     <?php
     renderPageHeader([
         'icon' => 'ti ti-number',
-        'title' => 'Roll Number Settings',
-        'subtitle' => 'Configure the institutional roll number pattern and sequence counters.',
+        'title' => 'Roll Number & Shift',
+        'subtitle' => 'Manage academic shifts and choose how new roll numbers are generated.',
         'breadcrumb' => [
             ['label' => 'Dashboard', 'html' => '<a href="dashboard_home.php" class="text-decoration-none text-muted">Dashboard</a>'],
-            ['label' => 'Settings', 'html' => '<span class="text-muted">Settings</span>'],
-            ['label' => 'Roll Number Settings']
+            ['label' => 'Academic', 'html' => '<span class="text-muted">Academic</span>'],
+            ['label' => 'Roll Number & Shift']
         ]
     ]);
     ?>
@@ -56,18 +56,21 @@ foreach (['morning', 'evening', 'weekend'] as $shiftKey) {
 
     <!-- Modern Segmented Tabs Navigation -->
     <div class="d-flex mb-3">
-        <div class="rn-tabs-nav" id="rollSettingsTabs" role="tablist">
+        <div class="rn-tabs-nav flex-wrap" id="rollSettingsTabs" role="tablist">
             <button class="nav-link active" id="builder-tab" data-bs-toggle="pill" data-toggle="pill" data-bs-target="#builder-pane" data-target="#builder-pane" role="tab">
                 <i class="ti ti-sliders"></i>
-                <span>Pattern Builder & Presets</span>
+                <span>Roll numbers</span>
+            </button>
+            <button type="button" class="nav-link" id="shifts-tab" data-bs-toggle="pill" data-toggle="pill" data-bs-target="#shifts-pane" data-target="#shifts-pane" role="tab">
+                <i class="ti ti-clock"></i><span>Shifts</span>
             </button>
             <button class="nav-link" id="program-codes-tab" data-bs-toggle="pill" data-toggle="pill" data-bs-target="#program-codes-pane" data-target="#program-codes-pane" role="tab">
                 <i class="ti ti-code"></i>
-                <span>Technology Codes</span>
+                <span>Program codes</span>
             </button>
             <button class="nav-link" id="sequences-tab" data-bs-toggle="pill" data-toggle="pill" data-bs-target="#sequences-pane" data-target="#sequences-pane" role="tab">
                 <i class="ti ti-sort-ascending-numbers"></i>
-                <span>Sequence Counters & Reset</span>
+                <span>Counters</span>
             </button>
         </div>
     </div>
@@ -75,6 +78,9 @@ foreach (['morning', 'evening', 'weekend'] as $shiftKey) {
     <!-- Tab Contents -->
     <div class="tab-content" id="rollSettingsTabContent">
 
+        <div class="tab-pane fade" id="shifts-pane" role="tabpanel">
+            <?php include __DIR__ . '/academic_shifts.php'; ?>
+        </div>
         <!-- Tab 1: Pattern Builder & Configuration -->
         <div class="tab-pane fade show active" id="builder-pane" role="tabpanel">
             <div class="rn-grid-main">
@@ -93,13 +99,13 @@ foreach (['morning', 'evening', 'weekend'] as $shiftKey) {
 
                         <form id="configForm" method="POST" action="roll_number_settings.php">
                             <input type="hidden" name="id" id="configId" value="<?= htmlspecialchars($defaultConfig['id'] ?? '0', ENT_QUOTES, 'UTF-8'); ?>">
-                            <input type="hidden" id="defaultProgramCode" name="default_program_code" value="<?= htmlspecialchars($defaultConfig['default_program_code'] ?? 'GEN', ENT_QUOTES, 'UTF-8'); ?>">
+                            <input type="hidden" name="is_default" value="1">
                             <input type="hidden" id="admissionTypeCodeMap" name="admission_type_code_map" value="<?= htmlspecialchars($defaultConfig['admission_type_code_map'] ?? '{"regular":"R","direct_2nd_year":"D","transfer":"T","readmission":"A"}', ENT_QUOTES, 'UTF-8'); ?>">
                             <input type="hidden" id="classCodeMap" name="class_code_map" value="<?= htmlspecialchars($defaultConfig['class_code_map'] ?? '{"1st Year":"1","2nd Year":"2","3rd Year":"3"}', ENT_QUOTES, 'UTF-8'); ?>">
                             <input type="hidden" id="oldRollTemplate" name="old_roll_template" value="<?= htmlspecialchars($defaultConfig['old_roll_template'] ?? '{YEAR_2}-{TECH_CODE2}-{SEQ}', ENT_QUOTES, 'UTF-8'); ?>">
                             <input type="hidden" id="oldRollTemplateDirect" name="old_roll_template_direct" value="<?= htmlspecialchars($defaultConfig['old_roll_template_direct'] ?? '{YEAR_2}-{TECH_CODE2}-D-{SEQ}', ENT_QUOTES, 'UTF-8'); ?>">
                             <input type="hidden" id="shiftTemplateMap" name="shift_template_map" value="<?= htmlspecialchars(json_encode($shiftTemplateMap), ENT_QUOTES, 'UTF-8'); ?>">
-                            <input type="hidden" id="shiftCodeMap" name="shift_code_map" value="<?= htmlspecialchars($defaultConfig['shift_code_map'] ?? '{"morning":"M","evening":"E","weekend":"W"}', ENT_QUOTES, 'UTF-8'); ?>">
+                            <input type="hidden" id="shiftCodeMap" name="shift_code_map" value="<?= htmlspecialchars(json_encode($shiftCodes), ENT_QUOTES) ?>">
 
                             <div class="mb-3">
                                 <label for="configName" class="rn-field-label">Configuration Label</label>
@@ -109,38 +115,49 @@ foreach (['morning', 'evening', 'weekend'] as $shiftKey) {
 
                             <div class="mb-3">
                                 <label for="formatTemplate" class="rn-field-label">Roll Number Format Template</label>
-                                <div class="rn-shift-template-tabs" role="tablist" aria-label="Shift roll number templates">
-                                    <button type="button" class="rn-shift-template-tab active" data-shift-template="morning" role="tab" aria-selected="true">
-                                        Morning
-                                    </button>
-                                    <button type="button" class="rn-shift-template-tab" data-shift-template="evening" role="tab" aria-selected="false">
-                                        Evening
-                                    </button>
-                                    <button type="button" class="rn-shift-template-tab" data-shift-template="weekend" role="tab" aria-selected="false">
-                                        Weekend
-                                    </button>
+                                <div class="rn-shift-template-tabs flex-wrap" role="tablist" aria-label="Shift roll number templates">
+                                    <?php foreach ($activeShifts as $index => $period): ?>
+                                    <button type="button" class="rn-shift-template-tab <?= $index === 0 ? 'active' : '' ?>" data-shift-template="<?= htmlspecialchars(strtolower($period)) ?>" role="tab" aria-selected="<?= $index === 0 ? 'true' : 'false' ?>"><?= htmlspecialchars($period) ?></button>
+                                    <?php endforeach; ?>
                                 </div>
                                 <div class="rn-template-wrap">
                                     <input type="text" class="rn-template-input" id="formatTemplate" name="format_template" 
-                                           value="<?= htmlspecialchars($shiftTemplateMap['morning'], ENT_QUOTES, 'UTF-8'); ?>" required>
+                                           value="<?= htmlspecialchars($shiftTemplateMap[strtolower($activeShifts[0])], ENT_QUOTES, 'UTF-8'); ?>" required>
                                     <button class="rn-template-refresh-btn" type="button" id="btnTestRoll" title="Refresh Live Simulator">
                                         <i class="ti ti-refresh"></i>
                                     </button>
                                 </div>
                             </div>
+                            <div class="mb-3">
+                                <div class="rn-field-label">Insert a field</div>
+                                <div class="d-flex flex-wrap gap-2">
+                                    <?php foreach (['YEAR_2'=>'Year (26)','YEAR_4'=>'Year (2026)','SESSION'=>'Session','PROGRAM_CODE'=>'Prefix','TECH_CODE'=>'Program','TECH_CODE2'=>'Short program','SHIFT_CODE'=>'Shift','TYPE_CODE'=>'Admission type','CLASS_CODE'=>'Class code','SECTION'=>'Section','SEQ'=>'Sequence'] as $token=>$label): ?>
+                                    <button type="button" class="btn btn-sm btn-light border rounded-pill token-chip" data-token="{<?= $token ?>}"><?= $label ?></button>
+                                    <?php endforeach; ?>
+                                </div>
+                                <p class="small text-muted my-2">Type fixed text and separators like - / . _ anywhere. Include {SEQ} in each pattern. Choose its digit count below.</p>
+                                <div class="d-flex flex-wrap align-items-center gap-2">
+                                    <span class="small fw-semibold">Start from</span>
+                                    <?php foreach (['{SEQ}','{YEAR_2}-{TECH_CODE}-{SEQ}','{PROGRAM_CODE}/{YEAR_4}/{SHIFT_CODE}/{SEQ}','{TECH_CODE}-{SECTION}-{SEQ}'] as $pattern): ?>
+                                    <button type="button" class="btn btn-sm btn-outline-primary preset-btn" data-template="<?= $pattern ?>"><?= $pattern ?></button>
+                                    <?php endforeach; ?>
+                                </div>
+                                <label class="mt-3">Institution or program prefix<input class="rn-input-control" maxlength="20" id="defaultProgramCode" name="default_program_code" value="<?= htmlspecialchars($defaultConfig['default_program_code'] ?? 'GEN') ?>"></label>
+                                <button type="button" id="copyShiftPattern" class="btn btn-link btn-sm" <?= count($activeShifts) < 2 ? 'hidden' : '' ?>>Copy pattern to all active shifts</button>
+                            </div>
 
                             <div class="row g-3">
                                 <div class="col-md-6">
                                     <label for="resetScope" class="rn-field-label">Sequence Reset Scope</label>
-                                    <input type="hidden" id="resetScope" name="reset_scope" value="tech_shift_session">
-                                    <div class="rn-scope-locked">
-                                        <i class="ti ti-lock"></i>
-                                        <span>Technology + Shift + Admission Type + Session</span>
-                                    </div>
+                                    <select class="rn-select-control" id="resetScope" name="reset_scope">
+                                        <?php foreach (['tech_shift_session'=>'Program + shift + admission type per year','program_session'=>'Program per year','session'=>'One sequence per year','institution'=>'One continuous sequence'] as $key => $scope): ?>
+                                        <option value="<?= $key ?>" <?= ($defaultConfig['reset_scope'] ?? 'tech_shift_session') === $key ? 'selected' : '' ?>><?= $scope ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
                                 </div>
 
                                 <div class="col-md-3">
-                                    <label for="seqPadding" class="rn-field-label">Zero Padding</label>
+                                    <label for="seqPadding" class="rn-field-label">Minimum digits</label>
                                     <input type="number" class="rn-input-control" id="seqPadding" name="seq_padding" min="1" max="6" 
                                            value="<?= htmlspecialchars($defaultConfig['seq_padding'] ?? '1', ENT_QUOTES, 'UTF-8'); ?>">
                                 </div>
@@ -152,6 +169,28 @@ foreach (['morning', 'evening', 'weekend'] as $shiftKey) {
                                 </div>
                             </div>
 
+                            <label class="d-flex align-items-center gap-2 my-3" id="sharedCounterOption">
+                                <input type="hidden" name="advance_shared_counter" value="0">
+                                <input class="form-check-input mt-0" type="checkbox" name="advance_shared_counter" value="1" <?= !empty($defaultConfig['advance_shared_counter']) || !$defaultConfig ? 'checked' : '' ?>>
+                                Continue the shared counter across prefixes. Leave unchecked to reuse available numbers.
+                            </label>
+                            <details class="my-3">
+                                <summary class="fw-semibold">Class and admission type codes</summary>
+                                <div class="row g-3 mt-1">
+                                    <?php $classCodes = array_change_key_case(json_decode($defaultConfig['class_code_map'] ?? '{}', true) ?: []); ?>
+                                    <?php foreach ($rollClasses ?? [] as $class): ?>
+                                    <label class="col-md-4"><?= htmlspecialchars($class['class_name']) ?>
+                                        <input class="rn-input-control" maxlength="20" required pattern="[A-Za-z0-9_\-]+" data-roll-class="<?= htmlspecialchars(strtolower($class['class_name'])) ?>" value="<?= htmlspecialchars($classCodes[strtolower($class['class_name'])] ?? ($class['academic_year_no'] ?: '1')) ?>">
+                                    </label>
+                                    <?php endforeach; ?>
+                                    <?php foreach ($admissionTypeMap as $key=>$value): ?>
+                                    <label class="col-md-4 rn-admission-type-row"><?= htmlspecialchars($formatAdmissionTypeLabel((string)$key)) ?>
+                                        <input class="rn-admission-type-key" type="hidden" value="<?= htmlspecialchars($key) ?>">
+                                        <input class="rn-input-control rn-admission-type-code" maxlength="20" required value="<?= htmlspecialchars($value) ?>">
+                                    </label>
+                                    <?php endforeach; ?>
+                                </div>
+                            </details>
                             <!-- Manual Override Switch -->
                             <div class="rn-toggle-wrap">
                                 <label class="rn-switch-box">
@@ -227,40 +266,33 @@ foreach (['morning', 'evening', 'weekend'] as $shiftKey) {
                             </select>
                         </div>
 
-                        <input type="hidden" id="testType" value="regular">
-                        <input type="hidden" id="testSection" value="A">
+                        <div class="row g-2 mb-3">
+                            <label class="col-6">Class<input class="rn-input-control" id="testClass" value="<?= htmlspecialchars($rollClasses[0]['class_name'] ?? '1st Year') ?>" ></label>
+                            <label class="col-6">Section<input class="rn-input-control" id="testSection" value="A"></label>
+                            <label class="col-12">Admission type<select class="rn-select-control" id="testType">
+                                <?php foreach ($admissionTypeMap as $type => $code): ?>
+                                <option value="<?= htmlspecialchars($type) ?>"><?= htmlspecialchars(ucfirst(str_replace('_',' ', $type)) . ' · ' . $code) ?></option>
+                                <?php endforeach; ?>
+                            </select></label>
+                        </div>
 
                         <div class="row g-2">
                             <div class="col-12">
                                 <label class="rn-field-label">Shift</label>
-                                <select class="rn-select-control d-none" id="testShift" aria-hidden="true" tabindex="-1">
-                                    <option value="Morning">Morning (M)</option>
-                                    <option value="Evening">Evening (E)</option>
-                                    <option value="Weekend">Weekend (W)</option>
+                                <select class="rn-select-control" id="testShift">
+                                    <?php foreach ($activeShifts as $period): ?>
+                                    <option value="<?= htmlspecialchars($period) ?>"><?= htmlspecialchars($period . ' · ' . $shiftCodes[strtolower($period)]) ?></option>
+                                    <?php endforeach; ?>
                                 </select>
-                                <div class="rn-shift-tabs" role="tablist" aria-label="Shift simulator">
-                                    <button type="button" class="rn-shift-tab active" data-shift="Morning" role="tab" aria-selected="true">
-                                        <span>Morning</span>
-                                        <strong>M</strong>
-                                    </button>
-                                    <button type="button" class="rn-shift-tab" data-shift="Evening" role="tab" aria-selected="false">
-                                        <span>Evening</span>
-                                        <strong>E</strong>
-                                    </button>
-                                    <button type="button" class="rn-shift-tab" data-shift="Weekend" role="tab" aria-selected="false">
-                                        <span>Weekend</span>
-                                        <strong>W</strong>
-                                    </button>
-                                </div>
                             </div>
                             <div class="col-12">
                                 <div class="rn-shift-scope-note">
-                                    Each shift keeps its own roll sequence.
+                                    The preview uses sample values. Saving leaves issued numbers unchanged.
                                 </div>
                             </div>
                             <div class="col-12">
                                 <label class="rn-field-label">Simulated Seq</label>
-                                <input type="number" class="rn-input-control" id="testSeq" value="1" min="1">
+                                <input type="number" class="rn-input-control" id="testSeq" value="<?= (int)($defaultConfig['starting_seq'] ?? 1) ?>" min="1">
                             </div>
                         </div>
                     </div>
