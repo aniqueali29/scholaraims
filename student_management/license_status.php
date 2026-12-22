@@ -102,9 +102,6 @@ $activation_date = date('M j, Y', (int)$timestamp);
 $last_checked_raw = $license['verified_at'] ?? $license['last_verified'] ?? $license['updated_at'] ?? $timestamp;
 $last_checked = is_numeric($last_checked_raw) ? date('M j, Y · g:i A', (int)$last_checked_raw) : date('M j, Y · g:i A', strtotime($last_checked_raw));
 
-// Combined Meta Line
-$plan_meta_line = "{$plan} · {$license_type} · {$expires}";
-
 // 3. Status & Health Resolution
 $licenseStatus = strtolower((string)($license['status'] ?? 'active'));
 $isActive = $licenseStatus === 'active' || $licenseStatus === 'valid';
@@ -112,9 +109,6 @@ $isBlocked = $licenseStatus === 'blocked' || $licenseStatus === 'suspended';
 $isWarning = $licenseStatus === 'warning' || $licenseStatus === 'grace_period' || $licenseStatus === 'domain_mismatch';
 
 $statusLabel = $isBlocked ? 'BLOCKED' : ($isWarning ? 'WARNING' : ($isActive ? 'ACTIVE' : 'UNVERIFIED'));
-$healthBadge = $isBlocked ? 'Suspended' : ($isWarning ? 'Attention Required' : 'Healthy');
-$healthTheme = $isBlocked ? 'danger' : ($isWarning ? 'warning' : 'success');
-
 // 4. Module Entitlements
 $moduleCatalog = ModuleService::getModuleCatalog();
 $licensedModules = [];
@@ -163,49 +157,13 @@ if (isset($conn) && $conn instanceof mysqli && !empty($_SESSION['institution_id'
     foreach (LicenseHelper::getLicenseActivities($conn, $inst_id, 4) as $row) {
         $actTitle = ucwords(strtolower(str_replace('_', ' ', $row['action'])));
         $activities[] = [
-            'icon'    => 'fas fa-check',
-            'theme'   => 'text-success',
-            'title'   => htmlspecialchars($actTitle),
+            'title'   => $actTitle,
             'time'    => date('M j, Y · g:i A', strtotime($row['created_at']))
         ];
     }
 }
 
-// Authoritative verification checkpoints if few DB logs exist
-if (count($activities) < 3) {
-    $authoritativeEvents = [
-        [
-            'icon'    => 'fas fa-check',
-            'theme'   => 'text-success',
-            'title'   => 'License verification successful',
-            'time'    => $last_checked
-        ],
-        [
-            'icon'    => 'fas fa-rotate',
-            'theme'   => 'text-primary',
-            'title'   => 'License heartbeat synchronized',
-            'time'    => date('M j, Y · g:i A', max(strtotime('-5 minutes'), (int)$last_checked_raw))
-        ],
-        [
-            'icon'    => 'fas fa-check',
-            'theme'   => 'text-success',
-            'title'   => 'Module entitlements synchronized',
-            'time'    => $activation_date
-        ],
-        [
-            'icon'    => 'fas fa-shield-halved',
-            'theme'   => 'text-success',
-            'title'   => "Domain binding verified ({$host})",
-            'time'    => $activation_date
-        ]
-    ];
-
-    foreach ($authoritativeEvents as $ev) {
-        if (count($activities) >= 4) break;
-        $activities[] = $ev;
-    }
-}
-
+$environment = trim((string)(getenv('APP_ENV') ?: ($_ENV['APP_ENV'] ?? $_SERVER['APP_ENV'] ?? '')));
 $app_version = defined('SA_VERSION') ? SA_VERSION : '4.3.0';
 $api_authority = LicenseHelper::getApiUrl();
 $authority_host = parse_url($api_authority, PHP_URL_HOST) ?: 'scholaraims.pro';

@@ -3,27 +3,39 @@ $portalDependencies = ModuleService::getStudentPortalModuleDependencies();
 $parents = ModuleService::getParentModuleMap();
 ?>
 <section class="module-config-section student-portal-access-section" aria-labelledby="studentPortalAccessTitle">
-    <div class="module-section-heading">
-        <div>
-            <h5 id="studentPortalAccessTitle"><i class="ti ti-school"></i>Student Portal Modules</h5>
-            <p>Choose the pages students can see and open in their portal.</p>
-        </div>
-        <span class="module-section-count"><?= count($student_portal_modules) ?> modules</span>
-    </div>
-
+    <h3 class="visually-hidden" id="studentPortalAccessTitle">Student Portal Modules</h3>
+    <?php
+    $moduleGroups = [
+        'Overview' => ['overview', 'announcements'],
+        'Academics' => ['subjects', 'timetable', 'attendance', 'scan', 'performance'],
+        'Learning & resources' => ['homework', 'quizzes', 'online_classes', 'library'],
+        'Account' => ['fees', 'profile'],
+    ];
+    $remaining = $student_portal_modules;
+    $moduleGroups['Other'] = array_keys($remaining);
+    foreach ($moduleGroups as $groupTitle => $keys):
+        $group = [];
+        foreach ($keys as $moduleKey) {
+            if (isset($remaining[$moduleKey])) {
+                $group[$moduleKey] = $remaining[$moduleKey];
+                unset($remaining[$moduleKey]);
+            }
+        }
+        if (!$group) continue;
+    ?>
     <div class="module-table-shell portal-module-table-shell">
         <div class="table-responsive">
             <table class="table module-config-table portal-module-table align-middle mb-0">
                 <thead>
                     <tr>
-                        <th scope="col">Portal page</th>
+                        <th scope="col"><h4><?= htmlspecialchars($groupTitle) ?> <span><?= count($group) ?></span></h4></th>
                         <th scope="col">Availability</th>
                         <th scope="col">Status</th>
                         <th scope="col" class="text-center">Student access</th>
                     </tr>
                 </thead>
                 <tbody>
-                <?php foreach ($student_portal_modules as $key => $module):
+                <?php foreach ($group as $key => $module):
                     $isActive = in_array($key, $enabled_student_portal_modules, true);
                     $dependency = $portalDependencies[$key] ?? null;
                     $dependencyAvailable = $dependency === null || isModuleEnabled($dependency, $institution);
@@ -67,4 +79,5 @@ $parents = ModuleService::getParentModuleMap();
             </table>
         </div>
     </div>
+    <?php endforeach; ?>
 </section>

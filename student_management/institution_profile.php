@@ -187,6 +187,17 @@ $message = '';
 $messageType = '';
 $hasProSmsAddon = !empty($institution['has_pro_sms_addon']);
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['profile_section'])) {
+    header('Content-Type: application/json');
+    if (!verifyCSRFToken()) {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'message' => 'Invalid or expired security token. Please refresh.']);
+        exit;
+    }
+    echo json_encode($institutionService->saveProfileSection($institution_id, $_POST, $userEmail));
+    exit;
+}
+
 // Handle General Profile Update
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_institution'])) {
     if (!verifyCSRFToken()) {
@@ -278,7 +289,7 @@ $displayFavicon           = $profileData['displayFavicon'];
 $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']);
 ?>
 
-<link rel="stylesheet" href="assets/css/institution_profile.css?v=<?php echo getAssetVersion(); ?>">
+<link rel="stylesheet" href="assets/css/institution_profile.css?v=<?= filemtime(__DIR__ . '/assets/css/institution_profile.css') ?>">
 
 <div class="sa-module-page iprofile-wrap">
     <?php if ($message): ?>
@@ -304,20 +315,9 @@ $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']);
     <!-- Tab Navigation Partial -->
     <?php include(__DIR__ . '/views/settings/institution_profile/tab_navigation.php'); ?>
 
-    <!-- Main Institution Form Wrapper -->
-    <form method="POST" enctype="multipart/form-data" id="ipFormMain">
-        <?php echo getCSRFTokenField(); ?>
-        <input type="hidden" name="active_tab" class="iph-active-tab-input" value="<?php echo htmlspecialchars($active_tab); ?>">
-
-        <!-- Tab 1: General & Branding Partial -->
-        <?php include(__DIR__ . '/views/settings/institution_profile/tab_branding.php'); ?>
-
-        <!-- Tab 2: Leadership & Info Partial -->
-        <?php include(__DIR__ . '/views/settings/institution_profile/tab_leadership.php'); ?>
-
-        <!-- Tab 3: Academic & Regional Partial -->
-        <?php include(__DIR__ . '/views/settings/institution_profile/tab_academic.php'); ?>
-    </form>
+    <?php include(__DIR__ . '/views/settings/institution_profile/tab_branding.php'); ?>
+    <?php include(__DIR__ . '/views/settings/institution_profile/tab_leadership.php'); ?>
+    <?php include(__DIR__ . '/views/settings/institution_profile/tab_academic.php'); ?>
 
     <!-- Tab 4: SMTP Configuration Partial -->
     <?php include(__DIR__ . '/views/settings/institution_profile/tab_smtp.php'); ?>
@@ -333,7 +333,7 @@ $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']);
     <?php endif; ?>
 </div>
 
-<script src="assets/js/institution_profile.js?v=<?php echo getAssetVersion(); ?>"></script>
+<script src="assets/js/institution_profile.js?v=<?= filemtime(__DIR__ . '/assets/js/institution_profile.js') ?>"></script>
 
 <?php
 ob_end_flush();

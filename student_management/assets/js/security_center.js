@@ -7,10 +7,22 @@
     root.dataset.bound = '1';
     const csrf = root.dataset.csrf || '';
 
-    root.querySelectorAll('[data-security-tab]').forEach((button) => {
+    const tabs = Array.from(root.querySelectorAll('[data-security-tab]'));
+    tabs.forEach((button, index) => {
+      button.tabIndex = button.classList.contains('active') ? 0 : -1;
+      button.addEventListener('keydown', (event) => {
+        const positions = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1 };
+        const next = positions[event.key];
+        if (!Number.isInteger(next)) return;
+        event.preventDefault();
+        const target = tabs[(next + tabs.length) % tabs.length];
+        target.focus();
+        target.click();
+      });
       button.addEventListener('click', () => {
-        root.querySelectorAll('[data-security-tab]').forEach((item) => {
+        tabs.forEach((item) => {
           const selected = item === button;
+          item.tabIndex = selected ? 0 : -1;
           item.classList.toggle('active', selected);
           item.setAttribute('aria-selected', selected ? 'true' : 'false');
         });
@@ -21,11 +33,14 @@
     function bindSearch(inputSelector, itemSelector) {
       const input = root.querySelector(inputSelector);
       if (!input) return;
+      const items = Array.from(root.querySelectorAll(itemSelector));
+      const empty = input.closest('[data-security-panel]').querySelector('[data-search-empty]');
       input.addEventListener('input', () => {
         const needle = input.value.trim().toLowerCase();
-        root.querySelectorAll(itemSelector).forEach((item) => {
+        items.forEach((item) => {
           item.hidden = needle !== '' && !(item.dataset.search || '').includes(needle);
         });
+        empty.hidden = !items.length || items.some(item => !item.hidden);
       });
     }
     bindSearch('[data-session-search]', '[data-session-table] tbody tr[data-search]');

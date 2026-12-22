@@ -9,10 +9,15 @@ if (!defined('CSP_NONCE')) exit;
     <div class="iph-grid-equal">
         <div>
             <!-- Head of Institution -->
-            <div class="iph-panel">
+            <form class="iph-panel iph-section-form" method="post" action="institution_profile.php">
+                <?= getCSRFTokenField() ?>
+                <input type="hidden" name="profile_section" value="leadership">
                 <div class="iph-panel-header">
                     <div class="iph-panel-icon iph-panel-icon-leadership"><i class="fas fa-user-tie"></i></div>
                     <h5 class="iph-panel-title">Head of Institution</h5>
+                    <button type="submit" class="iph-save-btn" aria-label="Save head of institution">
+                        <i class="ti ti-device-floppy" aria-hidden="true"></i> Save
+                    </button>
                 </div>
                 <div class="iph-panel-body">
                     <div class="iph-row-2">
@@ -30,7 +35,7 @@ if (!defined('CSP_NONCE')) exit;
                         </div>
                     </div>
                 </div>
-            </div>
+            </form>
 
             <!-- Security Links -->
             <div class="iph-panel">

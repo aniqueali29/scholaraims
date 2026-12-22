@@ -15,41 +15,54 @@ $vJs = file_exists('assets/js/promotion_management.js') ? filemtime('assets/js/p
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?= $vHeader ?>">
 <link rel="stylesheet" href="assets/css/promotion_management.css?v=<?= $vCss ?>">
 
-<div class="pm-workspace" id="promotionWorkspace">
+<div class="sa-module-page pm-workspace" id="promotionWorkspace">
     <!-- Canonical ScholarAIMS Page Header -->
     <?php
     $headerActions = '
-        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold" id="btnOpenHistoryModal">
-            <i class="ti ti-history me-1"></i><span class="pm-logs-label">Promotion Logs</span>
+        <button type="button" class="btn btn-sm btn-outline-primary px-3 fw-bold" id="btnOpenHistoryModal">
+            <i class="ti ti-history me-1"></i><span class="pm-logs-label">History</span>
         </button>
     ';
 
     renderPageHeader([
-        'icon' => 'ti ti-arrow-up-right-circle',
-        'title' => 'Promotion Management',
-        'subtitle' => 'Bulk academic transitions, class promotion, re-admissions, and alumni lifecycle management.',
+        'title' => 'Promotion management',
+        'subtitle' => 'Promote students, record graduations or readmit returning students.',
         'actions' => $headerActions
     ]);
     ?>
 
-    <!-- Main Promotion Configuration Workspace -->
-    <div class="row g-4 mt-1">
+    <div class="pm-mode-selector" id="actionTypeSelector" role="group" aria-label="Transition type">
+        <button type="button" class="pm-mode-btn active" aria-pressed="true" data-action="promote" id="modeBtnPromote">
+            <i class="ti ti-arrow-up-circle"></i>
+            <span>Promote</span>
+        </button>
+        <button type="button" class="pm-mode-btn" aria-pressed="false" data-action="graduate" id="modeBtnGraduate">
+            <i class="ti ti-certificate"></i>
+            <span>Graduate</span>
+        </button>
+        <button type="button" class="pm-mode-btn" aria-pressed="false" data-action="readmit" id="modeBtnReadmit">
+            <i class="ti ti-rotate"></i>
+            <span>Readmit</span>
+        </button>
+    </div>
+
+    <div class="pm-config-grid">
         <!-- Step 1: Source Student Filters -->
-        <div class="col-lg-6">
+        <div>
             <?php require __DIR__ . '/partials/source_filters.php'; ?>
         </div>
 
         <!-- Step 2: Target Destination Configuration -->
-        <div class="col-lg-6">
+        <div>
             <?php require __DIR__ . '/partials/target_config.php'; ?>
         </div>
     </div>
 
-    <!-- Step 3: Transition & Validation Summary Bar -->
-    <?php require __DIR__ . '/partials/validation_summary.php'; ?>
-
-    <!-- Step 4: Student Selection Table -->
+    <!-- Step 3: Student Selection Table -->
     <?php require __DIR__ . '/partials/student_preview.php'; ?>
+
+    <!-- Step 4: Transition & Validation Summary Bar -->
+    <?php require __DIR__ . '/partials/validation_summary.php'; ?>
 
     <!-- Custom Modals -->
     <?php require __DIR__ . '/partials/confirm_modal.php'; ?>

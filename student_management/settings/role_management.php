@@ -43,7 +43,7 @@ $unique_designations_count = $total_designations;
 <link rel="stylesheet" href="assets/css/permission_editor.css?v=<?= filemtime(__DIR__ . '/../assets/css/permission_editor.css') ?>">
 <link rel="stylesheet" href="assets/css/role_management.css?v=<?= file_exists(__DIR__ . '/../assets/css/role_management.css') ? filemtime(__DIR__ . '/../assets/css/role_management.css') : time() ?>">
 
-<div class="sa-module-page" data-csrf-token="<?= htmlspecialchars((string)($_SESSION['csrf_token'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+<div class="sa-module-page role-directory" data-csrf-token="<?= htmlspecialchars((string)($_SESSION['csrf_token'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
     <?php include(__DIR__ . '/../views/settings/roles/header.php'); ?>
     <?php include(__DIR__ . '/../views/settings/roles/role_cards.php'); ?>
 </div>

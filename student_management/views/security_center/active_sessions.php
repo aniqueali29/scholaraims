@@ -1,5 +1,6 @@
 <div class="security-panel__toolbar">
-  <div><h2>Account sessions</h2><p>Locations are approximate. A session marked “Viewing as” still belongs to its original Super Admin.</p></div>
+  <i class="ti ti-devices" aria-hidden="true"></i>
+  <div><h2>Account sessions</h2><p>Locations are approximate. “Viewing as” sessions belong to the original Super Admin.</p></div>
   <label class="security-search"><i class="ti ti-search" aria-hidden="true"></i><input type="search" aria-label="Search account sessions" placeholder="Search name, email, username or IP" data-session-search></label>
 </div>
 <div class="security-table-wrap">
@@ -26,3 +27,4 @@
     </tbody>
   </table>
 </div>
+<div class="security-empty" role="status" data-search-empty hidden>No matching sessions. Try another search.</div>
