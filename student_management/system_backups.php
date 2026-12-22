@@ -48,7 +48,7 @@ extract($overviewData);
 ?>
 
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?= file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time() ?>">
-<link rel="stylesheet" href="assets/css/system_backups.css?v=<?= getAssetVersion() ?>">
+<link rel="stylesheet" href="assets/css/system_backups.css?v=<?= getAssetVersion() . '_' . filemtime(__DIR__ . '/assets/css/system_backups.css') ?>">
 
 <script nonce="<?= CSP_NONCE ?>">
     window.BACKUP_CSRF_TOKEN = <?= json_encode($csrfToken) ?>;
@@ -62,4 +62,4 @@ extract($overviewData);
     <?php include('views/settings/backups/backup_modals.php'); ?>
 </div>
 
-<script src="assets/js/system_backups.js?v=<?= getAssetVersion() ?>" nonce="<?= CSP_NONCE ?>"></script>
+<script src="assets/js/system_backups.js?v=<?= getAssetVersion() . '_' . filemtime(__DIR__ . '/assets/js/system_backups.js') ?>" nonce="<?= CSP_NONCE ?>"></script>
