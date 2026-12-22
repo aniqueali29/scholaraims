@@ -6,17 +6,46 @@
 $active_service = htmlspecialchars((string)($settings['messaging_service'] ?? 'twilio'), ENT_QUOTES, 'UTF-8');
 $enable_sms     = (int)($settings['enable_sms'] ?? 0);
 $auto_send      = (int)($settings['auto_send_sms'] ?? 0);
-$pending_count  = (int)($counts['pending'] ?? 0);
+$canManageSms = strtolower((string)($_SESSION['role'] ?? '')) === 'super_admin';
 $failed_count   = (int)($counts['failed'] ?? 0);
 $inst_name      = htmlspecialchars((string)($institution['institution_name'] ?? 'Institution'), ENT_QUOTES, 'UTF-8');
 ?>
-<div class="sms-page-header d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
-    <div>
-        <h1 class="sms-page-title">
-            <span class="sms-title-icon"><i class="fas fa-satellite-dish"></i></span>
-            SMS Delivery Diagnostics
-        </h1>
-        <div class="sms-meta-row">
+<header class="comm-heading">
+    <div><h2>SMS monitor</h2><p>Review the messaging queue and delivery status.</p></div>
+    <?php if ($canManageSms): ?>
+    <div class="sms-header-actions comm-actions">
+        <?php if ($failed_count > 0): ?>
+            <form method="POST" class="d-inline js-sms-action-form" data-confirm="Requeue all failed messages for redelivery?">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                <input type="hidden" name="action" value="requeue_all_failed">
+                <button type="submit" class="comm-command comm-requeue">
+                    <i class="ti ti-refresh" aria-hidden="true"></i> Requeue failed <span><?= number_format($failed_count) ?></span>
+                </button>
+            </form>
+        <?php endif; ?>
+
+        <!-- Toggle Auto-Send -->
+        <form method="POST" class="d-inline js-sms-action-form">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token ?? '', ENT_QUOTES, 'UTF-8') ?>">
+            <input type="hidden" name="action" value="toggle_auto_send">
+            <button type="submit" class="comm-command" title="<?= $auto_send ? 'Pause automatic background queue dispatcher' : 'Resume automatic background queue dispatcher' ?>">
+                <i class="ti ti-player-<?= $auto_send ? 'pause' : 'play' ?>" aria-hidden="true"></i>
+                <?= $auto_send ? 'Pause auto-send' : 'Resume auto-send' ?>
+            </button>
+        </form>
+
+        <!-- Redact History -->
+        <form method="POST" class="d-inline js-sms-action-form" data-confirm="Redact phone numbers and message content from completed history? Delivery records and audit evidence will remain.">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token ?? '', ENT_QUOTES, 'UTF-8') ?>">
+            <input type="hidden" name="action" value="clear_history">
+            <button type="submit" class="comm-command comm-redact" title="Redact sensitive content while retaining delivery records">
+                <i class="ti ti-shield-lock" aria-hidden="true"></i> Redact history
+            </button>
+        </form>
+    </div>
+    <?php endif; ?>
+</header>
+        <div class="sms-meta-row comm-meta">
             <span class="fw-semibold text-dark"><?= $inst_name ?></span>
             <span class="sms-meta-chip active-gateway">
                 <i class="fas fa-cloud"></i> <?= strtoupper($active_service) ?>
@@ -28,39 +57,3 @@ $inst_name      = htmlspecialchars((string)($institution['institution_name'] ?? 
                 <i class="fas fa-robot"></i> Auto-Send: <?= $auto_send ? 'ON' : 'OFF' ?>
             </span>
         </div>
-    </div>
-    
-    <div class="sms-header-actions">
-        <?php if ($pending_count > 0): ?>
-        <?php endif; ?>
-
-        <?php if ($failed_count > 0): ?>
-            <form method="POST" class="d-inline js-sms-action-form" data-confirm="Requeue all failed messages for redelivery?">
-                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token ?? '', ENT_QUOTES, 'UTF-8') ?>">
-                <input type="hidden" name="action" value="requeue_all_failed">
-                <button type="submit" class="btn-sms-action btn-sms-outline-warning">
-                    <i class="fas fa-rotate-right"></i> Requeue Failed (<?= $failed_count ?>)
-                </button>
-            </form>
-        <?php endif; ?>
-
-        <!-- Toggle Auto-Send -->
-        <form method="POST" class="d-inline js-sms-action-form">
-            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token ?? '', ENT_QUOTES, 'UTF-8') ?>">
-            <input type="hidden" name="action" value="toggle_auto_send">
-            <button type="submit" class="btn-sms-action btn-sms-outline-secondary" title="<?= $auto_send ? 'Pause automatic background queue dispatcher' : 'Resume automatic background queue dispatcher' ?>">
-                <i class="fas fa-<?= $auto_send ? 'pause text-warning' : 'play text-success' ?>"></i>
-                <?= $auto_send ? 'Pause Auto-Send' : 'Resume Auto-Send' ?>
-            </button>
-        </form>
-
-        <!-- Redact History -->
-        <form method="POST" class="d-inline js-sms-action-form" data-confirm="Redact phone numbers and message content from completed history? Delivery records and audit evidence will remain.">
-            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token ?? '', ENT_QUOTES, 'UTF-8') ?>">
-            <input type="hidden" name="action" value="clear_history">
-            <button type="submit" class="btn-sms-action btn-sms-outline-danger" title="Redact sensitive content while retaining delivery records">
-                <i class="fas fa-user-shield"></i> Redact History
-            </button>
-        </form>
-    </div>
-</div>

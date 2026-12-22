@@ -16,30 +16,37 @@
             .replace(/'/g, '&#039;');
     }
 
-    // Search suggestions are loaded only when Enter is pressed.
+
     const input = document.getElementById('reportRecipientSearch');
     const suggestions = document.getElementById('reportSearchSuggestions');
     if (input && suggestions) {
-        input.addEventListener('keydown', function(e) {
-            if (e.key !== 'Enter') return;
-            e.preventDefault();
-            const query = this.value.trim();
-
+        let request;
+        function feedback(message) {
+            suggestions.textContent = message;
+            suggestions.style.display = 'block';
+        }
+        function search() {
+            request?.abort();
+            request = new AbortController();
+            const { signal } = request;
+            const query = input.value.trim();
             const clearBtn = input.parentElement.querySelector('.btn-search-clear');
             if (clearBtn) {
                 clearBtn.style.display = query.length > 0 ? 'inline-flex' : 'none';
             }
 
             if (query.length < 2) {
-                suggestions.style.display = 'none';
+                feedback('Enter at least two characters.');
                 return;
             }
 
             suggestions.style.display = 'block';
             if (window.SAOperationalLoaders) window.SAOperationalLoaders.showCommunicationLookup(suggestions);
-            fetch('../api/global_search.php?q=' + encodeURIComponent(query))
+            fetch('../api/global_search.php?q=' + encodeURIComponent(query), { signal })
                     .then(r => r.json())
                     .then(res => {
+                        if (signal.aborted || !input.isConnected) return;
+                        if (!Array.isArray(res)) throw new Error('Lookup failed');
                         if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(suggestions);
                         if (Array.isArray(res) && res.length > 0) {
                             let html = '';
@@ -66,7 +73,7 @@
                                     const avatarHtml = `<div class="rounded-circle flex-shrink-0 d-flex align-items-center justify-content-center" style="width:42px;height:42px;background:rgba(99,102,241,0.1);color:#6366f1;"><i class="ti ${avatarIcon} fs-5"></i></div>`;
 
                                     html += `
-                                        <div class="p-3 border-bottom hover-bg-light cursor-pointer d-flex align-items-center gap-3 transition-all js-btn-load-module" 
+                                        <button type="button" class="w-100 text-start bg-white border-0 p-3 border-bottom hover-bg-light cursor-pointer d-flex align-items-center gap-3 transition-all js-btn-load-module"
                                              data-module="${esc(targetUrl)}">
                                             ${avatarHtml}
                                             <div class="flex-grow-1 overflow-hidden">
@@ -74,38 +81,36 @@
                                                 <div class="text-muted small fw-bold opacity-75" style="word-break: break-all; white-space: normal;">${esc(item.meta || item.subtitle || '')}</div>
                                             </div>
                                             <i class="ti ti-chevron-right ms-2 opacity-25"></i>
-                                        </div>
+                                        </button>
                                     `;
                                 }
                             });
 
                             if (html) {
                                 suggestions.innerHTML = html;
-                                suggestions.style.display = 'block';
-                            } else {
-                                suggestions.style.display = 'none';
+                                return;
                             }
-                        } else {
-                            suggestions.style.display = 'none';
                         }
+                        feedback('No matching recipients found.');
                     })
                     .catch(() => {
-                        if (window.SAOperationalLoaders) window.SAOperationalLoaders.hide(suggestions);
-                        suggestions.style.display = 'none';
+                        if (signal.aborted || !input.isConnected) return;
+                        window.SAOperationalLoaders?.hide(suggestions);
+                        feedback('Could not load recipients. Try again.');
                     });
-        });
-
-        // Click outside closes suggestions
-        document.addEventListener('mousedown', function(e) {
-            if (!e.target.closest('.position-relative')) {
-                suggestions.style.display = 'none';
+        }
+        document.getElementById('reportSearchButton')?.addEventListener('click', search);
+        input.addEventListener('keydown', event => {
+            if (event.key === 'Enter' && !event.isComposing) {
+                event.preventDefault();
+                search();
             }
         });
-
+        input.addEventListener('input', () => {
+            request?.abort();
+            window.SAOperationalLoaders?.hide(suggestions);
+            suggestions.replaceChildren();
+            suggestions.style.display = 'none';
+        });
     }
-
-    // The shared clear button emits input. Keep the reset local to this search.
-    input?.addEventListener('input', function() {
-        if (!input.value.trim() && suggestions) suggestions.style.display = 'none';
-    });
 })();

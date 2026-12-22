@@ -309,16 +309,16 @@ $checks = [
         && str_contains($pageLoaders, "tab === 'data_import'")
         && str_contains($pageLoaders, "tab === 'eobi_policy' || tab === 'tax_statutory'")
         && str_contains($pageLoaders, 'sa-finance-settings-loader-tabs'),
-    'announcements owns its search notice cards and pagination loader' => str_contains($pageLoaders, 'function announcementsLoader()')
-        && str_contains($pageLoaders, 'sa-announcements-loader-card')
-        && str_contains($pageLoaders, 'sa-announcements-loader-pagination'),
+    'announcements renders the notice board loader' => str_contains($pageLoaders, 'function announcementsLoader()')
+        && str_contains($pageLoaders, "communicationLoader('announcements', 'announcements', 'notices')")
+        && str_contains($pageLoaders, "comm-placeholder-bar"),
     'email center owns its overview and delivery activity loader' => str_contains($pageLoaders, 'function emailCenterLoader()')
-        && str_contains($pageLoaders, 'sa-email-center-loader-kpis')
-        && str_contains($pageLoaders, 'sa-email-center-loader-row'),
+        && str_contains($pageLoaders, "communicationLoader('email-center', 'email center', 'monitor')")
+        && str_contains($pageLoaders, "comm-placeholder-stats"),
     'messaging report owns distinct landing and recipient timeline loaders' => str_contains($pageLoaders, 'function smsReportLoader(moduleUrl)')
-        && str_contains($pageLoaders, 'hasRecipient')
-        && str_contains($pageLoaders, 'sa-sms-report-loader-search')
-        && str_contains($pageLoaders, 'sa-sms-report-loader-timeline'),
+        && str_contains($pageLoaders, "selected ? 'timeline' : 'lookup'")
+        && str_contains($pageLoaders, "comm-lookup-controls")
+        && str_contains($pageLoaders, "history-placeholder-stats"),
     'staff profile owns distinct self-service and HR dossier loaders' => str_contains($pageLoaders, 'function staffProfileLoader(moduleUrl)')
         && str_contains($pageLoaders, 'is-dossier')
         && str_contains($pageLoaders, 'sa-staff-profile-loader-grid')
@@ -418,10 +418,10 @@ $checks = [
         && str_contains($pageLoaders, 'license_status: licenseStatusLoader')
         && str_contains($pageLoaders, 'sa-license-loader-overview')
         && str_contains($pageLoaders, 'sa-license-loader-modules'),
-    'SMS diagnostics owns lifecycle KPIs health and delivery register loader' => str_contains($pageLoaders, 'function smsDebugLoader()')
+    'SMS diagnostics renders metrics and activity rows' => str_contains($pageLoaders, 'function smsDebugLoader()')
         && str_contains($pageLoaders, 'sms_debug: smsDebugLoader')
-        && str_contains($pageLoaders, 'sa-sms-debug-loader-kpis')
-        && str_contains($pageLoaders, 'sa-sms-debug-loader-row'),
+        && str_contains($pageLoaders, "communicationLoader('sms-debug', 'SMS monitor', 'monitor')")
+        && str_contains($pageLoaders, "comm-placeholder-row"),
     'homework review owns analytics filters and submission register loader' => str_contains($pageLoaders, 'function homeworkReviewLoader()')
         && str_contains($pageLoaders, 'homework_review: homeworkReviewLoader')
         && str_contains($pageLoaders, 'sa-homework-review-loader-kpis')

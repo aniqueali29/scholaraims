@@ -86,7 +86,7 @@
         });
 
         const noMatchesEl = document.getElementById('noSearchMatches');
-        const tableContainer = document.querySelector('.table-responsive');
+        const tableContainer = document.querySelector('.sms-debug-wrapper .table-responsive');
         if (noMatchesEl) {
             if (visibleCount === 0 && rows.length > 0) {
                 noMatchesEl.classList.remove('d-none');
@@ -143,7 +143,7 @@
                 reloadSmsConsole(0);
                 return;
             }
-            const pageLink = e.target.closest('.js-page-link');
+            const pageLink = e.target.closest('.sms-debug-wrapper .js-page-link');
             if (pageLink) {
                 e.preventDefault();
                 if (pageLink.classList.contains('disabled')) return;

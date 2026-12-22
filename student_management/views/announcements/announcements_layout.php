@@ -19,15 +19,17 @@ if (!$isAjax): ?>
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
     <link rel="stylesheet" href="assets/css/announcements.css?v=<?php echo getAssetVersion(); ?>">
+<link rel="stylesheet" href="assets/css/communication_pages.css?v=<?= filemtime(dirname(__DIR__, 2) . '/assets/css/communication_pages.css') ?>">
 </head>
 <body>
     <?php include('../includes/layout/nav.php'); ?>
 <?php else: ?>
     <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
     <link rel="stylesheet" href="assets/css/announcements.css?v=<?php echo getAssetVersion(); ?>">
+<link rel="stylesheet" href="assets/css/communication_pages.css?v=<?= filemtime(dirname(__DIR__, 2) . '/assets/css/communication_pages.css') ?>">
 <?php endif; ?>
 
-<div class="sa-module-page announcements-page-wrap">
+<div class="sa-module-page comm-page announcements-page-wrap">
     <!-- Header Partial -->
     <?php include(__DIR__ . '/header.php'); ?>
 
@@ -45,15 +47,16 @@ if (!$isAjax): ?>
 
     <!-- Notice List Partial -->
     <?php include(__DIR__ . '/notice_list.php'); ?>
+    </div>
 </div>
 
 <!-- Modal & FAB Partial -->
-<?php include(__DIR__ . '/create_modal.php'); ?>
+<?php if (checkPermission('announcement_write')) include(__DIR__ . '/create_modal.php'); ?>
 
 <?php if (!$isAjax): ?>
     <script src="assets/vendors/bootstrap/js/bootstrap.bundle.min.js"></script>
 <?php endif; ?>
-<script src="assets/js/announcements.js?v=<?php echo getAssetVersion(); ?>"></script>
+<script src="assets/js/announcements.js?v=<?= filemtime(__DIR__ . '/../../assets/js/announcements.js') ?>"></script>
 
 <?php if (!$isAjax): ?>
 </body>

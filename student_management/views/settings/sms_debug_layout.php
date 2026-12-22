@@ -24,6 +24,7 @@ $assetBase = (function_exists('getAppBaseUrl') ? getAppBaseUrl() : '../') . 'stu
     <link rel="stylesheet" href="<?= htmlspecialchars($assetBase, ENT_QUOTES, 'UTF-8') ?>assets/css/app_shell.css?v=<?= htmlspecialchars((string)$assetVersion, ENT_QUOTES, 'UTF-8') ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars($assetBase, ENT_QUOTES, 'UTF-8') ?>assets/css/email_center.css?v=<?= htmlspecialchars((string)$assetVersion, ENT_QUOTES, 'UTF-8') ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars($assetBase, ENT_QUOTES, 'UTF-8') ?>assets/css/sms_debug.css?v=<?= htmlspecialchars((string)$assetVersion, ENT_QUOTES, 'UTF-8') ?>">
+<link rel="stylesheet" href="<?= htmlspecialchars($assetBase, ENT_QUOTES, 'UTF-8') ?>assets/css/communication_pages.css?v=<?= filemtime(dirname(__DIR__, 2) . '/assets/css/communication_pages.css') ?>">
     <?php include __DIR__ . '/../../../includes/favicons.php'; ?>
 </head>
 <body class="bg-light">
@@ -31,9 +32,10 @@ $assetBase = (function_exists('getAppBaseUrl') ? getAppBaseUrl() : '../') . 'stu
 <?php else: ?>
     <link rel="stylesheet" href="<?= htmlspecialchars($assetBase, ENT_QUOTES, 'UTF-8') ?>assets/css/email_center.css?v=<?= htmlspecialchars((string)$assetVersion, ENT_QUOTES, 'UTF-8') ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars($assetBase, ENT_QUOTES, 'UTF-8') ?>assets/css/sms_debug.css?v=<?= htmlspecialchars((string)$assetVersion, ENT_QUOTES, 'UTF-8') ?>">
+<link rel="stylesheet" href="<?= htmlspecialchars($assetBase, ENT_QUOTES, 'UTF-8') ?>assets/css/communication_pages.css?v=<?= filemtime(dirname(__DIR__, 2) . '/assets/css/communication_pages.css') ?>">
 <?php endif; ?>
 
-<div class="sa-module-page email-center sms-debug-wrapper" data-csrf-token="<?= htmlspecialchars($csrf_token ?? '', ENT_QUOTES, 'UTF-8') ?>" data-page="<?= (int)($page ?? 1) ?>" data-per-page="<?= (int)($per_page ?? 10) ?>">
+<div class="sa-module-page comm-page email-center sms-debug-wrapper" data-csrf-token="<?= htmlspecialchars($csrf_token ?? '', ENT_QUOTES, 'UTF-8') ?>" data-page="<?= (int)($page ?? 1) ?>" data-per-page="<?= (int)($per_page ?? 10) ?>">
     <?php
     include __DIR__ . '/sms_debug_header.php';
     include __DIR__ . '/sms_debug_kpi.php';
@@ -41,7 +43,7 @@ $assetBase = (function_exists('getAppBaseUrl') ? getAppBaseUrl() : '../') . 'stu
     ?>
 </div>
 
-<script src="<?= htmlspecialchars($assetBase, ENT_QUOTES, 'UTF-8') ?>assets/js/sms_debug.js?v=<?= htmlspecialchars((string)$assetVersion, ENT_QUOTES, 'UTF-8') ?>" nonce="<?= htmlspecialchars($scriptNonce, ENT_QUOTES, 'UTF-8') ?>"></script>
+<script src="<?= htmlspecialchars($assetBase, ENT_QUOTES, 'UTF-8') ?>assets/js/sms_debug.js?v=<?= filemtime(dirname(__DIR__, 2) . '/assets/js/sms_debug.js') ?>" nonce="<?= htmlspecialchars($scriptNonce, ENT_QUOTES, 'UTF-8') ?>"></script>
 <?php if (!$isAjax): ?>
 </body>
 </html>

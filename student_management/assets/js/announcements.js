@@ -76,6 +76,13 @@
             }
         });
 
+        document.addEventListener('input', function(event) {
+            const input = event.target;
+            if (input.id !== 'announcementSearch' || input.value || !input.defaultValue) return;
+            if (typeof loadModule === 'function') loadModule('announcements.php');
+            else window.location.href = 'announcements.php';
+        });
+
         document.addEventListener('keydown', function(event) {
             const searchInput = event.target.closest('#announcementSearch');
             if (!searchInput || event.key !== 'Enter') return;

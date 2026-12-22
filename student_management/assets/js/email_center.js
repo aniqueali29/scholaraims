@@ -1,7 +1,7 @@
 (function() {
     'use strict';
 
-    const root = document.querySelector('.email-center');
+    const root = document.querySelector('.email-center[data-csrf]');
     if (!root) return;
 
     window.__emailCenterEventController?.abort();
@@ -146,7 +146,7 @@
             raw_created_at: row.created_at || '',
             raw_processed_at: row.processed_at || row.sent_at || '',
             raw_error: rawError,
-            retryable: Boolean(row.retryable),
+            retryable: root.dataset.canRetry === '1' && Boolean(row.retryable),
             raw_scheduled_at: row.scheduled_at || ''
         };
     }

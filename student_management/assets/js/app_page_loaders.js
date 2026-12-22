@@ -509,29 +509,37 @@
       '<span class="visually-hidden">Loading finance settings...</span></div>';
   }
 
+  function communicationLoader(name, label, layout) {
+    const header = layout === 'lookup' ? '' : '<header><div>' + block('comm-title') + block('comm-description') + '</div>'
+      + block('comm-action') + '</header>';
+    const rows = '<div class="comm-placeholder-row">' + block('comm-icon') + '<div>' + block('comm-line') + block('comm-short') + '</div>' + block('comm-tag') + '</div>';
+    const toolbar = '<div class="comm-placeholder-bar">' + block('comm-short') + block('comm-field') + '</div>';
+    const metrics = '<div class="comm-placeholder-stats">' + ('<div>' + block('comm-icon') + block('comm-short') + '</div>').repeat(4) + '</div>';
+    const body = layout === 'lookup'
+      ? '<section>' + block('comm-icon') + block('comm-title') + block('comm-description') + block('comm-short')
+        + '<div class="comm-lookup-controls">' + block('comm-field') + block('comm-action') + '</div>' + block('comm-short') + '</section>'
+      : layout === 'timeline'
+      ? '<section><div class="comm-placeholder-row">' + block('comm-icon') + '<div>' + block('comm-short') + block('comm-line') + '</div>' + block('comm-tag') + '</div>'
+        + '<div class="history-placeholder-stats">' + (block('comm-short')).repeat(4) + '</div></section>'
+        + '<section><div class="comm-placeholder-bar">' + block('comm-short') + block('comm-tag') + '</div>' + rows.repeat(3) + '</section>'
+      : (layout === 'monitor' ? block('comm-description') + metrics : '')
+        + '<section>' + toolbar + rows.repeat(layout === 'monitor' ? 5 : 3) + '</section>';
+    return '<div class="sa-module-page comm-placeholder sa-' + name + '-loader comm-' + layout
+      + '" role="status" aria-label="Loading ' + label + '">' + header + body + '</div>';
+  }
+
   function announcementsLoader() {
-    var notice = '<article class="sa-announcements-loader-card"><span class="is-priority"></span><div><div>' + block('is-pill') + block('is-pill') + '</div>' + block('is-section-title') + block('is-line') + block('is-line') + '</div><aside>' + block('is-date') + block('is-audience') + block('is-action') + '</aside></article>';
-    return '<div class="sa-module-page sa-announcements-loader" role="status" aria-live="polite" aria-label="Loading Announcements">' +
-      '<header class="sa-announcements-loader-header"><div>' + block('is-title') + block('is-subtitle') + '</div><div>' + block('is-search') + block('is-action') + '</div></header><section class="sa-announcements-loader-list">' + notice.repeat(5) + '</section><div class="sa-announcements-loader-pagination">' + block('is-context') + block('is-pages') + '</div>' +
-      '<span class="visually-hidden">Loading announcements...</span></div>';
+    return communicationLoader('announcements', 'announcements', 'notices');
   }
 
   function emailCenterLoader() {
-    var record = '<div class="sa-email-center-loader-row"><div>' + block('is-icon') + '<span>' + block('is-name') + block('is-context') + '</span></div>' + block('is-subject') + block('is-recipient') + block('is-status') + block('is-date') + block('is-action') + '</div>';
-    return '<div class="sa-module-page sa-email-center-loader" role="status" aria-live="polite" aria-label="Loading Email Center">' +
-      registrationToolHeaderLoader(2) + '<div class="sa-email-center-loader-meta">' + block('is-pill').repeat(4) + '</div><section class="sa-email-center-loader-kpis">' + ('<article>' + block('is-icon') + '<div>' + block('is-label') + block('is-value') + block('is-context') + '</div></article>').repeat(4) + '</section><section class="sa-email-center-loader-panel"><div class="sa-email-center-loader-toolbar"><div>' + block('is-section-title') + block('is-tab').repeat(5) + '</div><div>' + block('is-search') + block('is-control') + block('is-action') + '</div></div><div class="sa-email-center-loader-head">' + block().repeat(6) + '</div>' + record.repeat(6) + '</section>' +
-      '<span class="visually-hidden">Loading email center...</span></div>';
+    return communicationLoader('email-center', 'email center', 'monitor');
   }
 
   function smsReportLoader(moduleUrl) {
-    var query = String(moduleUrl || '').split('?')[1] || '';
-    var params = new URLSearchParams(query);
-    var hasRecipient = Number(params.get('student_id') || params.get('user_id') || 0) > 0 || Boolean(params.get('phone'));
-    if (!hasRecipient) {
-      return '<div class="sa-module-page sa-sms-report-loader is-landing" role="status" aria-live="polite" aria-label="Loading Messaging History"><div class="sa-sms-report-loader-intro">' + block('is-icon') + block('is-title') + block('is-subtitle') + '</div><section class="sa-sms-report-loader-search">' + block('is-label') + block('is-search') + block('is-context') + '</section><span class="visually-hidden">Loading messaging history search...</span></div>';
-    }
-    var timeline = '<article class="sa-sms-report-loader-message"><span class="is-node"></span><div>' + block('is-line') + block('is-line') + '<div>' + block('is-date') + block('is-status') + '</div></div></article>';
-    return '<div class="sa-module-page sa-sms-report-loader" role="status" aria-live="polite" aria-label="Loading Messaging Timeline"><section class="sa-sms-report-loader-recipient"><div>' + block('is-avatar') + '<span>' + block('is-name') + block('is-context') + '<i>' + block('is-pill') + block('is-pill') + '</i></span></div><aside>' + ('<div>' + block('is-value') + block('is-label') + '</div>').repeat(4) + '</aside></section><div class="sa-sms-report-loader-heading">' + block('is-section-title') + block('is-pill') + '</div><section class="sa-sms-report-loader-timeline">' + timeline.repeat(5) + '</section><span class="visually-hidden">Loading messaging timeline...</span></div>';
+    const params = new URLSearchParams(String(moduleUrl || '').split('?')[1] || '');
+    const selected = Number(params.get('student_id') || params.get('user_id') || 0) > 0 || Boolean(params.get('phone'));
+    return communicationLoader('sms-report', 'communication logs', selected ? 'timeline' : 'lookup');
   }
 
   function staffProfileLoader(moduleUrl) {
@@ -642,8 +650,7 @@
   }
 
   function smsDebugLoader() {
-    var row = '<div class="sa-sms-debug-loader-row">' + block('is-pill') + '<div>' + block('is-name') + block('is-context') + '</div><div>' + block('is-subject') + block('is-context') + '</div>' + block('is-status') + block('is-date') + block('is-date') + block('is-action') + '</div>';
-    return '<div class="sa-module-page sa-sms-debug-loader" role="status" aria-live="polite" aria-label="Loading SMS Delivery Diagnostics"><header class="sa-sms-debug-loader-header"><div>' + block('is-title') + '<div>' + block('is-pill').repeat(3) + '</div></div><aside>' + block('is-action').repeat(3) + '</aside></header><section class="sa-sms-debug-loader-kpis">' + ('<article>' + block('is-icon') + '<div>' + block('is-label') + block('is-value') + block('is-context') + '</div></article>').repeat(4) + '</section><div class="sa-sms-debug-loader-health">' + block('is-status') + block('is-context') + '</div><section class="sa-sms-debug-loader-panel"><div class="sa-sms-debug-loader-toolbar"><div>' + block('is-section-title') + block('is-tab').repeat(5) + '</div><aside>' + block('is-search') + block('is-control') + block('is-action') + '</aside></div><div class="sa-sms-debug-loader-head">' + block().repeat(7) + '</div>' + row.repeat(7) + '<div class="sa-sms-debug-loader-pagination">' + block('is-context') + block('is-pages') + '</div></section><span class="visually-hidden">Loading SMS delivery records...</span></div>';
+    return communicationLoader('sms-debug', 'SMS monitor', 'monitor');
   }
 
   function homeworkReviewLoader() {

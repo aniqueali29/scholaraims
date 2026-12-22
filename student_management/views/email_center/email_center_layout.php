@@ -3,6 +3,7 @@
 
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : getAssetVersion(); ?>">
 <link rel="stylesheet" href="assets/css/email_center.css?v=<?php echo getAssetVersion(); ?>">
+<link rel="stylesheet" href="assets/css/communication_pages.css?v=<?= filemtime(dirname(__DIR__, 2) . '/assets/css/communication_pages.css') ?>">
 
 <?php
 require_once dirname(__DIR__, 3) . '/includes/Mail/MailConfig.php';
@@ -18,7 +19,8 @@ if (!$smtpEnabled) {
 }
 ?>
 
-<div class="sa-module-page email-center"
+<div class="sa-module-page comm-page email-center"
+     data-can-retry="<?= checkPermission('email_retry') ? '1' : '0' ?>"
      data-csrf="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? ''); ?>"
      data-smtp-status="<?php echo $smtpEnabled ? 'Enabled' : 'Disabled'; ?>"
      data-mail-host="<?php echo htmlspecialchars($mailHost !== '' ? $mailHost : 'Not set'); ?>"
@@ -31,21 +33,24 @@ if (!$smtpEnabled) {
         <span class="sa-page-meta-item">Mode:<b><?php echo strtoupper(htmlspecialchars($mailMode)); ?></b></span>
     <?php $emailCenterMeta = ob_get_clean(); ?>
     <?php ob_start(); ?>
+        <?php if (checkPermission('email_bulk_retry')): ?>
         <button type="button" class="btn btn-outline-danger rounded-pill px-3 px-md-4 py-2 text-nowrap shadow-sm d-inline-flex align-items-center gap-2" id="ecRetryFailedBtn">
             <i class="fas fa-rotate-right"></i>
             <span>Retry Failed</span>
         </button>
+        <?php endif; ?>
+        <?php if (checkPermission('email_worker')): ?>
         <button type="button" class="btn btn-primary rounded-pill px-3 px-md-4 py-2 text-nowrap shadow-sm d-inline-flex align-items-center gap-2" id="ecProcessQueueBtn">
             <i class="fas fa-play"></i>
             <span>Send Pending</span>
         </button>
+    <?php endif; ?>
     <?php $emailCenterActions = ob_get_clean(); ?>
-    <?php renderPageHeader([
-        'icon' => 'fas fa-envelope-open-text',
-        'title' => 'Email Center',
-        'meta' => $emailCenterMeta,
-        'actions' => $emailCenterActions,
-    ]); ?>
+    <header class="comm-heading">
+        <div><h2>Email center</h2><p>Track outgoing email and review delivery issues.</p></div>
+        <div class="comm-actions"><?= $emailCenterActions ?></div>
+    </header>
+    <div class="comm-meta"><?= $emailCenterMeta ?></div>
 
     <?php if (!empty($emailSettingIssues)): ?>
         <div class="ec-settings-alert">
@@ -113,7 +118,7 @@ if (!$smtpEnabled) {
             </div>
             <div class="ec-toolbar">
                 <div class="ec-search-wrap">
-                    <input type="search" id="ecRecordSearch" class="ec-input ec-search-input" placeholder="Search records">
+                    <input type="search" id="ecRecordSearch" class="ec-input ec-search-input" aria-label="Search email records" placeholder="Search records">
                 </div>
                 <select id="ecPageSize" class="ec-input ec-page-size" aria-label="Records per page">
                     <option value="10">10 / page</option>
@@ -127,4 +132,4 @@ if (!$smtpEnabled) {
     </section>
 </div>
 
-<script nonce="<?php echo CSP_NONCE; ?>" src="assets/js/email_center.js?v=<?php echo getAssetVersion(); ?>"></script>
+<script nonce="<?php echo CSP_NONCE; ?>" src="assets/js/email_center.js?v=<?= filemtime(dirname(__DIR__, 2) . '/assets/js/email_center.js') ?>"></script>
