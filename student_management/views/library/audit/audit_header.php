@@ -8,7 +8,7 @@ ob_start();
 ?>
 <div class="d-flex gap-2 justify-content-md-end flex-wrap align-items-center">
     <?php if ($active_session_id > 0): ?>
-        <a href="library_audit.php" class="btn-header-nav">
+        <a href="library_audit.php" data-module="library_audit.php" class="btn-header-nav js-btn-load-module">
             <i class="ti ti-arrow-left"></i> All Audit Sessions
         </a>
     <?php endif; ?>
@@ -21,7 +21,7 @@ $libraryAuditHeaderActions = ob_get_clean();
 
 renderPageHeader([
     'icon' => 'ti ti-clipboard-check',
-    'title' => 'Library Shelf Audits & Stock-Take',
-    'subtitle' => 'Conduct physical inventory audits, track missing/surplus copies, and reconcile shelf stock levels safely.',
+    'title' => 'Stock & shelf audits',
+    'subtitle' => 'Compare shelf counts with the catalog and review discrepancies.',
     'actions' => $libraryAuditHeaderActions,
 ]);

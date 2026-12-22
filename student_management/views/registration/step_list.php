@@ -10,14 +10,14 @@
     <div class="builder-card-header">
         <div class="d-flex align-items-center gap-2">
             <i class="fas fa-layer-group text-primary"></i>
-            <h3 class="m-0 fw-bold fs-6 text-dark">Form Step Architecture</h3>
+            <h3 class="m-0 fw-bold fs-6 text-dark">Form steps</h3>
         </div>
         <div class="d-flex gap-2 align-items-center">
             <button type="button" class="builder-btn builder-btn-sm builder-reset-btn" data-builder-action="reset-default">
-                <i class="fas fa-undo-alt"></i> Back To Default
+                <i class="fas fa-undo-alt"></i> Restore defaults
             </button>
             <button type="button" class="builder-btn builder-btn-primary builder-btn-sm" data-builder-action="show-add-step">
-                <i class="fas fa-plus"></i> Add New Step
+                <i class="fas fa-plus"></i> Add step
             </button>
         </div>
     </div>
@@ -26,7 +26,7 @@
             <div class="text-center py-5 text-muted">
                 <i class="fas fa-th-list fa-3x opacity-25 mb-3 d-block"></i>
                 <h6 class="fw-bold">No Steps Configured</h6>
-                <p class="small mb-0">Click "+ Add New Step" to initialize your registration flow.</p>
+                <p class="small mb-0">Click "+ Add step" to initialize your registration flow.</p>
             </div>
         <?php endif; ?>
 
@@ -38,7 +38,7 @@
                     
                     <div class="step-title-wrap">
                         <span class="step-title-text">
-                            Step <?= $step['step_number'] ?>: <span id="step-title-text-<?= $step['id'] ?>"><?= htmlspecialchars($step['title']) ?></span>
+                            <span class="step-index"><?= (int)$step['step_number'] ?></span> <span id="step-title-text-<?= $step['id'] ?>"><?= htmlspecialchars($step['title']) ?></span>
                         </span>
                         <span class="step-field-badge" data-step-id="<?= $step['id'] ?>">
                             <i class="fas fa-layer-group text-primary me-1"></i><span class="count-num"><?= $fieldCount ?></span> <?= $fieldCount === 1 ? 'field' : 'fields' ?>

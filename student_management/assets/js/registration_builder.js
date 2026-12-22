@@ -380,74 +380,118 @@
         }
     };
 
-    window.toggleBuilderSession = async function(sessionId, status) {
-        const formData = new FormData();
-        formData.append('action', 'toggle_session');
-        formData.append('session_id', sessionId);
-        formData.append('status', status ? 1 : 0);
-        attachRegistrationBuilderCsrf(formData);
-        
-        const res = await fetch('registration_builder.php?ajax=1', { method: 'POST', body: formData });
-        const data = await res.json();
-        if (data.success) {
-            if (typeof showToast === 'function') showToast('Session accessibility updated', 'success');
-        } else {
-            if (typeof showToast === 'function') showToast(data.message || 'Failed to update session', 'error');
-        }
-    };
+    const builder = document.querySelector('.admission-builder');
+    if (builder) {
+        const tabs = builder.querySelectorAll('[data-builder-tab]');
+        tabs.forEach(tab => tab.addEventListener('click', () => {
+            tabs.forEach(item => {
+                item.setAttribute('aria-pressed', String(item === tab));
+                builder.querySelector('#' + item.getAttribute('aria-controls')).hidden = item !== tab;
+            });
+        }));
 
-    window.toggleGlobalRegistration = async function(status) {
-        const formData = new FormData();
-        formData.append('action', 'toggle_global_registration');
-        formData.append('status', status ? 1 : 0);
-        attachRegistrationBuilderCsrf(formData);
-        
-        const res = await fetch('registration_builder.php?ajax=1', { method: 'POST', body: formData });
-        const data = await res.json();
-        if (data.success) {
-            if (typeof showToast === 'function') showToast('Global portal status updated', 'success');
-        } else {
-            if (typeof showToast === 'function') showToast(data.message || 'Failed to update portal status', 'error');
-        }
-    };
+        const search = builder.querySelector('[type="search"]');
+        search.addEventListener('input', () => {
+            const term = search.value.trim().toLowerCase();
+            let matches = 0;
+            builder.querySelectorAll('[data-session-name]').forEach(row => {
+                row.hidden = !row.dataset.sessionName.toLowerCase().includes(term);
+                if (!row.hidden) matches++;
+            });
+            builder.querySelector('[data-empty-sessions]').hidden = matches > 0;
+        });
 
-    window.savePaymentSettings = async function(e) {
-        if (e && e.preventDefault) e.preventDefault();
-        if (e && e.stopPropagation) e.stopPropagation();
+        builder.querySelectorAll('[data-portal-section]').forEach(form => {
+            form.addEventListener('submit', savePortalSection);
+        });
 
-        const form = e.target.closest ? e.target.closest('form') : e.target;
-        if (!form || form.dataset.submitting === 'true') return;
-        form.dataset.submitting = 'true';
-
-        const submitBtn = form.querySelector('button[type="submit"]');
-        const originalText = submitBtn ? submitBtn.innerHTML : '';
-        if (submitBtn) {
-            submitBtn.disabled = true;
-            submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Saving...';
-        }
-
-        try {
-            const formData = new FormData(form);
-            formData.append('action', 'save_payment_settings');
-            attachRegistrationBuilderCsrf(formData);
-            
-            const res = await fetch('registration_builder.php?ajax=1', { method: 'POST', body: formData });
-            const data = await res.json();
-            if (data.success) {
-                if (typeof showToast === 'function') showToast('Payment settings saved', 'success');
+        const share = builder.querySelector('#builder-share');
+        share.addEventListener('click', async event => {
+            const button = event.target.closest('[data-share]');
+            if (!button) return;
+            const message = share.querySelector('[role="status"]');
+            const url = share.querySelector('#admission-url');
+            if (button.dataset.share === 'copy') {
+                try {
+                    await navigator.clipboard.writeText(url.value);
+                    message.textContent = 'Application link copied.';
+                } catch {
+                    url.select();
+                    message.textContent = 'Copy the selected application link.';
+                }
+            } else if (button.dataset.share === 'print') {
+                const poster = share.querySelector('.share-poster').cloneNode(true);
+                poster.classList.add('admission-print-poster');
+                document.body.append(poster);
+                window.addEventListener('afterprint', () => poster.remove(), {once: true});
+                window.print();
             } else {
-                if (typeof showToast === 'function') showToast(data.message || 'Failed to save payment settings', 'error');
+                try {
+                    const image = share.querySelector('img');
+                    await image.decode();
+                    const canvas = document.createElement('canvas');
+                    canvas.width = canvas.height = image.naturalWidth * 3;
+                    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+                    const link = document.createElement('a');
+                    link.href = canvas.toDataURL('image/png');
+                    link.download = 'admissions.png';
+                    link.click();
+                } catch {
+                    message.textContent = 'Could not create the PNG. Try the SVG download.';
+                }
             }
-        } catch (err) {
-            if (typeof showToast === 'function') showToast('An unexpected network error occurred.', 'error');
+        });
+    }
+
+    async function postSetting(data) {
+        attachRegistrationBuilderCsrf(data);
+        const response = await fetch('registration_builder.php?ajax=1', {method: 'POST', body: data});
+        const result = await response.json();
+        if (!response.ok || !result.success) throw new Error(result.message || 'Could not save changes.');
+    }
+
+    async function savePortalSection(event) {
+        event.preventDefault();
+        event.stopPropagation();
+        const form = event.currentTarget;
+        const button = form.querySelector('[type="submit"]');
+        if (button.disabled) return;
+        const section = form.dataset.portalSection;
+        const data = new FormData(form);
+        const inputs = form.querySelectorAll('input,textarea,button');
+        inputs.forEach(input => input.disabled = true);
+        button.textContent = 'Saving…';
+        try {
+            if (section === 'sessions') {
+                for (const input of form.querySelectorAll('[data-session-id]')) {
+                    if (input.checked === input.defaultChecked) continue;
+                    const change = new FormData();
+                    change.set('action', 'toggle_session');
+                    change.set('session_id', input.dataset.sessionId);
+                    change.set('status', input.checked ? '1' : '0');
+                    await postSetting(change);
+                    input.defaultChecked = input.checked;
+                }
+            } else {
+                if (section === 'access') {
+                    data.set('action', 'toggle_global_registration');
+                    data.set('status', form.elements.status.checked ? '1' : '0');
+                } else {
+                    data.set('action', 'save_payment_settings');
+                    data.set('section', section);
+                }
+                await postSetting(data);
+            }
+            window.showToast?.('Changes saved', 'success');
+        } catch (error) {
+            const message = section === 'sessions' ? 'Some sessions could not be saved. Save again to retry remaining changes.' :
+                (error instanceof SyntaxError ? 'Could not save changes. Refresh and try again.' : error.message);
+            window.showToast?.(message, 'error');
         } finally {
-            form.dataset.submitting = 'false';
-            if (submitBtn) {
-                submitBtn.disabled = false;
-                submitBtn.innerHTML = originalText;
-            }
+            inputs.forEach(input => input.disabled = false);
+            button.textContent = 'Save';
         }
-    };
+    }
 
     function refreshBuilder() {
         if (typeof loadModule === 'function') {
@@ -520,7 +564,6 @@
 
             const action = form.dataset.builderSubmit;
             if (action === 'add-field') window.addBuilderField(e, form.dataset.stepId);
-            if (action === 'save-payment') window.savePaymentSettings(e);
             if (action === 'save-step') window.saveBuilderStep(e);
             if (action === 'update-field') window.updateBuilderField(e);
         });
@@ -536,8 +579,6 @@
                 const logic = el.closest('label')?.nextElementSibling;
                 if (logic) logic.hidden = !el.checked;
             }
-            if (action === 'toggle-global') window.toggleGlobalRegistration(el.checked);
-            if (action === 'toggle-session') window.toggleBuilderSession(el.dataset.sessionId, el.checked);
         });
     }
 

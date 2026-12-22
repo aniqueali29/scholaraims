@@ -70,35 +70,36 @@ $fDrop = $funnel['dropoffs'] ?? [];
 </div>
 
 <!-- Visual Admissions Funnel Pipeline Card -->
-<div class="admissions-funnel-card card border-0 shadow-sm rounded-4 mb-4" id="admissions-funnel-container">
-    <div class="funnel-card-header d-flex flex-wrap align-items-center justify-content-between p-3 px-4 border-bottom gap-2">
+<details class="admissions-funnel-card card border-0 shadow-sm rounded-4 mb-4" id="admissions-funnel-container">
+    <summary class="funnel-card-header d-flex flex-wrap align-items-center justify-content-between p-3 px-4 border-bottom gap-2">
         <div class="d-flex align-items-center gap-3">
             <div class="funnel-header-icon-box">
                 <i class="fas fa-filter"></i>
             </div>
             <div>
                 <div class="d-flex align-items-center gap-2">
-                    <h6 class="mb-0 fw-bold text-dark fs-6">Admissions Intake Funnel</h6>
-                    <span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle px-2 py-0" style="font-size: 0.68rem; font-weight: 600;">Active Pipeline</span>
+                    <h6 class="mb-0 fw-bold text-dark fs-6">Application progress</h6>
+
                 </div>
-                <span class="text-muted small" style="font-size: 0.78rem;">Stage-by-stage progression &amp; enrollment yield analytics</span>
+                <span class="text-muted small" style="font-size: 0.78rem;">View conversion rates across all five stages.</span>
             </div>
         </div>
         <div class="d-flex align-items-center flex-wrap gap-2">
             <div class="funnel-yield-badge">
                 <span class="funnel-yield-pulse"></span>
                 <i class="fas fa-trophy text-success me-1"></i>
-                <span class="text-muted small me-1">Yield Rate:</span>
+                <span class="text-muted small me-1">Enrollment rate:</span>
                 <strong class="text-success"><?php echo (float)($fConv['overall_yield'] ?? 0); ?>%</strong>
             </div>
             <?php if (!empty($fDrop['rejected']) || !empty($fDrop['withdrawn'])): ?>
-            <div class="funnel-drop-badge" title="Dropoffs across application lifecycle">
+            <div class="funnel-drop-badge" title="withdrawn or rejected across application lifecycle">
                 <i class="fas fa-user-xmark text-danger me-1"></i>
-                <span class="text-danger fw-semibold" style="font-size: 0.78rem;"><?php echo (int)($fDrop['rejected'] ?? 0) + (int)($fDrop['withdrawn'] ?? 0); ?> Dropoffs</span>
+                <span class="text-danger fw-semibold" style="font-size: 0.78rem;"><?php echo (int)($fDrop['rejected'] ?? 0) + (int)($fDrop['withdrawn'] ?? 0); ?> withdrawn or rejected</span>
             </div>
             <?php endif; ?>
+            <i class="ti ti-chevron-down funnel-chevron" aria-hidden="true"></i>
         </div>
-    </div>
+    </summary>
 
     <!-- Funnel Steps Pipeline Track -->
     <div class="funnel-track-wrap p-3 px-4">
@@ -240,4 +241,4 @@ $fDrop = $funnel['dropoffs'] ?? [];
 
         </div>
     </div>
-</div>
+</details>

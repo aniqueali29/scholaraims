@@ -37,7 +37,7 @@ require_once __DIR__ . '/../layout/responsive_filter_drawer.php';
         + (int)((string)($sbte_status_filter ?? 'all') !== 'all')
         + (int)(trim((string)$search_roll) !== '');
     renderPageHeader([
-        'icon' => 'fas fa-users',
+        'icon' => $isExaminationStudents ? '' : 'fas fa-users',
         'title' => 'Students',
         'subtitle' => $isExaminationStudents
             ? 'Registration and examination roster from canonical student records'

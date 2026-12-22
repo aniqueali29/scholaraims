@@ -1,6 +1,6 @@
 :root {
-    --primary: #2563eb;
-    --primary-hover: #1d4ed8;
+    --primary: #3154dc;
+    --primary-hover: #2342be;
     --secondary: #64748b;
     --success: #10b981;
     --bg-main: #f8fafc;
@@ -21,7 +21,7 @@
     margin: 0;
     padding: 0;
     box-sizing: border-box;
-    font-family: 'Inter', sans-serif;
+    font-family: 'Inter', 'Segoe UI', sans-serif;
 }
 
 body {
@@ -37,18 +37,7 @@ body {
     justify-content: center;
     padding: 2rem;
     position: relative;
-    background: url('../assets/bg.png') no-repeat center center fixed;
-    background-size: cover;
-}
-
-.bg-overlay {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.9), rgba(241, 245, 249, 0.7));
-    z-index: 1;
+    background: radial-gradient(ellipse at top left, #e6edff, transparent 55%), #f4f7fc;
 }
 
 .registration-card {
@@ -412,7 +401,7 @@ body {
 .file-name {
     font-size: 0.75rem;
     font-weight: 600;
-    color: #2563eb;
+    color: #3154dc;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -765,7 +754,7 @@ body {
 }
 
 .ref-number span {
-    color: #2563eb;
+    color: #3154dc;
 }
 
 /* Call to Action Box on Success Page */
@@ -787,7 +776,7 @@ body {
 }
 
 .payment-cta-box .info-wrap i {
-    color: #2563eb;
+    color: #3154dc;
     margin-top: 2px;
 }
 
@@ -834,7 +823,7 @@ body {
 
 .btn-challan {
     flex: 1;
-    background: #2563eb;
+    background: #3154dc;
     color: white;
     text-decoration: none;
     display: flex;
@@ -851,7 +840,7 @@ body {
 }
 
 .btn-challan:hover {
-    background: #1d4ed8;
+    background: #2342be;
     transform: translateY(-2px);
     box-shadow: 0 6px 15px rgba(37, 99, 235, 0.3);
 }
@@ -1490,36 +1479,23 @@ body {
 }
 
 /* In-Portal Track Application Modal */
-.portal-modal-overlay {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100vw;
-    height: 100vh;
-    background: rgba(15, 23, 42, 0.65);
-    backdrop-filter: blur(6px);
-    -webkit-backdrop-filter: blur(6px);
-    z-index: 9999;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 20px;
-    animation: portalFadeIn 0.25s ease-out;
+.portal-modal-card::backdrop {
+    background: rgba(15, 23, 42, .55);
+    backdrop-filter: blur(4px);
 }
 
-@keyframes portalFadeIn {
-    from { opacity: 0; }
-    to { opacity: 1; }
-}
+html:has(#trackAppModal[open]) { overflow: hidden; }
 
 .portal-modal-card {
+    margin: auto;
+    max-height: calc(100dvh - 32px);
+    color: var(--text-body);
     background: #ffffff;
-    width: 100%;
-    max-width: 480px;
+    width: min(480px, 100% - 32px);
     border-radius: 20px;
     box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
     border: 1px solid #e2e8f0;
-    overflow: hidden;
+    overflow: auto;
     animation: portalPopIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -1701,7 +1677,7 @@ body {
 .track-ref-badge {
     font-family: monospace;
     font-weight: 700;
-    color: #2563eb;
+    color: #3154dc;
     font-size: 0.95rem;
 }
 .track-status-pill {
@@ -1782,4 +1758,180 @@ body {
 
 .is-hidden {
     display: none !important;
+}
+
+/* Applicant workspace */
+.registration-card {
+    max-width: 1110px;
+    border-radius: 22px;
+    border-color: #dae4f5;
+    box-shadow: 0 18px 55px #1e3a7510;
+}
+.sidebar { padding: 36px 24px; background: #f7f9ff; }
+.brand { margin-bottom: 36px; overflow-wrap: anywhere; }
+.institute-logo { max-width: 100%; }
+.application-label {
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .1em;
+    font-size: .72rem;
+    color: #546886;
+    margin: 0 0 14px 10px;
+}
+.step { opacity: 1; padding: 11px 12px; border-radius: 12px; gap: 12px; margin-bottom: 6px; }
+.step-num { flex: none; border-width: 1px; }
+.step-label .title { color: #50607b; overflow-wrap: anywhere; }
+.step.active { background: #e6edff; }
+.step.active .title { color: #2342be; }
+.step.active .step-num { background: var(--primary); border-color: var(--primary); color: white; }
+.btn-track { background: white; color: var(--primary); border-color: #cfddfa; margin-bottom: 12px; }
+.btn-track:hover { background: #eaf0ff; color: #2342be; }
+.form-content { min-width: 0; padding: clamp(28px,4vw,56px); }
+.step-progress { display: flex; gap: 18px; align-items: center; color: var(--primary); font-size: .84rem; font-weight: 650; margin-bottom: 18px; }
+.step-progress progress { flex: 1; min-width: 0; height: 6px; border: none; border-radius: 10px; overflow: hidden; background: #eaf0ff; accent-color: var(--primary); }
+.step-progress progress::-webkit-progress-bar { background: #eaf0ff; }
+.step-progress progress::-webkit-progress-value { background: var(--primary); border-radius: 10px; }
+.step-header h1 { font-size: clamp(1.45rem, 3vw, 1.95rem); color: #192c48; letter-spacing: -.035em; overflow-wrap: anywhere; }
+.step-header p { font-size: .94rem; }
+.input-wrapper :is(input,textarea,select) { border-radius: 10px; background-color: #f9fbff; border-color: #d9e3f3; }
+.form-footer .btn { border-radius: 10px; }
+.closed-wrapper { background: #f4f7fc; }
+.closed-container { border: 1px solid #dfe7f5; border-radius: 20px; box-shadow: 0 16px 48px #16294e0d; }
+#applicationLoad { color: #50607b; margin-block: 20px; }
+.application-skeleton {
+    margin-top: 18px;
+    height: 210px;
+    border-radius: 10px;
+    background: repeating-linear-gradient(#edf2fb 0 44px, transparent 44px 72px);
+}
+
+
+.sidebar-footer .mobile-help { display: none; }
+@font-face {
+    font-family: PortalManrope;
+    src: url('../../student_management/assets/fonts/Manrope/Manrope-Regular.woff2') format('woff2');
+    font-weight: 400;
+    font-display: swap;
+}
+@font-face {
+    font-family: PortalManrope;
+    src: url('../../student_management/assets/fonts/Manrope/Manrope-Bold.woff2') format('woff2');
+    font-weight: 600 800;
+    font-display: swap;
+}
+
+@media screen and (max-width: 850px) {
+    .registration-container, .registration-card {
+        padding: 0;
+        border: none;
+        border-radius: 0;
+        background: #f4f7fd;
+        min-height: 100dvh;
+        align-items: stretch;
+        overflow: visible;
+        box-shadow: none;
+    }
+    .registration-card { --gutter: clamp(12px, 4vw, 24px); }
+    .registration-card :where(div, h1, h2, h3, p, span, label, button, a, input, select, textarea),
+    #trackAppModal :where(h3, p, button, input, span) { font-family: PortalManrope, sans-serif; }
+    .sidebar {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        flex-direction: row;
+        justify-content: space-between;
+        background: white;
+        gap: 10px;
+        padding: calc(8px + env(safe-area-inset-top)) var(--gutter) 8px;
+        border-bottom: 1px solid #dfe7f5;
+    }
+    .brand { flex: 1; min-width: 0; margin: 0; justify-content: flex-start; text-align: left; gap: 6px; }
+    .brand h2 { font-size: .84rem; line-height: 1.25; }
+    .institute-logo { max-height: 42px; max-width: min(100%, 200px); }
+    .application-label, .progress-steps, .wide-label { display: none; }
+    .sidebar-footer { margin: 0; padding: 0; display: flex; gap: 6px; align-items: center; }
+    .btn-track, .sidebar-footer a {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 42px;
+        gap: 6px;
+        color: #3154dc;
+        background: #edf2ff;
+        border: none;
+        border-radius: 12px;
+        padding: 0 12px;
+        font-size: .8rem;
+        margin: 0;
+    }
+    .sidebar-footer a { width: 42px; padding: 0; }
+    .sidebar-footer .mobile-help { display: inline-block; font-size: 20px; }
+    .form-content {
+        width: 100%;
+        max-width: 680px;
+        margin-inline: auto;
+        padding: 14px var(--gutter) calc(94px + env(safe-area-inset-bottom));
+        overflow-wrap: anywhere;
+    }
+    .form-step { animation: none; }
+    .step-header {
+        background: radial-gradient(circle at 105% 115%, #d5e1ff 0 17%, #dee8ff 17% 26%, transparent 26%), #e8efff;
+        padding: 16px;
+        border-radius: 16px;
+        margin-bottom: 14px;
+    }
+    .step-progress { margin: 0 0 9px; font-size: .77rem; gap: 14px; }
+    .step-progress progress, .step-progress progress::-webkit-progress-bar { background: white; }
+    .step-header h1 { margin: 0; line-height: 1.25; font-size: 1.32rem; outline: none; }
+    .step-header p { font-size: .82rem; line-height: 1.45; margin: 5px 0 0; color: #485d81; }
+    .step-header p:empty, .form-grid:empty, .form-footer > div:empty { display: none; }
+    .form-grid, .review-summary, .terms-container, #applicationLoad {
+        background: white;
+        border: 1px solid #dfe7f5;
+        border-radius: 16px;
+        padding: 16px;
+        gap: 16px;
+    }
+    .input-group label { font-size: .83rem; font-weight: 600; }
+    .input-wrapper :is(input,textarea,select) {
+        min-width: 0;
+        max-width: 100%;
+        min-height: 46px;
+        font-size: 16px;
+        scroll-margin-block: 100px;
+    }
+    .input-wrapper input::placeholder, .input-wrapper textarea::placeholder { font-size: .85rem; }
+    .review-section h3 { gap: 8px; }
+    .review-section .edit-btn { flex: none; white-space: nowrap; min-height: 38px; border-radius: 9px; }
+    .review-item { flex-wrap: wrap; gap: 4px; }
+    .review-item .value { min-width: 0; }
+    .form-footer {
+        position: fixed;
+        z-index: 9;
+        bottom: 0;
+        inset-inline: 0;
+        margin: 0;
+        gap: 10px;
+        padding: 10px max(var(--gutter), (100vw - 632px) / 2) calc(10px + env(safe-area-inset-bottom));
+        border-top: 1px solid #dfe7f5;
+        background: white;
+        box-shadow: 0 -4px 18px #24377409;
+    }
+    .form-footer .btn { min-height: 46px; border-radius: 12px; justify-content: center; padding: 10px 16px; }
+    .form-footer .btn-primary, .form-footer .btn-submit { flex: 1; }
+    .form-footer .btn-next::after { content: '→'; font-size: 1.15rem; line-height: 1; }
+    .form-footer .btn-prev { background: #edf2ff; color: #3154dc; border: none; }
+    .success-actions { flex-direction: column; }
+    .success-actions .btn { justify-content: center; }
+    #trackAppModal { border-radius: 18px; }
+}
+@media screen and (max-width: 500px) {
+    .track-input-wrap { flex-direction: column; }
+    .btn-track-do, .track-modal-input { min-height: 46px; font-size: 16px; }
+    .portal-modal-body, .portal-modal-header { padding: 16px; }
+}
+@media screen and (max-width: 850px) and (max-height: 440px) {
+    .sidebar { position: static; }
+    .form-footer { position: static; margin-top: 12px; border-radius: 14px; }
+    .form-content { padding-bottom: 16px; }
 }

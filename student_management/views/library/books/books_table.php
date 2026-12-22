@@ -5,6 +5,7 @@
  */
 ?>
 <div class="lib-table-card lib-books-card-container">
+    <h3 class="lib-register-title"><i class="ti ti-books" aria-hidden="true"></i>Catalog <span><?= number_format($total_records) ?></span></h3>
     <div class="table-responsive lib-table-responsive">
         <table class="lib-table lib-books-table">
             <thead>
@@ -183,20 +184,21 @@
         </table>
     </div>
 
-    <!-- Pagination Footer -->
     <?php if ($total_pages > 1): ?>
-        <div class="d-flex justify-content-between align-items-center p-3 border-top flex-wrap gap-2">
-            <span class="admissions-pagination-info">
-                Showing page <strong><?= $current_page ?></strong> of <strong><?= $total_pages ?></strong> (<?= number_format($total_records) ?> total books)
-            </span>
-            <div class="d-flex gap-2">
+        <nav class="lib-catalog-pager" aria-label="Book inventory pages">
+            <span>Page <strong><?= (int)$current_page ?></strong> of <strong><?= (int)$total_pages ?></strong> · <?= number_format($total_records) ?> titles</span>
+            <div>
                 <?php if ($current_page > 1): ?>
-                    <button type="button" class="btn-filter js-book-page-btn admissions-pagination-prev" data-page="<?= $current_page - 1 ?>">&laquo; Prev</button>
+                    <button type="button" class="js-book-page-btn" data-page="<?= $current_page - 1 ?>">
+                        <i class="ti ti-chevron-left" aria-hidden="true"></i> Previous
+                    </button>
                 <?php endif; ?>
                 <?php if ($current_page < $total_pages): ?>
-                    <button type="button" class="btn-filter js-book-page-btn admissions-pagination-next" data-page="<?= $current_page + 1 ?>">Next &raquo;</button>
+                    <button type="button" class="js-book-page-btn" data-page="<?= $current_page + 1 ?>">
+                        Next <i class="ti ti-chevron-right" aria-hidden="true"></i>
+                    </button>
                 <?php endif; ?>
             </div>
-        </div>
+        </nav>
     <?php endif; ?>
 </div>

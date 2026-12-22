@@ -9,7 +9,7 @@ ob_start();
 ?>
 <div class="d-flex flex-wrap flex-md-nowrap gap-2 align-items-center">
     <div class="dropdown">
-        <button class="btn btn-outline-primary rounded-pill px-3 px-md-4 dropdown-toggle text-nowrap shadow-sm sa-btn-export" type="button" data-bs-toggle="dropdown" style="min-width: 120px;">
+        <button class="btn btn-outline-primary rounded-3 px-3 dropdown-toggle text-nowrap sa-btn-export" type="button" data-bs-toggle="dropdown" style="min-width: 120px;">
             <i class="fas fa-file-export me-2"></i>Export
         </button>
         <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg rounded-4 mt-2 sa-export-menu" style="min-width: 220px;">
@@ -22,7 +22,7 @@ ob_start();
             </button></li>
         </ul>
     </div>
-    <button class="btn btn-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm sa-btn-primary" data-admissions-action="refresh" style="min-width: 120px;">
+    <button class="btn btn-primary rounded-3 px-3 text-nowrap sa-btn-primary" data-admissions-action="refresh" style="min-width: 120px;">
         <i class="fas fa-sync-alt me-2"></i>Refresh
     </button>
 </div>
@@ -30,13 +30,7 @@ ob_start();
 $admissionsHeaderActions = ob_get_clean();
 
 renderPageHeader([
-    'icon' => 'ti ti-user-plus',
-    'title' => 'Student Admissions',
-    'subtitle' => 'Reviewing applications from the online registration portal',
-    'breadcrumb' => [
-        ['label' => 'Dashboard', 'html' => '<a href="dashboard_home.php" class="text-decoration-none text-muted">Dashboard</a>'],
-        ['label' => 'Online Admissions', 'html' => '<span class="text-muted">Online Admissions</span>'],
-        ['label' => 'Admission Records']
-    ],
+    'title' => 'Admission records',
+    'subtitle' => 'Review online applications and track enrollment.',
     'actions' => $admissionsHeaderActions,
 ]);

@@ -8,7 +8,7 @@ ob_start();
 ?>
 <div class="d-flex gap-2 justify-content-md-end flex-wrap align-items-center">
     <div class="dropdown">
-        <button class="btn btn-outline-primary rounded-pill px-3 py-2 dropdown-toggle text-nowrap shadow-sm sa-btn-export" type="button" data-bs-toggle="dropdown" data-bs-display="static" data-bs-auto-close="true" aria-expanded="false" style="min-width: 110px;">
+        <button class="btn btn-outline-primary px-3 py-2 dropdown-toggle text-nowrap shadow-sm sa-btn-export" type="button" data-bs-toggle="dropdown" data-bs-display="static" data-bs-auto-close="true" aria-expanded="false" style="min-width: 110px;">
             <i class="ti ti-download me-1.5"></i> Export
         </button>
         <ul class="dropdown-menu dropdown-menu-start dropdown-menu-md-end border-0 shadow-lg rounded-4 mt-2 sa-export-menu" style="min-width: 220px;">
@@ -21,7 +21,7 @@ ob_start();
             </button></li>
         </ul>
     </div>
-    <button type="button" class="btn btn-outline-primary rounded-pill px-3 py-2 text-nowrap shadow-sm" id="btnOpenScannerDesk" data-bs-toggle="modal" data-bs-target="#scannerDeskModal">
+    <button type="button" class="btn btn-outline-primary px-3 py-2 text-nowrap shadow-sm" id="btnOpenScannerDesk" data-bs-toggle="modal" data-bs-target="#scannerDeskModal">
         <i class="ti ti-barcode me-1.5"></i> Desk Scanner
     </button>
     <button type="button" class="btn-add-main sa-btn-primary" data-bs-toggle="modal" data-bs-target="#issueBookModal">
@@ -33,7 +33,7 @@ $libraryTransactionsHeaderActions = ob_get_clean();
 
 renderPageHeader([
     'icon' => 'ti ti-arrows-exchange',
-    'title' => 'Library Lending & Transactions',
-    'subtitle' => 'Track active checkouts, process returns, calculate overdue fines, and manage lost book replacements.',
+    'title' => 'Book transactions',
+    'subtitle' => 'Issue and renew loans, record returns and review charges.',
     'actions' => $libraryTransactionsHeaderActions,
 ]);

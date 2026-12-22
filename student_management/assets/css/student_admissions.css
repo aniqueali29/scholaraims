@@ -1117,3 +1117,62 @@
         flex-shrink: 0;
     }
 }
+
+/* Online admissions workspace */
+.admissions-container .sa-page-title { font-size: 1.8rem; letter-spacing: -.03em; }
+.admissions-container :is(.sa-btn-primary,.sa-btn-export,.btn-filter,.btn-reset) {
+    border-radius: 10px;
+    min-height: 40px;
+    font-weight: 600;
+}
+.admissions-container :is(.sa-btn-primary,.filter-actions .btn-filter) {
+    background: #3154dc;
+    color: white;
+    border-color: transparent;
+    box-shadow: none;
+}
+.admissions-container :is(.sa-btn-primary,.filter-actions .btn-filter):hover { background: #2342be; }
+.admissions-container :is(.perf-kpi-card,.filter-bar,.admissions-card,.admissions-funnel-card,.admissions-quota-section) {
+    border: 1px solid #dfe7f5 !important;
+    border-radius: 16px !important;
+    box-shadow: 0 2px 6px #16294e04 !important;
+}
+.admissions-container .perf-kpi-row { gap: 14px; margin-bottom: 16px; }
+.admissions-container .perf-kpi-card { min-height: 0; padding: 16px 18px; gap: 5px; }
+.admissions-container .perf-kpi-card:is(:hover,:focus-visible) { border-color: #93adff !important; transform: none; }
+.admissions-container .perf-kpi-title { padding-right: 40px; text-transform: none; }
+.admissions-container .perf-kpi-icon { position: absolute; top: 16px; right: 16px; border-radius: 11px; }
+.admissions-container .perf-kpi-value { margin: 0; font-size: 1.55rem; color: #192d4b !important; }
+.admissions-container .perf-kpi-context { font-size: .78rem; margin: 0; }
+.admissions-container .admissions-funnel-card { display: block; margin-bottom: 16px !important; }
+.admissions-container .funnel-card-header { list-style: none; cursor: pointer; background: white; }
+.admissions-container .funnel-card-header::-webkit-details-marker { display: none; }
+.admissions-container details:not([open]) .funnel-card-header { border-bottom: none !important; }
+.admissions-container details[open] .funnel-chevron { transform: rotate(180deg); }
+.admissions-container .funnel-chevron { color: #3154dc; font-size: 18px; }
+.admissions-container .filter-label { font-size: .8rem; text-transform: none; letter-spacing: normal; color: #334967; }
+.admissions-container .filter-input { border-radius: 9px; background-color: #f8faff; border: 1px solid #dbe4f3; }
+.admissions-container .admissions-table th { background: #f7f9fe; color: #536581; text-transform: none; letter-spacing: normal; }
+.admissions-container .admissions-pagination-controls { gap: 4px !important; }
+.admissions-container .admissions-pagination-controls button {
+    background: white; color: #475569; border: 0; border-radius: 24px; min-width: 36px; min-height: 36px; padding: 0 10px;
+}
+.admissions-container .admissions-pagination-controls button:hover { background: #edf3ff; }
+.admissions-container .admissions-pagination-controls button.is-current-page { background: #0d6efd; color: white; opacity: 1; }
+@media (max-width: 640px) {
+    .admissions-container .perf-kpi-row { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+    .admissions-container .perf-kpi-card { padding: 12px; }
+    .admissions-container .perf-kpi-icon { display: none; }
+    .admissions-container .perf-kpi-title { padding: 0; }
+    .admissions-container .funnel-card-header { padding: 14px !important; }
+}
+
+.admissions-container :is(.funnel-header-icon-box,.quota-header-icon-box) { color: #3154dc; background: #edf2ff; box-shadow: none; }
+.admissions-container .sa-page-header .btn { border-radius: 10px !important; }
+.admissions-container .sa-page-header .sa-btn-primary { background: #3154dc !important; }
+
+@media (max-width: 640px) {
+    .admissions-container .quota-filter-chips { flex-wrap: wrap !important; }
+    .admissions-container .quota-widget-header { padding: 14px !important; }
+    .admissions-container .quota-search-input-wrap { width: 100%; }
+}

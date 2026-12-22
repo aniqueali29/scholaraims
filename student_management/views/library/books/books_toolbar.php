@@ -24,17 +24,15 @@ $libraryBookActiveFilterCount = (int)(trim((string)$active_search) !== '')
                 <!-- Search Input: Triggers on Enter or Search Button Click -->
                 <div class="search-input-wrapper position-relative flex-grow-1" style="min-width: 240px; max-width: 380px;">
                     <i class="ti ti-search position-absolute start-0 top-50 translate-middle-y ms-3 text-muted" style="pointer-events: none; z-index: 5; font-size: 0.95rem;"></i>
-                    <input type="text" id="bookSearchInput" class="form-control rounded-pill search-input-clearable lib-search-control" placeholder="Search title, author, ISBN, rack..." value="<?= htmlspecialchars($active_search, ENT_QUOTES, 'UTF-8') ?>" autocomplete="off">
-                    <?php if (!empty($active_search)): ?>
-                        <button type="button" class="btn btn-sm btn-link text-muted position-absolute end-0 top-50 translate-middle-y me-2 p-0 text-decoration-none" id="clearSearchBtn" title="Clear search" style="z-index: 10;"><i class="ti ti-x"></i></button>
-                    <?php endif; ?>
+                    <input type="text" id="bookSearchInput" aria-label="Search inventory" data-search-enhancer="false" class="form-control lib-search-control" placeholder="Search title, author, ISBN, rack..." value="<?= htmlspecialchars($active_search, ENT_QUOTES, 'UTF-8') ?>" autocomplete="off">
+                    <button type="button" aria-label="Clear search" class="lib-clear-query btn btn-sm btn-link text-muted position-absolute end-0 top-50 translate-middle-y me-2 p-0 text-decoration-none" id="clearSearchBtn" title="Clear search" style="z-index: 10;"><i class="ti ti-x"></i></button>
                 </div>
 
                 <!-- Dropdowns & Clear Controls -->
                 <div class="lib-toolbar-controls d-flex align-items-center gap-2 ms-auto">
                     
                     <!-- Category Select -->
-                    <select id="bookCategorySelect" class="form-select rounded-pill lib-filter-select" style="min-width: 155px; width: auto;" title="Filter by Category">
+                    <select id="bookCategorySelect" class="form-select lib-filter-select" style="min-width: 155px; width: auto;" title="Filter by Category">
                         <option value="">All Categories</option>
                         <?php foreach ($categories as $cat): ?>
                             <option value="<?= htmlspecialchars($cat, ENT_QUOTES, 'UTF-8') ?>" <?= ($active_category === $cat) ? 'selected' : '' ?>>
@@ -44,7 +42,7 @@ $libraryBookActiveFilterCount = (int)(trim((string)$active_search) !== '')
                     </select>
 
                     <!-- Rack / Location Select -->
-                    <select id="bookRackSelect" class="form-select rounded-pill lib-filter-select" style="min-width: 145px; width: auto;" title="Filter by Shelf Location">
+                    <select id="bookRackSelect" class="form-select lib-filter-select" style="min-width: 145px; width: auto;" title="Filter by Shelf Location">
                         <option value="">All Racks</option>
                         <?php foreach ($racks as $r): ?>
                             <option value="<?= htmlspecialchars($r, ENT_QUOTES, 'UTF-8') ?>" <?= ($active_rack === $r) ? 'selected' : '' ?>>
@@ -54,7 +52,7 @@ $libraryBookActiveFilterCount = (int)(trim((string)$active_search) !== '')
                     </select>
 
                     <!-- Acquisition Source Select -->
-                    <select id="bookSourceSelect" class="form-select rounded-pill lib-filter-select" style="min-width: 140px; width: auto;" title="Filter by Acquisition Source">
+                    <select id="bookSourceSelect" class="form-select lib-filter-select" style="min-width: 140px; width: auto;" title="Filter by Acquisition Source">
                         <option value="">All Sources</option>
                         <?php foreach ($sources as $src): ?>
                             <option value="<?= htmlspecialchars($src, ENT_QUOTES, 'UTF-8') ?>" <?= ($active_source === $src) ? 'selected' : '' ?>>
@@ -64,7 +62,7 @@ $libraryBookActiveFilterCount = (int)(trim((string)$active_search) !== '')
                     </select>
 
                     <!-- Stock Status Select -->
-                    <select id="bookStockSelect" class="form-select rounded-pill lib-filter-select" style="min-width: 140px; width: auto;" title="Filter by Availability">
+                    <select id="bookStockSelect" class="form-select lib-filter-select" style="min-width: 140px; width: auto;" title="Filter by Availability">
                         <option value="all" <?= ($active_stock_status === 'all' || empty($active_stock_status)) ? 'selected' : '' ?>>All Stock</option>
                         <option value="available" <?= ($active_stock_status === 'available') ? 'selected' : '' ?>>In Stock (&gt;0)</option>
                         <option value="low_stock" <?= ($active_stock_status === 'low_stock') ? 'selected' : '' ?>>Low Stock (1–2)</option>
@@ -72,7 +70,7 @@ $libraryBookActiveFilterCount = (int)(trim((string)$active_search) !== '')
                     </select>
 
                     <!-- Sort Order Select -->
-                    <select id="bookSortSelect" class="form-select rounded-pill lib-filter-select" style="min-width: 145px; width: auto;" title="Sort Catalog">
+                    <select id="bookSortSelect" class="form-select lib-filter-select" style="min-width: 145px; width: auto;" title="Sort Catalog">
                         <option value="newest" <?= ($active_sort === 'newest' || empty($active_sort)) ? 'selected' : '' ?>>Newest First</option>
                         <option value="title_asc" <?= ($active_sort === 'title_asc') ? 'selected' : '' ?>>Title: A &rarr; Z</option>
                         <option value="title_desc" <?= ($active_sort === 'title_desc') ? 'selected' : '' ?>>Title: Z &rarr; A</option>
@@ -84,7 +82,7 @@ $libraryBookActiveFilterCount = (int)(trim((string)$active_search) !== '')
                     </select>
 
                     <!-- Per Page Select -->
-                    <select id="bookPerPageSelect" class="form-select rounded-pill lib-per-page-select" style="width: auto; min-width: 110px;" title="Rows per page">
+                    <select id="bookPerPageSelect" class="form-select lib-per-page-select" style="width: auto; min-width: 110px;" title="Rows per page">
                         <option value="10" <?= $per_page == 10 ? 'selected' : '' ?>>10 / page</option>
                         <option value="25" <?= $per_page == 25 ? 'selected' : '' ?>>25 / page</option>
                         <option value="50" <?= $per_page == 50 ? 'selected' : '' ?>>50 / page</option>

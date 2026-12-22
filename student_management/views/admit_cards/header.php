@@ -18,7 +18,6 @@ ob_start();
 $admitHeaderActions = ob_get_clean();
 
 renderPageHeader([
-    'icon' => 'ti ti-id-badge-2',
     'title' => 'Admit Card Designer',
     'subtitle' => 'Customize student examination admit cards, branding, field labels, exam rules, and live print preview.',
     'breadcrumb' => [

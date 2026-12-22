@@ -12,7 +12,7 @@ $isCompleted = ($s['status'] === 'completed');
 $isCancelled = ($s['status'] === 'cancelled');
 $isActive = ($s['status'] === 'in_progress');
 ?>
-<div class="mb-4" id="auditWorkbenchContainer" data-session-id="<?= (int)$s['id'] ?>">
+<div class="mb-4" id="auditWorkbenchContainer" data-initial-filter="<?= htmlspecialchars($activeFilter) ?>" data-session-id="<?= (int)$s['id'] ?>">
 
     <!-- Top Session Overview & Header Bar -->
     <div class="lib-filter-card p-4 mb-4">
@@ -30,7 +30,7 @@ $isActive = ($s['status'] === 'in_progress');
                         </span>
                     <?php else: ?>
                         <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-1 rounded-pill fw-bold">
-                            <i class="ti ti-activity me-1"></i> Live Stock-Take Active
+                            <i class="ti ti-activity me-1"></i> In progress
                         </span>
                     <?php endif; ?>
                 </div>
@@ -56,7 +56,7 @@ $isActive = ($s['status'] === 'in_progress');
         <!-- Progress Bar -->
         <div class="p-3 bg-light rounded-3 border mb-3">
             <div class="d-flex justify-content-between align-items-center small mb-1.5">
-                <span class="fw-bold text-dark"><i class="ti ti-chart-arrows me-1 text-primary"></i> Physical Verification Progress</span>
+                <span class="fw-bold text-dark"><i class="ti ti-chart-arrows me-1 text-primary"></i> Verification progress</span>
                 <span class="text-primary fw-bold" id="auditProgressText"><?= $progressPct ?>% Verified (<?= (int)$s['total_matched_titles'] ?> / <?= (int)$s['total_expected_books'] ?> Titles Matched)</span>
             </div>
             <div class="progress" style="height: 10px; border-radius: 50px; background: #e2e8f0;">
@@ -99,7 +99,7 @@ $isActive = ($s['status'] === 'in_progress');
                     </div>
                 </div>
                 <div class="perf-kpi-value text-success" id="kpiMatchedTitles"><?= (int)$s['total_matched_titles'] ?></div>
-                <div class="perf-kpi-context text-success"><i class="ti ti-check"></i> 100% Stock Verified</div>
+                <div class="perf-kpi-context">Titles with matching counts</div>
             </div>
 
             <!-- 4. Discrepancies -->
@@ -122,14 +122,14 @@ $isActive = ($s['status'] === 'in_progress');
             <div class="row g-4 align-items-center">
                 <div class="col-lg-8">
                     <label class="form-label small fw-bold text-dark mb-2 d-flex justify-content-between align-items-center">
-                        <span class="d-flex align-items-center gap-1.5"><i class="ti ti-barcode text-primary fs-5"></i> <span>Live USB Barcode &amp; ISBN Scanner</span></span>
+                        <span class="d-flex align-items-center gap-1.5"><i class="ti ti-barcode text-primary fs-5"></i> <span>Barcode or ISBN</span></span>
                         <span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1 rounded-pill small fw-semibold d-inline-flex align-items-center gap-1.5">
-                            <span class="scanner-live-dot"></span> Scanner Ready &amp; Listening
+                            <span class="scanner-live-dot"></span> Scanner ready
                         </span>
                     </label>
                     <div class="audit-input-group">
                         <i class="ti ti-scan position-absolute text-muted fs-5" style="left: 18px; z-index: 5; pointer-events: none;"></i>
-                        <input type="text" id="auditScanBarcodeInput" class="form-control audit-scanner-input font-monospace" placeholder="Scan barcode with handheld gun or type ISBN..." autocomplete="off">
+                        <input type="text" id="auditScanBarcodeInput" class="form-control audit-scanner-input font-monospace" placeholder="Scan or enter ISBN" autocomplete="off">
                         <button type="button" class="btn btn-primary audit-scan-btn px-4 fw-bold" id="btnSubmitAuditScan">
                             <i class="ti ti-arrow-down-circle me-1.5"></i> Scan Copy
                         </button>
@@ -194,15 +194,14 @@ $isActive = ($s['status'] === 'in_progress');
                     </tr>
                 </thead>
                 <tbody id="auditItemsTableBody">
-                    <?php if (empty($items)): ?>
-                        <tr>
+                        <tr id="auditNoMatches" class="<?= empty($items) ? '' : 'd-none' ?>">
                             <td colspan="8" class="text-center py-5 text-muted">
                                 <div class="lib-empty-icon mb-2" style="width: 48px; height: 48px; font-size: 1.5rem;"><i class="ti ti-inbox"></i></div>
-                                <h6 class="fw-bold text-dark mb-1">No Items in this Filter</h6>
+                                <h6 class="fw-bold text-dark mb-1">No matching items</h6>
                                 <p class="small text-muted mb-0">No audit records match the selected category view.</p>
                             </td>
                         </tr>
-                    <?php else: ?>
+                    <?php if (!empty($items)): ?>
                         <?php $rowNum = 1; foreach ($items as $it): 
                             $statusBadgeClass = 'status-pending';
                             if ($it['item_status'] === 'matched') $statusBadgeClass = 'status-in-stock';
@@ -216,22 +215,22 @@ $isActive = ($s['status'] === 'in_progress');
                             $diffBadge = ($diff > 0) ? 'bg-warning-subtle text-warning-emphasis border border-warning-subtle' : ($diff < 0 ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-success-subtle text-success border border-success-subtle');
                         ?>
                             <tr class="audit-item-row" data-item-id="<?= (int)$it['id'] ?>" data-status="<?= htmlspecialchars($it['item_status']) ?>">
-                                <td class="text-muted small"><?= $rowNum++ ?></td>
-                                <td>
+                                <td data-label="No." class="text-muted small"><?= $rowNum++ ?></td>
+                                <td data-label="">
                                     <strong class="text-dark d-block"><?= htmlspecialchars($it['scanned_title'] ?: 'Unknown Title') ?></strong>
                                 </td>
-                                <td><span class="badge-rack font-monospace"><?= htmlspecialchars($it['scanned_isbn']) ?></span></td>
-                                <td class="text-center fw-bold text-dark"><?= (int)$it['expected_qty'] ?></td>
-                                <td class="text-center fw-bold text-primary"><?= (int)$it['scanned_qty'] ?></td>
-                                <td class="text-center">
+                                <td data-label="ISBN"><span class="badge-rack font-monospace"><?= htmlspecialchars($it['scanned_isbn']) ?></span></td>
+                                <td data-label="Expected" class="text-center fw-bold text-dark"><?= (int)$it['expected_qty'] ?></td>
+                                <td data-label="Scanned" class="text-center fw-bold text-primary"><?= (int)$it['scanned_qty'] ?></td>
+                                <td data-label="Difference" class="text-center">
                                     <span class="badge <?= $diffBadge ?> rounded-pill px-2.5 py-1 fw-bold"><?= $diffText ?></span>
                                 </td>
-                                <td>
+                                <td data-label="Status">
                                     <span class="status-badge <?= $statusBadgeClass ?>">
                                         <?= htmlspecialchars($it['item_status']) ?>
                                     </span>
                                 </td>
-                                <td class="text-end pe-4">
+                                <td data-label="Reconciliation" class="text-end pe-4">
                                     <?php if (!$isActive): ?>
                                         <span class="badge bg-light text-dark border px-2.5 py-1 rounded-pill"><?= htmlspecialchars(ucfirst($it['reconciliation_status'])) ?></span>
                                     <?php else: ?>

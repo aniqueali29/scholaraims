@@ -34,7 +34,7 @@ foreach ($quotas as $q) {
                 </div>
                 <div>
                     <div class="d-flex align-items-center gap-2">
-                        <h6 class="mb-0 fw-bold text-dark fs-6">Program Seat Quotas &amp; Intake Capacity</h6>
+                        <h6 class="mb-0 fw-bold text-dark fs-6">Program capacity</h6>
                         <span class="badge rounded-pill bg-light text-dark border px-2 py-0" id="quotaTotalBadge" style="font-size: 0.72rem; font-weight: 600;">
                             <i class="fas fa-layer-group me-1 text-primary"></i><?php echo $totalPrograms; ?> Programs
                         </span>
