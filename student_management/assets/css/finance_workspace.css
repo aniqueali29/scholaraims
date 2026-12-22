@@ -1,0 +1,224 @@
+/* Finance screens only. Exclude the separate payment provider panel. */
+@media screen {
+    .finance-workspace {
+        --fin-line: #dfe7f5;
+        --fin-ink: #182942;
+        --fin-muted: #60728d;
+        --fin-blue: #3154d9;
+        min-width: 0;
+        color: var(--fin-ink);
+    }
+    .finance-workspace.sa-module-page {
+        padding: 0;
+        background: transparent;
+    }
+    .finance-workspace .sa-page-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        margin: 0 0 22px;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        box-shadow: none;
+    }
+    .finance-workspace .sa-page-title {
+        margin: 0 0 5px;
+        font-size: clamp(23px, 2vw, 28px) !important;
+        font-weight: 750;
+        line-height: 1.24;
+        letter-spacing: -.035em;
+        color: var(--fin-ink);
+    }
+    .finance-workspace .sa-page-title .page-title-icon { display: none; }
+    .finance-workspace .sa-page-subtitle {
+        margin: 0;
+        color: var(--fin-muted);
+        font-size: 14px;
+        line-height: 1.5;
+    }
+    .finance-workspace :is(.sa-page-header-actions, .invoice-header-actions) {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 9px;
+        max-width: 100%;
+    }
+    .finance-workspace :is(.card, .fee-structure-panel, .emergency-metric-card, .fd-hero-card, .fd-card, .fh-controls-bar, .fh-accordion-item, .invoice-loading-shell):not([id*="online" i], [id*="online" i] *) {
+        border: 1px solid var(--fin-line) !important;
+        border-radius: 16px !important;
+        box-shadow: 0 3px 10px #1c386b06 !important;
+        min-width: 0;
+    }
+    .finance-workspace .card-header:not([id*="online" i], [id*="online" i] *) {
+        background: #fff !important;
+        border-bottom: 1px solid var(--fin-line) !important;
+        border-radius: 15px 15px 0 0;
+        padding: 16px 20px !important;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+    .finance-workspace .card-header :is(h2,h3,h4,h5,h6):not([id*="online" i], [id*="online" i] *) {
+        font-size: 16px;
+        color: var(--fin-ink);
+        letter-spacing: -.015em;
+        text-transform: none;
+    }
+    .finance-workspace .btn:not(.dropdown-item, .floating-add-btn, .btn-link, .btn-icon, .btn-close):not([id*="online" i], [id*="online" i] *) {
+        border-radius: 9px !important;
+        box-shadow: none !important;
+        font-weight: 600;
+    }
+    .finance-workspace .sa-page-header .btn:not([id*="online" i], [id*="online" i] *) { min-height: 39px; padding: 9px 15px !important; font-size: 13px; }
+    .finance-workspace .btn-primary:not([id*="online" i], [id*="online" i] *) {
+        background: var(--fin-blue);
+        border-color: var(--fin-blue);
+        color: white;
+    }
+    .finance-workspace .btn-primary:hover:not([id*="online" i], [id*="online" i] *) { background: #2444be; }
+    .finance-workspace :is(.form-select,.form-control):not(.input-group *, .is-invalid, .is-valid):not([id*="online" i], [id*="online" i] *) {
+        border-color: #cedbf0;
+        border-radius: 10px !important;
+        min-width: 0;
+        font-size: 14px;
+    }
+    .finance-workspace :is(.form-select,.form-control):focus:not([id*="online" i], [id*="online" i] *) {
+        border-color: #819bff;
+        box-shadow: 0 0 0 3px #3154d915;
+    }
+    .finance-workspace .form-label:not([id*="online" i], [id*="online" i] *) {
+        text-transform: none !important;
+        letter-spacing: normal;
+        font-size: 13px;
+        color: #354864;
+    }
+    .finance-workspace .table:not([id*="online" i], [id*="online" i] *) { --bs-table-border-color: #e8eef7; margin-bottom: 0; }
+    .finance-workspace .table thead th:not([id*="online" i], [id*="online" i] *) {
+        background-color: #f7f9fd;
+        color: #425675;
+        font-size: 12px;
+        font-weight: 650;
+        letter-spacing: .01em;
+        text-transform: none !important;
+        padding-block: 13px;
+        vertical-align: middle;
+    }
+    .finance-workspace .table tbody td:not([id*="online" i], [id*="online" i] *) {
+        border-color: #e8eef7;
+        vertical-align: middle;
+        padding-block: 13px;
+    }
+    .finance-workspace :is(.fees-segmented-control,.expense-nav-tabs,.payroll-tabbar,.finance-mode-switch-group,.fee-reports-quick-nav) {
+        display: flex;
+        flex-wrap: wrap !important;
+        gap: 4px 12px !important;
+        padding: 0 !important;
+        max-width: 100%;
+        background: transparent !important;
+        border: 0 !important;
+        border-bottom: 1px solid var(--fin-line) !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+    }
+    .finance-workspace .fees-structures-subnav { border: 0 !important; padding-bottom: 0 !important; }
+    .finance-workspace :is(.fees-segmented-control,.expense-nav-tabs,.payroll-tabbar) .nav-link:not([id*="online" i], [id*="online" i] *),
+    .finance-workspace .finance-mode-switch-group .finance-mode-btn,
+    .finance-workspace .fee-reports-quick-nav .btn:not([id*="online" i], [id*="online" i] *) {
+        background: transparent !important;
+        color: var(--fin-muted) !important;
+        border: 0 !important;
+        border-bottom: 3px solid transparent !important;
+        border-radius: 0 !important;
+        padding: 11px 6px !important;
+        font-size: 13px;
+        font-weight: 600;
+        box-shadow: none !important;
+    }
+    .finance-workspace :is(.fees-segmented-control,.expense-nav-tabs,.payroll-tabbar) .nav-link:is(.active,:hover):not([id*="online" i], [id*="online" i] *),
+    .finance-workspace .finance-mode-switch-group .finance-mode-btn:is(.active,:hover),
+    .finance-workspace .fee-reports-quick-nav .btn:is(.active,:hover):not([id*="online" i], [id*="online" i] *) {
+        color: var(--fin-blue) !important;
+        border-bottom-color: currentColor !important;
+    }
+    .finance-workspace .fh-banner-card {
+        background: #eaf0ff;
+        color: var(--fin-ink);
+        border-radius: 16px;
+        padding: 22px;
+        box-shadow: none;
+    }
+    .finance-workspace .fh-banner-card::before, .finance-workspace .fh-banner-card::after { display: none; }
+    .finance-workspace .fh-banner-card :is(.fh-banner-title,.fh-stat-num,.fh-stat-label,.fh-banner-desc,.fh-stat-pill,.fh-banner-badge) { color: var(--fin-ink) !important; }
+    .finance-workspace .fh-banner-title { font-size: 21px; }
+    .finance-workspace .fh-banner-card .fh-stat-pill { background: white; }
+    .finance-workspace .invoice-loading-shell .placeholder { background: #e6edf8; opacity: 1; border-radius: 7px; }
+    .finance-workspace :focus-visible:not([id*="online" i], [id*="online" i] *) { outline: 2px solid #5776f3; outline-offset: 2px; }
+    @media (max-width: 767px) {
+        .finance-workspace .sa-page-header { align-items: flex-start; margin-bottom: 16px; }
+        .finance-workspace .sa-page-header-actions { justify-content: flex-start; }
+        .finance-workspace .sa-page-header .btn:not([id*="online" i], [id*="online" i] *) { white-space: normal !important; padding-inline: 11px !important; }
+        .finance-workspace .card-header:not([id*="online" i], [id*="online" i] *) { padding: 14px !important; }
+        .finance-workspace :is(.payroll-tabbar,.fee-reports-quick-nav,.fees-segmented-control) {
+            flex-wrap: nowrap !important;
+            overflow-x: auto;
+            white-space: nowrap;
+            scrollbar-width: thin;
+        }
+        .finance-workspace :is(.payroll-tabbar,.fee-reports-quick-nav,.fees-segmented-control) > * { flex: 0 0 auto; }
+        .finance-workspace .table-responsive:not([id*="online" i], [id*="online" i] *) { max-width: 100%; }
+    }
+    .finance-workspace .nav.nav-pills .nav-link.active:not([id*="online" i], [id*="online" i] *),
+    .finance-workspace #feeReportViewTabs .btn.active:not([id*="online" i], [id*="online" i] *) {
+        background: transparent !important;
+        color: var(--fin-blue) !important;
+        border-radius: 0 !important;
+    }
+    .finance-workspace .nav.nav-pills .nav-link.active i:not([id*="online" i], [id*="online" i] *) { color: inherit !important; }
+    .finance-workspace .fees-empty-state-wrap .fees-empty-icon {
+        display: inline-grid;
+        place-items: center;
+        width: 52px;
+        height: 52px;
+        border-radius: 16px;
+        opacity: 1 !important;
+        background: #edf2ff;
+        color: var(--fin-blue) !important;
+        font-size: 22px !important;
+    }
+    .finance-workspace :is(.daybook-metric-title,.payroll-metric-label) {
+        color: var(--fin-muted) !important;
+        text-transform: none !important;
+        letter-spacing: normal;
+        font-size: 13px;
+    }
+    .finance-workspace :is(.daybook-metric-value,.payroll-metric-val) {
+        font-variant-numeric: tabular-nums;
+        color: var(--fin-ink) !important;
+        overflow-wrap: anywhere;
+    }
+    @media (max-width: 767px) {
+        .finance-workspace:is([data-tour="payroll-container"],[data-tour="daybook-container"]) > .sa-page-header + .row > div { width:50%; }
+        .finance-workspace :is(.daybook-metric-value,.payroll-metric-val) { font-size:17px !important; }
+        .finance-workspace :is(.payroll-card,.daybook-card).p-3 { height:100%; padding:12px !important; }
+        .finance-workspace .card-body.p-4:not([id*="online" i], [id*="online" i] *) { padding:16px !important; }
+        .finance-workspace #daybookDateInput { max-width: 100%; }
+    }
+    .finance-workspace .bank-reconciliation-skeleton-block { background-color:#e5ecf7; border-radius:7px; }
+    .finance-workspace .bank-reconciliation-skeleton-kpi { border:1px solid var(--fin-line); border-radius:16px; }
+    .finance-workspace .fh-banner-title { text-shadow:none; }
+    @media (max-width: 768px) {
+        .finance-workspace .emergency-metrics { grid-template-columns: repeat(2, minmax(0,1fr)); }
+        .finance-workspace .emergency-metric-card { padding:12px; gap:8px; }
+        .finance-workspace .emergency-metric-card div > span { text-transform:none; white-space:normal; }
+        .finance-workspace .emergency-metric-icon { width:30px; height:30px; font-size:14px; }
+        .finance-workspace .fh-search-wrap { flex:0 0 auto; width:100%; }
+        .finance-workspace [data-tour="fees-scroll-kpis"] > div { width:50%; }
+        .finance-workspace .bank-kpi-card { padding:12px !important; }
+        .finance-workspace .bank-kpi-card .bank-kpi-icon-wrap { display:none !important; }
+        .finance-workspace .bank-kpi-card .text-truncate { white-space:normal; overflow-wrap:anywhere; }
+        .finance-workspace .bank-kpi-label { font-size:11px; }
+        .finance-workspace .bank-kpi-card > div { flex-wrap:wrap; }
+        .finance-workspace .bank-kpi-card .bank-kpi-val { font-size:19px; }
+    }
+}

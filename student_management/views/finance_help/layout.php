@@ -37,12 +37,13 @@ if (!$isAjax): ?>
 <link rel="stylesheet" href="assets/css/finance_tour.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
 
-<div class="sa-module-page finance-help-page" id="financeHelpContainer" data-tour="help-container">
+<link rel="stylesheet" href="assets/css/finance_workspace.css?v=<?= filemtime(__DIR__ . '/../../assets/css/finance_workspace.css') ?>">
+<div class="sa-module-page finance-workspace finance-help-page" id="financeHelpContainer" data-tour="help-container">
     <?php
     renderPageHeader([
         'icon'     => 'fas fa-book-reader',
-        'title'    => 'Finance Staff Operations & Training Guide',
-        'subtitle' => 'Plain-English procedures, step-by-step workflows, and daily checklists for campus staff',
+        'title'    => 'Finance help',
+        'subtitle' => 'Find procedures and checklists for your daily work.',
         'actions'  => $helpHeaderActions,
     ]);
     ?>
@@ -54,9 +55,9 @@ if (!$isAjax): ?>
                 <div class="fh-banner-badge">
                     <i class="fas fa-shield-alt me-1.5"></i> Standard Operating Procedures
                 </div>
-                <h1 class="fh-banner-title text-white">Welcome to the Campus Finance Guide</h1>
+                <h1 class="fh-banner-title text-white">Finance desk guide</h1>
                 <p class="fh-banner-desc">
-                    Plain-English procedures, step-by-step cashier workflows, vendor bill logging, monthly payroll compiles, and general daybook reconciliations. Click any topic below to open instant desk instructions.
+                    Search by task or choose a topic below to see step-by-step instructions.
                 </p>
             </div>
             <div class="fh-banner-meta d-none d-md-flex align-items-center gap-2">
@@ -80,7 +81,7 @@ if (!$isAjax): ?>
     <div class="fh-controls-bar">
         <div class="fh-search-wrap">
             <i class="fas fa-search fh-search-icon"></i>
-            <input type="text" id="fhSearchInput" class="fh-search-input" placeholder="Search guide topics, workflows, or terms (e.g. challan, fee collection, EOBI, daybook)..." aria-label="Search Finance Help" data-tour="help-search">
+            <input type="text" id="fhSearchInput" class="fh-search-input" placeholder="Search finance topics..." aria-label="Search Finance Help" data-tour="help-search">
             <button type="button" class="fh-search-clear d-none" id="fhSearchClear" aria-label="Clear Search">
                 <i class="fas fa-times"></i>
             </button>
@@ -105,7 +106,7 @@ if (!$isAjax): ?>
             <a class="fh-nav-chip chip-dashboard" data-target="sec-dashboard"><i class="fas fa-chart-pie"></i> Dashboard</a>
             <a class="fh-nav-chip chip-fees" data-target="sec-fees"><i class="fas fa-receipt"></i> Fee Collection</a>
             <a class="fh-nav-chip chip-challan" data-target="sec-challan"><i class="fas fa-file-invoice"></i> Challan Printing</a>
-            <a class="fh-nav-chip chip-bank-scroll text-muted" data-target="sec-bank-scroll"><i class="fas fa-university"></i> Bank Scrolls (Disabled)</a>
+            <a class="fh-nav-chip chip-bank-scroll" href="#sec-bank-scroll" data-target="sec-bank-scroll"><i class="fas fa-university"></i> Bank reconciliation</a>
             <a class="fh-nav-chip chip-expenses" data-target="sec-expenses"><i class="fas fa-shopping-cart"></i> Expenses &amp; Bills</a>
             <a class="fh-nav-chip chip-approvals" data-target="sec-approvals"><i class="fas fa-check-double"></i> Approvals</a>
             <a class="fh-nav-chip chip-payroll" data-target="sec-payroll"><i class="fas fa-money-check-alt"></i> Payroll &amp; Welfare</a>
@@ -384,7 +385,7 @@ if (!$isAjax): ?>
                             <span class="fh-step-num">1</span>
                             <div class="fh-step-content">
                                 <div class="fh-step-title">Upload the Statement</div>
-                                <p class="fh-step-desc">Open <strong>Bank Reconciliation</strong> under Finance, click <strong>Upload Bank Statement</strong>, and select the CSV file provided by the bank.</p>
+                                <p class="fh-step-desc">Open <strong>Bank Reconciliation</strong> under Finance, choose <strong>Add Transactions</strong> then <strong>Upload CSV</strong>, and select the CSV file provided by the bank.</p>
                             </div>
                         </li>
                         <li class="fh-step-item">
@@ -688,7 +689,7 @@ if (!$isAjax): ?>
                     <p>Open <strong>Fee Reports</strong> in the sidebar to access financial statements:</p>
                     <ul class="fh-check-list">
                         <li><i class="fas fa-file-invoice"></i> <strong>Fee Collections &amp; Defaulters:</strong> Student-by-student collection records, overdue days, and outstanding balances.</li>
-                        <li><i class="fas fa-university text-muted"></i> <strong>Bank Reconciliation (Temporarily Retired):</strong> Bank scroll reconciliation is currently disabled.</li>
+                        <li><i class="fas fa-university text-muted"></i> <strong>Bank reconciliation</strong> — Review statement batches and unmatched payments in Finance.</li>
                         <li><i class="fas fa-layer-group"></i> <strong>Fee Heads Analysis:</strong> Categorizes revenues into Tuition, Auxiliary, and Examination funds.</li>
                         <li><i class="fas fa-scale-balanced"></i> <strong>Accounts Ledger &amp; Trial Balance:</strong> Proves arithmetic double-entry balance across all campus accounts.</li>
                         <li><i class="fas fa-chart-line"></i> <strong>Finance Rollup Dashboard:</strong> executive summary with cashflow surplus and posting checks.</li>

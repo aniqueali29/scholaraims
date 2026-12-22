@@ -226,7 +226,8 @@ if (!$isAjax): ?>
 <?php endif; ?>
 
 <?php if (!$isListFragment): ?>
-<div class="sa-module-page finance-container">
+<link rel="stylesheet" href="assets/css/finance_workspace.css?v=<?= filemtime(__DIR__ . '/assets/css/finance_workspace.css') ?>">
+<div class="sa-module-page finance-workspace finance-container">
 
     <!-- Page Header Partial -->
     <?php include(__DIR__ . '/views/fees/invoices_header.php'); ?>

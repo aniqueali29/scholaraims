@@ -22,8 +22,8 @@ defined('APP_SECURE') or define('APP_SECURE', true);
 
             <!-- Voucher Brand Logo -->
             <div class="mb-4">
-                <label class="form-label fw-bold small text-uppercase mb-2 text-muted">VOUCHER BRAND LOGO</label>
-                <div class="d-flex align-items-center gap-3 p-3 bg-light rounded-3 border">
+                <label class="form-label fw-bold small text-uppercase mb-2 text-muted">Voucher logo</label>
+                <div class="d-flex flex-column flex-md-row align-items-md-center gap-3 p-3 bg-light rounded-3 border">
                     <div class="bg-white rounded-3 p-2 border d-flex align-items-center justify-content-center flex-shrink-0 fs-logo-preview">
                         <?php if (!empty($institution['voucher_logo_url'])): ?>
                             <img src="../<?= htmlspecialchars($institution['voucher_logo_url'], ENT_QUOTES, 'UTF-8') ?>" alt="Voucher Logo" class="fs-logo-img">

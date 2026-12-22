@@ -45,6 +45,31 @@
     '</div>';
   }
 
+  function financeRegisterLoader(moduleUrl) {
+    const page = cleanModuleName(moduleUrl);
+    const title = {
+      fee_invoices: 'fee invoices',
+      bank_reconciliation: 'bank reconciliation',
+      emergency_receipts: 'emergency receipts',
+      student_fee_structure: 'student fees and concessions'
+    }[page];
+    const invoice = page === 'fee_invoices';
+    const student = page === 'student_fee_structure';
+    const metrics = '<div class="fin-metrics">' +
+      ('<article>' + block('fin-label') + block('fin-value') + block('fin-caption') + '</article>').repeat(4) + '</div>';
+    const filters = '<section class="fin-fields">' + (student
+      ? block('fin-search') + block('fin-action')
+      : block('fin-input').repeat(invoice ? 6 : 4)) + '</section>';
+    const row = '<div>' + block().repeat(5) + '</div>';
+    const register = '<section class="fin-register">' + block('fin-label') + row.repeat(6) + '</section>';
+    return '<div class="sa-module-page fin-loading" role="status" aria-label="Loading ' + title + '">' +
+      '<header><div>' + block('fin-title') + block('fin-description') + '</div>' +
+      block('fin-action').repeat(invoice ? 2 : (student || page === 'emergency_receipts' ? 0 : 1)) + '</header>' +
+      (student || invoice ? '' : metrics) +
+      (page === 'emergency_receipts' ? '<div class="fin-split">' + filters + filters + '</div>' : filters) +
+      register + '</div>';
+  }
+
   function feeManagementLoader() {
     var rows = '';
     for (var index = 0; index < 6; index++) {
@@ -698,7 +723,7 @@
     var report = new URLSearchParams(String(moduleUrl || '').split('?')[1] || '').get('report') || 'student-fee-position';
     var columns = report === 'technology-summary' ? 8 : (report === 'student-fee-position' ? 9 : 7);
     var row = '<div class="sa-fee-reports-route-row">' + block().repeat(columns) + '</div>';
-    return '<div class="sa-module-page sa-fee-reports-route-loader" role="status" aria-live="polite" aria-label="Loading Fee Reports"><header><div>' + block('is-title') + block('is-subtitle') + '</div>' + block('is-action') + '</header><nav>' + block('is-tab').repeat(6) + '</nav><section class="sa-fee-reports-route-filters">' + block('is-control').repeat(6) + block('is-search') + '</section><section class="sa-fee-reports-route-kpis">' + ('<article>' + block('is-label') + block('is-value') + block('is-context') + '</article>').repeat(6) + '</section><section class="sa-fee-reports-route-table is-' + columns + '-columns"><div class="sa-fee-reports-route-head">' + block().repeat(columns) + '</div>' + row.repeat(7) + '</section><span class="visually-hidden">Loading fee report...</span></div>';
+    return '<div class="sa-module-page sa-fee-reports-route-loader" role="status" aria-live="polite" aria-label="Loading Fee Reports"><header><div>' + block('is-title') + block('is-subtitle') + '</div>' + block('is-action') + '</header><nav>' + block('is-tab').repeat(11) + '</nav><section class="sa-fee-reports-route-filters">' + block('is-control').repeat(6) + block('is-search') + '</section><section class="sa-fee-reports-route-kpis">' + ('<article>' + block('is-label') + block('is-value') + block('is-context') + '</article>').repeat(6) + '</section><section class="sa-fee-reports-route-table is-' + columns + '-columns"><div class="sa-fee-reports-route-head">' + block().repeat(columns) + '</div>' + row.repeat(7) + '</section><span class="visually-hidden">Loading fee report...</span></div>';
   }
 
   var loaders = {
@@ -741,6 +766,10 @@
     alumni: alumniLoader,
     finance_dashboard: dashboardHomeLoader,
     fees: feeManagementLoader,
+    bank_reconciliation: financeRegisterLoader,
+    emergency_receipts: financeRegisterLoader,
+    student_fee_structure: financeRegisterLoader,
+    fee_invoices: financeRegisterLoader,
     student_admissions: studentAdmissionsLoader,
     attendance_records: attendanceRecordsLoader,
     academic_policies: academicPoliciesLoader,

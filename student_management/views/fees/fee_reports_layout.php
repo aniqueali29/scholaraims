@@ -30,7 +30,8 @@ if (!$isAjax): ?>
 <link rel="stylesheet" href="assets/css/fee_reports.css?v=<?php echo $feeReportsCssVersion; ?>">
 <?php endif; ?>
 
-<div class="sa-module-page fee-reports-page-wrap" data-tour="reports-container" data-active-report="<?= htmlspecialchars($active_report) ?>">
+<link rel="stylesheet" href="assets/css/finance_workspace.css?v=<?= filemtime(__DIR__ . '/../../assets/css/finance_workspace.css') ?>">
+<div class="sa-module-page finance-workspace fee-reports-page-wrap" data-tour="reports-container" data-active-report="<?= htmlspecialchars($active_report) ?>">
     <?php
     include __DIR__ . '/../fee_reports/header.php';
     ?>

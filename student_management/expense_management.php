@@ -238,7 +238,8 @@ if (!$isAjax): ?>
 
 <?php if (!$isAjax) include('../includes/layout/nav.php'); ?>
 
-<div class="sa-module-page finance-container" data-tour="expense-container">
+<link rel="stylesheet" href="assets/css/finance_workspace.css?v=<?= filemtime(__DIR__ . '/assets/css/finance_workspace.css') ?>">
+<div class="sa-module-page finance-workspace finance-container" data-tour="expense-container">
 
     <!-- Page Header -->
     <?php
@@ -264,8 +265,8 @@ if (!$isAjax): ?>
 
     renderPageHeader([
         'icon' => 'ti ti-receipt',
-        'title' => 'Expense Management',
-        'subtitle' => 'Track institutional operating expenditures, utilities, maintenance, and category analytics',
+        'title' => 'Expense management',
+        'subtitle' => 'Record bills, manage vendors and review spending by category.',
         'actions' => $expenseHeaderActions,
     ]);
     ?>

@@ -15,7 +15,7 @@ $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
                 </h5>
                 <p class="text-muted small mb-0">Opening balances, verified receipts, approved disbursements, and closing funds</p>
             </div>
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex flex-wrap align-items-center gap-2">
                 <label for="daybookDateInput" class="small fw-semibold text-muted mb-0">Reconciliation Date:</label>
                 <input type="date" id="daybookDateInput" class="form-control form-control-sm rounded-pill px-3 shadow-none border daybook-date-filter" 
                        value="<?= htmlspecialchars($filter_date, ENT_QUOTES, 'UTF-8') ?>" data-tour="daybook-date-filter">

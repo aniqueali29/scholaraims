@@ -18,10 +18,11 @@ $canEdit = $ready && $canManage && $account['can_change_packages'];
 $postUrl = $base . 'student_management/student_fee_structure.php';
 ?>
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?= $h(getAssetVersion()) ?>">
-<div class="sa-module-page fee-structure-page">
+<link rel="stylesheet" href="assets/css/finance_workspace.css?v=<?= filemtime(__DIR__ . '/../../assets/css/finance_workspace.css') ?>">
+<div class="sa-module-page finance-workspace fee-structure-page">
     <?php renderPageHeader([
         'icon' => 'fas fa-layer-group',
-        'title' => 'Student Fees & Concessions',
+        'title' => 'Student fees & concessions',
         'subtitle' => 'Review fee contracts, concession decisions, issued charges, and payments.',
     ]); ?>
 

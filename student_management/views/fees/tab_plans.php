@@ -594,10 +594,10 @@ $total_structures = count($structures ?? []);
             <!-- Actionable Empty State -->
             <div class="text-center py-5 fees-empty-state-wrap rounded-4 border bg-white p-4">
                 <div class="mb-3"><i class="fas fa-layer-group text-muted opacity-50 fees-empty-icon" style="font-size: 2.5rem;"></i></div>
-                <h5 class="fw-bold text-dark mb-1">No Academic Fee Packages Yet</h5>
-                <p class="text-secondary small mx-auto mb-3" style="max-width:440px;">Create structured tuition packages and fee breakdowns linked to academic sessions.</p>
+                <h5 class="fw-bold text-dark mb-1">No fee packages yet</h5>
+                <p class="text-secondary small mx-auto mb-3" style="max-width:440px;">Create a package to set fees for an academic session.</p>
                 <button type="button" class="btn btn-fee-primary rounded-pill px-4 py-2" data-fees-action="open-plan-modal">
-                    <i class="fas fa-plus me-1.5"></i>Create Fee Package
+                    <i class="fas fa-plus me-2"></i>Create Fee Package
                 </button>
             </div>
         <?php endif; ?>
@@ -669,7 +669,7 @@ $total_structures = count($structures ?? []);
         <?php else: ?>
             <div class="text-center py-5 fees-empty-state-wrap rounded-4 border bg-white p-4">
                 <div class="mb-3"><i class="fas fa-star text-muted opacity-50 fees-empty-icon" style="font-size: 2.5rem;"></i></div>
-                <h5 class="fw-bold text-dark mb-1">No Concession Policies Yet</h5>
+                <h5 class="fw-bold text-dark mb-1">No concession policies yet</h5>
                 <p class="text-secondary small mx-auto mb-0" style="max-width:440px;">Student concessions are selected on the admission form and applied to the assigned regular fee packages.</p>
             </div>
         <?php endif; ?>
@@ -766,7 +766,7 @@ $total_structures = count($structures ?? []);
                 <h5 class="fw-bold text-dark mb-1">No One-off Templates Configured</h5>
                 <p class="text-secondary small mx-auto mb-3" style="max-width:440px;">Create reusable templates for simple single-amount invoices like certificates, fines, or repeat exam charges.</p>
                 <button type="button" class="btn btn-fee-primary rounded-pill px-4 py-2" data-fees-action="open-structure-modal">
-                    <i class="fas fa-plus me-1.5"></i>One-off Template
+                    <i class="fas fa-plus me-2"></i>One-off Template
                 </button>
             </div>
         <?php endif; ?>
