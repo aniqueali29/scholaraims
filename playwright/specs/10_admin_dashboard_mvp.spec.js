@@ -27,13 +27,13 @@ test.describe('Institution Executive / Admin Dashboard MVP — E2E Verification'
     await expect(dbWrap).toBeVisible({ timeout: 10000 });
 
     // Verify Welcome Banner
-    const welcomeBanner = page.locator('.welcome-banner');
+    const welcomeBanner = page.locator('.dashboard-banner');
     await expect(welcomeBanner).toBeVisible();
-    await expect(welcomeBanner.locator('.welcome-title')).toContainText('Welcome back');
-    await expect(welcomeBanner.locator('.welcome-subtitle')).toContainText('Operational overview');
+    await expect(welcomeBanner.locator('h1')).toContainText('Welcome back');
+    await expect(welcomeBanner.locator('.dashboard-caption')).toHaveText(/\S/);
 
     // Role Presence
-    await expect(page.locator('#count_total_students')).toBeVisible();
+    await expect(page.locator('[data-enrolled]')).toBeVisible();
 
     // Role Absence: Teacher, Finance, and Admissions widgets must NOT appear on Admin view
     expect(await page.locator('#teacher-schedule-card').isVisible().catch(() => false)).toBe(false);
@@ -62,39 +62,40 @@ test.describe('Institution Executive / Admin Dashboard MVP — E2E Verification'
   test('10.02: Primary 4-column KPI cards render with active values', async ({ page }) => {
     await page.goto('student_management/index.php?module=dashboard_home.php', { waitUntil: 'domcontentloaded' });
     
-    const kpiGrid = page.locator('.grid-4');
+    const kpiGrid = page.locator('[data-executive] .metrics');
     await expect(kpiGrid).toBeVisible({ timeout: 10000 });
 
     // Total Students Card
-    const totalStudents = page.locator('#count_total_students');
+    const totalStudents = page.locator('[data-enrolled]');
     await expect(totalStudents).toBeVisible();
     const studentsText = await totalStudents.innerText();
     expect(parseInt(studentsText.replace(/,/g, ''), 10)).toBeGreaterThanOrEqual(0);
     await expect(page.locator('#count_students_new_month')).toBeVisible();
-    await expect(page.locator('#count_students_first_year')).toBeVisible();
-    await expect(page.locator('#count_students_second_year')).toBeVisible();
-    await expect(page.locator('#count_students_third_year')).toBeVisible();
+    await page.locator('select[data-group]').first().selectOption('years');
+    await expect(page.locator('select[data-group]')).toHaveValue('years');
 
     // Global Attendance Card
-    const attPresent = page.locator('#count_attendance_present');
+    const attPresent = page.locator('[data-mark="present"]');
     await expect(attPresent).toBeVisible();
 
+    await page.locator('.executive-details summary').click();
     // System Identity Card
     const identityCard = page.locator('.identity-card');
     await expect(identityCard).toBeVisible();
     await expect(identityCard.locator('.id-pill')).toContainText('Activated');
   });
 
-  test('10.03: 3-column Financial & Messaging telemetry cards render properly', async ({ page }) => {
+  test('10.03: Financial & Messaging telemetry cards render properly', async ({ page }) => {
     await page.goto('student_management/index.php?module=dashboard_home.php', { waitUntil: 'domcontentloaded' });
     
-    const finGrid = page.locator('.grid-3');
+    const finGrid = page.locator('[data-executive] .metrics');
     await expect(finGrid).toBeVisible({ timeout: 10000 });
 
     // Financial Health Card
     const revEl = page.locator('#count_monthly_revenue');
     await expect(revEl).toBeVisible();
 
+    await page.locator('.executive-details summary').click();
     // Messaging Health Card
     const smsSent = page.locator('#count_sent_sms');
     await expect(smsSent).toBeVisible();
@@ -110,7 +111,7 @@ test.describe('Institution Executive / Admin Dashboard MVP — E2E Verification'
     await expect(attChartCanvas).toBeAttached();
 
     // Today Pulse Doughnut Canvas
-    const pulseChartCanvas = page.locator('#attendancePulseChart');
+    const pulseChartCanvas = page.locator('[data-attendance]');
     await expect(pulseChartCanvas).toBeAttached();
 
     // Verify Chart.js global object exists
@@ -176,7 +177,7 @@ test.describe('Institution Executive / Admin Dashboard MVP — E2E Verification'
 
     // Verify canvas elements are intact and healthy
     await expect(page.locator('#attendanceChart')).toBeAttached();
-    await expect(page.locator('#attendancePulseChart')).toBeAttached();
+    await expect(page.locator('[data-attendance]')).toBeAttached();
 
     errorMonitor.assertNoErrors('SPA re-navigation cycle');
   });

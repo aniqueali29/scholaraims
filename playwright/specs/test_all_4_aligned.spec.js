@@ -16,7 +16,7 @@ test('Capture All 4 Aligned Dashboards', async ({ page }) => {
   const views = ['super_admin', 'faculty', 'finance', 'admissions'];
   for (const v of views) {
     await page.goto(`student_management/index.php?module=dashboard_home.php&view=${v}`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('.welcome-banner', { timeout: 10000 });
+    await page.waitForSelector('.dashboard-banner', { timeout: 10000 });
     await page.screenshot({ path: path.join(screenshotDir, `final_${v}_1366x768.png`), fullPage: true });
   }
 });

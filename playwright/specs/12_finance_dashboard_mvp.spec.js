@@ -57,9 +57,9 @@ test.describe('Phase 3 — Finance & Accounts Dashboard MVP', () => {
     expect(view).not.toBe('faculty');
 
     // Role Presence: Finance banner badge, subtitle, and KPI grid
-    const banner = page.locator('.welcome-banner');
+    const banner = page.locator('.dashboard-banner');
     await expect(banner).toBeVisible();
-    await expect(banner.locator('.welcome-subtitle')).toContainText('Collections, receivables');
+    await expect(banner.locator('.dashboard-caption')).toContainText('Collections, receivables');
     await expect(page.locator('#finance-kpi-grid')).toBeVisible();
 
     // Role Absence: Admin attendance chart, Teacher schedule, and Admissions pipeline must NOT appear
@@ -68,7 +68,7 @@ test.describe('Phase 3 — Finance & Accounts Dashboard MVP', () => {
     expect(await page.locator('#teacher-schedule-card').isVisible().catch(() => false)).toBe(false);
     expect(await page.locator('#teacher-homework-card').isVisible().catch(() => false)).toBe(false);
     expect(await page.locator('#admissions-pipeline-card').isVisible().catch(() => false)).toBe(false);
-    await expect(page.locator('.dash-view-switcher')).toHaveCount(0);
+    await expect(page.locator('.dashboard-banner .tabs')).toHaveCount(0);
     await expect(page.locator('[data-module="dashboard_home.php?view=admissions"]')).toHaveCount(0);
   });
 

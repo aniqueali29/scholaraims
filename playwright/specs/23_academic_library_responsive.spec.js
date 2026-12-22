@@ -65,7 +65,7 @@ test.describe('Phase 3.3 — Academic and Library responsive layouts', () => {
       await expect(page.locator('[data-dashboard-view="library"]')).toBeVisible({ timeout: 15000 });
       await expect(page.locator('.library-dashboard-kpi')).toHaveCount(6);
       await expect(page.locator('.library-dashboard-panel')).toHaveCount(3);
-      await expect(page.locator('.dash-view-pill.active')).toContainText('Library');
+      await expect(page.locator('.dashboard-banner [aria-current="page"]')).toContainText('Library');
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 
       if (width === 320) {

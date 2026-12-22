@@ -48,9 +48,9 @@ test.describe('Teacher / Faculty Dashboard MVP — Phase 2 E2E Verification', ()
     expect(dashView).toBe('faculty');
 
     // Role Presence: Faculty badge, subtitle, and schedule card
-    const banner = page.locator('.welcome-banner');
+    const banner = page.locator('.dashboard-banner');
     await expect(banner).toBeVisible();
-    await expect(banner.locator('.welcome-subtitle')).toContainText('classes, grading');
+    await expect(banner.locator('.dashboard-caption')).toContainText('classes, grading');
     await expect(page.locator('#count_today_classes')).toBeVisible();
 
     // Admin-exclusive widgets must NOT appear for teachers
@@ -62,7 +62,7 @@ test.describe('Teacher / Faculty Dashboard MVP — Phase 2 E2E Verification', ()
     expect(await page.locator('#finance-defaulters-card').isVisible().catch(() => false)).toBe(false);
     expect(await page.locator('#financeCollectionChart').isVisible().catch(() => false)).toBe(false);
     expect(await page.locator('#admissions-pipeline-card').isVisible().catch(() => false)).toBe(false);
-    await expect(page.locator('.dash-view-switcher')).toHaveCount(0);
+    await expect(page.locator('.dashboard-banner .tabs')).toHaveCount(0);
     await expect(page.locator('[data-module="dashboard_home.php?view=finance"]')).toHaveCount(0);
     await expect(page.locator('[data-module="dashboard_home.php?view=admissions"]')).toHaveCount(0);
 

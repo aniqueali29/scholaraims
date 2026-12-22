@@ -67,9 +67,8 @@ $checks = [
         && str_contains($pageLoaderCss, '@media (max-width: 430px)'),
     'router renders only registered page-owned loaders' => str_contains($router, 'window.SAPageLoaders.show(fileUrl, moduleContent)')
         && str_contains($router, 'if (!hasPageLoader)'),
-    'finance dashboard owns its four-card and analytics loader' => str_contains($pageLoaders, 'function financeDashboardLoader()')
-        && str_contains($pageLoaders, 'sa-finance-dashboard-loader-hero-grid')
-        && str_contains($pageLoaders, 'sa-finance-dashboard-loader-analytics'),
+    'finance routes share the dashboard skeleton' => str_contains($pageLoaders, 'finance_dashboard: dashboardHomeLoader')
+        && str_contains($pageLoaders, 'finance: desk ?'),
     'fee management owns its segmented workspace loader' => str_contains($pageLoaders, 'function feeManagementLoader()')
         && str_contains($pageLoaders, 'sa-fee-management-loader-subnav')
         && str_contains($pageLoaders, 'sa-fee-management-loader-table'),
@@ -81,10 +80,8 @@ $checks = [
         && str_contains($pageLoaders, 'sa-attendance-records-loader-kpis')
         && str_contains($pageLoaders, 'sa-attendance-records-loader-workspace')
         && str_contains($pageLoaders, 'sa-attendance-records-loader-table'),
-    'examination dashboard owns its hero workflow and result loader' => str_contains($pageLoaders, 'function examinationDashboardLoader()')
-        && str_contains($pageLoaders, 'sa-examination-dashboard-loader-hero')
-        && str_contains($pageLoaders, 'sa-examination-dashboard-loader-kpis')
-        && str_contains($pageLoaders, 'sa-examination-dashboard-loader-results'),
+    'examination dashboard has tools and registration panels' => str_contains($pageLoaders, 'examination_dashboard: dashboardHomeLoader')
+        && str_contains($pageLoaders, 'examinations: [list, list]'),
     'expense management owns its filters analytics and register loader' => str_contains($pageLoaders, 'function expenseManagementLoader()')
         && str_contains($pageLoaders, 'sa-expense-loader-filters')
         && str_contains($pageLoaders, 'sa-expense-loader-analytics')
@@ -255,10 +252,9 @@ $checks = [
         && str_contains($shellJs, 'showPerformanceAnalyticsRows: function')
         && str_contains($performanceJs, 'window.SAOperationalLoaders.showPerformanceAnalyticsRows(body)')
         && str_contains($performanceJs, 'window.SAOperationalLoaders.hideTableRows(body)'),
-    'main dashboard owns its role-aware hero KPI and panel loader' => str_contains($pageLoaders, 'function dashboardHomeLoader(moduleUrl)')
-        && str_contains($pageLoaders, "view === 'admissions' ? 6 : 4")
-        && str_contains($pageLoaders, 'sa-dashboard-loader-hero')
-        && str_contains($pageLoaders, 'sa-dashboard-loader-panels'),
+    'dashboard follows account views and workspace layout' => str_contains($pageLoaders, 'config.defaultView')
+        && str_contains($pageLoaders, 'allowed.includes(key)')
+        && str_contains($pageLoaderCss, '.sa-dashboard-home-loader .dash-panels'),
     'my approvals owns its summary tabs search and eight-column queue loader' => str_contains($pageLoaders, 'function approvalsLoader()')
         && str_contains($pageLoaders, 'sa-approvals-loader-toolbar')
         && str_contains($pageLoaders, 'sa-approvals-loader-table-head')

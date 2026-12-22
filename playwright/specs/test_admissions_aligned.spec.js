@@ -14,7 +14,7 @@ test('Capture Admissions Aligned Dashboard', async ({ page }) => {
   await auth.login(creds.admin.email, creds.admin.password);
 
   await page.goto('student_management/index.php?module=dashboard_home.php&view=admissions', { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('.welcome-banner', { timeout: 10000 });
+  await page.waitForSelector('.dashboard-banner', { timeout: 10000 });
 
   await page.screenshot({ path: path.join(screenshotDir, 'admissions_equal_1366x768.png'), fullPage: true });
 });

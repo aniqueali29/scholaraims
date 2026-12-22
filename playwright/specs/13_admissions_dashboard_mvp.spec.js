@@ -19,11 +19,11 @@ test.describe('Admissions operational dashboard', () => {
     await page.goto('student_management/index.php?module=dashboard_home.php', { waitUntil: 'domcontentloaded' });
     const dashboard = page.locator('[data-dashboard-view="admissions"]');
     await expect(dashboard).toBeVisible({ timeout: 10000 });
-    await expect(page.locator('.welcome-subtitle')).toContainText('Seat reservations, fee readiness');
+    await expect(page.locator('.dashboard-caption')).toContainText('Seat reservations, fee readiness');
     await expect(page.locator('#admissions-kpi-grid')).toBeVisible();
     await expect(page.locator('#finance-defaulters-card')).toHaveCount(0);
     await expect(page.locator('#teacher-schedule-card')).toHaveCount(0);
-    await expect(page.locator('.dash-view-switcher')).toHaveCount(0);
+    await expect(page.locator('.dashboard-banner .tabs')).toHaveCount(0);
     await expect(page.locator('[data-module="dashboard_home.php?view=finance"]')).toHaveCount(0);
     await expect(page.locator('[data-module="dashboard_home.php?view=admissions"]')).toHaveCount(1);
   });
@@ -143,6 +143,6 @@ test.describe('Admissions operational dashboard', () => {
   test('13.10: admissions user cannot switch to an unauthorized dashboard view', async ({ page }) => {
     await page.goto('student_management/index.php?module=dashboard_home.php&view=super_admin', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-dashboard-view="admissions"]')).toBeVisible({ timeout: 10000 });
-    await expect(page.locator('.dash-view-switcher')).toHaveCount(0);
+    await expect(page.locator('.dashboard-banner .tabs')).toHaveCount(0);
   });
 });
