@@ -7,11 +7,6 @@
  * - $sms_settings: array
  */
 ?>
-<!-- Persistent Floating Action Button -->
-<button class="floating-add-btn" data-bs-toggle="modal" data-bs-target="#newAnnouncementModal" title="Create New Post">
-    <i class="fas fa-plus"></i>
-</button>
-
 <!-- Premium Modal -->
 <div class="modal fade" id="newAnnouncementModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered announcement-dialog">

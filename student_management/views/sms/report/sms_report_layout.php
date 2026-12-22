@@ -18,17 +18,19 @@ if (!$phone && !$student_id && !$user_id && empty($person_email)) {
         <link rel="stylesheet" href="assets/vendors/tabler-icons/tabler-icons.min.css">
         <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
         <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
-        <link rel="stylesheet" href="assets/css/sms_report.css?v=<?php echo getAssetVersion(); ?>">
+        <link rel="stylesheet" href="assets/css/sms_report.css?v=<?= filemtime(dirname(__DIR__, 3) . '/assets/css/sms_report.css') ?>">
+<link rel="stylesheet" href="assets/css/communication_pages.css?v=<?= filemtime(dirname(__DIR__, 3) . '/assets/css/communication_pages.css') ?>">
     </head>
     <body>
         <?php include('../includes/layout/nav.php'); ?>
     <?php else: ?>
-        <link rel="stylesheet" href="assets/css/sms_report.css?v=<?php echo getAssetVersion(); ?>">
+        <link rel="stylesheet" href="assets/css/sms_report.css?v=<?= filemtime(dirname(__DIR__, 3) . '/assets/css/sms_report.css') ?>">
+<link rel="stylesheet" href="assets/css/communication_pages.css?v=<?= filemtime(dirname(__DIR__, 3) . '/assets/css/communication_pages.css') ?>">
     <?php endif; ?>
 
     <?php include(__DIR__ . '/search_landing.php'); ?>
 
-    <script nonce="<?php echo CSP_NONCE; ?>" src="assets/js/sms_report.js?v=<?php echo getAssetVersion(); ?>"></script>
+    <script nonce="<?php echo CSP_NONCE; ?>" src="assets/js/sms_report.js?v=<?= filemtime(dirname(__DIR__, 3) . '/assets/js/sms_report.js') ?>"></script>
     <?php if (!$isAjax): ?>
         <script src="assets/vendors/bootstrap/js/bootstrap.bundle.min.js"></script>
     </body>
@@ -48,15 +50,18 @@ if (!$isAjax): ?>
     <link rel="stylesheet" href="assets/vendors/tabler-icons/tabler-icons.min.css">
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
-    <link rel="stylesheet" href="assets/css/sms_report.css?v=<?php echo getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/sms_report.css?v=<?= filemtime(dirname(__DIR__, 3) . '/assets/css/sms_report.css') ?>">
+<link rel="stylesheet" href="assets/css/communication_pages.css?v=<?= filemtime(dirname(__DIR__, 3) . '/assets/css/communication_pages.css') ?>">
 </head>
 <body>
     <?php include('../includes/layout/nav.php'); ?>
 <?php else: ?>
-    <link rel="stylesheet" href="assets/css/sms_report.css?v=<?php echo getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/sms_report.css?v=<?= filemtime(dirname(__DIR__, 3) . '/assets/css/sms_report.css') ?>">
+<link rel="stylesheet" href="assets/css/communication_pages.css?v=<?= filemtime(dirname(__DIR__, 3) . '/assets/css/communication_pages.css') ?>">
 <?php endif; ?>
 
-<div class="sa-module-page sms-report-container">
+<div class="sa-module-page comm-page sms-report-container comm-history">
+    <header class="comm-heading"><div><h2>Communication logs</h2></div><button type="button" class="comm-primary js-btn-load-module" data-module="sms_report.php"><i class="ti ti-search"></i>Change recipient</button></header>
     <!-- Recipient Profile Header Partial -->
     <?php include(__DIR__ . '/recipient_card.php'); ?>
 
@@ -64,7 +69,7 @@ if (!$isAjax): ?>
     <?php include(__DIR__ . '/timeline.php'); ?>
 </div>
 
-<script nonce="<?php echo CSP_NONCE; ?>" src="assets/js/sms_report.js?v=<?php echo getAssetVersion(); ?>"></script>
+<script nonce="<?php echo CSP_NONCE; ?>" src="assets/js/sms_report.js?v=<?= filemtime(dirname(__DIR__, 3) . '/assets/js/sms_report.js') ?>"></script>
 
 <?php if (!$isAjax): ?>
     <script src="assets/vendors/bootstrap/js/bootstrap.bundle.min.js"></script>

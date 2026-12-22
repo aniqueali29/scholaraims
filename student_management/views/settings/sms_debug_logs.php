@@ -15,7 +15,7 @@ $total_count = (int)($total_count ?? 0);
                 Queue &amp; Delivery History
             </h6>
             <div class="ec-tabs" role="tablist" aria-label="SMS record filters">
-                <button type="button" class="ec-tab active" data-sms-status-filter="" aria-selected="true">All Messages</button>
+                <button type="button" class="ec-tab active" data-sms-status-filter="" aria-selected="true">All</button>
                 <button type="button" class="ec-tab" data-sms-status-filter="failed" aria-selected="false">Failed</button>
                 <button type="button" class="ec-tab" data-sms-status-filter="sent" aria-selected="false">Sent</button>
                 <button type="button" class="ec-tab" data-sms-status-filter="pending" aria-selected="false">Pending</button>
@@ -26,7 +26,7 @@ $total_count = (int)($total_count ?? 0);
         <div class="sms-search-dock ec-toolbar">
             <!-- Search Input -->
             <div class="sms-search-wrap">
-                <input type="search" id="smsQueueSearch" class="sms-search-input ec-input ec-search-input" placeholder="Search records">
+                <input type="search" id="smsQueueSearch" class="sms-search-input ec-input ec-search-input" aria-label="Search current SMS page" placeholder="Search this page">
             </div>
 
             <select id="smsPageSize" class="ec-input ec-page-size" aria-label="Records per page">
@@ -79,7 +79,7 @@ $total_count = (int)($total_count ?? 0);
                             $proc    = $msg['processed_at'] ? date('d M Y, H:i', strtotime($msg['processed_at'])) : '—';
                             $mid     = (int)$msg['id'];
                         ?>
-                        <tr class="sms-table-row" data-msg-id="<?= $mid ?>" data-status="<?= $status ?>" data-search-content="<?= strtolower($name . ' ' . $phone . ' ' . $rawMsg . ' ' . $mid . ' ' . $src) ?>">
+                        <tr class="sms-table-row" data-msg-id="<?= $mid ?>" data-status="<?= $status ?>" data-search-content="<?= strtolower($name . ' ' . $phone . ' ' . $fullMsg . ' ' . $mid . ' ' . $src) ?>">
                             <td class="ec-col-type" data-label="Type">
                                 SMS
                                 <div class="ec-meta">#<?= $mid ?></div>
@@ -106,7 +106,7 @@ $total_count = (int)($total_count ?? 0);
                             <td class="ec-col-date" data-label="Created"><?= $created ?></td>
                             <td class="ec-col-date" data-label="Processed"><?= $proc ?></td>
                             <td class="ec-col-action" data-label="Action">
-                                <?php if ($status === 'failed' || $status === 'pending'): ?>
+                                <?php if ($canManageSms && $status === 'failed'): ?>
                                         <form method="POST" class="d-inline js-sms-action-form">
                                             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token ?? '', ENT_QUOTES, 'UTF-8') ?>">
                                             <input type="hidden" name="action" value="requeue">
