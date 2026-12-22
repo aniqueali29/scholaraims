@@ -1,15 +1,12 @@
-<?php
-/**
- * View Partial: System Backups Header
- */
-require_once __DIR__ . '/../../layout/page_header.php';
-
-ob_start();
-?>
+<header class="backup-heading">
+    <div>
+        <h2>System backups</h2>
+        <p>Schedule daily backups, manage cloud storage and recover your data.</p>
+    </div>
 <div class="backup-header-actions">
     <div class="dropdown backup-tools-dropdown">
-        <button type="button" class="btn btn-outline-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm dropdown-toggle" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false" style="min-width: 140px;">
-            <i class="ti ti-tool me-2"></i>Backup Tools
+        <button type="button" class="btn btn-outline-primary text-nowrap dropdown-toggle" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false">
+            <i class="ti ti-tool me-2"></i>Backup tools
         </button>
         <ul class="dropdown-menu dropdown-menu-end shadow-sm backup-tools-menu">
             <li>
@@ -34,17 +31,9 @@ ob_start();
         </ul>
     </div>
     <input type="file" class="d-none js-upload-backup-input" accept=".slbackup">
-    <button type="button" class="btn btn-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm js-trigger-backup backup-primary-btn backup-run-btn" style="min-width: 120px;">
+    <button type="button" class="btn btn-primary text-nowrap js-trigger-backup backup-primary-btn backup-run-btn">
         <i class="ti ti-player-play me-2" id="backup-icon"></i>
-        <span id="backup-btn-text">Backup Now</span>
+        <span id="backup-btn-text">Back up now</span>
     </button>
 </div>
-<?php
-$backupHeaderActions = ob_get_clean();
-
-renderPageHeader([
-    'icon' => 'ti ti-database-export',
-    'title' => 'System Backups & Recovery',
-    'subtitle' => 'Automated database snapshots, media archives, and cloud disaster recovery',
-    'actions' => $backupHeaderActions,
-]);
+</header>

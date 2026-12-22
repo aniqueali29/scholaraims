@@ -29,9 +29,10 @@ function renderStaffHeaderForTest(string $headerPath, array $filtersInput): stri
     $filter_counts = [
         'status' => ['active' => 7, 'all' => 10, 'inactive' => 2, 'left' => 1],
         'role' => ['all' => 7, 'teacher' => 4, 'accountant' => 3],
-        'dept' => ['all' => 7],
+        'dept' => ['all' => 7, 'none' => 3],
+        'staff_department' => ['all' => 7, -1 => 7],
         'tech' => [],
-        'designation' => ['all' => 7, 'lab assistant' => 5, 'assistant librarian' => 2],
+        'designation' => ['all' => 7, 'title:lab assistant' => 3, 'title:assistant librarian' => 2, 'title:former title' => 1, 'title:' => 1],
     ];
 
     ob_start();
@@ -126,6 +127,12 @@ $designationHtml = renderStaffHeaderForTest($headerPath, [
     'status' => 'active',
     'designation' => 'Assistant Librarian',
 ]);
+
+foreach (['No active department (7)', 'No active program (3)', 'Assistant Librarian (2)', 'Former Title (1)', 'No designation (1)'] as $expected) {
+    if (!str_contains($designationHtml, $expected)) {
+        throw new RuntimeException("Missing staff filter count: $expected");
+    }
+}
 
 if (!str_contains($designationHtml, 'id="designationFilter"')) {
     echo "[FAIL] Header missing designation filter selector.\n";

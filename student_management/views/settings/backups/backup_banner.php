@@ -12,16 +12,16 @@
                 </div>
                 <div>
                     <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
-                        <span class="fw-bold text-dark backup-section-title"><?= $isProtected ? 'System Protection Active' : 'System Protection Alert' ?></span>
+                        <span class="fw-bold text-dark backup-section-title">Scheduled backups</span>
                         <span class="badge rounded-pill px-3 py-1 backup-small-badge <?= $isProtected ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning' ?>">
-                            <?= $isProtected ? '● Scheduled Backup Healthy' : '● Action Required' ?>
+                            <?= htmlspecialchars($scheduleLabel) ?>
                         </span>
                     </div>
                     <p class="text-muted mb-0 backup-helper-text"><?= htmlspecialchars($protectionMessage ?? '') ?></p>
                 </div>
             </div>
             <div class="text-md-end">
-                <div class="text-muted text-uppercase fw-semibold mb-1 backup-kicker">Latest Scheduled Run</div>
+                <div class="text-muted fw-semibold mb-1 backup-kicker">Last scheduled run</div>
                 <div class="fw-bold text-dark backup-last-run"><?= $lastBackupTime ?></div>
             </div>
         </div>

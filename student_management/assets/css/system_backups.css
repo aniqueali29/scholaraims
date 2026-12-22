@@ -2,23 +2,23 @@
  * ScholarAIMS System Backups & Disaster Recovery Stylesheet
  */
 
-.bg-primary-subtle { background-color: #f1f0ff !important; color: #4b49ac !important; }
-.bg-success-subtle { background-color: #e8fbed !important; color: #166534 !important; }
-.bg-danger-subtle { background-color: #fef2f2 !important; color: #991b1b !important; }
-.bg-warning-subtle { background-color: #fffbeb !important; color: #92400e !important; }
-.bg-light-subtle { background-color: #f8fafc !important; }
-.text-primary { color: #4b49ac !important; }
-.btn-primary { background-color: #4b49ac; border-color: #4b49ac; }
-.btn-primary:hover { background-color: #3f3e91; border-color: #3f3e91; }
-.backup-primary-text { color: #4b49ac; }
+.backup-page .bg-primary-subtle { background-color: #f1f0ff !important; color: #3056d5 !important; }
+.backup-page .bg-success-subtle { background-color: #e8fbed !important; color: #166534 !important; }
+.backup-page .bg-danger-subtle { background-color: #fef2f2 !important; color: #991b1b !important; }
+.backup-page .bg-warning-subtle { background-color: #fffbeb !important; color: #92400e !important; }
+.backup-page .bg-light-subtle { background-color: #f8fafc !important; }
+.backup-page .text-primary { color: #3056d5 !important; }
+.backup-page .btn-primary { background-color: #3056d5; border-color: #3056d5; }
+.backup-page .btn-primary:hover { background-color: #2446bc; border-color: #2446bc; }
+.backup-primary-text { color: #3056d5; }
 .backup-danger-text { color: #dc3545; }
 .backup-card { border-radius: 16px; background: #fff; }
 .backup-toolbar-btn { border-radius: 10px; font-weight: 600; height: 42px; font-size: 0.875rem; }
 .backup-run-btn { min-width: 150px; }
-.backup-primary-btn { background: #4b49ac !important; border-color: #4b49ac !important; color: #fff !important; }
-.backup-status-icon { width: 64px; height: 64px; }
-.backup-status-glyph { font-size: 2rem; }
-.backup-section-title { font-size: 0.95rem; }
+.backup-primary-btn { background: #3056d5 !important; border-color: #3056d5 !important; color: #fff !important; }
+.backup-status-icon { width: 42px; height: 42px; }
+.backup-status-glyph { font-size: 1.4rem; }
+.backup-section-title { font-size: 1.05rem; }
 .backup-small-badge,
 .backup-drive-connected,
 .backup-drive-disconnected,
@@ -43,7 +43,7 @@
 .backup-meta-text { font-size: 0.78rem; }
 .backup-small-btn { border-radius: 8px; font-size: 0.78rem; }
 .backup-small-btn { display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; }
-.backup-connect-btn { border-radius: 10px; font-weight: 600; font-size: 0.85rem; background: #4b49ac; color: #fff; border: none; height: 40px; }
+.backup-connect-btn { border-radius: 10px; font-weight: 600; font-size: 0.85rem; background: #3056d5; color: #fff; border: none; height: 40px; }
 .backup-primary-btn:hover,
 .backup-primary-btn:focus,
 .backup-primary-btn:active,
@@ -52,7 +52,7 @@
 .backup-save-btn:active,
 .backup-connect-btn:hover,
 .backup-connect-btn:focus,
-.backup-connect-btn:active { background: #3f3d99 !important; color: #fff !important; border-color: #3f3d99 !important; box-shadow: 0 10px 22px rgba(75, 73, 172, 0.22); }
+.backup-connect-btn:active { background: #2446bc !important; color: #fff !important; border-color: #2446bc !important; box-shadow: 0 10px 22px rgba(75, 73, 172, 0.22); }
 .backup-icon-btn { border-radius: 10px; }
 .backup-icon-btn:hover,
 .backup-icon-btn:focus,
@@ -76,24 +76,65 @@
 .backup-oauth-uri { display: block; color: #0f172a; background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; font-size: 0.72rem; white-space: normal; overflow-wrap: anywhere; }
 .backup-oauth-help { color: #64748b; font-size: 0.72rem; margin-top: 6px; }
 .backup-settings-icon-wrap { width: 50px; height: 50px; background: #ede7f6; }
-.backup-settings-icon { color: #4b49ac; font-size: 1.6rem; }
-.backup-smart-badge { background: #ede7f6; color: #4b49ac; }
+.backup-settings-icon { color: #3056d5; font-size: 1.6rem; }
+.backup-smart-badge { background: #ede7f6; color: #3056d5; }
 .backup-form-label { font-size: 0.78rem; color: #64748b; }
 .backup-select { border-radius: 10px; font-size: 0.85rem; border-color: #e2e8f0; }
 .backup-time-input { height: 46px; }
 .backup-time-help { margin-top: 6px; color: #64748b; font-size: 0.72rem; }
 .backup-switch-label { font-size: 0.85rem; }
-.backup-save-btn { border-radius: 10px; background: #4b49ac; color: #fff; border: none; font-size: 0.85rem; font-weight: 600; height: 38px; }
+.backup-save-btn { border-radius: 10px; background: #3056d5; color: #fff; border: none; font-size: 0.85rem; font-weight: 600; height: 38px; }
 .backup-console-card { overflow: hidden; max-width: 100%; border-radius: 16px; }
 .backup-header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; max-width: 100%; overflow: visible; }
 .backup-tools-menu { z-index: 2050; }
 .backup-tools-menu.backup-tools-menu-portal { position: fixed !important; right: auto !important; bottom: auto !important; margin: 0 !important; transform: none !important; }
 .backup-console-header { border-radius: 16px 16px 0 0; border-bottom: 1px solid #f1f5f9; }
-.backup-tabs,
 .backup-log-search { background: #f1f5f9; }
-.backup-tabs { box-sizing: border-box; }
+.backup-tabs { box-sizing: border-box; background: transparent; }
+.backup-tabs .backup-tab-btn {
+    background: transparent !important;
+    border-radius: 0 !important;
+    border-bottom: 3px solid transparent;
+    color: #536580;
+    font-size: .9rem;
+    padding: .65rem .4rem;
+}
+.backup-tabs .backup-tab-btn:is(.active,:hover) { color: #3056d5; border-bottom-color: currentColor; }
+.backup-tab-btn .badge { background: #edf1f8; color: #536580; }
+.backup-tab-btn.active .badge { background: #e5edff; color: #254dcf; }
+.backup-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-bottom: 20px;
+}
+.backup-heading h2 { font-size: 1.8rem; font-weight: 700; margin: 0 0 4px; color: #182942; }
+.backup-heading p { margin: 0; color: #60728d; }
+.backup-page .card { border: 1px solid #e1e8f3 !important; box-shadow: 0 2px 5px #20335c06 !important; }
+.backup-page .backup-card-footerline { gap: 10px; flex-wrap: wrap; }
+.backup-settings-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px; }
+@media (max-width: 991.98px) {
+    .backup-settings-grid { grid-template-columns: minmax(0,1fr); }
+}
+.backup-drive-account { overflow-wrap: anywhere; }
+.backup-header-actions .btn, .backup-page .backup-save-btn { min-height: 40px; border-radius: 9px; font-size: .86rem; font-weight: 600; padding: 8px 15px; }
+.backup-page .backup-select { min-height: 42px; border-radius: 10px; }
+.backup-page .backup-th { font-size: .81rem; font-weight: 600; }
+.backup-page .backup-file-name { white-space: normal; overflow-wrap: anywhere; font-family: inherit !important; }
+.backup-console-header > div { flex-wrap: wrap; }
+.backup-page .backup-search-input { min-width: 0; }
+@media(max-width: 575px) {
+    .backup-heading h2 { font-size: 1.5rem; }
+    .backup-header-actions { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+    .backup-header-actions .btn { min-width: 0; width: 100%; padding-inline: 4px; font-size: .78rem; }
+    .backup-tabs .backup-tab-btn { width: 100%; padding-inline: 0; font-size: .78rem; }
+    .backup-tabs i { display: none; }
+    .backup-card .backup-section-title { font-size: .95rem; }
+}
 .backup-tab-btn { padding: 0.3rem 0.9rem; font-size: 0.8rem; }
-.backup-tab-badge-active { font-size: 0.68rem; background: #4b49ac; color: #fff; }
+.backup-tab-badge-active { font-size: 0.68rem; background: #3056d5; color: #fff; }
 .backup-tab-badge-muted { font-size: 0.68rem; background: #e2e8f0; color: #64748b; }
 .backup-console-tools { min-width: 0; }
 .backup-log-search {
@@ -153,7 +194,7 @@
 .backup-progress-label { font-size: 11px; }
 .backup-modal-card { border-radius: 16px; }
 .backup-progress-modal-card { border-radius: 20px; overflow: hidden; }
-.backup-modal-icon-wrap { width: 64px; height: 64px; }
+.backup-modal-icon-wrap { width: 42px; height: 42px; }
 .backup-progress-track { height: 10px; border-radius: 10px; background-color: #e2e8f0; }
 .backup-progress-bar { transition: width 0.3s ease; border-radius: 10px; }
 .backup-step-box { border: 1px solid #e2e8f0; }

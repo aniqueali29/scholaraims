@@ -194,8 +194,8 @@
     return '<div class="sa-module-page sa-system-backups-loader" role="status" aria-live="polite" aria-label="Loading System Backups">' +
       '<div class="sa-backups-loader-header"><div>' + block('is-title') + block('is-subtitle') + '</div><div>' + block('is-action').repeat(2) + '</div></div>' +
       '<section class="sa-backups-loader-banner">' + block('is-icon') + '<div>' + block('is-section-title') + block('is-context') + '</div><div>' + block('is-label') + block('is-value') + '</div></section>' +
-      '<div class="sa-backups-loader-cards">' + ('<article><div class="sa-backups-loader-card-head">' + block('is-icon') + block('is-section-title') + block('is-badge') + '</div>' + block('is-context').repeat(3) + '<div class="sa-backups-loader-card-foot">' + block('is-control') + block('is-button') + '</div></article>').repeat(2) + '</div>' +
-      '<section class="sa-backups-loader-console"><div class="sa-backups-loader-console-head">' + block('is-section-title') + block('is-tab').repeat(2) + block('is-search') + block('is-button') + '</div><div class="sa-backups-loader-table-head">' + block().repeat(7) + '</div>' + ('<div class="sa-backups-loader-row">' + block().repeat(7) + '</div>').repeat(5) + '</section>' +
+      '<div class="sa-backups-loader-cards">' + ['drive', 'schedule'].map(kind => '<article><div class="sa-backups-loader-card-head">' + block('is-icon') + block('is-section-title') + block('is-badge') + '</div>' + (kind === 'drive' ? block('is-context').repeat(2) + block('is-meter') : '<div class="sa-backups-loader-fields">' + block('is-control').repeat(2) + '</div>') + '<div class="sa-backups-loader-card-foot">' + block('is-control') + block('is-button') + '</div></article>').join('') + '</div>' +
+      '<section class="sa-backups-loader-console"><div class="sa-backups-loader-console-head">' + block('is-tab').repeat(2) + block('is-search') + block('is-button') + '</div><div class="sa-backups-loader-table-head">' + block().repeat(7) + '</div>' + ('<div class="sa-backups-loader-row">' + block().repeat(7) + '</div>').repeat(5) + '</section>' +
       '<span class="visually-hidden">Loading backup health and archives...</span></div>';
   }
 
@@ -618,8 +618,12 @@
   }
 
   function staffManagementLoader() {
-    var row = '<div class="sa-staff-management-loader-row"><div>' + block('is-avatar') + '<span class="sa-staff-management-loader-identity">' + block('is-name') + block('is-context') + block('is-context') + '</span></div><div>' + block('is-pill') + block('is-status') + '</div>' + block('is-name') + '<div>' + block('is-chip').repeat(3) + '</div><div>' + block('is-name') + block('is-context') + '</div><div>' + block('is-context') + '</div>' + block('is-action') + '</div>';
-    return '<div class="sa-module-page sa-staff-management-loader" role="status" aria-live="polite" aria-label="Loading Staff Management"><header class="sa-staff-management-loader-header"><div>' + block('is-title') + block('is-subtitle') + '</div><div>' + block('is-control').repeat(4) + block('is-search') + '</div></header><section class="sa-staff-management-loader-table"><div class="sa-staff-management-loader-head">' + block().repeat(7) + '</div>' + row.repeat(7) + '<div class="sa-staff-management-loader-pagination">' + block('is-context') + block('is-pages') + '</div></section><span class="visually-hidden">Loading staff directory...</span></div>';
+    var row = '<div class="sa-staff-management-loader-row"><div>' + block('is-avatar') + '<span class="sa-staff-management-loader-identity">' + block('is-name') + block('is-context') + block('is-context') + '</span></div><div>' + block('is-pill') + block('is-status') + '</div>' + block('is-name').repeat(2) + '<div>' + block('is-chip').repeat(3) + '</div><div>' + block('is-name') + block('is-context') + '</div><div>' + block('is-context') + '</div>' + block('is-action') + '</div>';
+    return '<div class="sa-module-page sa-staff-management-loader" role="status" aria-live="polite" aria-label="Loading Staff Management"><header class="sa-staff-management-loader-header"><div>' + block('is-title') + block('is-subtitle') + '</div>' + block('is-add') + '</header>' +
+      '<div class="sa-staff-summary">' + ('<article>' + block('is-icon') + '<div>' + block('is-label') + block('is-total') + '</div></article>').repeat(4) + '</div>' +
+      '<div class="sa-staff-toolbar">' + block('is-icon') + block('is-heading') + block('is-search') + '</div>' +
+      '<div class="sa-staff-filters">' + block('is-control').repeat(6) + '</div>' +
+      '<section class="sa-staff-management-loader-table"><div class="sa-staff-management-loader-head">' + block().repeat(8) + '</div>' + row.repeat(7) + '<div class="sa-staff-management-loader-pagination">' + block('is-context') + block('is-pages') + '</div></section><span class="visually-hidden">Loading staff directory...</span></div>';
   }
 
   function licenseStatusLoader() {

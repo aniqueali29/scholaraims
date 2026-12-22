@@ -1,6 +1,6 @@
 <?php
 /**
- * View Partial: System Backups Console Table (Archives + Audit Logs)
+ * View Partial: System Backups Console Table (Archives + Audit log)
  */
 $activeTab = in_array(($activeTab ?? 'archives'), ['archives', 'audit'], true) ? $activeTab : 'archives';
 $archiveLastId = (int)($archiveLastId ?? 0);
@@ -17,26 +17,25 @@ $searchQuery = $search !== '' ? '&search=' . rawurlencode($search) : '';
     <div class="card-header bg-white py-3 px-4 backup-console-header">
         <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
             <div class="d-flex align-items-center gap-3 flex-wrap backup-console-nav">
-                <span class="fw-bold text-dark backup-section-title">Backup Console</span>
-                <ul class="nav p-1 rounded-pill gap-1 backup-tabs" id="backupConsoleTabs" role="tablist">
+                <ul class="nav gap-2 backup-tabs" id="backupConsoleTabs" role="tablist">
                     <li class="nav-item" role="presentation">
                         <button class="nav-link <?= $activeTab === 'archives' ? 'active' : '' ?> rounded-pill fw-semibold text-nowrap backup-tab-btn" id="tab-archives" data-bs-toggle="pill" data-bs-target="#pane-archives" type="button" role="tab" aria-selected="<?= $activeTab === 'archives' ? 'true' : 'false' ?>">
-                            <i class="ti ti-archive me-1"></i>Backup Archives
-                            <span class="badge rounded-pill ms-1 backup-tab-badge-active"><?= count($archiveJobs) ?></span>
+                            <i class="ti ti-archive me-1"></i>Archives
+                            <span class="badge rounded-pill ms-1 backup-tab-badge-active"><?= count($archiveJobs) ?><?= $archiveHasNext ? '+' : '' ?></span>
                         </button>
                     </li>
                     <li class="nav-item" role="presentation">
                         <button class="nav-link <?= $activeTab === 'audit' ? 'active' : '' ?> rounded-pill fw-semibold text-nowrap backup-tab-btn" id="tab-audit" data-bs-toggle="pill" data-bs-target="#pane-audit" type="button" role="tab" aria-selected="<?= $activeTab === 'audit' ? 'true' : 'false' ?>">
-                            <i class="ti ti-history me-1"></i>Audit Logs
-                            <span class="badge rounded-pill ms-1 backup-tab-badge-muted"><?= count($auditJobs) ?></span>
+                            <i class="ti ti-history me-1"></i>Audit log
+                            <span class="badge rounded-pill ms-1 backup-tab-badge-muted"><?= count($auditJobs) ?><?= $auditHasNext ? '+' : '' ?></span>
                         </button>
                     </li>
                 </ul>
             </div>
             <div class="d-flex align-items-center gap-2 backup-console-tools">
                 <div class="d-flex align-items-center backup-log-search position-relative">
-                    <i class="ti ti-search text-muted me-2 backup-search-icon"></i>
-                    <input type="search" id="logSearchInput" class="border-0 bg-transparent shadow-none w-100 js-filter-backup-logs backup-search-input" value="<?= htmlspecialchars($search, ENT_QUOTES) ?>" placeholder="Search archives &amp; logs..." aria-label="Search archives and logs" autocomplete="off" data-search-enhancer="false">
+                    <button type="button" class="btn p-0 me-2 js-search-backups" aria-label="Search"><i class="ti ti-search backup-search-icon"></i></button>
+                    <input type="search" id="logSearchInput" maxlength="120" data-limit="<?= (int)$perPage ?>" data-archive="<?= (int)$archiveLastId ?>" data-audit="<?= (int)$auditLastId ?>" class="border-0 bg-transparent shadow-none w-100 js-filter-backup-logs backup-search-input" value="<?= htmlspecialchars($search, ENT_QUOTES) ?>" placeholder="Search backups…" aria-label="Search archives and logs" autocomplete="off" data-search-enhancer="false">
                 </div>
                 <button type="button" class="btn btn-light border js-refresh-backups backup-refresh-btn">
                     <i class="ti ti-refresh me-1"></i>Refresh
@@ -54,13 +53,13 @@ $searchQuery = $search !== '' ? '&search=' . rawurlencode($search) : '';
                     <table class="table table-hover align-middle mb-0 backup-table">
                         <thead class="bg-light">
                             <tr>
-                                <th class="ps-4 py-3 text-muted text-uppercase text-nowrap backup-th">Archive Container</th>
-                                <th class="py-3 text-muted text-uppercase text-nowrap backup-th">Stage / Status</th>
-                                <th class="py-3 text-muted text-uppercase text-nowrap backup-th">File Size</th>
-                                <th class="py-3 text-muted text-uppercase text-nowrap backup-th">SHA-256 Checksum</th>
-                                <th class="py-3 text-muted text-uppercase text-nowrap backup-th">Cloud Status</th>
-                                <th class="py-3 text-muted text-uppercase text-nowrap backup-th">Timestamp</th>
-                                <th class="text-end pe-4 py-3 text-muted text-uppercase text-nowrap backup-th">Actions</th>
+                                <th class="ps-4 py-3 text-muted text-nowrap backup-th">Archive</th>
+                                <th class="py-3 text-muted text-nowrap backup-th">Status</th>
+                                <th class="py-3 text-muted text-nowrap backup-th">File Size</th>
+                                <th class="py-3 text-muted text-nowrap backup-th">SHA-256</th>
+                                <th class="py-3 text-muted text-nowrap backup-th">Storage</th>
+                                <th class="py-3 text-muted text-nowrap backup-th">Timestamp</th>
+                                <th class="text-end pe-4 py-3 text-muted text-nowrap backup-th">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -114,7 +113,7 @@ $searchQuery = $search !== '' ? '&search=' . rawurlencode($search) : '';
                                             <?php if (!empty($j['drive_file_id'])): ?>
                                                 <span class="badge bg-success-subtle text-success rounded-pill backup-status-badge"><i class="ti ti-brand-google-drive me-1"></i> Mirrored</span>
                                             <?php else: ?>
-                                                <span class="badge bg-light text-muted border rounded-pill backup-status-badge">Local Only</span>
+                                                <span class="badge bg-light text-muted border rounded-pill backup-status-badge">Local only</span>
                                             <?php endif; ?>
                                         </td>
                                         <td class="py-3 text-muted small text-nowrap backup-meta-text" data-label="Created">
@@ -195,12 +194,12 @@ $searchQuery = $search !== '' ? '&search=' . rawurlencode($search) : '';
                     <table class="table table-hover align-middle mb-0 backup-table">
                         <thead class="bg-light">
                             <tr>
-                                <th class="ps-4 py-3 text-muted text-uppercase text-nowrap backup-th">Job Token / Event</th>
-                                <th class="py-3 text-muted text-uppercase text-nowrap backup-th">Trigger Type</th>
-                                <th class="py-3 text-muted text-uppercase text-nowrap backup-th">Current Stage</th>
-                                <th class="py-3 text-muted text-uppercase text-nowrap backup-th">Progress</th>
-                                <th class="py-3 text-muted text-uppercase text-nowrap backup-th">Status</th>
-                                <th class="py-3 text-muted text-uppercase text-nowrap backup-th">Timestamp</th>
+                                <th class="ps-4 py-3 text-muted text-nowrap backup-th">Job Token / Event</th>
+                                <th class="py-3 text-muted text-nowrap backup-th">Trigger Type</th>
+                                <th class="py-3 text-muted text-nowrap backup-th">Current Stage</th>
+                                <th class="py-3 text-muted text-nowrap backup-th">Progress</th>
+                                <th class="py-3 text-muted text-nowrap backup-th">Status</th>
+                                <th class="py-3 text-muted text-nowrap backup-th">Timestamp</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -271,7 +270,7 @@ $searchQuery = $search !== '' ? '&search=' . rawurlencode($search) : '';
                         </tbody>
                     </table>
                 </div>
-                <!-- Audit Logs Pagination Footer -->
+                <!-- Audit log Pagination Footer -->
                 <div class="d-flex flex-column flex-sm-row justify-content-between align-items-center p-3 border-top bg-light-subtle gap-2">
                     <div class="small text-muted" id="audit-pagination-info">
                         Showing <strong><?= count($auditJobs) ?></strong> audit log entries <?= $auditLastId > 0 ? "(after ID #{$auditLastId})" : "" ?>

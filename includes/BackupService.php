@@ -355,11 +355,12 @@ class BackupService {
      * Save automated backup schedule and retention settings with whitelist validation.
      */
     public static function saveBackupSettings(mysqli $conn, array $postData): void {
-        $validTimes = ['00:00', '02:00', '04:00', '06:00', '12:00', '18:00'];
-        $validRetentions = [7, 14, 30, 60, 90];
-
-        $preferredTime = in_array($postData['preferred_time'] ?? '', $validTimes, true) ? $postData['preferred_time'] : '02:00';
-        $retentionDaily = in_array(intval($postData['retention_daily'] ?? 7), $validRetentions, true) ? intval($postData['retention_daily']) : 7;
+        $preferredTime = $postData['preferred_time'] ?? '';
+        $retentionDaily = filter_var($postData['retention_daily'] ?? null, FILTER_VALIDATE_INT);
+        if (!is_string($preferredTime) || !preg_match('/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/D', $preferredTime)
+            || !in_array($retentionDaily, [7, 14, 30, 60, 90], true)) {
+            throw new InvalidArgumentException('Choose a valid run time and retention count.');
+        }
         $enabled = isset($postData['enabled']) ? 1 : 0;
 
         $stmt = $conn->prepare("UPDATE backup_settings SET preferred_time = ?, retention_daily = ?, enabled = ? WHERE id = 1");
@@ -511,7 +512,14 @@ class BackupService {
 
         // 10. Save Settings
         if ($action === 'save_settings' && $_SERVER['REQUEST_METHOD'] === 'POST') {
-            self::saveBackupSettings($conn, $params);
+            try {
+                self::saveBackupSettings($conn, $_POST);
+            } catch (InvalidArgumentException $e) {
+                self::backupJson(['success' => false, 'message' => $e->getMessage()], 422);
+            }
+            if (($params['format'] ?? '') === 'json') {
+                self::backupJson(['success' => true, 'message' => 'Backup schedule saved.']);
+            }
             $_SESSION['backup_msg'] = "Backup configuration updated successfully.";
             if (!isset($_GET['ajax'])) {
                 self::redirectToSystemBackups();
@@ -541,7 +549,7 @@ class BackupService {
         $settings = BackupEngine::getSettings($conn);
         BackupEngine::syncLocalBackups($conn);
 
-        $activeTab = $queryParams['tab'] ?? 'archives';
+        $activeTab = ($queryParams['tab'] ?? '') === 'audit' ? 'audit' : 'archives';
         $perPage = isset($queryParams['per_page']) ? max(10, min(100, intval($queryParams['per_page']))) : 50;
         $search = substr(trim((string)($queryParams['search'] ?? '')), 0, 120);
         $searchPattern = '%' . addcslashes($search, '%_\\') . '%';
@@ -556,9 +564,12 @@ class BackupService {
             $archiveTypes = 'ssss';
             $archiveParams = [$searchPattern, $searchPattern, $searchPattern, $searchPattern];
         }
-        $archiveJobs = SeekPaginator::fetch($conn, 'backup_jobs', 'id', $archiveLastId, $perPage, $whereArchive, $archiveTypes, $archiveParams, 'DESC');
+        $archiveJobs = SeekPaginator::fetch($conn, 'backup_jobs', 'id', $archiveLastId, $perPage + 1, $whereArchive, $archiveTypes, $archiveParams, 'DESC');
+        $archiveHasNext = count($archiveJobs) > $perPage;
+        if ($archiveHasNext) {
+            array_pop($archiveJobs);
+        }
         $archiveLastJobId = !empty($archiveJobs) ? end($archiveJobs)['id'] : 0;
-        $archiveHasNext = (count($archiveJobs) === $perPage);
 
         // 2. Fetch Audit Logs Tab
         $auditLastId = isset($queryParams['audit_last_id']) ? intval($queryParams['audit_last_id']) : 0;
@@ -570,38 +581,41 @@ class BackupService {
             $auditTypes = 'ssssss';
             $auditParams = array_fill(0, 6, $searchPattern);
         }
-        $auditJobs = SeekPaginator::fetch($conn, 'backup_jobs', 'id', $auditLastId, $perPage, $whereAudit, $auditTypes, $auditParams, 'DESC');
+        $auditJobs = SeekPaginator::fetch($conn, 'backup_jobs', 'id', $auditLastId, $perPage + 1, $whereAudit, $auditTypes, $auditParams, 'DESC');
+        $auditHasNext = count($auditJobs) > $perPage;
+        if ($auditHasNext) {
+            array_pop($auditJobs);
+        }
         $auditLastJobId = !empty($auditJobs) ? end($auditJobs)['id'] : 0;
-        $auditHasNext = (count($auditJobs) === $perPage);
 
         // Storage Quota Calculation
         $quotaUsed = $settings['gdrive_quota_used'] ?? 0;
-        $quotaTotal = $settings['gdrive_quota_total'] ?: (15 * 1024 * 1024 * 1024);
-        $quotaPercent = ($quotaTotal > 0) ? min(100, round(($quotaUsed / $quotaTotal) * 100, 1)) : 0;
+        $quotaTotal = max(0, (int)($settings['gdrive_quota_total'] ?? 0));
+        $quotaPercent = ($quotaTotal > 0) ? ($quotaUsed >= $quotaTotal ? 100 : min(99.9, round(($quotaUsed / $quotaTotal) * 100, 1))) : 0;
 
         $usedFormatted = BackupHelper::formatBytes($quotaUsed);
         $totalFormatted = BackupHelper::formatBytes($quotaTotal);
         $availableFormatted = BackupHelper::formatBytes(max(0, $quotaTotal - $quotaUsed));
 
-        $dailyResult = $conn->query("SELECT status, created_at, drive_file_id, error_message FROM backup_jobs WHERE type = 'daily' ORDER BY id DESC LIMIT 1");
+        $dailyResult = $conn->query("SELECT status, created_at, drive_file_id, TIMESTAMPDIFF(SECOND, created_at, NOW()) AS age_seconds FROM backup_jobs WHERE type = 'daily' ORDER BY id DESC LIMIT 1");
         $lastDailyJob = $dailyResult ? $dailyResult->fetch_assoc() : null;
         $lastBackupTimestamp = !empty($lastDailyJob['created_at']) ? strtotime($lastDailyJob['created_at']) : 0;
         $lastBackupTime = $lastBackupTimestamp > 0 ? date('d M Y, h:i A', $lastBackupTimestamp) : 'Never';
         $isRecentSuccess = (($lastDailyJob['status'] ?? '') === 'completed'
             && $lastBackupTimestamp > 0
-            && (time() - $lastBackupTimestamp) < (36 * 3600));
+            && $lastDailyJob['age_seconds'] >= 0 && $lastDailyJob['age_seconds'] < (36 * 3600));
         $cloudRequired = !empty($settings['gdrive_connected']);
         $cloudHealthy = !$cloudRequired || !empty($lastDailyJob['drive_file_id']);
         $isProtected = (!empty($settings['enabled']) && $isRecentSuccess && $cloudHealthy);
-        $protectionMessage = $isProtected
-            ? 'Latest scheduled backup is current and all configured destinations succeeded.'
-            : (empty($settings['enabled'])
-                ? 'Automatic backups are disabled.'
-                : (($lastDailyJob['status'] ?? '') === 'failed'
-                    ? 'The latest scheduled backup failed. Review the audit log and retry.'
-                    : (!$isRecentSuccess
-                        ? 'No successful scheduled backup was completed within the last 36 hours.'
-                        : 'The local backup completed, but its configured cloud mirror did not.')));
+        [$scheduleLabel, $protectionMessage] = match (true) {
+            empty($settings['enabled']) => ['Paused', 'Automatic backups are disabled.'],
+            !$lastDailyJob => ['Waiting', 'No scheduled backup has been recorded yet.'],
+            $lastDailyJob['status'] === 'failed' => ['Failed', 'The latest scheduled backup failed. Review the audit log and retry.'],
+            in_array($lastDailyJob['status'], ['pending', 'running'], true) => ['In progress', 'Check the audit log for backup progress.'],
+            !$isRecentSuccess => ['Overdue', 'No recent completion within 36 hours. Check the scheduler and audit log.'],
+            !$cloudHealthy => ['Local only', 'The latest scheduled backup completed locally without a Drive copy.'],
+            default => ['Healthy', 'The latest scheduled backup reached all configured destinations.'],
+        };
 
         return [
             'settings' => $settings,
@@ -626,6 +640,7 @@ class BackupService {
             'lastBackupTimestamp' => $lastBackupTimestamp,
             'isRecentSuccess' => $isRecentSuccess,
             'isProtected' => $isProtected,
+            'scheduleLabel' => $scheduleLabel,
             'protectionMessage' => $protectionMessage,
             'gdriveRedirectUri' => self::getGoogleDriveRedirectUri(),
             'gdriveConnectUrl' => self::getGoogleDriveConnectUrl()

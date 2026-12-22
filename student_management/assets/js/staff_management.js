@@ -24,6 +24,10 @@
     if (!window.staffManagementFilterEventsBound) {
         window.staffManagementFilterEventsBound = true;
 
+        $(document).on('click.staffManagementFilters', '.staff-overview [data-staff-status]', function() {
+            $('#staffStatusFilter').val(this.dataset.staffStatus).trigger('change');
+        });
+
         $(document).on('keydown.staffManagementFilters', '#staffSearchInput', function(e) {
             if (e.key === 'Enter') {
                 e.preventDefault();
