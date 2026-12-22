@@ -11,7 +11,12 @@
   <script src="assets/js/app_navigation.js?v=<?php echo getAssetVersion() . '_' . (file_exists(__DIR__ . '/../../assets/js/app_navigation.js') ? filemtime(__DIR__ . '/../../assets/js/app_navigation.js') : '1'); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
   <script src="assets/js/app_page_loaders.js?v=<?php echo getAssetVersion() . '_' . (file_exists(__DIR__ . '/../../assets/js/app_page_loaders.js') ? filemtime(__DIR__ . '/../../assets/js/app_page_loaders.js') : '1'); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
   <script nonce="<?php echo CSP_NONCE; ?>">
+    <?php $loaderViews = DashboardService::resolveDashboardCapabilities($_SESSION, $institution); ?>
     window.appRouterConfig = {
+      dashboard: <?= json_encode([
+          'defaultView' => $loaderViews['dashboard_view'],
+          'views' => array_keys($loaderViews['allowed_views'] + $loaderViews['dashboard_links']),
+      ], JSON_HEX_TAG) ?>,
       initialModule: '<?php echo isset($_GET['module']) ? htmlspecialchars($_GET['module']) : 'dashboard_home.php'; ?>',
       loginUrl: '<?php echo getLoginUrl(); ?>'
     };

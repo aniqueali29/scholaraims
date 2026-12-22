@@ -41,4 +41,9 @@ $is_admin = checkPermission('dashboard_executive') || checkPermission('dashboard
 $include_storage = checkPermission('dashboard_executive') && isset($_GET['include_storage']) && $_GET['include_storage'] === '1';
 $response = DashboardService::getLiveDashboardUpdates($conn, $institution_id, $active_sess, $is_admin, $include_storage);
 
+if (isset($_GET['executive']) && checkPermission('dashboard_executive')) {
+    require_once __DIR__ . '/../includes/ExecutiveOverviewService.php';
+    $response['executive'] = ExecutiveOverviewService::load($conn, $institution_id, $active_sess, false);
+}
+
 echo json_encode($response);

@@ -9,42 +9,19 @@
  * - $frequent_absentees: array
  */
 
-$total_fin = floatval($monthly_revenue) + floatval($pending_dues);
-$rev_per   = ($total_fin > 0) ? ($monthly_revenue / $total_fin) * 100 : 0;
-
 $worker_alive = false;
 if (!empty($msg_health['last_processed'])) {
     $lp_ts = strtotime($msg_health['last_processed']);
     if ($lp_ts !== false && (time() - $lp_ts < 300)) $worker_alive = true;
 }
 ?>
-<div class="grid-3">
-
-    <!-- Financial Health -->
-    <div class="db-card" style="display:flex;flex-direction:column">
-        <div class="ins-top">
-            <div>
-                <p class="ins-label">Financial Health</p>
-                <div class="ins-value"><span id="db_currency_sym"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL); ?></span><span id="count_monthly_revenue"><?php echo number_format($monthly_revenue); ?></span></div>
-                <div class="ins-sub">Collected This Month</div>
-            </div>
-            <div class="stat-icon icon-green"><i class="fas fa-hand-holding-dollar"></i></div>
-        </div>
-        <div class="ins-footer">
-            <div class="ins-row">
-                <span class="ins-key">TOTAL PENDING DUES</span>
-                <span class="ins-danger"><span id="db_currency_sym2"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL); ?></span><span id="count_pending_dues"><?php echo number_format($pending_dues); ?></span></span>
-            </div>
-            <div class="db-prog"><div class="db-prog-bar" style="width:<?php echo $rev_per; ?>%"></div></div>
-        </div>
-    </div>
-
+<div class="grid-main">
     <!-- Messaging Health -->
     <div class="db-card" style="display:flex;flex-direction:column">
         <div class="ins-top">
             <div>
                 <p class="ins-label" style="display: flex; align-items: center; gap: 8px; margin-bottom: 0.5rem; white-space: nowrap;">
-                    <span>MESSAGING HEALTHY</span>
+                    <span>MESSAGING</span>
                     <span class="live-status-dot pulse messaging"></span>
                 </p>
                 <div class="ins-value" id="count_sent_sms"><?php echo number_format($msg_health['sent'] ?? 0); ?></div>

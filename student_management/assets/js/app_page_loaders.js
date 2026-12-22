@@ -45,27 +45,6 @@
     '</div>';
   }
 
-  function financeDashboardLoader() {
-    var heroCards = '';
-    for (var index = 0; index < 4; index++) {
-      heroCards += '<article class="sa-finance-dashboard-loader-hero">' +
-        '<div>' + block('is-label') + block('is-badge') + '</div>' +
-        block('is-money') +
-        '<div>' + block('is-medium') + block('is-medium') + '</div>' +
-      '</article>';
-    }
-    return '<div class="sa-module-page finance-container sa-finance-dashboard-loader" role="status" aria-live="polite" aria-label="Loading Finance Dashboard">' +
-      '<div class="sa-finance-dashboard-loader-header"><div>' + block('is-title') + block('is-subtitle') + '</div><div>' + block('is-preset') + block('is-export') + '</div></div>' +
-      '<div class="sa-finance-dashboard-loader-hero-grid">' + heroCards + '</div>' +
-      '<div class="sa-finance-dashboard-loader-analytics">' +
-        '<section><div class="sa-finance-dashboard-loader-card-head">' + block('is-section-title') + block('is-badge') + '</div><div class="sa-finance-dashboard-loader-chart"></div></section>' +
-        '<section><div class="sa-finance-dashboard-loader-card-head">' + block('is-section-title') + block('is-short') + '</div><div class="sa-finance-dashboard-loader-donut"></div><div class="sa-finance-dashboard-loader-bars">' + block().repeat(3) + '</div></section>' +
-      '</div>' +
-      '<div class="sa-finance-dashboard-loader-lower"><section>' + block('is-section-title') + block('is-row').repeat(4) + '</section><section>' + block('is-section-title') + block('is-row').repeat(4) + '</section></div>' +
-      '<span class="visually-hidden">Loading finance dashboard...</span>' +
-    '</div>';
-  }
-
   function feeManagementLoader() {
     var rows = '';
     for (var index = 0; index < 6; index++) {
@@ -119,17 +98,6 @@
       block('sap-title') + block('sap-subtitle') + '</div>' +
       (workspace === 'policies' ? block('sap-tools') : '') + '</div>' +
       policyBody(workspace) + '</div>';
-  }
-
-  function examinationDashboardLoader() {
-    return '<main class="sa-module-page examination-dashboard db-wrap sa-examination-dashboard-loader" role="status" aria-live="polite" aria-label="Loading Registration and Examinations Dashboard">' +
-      '<section class="sa-examination-dashboard-loader-hero"><div>' + block('is-role') + block('is-welcome') + block('is-subtitle') + '</div><div>' + block('is-pill') + block('is-pill') + '</div></section>' +
-      '<section class="sa-examination-dashboard-loader-toolbar"><div>' + block('is-label') + block('is-session') + '</div><div>' + block('is-quick-action').repeat(5) + '</div></section>' +
-      '<section class="sa-examination-dashboard-loader-kpis">' + ('<article><div>' + block('is-label') + block('is-value') + block('is-context') + '</div>' + block('is-icon') + '</article>').repeat(6) + '</section>' +
-      '<div class="sa-examination-dashboard-loader-primary"><section>' + block('is-section-title') + '<div class="sa-examination-dashboard-loader-pipeline">' + ('<div>' + block('is-icon') + block('is-value') + block('is-label') + block('is-progress') + '</div>').repeat(4) + '</div></section><aside>' + block('is-section-title') + block('is-priority-row').repeat(4) + '</aside></div>' +
-      '<section class="sa-examination-dashboard-loader-results">' + block('is-section-title') + '<div>' + ('<article>' + block('is-icon') + '<div>' + block('is-value') + block('is-label') + '</div></article>').repeat(6) + '</div></section>' +
-      '<span class="visually-hidden">Loading registration and examination activity...</span>' +
-    '</main>';
   }
 
   function expenseManagementLoader() {
@@ -341,16 +309,42 @@
   }
 
   function dashboardHomeLoader(moduleUrl) {
-    var query = String(moduleUrl || '').split('?')[1] || '';
-    var view = new URLSearchParams(query).get('view') || 'executive';
-    var kpiCount = view === 'admissions' ? 6 : 4;
-    var kpis = ('<article><div>' + block('is-label') + block('is-value') + block('is-context') + '</div>' + block('is-icon') + '</article>').repeat(kpiCount);
-    return '<div class="sa-module-page sa-dashboard-home-loader is-' + view + '" role="status" aria-live="polite" aria-label="Loading dashboard">' +
-      '<section class="sa-dashboard-loader-hero"><div>' + block('is-badge') + block('is-title') + block('is-subtitle') + '<div class="sa-dashboard-loader-switcher">' + block('is-pill').repeat(4) + '</div></div><div>' + block('is-pill').repeat(2) + '</div></section>' +
-      '<section class="sa-dashboard-loader-kpis">' + kpis + '</section>' +
-      (view === 'executive' ? '<section class="sa-dashboard-loader-financial">' + ('<article>' + block('is-label') + block('is-value') + block('is-context') + '</article>').repeat(3) + '</section>' : '') +
-      '<div class="sa-dashboard-loader-panels">' + ('<section><div>' + block('is-section-title') + block('is-action') + '</div>' + block('is-chart') + '</section>').repeat(4) + '</div>' +
-      '<span class="visually-hidden">Loading operational dashboard...</span></div>';
+    const config = window.appRouterConfig?.dashboard || {};
+    const params = new URLSearchParams(String(moduleUrl).split('?')[1] || '');
+    const route = cleanModuleName(moduleUrl);
+    const requested = route === 'examination_dashboard' ? 'examinations'
+      : route === 'finance_dashboard' ? 'finance' : (params.get('view') || '').toLowerCase();
+    const layouts = ['super_admin', 'faculty', 'finance', 'admissions', 'library', 'examinations'];
+    const allowed = config.views || layouts;
+    const key = requested === 'executive' ? 'super_admin' : requested;
+    const selected = allowed.includes(key) ? key : config.defaultView;
+    const view = layouts.includes(selected) ? selected : 'super_admin';
+    const tabs = allowed.length > 1 ? block('dash-tab').repeat(allowed.length) : '';
+    const desk = view === 'finance' && params.get('mode') === 'desk';
+    const tools = view === 'examinations' ? 9 : ['admissions', 'library'].includes(view) ? 4 : view === 'finance' ? 2 : 0;
+    const count = ['admissions', 'library'].includes(view) ? 6 : 4;
+    const metric = '<article><div>' + block('dash-label') + block('dash-value') + block('dash-context') + '</div>' + block('dash-icon') + '</article>';
+    const list = ('<div class="dash-row">' + block('dash-icon') + block('dash-label') + block('dash-number') + '</div>').repeat(4);
+    const chart = '<div class="dash-chart">' + block('dash-column').repeat(6) + '</div>';
+    const ring = '<div class="dash-distribution">' + block('dash-ring') + '<div>' + list + '</div></div>';
+    const tiles = '<div class="dash-tiles">' + block('dash-tile').repeat(6) + '</div>';
+    const panels = {
+      super_admin: [chart, ring, chart, list],
+      faculty: [tiles, list, list, list],
+      finance: desk ? [tiles, list] : [chart, ring],
+      admissions: [tiles, list],
+      library: [list, chart],
+      examinations: [list, list]
+    };
+    const cards = '<div class="dash-metrics">' + metric.repeat(count) + '</div>';
+    return '<div class="sa-dashboard-home-loader is-' + view + '" role="status" aria-label="Loading dashboard">' +
+      '<div class="dash-banner">' + block('dash-date') + block('dash-heading') + block('dash-caption') + '</div>' +
+      '<div class="dash-nav"><div>' + tabs + '</div>' + (['examinations','library'].includes(view) ? '' : block('dash-button')) + '</div>' +
+      (tools ? '<div class="dash-tools">' + block('dash-tool').repeat(tools) + '</div>' : '') +
+      (view === 'examinations' ? '' : cards) +
+      '<div class="dash-panels">' + panels[view].map(body => '<section>' + block('dash-heading') + body + '</section>').join('') + '</div>' +
+      (view === 'examinations' ? '<div class="dash-metrics">' + metric.repeat(6) + '</div>' : '') +
+    '</div>';
   }
 
   function approvalsLoader() {
@@ -706,12 +700,12 @@
     provisional_admission: provisionalAdmissionLoader,
     fee_reports: feeReportsRouteLoader,
     alumni: alumniLoader,
-    finance_dashboard: financeDashboardLoader,
+    finance_dashboard: dashboardHomeLoader,
     fees: feeManagementLoader,
     student_admissions: studentAdmissionsLoader,
     attendance_records: attendanceRecordsLoader,
     academic_policies: academicPoliciesLoader,
-    examination_dashboard: examinationDashboardLoader,
+    examination_dashboard: dashboardHomeLoader,
     expense_management: expenseManagementLoader,
     payroll: payrollLoader,
     daybook: daybookLoader,

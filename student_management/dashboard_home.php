@@ -163,6 +163,17 @@ if ($capabilities['dashboard_view'] === 'faculty') {
     ];
 } else {
     $metrics = DashboardService::getExecutiveAdminMetrics($conn, $institution_id, $institution, $user_role, $user_tech_id);
+    if (($capabilities['dashboard_view'] ?? '') === 'super_admin') {
+        require_once __DIR__ . '/../includes/ExecutiveOverviewService.php';
+        if ($user_id && checkPermission('approve_fee_exemption')) {
+            require_once __DIR__ . '/../includes/FeeExemptionService.php';
+            $approvalService = new FeeExemptionService($conn, $institution_id, (int)($institution['active_session_id'] ?? 0) ?: null);
+            $approvalCounts = $approvalService->getMyApprovalsCounts($user_id, checkPermission('staff_management'));
+        }
+        $overview = ExecutiveOverviewService::load(
+            $conn, $institution_id, (int)($institution['active_session_id'] ?? -1), !empty($capabilities['can_finance'])
+        );
+    }
 }
 extract($metrics);
 

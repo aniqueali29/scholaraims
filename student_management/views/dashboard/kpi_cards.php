@@ -15,7 +15,8 @@
  * - $app_environment: string
  */
 ?>
-<div class="grid-4">
+<div class="<?= isset($overview) ? 'grid-main' : 'grid-4' ?>">
+    <?php if (!isset($overview)): ?>
 
     <!-- Total Students -->
     <div class="db-card stat-card student-total-card">
@@ -53,6 +54,7 @@
         </div>
     </div>
 
+    <?php endif; ?>
     <!-- Assessments -->
     <div class="db-card stat-card">
         <div class="stat-top">

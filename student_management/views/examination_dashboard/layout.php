@@ -43,34 +43,13 @@ $registrationStages = [
 <?php endif; ?>
 
 <main class="sa-module-page examination-dashboard db-wrap" data-dashboard-view="examinations">
-    <section class="welcome-banner examination-welcome-banner">
-        <div class="welcome-pattern"></div>
-        <div class="welcome-text">
-            <h1 class="welcome-title">Examination Dashboard</h1>
-            <?php if (count($dashboardOptions) > 1): ?>
-                <nav class="dash-view-switcher exam-dashboard-switcher" aria-label="Switch dashboard">
-                    <?php foreach ($dashboardOptions as $viewKey => $viewMeta):
-                        $isCurrent = $viewKey === 'examinations';
-                        $target = $isCurrent
-                            ? (string)($viewMeta['module'] ?? 'examination_dashboard.php')
-                            : 'dashboard_home.php?view=' . rawurlencode((string)$viewKey);
-                    ?>
-                        <a class="dash-view-pill js-load-module<?= $isCurrent ? ' active' : '' ?>"
-                           href="<?= $e($target) ?>"
-                           data-module="<?= $e($target) ?>"
-                           <?= $isCurrent ? 'aria-current="page"' : '' ?>>
-                            <i class="fas <?= $e($viewMeta['icon'] ?? 'fa-chart-line') ?>"></i>
-                            <?= $e($viewMeta['label'] ?? ucfirst((string)$viewKey)) ?>
-                        </a>
-                    <?php endforeach; ?>
-                </nav>
-            <?php endif; ?>
-        </div>
-        <div class="exam-hero-meta">
-            <span class="date-pill"><i class="ti ti-school"></i><?= $e($sessionName) ?></span>
-            <span class="date-pill"><i class="ti ti-calendar"></i><?= date('M j, Y') ?></span>
-        </div>
-    </section>
+    <?php
+    $dashView = 'examinations';
+    $heading = 'Examination Dashboard';
+    $caption = 'Student registration, board returns and examination readiness';
+    $sessionName = $e($sessionName);
+    include __DIR__ . '/../dashboard/dashboard_banner.php';
+    ?>
 
     <?php if ($examinationTools !== []): ?>
         <nav class="exam-tools" aria-label="Examination quick actions">

@@ -3,11 +3,11 @@
  * View Composition: Institution Executive / Admin Dashboard (Phase 1)
  */
 ?>
-<!-- 4-Column Key Metrics Grid Partial (Phase 1 MVP) -->
-<?php include(__DIR__ . '/../kpi_cards.php'); ?>
-
-<!-- 3-Column Financial & Messaging Insights Partial -->
-<?php include(__DIR__ . '/../financial_kpis.php'); ?>
+<details class="executive-details">
+    <summary>Assessments, system information, messaging and attendance watchlist</summary>
+    <?php include __DIR__ . '/../kpi_cards.php'; ?>
+    <?php include __DIR__ . '/../financial_kpis.php'; ?>
+</details>
 
 <!-- Row 1: Quick Actions (Left) & Live Activity Pulse (Right) - EQUAL HEIGHT -->
 <div class="grid-main" style="margin-bottom: 1.25rem; align-items: stretch;">

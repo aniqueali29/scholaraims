@@ -13,6 +13,102 @@
         window.dashboardPoller = null;
     }
 
+    function initExecutiveOverview(root) {
+        if (!root) return;
+        const data = JSON.parse(root.dataset.executive);
+        const find = selector => root.querySelector(selector);
+        document.querySelector('[data-quick-scroll]').onclick = () => {
+            const actions = document.getElementById('admin-quick-actions');
+            actions?.scrollIntoView({block: 'center'});
+            actions?.querySelector('button')?.focus({preventScroll: true});
+        };
+        root.querySelectorAll('[data-show-details]').forEach(button => {
+            button.onclick = () => {
+                const details = document.querySelector('.executive-details');
+                details.open = true;
+                details.scrollIntoView({block: 'center'});
+            };
+        });
+        if (!window.Chart) return;
+        function draw(selector, type, labels, datasets) {
+            const canvas = find(selector);
+            Chart.getChart(canvas)?.destroy();
+            const donut = type === 'doughnut';
+            const scales = donut ? {} : {
+                x: {grid: {display: false}, ticks: {
+                    callback(value) {
+                        const label = this.getLabelForValue(value);
+                        return label.length > 14 ? label.slice(0, 13) + '…' : label;
+                    }
+                }},
+                y: {beginAtZero: true, grid: {color: '#edf1f8'}, ticks: {
+                    precision: 0, maxTicksLimit: 6, format: {notation: 'compact'}
+                }}
+            };
+            new Chart(canvas, {
+                type, data: {labels, datasets},
+                options: {
+                    responsive: true, maintainAspectRatio: false, scales,
+                    animation: false, cutout: donut ? '76%' : undefined,
+                    plugins: {legend: {display: false}}
+                }
+            });
+        }
+        const marks = [...root.querySelectorAll('.totals .key')];
+        draw('[data-attendance]', 'doughnut', marks.map(el => el.textContent), [{
+            data: Object.values(data.marks), borderWidth: 2,
+            backgroundColor: marks.map(el => getComputedStyle(el).getPropertyValue('--key').trim())
+        }]);
+        const period = find('[data-period]');
+        if (period) {
+            period.onchange = () => {
+                const months = Object.entries(data.months).slice(-Number(period.value));
+                const labels = months.map(([month]) => new Date(month + '-01T12:00').toLocaleDateString('en', {month:'short', year:'2-digit'}));
+                draw('[data-money]', 'line', labels, ['Net collections', 'Refunds'].map((name, i) => ({
+                    label: name + ' (' + data.currency + ')',
+                    data: months.map(([, [paid, refunded]]) => i ? refunded : paid - refunded),
+                    borderColor: i ? '#efa128' : '#3456d9', borderWidth: 2.5,
+                    backgroundColor: i ? '#efa128' : '#3456d911', fill: !i,
+                    cubicInterpolationMode: 'monotone', pointRadius: 3
+                })));
+            };
+            period.onchange();
+        }
+        const group = find('[data-group]');
+        if (find('[data-enrollment]')) {
+            group.onchange = () => {
+                const byYear = group.value === 'years';
+                const labels = byYear ? ['Year 1', 'Year 2', 'Year 3', 'Other'].slice(0, data.years.length) : Object.keys(data.programs);
+                draw('[data-enrollment]', 'bar', labels, [{
+                    label: 'Students', data: byYear ? data.years : Object.values(data.programs),
+                    backgroundColor: '#5875ed', borderRadius: 6, maxBarThickness: 52
+                }]);
+            };
+            group.onchange();
+        }
+        root.addEventListener('executive-refresh', ({detail}) => {
+            const {marks, programs} = detail.executive;
+            const total = Object.values(marks).reduce((sum, n) => sum + n, 0);
+            const attended = marks.present + marks.late;
+            const rate = total > marks.unmarked ? Number((100 * attended / total).toFixed(1)) + '%' : 'Pending';
+            find('[data-enrolled]').textContent = total.toLocaleString();
+            find('#count_students_new_month').textContent = Number(detail.students.new_this_month).toLocaleString();
+            find('[data-turnout]').textContent = attended.toLocaleString() + ' of ' + total.toLocaleString() + ' checked in';
+            root.querySelectorAll('[data-rate]').forEach(el => el.textContent = rate);
+            root.querySelectorAll('[data-mark]').forEach(el => el.textContent = marks[el.dataset.mark].toLocaleString());
+            const chart = Chart.getChart(find('[data-attendance]'));
+            chart.data.datasets[0].data = Object.values(marks);
+            chart.update('none');
+            const years = ['first_year', 'second_year', 'third_year'].map(k => Number(detail.students[k]));
+            const other = total - years.reduce((sum, n) => sum + n, 0);
+            if (other > 0) years.push(other);
+            if (JSON.stringify([programs, years]) !== JSON.stringify([data.programs, data.years])) {
+                Object.assign(data, {programs, years});
+                group.onchange?.();
+            }
+        });
+    }
+
     // 1. Initialize Attendance Trend Chart
     function initAttendanceCharts() {
         if (typeof Chart === 'undefined') return;
@@ -151,7 +247,14 @@
             return;
         }
         
-        $.get('../api/dashboard_live_updates.php', includeStorage ? { include_storage: 1 } : {}, function(res) {
+        const root = document.querySelector('[data-executive]');
+        const params = includeStorage ? { include_storage: 1 } : {};
+        if (root) params.executive = 1;
+        $.get('../api/dashboard_live_updates.php', params, function(res) {
+            if (root && !root.isConnected) return;
+            if (root && res?.success && res.executive) {
+                root.dispatchEvent(new CustomEvent('executive-refresh', {detail: res}));
+            }
             if (!res || !res.success) return;
 
             if (res.storage && $('#count_storage_used').length) {
@@ -162,7 +265,7 @@
             if ($('#count_pending_sms').length && res.messaging) {
                 $('#count_sent_sms').text(Number(res.messaging.sent || 0).toLocaleString());
                 $('#count_pending_sms').text(Number(res.messaging.pending || 0).toLocaleString());
-                $('#count_failed_sms').text(Number(res.messaging.failed || 0).toLocaleString());
+                $('#count_failed_sms, [data-failed]').text(Number(res.messaging.failed || 0).toLocaleString());
                 
                 const badge = $('#worker_status_badge');
                 if (res.messaging.worker_active) {
@@ -421,6 +524,7 @@
         // Attendance chart and admin telemetry only on the executive/admin view
         if (dashView !== 'faculty' && dashView !== 'finance' && dashView !== 'admissions' && dashView !== 'library') {
             initAttendanceCharts();
+            initExecutiveOverview(document.querySelector('[data-executive]'));
 
             // Live telemetry polling — admin view only
             if (window.dashboardPoller) clearInterval(window.dashboardPoller);
