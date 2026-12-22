@@ -207,6 +207,12 @@
         });
       }
 
+      // A substring match for fees.php also selects admission_collect_fees.php.
+      if (!matched && fileBaseName === 'fees') {
+        const fees = $('#sidebarnav .sidebar-link[data-module="fees.php"]').first();
+        if (fees.length) matched = fees;
+      }
+
       if (!matched && storedGroup) {
         $('#sidebarnav a[data-group]').filter(function () {
           return String($(this).data('group') || '') === storedGroup;

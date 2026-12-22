@@ -33,7 +33,8 @@ $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
 
 <?php if (!$isAjax) include('../includes/layout/nav.php'); ?>
 
-<div class="sa-module-page finance-container" data-tour="daybook-container">
+<link rel="stylesheet" href="assets/css/finance_workspace.css?v=<?= filemtime(__DIR__ . '/../../assets/css/finance_workspace.css') ?>">
+<div class="sa-module-page finance-workspace finance-container" data-tour="daybook-container">
 
     <?php
     require_once __DIR__ . '/../layout/page_header.php';
@@ -46,8 +47,8 @@ $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
     $daybookHeaderActions = ob_get_clean();
     renderPageHeader([
         'icon' => 'ti ti-book-2',
-        'title' => 'Accounting Daybook & Financial Ledger',
-        'subtitle' => 'Double-entry transaction vouchers, daily cash & bankbook balancing, and chart of accounts',
+        'title' => 'Daybook & ledger',
+        'subtitle' => 'Review daily balances, post vouchers and manage accounts.',
         'actions' => $daybookHeaderActions,
     ]);
     ?>

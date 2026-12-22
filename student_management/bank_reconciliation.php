@@ -333,7 +333,8 @@ $bankScrollJsVersion = getAssetVersion() . '_' . (is_file($bankScrollJsFile) ? f
 
 <?php if (!$isAjax) include __DIR__ . '/../includes/layout/nav.php'; ?>
 
-<div class="sa-module-page finance-container bank-reconciliation-page">
+<link rel="stylesheet" href="assets/css/finance_workspace.css?v=<?= filemtime(__DIR__ . '/assets/css/finance_workspace.css') ?>">
+<div class="sa-module-page finance-workspace finance-container bank-reconciliation-page">
     <div class="bank-reconciliation-page-skeleton" id="bankReconciliationPageSkeleton" role="status" aria-live="polite" aria-label="Loading bank reconciliation">
         <div class="bank-reconciliation-skeleton-header">
             <div class="bank-reconciliation-skeleton-heading">
@@ -406,8 +407,8 @@ $bankScrollJsVersion = getAssetVersion() . '_' . (is_file($bankScrollJsFile) ? f
     $headerActions = ob_get_clean();
     renderPageHeader([
         'icon' => 'fas fa-building-columns',
-        'title' => 'Bank Reconciliation',
-        'subtitle' => 'Stage bank statements, review invoice matches, and post verified payments through the finance ledger.',
+        'title' => 'Bank reconciliation',
+        'subtitle' => 'Import statements, check invoice matches and post verified payments.',
         'actions' => $headerActions,
     ]);
     ?>

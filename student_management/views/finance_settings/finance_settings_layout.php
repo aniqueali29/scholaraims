@@ -31,14 +31,15 @@ defined('APP_SECURE') or define('APP_SECURE', true);
 
 <?php if (!$isAjax) include(__DIR__ . '/../../../includes/layout/nav.php'); ?>
 
-<div class="sa-module-page finance-settings-container">
+<link rel="stylesheet" href="assets/css/finance_workspace.css?v=<?= filemtime(__DIR__ . '/../../assets/css/finance_workspace.css') ?>">
+<div class="sa-module-page finance-workspace finance-settings-container">
 
     <?php
     require_once __DIR__ . '/../layout/page_header.php';
     renderPageHeader([
         'icon' => 'ti ti-settings',
-        'title' => 'Finance Settings & Policy Configuration',
-        'subtitle' => 'Consolidated banking setup, challan print parameters, salary percentages, attendance deductions, and statutory compliance rules',
+        'title' => 'Finance settings',
+        'subtitle' => 'Set banking details, challan layouts, due dates and payroll rules.',
     ]);
     ?>
 

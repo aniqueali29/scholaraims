@@ -45,7 +45,8 @@ $currentPreset      = $currentPreset ?? 'this_month';
 $financeMode        = $financeMode ?? 'executive';
 ?>
 
-<div class="finance-dashboard-unified" data-current-finance-mode="<?= htmlspecialchars($financeMode) ?>">
+<link rel="stylesheet" href="assets/css/finance_workspace.css?v=<?= filemtime(__DIR__ . '/../../../assets/css/finance_workspace.css') ?>">
+<div class="finance-dashboard-unified finance-workspace" data-current-finance-mode="<?= htmlspecialchars($financeMode) ?>">
 
     <!-- SUB-MODE TOOLBAR: TWO-MODE SEGMENTED TOGGLE + EXECUTIVE CONTROLS -->
     <div class="finance-mode-toolbar" data-tour="finance-mode-toolbar">

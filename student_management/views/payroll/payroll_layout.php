@@ -24,7 +24,8 @@
 
 <?php include('../includes/layout/nav.php'); ?>
 
-<div class="sa-module-page finance-container" data-tour="payroll-container" data-can-print-slips="<?= checkPermission('payroll_print') ? '1' : '0' ?>">
+<link rel="stylesheet" href="assets/css/finance_workspace.css?v=<?= filemtime(__DIR__ . '/../../assets/css/finance_workspace.css') ?>">
+<div class="sa-module-page finance-workspace finance-container" data-tour="payroll-container" data-can-print-slips="<?= checkPermission('payroll_print') ? '1' : '0' ?>">
 
     <?php
     require_once __DIR__ . '/../layout/page_header.php';
@@ -37,8 +38,8 @@
     $payrollHeaderActions = ob_get_clean();
     renderPageHeader([
         'icon' => 'fas fa-money-check-alt',
-        'title' => 'Staff Payroll & EOBI Compliance',
-        'subtitle' => 'Gross allowance allocation, dual-contribution EOBI engine & bank transfer schedules',
+        'title' => 'Staff payroll',
+        'subtitle' => 'Manage salaries, allowances, EOBI contributions and bank transfers.',
         'actions' => $payrollHeaderActions,
     ]);
     ?>
@@ -47,7 +48,7 @@
     <div class="row g-3 mb-4">
         <div class="col-md-3">
             <div class="card payroll-card p-3" data-tour="payroll-kpi-net">
-                <div class="text-uppercase fw-bold mb-1 payroll-metric-label">Latest Payroll Net Volume</div>
+                <div class="text-uppercase fw-bold mb-1 payroll-metric-label">Latest net payroll</div>
                 <div class="fw-bold text-primary mb-1 payroll-metric-val">
                     <?= INST_CURRENCY_SYMBOL ?> <?= number_format($total_payroll_volume, 2) ?>
                 </div>
@@ -56,7 +57,7 @@
         </div>
         <div class="col-md-3">
             <div class="card payroll-card p-3" data-tour="payroll-kpi-staff">
-                <div class="text-uppercase fw-bold mb-1 payroll-metric-label">Configured Staff</div>
+                <div class="text-uppercase fw-bold mb-1 payroll-metric-label">Configured staff</div>
                 <div class="fw-bold text-success mb-1 payroll-metric-val">
                     <?= $total_configured_staff ?> <small class="text-muted fw-normal">/ <?= count($staff_users) ?> staff</small>
                 </div>
@@ -65,7 +66,7 @@
         </div>
         <div class="col-md-3">
             <div class="card payroll-card p-3" data-tour="payroll-kpi-eobi">
-                <div class="text-uppercase fw-bold mb-1 payroll-metric-label">Monthly EOBI Remittance</div>
+                <div class="text-uppercase fw-bold mb-1 payroll-metric-label">Monthly EOBI</div>
                 <div class="fw-bold text-warning mb-1 payroll-metric-val">
                     <?= INST_CURRENCY_SYMBOL ?> <?= number_format($total_eobi_remittance, 2) ?>
                 </div>
@@ -74,7 +75,7 @@
         </div>
         <div class="col-md-3">
             <div class="card payroll-card p-3" data-tour="payroll-kpi-wage">
-                <div class="text-uppercase fw-bold mb-1 payroll-metric-label">Statutory Wage Ceiling</div>
+                <div class="text-uppercase fw-bold mb-1 payroll-metric-label">Wage ceiling</div>
                 <div class="fw-bold text-info mb-1 payroll-metric-val">
                     Configured
                 </div>
@@ -154,9 +155,9 @@
         <!-- TAB 1: Monthly Compilation Runs -->
         <div class="tab-pane fade <?= $active_tab == 'runs' ? 'show active' : '' ?>" id="tab-runs">
             <div class="card payroll-card p-4">
-                <div class="d-flex justify-content-between align-items-center mb-4">
-                    <h5 class="fw-bold mb-0 text-dark">Compiled Monthly Payroll Registers</h5>
-                    <div class="d-flex align-items-center gap-2">
+                <div class="d-flex flex-wrap gap-3 justify-content-between align-items-center mb-4">
+                    <h5 class="fw-bold mb-0 text-dark">Monthly payroll registers</h5>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
                         <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" id="btnOpenMonthAdjustmentsModal" data-bs-toggle="modal" data-bs-target="#monthAdjustmentsModal" data-tour="payroll-btn-adjustments">
                             <i class="fas fa-calendar-check me-1"></i>Leave &amp; Adjustments
                         </button>
@@ -375,7 +376,7 @@
                 <div class="col-lg-7">
                     <div class="card payroll-card p-4">
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                            <h5 class="fw-bold mb-0 text-dark">Configured Staff Salary Profiles</h5>
+                            <h5 class="fw-bold mb-0 text-dark">Configured staff Salary Profiles</h5>
                             <div class="d-flex align-items-center gap-2 flex-wrap">
                                 <?php if (!empty($missing_salary_count) && $missing_salary_count > 0): ?>
                                     <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2.5 py-1.5 rounded-pill fw-semibold" id="missingSalaryIndicator" title="Active staff members without a configured salary structure">

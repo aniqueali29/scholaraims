@@ -2394,3 +2394,50 @@
     .sa-dashboard-home-loader.is-library .dash-metrics { grid-template-columns: minmax(0,1fr); }
     .sa-dashboard-home-loader.is-library .dash-metrics article { flex-direction: row-reverse; align-items: center; }
 }
+
+/* Finance registers and the shared Finance page rhythm */
+.fin-loading { display: grid; gap: 20px; grid-template-columns: minmax(0,1fr); }
+.fin-loading header, .fin-loading .fin-fields { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
+.fin-loading header > div { flex: 1 1 300px; }
+.fin-loading .fin-title { width:min(260px,75%); height:30px; }
+.fin-loading .fin-description { width:min(440px,95%); height:14px; margin-top:10px; }
+.fin-loading .fin-action { width:120px; height:40px; border-radius:9px; }
+.fin-loading .fin-metrics, .fin-loading .fin-split { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; }
+.fin-loading .fin-split { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.fin-loading :is(article,section) { padding:20px; background:#fff; border:1px solid #dfe7f5; border-radius:16px; }
+.fin-loading .fin-label { width:min(130px,65%); height:14px; }
+.fin-loading .fin-value { width:48%; margin:12px 0; height:22px; }
+.fin-loading .fin-caption { width:80%; }
+.fin-loading .fin-input, .fin-loading .fin-search { flex:1 1 150px; height:42px; border-radius:10px; }
+.fin-loading .fin-search { flex-basis:60%; }
+.fin-loading .fin-register > div { display:grid; grid-template-columns:2fr 1fr 1fr 1fr .5fr; gap:7%; padding:20px 0; border-top:1px solid #edf1f9; }
+.fin-loading .fin-register > div:first-of-type { margin-top:20px; }
+.fin-loading .fin-register > div:nth-child(odd) span:first-child { width:72%; }
+:is(.sa-fee-management-loader,.sa-expense-loader,.sa-payroll-loader,.sa-daybook-loader,.sa-finance-settings-loader,.sa-finance-help-loader,.sa-fee-reports-route-loader,.sa-dashboard-home-loader.is-finance,.fin-loading) .sa-page-loader-block {
+    background-color:#e5ecf7;
+    border-radius:7px;
+}
+:is(.sa-daybook-loader-tabs,.sa-payroll-loader-tabs,.sa-finance-settings-loader-tabs,.sa-expense-loader-tabs,.sa-fee-reports-route-loader > nav,.sa-fee-management-loader-subnav > div:first-child) {
+    background:transparent;
+    border:0;
+    border-bottom:1px solid #dfe7f5;
+    border-radius:0;
+    padding:12px 0;
+    gap:22px;
+    overflow:hidden;
+}
+:is(.sa-daybook-loader,.sa-payroll-loader,.sa-finance-settings-loader,.sa-expense-loader,.sa-fee-management-loader,.sa-fee-reports-route-loader) .sa-page-loader-block.is-tab {
+    height:16px;
+    flex:0 0 120px;
+    border-radius:5px;
+}
+.sa-fee-reports-route-loader > nav { flex-wrap:wrap; }
+.sa-finance-help-loader-banner { background:#edf3ff; }
+.sa-dashboard-home-loader.is-finance .dash-tools .dash-tool { height:18px; width:130px; }
+@media (max-width:767px) {
+    .fin-loading .fin-metrics,.sa-payroll-loader .sa-payroll-loader-kpis,.sa-daybook-loader .sa-daybook-loader-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+    .fin-loading .fin-split { grid-template-columns:minmax(0,1fr); }
+    .fin-loading .fin-register > div { grid-template-columns:2fr 1fr 1fr; }
+    .fin-loading .fin-register > div span:nth-child(n+4) { display:none; }
+    .sa-fee-reports-route-loader > nav { flex-wrap:nowrap; }
+}

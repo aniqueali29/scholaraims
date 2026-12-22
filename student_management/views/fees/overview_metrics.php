@@ -46,8 +46,8 @@ $feesHeaderActions = ob_get_clean();
 
 renderPageHeader([
     'icon' => 'fas fa-coins',
-    'title' => 'Fee Management',
-    'subtitle' => 'Configure payable fee packages, admission concession policies, and one-off invoice templates.',
+    'title' => 'Fee management',
+    'subtitle' => 'Manage fee packages, admission concessions and invoice templates.',
     'actions' => $feesHeaderActions,
 ]);
 ?>

@@ -5,15 +5,10 @@
 if (!defined('CSP_NONCE')) exit;
 ?>
 <!-- Page Header -->
-<div class="d-md-flex align-items-center justify-content-between gap-3 mb-3 mb-md-4">
-    <div>
-        <h4 class="fw-bold mb-1 text-dark d-flex align-items-center gap-2">
-            <i class="fas fa-file-invoice-dollar text-primary"></i>
-            <span>Invoices</span>
-        </h4>
-        <div class="text-muted small">
-            <i class="fas fa-globe text-primary me-1"></i>Session-aware &bull; Live financial records
-        </div>
+<div class="sa-page-header">
+    <div class="sa-page-header-main">
+        <h2 class="head-header sa-page-title">Fee invoices</h2>
+        <p class="page-subtitle sa-page-subtitle">Review charges, payments and balances by session.</p>
     </div>
     <div class="invoice-header-actions mt-3 mt-md-0 d-flex flex-wrap align-items-center gap-2">
         <?php if (!empty($can_collect_payments)): ?>

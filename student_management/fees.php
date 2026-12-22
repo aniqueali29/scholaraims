@@ -1045,7 +1045,8 @@ if (!$isAjax): ?>
 
 <?php if (!$isAjax) include('../includes/layout/nav.php'); ?>
 
-<div class="sa-module-page finance-container">
+<link rel="stylesheet" href="assets/css/finance_workspace.css?v=<?= filemtime(__DIR__ . '/assets/css/finance_workspace.css') ?>">
+<div class="sa-module-page finance-workspace finance-container">
 
     <!-- Overview Metrics & Header Partial -->
     <?php include(__DIR__ . '/views/fees/overview_metrics.php'); ?>
