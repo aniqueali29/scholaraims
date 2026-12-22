@@ -24,6 +24,9 @@ storage/backups/*
 
 # Root-level backup dumps and generated reports (large files, not for VCS)
 backups/
+!student_management/views/settings/backups/
+student_management/views/settings/backups/*
+!student_management/views/settings/backups/backup_*.php
 reports/
 tools/reports/
 storage/exports/

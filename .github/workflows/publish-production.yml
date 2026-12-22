@@ -102,12 +102,19 @@ jobs:
           chmod 600 ~/.ssh/hostinger_lms
           ssh-keyscan -p 65002 145.79.25.99 >> ~/.ssh/known_hosts
 
+          # Allow only the backup UI through the general backups/ exclusion.
+          views=student_management/views/settings/backups
+          (cd production-repository && sha256sum "$views"/backup_{header,banner,cards,table,modals}.php student_management/{system_backups.php,assets/css/system_backups.css,assets/js/system_backups.js}) > "$RUNNER_TEMP/backup-ui.sha256"
+
           rsync -az --delete \
             --exclude='.env' \
             --exclude='install/install.lock' \
             --exclude='storage/' \
             --exclude='uploads/' \
             --exclude='registration-portal/uploads/' \
+            --include="/$views/" \
+            --include="/$views/backup_*.php" \
+            --exclude="/$views/*" \
             --exclude='backups/' \
             --exclude='config/license.key' \
             --exclude='config/backup_recovery.key' \
@@ -117,6 +124,10 @@ jobs:
             -e 'ssh -i ~/.ssh/hostinger_lms -p 65002' \
             production-repository/ \
             u350652960@145.79.25.99:/home/u350652960/domains/jpikhi.edu.pk/public_html/lms/
+
+          # Verify the deployed UI even when the snapshot branch was already current.
+          ssh -i ~/.ssh/hostinger_lms -p 65002 u350652960@145.79.25.99 \
+            'cd /home/u350652960/domains/jpikhi.edu.pk/public_html/lms && sha256sum -c -' < "$RUNNER_TEMP/backup-ui.sha256"
 
           ssh -i ~/.ssh/hostinger_lms -p 65002 u350652960@145.79.25.99 '
             set -eu
