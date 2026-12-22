@@ -93,7 +93,7 @@ $filters['status']         = $overview['filters']['status'] ?? ($filters['status
 <link rel="stylesheet" href="assets/css/permission_editor.css?v=<?= filemtime(__DIR__ . '/../assets/css/permission_editor.css') ?>">
 <link rel="stylesheet" href="assets/css/staff_management.css?v=<?php echo file_exists(__DIR__ . '/../assets/css/staff_management.css') ? filemtime(__DIR__ . '/../assets/css/staff_management.css') : getAssetVersion(); ?>">
 
-<div class="sa-module-page main-wrapper-refined">
+<div class="sa-module-page main-wrapper-refined staff-directory">
     <!-- Header Partial -->
     <?php include(__DIR__ . '/../views/settings/staff/header.php'); ?>
 

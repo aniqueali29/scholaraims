@@ -22,7 +22,7 @@
 
     function loadBackupPage(url = 'system-backups') {
         if (typeof window.loadModule === 'function') {
-            window.loadModule(url);
+            window.loadModule(url.replace(/^system-backups(?=\?|$)/, 'system_backups.php'));
             return;
         }
         window.location.href = url;
@@ -54,12 +54,17 @@
         copyText(hash, 'SHA-256 Checksum copied to clipboard!');
     }
 
-    function submitBackupSearch() {
+    function submitBackupSearch(refresh = false) {
         const query = ($('#logSearchInput').val() || '').trim();
-        const activeTab = document.querySelector('#backupConsoleTabContent .tab-pane.show.active')?.id === 'pane-audit'
+        const activeTab = document.querySelector('#tab-audit.active')
             ? 'audit'
             : 'archives';
-        const params = new URLSearchParams({ tab: activeTab });
+        const input = document.getElementById('logSearchInput');
+        const params = new URLSearchParams({ tab: activeTab, per_page: input.dataset.limit });
+        if (refresh && input.defaultValue === query) {
+            const cursor = activeTab === 'audit' ? 'audit' : 'archive';
+            if (Number(input.dataset[cursor])) params.set(cursor + '_last_id', input.dataset[cursor]);
+        }
         if (query) {
             params.set('search', query);
         }
@@ -153,7 +158,7 @@
             clearInterval(stageTimer);
             btn.prop('disabled', false);
             $('#backup-icon').attr('class', 'ti ti-player-play');
-            $('#backup-btn-text').text('Backup Now');
+            $('#backup-btn-text').text('Back up now');
 
             if (data.success) {
                 if (modalEl) {
@@ -184,7 +189,7 @@
             clearInterval(stageTimer);
             btn.prop('disabled', false);
             $('#backup-icon').attr('class', 'ti ti-player-play');
-            $('#backup-btn-text').text('Backup Now');
+            $('#backup-btn-text').text('Back up now');
             notifyUser('Backup execution error.', 'danger');
         });
     }
@@ -472,8 +477,35 @@
         modal.show();
     });
 
+    $(document).off('submit', '#backupScheduleForm').on('submit', '#backupScheduleForm', async function(event) {
+        event.preventDefault();
+        const button = this.querySelector('button[type="submit"]');
+        if (button.disabled) return;
+        button.disabled = true;
+        try {
+            const response = await fetch(this.action + '&format=json', { method: 'POST', body: new FormData(this) });
+            const result = await response.json();
+            if (!this.isConnected) return;
+            if (!response.ok || !result.success) {
+                notifyUser(result.message || 'Could not save the schedule.', 'error');
+                return;
+            }
+            notifyUser(result.message, 'success');
+            submitBackupSearch(true);
+        } catch {
+            notifyUser('Could not confirm the schedule. Refresh to check the saved settings.', 'error');
+        } finally {
+            button.disabled = false;
+        }
+    });
+
     $(document).off('click', '.js-refresh-backups').on('click', '.js-refresh-backups', function() {
-        loadBackupPage('system-backups');
+        submitBackupSearch(true);
+    });
+
+    $(document).off('click', '.js-search-backups').on('click', '.js-search-backups', () => submitBackupSearch());
+    $(document).off('input.backups', '#logSearchInput').on('input.backups', '#logSearchInput', function() {
+        if (!this.value && this.defaultValue) submitBackupSearch();
     });
 
     $(document).off('click', '.js-backup-page').on('click', '.js-backup-page', function() {

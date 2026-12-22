@@ -120,72 +120,10 @@ class StaffService {
 
         $canAddMore = ($currentStaffCount < $staffLimit);
 
-        // Build filtered query
-        $visibleRolesClause = $includeAdministrators
-            ? "u.role NOT IN ('super_admin', 'owner', 'student')"
-            : "u.role NOT IN ('super_admin', 'admin', 'owner', 'student')";
-        $whereClauses = ["u.institution_id = ?", $visibleRolesClause];
-        $params = [$institutionId];
-        $types = "i";
-
-        // Staff lifecycle status filter: default to 'active' only
-        if ($statusFilter === 'all') {
-            // No status clause
-        } elseif ($statusFilter === 'inactive') {
-            $whereClauses[] = "u.staff_status = 'inactive'";
-        } elseif ($statusFilter === 'left') {
-            $whereClauses[] = "u.staff_status = 'left'";
-        } else {
-            // Default active
-            $whereClauses[] = "(u.staff_status = 'active' OR u.staff_status IS NULL)";
+        if (!in_array($statusFilter, ['active', 'inactive', 'left', 'all'], true)) {
             $statusFilter = 'active';
         }
-
-        if ($roleFilter) {
-            $whereClauses[] = "u.role = ?";
-            $params[] = $roleFilter;
-            $types .= "s";
-        }
-        if ($staffDepartmentFilter > 0) {
-            $whereClauses[] = "u.staff_department_id = ?";
-            $params[] = $staffDepartmentFilter;
-            $types .= "i";
-        }
-        if ($deptFilter !== '' && $deptFilter !== null) {
-            $parts = preg_split('/[_|]/', (string)$deptFilter);
-            $dId = !empty($parts[0]) ? (int)$parts[0] : 0;
-            $tId = !empty($parts[1]) ? (int)$parts[1] : 0;
-
-            if ($dId > 0 && $tId > 0) {
-                $whereClauses[] = "(u.department_id = ? AND EXISTS (SELECT 1 FROM user_technologies ut_f WHERE ut_f.user_id = u.id AND ut_f.technology_id = ?))";
-                $params[] = $dId;
-                $params[] = $tId;
-                $types .= "ii";
-            } elseif ($dId > 0) {
-                $whereClauses[] = "u.department_id = ?";
-                $params[] = $dId;
-                $types .= "i";
-            } elseif ($tId > 0) {
-                $whereClauses[] = "EXISTS (SELECT 1 FROM user_technologies ut_f WHERE ut_f.user_id = u.id AND ut_f.technology_id = ?)";
-                $params[] = $tId;
-                $types .= "i";
-            }
-        }
-        if ($designationFilter !== '') {
-            $designationKey = DesignationService::getNormalizedKey($designationFilter);
-            $whereClauses[] = "(LOWER(TRIM(u.designation)) = ? OR LOWER(REPLACE(REPLACE(TRIM(u.designation), '   ', ' '), '  ', ' ')) = ?)";
-            $params[] = $designationKey;
-            $params[] = $designationKey;
-            $types .= "ss";
-        }
-        if ($search) {
-            $whereClauses[] = "(u.name LIKE ? OR u.email LIKE ? OR u.phone LIKE ? OR u.designation LIKE ?)";
-            $likeSearch = "%$search%";
-            array_push($params, $likeSearch, $likeSearch, $likeSearch, $likeSearch);
-            $types .= "ssss";
-        }
-
-        $whereSql = implode(" AND ", $whereClauses);
+        [$whereSql, $types, $params] = $this->buildStaffFilterWhere($institutionId, $filters, '', $includeAdministrators);
 
         // Count filtered total
         $countFilterStmt = $this->conn->prepare("SELECT COUNT(DISTINCT u.id) as c FROM users u LEFT JOIN departments d ON u.department_id = d.id AND d.institution_id = u.institution_id WHERE $whereSql");
@@ -197,7 +135,7 @@ class StaffService {
         $totalPages = ceil($totalRecords / $limit);
 
         // Fetch staff records
-        $staffSql = "SELECT u.id, u.name, u.email, u.phone, u.role, u.designation, u.employment_type, u.staff_status, u.created_at, u.blocked, u.profile_photo, u.profile_lock_level, u.profile_locked_by, u.profile_locked_at, u.profile_lock_reason, u.staff_department_id, sd.name AS organizational_department_name, d.name as department_name, GROUP_CONCAT(DISTINCT t.name SEPARATOR ', ') as technology_names FROM users u LEFT JOIN staff_departments sd ON sd.id = u.staff_department_id AND sd.institution_id = u.institution_id LEFT JOIN departments d ON u.department_id = d.id AND d.institution_id = u.institution_id LEFT JOIN user_technologies ut ON u.id = ut.user_id LEFT JOIN technologies t ON ut.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = u.institution_id) WHERE $whereSql GROUP BY u.id ORDER BY $sortBy $sortOrder LIMIT ? OFFSET ?";
+        $staffSql = "SELECT u.id, u.name, u.email, u.phone, u.role, u.designation, u.employment_type, u.staff_status, u.created_at, u.blocked, u.profile_photo, u.profile_lock_level, u.profile_locked_by, u.profile_locked_at, u.profile_lock_reason, u.staff_department_id, sd.name AS organizational_department_name, d.name as department_name, GROUP_CONCAT(DISTINCT t.name SEPARATOR ', ') as technology_names FROM users u LEFT JOIN staff_departments sd ON sd.id = u.staff_department_id AND sd.institution_id = u.institution_id LEFT JOIN departments d ON u.department_id = d.id AND d.institution_id = u.institution_id LEFT JOIN user_technologies ut ON u.id = ut.user_id LEFT JOIN technologies t ON ut.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = u.institution_id) WHERE $whereSql GROUP BY u.id ORDER BY $sortBy $sortOrder, u.id DESC LIMIT ? OFFSET ?";
         $typesStaff = $types . "ii";
         $paramsStaff = array_merge($params, [$limit, $offset]);
 
@@ -254,6 +192,13 @@ class StaffService {
         ];
     }
 
+    // Keep the directory and its filter options on the same set of selectable assignments.
+    private const STAFF_DEPARTMENT_MATCH = "sd_filter.id = u.staff_department_id AND sd_filter.institution_id = u.institution_id AND sd_filter.source_role_id IS NOT NULL AND sd_filter.is_active = 1";
+    private const PROGRAM_MATCH = "d_filter.id = u.department_id AND d_filter.institution_id = u.institution_id AND d_filter.archived_at IS NULL";
+    private const TECHNOLOGY_MATCH = "ut_filter.user_id = u.id AND t_filter.dept_id = u.department_id AND t_filter.archived_at IS NULL";
+    private const TECHNOLOGY_LINKS = "user_technologies ut_filter INNER JOIN technologies t_filter ON t_filter.id = ut_filter.technology_id";
+    private const DESIGNATION_KEY = "LOWER(TRIM(REGEXP_REPLACE(COALESCE(u.designation, ''), '[[:space:]]+', ' ')))";
+
     private function buildStaffFilterWhere(int $institutionId, array $filters, string $exclude = '', bool $includeAdministrators = false): array {
         $visibleRolesClause = $includeAdministrators
             ? "u.role NOT IN ('super_admin', 'owner', 'student')"
@@ -285,18 +230,26 @@ class StaffService {
             $types .= "s";
         }
 
-        if ($exclude !== 'staff_department' && $staffDepartmentFilter > 0) {
+        if ($exclude !== 'staff_department' && $staffDepartmentFilter === -1) {
+            $whereClauses[] = "NOT EXISTS (SELECT 1 FROM staff_departments sd_filter WHERE " . self::STAFF_DEPARTMENT_MATCH . ")";
+        } elseif ($exclude !== 'staff_department' && $staffDepartmentFilter > 0) {
             $whereClauses[] = "u.staff_department_id = ?";
             $params[] = $staffDepartmentFilter;
             $types .= "i";
         }
 
-        if ($exclude !== 'dept' && $deptFilter !== '' && $deptFilter !== null) {
+        if ($exclude !== 'dept' && $deptFilter === 'none') {
+            $whereClauses[] = "NOT EXISTS (SELECT 1 FROM departments d_filter WHERE " . self::PROGRAM_MATCH . ")";
+        } elseif ($exclude !== 'dept' && $deptFilter !== '' && $deptFilter !== null) {
             $parts = preg_split('/[_|]/', (string)$deptFilter);
             $dId = !empty($parts[0]) ? (int)$parts[0] : 0;
             $tId = !empty($parts[1]) ? (int)$parts[1] : 0;
 
-            if ($dId > 0 && $tId > 0) {
+            if ($dId > 0 && ($parts[1] ?? '') === 'none') {
+                $whereClauses[] = "u.department_id = ? AND NOT EXISTS (SELECT 1 FROM " . self::TECHNOLOGY_LINKS . " WHERE " . self::TECHNOLOGY_MATCH . ")";
+                $params[] = $dId;
+                $types .= "i";
+            } elseif ($dId > 0 && $tId > 0) {
                 $whereClauses[] = "(u.department_id = ? AND EXISTS (SELECT 1 FROM user_technologies ut_f WHERE ut_f.user_id = u.id AND ut_f.technology_id = ?))";
                 $params[] = $dId;
                 $params[] = $tId;
@@ -313,14 +266,12 @@ class StaffService {
         }
 
         if ($exclude !== 'designation' && $designationFilter !== '') {
-            $designationKey = DesignationService::getNormalizedKey($designationFilter);
-            $whereClauses[] = "(LOWER(TRIM(u.designation)) = ? OR LOWER(REPLACE(REPLACE(TRIM(u.designation), '   ', ' '), '  ', ' ')) = ?)";
-            $params[] = $designationKey;
-            $params[] = $designationKey;
-            $types .= "ss";
+            $whereClauses[] = self::DESIGNATION_KEY . " = ?";
+            $params[] = $designationFilter === '__unassigned__' ? '' : DesignationService::getNormalizedKey($designationFilter);
+            $types .= "s";
         }
 
-        if ($search) {
+        if ($search !== '') {
             $whereClauses[] = "(u.name LIKE ? OR u.email LIKE ? OR u.phone LIKE ? OR u.designation LIKE ?)";
             $likeSearch = "%$search%";
             array_push($params, $likeSearch, $likeSearch, $likeSearch, $likeSearch);
@@ -372,26 +323,26 @@ class StaffService {
             'left' => $this->countStaffForFilters($institutionId, array_merge($filters, ['status' => 'left']), '', $includeAdministrators),
         ];
 
-        $roleCounts = $this->getGroupedStaffCounts($institutionId, $filters, 'role', 'u.role', 'u.role', '', $includeAdministrators);
-        $staffDepartmentCounts = $this->getGroupedStaffCounts($institutionId, $filters, 'staff_department', 'u.staff_department_id', 'u.staff_department_id', '', $includeAdministrators);
-        $deptCounts = $this->getGroupedStaffCounts($institutionId, $filters, 'dept', 'u.department_id', 'u.department_id', '', $includeAdministrators);
+        $roleCounts = $this->getGroupedStaffCounts($institutionId, $filters, 'role', 'LOWER(u.role)', 'LOWER(u.role)', '', $includeAdministrators);
+        $staffDepartmentCounts = $this->getGroupedStaffCounts(
+            $institutionId, $filters, 'staff_department', 'COALESCE(sd_filter.id, -1)', 'sd_filter.id',
+            'LEFT JOIN staff_departments sd_filter ON ' . self::STAFF_DEPARTMENT_MATCH, $includeAdministrators
+        );
+        $deptCounts = $this->getGroupedStaffCounts(
+            $institutionId, $filters, 'dept', "COALESCE(d_filter.id, 'none')", 'd_filter.id',
+            'LEFT JOIN departments d_filter ON ' . self::PROGRAM_MATCH, $includeAdministrators
+        );
         $techCounts = $this->getGroupedStaffCounts(
-            $institutionId,
-            $filters,
-            'dept',
-            "CONCAT(u.department_id, '_', ut_count.technology_id)",
-            "u.department_id, ut_count.technology_id",
-            "INNER JOIN user_technologies ut_count ON ut_count.user_id = u.id",
+            $institutionId, $filters, 'dept',
+            "CONCAT(u.department_id, '_', COALESCE(t_filter.id, 'none'))",
+            "u.department_id, t_filter.id",
+            "INNER JOIN departments d_filter ON " . self::PROGRAM_MATCH .
+            " LEFT JOIN (" . self::TECHNOLOGY_LINKS . ") ON " . self::TECHNOLOGY_MATCH,
             $includeAdministrators
         );
         $designationCounts = $this->getGroupedStaffCounts(
-            $institutionId,
-            $filters,
-            'designation',
-            "LOWER(REPLACE(REPLACE(TRIM(u.designation), '   ', ' '), '  ', ' '))",
-            "LOWER(REPLACE(REPLACE(TRIM(u.designation), '   ', ' '), '  ', ' '))",
-            '',
-            $includeAdministrators
+            $institutionId, $filters, 'designation', "CONCAT('title:', " . self::DESIGNATION_KEY . ")",
+            self::DESIGNATION_KEY, '', $includeAdministrators
         );
 
         return [

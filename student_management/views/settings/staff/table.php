@@ -61,21 +61,21 @@ if (!function_exists('getStaffSortIcon')) {
 ?>
 
 <!-- Main Table Card -->
-<div class="custom-table-card mt-4">
+<div class="custom-table-card">
     <?php if ($totalRecords == 0): ?>
         <div class="p-5 text-center text-muted">
             <div class="mb-3 text-slate-200"><i class="ti ti-users fs-10 staff-empty-icon"></i></div>
-            <h5 class="fw-bold text-slate-800">No Staff Members Found</h5>
+            <h5 class="fw-bold text-slate-800">No matching staff members</h5>
         </div>
     <?php else: ?>
         <div class="table-responsive d-none d-md-block staff-desktop-table">
             <table class="table align-middle mb-0" id="staffTable">
                 <thead>
                     <tr>
-                        <th class="ps-3 staff-sortable" <?= getStaffSortAttrs('u.name', $page, $filters) ?>>Staff Member <?= getStaffSortIcon('u.name', $sortBy, $sortOrder) ?></th>
-                        <th class="staff-sortable" <?= getStaffSortAttrs('u.role', $page, $filters) ?>>Role &amp; Access <?= getStaffSortIcon('u.role', $sortBy, $sortOrder) ?></th>
+                        <th class="ps-3 staff-sortable" <?= getStaffSortAttrs('u.name', $page, $filters) ?>>Staff member <?= getStaffSortIcon('u.name', $sortBy, $sortOrder) ?></th>
+                        <th class="staff-sortable" <?= getStaffSortAttrs('u.role', $page, $filters) ?>>Role &amp; access <?= getStaffSortIcon('u.role', $sortBy, $sortOrder) ?></th>
                         <th>Department</th>
-                        <th class="staff-sortable" <?= getStaffSortAttrs('d.name', $page, $filters) ?>>Academic Program <?= getStaffSortIcon('d.name', $sortBy, $sortOrder) ?></th>
+                        <th class="staff-sortable" <?= getStaffSortAttrs('d.name', $page, $filters) ?>>Program <?= getStaffSortIcon('d.name', $sortBy, $sortOrder) ?></th>
                         <th class="staff-technologies-heading">Technologies</th>
                         <th class="staff-sortable" <?= getStaffSortAttrs('u.designation', $page, $filters) ?>>Designation <?= getStaffSortIcon('u.designation', $sortBy, $sortOrder) ?></th>
                         <th>Contact</th>
@@ -226,7 +226,7 @@ if (!function_exists('getStaffSortIcon')) {
                                     <span class="badge bg-light text-secondary border" title="This profile is above your role or protected by a higher authority."><i class="ti ti-lock me-1"></i>Protected</span>
                                 <?php else: ?>
                                 <div class="dropdown">
-                                    <button class="btn btn-light btn-sm rounded-circle shadow-none action-btn" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport" data-bs-auto-close="outside" aria-expanded="false" style="width:24px;height:24px;min-width:24px;min-height:24px;padding:0;display:inline-flex;align-items:center;justify-content:center;">
+                                    <button aria-label="Staff actions" class="btn btn-light btn-sm rounded-circle shadow-none action-btn" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport" data-bs-auto-close="outside" aria-expanded="false" style="width:24px;height:24px;min-width:24px;min-height:24px;padding:0;display:inline-flex;align-items:center;justify-content:center;">
                                         <i class="fas fa-ellipsis-v" style="font-size:11px;"></i>
                                     </button>
                                     <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg p-2 staff-dropdown">
@@ -420,8 +420,3 @@ if (!function_exists('getStaffSortIcon')) {
         <?php endif; ?>
     <?php endif; ?>
 </div>
-
-<!-- Floating Add Staff Button (FAB) -->
-<button class="floating-add-btn sa-mobile-fab" data-staff-action="open-add" title="Onboard Personnel">
-    <i class="ti ti-plus"></i>
-</button>
