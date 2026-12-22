@@ -41,7 +41,7 @@ $previewParams = ['source' => 'sbte_registration_summary'] + $query;
 <div class="sa-module-page finance-container sbte-report-page">
     <div class="d-md-flex align-items-center justify-content-between gap-3 mb-4">
         <div>
-            <h4 class="fw-bold mb-1 text-dark d-flex align-items-center gap-2"><i class="fas fa-chart-column text-primary"></i><span>Technology &amp; Class Summary</span></h4>
+            <h4 class="fw-bold mb-1 text-dark"><span>Technology &amp; Class Summary</span></h4>
             <div class="text-muted small">Compare SBTE registration progress across technologies and classes.</div>
         </div>
         <div class="page-actions d-flex flex-wrap gap-2 mt-3 mt-md-0">

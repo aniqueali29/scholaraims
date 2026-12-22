@@ -5,17 +5,18 @@
  */
 ?>
 <div class="lib-table-card">
+    <h3 class="lib-register-title"><i class="ti ti-arrows-exchange" aria-hidden="true"></i>Loan register <span><?= number_format($total_records) ?></span></h3>
     <div class="table-responsive">
         <table class="lib-table">
             <thead>
                 <tr>
-                    <th class="ps-3 ps-md-4" style="min-width: 180px;">Book Details</th>
-                    <th style="min-width: 170px;">Borrower Information</th>
-                    <th style="width: 110px;">Borrower</th>
-                    <th style="width: 105px;">Issue Date</th>
-                    <th style="width: 105px;">Due Date</th>
-                    <th style="width: 125px;">Status / Settlement</th>
-                    <th class="text-end pe-3 pe-md-4" style="width: 115px;">Actions</th>
+                    <th scope="col">Book</th>
+                    <th scope="col">Borrower</th>
+                    <th scope="col">Issued</th>
+                    <th scope="col">Due date</th>
+                    <th scope="col">Loan status</th>
+                    <th scope="col">Charges &amp; invoice</th>
+                    <th scope="col" class="text-end">Actions</th>
                 </tr>
             </thead>
             <tbody>
@@ -42,7 +43,7 @@
                         }
                     ?>
                         <tr>
-                            <td class="ps-3 ps-md-4">
+                            <td data-label="" class="ps-3 ps-md-4">
                                 <div class="d-flex align-items-center gap-3">
                                     <div class="lib-avatar-badge flex-shrink-0"><i class="fas fa-book"></i></div>
                                     <div>
@@ -51,52 +52,46 @@
                                     </div>
                                 </div>
                             </td>
-                            <td>
+                            <td data-label="Borrower">
                                 <div class="fw-bold text-dark text-truncate" style="max-width: 200px;" title="<?= htmlspecialchars($t['borrower_name'] ?? 'Unknown') ?>"><?= htmlspecialchars($t['borrower_name'] ?? 'Unknown') ?></div>
-                                <div class="text-muted small">
+                                <div class="loan-borrower-meta">
+                                    <?= htmlspecialchars(ucfirst($t['borrower_type'] ?? 'student')) ?>
                                     <?php if (!empty($t['student_roll'])): ?>
-                                        Roll: <code><?= htmlspecialchars($t['student_roll']) ?></code>
+                                        · <?= htmlspecialchars($t['student_roll']) ?>
                                     <?php elseif (!empty($t['borrower_email'])): ?>
-                                        <span class="text-truncate d-inline-block" style="max-width: 170px;" title="<?= htmlspecialchars($t['borrower_email']) ?>"><?= htmlspecialchars($t['borrower_email']) ?></span>
+                                        · <?= htmlspecialchars($t['borrower_email']) ?>
                                     <?php endif; ?>
                                 </div>
                             </td>
-                            <td>
-                                <span class="badge bg-light text-dark border text-nowrap">
-                                    <?= ucfirst(htmlspecialchars($t['borrower_type'] ?? 'student')) ?>
-                                </span>
-                            </td>
-                            <td>
+                            <td data-label="Issued">
                                 <span class="small fw-semibold text-muted text-nowrap"><?= htmlspecialchars(formatDisplayDate($t['issue_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></span>
                             </td>
-                            <td>
+                            <td data-label="Due">
                                 <span class="small fw-bold text-nowrap <?= $isOverdue ? 'text-danger' : 'text-dark' ?>">
                                     <?= htmlspecialchars(formatDisplayDate($t['due_date'] ?? null), ENT_QUOTES, 'UTF-8') ?>
                                 </span>
                             </td>
-                            <td>
-                                <div class="text-nowrap">
-                                    <span class="status-badge <?= $statusClass ?>"><?= $statusLabel ?></span>
-                                </div>
+                            <td data-label="Loan status">
+                                <span class="status-badge <?= htmlspecialchars($statusClass) ?>"><?= htmlspecialchars($statusLabel) ?></span>
+                            </td>
+                            <td data-label="Charges &amp; invoice">
                                 <?php if ((float)($t['fine_amount'] ?? 0) > 0): ?>
-                                    <div class="text-danger fw-bold small mt-1 text-nowrap">Fine: Rs. <?= number_format($t['fine_amount'], 2) ?></div>
+                                    <div class="loan-charge">Fine <strong>Rs. <?= number_format($t['fine_amount'], 2) ?></strong></div>
                                 <?php endif; ?>
                                 <?php if ((float)($t['lost_penalty_fee'] ?? 0) > 0): ?>
-                                    <div class="text-danger fw-bold small mt-1 text-nowrap">Penalty: Rs. <?= number_format($t['lost_penalty_fee'], 2) ?></div>
+                                    <div class="loan-charge">Penalty <strong>Rs. <?= number_format($t['lost_penalty_fee'], 2) ?></strong></div>
                                 <?php endif; ?>
                                 <?php if (!empty($t['invoice_id'])): ?>
-                                    <?php
-                                        $invStatus = $t['invoice_status'] ?? 'unpaid';
-                                        $invBadgeClass = $invStatus === 'paid' ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-warning-subtle text-warning-emphasis border border-warning-subtle';
-                                    ?>
-                                    <div class="mt-1">
-                                        <span class="badge <?= $invBadgeClass ?> rounded-pill extra-small" title="Finance Fee Invoice #<?= (int)$t['invoice_id'] ?>">
-                                            <i class="ti ti-receipt me-0.5"></i> Invoice #<?= (int)$t['invoice_id'] ?> (<?= ucfirst($invStatus) ?>)
-                                        </span>
+                                    <?php $invStatus = $t['invoice_status'] ?? 'unpaid'; ?>
+                                    <div class="loan-invoice">
+                                        <span><i class="ti ti-receipt" aria-hidden="true"></i> #<?= (int)$t['invoice_id'] ?></span>
+                                        <span class="loan-invoice-state <?= $invStatus === 'paid' ? 'is-paid' : ($invStatus === 'overdue' ? 'is-overdue' : '') ?>"><?= htmlspecialchars(ucfirst(str_replace('_', ' ', $invStatus))) ?></span>
                                     </div>
+                                <?php elseif ((float)($t['fine_amount'] ?? 0) <= 0 && (float)($t['lost_penalty_fee'] ?? 0) <= 0): ?>
+                                    <span class="loan-no-charge">None</span>
                                 <?php endif; ?>
                             </td>
-                            <td class="text-end pe-3 pe-md-4">
+                            <td data-label="" class="text-end pe-3 pe-md-4">
                                 <div class="d-flex gap-2 justify-content-end align-items-center text-nowrap">
                                     <?php if (($t['status'] ?? '') === 'issued' || ($t['status'] ?? '') === 'overdue'): ?>
                                         <button type="button" class="btn-action-return js-btn-return-book"
@@ -107,8 +102,8 @@
                                                 data-due="<?= $t['due_date'] ?? '' ?>"
                                                 data-is-overdue="<?= $isOverdue ? '1' : '0' ?>"
                                                 data-overdue-days="<?= $isOverdue ? $daysLate : 0 ?>"
-                                                title="Process Return">
-                                            <i class="ti ti-arrow-back-up"></i> Return
+                                                aria-label="Return book" title="Process Return">
+                                            <i class="ti ti-arrow-back-up"></i> <span>Return</span>
                                         </button>
                                         <button type="button" class="btn-action-renew js-btn-renew-book"
                                                 data-id="<?= $t['id'] ?>"
@@ -118,8 +113,8 @@
                                                 data-due="<?= $t['due_date'] ?? '' ?>"
                                                 data-is-overdue="<?= $isOverdue ? '1' : '0' ?>"
                                                 data-overdue-days="<?= $isOverdue ? $daysLate : 0 ?>"
-                                                title="Renew Loan">
-                                            <i class="ti ti-refresh"></i> Renew
+                                                aria-label="Renew loan" title="Renew Loan">
+                                            <i class="ti ti-refresh"></i> <span>Renew</span>
                                         </button>
                                         <button type="button" class="action-btn delete js-btn-mark-lost"
                                                 data-id="<?= $t['id'] ?>"
@@ -127,11 +122,11 @@
                                                 data-borrower="<?= htmlspecialchars($t['borrower_name'] ?? '') ?>"
                                                 data-borrower-type="<?= htmlspecialchars($t['borrower_type'] ?? 'student') ?>"
                                                 data-price="<?= htmlspecialchars(number_format((float)($t['price'] ?? 0), 2, '.', '')) ?>"
-                                                title="Report Lost / Damaged">
+                                                aria-label="Report lost or damaged book" title="Report Lost / Damaged">
                                             <i class="ti ti-ban"></i>
                                         </button>
                                     <?php else: ?>
-                                        <span class="closed-badge"><i class="ti ti-checks text-success"></i> Closed</span>
+                                        <span class="loan-closed"><i class="ti ti-lock" aria-hidden="true"></i> Loan closed</span>
                                     <?php endif; ?>
                                 </div>
                             </td>

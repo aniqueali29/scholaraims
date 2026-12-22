@@ -60,9 +60,9 @@
 
   function studentAdmissionsLoader() {
     return '<div class="sa-module-page admissions-container sa-admissions-loader" role="status" aria-live="polite" aria-label="Loading Student Admissions">' +
-      '<div class="sa-admissions-loader-header"><div>' + block('is-title') + block('is-subtitle') + block('is-breadcrumb') + '</div><div>' + block('is-action') + block('is-action') + '</div></div>' +
+      '<div class="sa-admissions-loader-header"><div>' + block('is-title') + block('is-subtitle') + '</div><div>' + block('is-action') + block('is-action') + '</div></div>' +
       '<div class="sa-admissions-loader-kpis">' + ('<article><div>' + block('is-label') + block('is-icon') + '</div>' + block('is-value') + block('is-context') + '</article>').repeat(4) + '</div>' +
-      '<section class="sa-admissions-loader-funnel"><div class="sa-admissions-loader-funnel-head">' + block('is-section-title') + block('is-yield') + '</div><div class="sa-admissions-loader-stages">' + ('<div>' + block('is-stage-label') + block('is-stage-value') + block('is-progress') + '</div>').repeat(4) + '</div></section>' +
+      '<section class="sa-admissions-loader-funnel"><div class="sa-admissions-loader-funnel-head">' + block('is-section-title') + block('is-yield') + '</div></section>' +
       '<div class="sa-admissions-loader-filters">' + block('is-filter').repeat(10) + block('is-filter-button') + '</div>' +
       '<section class="sa-admissions-loader-table"><div class="sa-admissions-loader-table-head">' + block().repeat(9) + '</div>' + ('<div class="sa-admissions-loader-row">' + block().repeat(9) + '</div>').repeat(6) + '</section>' +
       '<span class="visually-hidden">Loading admission records...</span>' +
@@ -280,12 +280,16 @@
       '<span class="visually-hidden">Loading timetable...</span></div>';
   }
 
+  function libraryRegisterTitle() {
+    return '<div class="lib-placeholder-title">' + block('is-icon') + block('is-name') + block('is-count') + '</div>';
+  }
+
   function libraryBooksLoader() {
     var row = '<div class="sa-library-loader-row">' + block('is-check') + '<div>' + block('is-icon') + '<span>' + block('is-name') + block('is-short') + '</span></div>' + block('is-code') + block('is-pill') + block('is-location') + block('is-status') + block('is-price') + block('is-action') + '</div>';
     return '<div class="sa-module-page sa-library-loader" role="status" aria-live="polite" aria-label="Loading Library Book Inventory">' +
       '<div class="sa-library-loader-header"><div>' + block('is-title') + block('is-subtitle') + '</div><div>' + block('is-action').repeat(3) + '</div></div>' +
       '<section class="sa-library-loader-toolbar"><div>' + block('is-search') + block('is-control').repeat(6) + '</div>' + block('is-context') + '</section>' +
-      '<section class="sa-library-loader-table"><div class="sa-library-loader-table-head">' + block().repeat(8) + '</div>' + row.repeat(7) + '</section>' +
+      '<section class="sa-library-loader-table">' + libraryRegisterTitle() + '<div class="sa-library-loader-table-head">' + block().repeat(8) + '</div>' + row.repeat(7) + '</section>' +
       '<span class="visually-hidden">Loading library catalog...</span></div>';
   }
 
@@ -326,7 +330,7 @@
     const view = layouts.includes(selected) ? selected : 'super_admin';
     const tabs = allowed.length > 1 ? block('dash-tab').repeat(allowed.length) : '';
     const desk = view === 'finance' && params.get('mode') === 'desk';
-    const tools = view === 'examinations' ? 9 : ['admissions', 'library'].includes(view) ? 4 : view === 'finance' ? 2 : 0;
+    const tools = { examinations: 9, library: 3, admissions: 4, finance: 2 }[view] || 0;
     const count = ['admissions', 'library'].includes(view) ? 6 : 4;
     const metric = '<article><div>' + block('dash-label') + block('dash-value') + block('dash-context') + '</div>' + block('dash-icon') + '</article>';
     const list = ('<div class="dash-row">' + block('dash-icon') + block('dash-label') + block('dash-number') + '</div>').repeat(4);
@@ -338,16 +342,17 @@
       faculty: [tiles, list, list, list],
       finance: desk ? [tiles, list] : [chart, ring],
       admissions: [tiles, list],
-      library: [list, chart],
+      library: ['<div class="dash-tiles">' + block('dash-tile').repeat(4) + '</div>', list],
       examinations: [list, list]
     };
     const cards = '<div class="dash-metrics">' + metric.repeat(count) + '</div>';
     return '<div class="sa-dashboard-home-loader is-' + view + '" role="status" aria-label="Loading dashboard">' +
       '<div class="dash-banner">' + block('dash-date') + block('dash-heading') + block('dash-caption') + '</div>' +
-      '<div class="dash-nav"><div>' + tabs + '</div>' + (['examinations','library'].includes(view) ? '' : block('dash-button')) + '</div>' +
-      (tools ? '<div class="dash-tools">' + block('dash-tool').repeat(tools) + '</div>' : '') +
+      '<div class="dash-nav"><div>' + tabs + '</div>' + (view === 'examinations' ? '' : block('dash-button')) + '</div>' +
+      (tools ? '<div class="dash-tools">' + (view === 'library' ? block('dash-label') : '') + block('dash-tool').repeat(tools) + '</div>' : '') +
       (view === 'examinations' ? '' : cards) +
       '<div class="dash-panels">' + panels[view].map(body => '<section>' + block('dash-heading') + body + '</section>').join('') + '</div>' +
+      (view === 'library' ? '<div class="dash-panels"><section>' + block('dash-heading') + chart + '</section></div>' : '') +
       (view === 'examinations' ? '<div class="dash-metrics">' + metric.repeat(6) + '</div>' : '') +
     '</div>';
   }
@@ -393,10 +398,10 @@
   }
 
   function libraryTransactionsLoader() {
-    var row = '<div class="sa-library-transactions-loader-row"><div>' + block('is-icon') + '<span>' + block('is-name') + block('is-short') + '</span></div><div>' + block('is-name') + block('is-short') + '</div>' + block('is-pill') + block('is-date') + block('is-date') + '<div>' + block('is-status') + block('is-short') + '</div><div>' + block('is-action').repeat(2) + '</div></div>';
+    var row = '<div class="sa-library-transactions-loader-row"><div>' + block('is-icon') + '<span>' + block('is-name') + block('is-short') + '</span></div><div>' + block('is-name') + block('is-short') + '</div>' + block('is-date') + block('is-date') + block('is-status') + '<div>' + block('is-name') + block('is-short') + '</div><div>' + block('is-action').repeat(2) + '</div></div>';
     return '<div class="sa-module-page sa-library-transactions-loader" role="status" aria-live="polite" aria-label="Loading Library Transactions">' +
       libraryHeaderLoader('Library Transactions', 3) + '<section class="sa-library-transactions-loader-toolbar">' + block('is-control') + '<div>' + block('is-search') + block('is-control') + '</div></section>' +
-      '<section class="sa-library-transactions-loader-table"><div class="sa-library-transactions-loader-table-head">' + block().repeat(7) + '</div>' + row.repeat(7) + '<div class="sa-library-transactions-loader-pagination">' + block('is-context') + block('is-pages') + '</div></section>' +
+      '<section class="sa-library-transactions-loader-table">' + libraryRegisterTitle() + '<div class="sa-library-transactions-loader-table-head">' + block().repeat(7) + '</div>' + row.repeat(7) + '<div class="sa-library-transactions-loader-pagination">' + block('is-context') + block('is-pages') + '</div></section>' +
       '<span class="visually-hidden">Loading lending records...</span></div>';
   }
 
@@ -406,7 +411,7 @@
     var sessionRow = '<div class="sa-library-audit-loader-session-row"><div>' + block('is-name') + block('is-short') + '</div><div>' + block('is-name') + block('is-short') + '</div>' + block('is-status') + block('is-value').repeat(2) + '<div>' + block('is-pill').repeat(2) + '</div>' + block('is-pill') + block('is-action') + '</div>';
     var workbench = '<section class="sa-library-audit-loader-overview"><div><div>' + block('is-section-title') + block('is-context') + '</div>' + block('is-action') + '</div>' + block('is-progress') + '<div class="sa-library-audit-loader-kpis">' + ('<article>' + block('is-label') + block('is-value') + block('is-context') + '</article>').repeat(4) + '</div></section>' +
       '<section class="sa-library-audit-loader-scanner">' + block('is-search') + block('is-control') + '</section><section class="sa-library-audit-loader-items"><div>' + block('is-tab').repeat(5) + '</div><div class="sa-library-audit-loader-items-head">' + block().repeat(8) + '</div>' + ('<div class="sa-library-audit-loader-item-row">' + block().repeat(8) + '</div>').repeat(6) + '</section>';
-    var sessions = '<section class="sa-library-audit-loader-sessions"><div class="sa-library-audit-loader-sessions-head">' + block().repeat(8) + '</div>' + sessionRow.repeat(6) + '</section>';
+    var sessions = '<section class="sa-library-audit-loader-sessions">' + libraryRegisterTitle() + '<div class="sa-library-audit-loader-sessions-head">' + block().repeat(8) + '</div>' + sessionRow.repeat(6) + '</section>';
     return '<div class="sa-module-page sa-library-audit-loader' + (sessionMode ? ' is-workbench' : '') + '" role="status" aria-live="polite" aria-label="Loading Library Stock Audit">' + libraryHeaderLoader('Library Audit', sessionMode ? 2 : 1) + (sessionMode ? workbench : sessions) + '<span class="visually-hidden">Loading stock audit...</span></div>';
   }
 
@@ -419,8 +424,8 @@
       '<span class="visually-hidden">Loading staff library portal...</span></div>';
   }
 
-  function registrationToolHeaderLoader(actionCount) {
-    return '<div class="sa-registration-tool-loader-header"><div>' + block('is-title') + block('is-subtitle') + block('is-breadcrumb') + '</div><div>' + block('is-action').repeat(actionCount || 0) + '</div></div>';
+  function registrationToolHeaderLoader(actionCount, breadcrumb) {
+    return '<div class="sa-registration-tool-loader-header"><div>' + block('is-title') + block('is-subtitle') + (breadcrumb === false ? '' : block('is-breadcrumb')) + '</div><div>' + block('is-action').repeat(actionCount || 0) + '</div></div>';
   }
 
   function rollNumberSettingsLoader() {
@@ -485,10 +490,9 @@
   }
 
   function registrationBuilderLoader() {
-    var step = '<article class="sa-registration-builder-loader-step"><div>' + block('is-drag') + '<span>' + block('is-name') + block('is-pill') + '</span><span>' + block('is-action') + block('is-action') + '</span></div><div class="sa-registration-builder-loader-fields">' + block().repeat(5) + '</div></article>';
-    var control = '<section><div>' + block('is-section-title') + block('is-pill') + '</div>' + block('is-context') + block('is-control') + '</section>';
+    var step = '<article class="sa-registration-builder-loader-step"><div>' + block('is-drag') + '<span>' + block('is-name') + block('is-pill') + '</span><span>' + block('is-action') + block('is-action') + '</span></div></article>';
     return '<div class="sa-module-page sa-registration-builder-loader" role="status" aria-live="polite" aria-label="Loading Admission Form Builder">' +
-      registrationToolHeaderLoader(1) + '<div class="sa-registration-builder-loader-grid"><section class="sa-registration-builder-loader-steps"><div class="sa-registration-builder-loader-card-head">' + block('is-section-title') + '<span>' + block('is-button') + block('is-button') + '</span></div>' + step.repeat(3) + '</section><aside class="sa-registration-builder-loader-controls">' + control.repeat(4) + '</aside></div>' +
+      registrationToolHeaderLoader(1, false) + '<div class="sa-modules-loader-tabs">' + block('is-tab').repeat(3) + '</div><section class="sa-registration-builder-loader-steps"><div class="sa-registration-builder-loader-card-head">' + block('is-section-title') + '<span>' + block('is-button') + block('is-button') + '</span></div>' + step.repeat(5) + '</section>' +
       '<span class="visually-hidden">Loading admission form builder...</span></div>';
   }
 

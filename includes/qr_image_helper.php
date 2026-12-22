@@ -15,6 +15,11 @@ function scholarAimsQrDataUri(string $data, int $scale = 4, int $margin = 1): st
         return $png ? 'data:image/png;base64,' . base64_encode($png) : '';
     }
 
+    return scholarAimsQrSvgUri($data, $scale, $margin);
+}
+
+function scholarAimsQrSvgUri(string $data, int $scale = 8, int $margin = 4): string
+{
     $matrix = QRcode::text($data, false, QR_ECLEVEL_L, 1, 0);
     if (empty($matrix)) {
         return '';

@@ -62,18 +62,18 @@ $pageUrl = static function (int $targetPage) use ($query, $e): string {
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/ui_components.css?v=<?php echo getAssetVersion(); ?>">
-    <link rel="stylesheet" href="assets/css/admission_reports.css?v=<?php echo getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/admission_reports.css?v=<?= filemtime(__DIR__ . '/../../assets/css/admission_reports.css') ?>">
 </head>
 <body class="bg-light">
 <?php include __DIR__ . '/../../../includes/layout/nav.php'; ?>
 <?php else: ?>
-<link rel="stylesheet" href="assets/css/admission_reports.css?v=<?php echo getAssetVersion(); ?>">
+<link rel="stylesheet" href="assets/css/admission_reports.css?v=<?= filemtime(__DIR__ . '/../../assets/css/admission_reports.css') ?>">
 <?php endif; ?>
 
 <div class="sa-module-page finance-container sbte-report-page">
     <div class="d-md-flex align-items-center justify-content-between gap-3 mb-4">
         <div>
-            <h4 class="fw-bold mb-1 text-dark d-flex align-items-center gap-2"><i class="fas fa-file-circle-check text-primary"></i><span>SBTE Registration Reports</span></h4>
+            <h4 class="fw-bold mb-1 text-dark"><span>SBTE Registration Reports</span></h4>
             <div class="text-muted small">Track issued forms, student returns, received registrations, and submissions to SBTE.</div>
         </div>
         <div class="page-actions d-flex flex-wrap gap-2 mt-3 mt-md-0">
@@ -164,7 +164,7 @@ $pageUrl = static function (int $targetPage) use ($query, $e): string {
                 </tbody>
             </table>
         </div>
-        <div class="d-flex flex-column flex-md-row align-items-center justify-content-between gap-3 border-top px-3 py-3">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 border-top px-3 py-3">
             <label class="d-flex align-items-center gap-2 small text-muted" for="sbteReportPerPage">
                 <span>Show</span>
                 <select id="sbteReportPerPage" class="form-select form-select-sm" style="width: auto" aria-label="Registration records per page">
@@ -173,14 +173,30 @@ $pageUrl = static function (int $targetPage) use ($query, $e): string {
                 <span>per page</span>
             </label>
             <?php if ($totalPages > 1): ?>
-            <nav aria-label="SBTE registration report pagination">
-                <ul class="pagination pagination-sm mb-0 flex-wrap justify-content-center">
-                    <li class="page-item <?php echo $page <= 1 ? 'disabled' : ''; ?>"><a class="page-link" href="<?php echo $pageUrl(max(1, $page - 1)); ?>" data-module="<?php echo $pageUrl(max(1, $page - 1)); ?>" aria-label="Previous page"><i class="fas fa-chevron-left"></i></a></li>
+            <nav class="sbte-report-pager" aria-label="SBTE registration report pagination">
+                <ul class="pagination mb-0 justify-content-center">
+                    <li class="page-item <?= $page <= 1 ? 'disabled' : '' ?>">
+                        <?php if ($page <= 1): ?>
+                            <span class="page-link" aria-disabled="true" aria-label="Previous page"><i class="fas fa-chevron-left" aria-hidden="true"></i></span>
+                        <?php else: ?>
+                            <a class="page-link" href="<?php echo $pageUrl(max(1, $page - 1)); ?>" data-module="<?php echo $pageUrl(max(1, $page - 1)); ?>" aria-label="Previous page"><i class="fas fa-chevron-left"></i></a>
+                        <?php endif; ?>
+                    </li>
                     <?php $previousPage = 0; foreach ($paginationPages as $paginationPage): ?>
                         <?php if ($previousPage > 0 && $paginationPage > $previousPage + 1): ?><li class="page-item disabled"><span class="page-link">&hellip;</span></li><?php endif; ?>
-                        <li class="page-item <?php echo $paginationPage === $page ? 'active' : ''; ?>"><a class="page-link" href="<?php echo $pageUrl($paginationPage); ?>" data-module="<?php echo $pageUrl($paginationPage); ?>" <?php echo $paginationPage === $page ? 'aria-current="page"' : ''; ?>><?php echo $paginationPage; ?></a></li>
+                        <?php $outerNeighbor = abs($paginationPage - $page) === 2 && $paginationPage > 1 && $paginationPage < $totalPages; ?>
+                        <?php if ($outerNeighbor && ($paginationPage === 2 || $paginationPage === $totalPages - 1)): ?>
+                            <li class="page-item disabled d-sm-none"><span class="page-link">&hellip;</span></li>
+                        <?php endif; ?>
+                        <li class="page-item <?= $outerNeighbor ? 'd-none d-sm-block' : '' ?> <?php echo $paginationPage === $page ? 'active' : ''; ?>"><a class="page-link" href="<?php echo $pageUrl($paginationPage); ?>" data-module="<?php echo $pageUrl($paginationPage); ?>" <?php echo $paginationPage === $page ? 'aria-current="page"' : ''; ?>><?php echo $paginationPage; ?></a></li>
                     <?php $previousPage = $paginationPage; endforeach; ?>
-                    <li class="page-item <?php echo $page >= $totalPages ? 'disabled' : ''; ?>"><a class="page-link" href="<?php echo $pageUrl(min($totalPages, $page + 1)); ?>" data-module="<?php echo $pageUrl(min($totalPages, $page + 1)); ?>" aria-label="Next page"><i class="fas fa-chevron-right"></i></a></li>
+                    <li class="page-item <?= $page >= $totalPages ? 'disabled' : '' ?>">
+                        <?php if ($page >= $totalPages): ?>
+                            <span class="page-link" aria-disabled="true" aria-label="Next page"><i class="fas fa-chevron-right" aria-hidden="true"></i></span>
+                        <?php else: ?>
+                            <a class="page-link" href="<?php echo $pageUrl(min($totalPages, $page + 1)); ?>" data-module="<?php echo $pageUrl(min($totalPages, $page + 1)); ?>" aria-label="Next page"><i class="fas fa-chevron-right"></i></a>
+                        <?php endif; ?>
+                    </li>
                 </ul>
             </nav>
             <?php endif; ?>

@@ -10,13 +10,14 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?= file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time() ?>">
 <link rel="stylesheet" href="assets/css/staff_library.css?v=<?= getAssetVersion() ?>">
 
-<div class="sa-module-page">
+<link rel="stylesheet" href="assets/css/library_workspace.css?v=<?= filemtime(__DIR__ . '/../../assets/css/library_workspace.css') ?>">
+<div class="sa-module-page lib-space lib-personal">
     <?php
     require_once __DIR__ . '/../layout/page_header.php';
     renderPageHeader([
         'icon' => 'ti ti-books',
-        'title' => 'My Library Portal',
-        'subtitle' => 'Browse library inventory, view physical location, and track your active borrowings & fines',
+        'title' => 'My library portal',
+        'subtitle' => 'Find a book, check its shelf location and review your loans.',
     ]);
     ?>
 
@@ -33,4 +34,4 @@ if (!defined('SCHOLARAIMS_EXEC')) {
     <?php include __DIR__ . '/history_table.php'; ?>
 </div>
 
-<script nonce="<?= CSP_NONCE ?>" src="assets/js/staff_library.js?v=<?= getAssetVersion() ?>"></script>
+<script nonce="<?= CSP_NONCE ?>" src="assets/js/staff_library.js?v=<?= filemtime(__DIR__ . '/../../assets/js/staff_library.js') ?>"></script>

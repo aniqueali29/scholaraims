@@ -4,14 +4,15 @@
  */
 ?>
 <div class="lib-table-card audit-sessions-card">
+    <h3 class="lib-register-title"><i class="ti ti-clipboard-check" aria-hidden="true"></i>Audit sessions <span><?= number_format($total_records) ?></span></h3>
     <div class="table-responsive lib-table-responsive">
         <table class="lib-table audit-sessions-table">
             <thead>
                 <tr>
-                    <th>Session Name & Target</th>
-                    <th>Created By / Date</th>
+                    <th>Session</th>
+                    <th>Created</th>
                     <th>Status</th>
-                    <th class="audit-col-count">Expected Books</th>
+                    <th class="audit-col-count">Expected titles</th>
                     <th class="audit-col-count">Scanned Copies</th>
                     <th>Matched / Missing</th>
                     <th>Discrepancies</th>
@@ -73,14 +74,14 @@
                             <td>
                                 <span class="audit-mobile-label">Discrepancies</span>
                                 <?php if ((int)$s['total_discrepancies'] > 0): ?>
-                                    <span class="badge bg-warning-subtle text-warning-emphasis px-2.5 py-1 rounded-pill fw-bold"><?= (int)$s['total_discrepancies'] ?> Discrepancies</span>
+                                    <span class="badge bg-warning-subtle text-warning-emphasis px-2.5 py-1 rounded-pill fw-bold"><?= (int)$s['total_discrepancies'] ?> <?= (int)$s['total_discrepancies'] === 1 ? 'discrepancy' : 'discrepancies' ?></span>
                                 <?php else: ?>
                                     <span class="badge bg-light text-muted border px-2.5 py-1 rounded-pill">0 Discrepancies</span>
                                 <?php endif; ?>
                             </td>
                             <td class="text-end pe-4">
-                                <a href="library_audit.php?session_id=<?= (int)$s['id'] ?>" class="btn-header-nav py-1 px-3" style="font-size: 0.82rem;">
-                                    <i class="ti ti-device-desktop"></i> <?= ($s['status'] === 'in_progress') ? 'Open Terminal' : 'View Audit' ?>
+                                <a href="library_audit.php?session_id=<?= (int)$s['id'] ?>" data-module="library_audit.php?session_id=<?= (int)$s['id'] ?>" class="btn-header-nav js-btn-load-module py-1 px-3" style="font-size: 0.82rem;">
+                                    <i class="ti ti-device-desktop"></i> <?= ($s['status'] === 'in_progress') ? 'Open audit' : 'View Audit' ?>
                                 </a>
                             </td>
                         </tr>

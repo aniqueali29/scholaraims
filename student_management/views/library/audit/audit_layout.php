@@ -9,7 +9,8 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?= file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time() ?>">
 <link rel="stylesheet" href="assets/css/library.css?v=<?= getAssetVersion() ?>">
 
-<div class="sa-module-page library-audit-page-wrap">
+<link rel="stylesheet" href="assets/css/library_workspace.css?v=<?= filemtime(__DIR__ . '/../../../assets/css/library_workspace.css') ?>">
+<div class="sa-module-page lib-space library-audit-page-wrap">
     <?php include(__DIR__ . '/audit_header.php'); ?>
 
     <?php if ($active_session_id > 0 && !empty($sessionDetails['session'])): ?>
@@ -21,4 +22,4 @@ if (!defined('SCHOLARAIMS_EXEC')) {
     <?php include(__DIR__ . '/audit_modals.php'); ?>
 </div>
 
-<script src="assets/js/library_audit.js?v=<?= getAssetVersion() ?>" nonce="<?= CSP_NONCE ?>"></script>
+<script src="assets/js/library_audit.js?v=<?= filemtime(__DIR__ . '/../../../assets/js/library_audit.js') ?>" nonce="<?= CSP_NONCE ?>"></script>

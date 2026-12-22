@@ -15,30 +15,23 @@ $hasTransactionAccess = !empty($capabilities['can_library_transactions']);
 $hasAuditAccess = !empty($capabilities['can_library_audit']);
 ?>
 
+<link rel="stylesheet" href="assets/css/library_workspace.css?v=<?= filemtime(__DIR__ . '/../../../assets/css/library_workspace.css') ?>">
 <section class="library-dashboard" aria-label="Library dashboard">
     <div class="library-dashboard-toolbar">
-        <div>
-            <span class="library-dashboard-eyebrow">Operational overview</span>
-            <strong>Library Desk</strong>
-        </div>
+        <h2><i class="ti ti-books" aria-hidden="true"></i> Library shortcuts</h2>
         <div class="library-dashboard-actions" aria-label="Library quick actions">
-            <?php if ($hasTransactionAccess): ?>
-                <button type="button" class="library-dashboard-action primary" data-dashboard-module="library_transactions.php">
-                    <i class="fas fa-right-left"></i><span>Issue / Return</span>
-                </button>
-            <?php endif; ?>
             <?php if ($hasBookAccess): ?>
                 <button type="button" class="library-dashboard-action" data-dashboard-module="library_books.php">
-                    <i class="fas fa-book"></i><span>Book Inventory</span>
+                    <i class="fas fa-book"></i><span>Book inventory</span>
                 </button>
             <?php endif; ?>
             <?php if ($hasAuditAccess): ?>
                 <button type="button" class="library-dashboard-action" data-dashboard-module="library_audit.php">
-                    <i class="fas fa-clipboard-check"></i><span>Stock Audit</span>
+                    <i class="fas fa-clipboard-check"></i><span>Stock audits</span>
                 </button>
             <?php endif; ?>
             <button type="button" class="library-dashboard-action" data-library-action="export" data-source="library_analytics" data-format="pdf">
-                <i class="fas fa-file-export"></i><span>Export Report</span>
+                <i class="fas fa-file-export"></i><span>Export report</span>
             </button>
         </div>
     </div>
@@ -68,7 +61,7 @@ $hasAuditAccess = !empty($capabilities['can_library_audit']);
     <div class="library-dashboard-grid library-dashboard-grid-primary">
         <section class="library-dashboard-panel">
             <header>
-                <div><i class="fas fa-calendar-day"></i><h2>Today's Library Desk</h2></div>
+                <div><i class="fas fa-calendar-day"></i><h2>Today’s activity</h2></div>
                 <span><?= htmlspecialchars(date('M j, Y')) ?></span>
             </header>
             <div class="library-today-grid">
@@ -81,7 +74,7 @@ $hasAuditAccess = !empty($capabilities['can_library_audit']);
 
         <section class="library-dashboard-panel">
             <header>
-                <div><i class="fas fa-bell"></i><h2>Attention Required</h2></div>
+                <div><i class="fas fa-bell"></i><h2>Needs attention</h2></div>
                 <span>Live</span>
             </header>
             <div class="library-attention-list">
@@ -92,8 +85,10 @@ $hasAuditAccess = !empty($capabilities['can_library_audit']);
                     ['Lost books', $kpis['lost_count'] ?? 0, 'library_transactions.php?status=lost', 'purple'],
                     ['Outstanding charges', 'Rs. ' . number_format((float)($kpis['total_fines'] ?? 0), 2), 'library_transactions.php', 'green'],
                 ];
-                foreach ($attentionItems as [$label, $value, $module, $tone]): ?>
-                    <button type="button" data-dashboard-module="<?= htmlspecialchars($module) ?>" class="library-attention-item tone-<?= $tone ?>">
+                foreach ($attentionItems as [$label, $value, $module, $tone]):
+                    $canOpen = str_starts_with($module, 'library_books.php') ? $hasBookAccess : $hasTransactionAccess;
+                ?>
+                    <button type="button" <?= $canOpen ? 'data-dashboard-module="' . htmlspecialchars($module) . '"' : 'disabled' ?> class="library-attention-item tone-<?= $tone ?>">
                         <span><?= htmlspecialchars($label) ?></span>
                         <strong><?= is_int($value) ? number_format($value) : htmlspecialchars((string)$value) ?></strong>
                         <i class="fas fa-chevron-right"></i>
@@ -105,7 +100,7 @@ $hasAuditAccess = !empty($capabilities['can_library_audit']);
 
     <section class="library-dashboard-panel library-trend-panel">
         <header>
-            <div><i class="fas fa-chart-column"></i><h2>Seven-Day Circulation</h2></div>
+            <div><i class="fas fa-chart-column"></i><h2>Circulation over seven days</h2></div>
             <div class="library-trend-legend"><span class="issued">Issued</span><span class="returned">Returned</span></div>
         </header>
         <div class="library-trend-chart" role="img" aria-label="Books issued and returned during the last seven days">
@@ -115,8 +110,8 @@ $hasAuditAccess = !empty($capabilities['can_library_audit']);
             ?>
                 <div class="library-trend-day">
                     <div class="library-trend-bars">
-                        <span class="issued" style="height: <?= max(4, (int)round(($issued / $trendMax) * 100)) ?>%" title="<?= $issued ?> issued"></span>
-                        <span class="returned" style="height: <?= max(4, (int)round(($returned / $trendMax) * 100)) ?>%" title="<?= $returned ?> returned"></span>
+                        <span class="issued" style="height: <?= max(0, (int)round(($issued / $trendMax) * 100)) ?>%" title="<?= $issued ?> issued"></span>
+                        <span class="returned" style="height: <?= max(0, (int)round(($returned / $trendMax) * 100)) ?>%" title="<?= $returned ?> returned"></span>
                     </div>
                     <small><?= htmlspecialchars(date('D', strtotime((string)$day['date']))) ?></small>
                     <b><?= $issued + $returned ?></b>

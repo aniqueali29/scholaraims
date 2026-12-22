@@ -9,11 +9,11 @@
     <div class="p-3 staff-library-card mb-4" style="background: rgba(255, 255, 255, 0.85);">
         <form id="staffLibFilter" data-ajax-self="1" class="row g-2 align-items-center">
             <div class="col-md-6 position-relative d-flex align-items-center">
-                <input type="text" id="staffLibSearch" class="form-control-saas w-100 search-input-clearable" placeholder="Search book title, author, or ISBN..." value="<?php echo htmlspecialchars($search ?? ''); ?>">
-                <button type="button" class="btn-search-clear" style="<?php echo empty($search) ? 'display:none;' : 'display:inline-flex;'; ?>" aria-label="Clear search"><i class="ti ti-x fas fa-times"></i></button>
+                <input type="text" id="staffLibSearch" data-search-enhancer="false" aria-label="Search catalog" class="form-control-saas w-100" placeholder="Search book title, author, or ISBN..." value="<?php echo htmlspecialchars($search ?? ''); ?>">
+                <button type="button" class="lib-clear-query" style="<?php echo empty($search) ? 'display:none;' : 'display:inline-flex;'; ?>" aria-label="Clear search"><i class="ti ti-x fas fa-times"></i></button>
             </div>
             <div class="col-md-3">
-                <select id="staffLibCat" class="form-select-saas w-100">
+                <select id="staffLibCat" aria-label="Book category" class="form-select-saas w-100">
                     <option value="">All Categories</option>
                     <?php foreach ($categories as $cat): ?>
                         <option value="<?php echo htmlspecialchars($cat); ?>" <?php echo ($category_filter ?? '') === $cat ? 'selected' : ''; ?>>
@@ -24,7 +24,7 @@
             </div>
             <div class="col-md-3">
                 <button type="submit" class="btn btn-primary-saas w-100 py-2">
-                    Filter Catalog
+                    Search
                 </button>
             </div>
         </form>
@@ -49,7 +49,7 @@
                             $isAvailable = ($book['available_qty'] ?? 0) > 0;
                         ?>
                             <tr style="border-bottom: 1px solid #f1f5f9;">
-                                <td style="padding: 15px 10px;">
+                                <td data-label="" style="padding: 15px 10px;">
                                     <div class="d-flex align-items-center gap-3">
                                         <div class="rounded-3 d-flex align-items-center justify-content-center" style="width: 40px; height: 46px; background: rgba(99, 102, 241, 0.05); color: #6366f1; border: 1px solid rgba(99, 102, 241, 0.1);">
                                             <i class="ti ti-book fs-5"></i>
@@ -60,16 +60,16 @@
                                         </div>
                                     </div>
                                 </td>
-                                <td style="padding: 15px 10px;" class="fw-700 text-slate-500 font-monospace small">
+                                <td data-label="ISBN" style="padding: 15px 10px;" class="fw-700 text-slate-500 font-monospace small">
                                     <?php echo htmlspecialchars($book['isbn'] ?: '—'); ?>
                                 </td>
-                                <td style="padding: 15px 10px;">
+                                <td data-label="Category" style="padding: 15px 10px;">
                                     <span class="badge bg-indigo-50 text-indigo-600 rounded-pill" style="font-size: 0.65rem; font-weight: 700;"><?php echo htmlspecialchars($book['category'] ?: 'General'); ?></span>
                                 </td>
-                                <td style="padding: 15px 10px;" class="fw-800 text-slate-600 small">
+                                <td data-label="Rack" style="padding: 15px 10px;" class="fw-800 text-slate-600 small">
                                     <i class="ti ti-layout-grid me-1 text-indigo-400"></i> <?php echo htmlspecialchars($book['location_rack'] ?: 'N/A'); ?>
                                 </td>
-                                <td style="padding: 15px 10px; text-align: center;">
+                                <td data-label="Availability" style="padding: 15px 10px; text-align: center;">
                                     <?php if ($isAvailable): ?>
                                         <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 rounded-pill" style="font-size: 0.7rem; font-weight: 800;">
                                             <span class="status-dot bg-success me-1"></span> Available for Loan

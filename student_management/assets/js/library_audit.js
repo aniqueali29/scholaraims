@@ -102,35 +102,42 @@
     // 3. Tab Filter Switching
     $(document).off('click', '#auditFilterPills [data-filter]').on('click', '#auditFilterPills [data-filter]', function(e) {
         e.preventDefault();
-        $('#auditFilterPills .nav-link').removeClass('active');
+        const workbench = document.getElementById('auditWorkbenchContainer');
+        if (workbench.dataset.initialFilter !== 'all') {
+            const target = 'library_audit.php?session_id=' + workbench.dataset.sessionId + '&filter=' + $(this).data('filter');
+            if (typeof loadModule === 'function') loadModule(target);
+            else window.location.href = target;
+            return;
+        }
+        $('#auditFilterPills [data-filter]').removeClass('active');
         $(this).addClass('active');
         const filter = $(this).data('filter');
         applyClientRowFilters(filter);
     });
 
     function applyClientRowFilters(filter) {
-        if (filter === 'all') {
-            $('.audit-item-row').show();
-        } else {
-            $('.audit-item-row').each(function() {
-                const rowStatus = $(this).data('status');
-                if (rowStatus === filter) {
-                    $(this).show();
-                } else {
-                    $(this).hide();
-                }
-            });
-        }
+        const rows = $('#auditItemsTableBody .audit-item-row');
+        const matches = rows.filter(function() {
+            return filter === 'all' || this.dataset.status === filter;
+        });
+        rows.hide();
+        matches.show();
+        $('#auditNoMatches').toggleClass('d-none', matches.length > 0);
     }
 
+    let refreshId = 0;
     // 4. Workbench Dynamic Refresh
     function refreshAuditWorkbench(sessionId) {
+        const workbench = document.getElementById('auditWorkbenchContainer');
+        if (!workbench || Number(workbench.dataset.sessionId) !== Number(sessionId)) return;
+        const requestId = ++refreshId;
         $.post(getEndpoint('library_audit.php'), {
             action: 'get_session_details',
             session_id: sessionId,
             filter: 'all',
             csrf_token: getAuditCsrf()
         }, function(resp) {
+            if (!workbench.isConnected || requestId !== refreshId) return;
             if (resp.success && resp.session) {
                 const s = resp.session;
                 $('#kpiExpTitles').text(s.total_expected_books);
@@ -143,10 +150,12 @@
 
                 const pct = resp.progress_pct || 0;
                 $('#auditProgressBar').css('width', `${pct}%`);
-                $('#auditProgressText').text(`${pct}% Completed (${s.total_matched_titles} / ${s.total_expected_books} Titles Matched)`);
+                $('#auditProgressText').text(`${pct}% Verified (${s.total_matched_titles} / ${s.total_expected_books} Titles Matched)`);
 
                 // Re-render items table
                 if (Array.isArray(resp.items)) {
+                    const choices = new Map(Array.from(workbench.querySelectorAll('.js-recon-action-select'),
+                        select => [select.dataset.itemId, select.value]));
                     let rowsHtml = '';
                     let rowNum = 1;
                     resp.items.forEach(it => {
@@ -163,14 +172,14 @@
 
                         rowsHtml += `
                             <tr class="audit-item-row" data-item-id="${it.id}" data-status="${escapeHtml(it.item_status)}">
-                                <td class="text-muted small">${rowNum++}</td>
-                                <td><strong class="text-dark d-block">${escapeHtml(it.scanned_title || 'Unknown Title')}</strong></td>
-                                <td><span class="badge-rack font-monospace">${escapeHtml(it.scanned_isbn)}</span></td>
-                                <td class="text-center fw-bold text-dark">${it.expected_qty}</td>
-                                <td class="text-center fw-bold text-primary">${it.scanned_qty}</td>
-                                <td class="text-center ${diffClass}">${diffText}</td>
-                                <td><span class="badge ${statusBadge} px-2 py-1 text-uppercase">${escapeHtml(it.item_status)}</span></td>
-                                <td>
+                                <td data-label="No." class="text-muted small">${rowNum++}</td>
+                                <td data-label=""><strong class="text-dark d-block">${escapeHtml(it.scanned_title || 'Unknown Title')}</strong></td>
+                                <td data-label="ISBN"><span class="badge-rack font-monospace">${escapeHtml(it.scanned_isbn)}</span></td>
+                                <td data-label="Expected" class="text-center fw-bold text-dark">${it.expected_qty}</td>
+                                <td data-label="Scanned" class="text-center fw-bold text-primary">${it.scanned_qty}</td>
+                                <td data-label="Difference" class="text-center ${diffClass}">${diffText}</td>
+                                <td data-label="Status"><span class="badge ${statusBadge} px-2 py-1 text-uppercase">${escapeHtml(it.item_status)}</span></td>
+                                <td data-label="Reconciliation">
                                     <select class="form-select form-select-sm js-recon-action-select" data-item-id="${it.id}" style="min-width: 170px;">
                                         <option value="accept_scan" ${it.reconciliation_status === 'reconciled' || it.reconciliation_status === 'pending' ? 'selected' : ''}>
                                             ${(it.expected_qty == 0 && resp.is_scoped_audit) ? 'Acknowledge Exception (' + it.scanned_qty + ')' : 'Accept Scanned (' + it.scanned_qty + ')'}
@@ -183,8 +192,14 @@
                             </tr>
                         `;
                     });
-                    $('#auditItemsTableBody').html(rowsHtml);
-                    const activeFilter = $('#auditFilterPills .nav-link.active').data('filter') || 'all';
+                    const body = $('#auditItemsTableBody');
+                    body.find('.audit-item-row').remove();
+                    body.append(rowsHtml);
+                    workbench.querySelectorAll('.js-recon-action-select').forEach(select => {
+                        if (choices.has(select.dataset.itemId)) select.value = choices.get(select.dataset.itemId);
+                    });
+                    workbench.dataset.initialFilter = 'all';
+                    const activeFilter = $('#auditFilterPills [data-filter].active').data('filter') || 'all';
                     applyClientRowFilters(activeFilter);
                 }
             }

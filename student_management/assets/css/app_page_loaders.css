@@ -1843,7 +1843,7 @@
   gap: 18px;
   --columns: 4;
 }
-.sa-dashboard-home-loader:is(.is-library,.is-admissions,.is-examinations) { --columns: 6; }
+.sa-dashboard-home-loader:is(.is-admissions,.is-examinations) { --columns: 6; }
 .sa-dashboard-home-loader .dash-banner {
   padding: 24px 28px;
   border-radius: 19px;
@@ -2068,7 +2068,7 @@
 .sa-library-transactions-loader-toolbar > div .is-control { width: 125px; }
 .sa-library-transactions-loader-table { overflow: hidden; background: #fff; border: 1px solid #e3e9f1; border-radius: 16px; }
 .sa-library-transactions-loader-table-head,
-.sa-library-transactions-loader-row { display: grid; grid-template-columns: 1.35fr 1.2fr .65fr .7fr .7fr .95fr 120px; align-items: center; gap: 13px; min-width: 1030px; min-height: 82px; padding: 13px 18px; border-bottom: 1px solid #edf1f5; }
+.sa-library-transactions-loader-row { display: grid; grid-template-columns: 1.35fr 1.2fr .7fr .7fr .8fr 1.2fr 1.25fr; align-items: center; gap: 13px; min-width: 1030px; min-height: 82px; padding: 13px 18px; border-bottom: 1px solid #edf1f5; }
 .sa-library-transactions-loader-table-head { min-height: 46px; background: #f8fafc; }
 .sa-library-transactions-loader-row > div { display: grid; gap: 8px; }
 .sa-library-transactions-loader-row > div:first-child { display: flex; align-items: center; gap: 11px; }
@@ -2355,4 +2355,42 @@
 @container (max-width: 560px) {
     .comm-placeholder-stats > div { flex-direction: column; align-items: flex-start; gap: 12px; }
     .comm-placeholder-stats .comm-short { width: 80%; height: 36px; }
+}
+
+/* Library registers, shelf counts and personal catalog */
+.lib-placeholder-title { display: flex; align-items: center; padding: 16px 20px; gap: 10px; }
+.lib-placeholder-title .is-icon { width: 36px; height: 36px; border-radius: 10px; }
+.lib-placeholder-title .is-name { width: 120px; height: 18px; }
+.lib-placeholder-title .is-count { width: 36px; height: 22px; border-radius: 20px; }
+.sa-dashboard-home-loader.is-library { --columns: 3; }
+.sa-dashboard-home-loader.is-library .dash-metrics article { flex-direction: row-reverse; align-items: center; }
+.sa-dashboard-home-loader.is-library .dash-tiles { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.sa-dashboard-home-loader.is-library .dash-tools .dash-label { margin-right: auto; width: 155px; }
+.sa-dashboard-home-loader.is-library .dash-panels:last-child { grid-template-columns: minmax(0,1fr); }
+.sa-library-loader-toolbar .is-search { grid-column: 1 / -1; }
+.sa-library-loader-toolbar > div { grid-template-columns: repeat(6,minmax(0,1fr)); }
+.sa-library-loader-header .is-action, .sa-library-phase-loader-header .is-action,
+.sa-library-loader-toolbar :is(.is-search,.is-control),
+.sa-library-transactions-loader-toolbar :is(.is-search,.is-control) { border-radius: 9px; }
+.sa-staff-library-loader-tabs { border-bottom: 1px solid #d6e0f4; padding: 12px 0; gap: 20px; }
+.sa-staff-library-loader-tabs .is-tab { width: 108px; height: 20px; }
+@media (max-width: 1320px) {
+    .sa-library-loader-toolbar > div { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+@media (max-width: 991px) {
+    .sa-library-loader-toolbar > div, .sa-library-transactions-loader-toolbar { display: none; }
+    .sa-library-loader-toolbar > .is-context { margin-top: 0; }
+}
+@media (max-width: 767px) {
+    .sa-dashboard-home-loader.is-library .dash-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .sa-dashboard-home-loader.is-library .dash-metrics article { flex-direction: column-reverse; align-items: flex-start; }
+    .lib-placeholder-title { padding: 12px; }
+    .sa-library-phase-loader-header { flex-wrap: wrap; gap: 10px; }
+    .sa-library-phase-loader-header > div:first-child { width: 100%; }
+    .sa-library-phase-loader-header > div:last-child { flex-wrap: wrap; }
+    .sa-library-phase-loader-header > div:last-child .is-action:nth-child(n+2) { display: block; }
+}
+@media (max-width: 359px) {
+    .sa-dashboard-home-loader.is-library .dash-metrics { grid-template-columns: minmax(0,1fr); }
+    .sa-dashboard-home-loader.is-library .dash-metrics article { flex-direction: row-reverse; align-items: center; }
 }

@@ -8,7 +8,7 @@ ob_start();
 ?>
 <div class="library-books-header-actions d-flex gap-2 justify-content-md-end flex-wrap align-items-center">
     <div class="dropdown">
-        <button class="btn btn-outline-primary rounded-pill px-3 py-2 dropdown-toggle text-nowrap shadow-sm sa-btn-export" type="button" data-bs-toggle="dropdown" data-bs-auto-close="true" aria-expanded="false" aria-label="Export library books">
+        <button class="btn btn-outline-primary px-3 py-2 dropdown-toggle text-nowrap shadow-sm sa-btn-export" type="button" data-bs-toggle="dropdown" data-bs-auto-close="true" aria-expanded="false" aria-label="Export library books">
             <i class="fas fa-file-export" aria-hidden="true"></i><span class="library-header-action-label">Export</span>
         </button>
         <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg rounded-4 mt-2 sa-export-menu library-export-menu">
@@ -21,7 +21,7 @@ ob_start();
             </button></li>
         </ul>
     </div>
-    <button type="button" class="btn btn-outline-primary rounded-pill px-3 py-2 text-nowrap shadow-sm sa-btn-import" data-bs-toggle="modal" data-bs-target="#importBooksModal" aria-label="Import books">
+    <button type="button" class="btn btn-outline-primary px-3 py-2 text-nowrap shadow-sm sa-btn-import" data-bs-toggle="modal" data-bs-target="#importBooksModal" aria-label="Import books">
         <i class="fas fa-file-import" aria-hidden="true"></i><span class="library-header-action-label">Import Books</span>
     </button>
     <button type="button" class="btn-add-main sa-btn-primary d-none d-md-inline-flex" data-bs-toggle="modal" data-bs-target="#addBookModal">
@@ -33,7 +33,7 @@ $libraryBooksHeaderActions = ob_get_clean();
 
 renderPageHeader([
     'icon' => 'ti ti-book',
-    'title' => 'Library Books',
-    'subtitle' => 'Manage catalog, stock, racks, and acquisition sources.',
+    'title' => 'Book inventory',
+    'subtitle' => 'Manage titles, copies and shelf locations.',
     'actions' => $libraryBooksHeaderActions,
 ]);

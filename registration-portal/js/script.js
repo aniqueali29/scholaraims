@@ -22,32 +22,33 @@ document.addEventListener('DOMContentLoaded', async () => {
         return; // Registration is closed or form container not present on this page
     }
 
-    // 1. Fetch Configuration with Cache Buster
+    const loadStatus = document.getElementById('applicationLoad');
     try {
         const response = await fetch(`../api/get_config.php?t=${Date.now()}`);
-        const text = await response.text();
-        let data;
-        try {
-            data = JSON.parse(text);
-        } catch (e) {
-            console.error('Fetching config: SyntaxError. Raw Response:', text);
+        if (!response.ok) throw new Error('Configuration unavailable');
+        const data = await response.json();
+        if (!data.success || !Array.isArray(data.steps)) throw new Error('Invalid configuration');
+        if (!data.steps.length) {
+            loadStatus.textContent = 'No application form is available yet. Please contact the admissions office.';
             return;
         }
-
-        if (data.success) {
-            formConfig = data;
-            renderForm(data.steps);
-        } else {
-            console.error('Failed to load form config');
-        }
-    } catch (error) {
-        console.error('Error fetching config:', error);
+        formConfig = data;
+        renderForm(data.steps);
+        loadStatus.remove();
+    } catch {
+        form.hidden = true;
+        loadStatus.textContent = 'The application could not load. ';
+        const retry = document.createElement('a');
+        retry.href = window.location.href;
+        retry.textContent = 'Try again';
+        loadStatus.append(retry);
+        return;
     }
 
     function renderForm(steps) {
         if (!form) return;
         // Clear existing static content if any
-        form.innerHTML = '';
+        form.querySelectorAll('.form-step').forEach(step => step.remove());
         if (sidebarList) {
             sidebarList.innerHTML = '';
         }
@@ -158,7 +159,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             stepDiv.innerHTML = `
                 <div class="step-header">
-                    <h1>${escapeHtml(step.title)}</h1>
+                    <div class="step-progress">
+                        <span>Step ${stepNum} of ${displaySteps.length}</span>
+                        <progress aria-label="Application progress" value="${stepNum}" max="${displaySteps.length}"></progress>
+                    </div>
+                    <h1 tabindex="-1">${escapeHtml(step.title)}</h1>
                     <p>${escapeHtml(step.description || '')}</p>
                 </div>
                 ${fieldsHtml}
@@ -419,7 +424,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     function saveToLocalStorage() {
         const formData = new FormData(form);
         const data = {};
-        const sensitiveFields = ['cnic', 'dob', 'address', 'phone', 'password', 'confirm_password', 'father_cnic'];
+        const sensitiveFields = ['csrf_token', 'cnic', 'dob', 'address', 'phone', 'password', 'confirm_password', 'father_cnic'];
         
         formData.forEach((value, key) => {
             if (!(value instanceof File) && !sensitiveFields.includes(key)) {
@@ -434,6 +439,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (saved) {
             const data = JSON.parse(saved);
             Object.keys(data).forEach(key => {
+                if (key === 'csrf_token') return;
                 const input = form.querySelector(`[name="${key}"]`);
                 if (input && input.type !== 'file') {
                     input.value = data[key];
@@ -535,7 +541,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
 
         const card = document.querySelector('.registration-card');
-        if (card) card.scrollIntoView({ behavior: 'smooth' });
+        if (window.matchMedia('(max-width: 850px)').matches) {
+            activeStepEl?.querySelector('h1')?.focus({preventScroll: true});
+            window.scrollTo({top: 0, behavior: 'instant'});
+        } else if (card) {
+            card.scrollIntoView({ behavior: 'smooth' });
+        }
     }
 
     function resetPortalForm() {
@@ -560,10 +571,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!currentStepEl) return true;
         const inputs = currentStepEl.querySelectorAll('input[required], select[required], textarea[required]');
         let isValid = true;
+        let firstMissing;
 
         inputs.forEach(input => {
             if (!input.value.trim()) {
                 isValid = false;
+                if (!firstMissing && input.getClientRects().length) firstMissing = input;
                 input.style.borderColor = '#ef4444';
                 input.oninput = () => input.style.borderColor = 'var(--border)';
             } else {
@@ -571,6 +584,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         });
 
+        if (firstMissing && window.matchMedia('(max-width: 850px)').matches) {
+            firstMissing.focus({preventScroll: true});
+            firstMissing.scrollIntoView({block: 'center'});
+        }
         return isValid;
     }
 
@@ -612,168 +629,125 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
-    // Global Tracking Functions
-    function showTracking() {
-        const form = document.getElementById('registrationForm');
-        const successScreen = document.getElementById('successScreen');
-        const sidebar = document.querySelector('.sidebar');
-        const trackingScreen = document.getElementById('trackingScreen');
+    document.getElementById('registrationDoneBtn')?.addEventListener('click', resetPortalForm);
+});
 
-        if (form) form.style.display = 'none';
-        if (successScreen) successScreen.classList.remove('active');
-        if (sidebar) sidebar.style.display = 'none';
-        if (trackingScreen) trackingScreen.style.display = 'flex';
-    }
+document.addEventListener('DOMContentLoaded', () => {
+    const modal = document.getElementById('trackAppModal');
+    const openBtn = document.getElementById('btnOpenTrackModal');
+    const closeBtn = document.getElementById('btnCloseTrackModal');
+    const trackInput = document.getElementById('trackRefInput');
+    const trackBtn = document.getElementById('btnDoTrack');
+    const resultBox = document.getElementById('trackResultBox');
 
-    function hideTracking() {
-        const form = document.getElementById('registrationForm');
-        const sidebar = document.querySelector('.sidebar');
-        const trackingScreen = document.getElementById('trackingScreen');
+    if (!modal) return;
 
-        if (trackingScreen) trackingScreen.style.display = 'none';
-        if (sidebar) sidebar.style.display = 'flex';
-        if (form) form.style.display = 'block';
-    }
+    openBtn.addEventListener('click', () => modal.showModal());
+    closeBtn.addEventListener('click', () => modal.close());
+    modal.addEventListener('click', event => {
+        if (event.target !== modal) return;
+        const rect = modal.getBoundingClientRect();
+        if (event.clientX < rect.left || event.clientX > rect.right ||
+            event.clientY < rect.top || event.clientY > rect.bottom) modal.close();
+    });
 
-    async function checkStatus() {
-        const input = document.getElementById('trackRefId');
-        if (!input) return;
-        input.value = input.value.toUpperCase(); // Force uppercase on search
-        const refId = input.value.trim();
-        const resultDiv = document.getElementById('statusResult');
-        const btn = document.querySelector('#trackingScreen .btn-primary') || document.getElementById('trackSearchBtn');
-        
+    async function executeTrack() {
+        if (trackBtn.disabled) return;
+        const refId = trackInput.value.trim();
         if (!refId) {
-            if (typeof showToast === 'function') showToast('Please enter a Reference ID', 'warning');
+            trackInput.focus();
             return;
         }
 
-        if (btn) {
-            btn.disabled = true;
-            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Searching...';
-        }
-        if (resultDiv) resultDiv.style.display = 'none';
+        trackBtn.disabled = true;
+        trackBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Checking...';
+        resultBox.classList.remove('is-hidden');
+        resultBox.innerHTML = '<div class="track-loading-wrap"><i class="fa-solid fa-spinner fa-spin fs-4"></i><div class="track-loading-text">Verifying reference...</div></div>';
 
         try {
-            const res = await fetch(`../api/check_status.php?ref_id=${encodeURIComponent(refId)}`);
-            const json = await res.json();
-            
-            if (json.success) {
-                const d = json.data;
-                const rawColor = d.statusColor || '#3b82f6';
-                const statusColor = /^#[0-9A-Fa-f]{3,8}$/.test(rawColor) ? rawColor : '#3b82f6';
-                
-                resultDiv.className = 'status-card';
-                resultDiv.innerHTML = `
-                    <div style="margin-bottom: 20px; padding-bottom: 15px; border-bottom: 1px dashed #e2e8f0;">
-                        <span class="info-label">Applicant Details</span>
-                        <span class="info-val applicant-name" style="font-size: 1.25rem; color: #0f172a;"></span>
-                        <span style="font-size: 0.85rem; color: #64748b; display: block; margin-top: 2px;">
-                            <i class="fas fa-envelope" style="font-size: 0.75rem; margin-right: 4px; opacity: 0.7;"></i>
-                            <span class="applicant-email"></span>
-                        </span>
-                    </div>
+            const resp = await fetch(`../api/check_status.php?ref_id=${encodeURIComponent(refId)}`);
+            const data = await resp.json();
 
-                    <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 5px;">
-                        <div>
-                            <span class="info-label">Current Status</span>
-                            <div class="status-badge applicant-status" style="background: ${statusColor}20; color: ${statusColor};">
-                                <i class="fas fa-circle"></i>
-                                <span class="status-text"></span>
-                            </div>
-                        </div>
-                        <div style="text-align: right;">
-                            <span class="info-label">Reference ID</span>
-                            <span class="info-val ref-value applicant-ref"></span>
-                        </div>
-                    </div>
+            if (data && data.success) {
+                const payload = data.data || data;
+                const statusStr = payload.status || data.status || 'Pending';
+                const st = statusStr.toLowerCase();
+                const studentName = payload.studentName || payload.student_name || data.student_name || 'Applicant';
+                const ref = payload.refId || payload.reference_id || data.reference_id || refId;
+                const session = payload.session || payload.session_name || data.session_name || '';
 
-                    <div class="grid-info">
-                        <div>
-                            <span class="info-label">Academic Session</span>
-                            <span class="info-val applicant-session"></span>
-                        </div>
-                        <div>
-                            <span class="info-label">Payment Balance</span>
-                            <span class="info-val applicant-payment"></span>
-                        </div>
-                    </div>
-
-                    ${(d.status || '').toLowerCase() === 'rejected' ? `
-                        <div style="background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 10px 14px; border-radius: 8px; font-size: 0.82rem; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; text-align: center; margin-top: 10px;">
-                            <i class="fas fa-ban text-danger"></i> Application Rejected — Admit Card Unavailable
-                        </div>
-                    ` : `
-                        <div style="display: flex; gap: 12px;" class="status-actions">
-                            <a href="admit-card/${encodeURIComponent(d.refId)}" target="_blank" class="btn-status-action btn-admit-card">
-                                Admit Card
-                            </a>
-                            ${d.paymentStatus === 'Pending' ? `
-                                <a href="challan/${encodeURIComponent(d.refId)}" target="_blank" class="btn-status-action btn-challan-outline">
-                                    Print Challan
-                                </a>
-                            ` : ''}
-                        </div>
-                    `}
-                `;
-                
-                // Sanitize via textContent to prevent XSS
-                resultDiv.querySelector('.applicant-name').textContent = d.studentName || '';
-                resultDiv.querySelector('.applicant-email').textContent = d.studentEmail || '';
-                resultDiv.querySelector('.status-text').textContent = d.status || '';
-                resultDiv.querySelector('.applicant-ref').textContent = d.refId || '';
-                resultDiv.querySelector('.applicant-session').textContent = d.session || 'Active Session';
-                
-                const paymentEl = resultDiv.querySelector('.applicant-payment');
-                if (paymentEl) {
-                    paymentEl.textContent = d.paymentStatus || '';
-                    paymentEl.style.color = d.paymentStatus === 'Paid' ? '#10b981' : '#f59e0b';
+                let statusClass = 'track-status-pending', badgeText = 'Pending Review';
+                if (st === 'approved') {
+                    statusClass = 'track-status-approved'; badgeText = 'Approved';
+                } else if (st === 'rejected') {
+                    statusClass = 'track-status-rejected'; badgeText = 'Rejected';
                 }
 
-                resultDiv.style.display = 'block';
+                let html = `
+                    <div class="track-card">
+                        <div class="track-card-header">
+                            <span class="track-ref-badge">${escapeHtml(ref)}</span>
+                            <span class="track-status-pill ${statusClass}">${badgeText}</span>
+                        </div>
+                        <div class="track-applicant-name"><strong>Applicant:</strong> ${escapeHtml(studentName)}</div>
+                        ${session ? `<div class="track-session-name"><strong>Session:</strong> ${escapeHtml(session)}</div>` : ''}
+                `;
+
+                if (st === 'approved') {
+                    html += `
+                        <a href="print_admit_card.php?ref_id=${encodeURIComponent(ref)}" target="_blank" class="btn-track-print">
+                            <i class="fa-solid fa-print"></i> Download / Print Admit Card
+                        </a>
+                    `;
+                } else if (st === 'rejected') {
+                    html += `
+                        <div class="track-alert-error-text">This application has not been approved for the current session.</div>
+                    `;
+                } else {
+                    html += `
+                        <div class="track-alert-warning">Your application is currently undergoing program review.</div>
+                    `;
+                }
+
+                html += `</div>`;
+                resultBox.innerHTML = html;
             } else {
-                if (typeof showToast === 'function') showToast(json.message, 'danger');
+                resultBox.innerHTML = `
+                    <div class="track-alert-danger">
+                        <i class="fa-solid fa-circle-exclamation fs-5"></i>
+                        <span>${escapeHtml(data.message || 'No application record found for this reference ID.')}</span>
+                    </div>
+                `;
             }
-        } catch (error) {
-            console.error('Tracking error:', error);
-            if (typeof showToast === 'function') showToast('An error occurred. Please try again.', 'danger');
+        } catch (err) {
+            resultBox.innerHTML = `
+                <div class="track-alert-danger">
+                    Failed to verify application status. Please try again.
+                </div>
+            `;
         } finally {
-            if (btn) {
-                btn.disabled = false;
-                btn.innerHTML = 'Search Status';
-            }
+            trackBtn.disabled = false;
+            trackBtn.innerHTML = '<span>Check Status</span>';
         }
     }
 
-    window.showTracking = showTracking;
-    window.hideTracking = hideTracking;
-    window.checkStatus = checkStatus;
+    function escapeHtml(str) {
+        if (!str) return '';
+        return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+    }
 
-    // Delegated click listeners
-    document.addEventListener('click', function(e) {
-        if (e.target.closest('#sidebarTrackingBtn') || e.target.closest('.btn-track')) {
-            showTracking();
-        }
-        if (e.target.closest('#trackBackBtn')) {
-            hideTracking();
-        }
-        if (e.target.closest('#trackSearchBtn')) {
-            checkStatus();
-        }
-        if (e.target.closest('#registrationDoneBtn')) {
-            resetPortalForm();
+    trackBtn.addEventListener('click', executeTrack);
+    trackInput.addEventListener('keydown', event => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            executeTrack();
         }
     });
 
-    // Auto-open tracking if URL parameter is present
-    const urlParams = new URLSearchParams(window.location.search);
-    const trackId = urlParams.get('track');
-    if (trackId) {
-        showTracking();
-        const refInput = document.getElementById('trackRefId');
-        if (refInput) refInput.value = trackId;
-        setTimeout(() => {
-            checkStatus();
-        }, 500); // Small delay to ensure UI is ready
+    const reference = new URLSearchParams(window.location.search).get('track')?.trim();
+    if (reference) {
+        trackInput.value = reference;
+        modal.showModal();
+        executeTrack();
     }
 });

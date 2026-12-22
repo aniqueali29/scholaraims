@@ -123,6 +123,10 @@ if (isset($_POST['action'])) {
     }
 
     if ($action === 'save_payment_settings') {
+        if (isset($_POST['section'])) {
+            echo json_encode(RegistrationService::savePortalSection($conn, $inst_id, $_POST, $userEmail));
+            exit;
+        }
         $fee = (float)($_POST['registration_fee'] ?? 0);
         $bank = $_POST['bank_details'] ?? '';
         $support = $_POST['support_link'] ?? '';
@@ -145,8 +149,8 @@ $isRegActive    = $data['isRegActive'];
 $enablePayment  = $data['enablePayment'];
 $steps          = $data['steps'];
 $sessions       = $data['sessions'];
-$portalUrl      = getAbsoluteAppBaseUrl('registration-portal/');
-$admissionQrUri = scholarAimsQrDataUri($portalUrl, 4, 1);
+$portalUrl      = getAbsoluteAppBaseUrl('registration-portal/') . '?inst_id=' . $inst_id;
+$admissionQrUri = scholarAimsQrSvgUri($portalUrl);
 
 if (!$isAjax): ?>
 <!DOCTYPE html>
@@ -156,32 +160,35 @@ if (!$isAjax): ?>
     <title>Registration Form Builder | Admin</title>
     <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
-    <link rel="stylesheet" href="assets/css/registration_builder.css?v=<?php echo getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/registration_builder.css?v=<?= filemtime(__DIR__ . '/assets/css/registration_builder.css') ?>">
 </head>
 <body>
 <?php else: ?>
     <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
-    <link rel="stylesheet" href="assets/css/registration_builder.css?v=<?php echo getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/registration_builder.css?v=<?= filemtime(__DIR__ . '/assets/css/registration_builder.css') ?>">
 <?php endif; ?>
-    <div class="sa-module-page" data-csrf-token="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+    <div class="sa-module-page admission-builder" data-csrf-token="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
         <!-- Header Partial -->
         <?php include(__DIR__ . '/views/registration/header.php'); ?>
 
-        <div class="builder-layout-grid">
-            <!-- Left Column: Form Step Architecture -->
-            <div>
-                <?php include(__DIR__ . '/views/registration/step_list.php'); ?>
-            </div>
-
-            <!-- Right Column: Portal Controls & Payment Configuration -->
-            <?php include(__DIR__ . '/views/registration/portal_controls.php'); ?>
-        </div>
+        <nav class="builder-tabs" aria-label="Admission form builder">
+            <?php foreach (['form' => ['forms', 'Form builder'], 'settings' => ['adjustments', 'Portal settings'], 'share' => ['share', 'Share portal']] as $key => [$icon, $label]): ?>
+                <button type="button" data-builder-tab="<?= $key ?>" aria-controls="builder-<?= $key ?>" aria-pressed="<?= $key === 'form' ? 'true' : 'false' ?>">
+                    <i class="ti ti-<?= $icon ?>" aria-hidden="true"></i><?= $label ?>
+                </button>
+            <?php endforeach; ?>
+        </nav>
+        <section id="builder-form">
+            <?php include __DIR__ . '/views/registration/step_list.php'; ?>
+        </section>
+        <?php include __DIR__ . '/views/registration/portal_controls.php'; ?>
+        <?php include __DIR__ . '/views/registration/share.php'; ?>
     </div>
 
     <!-- Modals Partial -->
     <?php include(__DIR__ . '/views/registration/modals.php'); ?>
 
-    <script src="assets/js/registration_builder.js?v=<?php echo getAssetVersion(); ?>"></script>
+    <script src="assets/js/registration_builder.js?v=<?= filemtime(__DIR__ . '/assets/js/registration_builder.js') ?>"></script>
 
 <?php if (!$isAjax): ?>
 </body>

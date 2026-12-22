@@ -29,7 +29,7 @@ class RegistrationService {
      */
     public static function getRegistrationBuilderData(mysqli $conn, int $inst_id): array {
         // Fetch institution payment & portal configurations
-        $stmtInst = $conn->prepare("SELECT registration_fee, challan_instructions, bank_details, support_link, currency_symbol, currency_name, is_registration_active, enable_registration_payment FROM institutions WHERE id = ?");
+        $stmtInst = $conn->prepare("SELECT institution_name, registration_fee, challan_instructions, bank_details, support_link, currency_symbol, currency_name, is_registration_active, enable_registration_payment FROM institutions WHERE id = ?");
         $stmtInst->bind_param("i", $inst_id);
         $stmtInst->execute();
         $instData = $stmtInst->get_result()->fetch_assoc() ?: [];
@@ -401,6 +401,39 @@ class RegistrationService {
         $err = $conn->error;
         $stmt->close();
         return ['success' => false, 'message' => $err];
+    }
+
+    public static function savePortalSection(mysqli $conn, int $instId, array $input, string $actor): array {
+        $section = $input['section'] ?? '';
+        if ($section === 'fee') {
+            $amount = $input['registration_fee'] ?? null;
+            if (!is_string($amount) || !preg_match('/^[0-9]+(?:[.][0-9]{1,2})?$/D', $amount)) {
+                return ['success' => false, 'message' => 'Enter a non-negative amount with up to two decimal places.'];
+            }
+            $enabled = isset($input['enable_registration_payment']) ? 1 : 0;
+            $stmt = $conn->prepare('UPDATE institutions SET registration_fee = ?, enable_registration_payment = ? WHERE id = ?');
+            $stmt->bind_param('sii', $amount, $enabled, $instId);
+        } elseif ($section === 'instructions' && is_string($input['bank_details'] ?? null)) {
+            $instructions = $input['bank_details'];
+            $stmt = $conn->prepare('UPDATE institutions SET challan_instructions = ? WHERE id = ?');
+            $stmt->bind_param('si', $instructions, $instId);
+        } elseif ($section === 'support' && is_string($input['support_link'] ?? null)) {
+            $link = trim($input['support_link']);
+            if ($link !== '' && (!filter_var($link, FILTER_VALIDATE_URL) || !preg_match('~^https?://~i', $link))) {
+                return ['success' => false, 'message' => 'Use an HTTP or HTTPS support link.'];
+            }
+            $stmt = $conn->prepare('UPDATE institutions SET support_link = ? WHERE id = ?');
+            $stmt->bind_param('si', $link, $instId);
+        } else {
+            return ['success' => false, 'message' => 'Invalid portal settings.'];
+        }
+
+        $saved = $stmt->execute();
+        $stmt->close();
+        if (!$saved) return ['success' => false, 'message' => 'Could not save portal settings.'];
+        unset($_SESSION['institution_cache']);
+        logAdminAction($conn, $instId, $actor, 'REG_PAYMENT_CONFIG', "Updated registration portal $section settings.");
+        return ['success' => true];
     }
 
     /**

@@ -30,7 +30,7 @@
     data-csrf="<?= htmlspecialchars($csrf, ENT_QUOTES) ?>"
     data-templates="<?= htmlspecialchars(json_encode($templates,JSON_THROW_ON_ERROR),ENT_QUOTES) ?>">
     <?php renderPageHeader([
-        'title'=>$workflow['label'] ?? 'Academic Policies', 'icon'=>['impact'=>'fas fa-chart-column','pilots'=>'fas fa-flask','legacy'=>'fas fa-clock-rotate-left'][$workspace ?? ''] ?? 'fas fa-sliders',
+        'title'=>$workflow['label'] ?? 'Academic Policies',
         'subtitle'=>$workflow['description'] ?? 'Examination rules, policy assignments and paper rosters',
         'actions'=>'<div id="ap-tools"></div>'
     ]); ?>

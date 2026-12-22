@@ -16,7 +16,7 @@
     });
 
     // Export to CSV/PDF
-    $(document).off('click', '[data-library-action="export"]').on('click', '[data-library-action="export"]', function(e) {
+    $(document).off('click', '[data-library-action="export"][data-source="library_analytics"]').on('click', '[data-library-action="export"][data-source="library_analytics"]', function(e) {
         e.preventDefault();
         const format = $(this).data('format') || 'csv';
         const source = $(this).data('source');

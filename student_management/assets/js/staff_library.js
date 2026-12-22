@@ -7,19 +7,19 @@
     'use strict';
 
     window.switchLibraryTab = function(tab) {
-        const $navTabs = $('.library-nav-tab');
+        const $navTabs = $('.lib-personal .library-nav-tab');
         const $tabBooksBtn = $('#tabBooksBtn');
         const $tabHistoryBtn = $('#tabHistoryBtn');
         const $booksSection = $('#libraryBooksSection');
         const $historySection = $('#libraryHistorySection');
 
-        $navTabs.removeClass('active');
+        $navTabs.removeClass('active').attr('aria-pressed', 'false');
         if (tab === 'books') {
-            $tabBooksBtn.addClass('active');
+            $tabBooksBtn.addClass('active').attr('aria-pressed', 'true');
             $booksSection.removeClass('d-none');
             $historySection.addClass('d-none');
         } else {
-            $tabHistoryBtn.addClass('active');
+            $tabHistoryBtn.addClass('active').attr('aria-pressed', 'true');
             $booksSection.addClass('d-none');
             $historySection.removeClass('d-none');
         }
@@ -53,7 +53,7 @@
             window.applyStaffLibFilters();
         });
 
-        $(document).on('click.staffLibrary', '#staffLibFilter .btn-search-clear', function() {
+        $(document).on('click.staffLibrary', '#staffLibFilter .lib-clear-query', function() {
             const searchInput = document.getElementById('staffLibSearch');
             if (searchInput) searchInput.value = '';
             $(this).hide();
@@ -61,7 +61,7 @@
         });
 
         $(document).on('input.staffLibrary', '#staffLibSearch', function() {
-            const $btn = $('#staffLibFilter .btn-search-clear');
+            const $btn = $('#staffLibFilter .lib-clear-query');
             if (this.value.trim().length > 0) {
                 $btn.css('display', 'inline-flex');
             } else {

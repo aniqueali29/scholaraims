@@ -15,8 +15,8 @@ ob_start();
             <!-- Status Filter Dropdown -->
             <div class="d-flex align-items-center gap-2 flex-wrap">
                 <div class="position-relative" style="min-width: 200px;">
-                    <select id="txStatusSelect" class="form-select rounded-pill lib-filter-select" data-transaction-filter-default="">
-                        <option value="" <?= empty($active_status) ? 'selected' : '' ?>>All Transactions (<?= (int)$total_records ?>)</option>
+                    <select id="txStatusSelect" aria-label="Loan status" class="form-select lib-filter-select" data-transaction-filter-default="">
+                        <option value="" <?= empty($active_status) ? 'selected' : '' ?>>All transactions</option>
                         <option value="issued" <?= ($active_status === 'issued') ? 'selected' : '' ?>>Active Loans</option>
                         <option value="overdue" <?= ($active_status === 'overdue') ? 'selected' : '' ?>>Overdue</option>
                         <option value="returned" <?= ($active_status === 'returned') ? 'selected' : '' ?>>Returned</option>
@@ -29,13 +29,11 @@ ob_start();
             <div class="lib-toolbar-controls d-flex align-items-center gap-2.5 ms-auto justify-content-end">
                 <div class="search-input-wrapper position-relative" style="min-width: 260px; max-width: 380px; width: 100%;">
                     <i class="ti ti-search position-absolute start-0 top-50 translate-middle-y ms-3 text-muted" style="pointer-events: none; z-index: 5; font-size: 0.95rem;"></i>
-                    <input type="text" id="txSearchInput" class="form-control rounded-pill search-input-clearable lib-search-control" placeholder="Search borrower, book..." value="<?= htmlspecialchars($active_search) ?>" data-transaction-filter-default="">
-                    <?php if (!empty($active_search)): ?>
-                        <button type="button" class="btn btn-sm btn-link text-muted position-absolute end-0 top-50 translate-middle-y me-2 p-0 text-decoration-none" id="clearTxSearchBtn" style="z-index: 10;"><i class="ti ti-x"></i></button>
-                    <?php endif; ?>
+                    <input type="text" id="txSearchInput" aria-label="Search loans" data-search-enhancer="false" class="form-control lib-search-control" placeholder="Search borrower, book..." value="<?= htmlspecialchars($active_search) ?>" data-transaction-filter-default="">
+                    <button type="button" aria-label="Clear search" class="lib-clear-query btn btn-sm btn-link text-muted position-absolute end-0 top-50 translate-middle-y me-2 p-0 text-decoration-none" id="clearTxSearchBtn" style="z-index: 10;"><i class="ti ti-x"></i></button>
                 </div>
 
-                <select id="txPerPageSelect" class="form-select rounded-pill lib-per-page-select" style="width: auto; min-width: 125px;" data-transaction-filter-default="10">
+                <select id="txPerPageSelect" aria-label="Loans per page" class="form-select lib-per-page-select" style="width: auto; min-width: 125px;" data-transaction-filter-default="10">
                     <option value="10" <?= $per_page == 10 ? 'selected' : '' ?>>10 / page</option>
                     <option value="25" <?= $per_page == 25 ? 'selected' : '' ?>>25 / page</option>
                     <option value="50" <?= $per_page == 50 ? 'selected' : '' ?>>50 / page</option>

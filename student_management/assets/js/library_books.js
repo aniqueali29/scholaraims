@@ -63,7 +63,7 @@
         loadBookCatalog(1);
     });
 
-    $(document).off('click', '#clearSearchBtn').on('click', '#clearSearchBtn', function(e) {
+    $(document).off('click', '.library-books-page-wrap #clearSearchBtn').on('click', '.library-books-page-wrap #clearSearchBtn', function(e) {
         e.preventDefault();
         $('#bookSearchInput').val('');
         loadBookCatalog(1, { search: '' });
@@ -99,7 +99,7 @@
     // =========================================================================
     // 3. Clear All Filters
     // =========================================================================
-    $(document).off('click', '#clearFiltersBtn, #emptyResetFiltersBtn').on('click', '#clearFiltersBtn, #emptyResetFiltersBtn', function(e) {
+    $(document).off('click', '.library-books-page-wrap #clearFiltersBtn, .library-books-page-wrap #emptyResetFiltersBtn').on('click', '.library-books-page-wrap #clearFiltersBtn, .library-books-page-wrap #emptyResetFiltersBtn', function(e) {
         e.preventDefault();
         $('#bookSearchInput').val('');
         $('#bookCategorySelect').val('');
@@ -646,7 +646,7 @@
     // =========================================================================
     // 13. Export to CSV/PDF (General Filtered Export)
     // =========================================================================
-    $(document).off('click', '[data-library-action="export"]').on('click', '[data-library-action="export"]', function(e) {
+    $(document).off('click', '[data-library-action="export"][data-source="library_books"]').on('click', '[data-library-action="export"][data-source="library_books"]', function(e) {
         e.preventDefault();
         const format = $(this).data('format') || 'csv';
         const source = $(this).data('source');

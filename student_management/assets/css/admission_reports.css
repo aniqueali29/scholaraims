@@ -750,3 +750,46 @@
         margin-top: 0.75rem;
     }
 }
+
+/* Registration report page selector */
+.sbte-report-pager {
+    max-width: 100%;
+    margin-inline-start: auto;
+}
+.sbte-report-pager .pagination {
+    gap: .35rem;
+    padding: .35rem;
+    background: #fff;
+    border: 1px solid #dbe3ef;
+    border-radius: 999px;
+    box-shadow: 0 8px 22px rgba(15, 23, 42, .06);
+}
+.sbte-report-pager .page-item .page-link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    min-width: 36px;
+    height: 36px;
+    padding: 0 .55rem;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: #475569;
+    font-size: .82rem;
+    font-weight: 700;
+}
+.sbte-report-pager a.page-link:hover { background: #eff6ff; color: #0d6efd; }
+.sbte-report-pager a.page-link:focus-visible { outline: 2px solid #1748bd; outline-offset: 2px; }
+.sbte-report-pager .active .page-link {
+    background: #0d6efd;
+    color: #fff;
+    box-shadow: 0 6px 14px rgba(13, 110, 253, .25);
+}
+.sbte-report-pager .disabled .page-link { color: #94a3b8; }
+@media (max-width: 575px) {
+    .sbte-report-pager { margin-inline: auto; }
+    .sbte-report-pager .pagination { gap: 2px; padding: 4px; }
+    .sbte-report-pager .page-item .page-link { min-width: 30px; height: 32px; padding: 0 4px; }
+    .sbte-report-pager .disabled .page-link:not([aria-label]) { min-width: 14px; }
+}
