@@ -7,8 +7,8 @@ defined('APP_SECURE') or define('APP_SECURE', true);
 <div class="pm-card h-100">
     <div class="pm-card-header">
         <h5 class="pm-card-title">
-            <span class="badge bg-primary text-white rounded-pill px-2 py-1 me-1">Step 1</span>
-            <span>Source Pool (Filter Students)</span>
+            <i class="ti ti-users" aria-hidden="true"></i>
+            <span>Select students</span>
         </h5>
         <button type="button" class="btn btn-sm btn-link text-decoration-none p-0 text-muted" id="btnResetFilters" title="Reset all filters">
             <i class="ti ti-rotate-clockwise me-1"></i>Reset
@@ -109,7 +109,7 @@ defined('APP_SECURE') or define('APP_SECURE', true);
                 <span class="text-muted small" id="filterStatusText">
                     <i class="ti ti-info-circle me-1"></i>Select filters to load matching students.
                 </span>
-                <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold" id="btnFilterStudents">
+                <button type="button" class="btn btn-sm btn-primary px-3 fw-bold" id="btnFilterStudents">
                     <i class="ti ti-filter me-1"></i>Filter Students
                 </button>
             </div>

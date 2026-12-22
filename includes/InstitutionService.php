@@ -275,6 +275,48 @@ class InstitutionService {
         ];
     }
 
+    /** Only columns owned by this form may be written, even with concurrent editors. */
+    public function saveProfileSection(int $institutionId, array $data, string $userEmail): array {
+        $sections = [
+            'details' => ['institution_name', 'phone', 'website'],
+            'address' => ['address', 'city', 'state', 'postal_code'],
+            'leadership' => ['principal_name', 'principal_phone'],
+            'currency' => ['currency_symbol', 'currency_code', 'currency_name'],
+        ];
+        $section = $data['profile_section'] ?? null;
+        if ($institutionId <= 0 || !is_string($section) || !isset($sections[$section])) {
+            return ['success' => false, 'message' => 'Invalid profile section.'];
+        }
+
+        $values = [];
+        foreach ($sections[$section] as $column) {
+            if (!is_string($data[$column] ?? null)) {
+                return ['success' => false, 'message' => 'Incomplete section. Refresh and try again.'];
+            }
+            $values[$column] = trim($data[$column]);
+        }
+        if ($section === 'details' && $values['institution_name'] === '') {
+            return ['success' => false, 'message' => 'Enter the institution name.'];
+        }
+        if ($section === 'currency' && in_array('', $values, true)) {
+            return ['success' => false, 'message' => 'Enter the currency symbol, code and name.'];
+        }
+
+        $assignments = implode(' = ?, ', $sections[$section]) . ' = ?';
+        $stmt = $this->conn->prepare("UPDATE institutions SET $assignments WHERE id = ?");
+        $params = array_values($values);
+        $params[] = $institutionId;
+        $stmt->bind_param(str_repeat('s', count($values)) . 'i', ...$params);
+        $saved = $stmt->execute();
+        $stmt->close();
+        if (!$saved) {
+            return ['success' => false, 'message' => 'Could not save this section.'];
+        }
+        unset($_SESSION['institution_cache']);
+        logAdminAction($this->conn, $institutionId, $userEmail, 'INSTITUTION_PROFILE_UPDATE', "Saved institution profile section: $section");
+        return ['success' => true, 'message' => 'Section saved.'];
+    }
+
     /**
      * Update general institution profile details, currencies, and branding
      */

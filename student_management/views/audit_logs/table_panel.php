@@ -64,43 +64,41 @@ $canViewStudent = checkPermission('audit_student_activity');
 $canViewLogin = checkPermission('audit_login_history') || checkPermission('audit_authentication');
 $canViewAll = $canViewAdmin && $canViewStaff && $canViewStudent && $canViewLogin;
 ?>
-<div class="audit-main-card">
-    <!-- Top Bar (Segmented Tabs + Filter Form) -->
-    <div class="audit-card-top-bar">
-        <!-- Segmented Tabs -->
-        <div class="audit-segmented-tabs" role="tablist" aria-label="Audit event categories">
-            <?php if ($canViewAll): ?>
-            <button type="button" role="tab" aria-selected="<?= $tab === 'all' ? 'true' : 'false' ?>" tabindex="<?= $tab === 'all' ? '0' : '-1' ?>" class="audit-tab-link <?= $tab === 'all' ? 'active' : '' ?>" data-tab-url="audit_logs.php?tab=all<?= $limit != 20 ? '&limit=' . (int)$limit : '' ?>">
-                <i class="fas fa-layer-group"></i>
-                <span>All Activity</span>
-            </button>
-            <?php endif; ?>
-            <?php if ($canViewAdmin): ?>
-            <button type="button" role="tab" aria-selected="<?= $tab === 'admin' ? 'true' : 'false' ?>" tabindex="<?= $tab === 'admin' ? '0' : '-1' ?>" class="audit-tab-link <?= $tab === 'admin' ? 'active' : '' ?>" data-tab-url="audit_logs.php?tab=admin<?= $limit != 20 ? '&limit=' . (int)$limit : '' ?>">
-                <i class="fas fa-user-shield"></i>
-                <span>Admin Activity</span>
-            </button>
-            <?php endif; ?>
-            <?php if ($canViewStaff): ?>
-            <button type="button" role="tab" aria-selected="<?= $tab === 'activity' ? 'true' : 'false' ?>" tabindex="<?= $tab === 'activity' ? '0' : '-1' ?>" class="audit-tab-link <?= $tab === 'activity' ? 'active' : '' ?>" data-tab-url="audit_logs.php?tab=activity<?= $limit != 20 ? '&limit=' . (int)$limit : '' ?>">
-                <i class="fas fa-list-check"></i>
-                <span>Staff &amp; User Activity</span>
-            </button>
-            <?php endif; ?>
-            <?php if ($canViewStudent): ?>
-            <button type="button" role="tab" aria-selected="<?= $tab === 'student' ? 'true' : 'false' ?>" tabindex="<?= $tab === 'student' ? '0' : '-1' ?>" class="audit-tab-link <?= $tab === 'student' ? 'active' : '' ?>" data-tab-url="audit_logs.php?tab=student<?= $limit != 20 ? '&limit=' . (int)$limit : '' ?>">
-                <i class="fas fa-user-graduate"></i>
-                <span>Student Activity</span>
-            </button>
-            <?php endif; ?>
-            <?php if ($canViewLogin): ?>
-            <button type="button" role="tab" aria-selected="<?= $tab === 'login' ? 'true' : 'false' ?>" tabindex="<?= $tab === 'login' ? '0' : '-1' ?>" class="audit-tab-link <?= $tab === 'login' ? 'active' : '' ?>" data-tab-url="audit_logs.php?tab=login<?= $limit != 20 ? '&limit=' . (int)$limit : '' ?>">
-                <i class="fas fa-right-to-bracket"></i>
-                <span>Login History</span>
-            </button>
-            <?php endif; ?>
-        </div>
+<div class="audit-segmented-tabs" role="tablist" aria-label="Audit event categories">
+    <?php if ($canViewAll): ?>
+    <button type="button" role="tab" aria-selected="<?= $tab === 'all' ? 'true' : 'false' ?>" tabindex="<?= $tab === 'all' ? '0' : '-1' ?>" class="audit-tab-link <?= $tab === 'all' ? 'active' : '' ?>" data-tab-url="audit_logs.php?tab=all<?= $limit != 20 ? '&limit=' . (int)$limit : '' ?>">
+        <i class="fas fa-layer-group"></i>
+        <span>All activity</span>
+    </button>
+    <?php endif; ?>
+    <?php if ($canViewAdmin): ?>
+    <button type="button" role="tab" aria-selected="<?= $tab === 'admin' ? 'true' : 'false' ?>" tabindex="<?= $tab === 'admin' ? '0' : '-1' ?>" class="audit-tab-link <?= $tab === 'admin' ? 'active' : '' ?>" data-tab-url="audit_logs.php?tab=admin<?= $limit != 20 ? '&limit=' . (int)$limit : '' ?>">
+        <i class="fas fa-user-shield"></i>
+        <span>Admin activity</span>
+    </button>
+    <?php endif; ?>
+    <?php if ($canViewStaff): ?>
+    <button type="button" role="tab" aria-selected="<?= $tab === 'activity' ? 'true' : 'false' ?>" tabindex="<?= $tab === 'activity' ? '0' : '-1' ?>" class="audit-tab-link <?= $tab === 'activity' ? 'active' : '' ?>" data-tab-url="audit_logs.php?tab=activity<?= $limit != 20 ? '&limit=' . (int)$limit : '' ?>">
+        <i class="fas fa-list-check"></i>
+        <span>Staff &amp; users</span>
+    </button>
+    <?php endif; ?>
+    <?php if ($canViewStudent): ?>
+    <button type="button" role="tab" aria-selected="<?= $tab === 'student' ? 'true' : 'false' ?>" tabindex="<?= $tab === 'student' ? '0' : '-1' ?>" class="audit-tab-link <?= $tab === 'student' ? 'active' : '' ?>" data-tab-url="audit_logs.php?tab=student<?= $limit != 20 ? '&limit=' . (int)$limit : '' ?>">
+        <i class="fas fa-user-graduate"></i>
+        <span>Student activity</span>
+    </button>
+    <?php endif; ?>
+    <?php if ($canViewLogin): ?>
+    <button type="button" role="tab" aria-selected="<?= $tab === 'login' ? 'true' : 'false' ?>" tabindex="<?= $tab === 'login' ? '0' : '-1' ?>" class="audit-tab-link <?= $tab === 'login' ? 'active' : '' ?>" data-tab-url="audit_logs.php?tab=login<?= $limit != 20 ? '&limit=' . (int)$limit : '' ?>">
+        <i class="fas fa-right-to-bracket"></i>
+        <span>Login history</span>
+    </button>
+    <?php endif; ?>
+</div>
 
+<div class="audit-main-card">
+    <div class="audit-card-top-bar">
         <!-- Filter Form Dock -->
         <?php ob_start(); ?>
         <form id="auditFilterForm" class="audit-toolbar-form" method="GET" action="audit_logs.php" data-ajax-self="1">
@@ -135,12 +133,12 @@ $canViewAll = $canViewAdmin && $canViewStaff && $canViewStudent && $canViewLogin
             <!-- Search -->
             <div class="audit-input-wrap">
                 <i class="fas fa-search audit-input-icon"></i>
-                <input type="text" name="search" class="audit-input-control" placeholder="Search email, details, IP..." value="<?= htmlspecialchars($search) ?>">
+                <input type="text" name="search" aria-label="Search audit events" class="audit-input-control" placeholder="Search email, details, IP..." value="<?= htmlspecialchars($search) ?>">
             </div>
 
             <!-- Action Filter Dropdown -->
             <div class="audit-dropdown-wrap">
-                <select name="action_filter" class="audit-select-control">
+                <select name="action_filter" aria-label="Action" class="audit-select-control">
                     <option value="">All Actions</option>
                     <?php foreach (($available_action_groups ?? []) as $group => $actions): ?>
                         <optgroup label="<?= htmlspecialchars(ucwords(str_replace(['_', '-'], ' ', $group))) ?>">
@@ -189,7 +187,7 @@ $canViewAll = $canViewAdmin && $canViewStaff && $canViewStudent && $canViewLogin
 
             <!-- Per Page Limit -->
             <div class="audit-dropdown-wrap">
-                <select name="limit" class="audit-select-control">
+                <select name="limit" aria-label="Events per page" class="audit-select-control">
                     <option value="20" <?= $limit == 20 ? 'selected' : '' ?>>20 per page</option>
                     <option value="50" <?= $limit == 50 ? 'selected' : '' ?>>50 per page</option>
                     <option value="100" <?= $limit == 100 ? 'selected' : '' ?>>100 per page</option>
@@ -203,7 +201,7 @@ $canViewAll = $canViewAdmin && $canViewStaff && $canViewStudent && $canViewLogin
                 </button>
 
                 <?php if ($hasFilters): ?>
-                    <a class="btn-audit-reset" href="audit_logs.php?tab=<?= htmlspecialchars($tab) ?>">
+                    <a class="btn-audit-reset" data-clear-url="audit_logs.php?tab=<?= htmlspecialchars($tab) ?>" href="audit_logs.php?tab=<?= htmlspecialchars($tab) ?>">
                         <i class="fas fa-times"></i> Clear
                     </a>
                 <?php endif; ?>

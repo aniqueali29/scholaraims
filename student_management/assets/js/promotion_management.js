@@ -222,7 +222,8 @@
         // Update button states
         [elements.modeBtnPromote, elements.modeBtnGraduate, elements.modeBtnReadmit].forEach(btn => {
             if (!btn) return;
-            if (btn.getAttribute('data-action') === action) {
+            btn.setAttribute('aria-pressed', String(btn.dataset.action === action));
+            if (btn.dataset.action === action) {
                 btn.classList.add('active');
             } else {
                 btn.classList.remove('active');
@@ -234,7 +235,7 @@
             if (elements.targetClassSectionFields) elements.targetClassSectionFields.classList.add('d-none');
             if (elements.alumniNoticeBox) elements.alumniNoticeBox.classList.remove('d-none');
             if (elements.readmitNoticeBox) elements.readmitNoticeBox.classList.add('d-none');
-            if (elements.btnExecuteText) elements.btnExecuteText.textContent = 'Mark Selected as Alumni';
+            if (elements.btnExecuteText) elements.btnExecuteText.textContent = 'Review graduation';
             if (elements.modalActionTypeBadge) {
                 elements.modalActionTypeBadge.textContent = 'Alumni Graduation';
                 elements.modalActionTypeBadge.className = 'badge bg-purple text-white small';
@@ -247,7 +248,7 @@
             if (elements.targetClassSectionFields) elements.targetClassSectionFields.classList.remove('d-none');
             if (elements.alumniNoticeBox) elements.alumniNoticeBox.classList.add('d-none');
             if (elements.readmitNoticeBox) elements.readmitNoticeBox.classList.remove('d-none');
-            if (elements.btnExecuteText) elements.btnExecuteText.textContent = 'Re-Admit Students';
+            if (elements.btnExecuteText) elements.btnExecuteText.textContent = 'Review readmission';
             if (elements.modalActionTypeBadge) {
                 elements.modalActionTypeBadge.textContent = 'Student Re-Admission';
                 elements.modalActionTypeBadge.className = 'badge bg-warning text-dark small';
@@ -261,7 +262,7 @@
             if (elements.targetClassSectionFields) elements.targetClassSectionFields.classList.remove('d-none');
             if (elements.alumniNoticeBox) elements.alumniNoticeBox.classList.add('d-none');
             if (elements.readmitNoticeBox) elements.readmitNoticeBox.classList.add('d-none');
-            if (elements.btnExecuteText) elements.btnExecuteText.textContent = 'Promote to Class';
+            if (elements.btnExecuteText) elements.btnExecuteText.textContent = 'Review promotion';
             if (elements.modalActionTypeBadge) {
                 elements.modalActionTypeBadge.textContent = 'Class Promotion';
                 elements.modalActionTypeBadge.className = 'badge bg-success text-white small';
@@ -315,7 +316,7 @@
         const targetSessionName = targetSessionOpt && targetSessionOpt.value ? targetSessionOpt.text.replace(/\s*\(Current Active\)/, '') : 'None Selected';
 
         // From Source label
-        let fromLabel = 'Source Pool';
+        let fromLabel = 'All classes';
         if (count > 0) {
             const sampleIds = Array.from(selectedStudentIds);
             const classesSeen = new Set();
@@ -353,7 +354,7 @@
 
         if (count === 0) {
             isValid = false;
-            warningText = 'Please select at least one student from the table below.';
+            warningText = 'Select at least one student to continue.';
         } else if (currentAction === 'graduate' && (!elements.completionDate || !elements.completionDate.value)) {
             isValid = false;
             warningText = 'Please enter the official completion date.';

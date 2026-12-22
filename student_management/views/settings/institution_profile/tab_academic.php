@@ -25,7 +25,6 @@ foreach ($academic_sessions as $as) {
                 <div class="iph-panel-body">
                     <div class="iph-field">
                         <label class="iph-label"><i class="fas fa-building iph-icon-purple"></i> Institution Session Mode</label>
-                        <input type="hidden" name="active_session_id" value="0">
                         <div class="iph-input iph-session-mode">
                             System Default (Auto Active: <?php echo htmlspecialchars($sys_active_name); ?>)
                         </div>
@@ -50,10 +49,15 @@ foreach ($academic_sessions as $as) {
 
         <div>
             <!-- Regional & Currency Panel -->
-            <div class="iph-panel">
+            <form class="iph-panel iph-section-form" method="post" action="institution_profile.php">
+                <?= getCSRFTokenField() ?>
+                <input type="hidden" name="profile_section" value="currency">
                 <div class="iph-panel-header">
                     <div class="iph-panel-icon iph-panel-icon-region"><i class="fas fa-globe"></i></div>
                     <h5 class="iph-panel-title">Regional &amp; Currency</h5>
+                    <button type="submit" class="iph-save-btn" aria-label="Save currency settings">
+                        <i class="ti ti-device-floppy" aria-hidden="true"></i> Save
+                    </button>
                 </div>
                 <div class="iph-panel-body">
                     <div class="iph-field">
@@ -88,7 +92,7 @@ foreach ($academic_sessions as $as) {
                             placeholder="e.g. Dollars">
                     </div>
                 </div>
-            </div>
+            </form>
         </div>
     </div>
 

@@ -2,20 +2,32 @@
 /** ScholarAIMS - Institution Module Configuration Table */
 ?>
 <section class="module-config-section" aria-labelledby="institutionModulesTitle">
-    <div class="module-section-heading">
-        <div>
-            <h5 id="institutionModulesTitle">Institution Modules</h5>
-            <p>Enable the workspaces available to staff across the institution.</p>
-        </div>
-        <span class="module-section-count"><?= count($all_modules) ?> modules</span>
-    </div>
-
+    <h3 class="visually-hidden" id="institutionModulesTitle">Institution Modules</h3>
+    <?php
+    $moduleGroups = [
+        'Academic setup & records' => ['students', 'core_setup', 'id_cards', 'qr_generator'],
+        'Attendance & learning' => ['attendance', 'academics', 'performance'],
+        'Admissions & examinations' => ['registration', 'exam_results'],
+        'Campus services' => ['finance', 'library', 'announcements'],
+    ];
+    $remaining = $all_modules;
+    $moduleGroups['Other'] = array_keys($remaining);
+    foreach ($moduleGroups as $groupTitle => $keys):
+        $group = [];
+        foreach ($keys as $moduleKey) {
+            if (isset($remaining[$moduleKey])) {
+                $group[$moduleKey] = $remaining[$moduleKey];
+                unset($remaining[$moduleKey]);
+            }
+        }
+        if (!$group) continue;
+    ?>
     <div class="module-table-shell">
         <div class="table-responsive">
             <table class="table module-config-table align-middle mb-0">
                 <thead>
                     <tr>
-                        <th scope="col">Module</th>
+                        <th scope="col"><h4><?= htmlspecialchars($groupTitle) ?> <span><?= count($group) ?></span></h4></th>
                         <th scope="col">Coverage</th>
                         <th scope="col">Status</th>
                         <th scope="col" class="text-center">Access</th>
@@ -23,7 +35,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                <?php foreach ($all_modules as $key => $mod):
+                <?php foreach ($group as $key => $mod):
                     $isActive = in_array($key, $enabled_modules, true);
                     $items = $mod['items'] ?? [];
                     $itemCount = count($items);
@@ -79,6 +91,7 @@
             </table>
         </div>
     </div>
+    <?php endforeach; ?>
 </section>
 
 <div class="modal fade" id="moduleDetailsModal" tabindex="-1" aria-labelledby="moduleDetailsTitle" aria-hidden="true">

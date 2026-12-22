@@ -334,7 +334,8 @@ $isModal = !empty($is_modal);
             </div>
         </div>
 
-        <form id="academicRiskSettingsForm" class="needs-validation m-0 d-flex flex-column flex-grow-1" novalidate>
+        <form id="academicRiskSettingsForm" method="post" action="performance_ajax.php" class="needs-validation m-0 d-flex flex-column flex-grow-1">
+            <input type="hidden" name="action" value="save_risk_settings">
             <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? ''); ?>">
             <input type="hidden" name="session_id" value="<?php echo htmlspecialchars($risk_settings['session_id'] ?? ''); ?>">
 

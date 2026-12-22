@@ -547,9 +547,33 @@
             toggleSecretVisibility(t, e);
         });
 
-        $(document).on('click.institutionProfile', '#ipSaveBtn', function() {
-            this.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
-            this.classList.add('disabled-btn');
+        $('.iph-section-form, #tab-academic #academicRiskSettingsForm').off('submit.institutionProfile').on('submit.institutionProfile', async function(event) {
+            event.preventDefault();
+            event.stopPropagation();
+            const button = this.querySelector('button[type=submit]');
+            if (button.disabled) return;
+            const fields = new FormData(this);
+            const icon = button.querySelector('i');
+            const originalIcon = icon.className;
+            button.disabled = true;
+            icon.className = 'fas fa-spinner fa-spin';
+            try {
+                const response = await fetch(this.getAttribute('action'), { method: 'POST', body: fields, headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+                const result = await response.json();
+                if (!response.ok || !result.success) {
+                    showToast(result.message || 'Could not save this section.', 'error');
+                    return;
+                }
+                if (fields.get('profile_section') === 'details') {
+                    document.querySelector('.iph-eyebrow span').textContent = fields.get('institution_name').trim();
+                }
+                showToast(result.message, 'success');
+            } catch {
+                showToast('Unable to confirm the save. Please try again.', 'error');
+            } finally {
+                button.disabled = false;
+                icon.className = originalIcon;
+            }
         });
 
         $(document).on('click.institutionProfile', '.iph-tab-btn', function() {

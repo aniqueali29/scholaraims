@@ -33,6 +33,15 @@
         updateDependencyUI();
     });
 
+    $(document).on('change.moduleManagement', '.module-toggle, .portal-module-toggle', function () {
+        const directory = this.closest('.module-directory');
+        if (!directory) return;
+        const inputs = directory.querySelectorAll('.module-toggle, .portal-module-toggle');
+        const count = Array.from(inputs).filter(input => input.checked !== input.defaultChecked).length;
+        directory.querySelector('.module-pending').textContent =
+            count ? count + (count === 1 ? ' unsaved change' : ' unsaved changes') : '';
+    });
+
     function saveAllSettings(event) {
         const enabled = [];
         $('.module-toggle:checked').each(function () {

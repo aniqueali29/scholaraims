@@ -1,567 +1,116 @@
-/**
- * ScholarAIMS - License Intelligence Stylesheet
- * Harmonized Enterprise Layout (Balanced Top Grid, Unified Width, Option A Stacked Lower Section)
- */
-
-:root {
-    --lic-bg: #F4F7FE;
-    --lic-card-bg: #ffffff;
-    --lic-border: #e2e8f0;
-    --lic-border-subtle: #f1f5f9;
-    --lic-text-main: #0f172a;
-    --lic-text-muted: #64748b;
-    --lic-primary: #4f46e5;
-    --lic-primary-hover: #4338ca;
-    --lic-success: #10b981;
-    --lic-success-bg: #ecfdf5;
-    --lic-success-border: #a7f3d0;
-    --lic-warning: #f59e0b;
-    --lic-danger: #ef4444;
-    --lic-radius: 14px;
-    --lic-shadow: 0 2px 8px -1px rgba(15, 23, 42, 0.03), 0 1px 3px -1px rgba(15, 23, 42, 0.02);
-}
-
-/* ── 1. Structural Cards (Unified Radius & Border) ───────────── */
-.lic-card {
-    background: var(--lic-card-bg);
-    border: 1px solid var(--lic-border);
-    border-radius: var(--lic-radius);
-    padding: 18px 20px;
-    box-shadow: var(--lic-shadow);
-    box-sizing: border-box;
-    width: 100%;
-    min-width: 0;
-}
-
-/* ── 2. Top Grid (License Overview & Core Status - Equal Height) ─ */
-.lic-top-grid {
-    display: grid;
-    grid-template-columns: 1.65fr 1.15fr;
-    gap: 16px;
-    margin-bottom: 16px;
-    width: 100%;
-    align-items: stretch;
-}
-
-@media (max-width: 900px) {
-    .lic-top-grid {
-        grid-template-columns: 1fr;
-    }
-}
-
-/* 2.1 Overview Card */
-.lic-overview-card {
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-}
-
-.lic-overview-header {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 10px;
-    margin-bottom: 4px;
-    flex-wrap: wrap;
-}
-
-.lic-account-email {
-    font-size: 1.08rem;
-    font-weight: 800;
-    color: var(--lic-text-main);
-    margin: 0 0 1px;
+.license-status-page {
+    --lic-line: #e2e9f4;
+    --lic-blue: #3056d5;
+    --lic-muted: #596c84;
+    color: #192d49;
+    font-size: 14px;
     overflow-wrap: anywhere;
 }
-
-.lic-inst-name {
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: var(--lic-text-muted);
-}
-
-.lic-badge-verified {
+.license-status-page .btn-lic-refresh, .btn-lic-support {
     display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    background: var(--lic-success-bg);
-    color: var(--lic-success);
-    border: 1px solid var(--lic-success-border);
-    padding: 2px 8px;
-    border-radius: 50px;
-    font-size: 0.68rem;
-    font-weight: 800;
-    letter-spacing: 0.4px;
-}
-
-.lic-meta-summary {
-    font-size: 0.8rem;
-    color: var(--lic-text-muted);
-    font-weight: 600;
-    display: flex;
-    align-items: center;
-    margin-bottom: 8px;
-    flex-wrap: wrap;
-    gap: 4px;
-}
-
-.lic-divider {
-    height: 1px;
-    background: var(--lic-border-subtle);
-    margin-bottom: 10px;
-}
-
-/* Key-Value Rows */
-.lic-kv-list {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
-.lic-kv-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    font-size: 0.82rem;
-    gap: 10px;
-}
-
-.lic-kv-label {
-    color: var(--lic-text-muted);
-    font-weight: 500;
-    font-size: 0.8rem;
-    flex-shrink: 0;
-}
-
-.lic-kv-value {
-    color: var(--lic-text-main);
-    font-weight: 700;
-    font-size: 0.82rem;
-    text-align: right;
-    overflow-wrap: anywhere;
-}
-
-.lic-instance-val {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
-}
-
-.lic-instance-code {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
-    font-size: 0.78rem;
-    font-weight: 800;
-    color: var(--lic-primary);
-    background: #f1f5f9;
-    padding: 2px 6px;
-    border-radius: 5px;
-    border: 1px solid #e2e8f0;
-}
-
-.btn-lic-copy-sm {
-    background: #ffffff;
-    border: 1px solid #cbd5e1;
-    border-radius: 5px;
-    padding: 2px 6px;
-    font-size: 0.68rem;
-    font-weight: 700;
-    color: #475569;
-    cursor: pointer;
-    transition: all 0.15s ease;
-}
-
-.btn-lic-copy-sm:hover {
-    border-color: var(--lic-primary);
-    color: var(--lic-primary);
-    background: #f8fafc;
-}
-
-/* 2.2 Core Status Card */
-.lic-status-card {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: space-between;
-    text-align: center;
-}
-
-.lic-status-hero {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    margin-bottom: 6px;
-    width: 100%;
-}
-
-.lic-pulse-ring {
-    width: 48px;
-    height: 48px;
-    border-radius: 50%;
-    background: #ecfdf5;
-    border: 2.5px solid #10b981;
-    display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 1.25rem;
-    color: #10b981;
-    margin-bottom: 4px;
-    box-shadow: 0 0 0 3.5px rgba(16, 185, 129, 0.08);
-}
-
-.lic-pulse-ring.warning {
-    background: #fffbeb;
-    border-color: #f59e0b;
-    color: #f59e0b;
-    box-shadow: 0 0 0 3.5px rgba(245, 158, 11, 0.08);
-}
-
-.lic-pulse-ring.inactive {
-    background: #fef2f2;
-    border-color: #ef4444;
-    color: #ef4444;
-    box-shadow: 0 0 0 3.5px rgba(239, 68, 68, 0.08);
-}
-
-.lic-core-value {
-    font-size: 1.28rem;
-    font-weight: 900;
-    color: #10b981;
-    letter-spacing: -0.01em;
-    margin-bottom: 2px;
-}
-
-.lic-core-value.warning { color: #f59e0b; }
-.lic-core-value.inactive { color: #ef4444; }
-
-.lic-health-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 2px 8px;
-    border-radius: 50px;
-    font-size: 0.68rem;
-    font-weight: 700;
-}
-
-.lic-health-pill.success {
-    background: #ecfdf5;
-    color: #059669;
-}
-
-.lic-health-pill.warning {
-    background: #fffbeb;
-    color: #d97706;
-}
-
-.lic-health-pill.danger {
-    background: #fef2f2;
-    color: #dc2626;
-}
-
-.lic-dot {
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-    background: currentColor;
-}
-
-.lic-status-kv-list {
-    width: 100%;
-    padding: 6px 0;
-    border-top: 1px solid var(--lic-border-subtle);
-    border-bottom: 1px solid var(--lic-border-subtle);
-    margin-bottom: 8px;
-    gap: 6px;
-}
-
-.btn-lic-support {
-    width: 100%;
-    padding: 6px 12px;
-    border-radius: 8px;
-    border: 1px solid var(--lic-border);
-    background: #ffffff;
-    color: var(--lic-text-main);
-    font-size: 0.78rem;
-    font-weight: 700;
+    gap: 8px;
+    min-height: 40px;
+    padding: 8px 16px;
+    font-size: 14px;
+    font-weight: 600;
+    border-radius: 9px;
     text-decoration: none;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    height: 38px;
-    transition: all 0.15s ease;
 }
-
-.btn-lic-support:hover {
-    background: #f8fafc;
-    border-color: #cbd5e1;
-    color: var(--lic-primary);
+.license-status-page .btn-lic-refresh { background: var(--lic-blue); border-color: var(--lic-blue); }
+.license-status-page .btn-lic-refresh:hover { background: #2446b9; }
+.btn-lic-refresh i { font-size: 18px; }
+.lic-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    gap: 20px;
 }
-
-/* ── 3. Licensed Modules Section ─────────────────────────────── */
-.lic-modules-section {
-    padding: 16px 20px;
-    margin-bottom: 16px;
+.lic-card {
+    background: white;
+    border: 1px solid var(--lic-line);
+    border-radius: 16px;
+    box-shadow: 0 2px 5px #12295404;
 }
-
-.lic-section-header {
+.lic-section-header, .lic-kv-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 12px;
-    width: 100%;
+    gap: 12px;
 }
-
+.lic-section-header { padding: 17px 24px; border-bottom: 1px solid var(--lic-line); flex-wrap: wrap; }
 .lic-section-title {
-    font-size: 0.92rem;
-    font-weight: 800;
-    color: var(--lic-text-main);
+    display: flex;
+    align-items: center;
+    gap: 12px;
     margin: 0;
-    letter-spacing: -0.01em;
-}
-
-.lic-section-title i {
-    font-size: 1.05rem;
-    vertical-align: middle;
-}
-
-.lic-count-badge {
-    background: #f1f5f9;
-    color: #475569;
-    font-size: 0.68rem;
+    color: inherit;
+    font-size: 17px;
     font-weight: 700;
-    padding: 2px 8px;
-    border-radius: 50px;
 }
-
-.lic-modules-grid {
+.lic-section-title i, .lic-module-tile i {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    gap: 8px;
-    width: 100%;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    font-size: 19px;
+    background: #ebf1ff;
+    color: var(--lic-blue);
 }
-
-@media (max-width: 1100px) {
-    .lic-modules-grid {
-        grid-template-columns: repeat(4, 1fr);
-    }
-}
-
-@media (max-width: 850px) {
-    .lic-modules-grid {
-        grid-template-columns: repeat(3, 1fr);
-    }
-}
-
-@media (max-width: 580px) {
-    .lic-modules-grid {
-        grid-template-columns: repeat(2, 1fr);
-    }
-}
-
-@media (max-width: 380px) {
-    .lic-modules-grid {
-        grid-template-columns: 1fr;
-    }
-}
-
-.lic-module-tile {
-    background: #f8fafc;
-    border-radius: 8px;
-    padding: 6px 12px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 42px;
-    box-sizing: border-box;
-    transition: background 0.15s ease;
-    position: relative;
-    min-width: 0;
-}
-
-.lic-module-tile:hover {
-    background: #f1f5f9;
-}
-
-.lic-mod-icon {
-    width: 24px;
-    height: 24px;
-    border-radius: 5px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 0.82rem;
-    flex-shrink: 0;
-}
-
-.lic-mod-name {
-    font-size: 0.78rem;
-    font-weight: 700;
-    color: var(--lic-text-main);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    flex: 1;
-    min-width: 0;
-}
-
-.lic-mod-dot {
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-    background: var(--lic-success);
-    flex-shrink: 0;
-}
-
-/* ── 4. Technical License Details (Full Width Collapsible Card) ─ */
-.lic-details-card {
-    padding: 14px 20px;
-    margin-bottom: 16px;
-}
-
-.lic-details-collapse {
-    width: 100%;
-}
-
-.lic-details-summary {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    cursor: pointer;
-    user-select: none;
-    list-style: none;
-    outline: none;
-}
-
-.lic-details-summary::-webkit-details-marker {
-    display: none;
-}
-
-.lic-summary-title-group {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-}
-
-.lic-details-hint {
-    font-size: 0.72rem;
-    color: var(--lic-text-muted);
-    font-weight: 500;
-}
-
-.lic-toggle-text {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 0.74rem;
-    font-weight: 700;
-    color: var(--lic-primary);
-}
-
-.lic-chevron {
-    transition: transform 0.2s ease;
-    font-size: 0.7rem;
-}
-
-.lic-details-collapse[open] .lic-chevron {
-    transform: rotate(180deg);
-}
-
-.lic-details-collapse[open] .lic-details-body {
-    padding-top: 14px;
-    border-top: 1px solid var(--lic-border-subtle);
-    margin-top: 12px;
-}
-
-.lic-tech-grid {
+.lic-health .lic-section-title i { background: #f2edff; color: #7848d3; }
+.lic-activity-card .lic-section-title i { background: #e6f8f4; color: #00836c; }
+.lic-chip { background: #eff4ff; color: #3053b8; font-weight: 600; font-size: 12px; padding: 5px 10px; border-radius: 20px; }
+.lic-success { background: #e3f8ef; color: #087457; }
+.lic-warning { background: #fff3d8; color: #90530b; }
+.lic-danger { background: #ffebee; color: #b82b44; }
+.lic-body, .lic-modules-grid, .lic-details-body { padding: 20px 24px; }
+.lic-primary { font-size: 19px; font-weight: 700; }
+.lic-muted, .lic-kv-row > :first-child, .lic-fields > div > span { color: var(--lic-muted); font-size: 13px; font-weight: 500; }
+.lic-plan { color: var(--lic-blue); font-weight: 600; margin-top: 5px; }
+.lic-fields, .lic-tech-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    gap: 10px 24px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
 }
-
-/* ── 5. Recent License Activity (Full Width Clean Card) ──────── */
-.lic-activity-card {
-    padding: 16px 20px;
+.lic-fields { border-top: 1px solid var(--lic-line); margin-top: 16px; padding-top: 16px; font-weight: 600; }
+.lic-fields > div > span { display: block; margin-bottom: 4px; }
+.lic-fields code { color: inherit; font-size: 13px; }
+.lic-instance-val { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
+.btn-lic-copy-sm { background: transparent; border: 0; padding: 0; font-size: 13px; color: var(--lic-blue); }
+.btn-lic-copy-sm:hover { text-decoration: underline; }
+.lic-health, .lic-health .lic-body { display: flex; flex-direction: column; }
+.lic-health .lic-body { flex: 1; gap: 16px; }
+.lic-kv-row { flex-wrap: wrap; gap: 4px 12px; }
+.lic-kv-row + .lic-kv-row, .lic-event + .lic-event { border-top: 1px solid var(--lic-line); padding-top: 14px; }
+.btn-lic-support { margin-top: auto; background: #f4f7ff; color: var(--lic-blue); }
+.btn-lic-support:hover { background: #e8efff; }
+.lic-modules-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)); gap: 12px; }
+.lic-module-tile { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 13px; }
+.lic-module-tile i { flex: none; background: #f4f7fc; font-size: 17px; }
+.lic-event + .lic-event { margin-top: 14px; }
+.lic-empty { display: grid; justify-items: center; gap: 10px; padding: 32px 0; color: var(--lic-muted); }
+.lic-empty i { font-size: 30px; }
+.lic-details-card { margin-top: 20px; }
+.lic-details-collapse summary { list-style: none; cursor: pointer; }
+.lic-details-collapse summary::-webkit-details-marker { display: none; }
+.lic-details-collapse:not([open]) summary { border: 0; }
+.lic-toggle-text { color: var(--lic-blue); font-weight: 600; font-size: 13px; }
+.lic-toggle-text i { display: inline-block; }
+.lic-details-collapse[open] .lic-toggle-text i { transform: rotate(180deg); }
+.lic-tech-grid .lic-kv-row { flex-direction: column; align-items: start; padding: 0; border: 0; }
+@media (max-width: 991.98px) {
+    .lic-grid { grid-template-columns: minmax(0, 1fr); }
 }
-
-.lic-activity-card .lic-section-header {
-    margin-bottom: 12px;
+@media (max-width: 600px) {
+    .lic-section-header, .lic-body, .lic-modules-grid, .lic-details-body { padding: 16px; }
+    .lic-section-title { gap: 8px; font-size: 16px; }
+    .lic-fields, .lic-tech-grid { grid-template-columns: minmax(0, 1fr); }
+    .lic-grid { gap: 14px; }
+    .lic-modules-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .lic-module-tile { gap: 6px; }
+    .lic-module-tile i { width: 28px; height: 30px; }
 }
-
-.lic-activity-list {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
-.lic-act-row {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-    padding-bottom: 7px;
-    border-bottom: 1px solid var(--lic-border-subtle);
-}
-
-.lic-act-row:last-child {
-    border-bottom: none;
-    padding-bottom: 0;
-}
-
-.lic-act-icon {
-    font-size: 0.82rem;
-    margin-top: 2px;
-    flex-shrink: 0;
-}
-
-.lic-act-body {
-    flex: 1;
-    min-width: 0;
-}
-
-.lic-act-title {
-    font-size: 0.8rem;
-    font-weight: 700;
-    color: var(--lic-text-main);
-    line-height: 1.25;
-    overflow-wrap: anywhere;
-}
-
-.lic-act-time {
-    font-size: 0.7rem;
-    color: var(--lic-text-muted);
-}
-
-/* ── 6. Mobile & Ultra-Narrow Adjustments ─────────────────────── */
-@media (max-width: 480px) {
-    .license-container {
-        padding: 12px 10px 36px;
-    }
-    .lic-card {
-        padding: 12px 14px;
-        border-radius: 12px;
-    }
-}
-
-@media (max-width: 380px) {
-    .license-container {
-        padding: 10px 8px 36px;
-    }
-    .lic-card {
-        padding: 12px 10px;
-        border-radius: 10px;
-    }
-    .lic-account-email {
-        font-size: 0.92rem;
-    }
-    .btn-lic-refresh {
-        width: 100%;
-        justify-content: center;
-    }
-    .lic-kv-row {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 1px;
-    }
-    .lic-kv-value {
-        text-align: left;
-    }
+@media (max-width: 379px) {
+    .lic-modules-grid { grid-template-columns: 1fr; }
 }

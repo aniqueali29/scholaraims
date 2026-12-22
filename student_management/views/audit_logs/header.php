@@ -10,7 +10,7 @@ ob_start();
     <div class="audit-header-buttons">
         <?php if (checkPermission('audit_export')): ?>
         <div class="dropdown">
-            <button type="button" id="btnExportAudit" class="btn btn-outline-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm dropdown-toggle sa-btn-export" data-bs-toggle="dropdown" aria-expanded="false" style="min-width: 120px;">
+            <button type="button" id="btnExportAudit" class="btn btn-outline-primary px-3 text-nowrap dropdown-toggle sa-btn-export" data-bs-toggle="dropdown" aria-expanded="false">
                 <i class="fas fa-file-export" aria-hidden="true"></i><span class="audit-header-action-label">Export</span>
             </button>
             <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg rounded-4 mt-2 sa-export-menu" style="min-width: 220px;">
@@ -28,7 +28,7 @@ ob_start();
             </ul>
         </div>
         <?php endif; ?>
-        <button type="button" id="btnRefreshAudit" class="btn btn-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm" style="min-width: 120px;">
+        <button type="button" id="btnRefreshAudit" class="btn btn-primary px-3 text-nowrap">
             <i class="fas fa-sync-alt"></i><span class="audit-header-action-label">Refresh</span>
         </button>
     </div>
@@ -41,8 +41,7 @@ ob_start();
 $auditHeaderActions = ob_get_clean();
 
 renderPageHeader([
-    'icon' => 'fas fa-fingerprint',
-    'title' => 'Audit & Security',
-    'subtitle' => 'Review administrative, staff, student, and login activity',
+    'title' => 'Audit & security',
+    'subtitle' => 'Review administrative, staff, student, system and login activity.',
     'actions' => $auditHeaderActions,
 ]);

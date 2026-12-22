@@ -13,7 +13,7 @@
             <i class="fas fa-user-shield"></i>
         </div>
         <div class="audit-kpi-body">
-            <div class="audit-kpi-label">Admin actions</div>
+            <div class="audit-kpi-label">Admin actions today</div>
             <div class="audit-kpi-value"><?= number_format($stats['admin_today']) ?></div>
         </div>
     </div>
@@ -25,7 +25,7 @@
             <i class="fas fa-users-gear"></i>
         </div>
         <div class="audit-kpi-body">
-            <div class="audit-kpi-label">Staff actions</div>
+            <div class="audit-kpi-label">Staff actions today</div>
             <div class="audit-kpi-value"><?= number_format($stats['activity_today']) ?></div>
         </div>
     </div>
@@ -37,7 +37,7 @@
             <i class="fas fa-user-graduate"></i>
         </div>
         <div class="audit-kpi-body">
-            <div class="audit-kpi-label">Student actions</div>
+            <div class="audit-kpi-label">Student actions today</div>
             <div class="audit-kpi-value"><?= number_format($stats['student_today']) ?></div>
         </div>
     </div>
@@ -46,10 +46,10 @@
     <?php if (isset($stats['login_failures']) && $stats['login_failures'] !== null): ?>
     <div class="audit-kpi-card">
         <div class="audit-kpi-icon rose">
-            <i class="fas fa-triangle-exclamation"></i>
+            <i class="fas fa-user-lock"></i>
         </div>
         <div class="audit-kpi-body">
-            <div class="audit-kpi-label">Failed logins</div>
+            <div class="audit-kpi-label">Failed logins today</div>
             <div class="audit-kpi-value"><?= number_format($stats['login_failures']) ?></div>
         </div>
     </div>

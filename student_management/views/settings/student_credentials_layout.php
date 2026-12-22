@@ -14,18 +14,12 @@ if (empty($csrf_token)) {
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?= file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
 <link rel="stylesheet" href="assets/css/student_credentials.css?v=<?= file_exists('student_management/assets/css/student_credentials.css') ? filemtime('student_management/assets/css/student_credentials.css') : time(); ?>">
 
-<div class="sc-container" id="studentCredentialsRoot">
+<div class="sa-module-page sc-container" id="studentCredentialsRoot">
     <!-- Canonical ScholarAIMS Page Header -->
     <?php
     renderPageHeader([
-        'icon' => 'ti ti-key',
-        'title' => 'Student Credentials & Security Policy',
-        'subtitle' => 'Configure student password generation structures, login identifiers, and batch credential distribution.',
-        'breadcrumb' => [
-            ['label' => 'Dashboard', 'html' => '<a href="dashboard_home.php" class="text-decoration-none text-muted">Dashboard</a>'],
-            ['label' => 'Settings', 'html' => '<span class="text-muted">Settings</span>'],
-            ['label' => 'Student Credentials']
-        ]
+        'title' => 'Student credentials',
+        'subtitle' => 'Manage student sign-in, reset passwords and track printed login slips.',
     ]);
     ?>
 
@@ -41,29 +35,29 @@ if (empty($csrf_token)) {
 
     <!-- Modern Segmented Tabs Navigation -->
     <div class="sc-nav-wrapper">
-        <ul class="nav sc-nav-pills payroll-tabbar finance-tabbar sa-pill-tabbar" id="scTabs" role="tablist">
+        <ul class="nav sc-nav-pills" id="scTabs" role="tablist">
             <li class="nav-item" role="presentation">
                 <button class="nav-link <?= $activeTab === 'batch' ? 'active' : ''; ?>" id="batch-tab" data-bs-toggle="pill" data-toggle="pill" data-bs-target="#batch-pane" data-target="#batch-pane" type="button" role="tab" aria-controls="batch-pane" aria-selected="<?= $activeTab === 'batch' ? 'true' : 'false'; ?>">
                     <i class="ti ti-users-group"></i>
-                    <span>Batch Reset &amp; Printable Slips</span>
+                    <span>Batch reset &amp; slips</span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
                 <button class="nav-link <?= $activeTab === 'security' ? 'active' : ''; ?>" id="security-tab" data-bs-toggle="pill" data-toggle="pill" data-bs-target="#security-pane" data-target="#security-pane" type="button" role="tab" aria-controls="security-pane" aria-selected="<?= $activeTab === 'security' ? 'true' : 'false'; ?>">
                     <i class="ti ti-shield-lock"></i>
-                    <span>Portal Login &amp; Security Rules</span>
+                    <span>Login security</span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
                 <button class="nav-link <?= $activeTab === 'policy' ? 'active' : ''; ?>" id="policy-tab" data-bs-toggle="pill" data-toggle="pill" data-bs-target="#policy-pane" data-target="#policy-pane" type="button" role="tab" aria-controls="policy-pane" aria-selected="<?= $activeTab === 'policy' ? 'true' : 'false'; ?>">
                     <i class="ti ti-wand"></i>
-                    <span>Password &amp; Username Structure</span>
+                    <span>Credential rules</span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
                 <button class="nav-link <?= $activeTab === 'lookup' ? 'active' : ''; ?>" id="lookup-tab" data-bs-toggle="pill" data-toggle="pill" data-bs-target="#lookup-pane" data-target="#lookup-pane" type="button" role="tab" aria-controls="lookup-pane" aria-selected="<?= $activeTab === 'lookup' ? 'true' : 'false'; ?>">
                     <i class="ti ti-search"></i>
-                    <span>Student Lookup &amp; Fast Reset</span>
+                    <span>Student lookup</span>
                 </button>
             </li>
         </ul>

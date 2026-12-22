@@ -30,61 +30,6 @@ if (!function_exists('saGetRoleIconMeta')) {
         ];
     }
 }
-?>
-
-<!-- ── 1. KPI Summary Metrics Bar ─────────────────────────────── -->
-<div class="row g-2 g-md-3 mb-4 role-kpi-row">
-    <div class="col-6 col-lg-3">
-        <div class="role-kpi-card p-2 p-sm-3 rounded-4 bg-white border shadow-sm h-100">
-            <div class="role-kpi-icon" style="background: rgba(79, 70, 229, 0.08); color: #4f46e5;">
-                <i class="fas fa-shield-alt"></i>
-            </div>
-            <div class="role-kpi-copy">
-                <span class="role-kpi-label">Roles</span>
-                <div class="role-kpi-val"><?= (int)($total_roles ?? count($roles)) ?></div>
-                <div class="role-kpi-sub text-muted fs-xs">Configurable access</div>
-            </div>
-        </div>
-    </div>
-    <div class="col-6 col-lg-3">
-        <div class="role-kpi-card p-2 p-sm-3 rounded-4 bg-white border shadow-sm h-100">
-            <div class="role-kpi-icon" style="background: rgba(2, 132, 199, 0.08); color: #0284c7;">
-                <i class="fas fa-id-badge"></i>
-            </div>
-            <div class="role-kpi-copy">
-                <span class="role-kpi-label">Designations</span>
-                <div class="role-kpi-val"><?= (int)($total_designations ?? 0) ?></div>
-                <div class="role-kpi-sub text-muted fs-xs"><?= (int)($active_designations_count ?? 0) ?> active titles</div>
-            </div>
-        </div>
-    </div>
-    <div class="col-6 col-lg-3">
-        <div class="role-kpi-card p-2 p-sm-3 rounded-4 bg-white border shadow-sm h-100">
-            <div class="role-kpi-icon" style="background: rgba(5, 150, 105, 0.08); color: #059669;">
-                <i class="fas fa-users"></i>
-            </div>
-            <div class="role-kpi-copy">
-                <span class="role-kpi-label">Staff</span>
-                <div class="role-kpi-val"><?= (int)($total_staff_assigned ?? 0) ?></div>
-                <div class="role-kpi-sub text-muted fs-xs">Active Personnel</div>
-            </div>
-        </div>
-    </div>
-    <div class="col-6 col-lg-3">
-        <div class="role-kpi-card p-2 p-sm-3 rounded-4 bg-white border shadow-sm h-100">
-            <div class="role-kpi-icon" style="background: rgba(124, 58, 237, 0.08); color: #7c3aed;">
-                <i class="fas fa-user-shield"></i>
-            </div>
-            <div class="role-kpi-copy">
-                <span class="role-kpi-label">Access model</span>
-                <div class="role-kpi-val role-kpi-val-text">Separated</div>
-                <div class="role-kpi-sub text-muted fs-xs">Role access · Job title</div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<?php
 $activeTab = (isset($_GET['tab']) && $_GET['tab'] === 'designations') ? 'designations' : 'roles';
 $roleFilterCounts = [
     'assigned' => 0, 'unassigned' => 0,
@@ -101,21 +46,24 @@ foreach ($roles as $filterRole) {
 }
 ?>
 <!-- ── 2. Navigation Tabs (Roles vs Designations) ─────────────── -->
-<div class="role-tabs-wrapper mb-4">
+<div class="role-tabs-wrapper">
     <ul class="nav nav-pills role-mgmt-tabs" id="roleMgmtTabs" role="tablist">
         <li class="nav-item" role="presentation">
             <button class="nav-link role-mgmt-tab-btn<?= $activeTab === 'roles' ? ' active' : '' ?>" id="tab-roles-btn" data-bs-toggle="pill" data-bs-target="#tab-roles-pane" type="button" role="tab" aria-controls="tab-roles-pane" aria-selected="<?= $activeTab === 'roles' ? 'true' : 'false' ?>">
-                <i class="fas fa-shield-alt me-2"></i><span class="role-tab-label-full">Authority Roles &amp; Permissions</span><span class="role-tab-label-short">Roles</span>
+                <i class="ti ti-shield-check me-2"></i><span class="role-tab-label-full">Roles &amp; permissions</span><span class="role-tab-label-short">Roles</span>
                 <span class="role-tab-badge ms-2"><?= (int)($total_roles ?? count($roles)) ?></span>
             </button>
         </li>
         <li class="nav-item" role="presentation">
             <button class="nav-link role-mgmt-tab-btn<?= $activeTab === 'designations' ? ' active' : '' ?>" id="tab-designations-btn" data-bs-toggle="pill" data-bs-target="#tab-designations-pane" type="button" role="tab" aria-controls="tab-designations-pane" aria-selected="<?= $activeTab === 'designations' ? 'true' : 'false' ?>">
-                <i class="fas fa-id-badge me-2"></i><span class="role-tab-label-full">Staff Designation Master</span><span class="role-tab-label-short">Designations</span>
+                <i class="ti ti-id me-2"></i><span class="role-tab-label-full">Designations</span><span class="role-tab-label-short">Designations</span>
                 <span class="role-tab-badge ms-2"><?= (int)($total_designations ?? 0) ?></span>
             </button>
         </li>
     </ul>
+    <span class="role-staff-total"><i class="ti ti-users" aria-hidden="true"></i>
+        <strong><?= number_format($total_staff_assigned) ?></strong> staff assigned
+    </span>
 </div>
 
 <div class="tab-content" id="roleMgmtTabContent">
@@ -124,16 +72,15 @@ foreach ($roles as $filterRole) {
 
         <!-- ── 2. Search & Filter Toolbar ─────────────────────────────── -->
         <?php ob_start(); ?>
-        <div class="role-toolbar-card p-3 rounded-4 mb-4 border bg-white shadow-sm">
+        <div class="role-toolbar-card p-3">
     <div class="row g-3 align-items-center justify-content-between">
         <div class="col-12 col-lg-4">
-            <div class="role-search-box">
-                <input type="text" id="roleSearchInput" class="form-control" placeholder="Search by role, designation, ID..." autocomplete="off">
+            <div class="role-search-box"><i class="ti ti-search" aria-hidden="true"></i>
+                <input type="text" id="roleSearchInput" class="form-control" aria-label="Search roles" placeholder="Search role, designation or ID" autocomplete="off">
             </div>
         </div>
         <div class="col-12 col-lg-8">
             <div class="d-flex align-items-center justify-content-lg-end gap-2 flex-wrap role-filter-controls">
-                <span class="fs-xs text-uppercase fw-bold text-muted me-1 d-none d-sm-inline">Filter:</span>
                 <select id="roleStaffFilter" class="form-select form-select-sm role-select-filter" aria-label="Filter roles by staff assignment">
                     <option value="all">All staffing</option>
                     <option value="assigned">Assigned (<?= $roleFilterCounts['assigned'] ?>)</option>
@@ -199,7 +146,7 @@ foreach ($roles as $filterRole) {
                         </div>
                     </td>
                     <td><?= htmlspecialchars($desig) ?></td>
-                    <td><span class="badge <?= $hasAll ? 'bg-success-subtle text-success' : 'bg-slate-100 text-slate-700' ?> rounded-pill"><?= $hasAll ? 'All access' : count($perms) . ' active' ?></span></td>
+                    <td><span class="role-scope-label"><?= $hasAll ? 'All access' : (count($perms) ? count($perms) . ' active' : 'None') ?></span></td>
                     <td class="text-center"><span class="badge-staff-pill"><?= (int)$assignedCount ?></span></td>
                     <td class="text-end">
                         <div class="d-inline-flex gap-2">
@@ -242,9 +189,9 @@ foreach ($roles as $filterRole) {
                             <div>
                                 <h5 class="fw-bold text-slate-900 mb-1 role-title-text"><?= htmlspecialchars((string)$role['role_name']) ?></h5>
                                 <?php if (!empty($role['is_department_head'])): ?><span class="badge bg-primary-subtle text-primary mb-1">Department Head</span><?php endif; ?>
-                                <div class="d-inline-flex align-items-center gap-1.5 px-2 py-0.5 rounded-pill bg-slate-100 text-slate-600 fs-xs fw-medium text-nowrap">
+                                <div class="d-inline-flex align-items-center gap-1 px-2 py-0.5 rounded-pill bg-slate-100 text-slate-600 fs-xs fw-medium text-nowrap">
                                     <i class="ti ti-users text-slate-400"></i>
-                                    <span><?= $assignedCount ?> <?= $assignedCount === 1 ? 'personnel' : 'personnel' ?></span>
+                                    <span><?= $assignedCount ?> <?= $assignedCount === 1 ? 'member' : 'members' ?></span>
                                 </div>
                             </div>
                         </div>
@@ -351,30 +298,29 @@ foreach ($roles as $filterRole) {
 <!-- ── END TAB 1: Authority Roles & Permissions ──────────── -->
 </div>
 
-<!-- ── TAB 2: Staff Designation Master ───────────────────── -->
+<!-- ── TAB 2: Designations ───────────────────── -->
 <div class="tab-pane fade<?= $activeTab === 'designations' ? ' show active' : '' ?>" id="tab-designations-pane" role="tabpanel" aria-labelledby="tab-designations-btn">
         <!-- Designation Search & Filter Toolbar -->
         <?php ob_start(); ?>
-        <div class="role-toolbar-card p-3 rounded-4 mb-4 border bg-white shadow-sm">
+        <div class="role-toolbar-card p-3">
             <div class="row g-3 align-items-center justify-content-between">
                 <div class="col-12 col-md-6 col-lg-5 col-xl-5">
-                    <div class="role-search-box">
-                        <input type="text" id="designationSearchInput" class="form-control" placeholder="Search designations, roles, sources..." autocomplete="off">
+                    <div class="role-search-box"><i class="ti ti-search" aria-hidden="true"></i>
+                        <input type="text" id="designationSearchInput" class="form-control" aria-label="Search designations" placeholder="Search title, role or source" autocomplete="off">
                     </div>
                 </div>
                 <div class="col-12 col-md-6 col-lg-7 col-xl-7">
                     <div class="d-flex align-items-center justify-content-md-end gap-2 flex-wrap">
-                        <span class="fs-xs text-uppercase fw-bold text-muted me-1 d-none d-sm-inline">Filter:</span>
                         <button type="button" class="btn btn-sm designation-filter-btn active" data-desig-filter="all">
                             All <span class="badge ms-1 rounded-pill"><?= (int)($total_designations ?? 0) ?></span>
                         </button>
                         <button type="button" class="btn btn-sm designation-filter-btn" data-desig-filter="active">
-                            <i class="fas fa-check-circle me-1 text-success"></i>Active <span class="badge ms-1 rounded-pill"><?= (int)($active_designations_count ?? 0) ?></span>
+                            Active <span class="badge ms-1 rounded-pill"><?= (int)($active_designations_count ?? 0) ?></span>
                         </button>
                         <button type="button" class="btn btn-sm designation-filter-btn" data-desig-filter="inactive">
-                            <i class="fas fa-ban me-1 text-secondary"></i>Inactive <span class="badge ms-1 rounded-pill"><?= (int)(($total_designations ?? 0) - ($active_designations_count ?? 0)) ?></span>
+                            Inactive <span class="badge ms-1 rounded-pill"><?= (int)(($total_designations ?? 0) - ($active_designations_count ?? 0)) ?></span>
                         </button>
-                        <select id="designationRoleFilter" class="form-select form-select-sm role-select-filter ms-1">
+                        <select id="designationRoleFilter" aria-label="Filter designations by role" class="form-select form-select-sm role-select-filter ms-1">
                             <option value="all">All Roles</option>
                             <option value="staff">Staff</option>
                             <option value="teacher">Teacher</option>
@@ -399,15 +345,15 @@ foreach ($roles as $filterRole) {
         ?>
 
         <!-- Designation Master Data Table -->
-        <div class="designation-table-card rounded-4 border shadow-sm bg-white overflow-hidden" id="designationTableWrap">
+        <div class="designation-table-card bg-white overflow-hidden" id="designationTableWrap">
             <div class="table-responsive">
                 <table class="table designation-table align-middle">
                     <thead>
                         <tr>
-                            <th style="min-width: 220px;">Designation Title</th>
-                            <th style="min-width: 170px;">Recommended Role</th>
-                            <th class="text-center" style="width: 140px;">Staff Usage</th>
-                            <th style="width: 130px;">Origin Source</th>
+                            <th>Designation</th>
+                            <th>Recommended role</th>
+                            <th class="text-center" style="width: 140px;">Assigned staff</th>
+                            <th>Source</th>
                             <th class="text-center" style="width: 110px;">Status</th>
                             <th class="text-end" style="width: 130px;">Actions</th>
                         </tr>
@@ -493,15 +439,15 @@ foreach ($roles as $filterRole) {
                                         <?php endif; ?>
                                     </td>
                                     <td class="text-end designation-actions-cell">
-                                        <div class="d-inline-flex align-items-center gap-1.5">
+                                        <div class="d-inline-flex align-items-center gap-1">
                                             <button type="button" class="btn-desig-action" data-desig-action="edit" data-id="<?= $dId ?>" title="Edit Designation" aria-label="Edit Designation">
-                                                <i class="fas fa-pen"></i>
+                                                <i class="ti ti-pencil"></i>
                                             </button>
                                             <button type="button" class="btn-desig-action <?= $isActive ? 'btn-desig-toggle-active' : 'btn-desig-toggle-inactive' ?>" data-desig-action="toggle-status" data-id="<?= $dId ?>" data-active="<?= $isActive ? '0' : '1' ?>" title="<?= $isActive ? 'Deactivate Designation' : 'Activate Designation' ?>" aria-label="<?= $isActive ? 'Deactivate Designation' : 'Activate Designation' ?>">
-                                                <i class="fas <?= $isActive ? 'fa-toggle-on text-success' : 'fa-toggle-off text-muted' ?>"></i>
+                                                <i class="ti <?= $isActive ? 'ti-toggle-right text-success' : 'ti-toggle-left text-muted' ?>"></i>
                                             </button>
                                             <button type="button" class="btn-desig-action btn-desig-delete" data-desig-action="delete" data-id="<?= $dId ?>" data-name="<?= htmlspecialchars($dName, ENT_QUOTES, 'UTF-8') ?>" data-count="<?= $staffCount ?>" title="Delete Designation" aria-label="Delete Designation">
-                                                <i class="fas fa-trash-alt"></i>
+                                                <i class="ti ti-trash"></i>
                                             </button>
                                         </div>
                                     </td>

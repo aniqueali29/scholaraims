@@ -425,45 +425,54 @@
 }
 
 /* ── 10. Compact Table Configuration ── */
-.module-config-section {
-    margin-top: 24px;
-}
-
-.module-section-heading {
+.module-directory .sa-page-title { letter-spacing: -.7px; }
+.module-directory .sa-page-subtitle { font-size: 14px; }
+.module-nav {
     display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 16px;
-    margin-bottom: 12px;
+    gap: 24px;
+    border-bottom: 1px solid #d8e1ef;
+    margin-bottom: 20px;
 }
-
-.module-section-heading h5 {
+.module-nav .nav-link {
+    display: inline-flex;
+    gap: 8px;
+    align-items: center;
+    padding: 12px 4px;
+    color: #516381;
+    border-bottom: 3px solid transparent;
+    font-size: 14px;
+    font-weight: 650;
+}
+.module-nav .nav-link i { font-size: 18px; }
+.module-nav .nav-link.active { color: #2d52d5; border-color: currentColor; }
+.module-nav span, .module-config-table h4 span {
+    background: #e8eef7;
+    border-radius: 7px;
+    color: #536481;
+    padding: 2px 7px;
+    font-size: 12px;
+}
+.module-nav .active span { background: #dce7ff; color: #244abe; }
+.module-config-table h4 {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin: 0 0 3px;
-    color: #0f172a;
-    font-size: 1rem;
+    gap: 9px;
+    font-size: 16px;
     font-weight: 750;
-}
-
-.module-section-heading p {
+    color: #182d50;
     margin: 0;
-    color: #64748b;
-    font-size: 0.78rem;
+    white-space: normal;
 }
-
-.module-section-count {
-    flex: 0 0 auto;
-    padding: 4px 9px;
-    border: 1px solid #e2e8f0;
-    border-radius: 999px;
-    background: #fff;
-    color: #475569;
-    font-size: 0.7rem;
-    font-weight: 700;
-}
-
+.module-config-section { display: grid; grid-template-columns: minmax(0,1fr); gap: 20px; }
+.module-directory .module-config-table { table-layout: fixed; }
+.module-config-table th:nth-child(2) { width: 20%; }
+.module-config-table th:nth-child(3) { width: 112px; }
+.module-config-table th:nth-child(4) { width: 90px; }
+.module-config-table th:nth-child(5) { width: 138px; }
+.portal-module-table th:nth-child(4) { width: 150px; }
+.module-table-shell:nth-of-type(2) .module-icon-box { background: #e2f6f1; color: #087b6a; }
+.module-table-shell:nth-of-type(3) .module-icon-box { background: #fff2df; color: #b86311; }
+.module-table-shell:nth-of-type(4) .module-icon-box { background: #f1eaff; color: #7751c9; }
 .module-table-shell {
     overflow: hidden;
     border: 1px solid #dfe6ef;
@@ -482,10 +491,9 @@
     border-bottom: 1px solid #dfe6ef;
     background: #f8fafc;
     color: #64748b;
-    font-size: 0.68rem;
-    font-weight: 800;
-    letter-spacing: 0.045em;
-    text-transform: uppercase;
+    font-size: 12px;
+    font-weight: 650;
+    vertical-align: middle;
     white-space: nowrap;
 }
 
@@ -519,7 +527,7 @@
 .module-name-cell {
     display: flex;
     align-items: center;
-    min-width: 280px;
+    min-width: 0;
 }
 
 .module-config-table .module-icon-box {
@@ -544,10 +552,10 @@
 
 .module-name-copy small {
     display: block;
-    max-width: 520px;
+    max-width: 640px;
     margin-top: 2px;
-    color: #718096;
-    font-size: 0.7rem;
+    color: #61728c;
+    font-size: 12px;
     line-height: 1.35;
 }
 
@@ -581,9 +589,7 @@
     outline: none;
 }
 
-.student-portal-access-section {
-    margin-top: 34px;
-}
+
 
 .portal-module-table-shell {
     width: 100%;
@@ -609,10 +615,17 @@
     display: flex;
     justify-content: flex-end;
     width: 100%;
-    margin: 18px 0 0;
+    gap: 12px;
+    align-items: center;
 }
+.module-pending { color: #94520a; font-size: 13px; font-weight: 600; }
 
 .module-save-actions .btn-save-settings {
+    border-radius: 10px;
+    background: #3056d5;
+    border: none;
+    padding: 10px 16px;
+    font-weight: 650;
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -694,16 +707,38 @@
     content: '';
 }
 
-@media (max-width: 767px) {
-    .module-section-heading {
-        align-items: flex-start;
-        flex-wrap: wrap;
+@media (max-width: 850px) {
+    .module-directory .sa-page-header-actions { display: flex; }
+    .module-save-actions { justify-content: flex-start; flex-direction: row-reverse; }
+    .module-nav { gap: 0; justify-content: space-between; }
+    .module-nav .nav-link { font-size: 13px; padding-inline: 0; gap: 4px; }
+    .module-nav .nav-link i { display: none; }
+    .module-config-table, .module-config-table :is(thead,tbody,tr,td,th) {
+        display: block;
+        min-width: 0;
+        width: 100%;
     }
-
-    .module-name-copy small {
-        max-width: 320px;
+    .module-config-table thead th:not(:first-child) { display: none; }
+    .module-config-table tbody tr {
+        display: grid;
+        grid-template-columns: minmax(0,1fr) auto auto;
+        grid-template-areas: "name name access" "coverage status details";
+        padding: 14px;
+        align-items: center;
+        gap: 10px;
+        border-bottom: 1px solid #e3eaf5;
     }
-
+    .portal-module-table tbody tr { grid-template-areas: "name name access" "coverage coverage status"; }
+    .module-config-table tbody td { padding: 0; border: 0; }
+    .module-config-table td:nth-child(1) { grid-area: name; }
+    .module-config-table td:nth-child(2) { grid-area: coverage; }
+    .module-config-table td:nth-child(3) { grid-area: status; }
+    .module-config-table td:nth-child(4) { grid-area: access; width: auto; justify-self: end; }
+    .module-config-table td:nth-child(5) { grid-area: details; }
+    .module-name-cell { align-items: flex-start; }
+    .module-details-btn { padding: 4px 0; }
+    .module-config-table .module-icon-box { flex-shrink: 0; }
+    .module-nav span { padding: 1px 4px; }
     .module-modal-items {
         grid-template-columns: 1fr;
     }
@@ -713,7 +748,12 @@
     }
 
     .module-save-actions .btn-save-settings {
-        width: 100%;
+        width: auto;
         justify-content: center;
     }
+}
+
+@media (max-width: 360px) {
+    .module-nav span { display: none; }
+    .module-config-table .module-icon-box { display: none; }
 }

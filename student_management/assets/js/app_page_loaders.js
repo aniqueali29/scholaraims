@@ -184,8 +184,8 @@
     return '<div class="sa-module-page sa-audit-logs-loader" role="status" aria-live="polite" aria-label="Loading Audit and Security records">' +
       '<div class="sa-audit-loader-header"><div>' + block('is-title') + block('is-subtitle') + '</div><div>' + block('is-action').repeat(2) + block('is-refreshed') + '</div></div>' +
       '<div class="sa-audit-loader-kpis">' + ('<article>' + block('is-icon') + '<div>' + block('is-label') + block('is-value') + '</div></article>').repeat(4) + '</div>' +
-      '<section class="sa-audit-loader-panel"><div class="sa-audit-loader-tabs">' + block('is-tab').repeat(5) + '</div>' +
-      '<div class="sa-audit-loader-filters">' + block('is-date').repeat(2) + block('is-search') + block('is-filter').repeat(4) + block('is-button') + '</div>' +
+      '<div class="sa-audit-loader-tabs">' + block('is-tab').repeat(5) + '</div>' +
+      '<section class="sa-audit-loader-panel"><div class="sa-audit-loader-filters">' + block('is-date').repeat(2) + block('is-search') + block('is-filter').repeat(5) + block('is-button') + block('is-advanced') + '</div>' +
       '<div class="sa-audit-loader-table-head">' + block().repeat(5) + '</div>' + ('<div class="sa-audit-loader-row"><div>' + block('is-avatar') + '<span>' + block('is-name') + block('is-short') + '</span></div>' + block('is-pill') + block('is-detail') + block('is-ip') + block('is-time') + '</div>').repeat(6) + '</section>' +
       '<span class="visually-hidden">Loading audit history...</span></div>';
   }
@@ -202,9 +202,9 @@
   function securityCenterLoader() {
     return '<div class="sa-module-page sa-security-center-loader" role="status" aria-live="polite" aria-label="Loading Security Center">' +
       '<div class="sa-security-loader-header"><div>' + block('is-title') + block('is-subtitle') + '</div>' + block('is-action') + '</div>' +
-      '<div class="sa-security-loader-kpis">' + ('<article><div>' + block('is-label') + block('is-value') + '</div>' + block('is-icon') + '</article>').repeat(3) + '</div>' +
+      '<div class="sa-security-loader-kpis">' + ('<article>' + block('is-icon') + '<div>' + block('is-label') + block('is-value') + '</div></article>').repeat(3) + '</div>' +
       '<div class="sa-security-loader-tabs">' + block('is-tab').repeat(2) + '</div>' +
-      '<section class="sa-security-loader-panel"><div class="sa-security-loader-toolbar"><div>' + block('is-section-title') + block('is-context') + '</div>' + block('is-search') + '</div>' +
+      '<section class="sa-security-loader-panel"><div class="sa-security-loader-toolbar">' + block('is-icon') + '<div>' + block('is-section-title') + block('is-context') + '</div>' + block('is-search') + '</div>' +
       '<div class="sa-security-loader-table-head">' + block().repeat(5) + '</div>' + ('<div class="sa-security-loader-row"><div>' + block('is-name') + block('is-short') + '</div><div>' + block('is-name') + block('is-short') + '</div><div>' + block('is-name') + block('is-short') + '</div>' + block('is-pill') + block('is-action') + '</div>').repeat(5) + '</section>' +
       '<span class="visually-hidden">Loading security sessions and alerts...</span></div>';
   }
@@ -212,32 +212,37 @@
   function institutionProfileLoader() {
     var panelHead = '<div class="sa-profile-loader-section-head">' + block('is-icon') + block('is-section-title') + '</div>';
     var field = '<div>' + block('is-label') + block('is-control') + '</div>';
-    var brandCard = '<article>' + block('is-section-title') + '<div>' + block('is-preview') + '<span>' + block('is-button') + block('is-context') + '</span></div></article>';
+    var card = '<article class="sa-profile-loader-panel">' + block('is-preview') + panelHead + '</article>';
+    var panel = '<section class="sa-profile-loader-panel"><div class="sa-profile-loader-section-head">' + block('is-icon') + block('is-section-title') + block('is-save') + '</div><div class="sa-profile-loader-fields">' + field.repeat(4) + '</div></section>';
     return '<div class="sa-module-page sa-institution-profile-loader" role="status" aria-live="polite" aria-label="Loading Institution Profile">' +
-      '<section class="sa-profile-loader-hero"><div>' + block('is-logo') + '<div>' + block('is-title') + block('is-pill') + '</div></div>' + block('is-save') + '</section>' +
+      '<section class="sa-profile-loader-hero"><div>' + block('is-title') + block('is-pill') + '</div></section>' +
       '<nav class="sa-profile-loader-tabs">' + block('is-tab').repeat(7) + '</nav>' +
-      '<div class="sa-profile-loader-content"><div class="sa-profile-loader-stack"><section class="sa-profile-loader-panel">' + panelHead + '<div class="sa-profile-loader-brand-grid">' + brandCard.repeat(3) + '</div></section>' +
-      '<section class="sa-profile-loader-panel">' + panelHead + '<div class="sa-profile-loader-fields">' + field.repeat(4) + '</div></section></div>' +
-      '<section class="sa-profile-loader-panel is-location">' + panelHead + '<div class="sa-profile-loader-fields">' + field.repeat(4) + '</div></section></div>' +
+      '<div class="sa-profile-loader-brand-grid">' + card.repeat(3) + '</div>' +
+      '<div class="sa-profile-loader-content">' + panel.repeat(2) + '</div>' +
       '<span class="visually-hidden">Loading institution settings...</span></div>';
   }
 
   function moduleManagementLoader() {
     var row = '<div class="sa-modules-loader-row"><div>' + block('is-icon') + '<span>' + block('is-name') + block('is-short') + '</span></div>' + block('is-pill') + block('is-status') + block('is-toggle') + block('is-action') + '</div>';
-    return '<div class="sa-module-page sa-module-management-loader" role="status" aria-live="polite" aria-label="Loading Module Management">' +
-      '<div class="sa-modules-loader-header"><div>' + block('is-title') + block('is-subtitle') + '</div></div>' +
-      '<section class="sa-modules-loader-section"><div class="sa-modules-loader-section-head"><div>' + block('is-section-title') + block('is-context') + '</div>' + block('is-pill') + '</div><div class="sa-modules-loader-table-head">' + block().repeat(5) + '</div>' + row.repeat(6) + '</section>' +
-      '<section class="sa-modules-loader-section is-portal"><div class="sa-modules-loader-section-head"><div>' + block('is-section-title') + block('is-context') + '</div>' + block('is-pill') + '</div><div class="sa-modules-loader-table-head">' + block().repeat(4) + '</div>' + row.repeat(3) + '</section>' +
+    var section = '<section class="sa-modules-loader-section"><div class="sa-modules-loader-table-head">' + block().repeat(5) + '</div>';
+    return '<div class="sa-module-page sa-module-management-loader" role="status" aria-live="polite" aria-label="Loading module configuration">' +
+      registrationToolHeaderLoader(1) + '<div class="sa-modules-loader-tabs">' + block('is-tab').repeat(3) + '</div>' +
+      section + row.repeat(4) + '</section>' + section + row.repeat(3) + '</section>' +
       '<span class="visually-hidden">Loading module configuration...</span></div>';
   }
 
   function promotionManagementLoader() {
     var field = '<div>' + block('is-label') + block('is-control') + '</div>';
+    var head = '<div class="sa-promotion-loader-card-head">' + block('is-icon') + block('is-section-title');
     return '<div class="sa-module-page sa-promotion-management-loader" role="status" aria-live="polite" aria-label="Loading Promotion Management">' +
       '<div class="sa-promotion-loader-header"><div>' + block('is-title') + block('is-subtitle') + '</div>' + block('is-action') + '</div>' +
-      '<div class="sa-promotion-loader-config">' + ('<section><div class="sa-promotion-loader-card-head">' + block('is-section-title') + block('is-action') + '</div><div class="sa-promotion-loader-fields">' + field.repeat(6) + '</div></section>').repeat(2) + '</div>' +
-      '<div class="sa-promotion-loader-summary">' + block('is-pill').repeat(3) + block('is-execute') + '</div>' +
+      '<div class="sa-promotion-loader-modes">' + block().repeat(3) + '</div>' +
+      '<div class="sa-promotion-loader-config">' +
+        '<section>' + head + block('is-action') + '</div><div class="sa-promotion-loader-fields">' + field.repeat(6) + '</div>' + block('is-filter') + '</section>' +
+        '<section>' + head + '</div><div class="sa-promotion-loader-fields is-target">' + field + block('is-hint') + field.repeat(2) + '</div>' + block('is-preview') + '</section>' +
+      '</div>' +
       '<section class="sa-promotion-loader-table"><div class="sa-promotion-loader-toolbar">' + block('is-context') + block('is-pill') + '</div><div class="sa-promotion-loader-table-head">' + block().repeat(8) + '</div>' + ('<div class="sa-promotion-loader-row">' + block().repeat(8) + '</div>').repeat(5) + '</section>' +
+      '<div class="sa-promotion-loader-summary">' + block('is-count') + block('is-execute') + '</div>' +
       '<span class="visually-hidden">Loading promotion workspace...</span></div>';
   }
 
@@ -548,27 +553,36 @@
     var designationRow = '<div class="sa-roles-loader-designation-row">' + block().repeat(6) + '</div>';
     var content = designationMode
       ? '<section class="sa-roles-loader-table"><div class="sa-roles-loader-designation-head">' + block().repeat(6) + '</div>' + designationRow.repeat(6) + '</section>'
-      : '<section class="sa-roles-loader-toolbar">' + block('is-search') + '<div>' + block('is-pill') + '</div></section><section class="sa-roles-loader-register"><div class="sa-roles-loader-role-head">' + block().repeat(5) + '</div>' + roleRow.repeat(6) + '</section><section class="sa-roles-loader-mobile-grid">' + roleCard.repeat(6) + '</section>';
+      : '<section class="sa-roles-loader-register"><div class="sa-roles-loader-role-head">' + block().repeat(5) + '</div>' + roleRow.repeat(6) + '</section><section class="sa-roles-loader-mobile-grid">' + roleCard.repeat(6) + '</section>';
     return '<div class="sa-module-page sa-roles-loader" role="status" aria-live="polite" aria-label="Loading Roles and Permissions">' +
-      registrationToolHeaderLoader(2) + '<section class="sa-roles-loader-kpis">' + ('<article>' + block('is-icon') + '<div>' + block('is-label') + block('is-value') + block('is-context') + '</div></article>').repeat(4) + '</section><nav class="sa-roles-loader-tabs">' + block('is-tab').repeat(2) + '</nav>' + content +
+      registrationToolHeaderLoader(1) + '<nav class="sa-roles-loader-tabs">' + block('is-tab').repeat(2) + '</nav>' +
+      '<section class="sa-roles-loader-toolbar">' + block('is-search') + '<div>' + block('is-pill').repeat(3) + '</div></section>' + content +
       '<span class="visually-hidden">Loading roles and permissions...</span></div>';
   }
 
   function studentCredentialSettingsLoader(moduleUrl) {
     var query = String(moduleUrl || '').split('?')[1] || '';
-    var tab = new URLSearchParams(query).get('tab') || 'policy';
+    var tab = new URLSearchParams(query).get('tab');
+    if (!['security', 'lookup', 'policy'].includes(tab)) tab = 'batch';
     var field = '<div>' + block('is-label') + block('is-control') + '</div>';
     var content;
     if (tab === 'lookup') {
       content = '<section class="sa-credentials-loader-card"><div class="sa-credentials-loader-card-head">' + block('is-section-title') + block('is-pill') + '</div><div class="sa-credentials-loader-search">' + block('is-search') + block('is-button') + '</div><div class="sa-credentials-loader-table-head">' + block().repeat(7) + '</div>' + ('<div class="sa-credentials-loader-table-row">' + block().repeat(7) + '</div>').repeat(6) + '</section>';
     } else if (tab === 'batch') {
-      content = '<div class="sa-credentials-loader-split"><section class="sa-credentials-loader-card"><div class="sa-credentials-loader-card-head">' + block('is-section-title') + block('is-pill') + '</div><div class="sa-credentials-loader-fields">' + field.repeat(5) + '</div>' + block('is-wide-control') + block('is-toggle') + '<div class="sa-credentials-loader-actions">' + block('is-button') + '</div></section><aside class="sa-credentials-loader-card">' + block('is-section-title') + block('is-line').repeat(7) + '</aside></div>';
+      var heading = '<div class="sc-load-heading">' + block('is-icon') + block('is-section-title') + '</div>';
+      content = '<div class="sc-load-batch">' +
+        '<section>' + heading + '<div class="sc-load-body"><div class="sc-load-fields">' + field.repeat(5) +
+        '</div>' + block('is-summary') + '</div></section>' +
+        '<section>' + heading + '<div class="sc-load-body">' + block('is-switch') + field + block('is-hint') +
+        '<div class="sc-load-actions">' + block('is-button') + '</div></div></section>' +
+        '<section class="sc-load-slips">' + heading + block('is-hint') + '<div class="sc-load-tools">' +
+        field + block('is-button') + '</div></section></div>';
     } else if (tab === 'security') {
       content = '<div class="sa-credentials-loader-split"><section class="sa-credentials-loader-card"><div class="sa-credentials-loader-card-head">' + block('is-section-title') + '</div>' + ('<div class="sa-credentials-loader-rule">' + block('is-icon') + '<span>' + block('is-name') + block('is-context') + '</span>' + block('is-toggle') + '</div>').repeat(3) + field + '<div class="sa-credentials-loader-actions">' + block('is-button') + '</div></section><aside class="sa-credentials-loader-card">' + block('is-section-title') + block('is-line').repeat(6) + '</aside></div>';
     } else {
       content = '<div class="sa-credentials-loader-split"><div><section class="sa-credentials-loader-card"><div class="sa-credentials-loader-card-head">' + block('is-section-title') + block('is-pill') + '</div><div class="sa-credentials-loader-tiles">' + ('<div>' + block('is-name') + block('is-pill') + block('is-context') + '</div>').repeat(6) + '</div><div class="sa-credentials-loader-fields">' + field.repeat(4) + '</div></section><section class="sa-credentials-loader-card sa-credentials-loader-username">' + block('is-section-title') + '<div class="sa-credentials-loader-fields">' + field.repeat(2) + '</div></section></div><aside class="sa-credentials-loader-preview">' + block('is-section-title') + block('is-line').repeat(5) + block('is-wide-control') + block('is-wide-control') + '</aside></div>';
     }
-    return '<div class="sa-module-page sa-credentials-loader" role="status" aria-live="polite" aria-label="Loading Student Credential Settings">' + registrationToolHeaderLoader(0) + '<nav class="sa-credentials-loader-tabs">' + block('is-tab').repeat(4) + '</nav>' + content + '<span class="visually-hidden">Loading student credential settings...</span></div>';
+    return '<div class="sa-module-page sa-credentials-loader" role="status" aria-live="polite" aria-label="Loading Student Credential Settings">' + '<div class="sc-load-header">' + block('is-title') + block('is-subtitle') + '</div>' + '<nav class="sa-credentials-loader-tabs">' + block('is-tab').repeat(4) + '</nav>' + content + '<span class="visually-hidden">Loading student credential settings...</span></div>';
   }
 
   function financeHelpLoader() {
@@ -609,9 +623,18 @@
   }
 
   function licenseStatusLoader() {
-    var detail = '<div>' + block('is-label') + block('is-value') + '</div>';
-    var activity = '<div class="sa-license-loader-activity-row">' + block('is-icon') + '<span>' + block('is-name') + block('is-context') + '</span></div>';
-    return '<div class="sa-module-page sa-license-loader" role="status" aria-live="polite" aria-label="Loading License Intelligence">' + registrationToolHeaderLoader(1) + '<div class="sa-license-loader-top"><section class="sa-license-loader-card sa-license-loader-overview"><div>' + block('is-title') + block('is-context') + block('is-status') + '</div><div class="sa-license-loader-details">' + detail.repeat(4) + '</div></section><aside class="sa-license-loader-card sa-license-loader-health">' + block('is-ring') + block('is-value') + block('is-status') + '<div class="sa-license-loader-details">' + detail.repeat(3) + '</div>' + block('is-button') + '</aside></div><section class="sa-license-loader-card"><div class="sa-license-loader-card-head">' + block('is-section-title') + block('is-pill') + '</div><div class="sa-license-loader-modules">' + ('<div>' + block('is-icon') + block('is-name') + block('is-dot') + '</div>').repeat(10) + '</div></section><section class="sa-license-loader-card sa-license-loader-technical"><div>' + block('is-section-title') + block('is-context') + '</div>' + block('is-action') + '</section><section class="sa-license-loader-card"><div class="sa-license-loader-card-head">' + block('is-section-title') + '</div><div class="sa-license-loader-activity">' + activity.repeat(4) + '</div></section><span class="visually-hidden">Loading license status...</span></div>';
+    var head = '<div class="sa-license-loader-head">' + block('is-icon') + block('is-name') + block('is-chip') + '</div>';
+    var field = '<div>' + block('is-label') + block('is-value') + '</div>';
+    var mod = '<div>' + block('is-icon') + block('is-name') + '</div>';
+    return '<div class="sa-module-page sa-license-loader" role="status" aria-label="Loading license intelligence">' +
+      '<div class="sa-license-loader-title"><div>' + block('is-title') + block('is-context') + '</div>' + block('is-action') + '</div>' +
+      '<div class="sa-license-loader-grid">' +
+        '<section>' + head + '<div class="sa-license-loader-info">' + block('is-account') + block('is-context') + block('is-plan') +
+          '<div class="sa-license-loader-fields">' + field.repeat(4) + '</div></div></section>' +
+        '<section>' + head + '<div class="sa-license-loader-status">' + field.repeat(3) + block('is-action') + '</div></section>' +
+        '<section>' + head + '<div class="sa-license-loader-modules">' + mod.repeat(12) + '</div></section>' +
+        '<section>' + head + '<div class="sa-license-loader-events">' + field.repeat(3) + '</div></section>' +
+      '</div><div class="sa-license-loader-technical">' + head + '</div></div>';
   }
 
   function smsDebugLoader() {
@@ -685,6 +708,7 @@
     staff_profile: staffProfileLoader,
     role_management: rolesLoader,
     student_credential_settings: studentCredentialSettingsLoader,
+    student_credentials: studentCredentialSettingsLoader,
     finance_help: financeHelpLoader,
     student_locations: studentLocationsLoader,
     attendance: subjectAttendanceLoader,

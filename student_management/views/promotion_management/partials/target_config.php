@@ -8,39 +8,18 @@ defined('APP_SECURE') or define('APP_SECURE', true);
 <div class="pm-card h-100">
     <div class="pm-card-header">
         <h5 class="pm-card-title">
-            <span class="badge bg-success text-white rounded-pill px-2 py-1 me-1">Step 2</span>
-            <span>Target &amp; Placement</span>
+            <i class="ti ti-route" aria-hidden="true"></i>
+            <span>Destination</span>
         </h5>
-        <span class="badge bg-light text-secondary border">Academic Destination</span>
     </div>
     <div class="pm-card-body">
         <form id="targetConfigForm" onsubmit="return false;">
-            <!-- Action Type Selection -->
-            <div class="mb-3">
-                <label class="pm-form-label">Action Type</label>
-                <div class="pm-mode-selector" id="actionTypeSelector" role="group">
-                    <button type="button" class="pm-mode-btn active" data-action="promote" id="modeBtnPromote">
-                        <i class="ti ti-arrow-up-circle"></i>
-                        <span>Promote to Class</span>
-                    </button>
-                    <button type="button" class="pm-mode-btn" data-action="graduate" id="modeBtnGraduate">
-                        <i class="ti ti-certificate"></i>
-                        <span>Mark as Alumni</span>
-                    </button>
-                    <button type="button" class="pm-mode-btn" data-action="readmit" id="modeBtnReadmit">
-                        <i class="ti ti-rotate"></i>
-                        <span>Re-Admit</span>
-                    </button>
-                </div>
-            </div>
-
             <!-- Target Session -->
             <div class="mb-3" id="targetSessionGroup">
                 <div class="d-flex align-items-center justify-content-between mb-1">
                     <label class="pm-form-label mb-0" for="targetSession">
                         Target Academic Session
                     </label>
-                    <span class="badge bg-soft-info text-info border-0 px-2 py-0 small">Vital</span>
                 </div>
                 <select class="form-select pm-select w-100" id="targetSession" name="target_session" required>
                     <option value="">-- Choose Target Session --</option>
@@ -98,7 +77,7 @@ defined('APP_SECURE') or define('APP_SECURE', true);
                 <div class="d-flex align-items-start gap-2">
                     <i class="ti ti-school text-primary fs-5 mt-1"></i>
                     <div>
-                        <strong class="d-block text-dark">Alumni Archival Workflow</strong>
+                        <strong class="d-block text-dark">Graduation</strong>
                         Selected students will be transitioned to <strong>Graduated</strong> lifecycle status and placed in the permanent Alumni directory. No target class or section is required.
                     </div>
                 </div>
@@ -119,11 +98,24 @@ defined('APP_SECURE') or define('APP_SECURE', true);
                 <div class="d-flex align-items-start gap-2">
                     <i class="ti ti-rotate text-warning fs-5 mt-1"></i>
                     <div>
-                        <strong class="d-block text-dark">Student Re-Admission Workflow</strong>
+                        <strong class="d-block text-dark">Readmission</strong>
                         Restores graduated, archived, or inactive students back into an active class and section within the chosen academic session.
                     </div>
                 </div>
             </div>
         </form>
+        <div class="pm-preview">
+            <!-- Transition Flow Display -->
+            <div class="pm-transition-flow" id="summaryTransitionFlow">
+                <span class="pm-transition-pill" id="summaryFromBadge">Source Pool</span>
+                <span class="pm-transition-arrow"><i class="ti ti-arrow-right"></i></span>
+                <span class="pm-transition-pill pm-transition-target" id="summaryToBadge">Select Target Class</span>
+            </div>
+
+            <!-- Session Transition Badge -->
+            <div class="small text-secondary" id="summarySessionBadge">
+                Session: Current
+            </div>
+        </div>
     </div>
 </div>

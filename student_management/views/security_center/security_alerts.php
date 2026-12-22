@@ -1,10 +1,11 @@
 <div class="security-panel__toolbar">
-  <div><h2>Security alerts</h2><p>Alerts remain visible even if email delivery is disabled or fails.</p></div>
+  <i class="ti ti-bell-ringing" aria-hidden="true"></i>
+  <div><h2>Security alerts</h2><p>Alerts appear here even when email is disabled or delivery fails.</p></div>
   <label class="security-search"><i class="ti ti-search" aria-hidden="true"></i><input type="search" aria-label="Search security alerts" placeholder="Search alerts, accounts or IPs" data-alert-search></label>
 </div>
 <div class="security-alert-list" data-alert-list>
   <?php foreach ($alerts as $alert):
-    $searchText = strtolower(implode(' ', [(string)$alert['alert_type'], (string)$alert['subject_name'], (string)$alert['identifier_masked'], (string)$alert['ip_address']]));
+    $searchText = strtolower(implode(' ', [(string)$alert['alert_type'], SecurityAlertService::label((string)$alert['alert_type']), (string)$alert['subject_name'], (string)$alert['identifier_masked'], (string)$alert['ip_address']]));
   ?>
     <article class="security-alert security-alert--<?= htmlspecialchars((string)$alert['severity']) ?>" data-search="<?= htmlspecialchars($searchText, ENT_QUOTES, 'UTF-8') ?>">
       <div class="security-alert__icon"><i class="ti ti-<?= $alert['severity'] === 'critical' ? 'shield-exclamation' : 'alert-triangle' ?>"></i></div>
@@ -25,3 +26,4 @@
   <?php endforeach; ?>
   <?php if (!$alerts): ?><div class="security-empty">No security alerts found.</div><?php endif; ?>
 </div>
+<div class="security-empty" role="status" data-search-empty hidden>No matching alerts. Try another search.</div>
