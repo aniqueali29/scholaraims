@@ -31,7 +31,7 @@ require_once __DIR__ . '/../layout/page_header.php';
 <link rel="stylesheet" href="assets/css/subjects.css?v=<?php echo getAssetVersion(); ?>-subjects4">
 <?php endif; ?>
 
-<div class="sa-module-page subjects-page-wrap">
+<div class="sa-module-page academic-workspace subjects-page-wrap">
     <?php
     ob_start();
     ?>
@@ -65,9 +65,9 @@ require_once __DIR__ . '/../layout/page_header.php';
     <?php
     $subjectsHeaderActions = ob_get_clean();
     renderPageHeader([
-        'icon' => 'fas fa-book',
-        'title' => 'Academic Subjects',
-        'subtitle' => 'Mappings apply across sessions. Counts reflect current filters and scheduling reflects the selected session.',
+        'icon' => '',
+        'title' => 'Subjects',
+        'subtitle' => 'Manage subject mappings across sessions and review teaching assignments.',
         'actions' => $subjectsHeaderActions,
     ]);
     ?>

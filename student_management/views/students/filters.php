@@ -10,7 +10,7 @@ require_once __DIR__ . '/../layout/responsive_filter_drawer.php';
 <?php if (($students_context ?? '') === 'admission'): ?>
 <link rel="stylesheet" href="assets/css/admission_workspace.css?v=<?= filemtime(__DIR__ . '/../../assets/css/admission_workspace.css') ?>">
 <?php endif; ?>
-<div class="sa-module-page students-page-wrap<?= ($students_context ?? '') === 'admission' ? ' adm-workspace adm-directory' : '' ?><?= !empty($is_examination_context) ? ' examination-roster' : '' ?>">
+<div class="sa-module-page students-page-wrap<?= ($students_context ?? 'academic') === 'academic' ? ' academic-workspace' : '' ?><?= ($students_context ?? '') === 'admission' ? ' adm-workspace adm-directory' : '' ?><?= !empty($is_examination_context) ? ' examination-roster' : '' ?>">
 
     <?php ob_start(); ?>
         <div class="d-flex align-items-center gap-2">
@@ -40,11 +40,11 @@ require_once __DIR__ . '/../layout/responsive_filter_drawer.php';
         + (int)((string)($sbte_status_filter ?? 'all') !== 'all')
         + (int)(trim((string)$search_roll) !== '');
     renderPageHeader([
-        'icon' => $isExaminationStudents ? '' : 'fas fa-users',
+        'icon' => ($isExaminationStudents || $isAcademicStudents) ? '' : 'fas fa-users',
         'title' => 'Students',
         'subtitle' => $isExaminationStudents
             ? 'Registration and examination roster from canonical student records'
-            : "Manage your institution's student records",
+            : ($isAcademicStudents ? 'Find students by class, section or program and review their records.' : "Manage your institution's student records"),
         'actions' => $studentsHeaderActions,
     ]);
     ?>

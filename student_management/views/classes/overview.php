@@ -18,8 +18,8 @@ $classesHeaderActions = ob_get_clean();
 if (!$can_manage_global_classes) $classesHeaderActions = '';
 
 renderPageHeader([
-    'icon' => 'fas fa-layer-group',
-    'title' => 'Classes & Sections',
+    'icon' => '',
+    'title' => 'Classes & sections',
     'subtitle' => $can_manage_global_classes ? 'Global: Applies to all academic sessions' : 'Shared class setup · counts for your assigned technologies',
     'actions' => $classesHeaderActions,
 ]);

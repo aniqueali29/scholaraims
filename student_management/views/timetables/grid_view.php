@@ -11,15 +11,17 @@
     </div>
 <?php else: ?>
     <?php if (!empty($readiness) && $can_edit): ?>
-        <div class="bg-white border rounded-3 p-3 mb-3 d-flex flex-wrap gap-3 small align-items-center">
-            <strong><?= $readiness['periods'] ? 'Weekly schedule' : 'No teaching periods scheduled' ?></strong>
+        <div class="schedule-summary">
+            <strong><?= $readiness['periods'] ? 'Weekly schedule' : 'No periods scheduled' ?></strong>
             <span><?= (int)array_sum(array_column($readiness['shifts'], 'enrolled')) ?> enrolled across shifts</span>
             <?php foreach ($readiness['shifts'] as $cohort): ?>
                 <span><?= htmlspecialchars($cohort['shift'] ?: 'Unspecified') ?> · <?= (int)$cohort['enrolled'] ?></span>
             <?php endforeach; ?>
-            <span><?= (int)$readiness['mapped'] ?> subjects</span>
-            <span><?= (int)$readiness['assigned'] ?> with a designated teacher</span>
-            <span><?= (int)$readiness['periods'] ?> teaching periods</span>
+            <span><?= (int)$readiness['mapped'] ?> <?= (int)$readiness['mapped'] === 1 ? 'subject' : 'subjects' ?></span>
+            <span><?= (int)$readiness['assigned'] ?> with a teacher</span>
+            <?php if ($readiness['periods']): ?>
+                <span><?= (int)$readiness['periods'] ?> <?= (int)$readiness['periods'] === 1 ? 'teaching period' : 'teaching periods' ?></span>
+            <?php endif; ?>
             <?php if (count($readiness['shifts']) > 1): ?>
                 <strong class="text-warning-emphasis">Multiple shifts share this section. Check the shift on each period.</strong>
             <?php endif; ?>

@@ -43,7 +43,7 @@
         </div>
         <div class="program-search">
             <i class="fas fa-search" aria-hidden="true"></i>
-            <input type="search" id="programSearch" class="form-control" placeholder="Search programs by name or code..." aria-label="Search by program, code, group or coordinator">
+            <input type="search" id="programSearch" class="form-control" placeholder="Search name or code..." aria-label="Search by program, code, group or coordinator">
         </div>
         <div class="program-filters">
             <select class="form-select" id="programFilter" aria-label="Filter programs">

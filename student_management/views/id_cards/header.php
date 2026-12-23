@@ -18,13 +18,8 @@ ob_start();
 $idHeaderActions = ob_get_clean();
 
 renderPageHeader([
-    'icon' => 'ti ti-id-badge-2',
-    'title' => 'Student ID Card Designer',
-    'subtitle' => 'Customize institutional student identity cards, layout elements, theme colors, QR code, and batch print.',
-    'breadcrumb' => [
-        ['label' => 'Dashboard', 'html' => '<a href="dashboard_home.php" class="text-decoration-none text-muted">Dashboard</a>'],
-        ['label' => 'Academic', 'html' => '<span class="text-muted">Academic</span>'],
-        ['label' => 'Student ID Cards']
-    ],
+    'icon' => '',
+    'title' => 'Student ID cards',
+    'subtitle' => 'Design both sides of the card and print cards for selected students.',
     'actions' => $idHeaderActions,
 ]);

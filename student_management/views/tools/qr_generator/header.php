@@ -24,13 +24,8 @@ ob_start();
 $qrHeaderActions = ob_get_clean();
 
 renderPageHeader([
-    'icon' => 'ti ti-qrcode',
-    'title' => 'Bulk QR Generator',
-    'subtitle' => 'Generate and print bulk QR codes and sticker sheets for enrolled students.',
-    'breadcrumb' => [
-        ['label' => 'Dashboard', 'html' => '<a href="dashboard_home.php" class="text-decoration-none text-muted">Dashboard</a>'],
-        ['label' => 'Academic', 'html' => '<span class="text-muted">Academic</span>'],
-        ['label' => 'Bulk QR Generator']
-    ],
+    'icon' => '',
+    'title' => 'Bulk QR generator',
+    'subtitle' => 'Generate student QR codes and arrange them on printable sticker sheets.',
     'actions' => $qrHeaderActions,
 ]);

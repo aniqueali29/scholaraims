@@ -494,14 +494,31 @@
 .sa-departments-loader-kpis .is-value { width:38%; height:24px; }
 .sa-departments-loader-kpis .is-label { width:72%; margin:9px 0; }
 .sa-departments-loader-kpis .is-context { width:86%; }
-.sa-departments-loader-directory { margin-top:1.25rem; padding:clamp(12px,2vw,25px); background:#fff; border-radius:20px; }
-.sa-departments-loader-tools { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 10px; align-items:center; margin-bottom:24px; }
-.sa-departments-loader-tools :is(.is-title,.is-summary,.is-search) { grid-column:1/-1; }
-.sa-departments-loader-tools .is-title { width:min(100%,12rem); height:22px; }
+.sa-departments-loader-directory { container-type:inline-size; margin-top:1.25rem; padding:clamp(12px,2vw,25px); background:#fff; border-radius:20px; }
+.sa-departments-loader-tools {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(390px,.9fr);
+    grid-template-areas:"heading results" "search filters";
+    gap:16px 12px;
+    align-items:center;
+    margin-bottom:20px;
+}
+.sa-departments-loader-tools .is-title { width:min(100%,12rem); height:20px; margin-bottom:6px; }
 .sa-departments-loader-tools .is-summary { width:min(100%,9rem); }
 .sa-departments-loader-tools .is-count { width:6rem; }
-.sa-departments-loader-tools .is-views { justify-self:end; width:68px; height:34px; }
-.sa-departments-loader-tools .is-search, .sa-departments-loader-tools .is-select { height:42px; border-radius:10px; }
+.sa-departments-loader-tools .is-views { width:80px; height:40px; }
+.sa-departments-loader-results { grid-area:results; display:flex; align-items:center; justify-content:flex-end; gap:16px; }
+.sa-departments-loader-fields { grid-area:filters; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.sa-departments-loader-tools .is-search { grid-area:search; }
+.sa-departments-loader-tools :is(.is-search,.is-select) { width:100%; height:42px; border-radius:1.15rem; }
+@container (max-width:760px) {
+    .sa-departments-loader-tools { grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-areas:"heading results" "search search" "filters filters"; gap:12px; }
+}
+@container (max-width:560px) {
+    .sa-departments-loader-tools { grid-template-columns:minmax(0,1fr); grid-template-areas:"heading" "search" "filters" "results"; }
+    .sa-departments-loader-fields { grid-template-columns:minmax(0,1fr); }
+    .sa-departments-loader-results { justify-content:space-between; }
+}
 .sa-departments-loader-group { overflow:hidden; background:#fff; border:1px solid #e3e9f1; border-radius:20px; }
 .sa-departments-loader-group header { display:flex; align-items:center; gap:1rem; padding:20px 24px; background:#f8fafc; border-bottom:1px solid #edf1f5; }
 .sa-departments-loader-group header .is-icon { flex:0 0 48px; height:48px; border-radius:12px; }
@@ -1639,7 +1656,7 @@
 .sa-timetable-loader-controls .is-action { width: 38px; height: 38px; border-radius: 9px; }
 .sa-timetable-loader-mobile-tabs { display: none; gap: 8px; overflow: hidden; margin-bottom: 12px; }
 .sa-timetable-loader-mobile-tabs .is-tab { width: 92px; height: 38px; flex: 0 0 auto; border-radius: 999px; }
-.sa-timetable-loader-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; overflow: hidden; }
+.sa-timetable-loader-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; overflow: hidden; }
 .sa-timetable-loader-day { min-height: 430px; overflow: hidden; background: #fff; border: 1px solid #e3e9f1; border-radius: 14px; }
 .sa-timetable-loader-day > header { display: grid; place-items: center; min-height: 52px; padding: 12px; background: #f8fafc; }
 .sa-timetable-loader-day > header .is-name { width: 72%; height: 16px; }
@@ -1705,7 +1722,6 @@
   .sa-subjects-loader-panel-head { align-items: flex-start; flex-direction: column; }
   .sa-subjects-loader-panel-head > div,
   .sa-subjects-loader-panel-head .is-search { width: 100%; }
-  .sa-timetable-loader-controls .is-control:nth-of-type(n+3),
   .sa-timetable-loader-controls .is-action { display: none; }
   .sa-timetable-loader-mobile-tabs { display: flex; }
   .sa-timetable-loader-grid { display: block; overflow: visible; }
@@ -1918,16 +1934,17 @@
 .sa-approvals-loader .is-subtitle,
 .sa-intake-loader .is-subtitle,
 .sa-admission-reports-loader .is-subtitle { width: 86%; margin-top: 8px; }
-.sa-approvals-loader-header > div:last-child,
 .sa-intake-loader-header > div:last-child,
 .sa-admission-reports-loader-header > div:last-child { display: flex; gap: 9px; }
-.sa-approvals-loader .is-summary { width: 138px; height: 34px; border-radius: 999px; }
+.sa-approvals-loader-tabs { display:flex; gap:20px; padding:12px 0; margin-bottom:20px; border-bottom:1px solid #dce6f5; overflow:hidden; }
+.sa-approvals-loader-tabs .is-tab { flex:0 0 104px; height:20px; }
+.sa-approvals-loader-toolbar .is-icon { width:40px; height:40px; border-radius:12px; }
+.sa-approvals-loader-toolbar .is-heading { width:145px; height:18px; }
 .sa-approvals-loader-panel,
 .sa-intake-loader-panel { overflow: hidden; background: #fff; border: 1px solid #e3e9f1; border-radius: 16px; }
 .sa-approvals-loader-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 18px 20px; }
-.sa-approvals-loader-toolbar > div { display: flex; gap: 8px; overflow: hidden; }
-.sa-approvals-loader-toolbar .is-tab { width: 112px; height: 36px; border-radius: 999px; }
-.sa-approvals-loader-toolbar .is-search { width: 310px; height: 40px; border-radius: 999px; }
+.sa-approvals-loader-toolbar > div { display: flex; align-items:center; gap: 8px; overflow: hidden; }
+.sa-approvals-loader-toolbar .is-search { width:340px; height:42px; border-radius:1.15rem; }
 .sa-approvals-loader-table-head,
 .sa-approvals-loader-row { display: grid; grid-template-columns: .85fr 1.2fr .85fr 1.35fr 1.05fr .85fr .75fr 92px; align-items: center; gap: 13px; min-width: 1120px; min-height: 82px; padding: 13px 18px; border-top: 1px solid #edf1f5; }
 .sa-approvals-loader-table-head { min-height: 48px; background: #f8fafc; }
@@ -2014,15 +2031,14 @@
   .sa-approvals-loader-header > div:first-child,
   .sa-intake-loader-header > div:first-child,
   .sa-admission-reports-loader-header > div:first-child { width: 66%; }
-  .sa-approvals-loader-header > div:last-child .is-summary:nth-child(n+2),
   .sa-intake-loader-header > div:last-child .is-action:nth-child(n+2),
   .sa-admission-reports-loader-header > div:last-child .is-action:nth-child(n+2) { display: none; }
-  .sa-approvals-loader-header .is-summary,
   .sa-intake-loader-header .is-action,
   .sa-admission-reports-loader-header .is-action { width: 92px; }
+  .sa-approvals-loader-tabs { flex-wrap:wrap; gap:12px; }
+  .sa-approvals-loader-tabs .is-tab { flex-basis:80px; }
   .sa-approvals-loader-toolbar { align-items: flex-start; flex-direction: column; }
   .sa-approvals-loader-toolbar > div { width: 100%; }
-  .sa-approvals-loader-toolbar .is-tab { flex: 0 0 92px; }
   .sa-approvals-loader-toolbar .is-search { width: 100%; }
   .sa-approvals-loader-table-head,
   .sa-intake-loader-table-head,
@@ -2572,4 +2588,57 @@
 @media(max-width:991px) {
     .sa-performance-loader-filters { display:none; }
     .sa-performance-loader-header > div:first-child { width:100%; }
+}
+
+/* Academic screens */
+.sa-module-page.academic-placeholder { padding:0; min-width:0; }
+.academic-placeholder :is(.is-search,.is-control,.is-filter,.is-select,.is-field,.is-action,.is-button) { border-radius:22px; }
+.academic-placeholder :is(.sa-classes-loader-header,.sa-subjects-loader-header,.sa-alumni-loader-header,.sa-departments-loader-header,.sa-registration-tool-loader-header) {
+    align-items:center;
+    flex-wrap:wrap;
+    margin-bottom:22px;
+    gap:12px;
+}
+.academic-placeholder :is(.sa-subjects-loader-header,.sa-registration-tool-loader-header) > div:first-child { margin-right:auto; }
+.academic-placeholder :is(.sa-classes-loader-card,.sa-subjects-loader-card,.sa-alumni-loader-card,.sa-departments-loader-program,article) {
+    border-radius:16px;
+    border-color:#dce6f5;
+}
+.academic-placeholder .sa-timetable-loader-controls { background:white; padding:16px; gap:12px; flex-wrap:wrap; justify-content:flex-start; border:1px solid #dce6f5; border-radius:17px; margin-bottom:18px; }
+.academic-placeholder .sa-timetable-loader-controls .is-toggle { flex-basis:100%; max-width:300px; height:28px; }
+.academic-placeholder .sa-timetable-loader-controls .is-action { margin-left:auto; width:135px; border-radius:22px; }
+.academic-placeholder .sa-timetable-loader-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr)); gap:10px; width:100%; }
+.academic-placeholder .sa-timetable-loader-fields .is-control { width:100%; height:41px; border-radius:1.15rem; }
+.academic-placeholder :is(.sa-roll-settings-loader-tabs,.sa-designer-loader-tabs) { background:none; border:0; border-radius:0; padding:8px 0 14px; gap:18px; border-bottom:1px solid #dce6f5; }
+.academic-placeholder :is(.sa-roll-settings-loader-tabs,.sa-designer-loader-tabs) .is-tab { height:18px; width:125px; max-width:100%; }
+.academic-placeholder .adm-placeholder-filters .is-search { height:42px; width:100%; }
+@media(max-width:991px) {
+    .academic-placeholder .sa-id-builder-loader-batch * { min-width:0; max-width:100%; }
+    .academic-placeholder :is(.sa-roll-settings-loader-grid,.sa-designer-loader-grid,.sa-qr-generator-loader-grid) { grid-template-columns:minmax(0,1fr); }
+    .academic-placeholder :is(.sa-roll-settings-loader-grid,.sa-designer-loader-grid,.sa-qr-generator-loader-grid) * { min-width:0; max-width:100%; }
+    .academic-placeholder .sa-registration-tool-loader-header > div:last-child { flex-wrap:wrap; max-width:100%; }
+}
+@media(max-width:640px) {
+    .academic-placeholder :is(.sa-roll-settings-loader-tabs,.sa-designer-loader-tabs) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:100%; }
+    .academic-placeholder :is(.sa-classes-loader-kpis,.sa-subjects-loader-kpis,.sa-alumni-loader-kpis,.sa-departments-loader-kpis) { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+    .academic-placeholder :is(.sa-classes-loader-kpis,.sa-subjects-loader-kpis,.sa-alumni-loader-kpis,.sa-departments-loader-kpis) article { display:flex; flex-direction:column; padding:12px; align-items:flex-start; min-width:0; }
+    .academic-placeholder :is(.sa-classes-loader-header,.sa-subjects-loader-header,.sa-alumni-loader-header,.sa-departments-loader-header,.sa-registration-tool-loader-header) > div:first-child { width:100%; }
+}
+
+.academic-placeholder .sa-alumni-loader-filters { grid-template-columns:minmax(0,1fr) auto; }
+.academic-placeholder .sa-alumni-loader-filters .is-search { grid-column:1; }
+.sa-alumni-loader-actions { display:flex; gap:8px; }
+.sa-alumni-loader-actions .is-button { width:40px; }
+.sa-alumni-loader-selects { display:grid; grid-column:1/-1; grid-template-columns:repeat(auto-fit,minmax(min(100%,154px),1fr)); gap:10px; }
+.academic-placeholder .sa-alumni-loader-selects .is-filter { width:100%; }
+.academic-placeholder .adm-placeholder-filters .is-search { grid-column:1/-1; }
+@media(min-width:992px) {
+    .academic-placeholder :is(.adm-placeholder-filters,.sa-alumni-loader-kpis) { grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+}
+@media(max-width:991px) {
+    .academic-placeholder .adm-placeholder-filters { display:none; }
+}
+@media(max-width:520px) {
+    .academic-placeholder .sa-alumni-loader-filters { grid-template-columns:minmax(0,1fr); }
+    .sa-alumni-loader-actions { grid-row:3; justify-content:flex-end; }
 }
