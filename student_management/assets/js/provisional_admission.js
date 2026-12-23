@@ -153,6 +153,8 @@
       const installments = Math.min(14, Math.max(2, Number(installmentInput.value || 8)));
       const dueNow = Math.min(installments - 1, Math.max(0, Number(initialInstallmentInput?.value ?? 1)));
       if (amount <= 0) {
+        const help = root.querySelector('#provisionalTuitionScheduleHelp');
+        if (help) help.textContent = '';
         firstAmountInput.setCustomValidity('');
         recurringAmountInput.setCustomValidity('');
         if (secondAmountInput) secondAmountInput.value = '';
@@ -274,6 +276,13 @@
       const sessionId = Number(root.dataset.sessionId || 0);
       const billingMode = tuitionBillingMode?.value || 'installments';
       tuitionDiscountPolicy.replaceChildren(new Option('No payment discount', ''));
+      if (billingMode === 'installments' && Number(tuitionPlanSelect.selectedOptions[0]?.dataset.tuitionAmount) > 0) {
+        JSON.parse(tuitionDiscountPolicy.dataset.rates || '[]').forEach(function (rate) {
+          const choice = new Option(rate + '% off tuition', 'installment:' + rate);
+          Object.assign(choice.dataset, {type: 'percent', value: String(rate), scope: 'tuition'});
+          tuitionDiscountPolicy.add(choice);
+        });
+      }
       policies.forEach(function (policy) {
         if (Number(policy.session_id || 0) > 0 && Number(policy.session_id) !== sessionId) return;
         const valueLabel = policy.discount_type === 'percent'
@@ -305,6 +314,7 @@
         tuitionDiscountPolicy.value = '';
       }
       refreshDiscountPolicies();
+      prefillInstallmentTerms();
       updateFeeSummary();
     };
 
@@ -371,6 +381,7 @@
       return span.innerHTML;
     };
 
+    const moneyRound = value => Math.round(value * 100 + 1e-7) / 100;
     const updateFeeSummary = function () {
       const concessionPending = concessionSelect?.value && concessionSelect.value !== 'None';
       const needsExemptionScope = concessionSelect?.value === 'Exempted';
@@ -415,24 +426,40 @@
         const policyBase = policyScope === 'tuition' ? tuitionAmount : amount;
         const exemptionTargeted = concessionSelect?.value === 'Exempted'
           && (exemptionScope?.value === 'both' || (isTuition ? exemptionScope?.value === 'tuition' : exemptionScope?.value === 'admission'));
-        const discount = paymentPolicy?.value
+        const rawDiscount = paymentPolicy?.value
           ? (policyType === 'percent' ? policyBase * Math.min(policyValue, 100) / 100 : Math.min(policyValue, policyBase))
           : ((concessionSelect?.value === 'Exempted' ? exemptionTargeted : isTuition) ? amount * concessionRate() : 0);
-        const net = Math.max(0, amount - discount);
+        const discount = paymentPolicy?.value
+          ? Math.max(0, Math.min(moneyRound(rawDiscount), moneyRound(policyBase - 0.01)))
+          : moneyRound(rawDiscount);
+        const net = moneyRound(Math.max(0, amount - discount));
         const configuredFirst = Number((isTuition ? firstAmountInput : admissionFirstAmount)?.value || 0);
         const admissionBillingCount = Math.min(Math.max(1, Number(admissionInstallments?.value || 2) - 1), Math.max(1, Number(admissionInitialInstallments?.value || 1)));
         const configuredRecurring = isTuition ? Number(recurringAmountInput?.value || 0) : (mode === 'installments'
           ? Math.max(0, (amount - configuredFirst) / Math.max(1, Number(admissionInstallments?.value || 2) - admissionBillingCount)) : 0);
         const configuredSecond = isTuition ? Number(secondAmountInput?.value || 0) : 0;
         const scheduleFactor = amount > 0 ? net / amount : 1;
-        const netFirst = configuredFirst > 0 ? configuredFirst * scheduleFactor : 0;
-        const netRecurring = configuredRecurring > 0 ? configuredRecurring * scheduleFactor : 0;
-        const netSecond = configuredSecond > 0 ? configuredSecond * scheduleFactor : 0;
+        const netFirst = configuredFirst > 0 ? moneyRound(configuredFirst * scheduleFactor) : 0;
+        const netRecurring = configuredRecurring > 0 ? moneyRound(configuredRecurring * scheduleFactor) : 0;
+        const netSecond = configuredSecond > 0 ? moneyRound(configuredSecond * scheduleFactor) : 0;
         const rowInstallments = isTuition ? installments : Math.min(14, Math.max(2, Number(admissionInstallments?.value || 4)));
         const tuitionHeld = isTuition && (admissionBillingMode?.value === 'installments' || (mode === 'installments' && dueNow === 0));
         const firstInvoice = tuitionHeld ? 0 : mode === 'installments'
           ? Math.min(net, netFirst > 0 ? netFirst : (netRecurring > 0 ? netRecurring : net / rowInstallments))
           : (mode === 'deferred' ? Math.min(net, netFirst) : net);
+        if (isTuition && mode === 'installments' && paymentPolicy?.value && netFirst && netRecurring) {
+          const later = rowInstallments - Math.max(1, dueNow) - 1;
+          const last = moneyRound(net - netFirst - (later ? netSecond || netRecurring : 0)
+            - Math.max(0, later - 1) * netRecurring);
+          const help = root.querySelector('#provisionalTuitionScheduleHelp');
+          if (help && firstAmountInput.validity.valid && recurringAmountInput.validity.valid) {
+            help.textContent = 'Enter amounts before discount. Savings ' + formatMoney(discount)
+              + ' · Net total ' + formatMoney(net) + ' · First payment ' + formatMoney(netFirst)
+              + (later && netSecond ? ' · Second ' + formatMoney(netSecond) : '')
+              + (later > (netSecond ? 1 : 0) ? ' · Regular ' + formatMoney(netRecurring) : '')
+              + ' · Final ' + formatMoney(last);
+          }
+        }
         grossTotal += amount;
         concessionTotal += discount;
         netTotal += net;
@@ -543,7 +570,7 @@
         const firstLabel = root.querySelector('#provisionalTuitionFirstLabel');
         const dateLabel = root.querySelector('#provisionalTuitionDateLabel');
         if (countLabel) countLabel.textContent = installmentsMode ? 'First Billing Count' : 'Due Now (0 = next month)';
-        if (firstLabel) firstLabel.textContent = 'First Tuition Amount';
+        if (firstLabel) firstLabel.textContent = 'First amount';
         if (dateLabel) dateLabel.textContent = installmentsMode ? 'Not Before Tuition Date' : 'First Due Date';
         root.querySelector('#provisionalTuitionDateHelp')?.classList.toggle('d-none', !installmentsMode && Number(initialInstallmentInput?.value ?? 1) !== 0);
         updateFeeSummary();
@@ -632,7 +659,7 @@
       input.addEventListener('change', updateFeeSummary);
     });
     prefillInstallmentTerms(true);
-    if (!tuitionBillingMode) updateFeeSummary();
+    updateFeeSummary();
 
     const approverSearch = root.querySelector('#provisionalApproverSearch');
     const approverItems = root.querySelectorAll('.approver-item');

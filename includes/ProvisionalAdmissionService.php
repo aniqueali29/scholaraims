@@ -13,6 +13,8 @@ require_once __DIR__ . '/audit_helpers.php';
 require_once __DIR__ . '/AdmissionPlacementValidationService.php';
 
 class ProvisionalAdmissionService {
+    public const INSTALLMENT_DISCOUNTS = [5, 10, 15, 20];
+
     private mysqli $conn;
     private int $institutionId;
     private ?int $activeSessionId;
@@ -72,6 +74,15 @@ class ProvisionalAdmissionService {
 
         $feePlanService = new StudentFeePlanService($this->conn, $this->institutionId, $this->activeSessionId, $this->instTz);
         $assignments = $feePlanService->normalizeAssignments($data['fee_plan_assignments'] ?? null, null);
+        $rate = (string)($data['installment_discount_percent'] ?? '');
+        if ($rate !== '') {
+            if (!$canApprovePaymentTerms || !in_array($rate, array_map('strval', self::INSTALLMENT_DISCOUNTS), true)) {
+                return ['status' => 'error', 'message' => 'This installment discount is unavailable or requires payment terms permission.'];
+            }
+            if ($concessionType !== 'None' || array_filter(array_column($assignments, 'discount_policy_id'))) {
+                return ['status' => 'error', 'message' => 'Choose only one discount or concession.'];
+            }
+        }
         if ($concessionType !== 'None') {
             foreach ($assignments as $assignment) {
                 if ((int)($assignment['discount_policy_id'] ?? 0) > 0) {
@@ -140,6 +151,21 @@ class ProvisionalAdmissionService {
             $packageError = $this->validateRequiredPackages($assignments);
             if ($packageError !== null) {
                 throw new DomainException($packageError);
+            }
+            if ($rate !== '') {
+                // Snapshot a contract-specific rate without changing reusable advance-only policies.
+                $tuitionKeys = array_keys(array_filter($assignments, static fn(array $a): bool =>
+                    ($a['financial_purpose'] ?? '') === 'tuition' && $a['billing_mode'] === 'installments'
+                ));
+                if (count($tuitionKeys) !== 1) {
+                    throw new DomainException('Select installment billing for the tuition package to use this discount.');
+                }
+                $assignments[$tuitionKeys[0]]['discount_policy'] = [
+                    'id' => 0, 'name' => 'Tuition installment discount', 'discount_type' => 'percent',
+                    'discount_value' => (int)$rate, 'discount_scope' => 'tuition',
+                    'payment_condition' => 'installments', 'session_id' => $sessionId,
+                    'reason' => $rate . '% tuition installment discount',
+                ];
             }
             foreach ($assignments as $assignment) {
                 if (($assignment['financial_purpose'] ?? '') === 'admission'

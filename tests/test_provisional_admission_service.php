@@ -1458,6 +1458,60 @@ try {
     provisionalAssert(($admissionOnlyPreview['status'] ?? '') === 'success' && count($firstTuitionRows) === 1
         && (float)($firstTuitionRows[0]['balance_amount'] ?? 0) === 5000.0,
         'Next-month billing previews the first Rs. 5,000 tuition installment');
+
+    $discountPlan = $conn->prepare("INSERT INTO fee_plans (institution_id, name, plan_type, total_amount, is_active) VALUES (?, ?, 'tuition', 24500, 1)");
+    $discountName = "DEV_TEST_Installment_Tuition_{$suffix}";
+    $discountPlan->bind_param('is', $institutionId, $discountName);
+    $discountPlan->execute();
+    $discountPlanId = (int)$discountPlan->insert_id;
+    $planIds[] = $discountPlanId;
+    $discountPlan->close();
+    $discountItem = $conn->prepare("INSERT INTO fee_plan_items (plan_id, label, amount, sort_order) VALUES (?, 'Tuition Fee', 24500, 1)");
+    $discountItem->bind_param('i', $discountPlanId);
+    $discountItem->execute();
+    $discountItem->close();
+    foreach ([5, 10, 15, 20] as $rate) {
+        $rateVoucher = $makeVoucher("DEV_TEST Tuition {$rate} {$suffix}");
+        $voucherService->markPaid((int)$rateVoucher['id'], $email);
+        $terms = $admissionOnlyPayload;
+        $terms['voucher_ref'] = $rateVoucher['voucher_no'];
+        $terms['installment_discount_percent'] = (string)$rate;
+        $terms['fee_plan_assignments'][1] = array_replace($terms['fee_plan_assignments'][1], [
+            'fee_plan_id' => $discountPlanId, 'initial_installment_count' => 1,
+            'first_installment_amount' => 3062.50, 'recurring_amount' => 3062.50,
+        ]);
+        if ($rate === 5) {
+            provisionalAssert($provisionalService->createFromPaidVoucher($terms, $email)['status'] === 'error', 'Installment discounts require terms permission');
+            foreach (['installment_discount_percent' => '21', 'concession_type' => 'Half'] as $key => $value) {
+                $invalid = array_replace($terms, [$key => $value]);
+                provisionalAssert($provisionalService->createFromPaidVoucher($invalid, $email, $restoreActorId, true)['status'] === 'error', "Reject invalid discount combination {$key}");
+            }
+            $invalid = $terms;
+            $invalid['fee_plan_assignments'][1]['billing_mode'] = 'one_time';
+            provisionalAssert($provisionalService->createFromPaidVoucher($invalid, $email, $restoreActorId, true)['status'] === 'error', 'Installment preset cannot apply to one-time billing');
+        }
+        $sale = $provisionalService->createFromPaidVoucher($terms, $email, $restoreActorId, true);
+        $sid = (int)($sale['student_id'] ?? 0);
+        if ($sid) $studentIds[] = $sid;
+        provisionalAssert($sid > 0, "Create {$rate}% installment contract " . ($sale['message'] ?? ''));
+        $contracts = $conn->query("SELECT a.financial_purpose, a.contract_discount_amount, a.contract_net_amount,
+            a.discount_policy_snapshot, a.recurring_amount, i.total_amount
+            FROM student_fee_plan_assignments a JOIN fee_invoices i ON i.fee_assignment_id=a.id AND i.institution_id=a.institution_id
+            WHERE a.institution_id={$institutionId} AND a.student_id={$sid}")->fetch_all(MYSQLI_ASSOC);
+        $byPurpose = array_column($contracts, null, 'financial_purpose');
+        $t = $byPurpose['tuition'] ?? [];
+        $net = 24500 - 245 * $rate;
+        $regular = round($net / 8, 2);
+        $schedule = (new StudentFeePlanService($conn, $institutionId, $sessionId))->buildInstallmentAmounts($net, 8, $regular, $regular);
+        provisionalAssert(round(array_sum($schedule), 2) == $net && count($schedule) === 8, "Final payment balances {$rate}% installment schedule");
+        provisionalAssert((float)($byPurpose['admission']['total_amount'] ?? 0) === 20000.0
+            && (float)($t['contract_discount_amount'] ?? 0) == 245 * $rate
+            && (float)($t['contract_net_amount'] ?? 0) == $net
+            && (float)($t['total_amount'] ?? 0) == $regular
+            && (float)($t['recurring_amount'] ?? 0) == $regular
+            && (json_decode($t['discount_policy_snapshot'], true)['payment_condition'] ?? '') === 'installments',
+            "{$rate}% applies once to tuition and leaves admission unchanged");
+    }
 } finally {
     if ($admissionUpdateFailureTrigger !== '') {
         $conn->query("DROP TRIGGER IF EXISTS `{$admissionUpdateFailureTrigger}`");
