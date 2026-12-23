@@ -114,7 +114,8 @@ if ($section_filter !== '' && !in_array($section_filter, $filter_sections, true)
 $departments = $onlineClassService->getDepartmentsWithPrograms();
 $subjects = $onlineClassService->getSubjects();
 
-$data = $onlineClassService->getOnlineClassesList($page, $limit, $class_filter, $status_filter, $f_tech, $f_dept, $user_tech_ids, $is_restricted_role, $section_filter);
+$search_filter = trim((string)($_GET['search'] ?? ''));
+$data = $onlineClassService->getOnlineClassesList($page, $limit, $class_filter, $status_filter, $f_tech, $f_dept, $user_tech_ids, $is_restricted_role, $section_filter, $search_filter);
 $online_classes = $data['items'];
 $total_records = $data['total_records'];
 $total_pages = $data['total_pages'];

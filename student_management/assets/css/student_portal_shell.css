@@ -344,6 +344,10 @@
 }
 
 /* Shared student portal controls */
+.content-wrapper :is(input,select):not(.student-homework-page *, .input-group *) {
+    --sa-input-radius: 1.15rem;
+}
+
 .content-wrapper [class^="student-"],
 .content-wrapper [class*=" student-"],
 .content-wrapper .form-control-saas,

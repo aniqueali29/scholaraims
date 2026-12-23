@@ -38,34 +38,6 @@ $gradingOptions = GradingSetupService::getSetupOptions($conn, $institution_id);
 ?>
 <style>
 .setup-container { font-family: var(--sa-font-sans, 'Inter', 'Segoe UI', sans-serif); }
-.setup-header-card {
-    background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
-    border-radius: 20px; padding: 35px 40px; color: white;
-    box-shadow: 0 15px 35px rgba(30, 60, 114, 0.2);
-    position: relative; overflow: visible; margin-bottom: 35px;
-}
-.setup-header-card::after {
-    content: ''; position: absolute; inset: 0;
-    background: radial-gradient(circle at 90% 10%, rgba(255,255,255,0.1) 0%, transparent 35%);
-    border-radius: inherit; pointer-events: none;
-}
-.setup-header-card > * { position: relative; z-index: 1; }
-.setup-header-card .dropdown-menu { z-index: 1080; }
-.setup-header-title { font-weight: 700; font-size: 2rem; letter-spacing: -0.5px; }
-.setup-header-subtitle { font-weight: 300; opacity: 0.9; font-size: 1.1rem; }
-
-.setup-tabs {
-    background: #f8f9fa; padding: 6px; border-radius: 50px; display: inline-flex; gap: 5px; box-shadow: inset 0 2px 4px rgba(0,0,0,0.02);
-}
-.setup-tabs .nav-link {
-    border-radius: 50px !important; color: #495057; font-weight: 500; padding: 10px 28px;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.setup-tabs .nav-link:hover:not(.active) { background: rgba(0,0,0,0.03); }
-.setup-tabs .nav-link.active {
-    background: white !important; color: #1e3c72 !important; box-shadow: 0 4px 15px rgba(0,0,0,0.08);
-}
-
 .scheme-card {
     border: 1px solid rgba(0,0,0,0.04); border-radius: 20px; background: white;
     transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1); box-shadow: 0 6px 12px rgba(0,0,0,0.02);
@@ -101,16 +73,13 @@ $gradingOptions = GradingSetupService::getSetupOptions($conn, $institution_id);
 .modal-footer { border-top: none; padding: 0 30px 30px 30px; }
 </style>
 
-<div class="sa-module-page setup-container">
+<link rel="stylesheet" href="assets/css/learning_workspace.css?v=<?= filemtime(__DIR__ . '/assets/css/learning_workspace.css') ?>">
+<div class="sa-module-page learn-page setup-container">
         
-        <!-- Premium Header -->
-        <div class="setup-header-card d-flex justify-content-between align-items-center">
-            <div>
-                <h2 class="setup-header-title text-white m-0 mb-1"><i class="ti ti-chart-arcs me-2"></i> Assessment Setup</h2>
-                <div class="setup-header-subtitle">Set category weights once; online quizzes are linked automatically.</div>
-            </div>
+        <div class="learn-head">
+            <div><h2>Assessment setup</h2><p>Set grading weights and record manual exams.</p></div>
             <div class="dropdown" style="z-index: 10;">
-                <button class="btn btn-light rounded-pill px-4 py-2 dropdown-toggle fw-bold text-primary shadow-sm" type="button" data-bs-toggle="dropdown">
+                <button class="btn btn-primary dropdown-toggle" type="button" data-bs-toggle="dropdown">
                     <i class="ti ti-plus me-1"></i> Actions
                 </button>
                 <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 rounded-3 mt-2">
@@ -121,7 +90,7 @@ $gradingOptions = GradingSetupService::getSetupOptions($conn, $institution_id);
         </div>
         
         <!-- Tabs -->
-        <div class="d-flex justify-content-center mb-5">
+        <div class="mb-3">
             <ul class="nav nav-pills setup-tabs" id="gradingTabs" role="tablist">
                 <li class="nav-item" role="presentation">
                     <button class="nav-link active" id="schemes-tab" data-bs-toggle="pill" data-bs-target="#schemes" type="button" role="tab"><i class="ti ti-layout-grid me-2"></i> Grading Schemes</button>
@@ -136,19 +105,19 @@ $gradingOptions = GradingSetupService::getSetupOptions($conn, $institution_id);
             <!-- Schemes Tab -->
             <div class="tab-pane fade show active" id="schemes" role="tabpanel">
                 <div class="alert alert-primary border-0 rounded-4 shadow-sm mb-4" role="note">
-                    <strong>Simple guide:</strong> Draft = editable. Active = calculating grades. Archive an unused active scheme before cleaning it up. Online quizzes enter the Quiz category automatically.
+                    Draft schemes can be edited. Active schemes calculate grades and include online quizzes automatically.
                 </div>
-                <div class="row g-4" id="schemesContainer">
+                <div class="row g-4 mx-0" id="schemesContainer">
                     <div class="col-12 text-center p-5 text-muted">
                         <div class="spinner-border text-primary" role="status"></div>
-                        <div class="mt-3 fw-bold">Loading brilliant schemes...</div>
+                        <div class="mt-3 fw-bold">Loading grading schemes...</div>
                     </div>
                 </div>
             </div>
             
             <!-- Events Tab -->
             <div class="tab-pane fade" id="events" role="tabpanel">
-                <div class="d-flex justify-content-between align-items-center mb-4">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
                     <div>
                         <h4 class="fw-bold m-0 text-dark">Manual Exams</h4>
                         <div class="small text-muted mt-1">Only use this for paper exams or marks entered manually. Online quizzes create their grading records automatically.</div>

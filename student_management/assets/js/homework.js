@@ -168,11 +168,12 @@
     window.loadHomework = function (pageNum = 1) {
         const classVal = document.getElementById('filterClass')?.value || '';
         const sectionVal = document.getElementById('filterSection')?.value || '';
+        const search = document.querySelector('.homework-page-wrap #searchInput')?.value || '';
         const dtVal = document.getElementById('filterDeptTech')?.value || '';
         if (typeof window.loadModule === 'function') {
-            window.loadModule(`homework.php?page=${pageNum}&class=${encodeURIComponent(classVal)}&section=${encodeURIComponent(sectionVal)}&filter_dt=${encodeURIComponent(dtVal)}`);
+            window.loadModule(`homework.php?page=${pageNum}&class=${encodeURIComponent(classVal)}&section=${encodeURIComponent(sectionVal)}&filter_dt=${encodeURIComponent(dtVal)}&search=${encodeURIComponent(search)}`);
         } else {
-            window.location.href = `homework.php?page=${pageNum}&class=${encodeURIComponent(classVal)}&section=${encodeURIComponent(sectionVal)}&filter_dt=${encodeURIComponent(dtVal)}`;
+            window.location.href = `homework.php?page=${pageNum}&class=${encodeURIComponent(classVal)}&section=${encodeURIComponent(sectionVal)}&filter_dt=${encodeURIComponent(dtVal)}&search=${encodeURIComponent(search)}`;
         }
     };
 
@@ -237,41 +238,16 @@
             }
         });
 
-        const filterHomework = function () {
-            const searchInput = document.getElementById('searchInput');
-            let filter = (searchInput?.value || '').toLowerCase().trim();
-            let items = document.querySelectorAll('.homework-item');
-            let visibleCount = 0;
-            items.forEach(item => {
-                const match = (filter === '' || item.innerText.toLowerCase().includes(filter));
-                item.style.display = match ? "" : "none";
-                if (match) visibleCount++;
-            });
-
-            // Show/hide empty state placeholder if no match
-            let noMatchRow = document.getElementById('noHomeworkSearchMatch');
-            if (visibleCount === 0 && items.length > 0 && filter !== '') {
-                if (!noMatchRow) {
-                    const tbody = document.querySelector('.homework-list-tbody') || document.querySelector('tbody');
-                    if (tbody) {
-                        noMatchRow = document.createElement('tr');
-                        noMatchRow.id = 'noHomeworkSearchMatch';
-                        noMatchRow.innerHTML = '<td colspan="6" class="text-center py-5 text-muted"><i class="fas fa-search mb-2 fa-2x d-block opacity-50"></i>No matching assignments found.</td>';
-                        tbody.appendChild(noMatchRow);
-                    }
-                } else {
-                    noMatchRow.style.display = '';
-                }
-            } else if (noMatchRow) {
-                noMatchRow.style.display = 'none';
-            }
-        };
-        window.filterHomeworkList = filterHomework;
+        window.filterHomeworkList = () => window.loadHomework(1);
+        $(document).on('click.homeworkModule', '.homework-page-wrap .js-clear-learning', function () {
+            $('.homework-page-wrap .js-homework-filter, .homework-page-wrap #searchInput').val('');
+            window.loadHomework(1);
+        });
 
         $(document).on('keydown.homeworkModule', '.homework-page-wrap #searchInput', function (e) {
             if (e.key !== 'Enter') return;
             e.preventDefault();
-            filterHomework();
+            window.loadHomework(1);
         });
 
         $(document).on('change.homeworkModule', '.js-homework-filter', function () {

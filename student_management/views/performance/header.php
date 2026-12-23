@@ -40,9 +40,8 @@ ob_start();
 <?php
 $performanceHeaderActions = ob_get_clean();
 
-renderPageHeader([
-    'icon' => 'fas fa-chart-pie',
-    'title' => 'Performance Analysis',
-    'subtitle' => 'Track academic progress, strength radars, attendance patterns, and grade insights.',
-    'actions' => $performanceHeaderActions,
-]);
+?>
+<header class="learn-head">
+    <div><h2>Performance analytics</h2><p>Review grades, attendance and student progress.</p></div>
+    <?= $performanceHeaderActions ?>
+</header>

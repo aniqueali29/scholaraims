@@ -291,58 +291,69 @@ class HomeworkService {
     /**
      * Fetch paginated list of homework assignments
      */
-    public function getHomeworkList(int $page = 1, int $limit = 20, string $class_filter = '', ?int $f_tech = null, ?int $f_dept = null, array $user_tech_ids = [], bool $is_restricted = false, string $section_filter = ''): array {
-        $offset = ($page - 1) * $limit;
-        $use_multi_tech = ($is_restricted && !empty($user_tech_ids) && (empty($f_tech) || !in_array($f_tech, $user_tech_ids)));
-
-        // Count Query
-        $count_query = "SELECT COUNT(*) as total FROM homework h WHERE h.institution_id = ?";
-        $count_params = [$this->institution_id];
-        $count_types = 'i';
+    public function getHomeworkList(int $page = 1, int $limit = 20, string $class_filter = '', ?int $f_tech = null, ?int $f_dept = null, array $user_tech_ids = [], bool $is_restricted = false, string $section_filter = '', string $search = ''): array {
+        $where = " WHERE h.institution_id = ?";
+        $params = [$this->institution_id];
+        $types = 'i';
 
         if ($class_filter) {
-            $count_query .= " AND h.class_name = ?";
-            $count_params[] = $class_filter;
-            $count_types .= 's';
+            $where .= " AND h.class_name = ?";
+            $params[] = $class_filter;
+            $types .= 's';
         }
 
         if ($section_filter !== '') {
-            $count_query .= " AND h.section = ?";
-            $count_params[] = $section_filter;
-            $count_types .= 's';
+            $where .= " AND h.section = ?";
+            $params[] = $section_filter;
+            $types .= 's';
         }
 
         if ($f_tech) {
-            $count_query .= " AND h.technology_id = ?";
-            $count_params[] = $f_tech;
-            $count_types .= "i";
-        } elseif ($use_multi_tech) {
+            $where .= " AND h.technology_id = ?";
+            $params[] = $f_tech;
+            $types .= "i";
+        }
+        if ($is_restricted && !$user_tech_ids) {
+            $where .= " AND 1 = 0";
+        } elseif ($is_restricted) {
             $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
-            $count_query .= " AND h.technology_id IN ($tech_ph)";
+            $where .= " AND h.technology_id IN ($tech_ph)";
             foreach ($user_tech_ids as $tid) {
-                $count_params[] = $tid;
-                $count_types .= "i";
+                $params[] = $tid;
+                $types .= "i";
             }
-        } elseif ($f_dept) {
-            $count_query .= " AND h.department_id = ?";
-            $count_params[] = $f_dept;
-            $count_types .= "i";
+        }
+        if ($f_dept && !$f_tech) {
+            $where .= " AND h.department_id = ?";
+            $params[] = $f_dept;
+            $types .= "i";
         }
 
         if ($this->session_id > 0) {
-            $count_query .= " AND h.session_id = ?";
-            $count_params[] = $this->session_id;
-            $count_types .= 'i';
+            $where .= " AND h.session_id = ?";
+            $params[] = $this->session_id;
+            $types .= 'i';
         }
 
+        if ($search !== '') {
+            $where .= " AND (LOCATE(?, h.title) > 0 OR EXISTS (
+                SELECT 1 FROM subjects subj WHERE subj.id = h.subject_id
+                AND subj.institution_id = h.institution_id AND LOCATE(?, subj.subject_name) > 0))";
+            $params[] = $search;
+            $params[] = $search;
+            $types .= 'ss';
+        }
+        $count_query = "SELECT COUNT(*) as total FROM homework h" . $where;
         $c_stmt = $this->conn->prepare($count_query);
-        $c_stmt->bind_param($count_types, ...$count_params);
+        $c_stmt->bind_param($types, ...$params);
         $c_stmt->execute();
         $total_records = $c_stmt->get_result()->fetch_assoc()['total'] ?? 0;
         $total_pages = ceil($total_records / $limit);
         $c_stmt->close();
 
         // Data Query
+        $page = max(1, min($page, (int)$total_pages));
+        $offset = ($page - 1) * $limit;
         $query = "SELECT h.*, h.token, s.subject_name, u.name as teacher_name, t.name as tech_name, d.name as dept_name
                   FROM homework h
                   LEFT JOIN subjects s ON h.subject_id = s.id AND s.institution_id = h.institution_id
@@ -354,46 +365,7 @@ class HomeworkService {
                           AND td.institution_id = h.institution_id
                     )
                   LEFT JOIN departments d ON h.department_id = d.id AND d.institution_id = h.institution_id
-                  WHERE h.institution_id = ?";
-        $params = [$this->institution_id];
-        $types = 'i';
-
-        if ($class_filter) {
-            $query .= " AND h.class_name = ?";
-            $params[] = $class_filter;
-            $types .= 's';
-        }
-
-        if ($section_filter !== '') {
-            $query .= " AND h.section = ?";
-            $params[] = $section_filter;
-            $types .= 's';
-        }
-
-        if ($f_tech) {
-            $query .= " AND h.technology_id = ?";
-            $params[] = $f_tech;
-            $types .= "i";
-        } elseif ($use_multi_tech) {
-            $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
-            $query .= " AND h.technology_id IN ($tech_ph)";
-            foreach ($user_tech_ids as $tid) {
-                $params[] = $tid;
-                $types .= "i";
-            }
-        } elseif ($f_dept) {
-            $query .= " AND h.department_id = ?";
-            $params[] = $f_dept;
-            $types .= "i";
-        }
-
-        if ($this->session_id > 0) {
-            $query .= " AND h.session_id = ?";
-            $params[] = $this->session_id;
-            $types .= 'i';
-        }
-
-        $query .= " ORDER BY h.id DESC LIMIT ? OFFSET ?";
+                  " . $where . " ORDER BY h.id DESC LIMIT ? OFFSET ?";
         $params[] = $limit;
         $params[] = $offset;
         $types .= "ii";

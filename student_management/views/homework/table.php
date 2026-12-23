@@ -5,26 +5,26 @@
 ?>
 <div class="custom-table-card">
     <?php if (empty($homework_list)): ?>
-        <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:56px 24px;text-align:center;">
-            <div style="width:72px;height:72px;background:#f1f5f9;border-radius:20px;display:flex;align-items:center;justify-content:center;">
-                <i class="fas fa-book-reader" style="font-size:2rem;color:#94a3b8;"></i>
-            </div>
-            <div>
-                <div style="font-weight:700;font-size:1rem;color:#111827;margin-bottom:6px;">No assignments yet</div>
-                <div style="font-size:0.875rem;color:#6b7280;">Assignments for selected classes will appear here.</div>
-            </div>
+        <?php $filtered = $class_filter !== '' || $section_filter !== '' || $filter_dt !== '' || $search_filter !== ''; ?>
+        <div class="learn-empty" role="status">
+            <i class="fas fa-<?= $filtered ? 'search' : 'book-reader' ?>" aria-hidden="true"></i>
+            <h4><?= $filtered ? 'No matching assignments' : 'No assignments yet' ?></h4>
+            <p><?= $filtered ? 'Try a different search or clear the filters.' : 'Create an assignment to start tracking submissions.' ?></p>
+            <?php if ($filtered): ?>
+                <button type="button" class="btn btn-outline-primary rounded-pill px-3 js-clear-learning">Clear filters</button>
+            <?php endif; ?>
         </div>
     <?php else: ?>
         <div class="table-responsive">
             <table class="table table-hover align-middle mb-0" id="homeworkTable">
                 <thead>
                     <tr>
-                        <th class="ps-4" style="width: 25%;">ASSIGNMENT DETAILS</th>
-                        <th>TARGET</th>
-                        <th>TIMELINE</th>
-                        <th class="text-center">STATS</th>
-                        <th class="text-center">STATUS</th>
-                        <th class="text-end pe-4">ACTIONS</th>
+                        <th class="ps-4" style="width: 25%;">Assignment details</th>
+                        <th>Target</th>
+                        <th>Timeline</th>
+                        <th class="text-center">Stats</th>
+                        <th class="text-center">Status</th>
+                        <th class="text-end pe-4">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -221,8 +221,3 @@
         <?php endif; ?>
     <?php endif; ?>
 </div>
-
-<!-- Floating Action Button -->
-<button type="button" class="floating-add-btn shadow-lg js-reset-homework-modal" title="Create Assignment">
-    <i class="fas fa-plus"></i>
-</button>

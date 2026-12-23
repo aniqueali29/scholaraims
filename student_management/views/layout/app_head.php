@@ -42,6 +42,7 @@
   <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
   <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
   <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion() . '_' . filemtime(__DIR__ . '/../../assets/css/app_shell.css'); ?>">
+  <link rel="stylesheet" href="assets/css/workspace_fields.css?v=<?= filemtime(__DIR__ . '/../../assets/css/workspace_fields.css') ?>">
   <link rel="stylesheet" href="assets/css/app_page_loaders.css?v=<?php echo getAssetVersion() . '_' . (file_exists(__DIR__ . '/../../assets/css/app_page_loaders.css') ? filemtime(__DIR__ . '/../../assets/css/app_page_loaders.css') : '1'); ?>">
   <link rel="stylesheet" href="assets/css/ui_typography.css?v=<?php echo getAssetVersion(); ?>">
   <link rel="stylesheet" href="assets/css/ui_components.css?v=<?php echo getAssetVersion(); ?>">

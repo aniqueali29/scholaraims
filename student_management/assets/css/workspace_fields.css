@@ -1,0 +1,10 @@
+/* Keep paired input-group edges joined and leave switches and file pickers alone. */
+body :is(.admission-dashboard-toolbar, [data-provisional-admission], .finance-dashboard-unified, .modal.setup-container, #addClassModal, #academicRiskModal, .sa-module-page:is(
+    .learn-page, .adm-workspace, .att-workspace, .comm-page, .lib-space, .finance-workspace,
+    .staff-directory, .role-directory, .module-directory, .sc-container, .pm-workspace,
+    .iprofile-wrap, .audit-page-wrap, .backup-page, .security-center, .license-status-page,
+    .examination-roster, .sbte-report-page, .ap, .admit-builder-wrap, .admission-builder, .admissions-container,
+    .finance-dashboard-wrap, .examination-dashboard, .students-page-wrap
+)) :is(input:not([type]),input[type="text"],input[type="email"],input[type="search"],input[type="password"],
+    input[type="url"],input[type="tel"],input[type="number"],input[type="date"],input[type="time"],
+    input[type="datetime-local"],select:not([multiple]):not([size])):not(.input-group *, .finance-workspace [id*="online" i], .finance-workspace [id*="online" i] *, .finance-workspace [name*="online" i]) { border-radius:1.15rem !important; }

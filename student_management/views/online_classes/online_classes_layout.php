@@ -13,7 +13,8 @@ require_once __DIR__ . '/../layout/page_header.php';
 <link rel="stylesheet" href="assets/css/online_classes.css?v=<?php echo file_exists(__DIR__ . '/../../assets/css/online_classes.css') ? filemtime(__DIR__ . '/../../assets/css/online_classes.css') : time(); ?>">
 <meta name="csrf-token" content="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
 
-<div class="sa-module-page online-classes-page-wrap">
+<link rel="stylesheet" href="assets/css/learning_workspace.css?v=<?= filemtime(__DIR__ . '/../../assets/css/learning_workspace.css') ?>">
+<div class="sa-module-page learn-page online-classes-page-wrap">
     <?php if (!empty($flash_text)): ?>
     <script nonce="<?= CSP_NONCE; ?>">
     if (typeof window.showToast === 'function') {
@@ -22,9 +23,14 @@ require_once __DIR__ . '/../layout/page_header.php';
     </script>
     <?php endif; ?>
 
-    <?php ob_start(); ?>
+    <header class="learn-head">
+        <div><h2>Online classes</h2><p>Schedule live sessions and manage meeting links.</p></div>
+        <button type="button" class="btn btn-primary" id="btnFloatingAddOnlineClass"><i class="fas fa-plus" aria-hidden="true"></i> Schedule class</button>
+    </header>
+    <section class="learn-register">
+        <h3><i class="fas fa-video" aria-hidden="true"></i>Class schedule <span><?= (int)$total_records ?></span></h3>
     <div class="online-classes-controls-row">
-            <select id="filterClass" class="pro-filter-select shadow-none" style="width: 140px; min-width: 140px;">
+            <select id="filterClass" aria-label="Class" class="pro-filter-select shadow-none" style="width: 140px; min-width: 140px;">
                 <option value="">All Classes</option>
                 <?php foreach ($classes as $c): ?>
                     <option value="<?php echo htmlspecialchars($c); ?>" <?php echo $class_filter === $c ? 'selected' : ''; ?>>
@@ -41,7 +47,7 @@ require_once __DIR__ . '/../layout/page_header.php';
             </select>
 
             <?php if (!$is_restricted_role || count($user_tech_ids) > 1): ?>
-                <select id="filterDeptTech" class="pro-filter-select shadow-none" style="width: 180px; min-width: 180px;">
+                <select id="filterDeptTech" aria-label="Program" class="pro-filter-select shadow-none" style="width: 180px; min-width: 180px;">
                     <option value=""><?php echo ($is_restricted_role && count($user_tech_ids) > 1) ? 'My Technologies' : 'All Programs'; ?></option>
                     <?php foreach ($departments as $dept): 
                         if ($is_restricted_role) {
@@ -70,27 +76,12 @@ require_once __DIR__ . '/../layout/page_header.php';
 
             <div class="pro-search-box">
                 <i class="fas fa-search pro-search-icon"></i>
-                <input type="text" id="searchInput" class="form-control pro-search-input shadow-none" placeholder="Search classes...">
+                <input type="text" id="searchInput" aria-label="Search online classes" class="form-control pro-search-input shadow-none" placeholder="Search classes..." value="<?= htmlspecialchars($search_filter, ENT_QUOTES, 'UTF-8') ?>">
                 <button type="button" class="btn-search-clear" style="display:none;" aria-label="Clear search"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display:block;pointer-events:none;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
             </div>
     </div>
-    <?php
-    $onlineClassesHeaderActions = ob_get_clean();
-    renderPageHeader([
-        'icon' => 'fas fa-video',
-        'title' => 'Online Classes',
-        'subtitle' => 'Schedule and manage virtual learning sessions',
-        'actions' => $onlineClassesHeaderActions,
-    ]);
-    ?>
-
-    <!-- Classes List Table Partial -->
-    <?php include(__DIR__ . '/list_table.php'); ?>
-
-    <!-- Floating Action Button -->
-    <button class="floating-add-btn shadow-lg" id="btnFloatingAddOnlineClass" title="Schedule Online Class">
-        <i class="fas fa-plus"></i>
-    </button>
+        <?php include __DIR__ . '/list_table.php'; ?>
+    </section>
 </div>
 
 <!-- Schedule Modal Partial -->

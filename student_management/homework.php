@@ -197,7 +197,8 @@ $departments = $homeworkService->getDepartmentsWithPrograms();
 $all_subjects = $homeworkService->getAllSubjects();
 
 
-$homework_data = $homeworkService->getHomeworkList($page, $limit, $class_filter, $f_tech, $f_dept, $user_tech_ids, $is_restricted_role, $section_filter);
+$search_filter = trim((string)($_GET['search'] ?? ''));
+$homework_data = $homeworkService->getHomeworkList($page, $limit, $class_filter, $f_tech, $f_dept, $user_tech_ids, $is_restricted_role, $section_filter, $search_filter);
 $homework_list = $homework_data['items'];
 $total_records = $homework_data['total_records'];
 $total_pages = $homework_data['total_pages'];
