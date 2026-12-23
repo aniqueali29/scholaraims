@@ -36,18 +36,13 @@ foreach (array_keys($shiftCodes) as $shiftKey) {
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?= file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
 <link rel="stylesheet" href="assets/css/roll_number_settings.css?v=<?= file_exists('assets/css/roll_number_settings.css') ? filemtime('assets/css/roll_number_settings.css') : time(); ?>">
 
-<div class="rn-page-wrap">
+<div class="sa-module-page academic-workspace rn-page-wrap">
     <!-- Canonical ScholarAIMS Page Header -->
     <?php
     renderPageHeader([
-        'icon' => 'ti ti-number',
-        'title' => 'Roll Number & Shift',
+        'icon' => '',
+        'title' => 'Roll numbers & shifts',
         'subtitle' => 'Manage academic shifts and choose how new roll numbers are generated.',
-        'breadcrumb' => [
-            ['label' => 'Dashboard', 'html' => '<a href="dashboard_home.php" class="text-decoration-none text-muted">Dashboard</a>'],
-            ['label' => 'Academic', 'html' => '<span class="text-muted">Academic</span>'],
-            ['label' => 'Roll Number & Shift']
-        ]
     ]);
     ?>
 

@@ -30,12 +30,12 @@
       '</article>';
     }
 
-    return '<div class="sa-module-page alumni-page sa-alumni-loader" role="status" aria-live="polite" aria-label="Loading Alumni Directory">' +
+    return '<div class="sa-module-page alumni-page sa-alumni-loader academic-placeholder" role="status" aria-live="polite" aria-label="Loading Alumni Directory">' +
       '<div class="sa-alumni-loader-header"><div>' + block('is-title') + block('is-subtitle') + '</div><div class="sa-alumni-loader-header-actions">' + block('is-toggle') + block('is-export') + '</div></div>' +
       '<section class="sa-alumni-loader-kpis">' +
         ('<article><span class="sa-alumni-loader-icon"></span><div>' + block('is-label') + block('is-value') + '</div></article>').repeat(4) +
       '</section>' +
-      '<div class="sa-alumni-loader-filters">' + block('is-filter').repeat(7) + block('is-search') + block('is-button') + block('is-button') + '</div>' +
+      '<div class="sa-alumni-loader-filters">' + block('is-search') + '<div class="sa-alumni-loader-actions">' + block('is-button').repeat(2) + '</div><div class="sa-alumni-loader-selects">' + block('is-filter').repeat(7) + '</div>' + '</div>' +
       '<div class="sa-alumni-loader-directory-head"><div>' + block('is-section-title') + block('is-short') + '</div>' + block('is-range') + '</div>' +
       '<div class="sa-alumni-loader-results' + listClass + '">' +
         '<div class="sa-alumni-loader-list-head">' + block().repeat(7) + '</div>' +
@@ -195,8 +195,14 @@
       '<span class="visually-hidden">Loading SBTE technology summary...</span></div>';
   }
 
-  function admissionStudentsLoader() {
+  function studentRosterLoader(academic = false) {
     const row = '<div class="adm-placeholder-row">' + block('is-avatar') + block().repeat(5) + '</div>';
+    if (academic) {
+      return '<div class="sa-module-page adm-roster-loader academic-placeholder" role="status" aria-label="Loading students">' +
+        registrationToolHeaderLoader(1, false) +
+        '<section class="adm-placeholder-filters">' + block('is-search') + block('is-field').repeat(8) + '</section>' +
+        admissionStages(4) + '<section class="adm-placeholder-register">' + block('is-heading') + row.repeat(8) + '</section></div>';
+    }
     return '<div class="sa-module-page adm-roster-loader" role="status" aria-label="Loading admission students">' +
       registrationToolHeaderLoader(1, false) +
       '<section class="adm-placeholder-filters">' + block('is-field').repeat(10) + '</section>' +
@@ -284,7 +290,7 @@
   function classesLoader() {
     var sectionChip = '<span class="sa-classes-loader-chip">' + block('is-name') + block('is-short') + '</span>';
     var card = '<article class="sa-classes-loader-card"><header>' + block('is-icon') + '<div>' + block('is-name') + block('is-short') + '</div>' + block('is-action') + '</header><div class="sa-classes-loader-chips">' + sectionChip.repeat(3) + '</div></article>';
-    return '<div class="sa-module-page sa-classes-loader" role="status" aria-live="polite" aria-label="Loading Classes and Sections">' +
+    return '<div class="sa-module-page sa-classes-loader academic-placeholder" role="status" aria-live="polite" aria-label="Loading Classes and Sections">' +
       '<div class="sa-classes-loader-header"><div>' + block('is-title') + block('is-subtitle') + '</div>' + block('is-action') + '</div>' +
       '<div class="sa-classes-loader-kpis">' + ('<article>' + block('is-icon') + '<div>' + block('is-value') + block('is-label') + '</div></article>').repeat(4) + '</div>' +
       '<section class="sa-classes-loader-map"><div class="sa-classes-loader-map-head"><div>' + block('is-icon') + '<span>' + block('is-section-title') + block('is-context') + '</span></div>' + block('is-pill') + '</div><div class="sa-classes-loader-grid">' + card.repeat(4) + '</div></section>' +
@@ -293,8 +299,8 @@
 
   function subjectsLoader() {
     var card = '<article class="sa-subjects-loader-card">' + block('is-icon') + '<div>' + block('is-name') + '<div>' + block('is-pill') + block('is-pill') + '</div>' + block('is-context') + '</div>' + block('is-action') + '</article>';
-    return '<div class="sa-module-page sa-subjects-loader" role="status" aria-live="polite" aria-label="Loading Academic Subjects">' +
-      '<div class="sa-subjects-loader-header"><div>' + block('is-title') + block('is-subtitle') + '</div>' + block('is-action') + '</div>' +
+    return '<div class="sa-module-page sa-subjects-loader academic-placeholder" role="status" aria-live="polite" aria-label="Loading Academic Subjects">' +
+      '<div class="sa-subjects-loader-header"><div>' + block('is-title') + block('is-subtitle') + '</div>' + block('is-action').repeat(2) + '</div>' +
       '<div class="sa-subjects-loader-kpis">' + ('<article>' + block('is-icon') + '<div>' + block('is-value') + block('is-label') + '</div></article>').repeat(4) + '</div>' +
       '<section class="sa-subjects-loader-panel"><div class="sa-subjects-loader-panel-head"><div>' + block('is-section-title') + block('is-context') + '</div>' + block('is-search') + '</div><div class="sa-subjects-loader-filters">' + block('is-control').repeat(5) + '</div><div class="sa-subjects-loader-results">' + block('is-context') + block('is-toggle') + '</div><div class="sa-subjects-loader-grid">' + card.repeat(6) + '</div></section>' +
       '<span class="visually-hidden">Loading subject catalog...</span></div>';
@@ -308,10 +314,11 @@
       content = '<section class="sa-timetable-loader-heatmap"><div class="sa-timetable-loader-heatmap-head">' + block('is-section-title') + '</div><div class="sa-timetable-loader-heatmap-grid">' + block().repeat(65) + '</div></section>';
     } else {
       var day = '<article class="sa-timetable-loader-day"><header>' + block('is-name') + '</header>' + ('<div>' + block('is-pill') + block('is-name') + block('is-short') + '</div>').repeat(3) + '</article>';
-      content = '<div class="sa-timetable-loader-mobile-tabs">' + block('is-tab').repeat(6) + '</div><div class="sa-timetable-loader-grid">' + day.repeat(6) + '</div>';
+      content = '<div class="sa-timetable-loader-mobile-tabs">' + block('is-tab').repeat(7) + '</div><div class="sa-timetable-loader-grid">' + day.repeat(7) + '</div>';
     }
-    return '<div class="sa-module-page sa-timetable-loader" role="status" aria-live="polite" aria-label="Loading Timetable">' +
-      '<div class="sa-timetable-loader-header"><div>' + block('is-title') + block('is-subtitle') + '</div><div class="sa-timetable-loader-controls">' + block('is-toggle') + block('is-control').repeat(3) + block('is-action').repeat(2) + '</div></div>' + content +
+    return '<div class="sa-module-page sa-timetable-loader academic-placeholder" role="status" aria-live="polite" aria-label="Loading Timetable">' +
+      '<div class="sa-timetable-loader-header"><div>' + block('is-title') + block('is-subtitle') + '</div></div><div class="sa-timetable-loader-controls">' + block('is-toggle') + block('is-action') +
+      '<div class="sa-timetable-loader-fields">' + block('is-control').repeat(view === 'class' ? 4 : 2) + '</div></div>' + content +
       '<span class="visually-hidden">Loading timetable...</span></div>';
   }
 
@@ -397,8 +404,10 @@
   function approvalsLoader() {
     var row = '<div class="sa-approvals-loader-row"><div>' + block('is-name') + block('is-short') + '</div><div>' + block('is-name') + block('is-short') + '</div>' + block('is-pill') + '<div>' + block('is-name') + block('is-short') + '</div><div>' + block('is-name') + block('is-short') + '</div>' + block('is-pill') + block('is-pill') + block('is-action') + '</div>';
     return '<div class="sa-module-page sa-approvals-loader" role="status" aria-live="polite" aria-label="Loading My Approvals">' +
-      '<div class="sa-approvals-loader-header"><div>' + block('is-title') + block('is-subtitle') + '</div><div>' + block('is-summary').repeat(2) + '</div></div>' +
-      '<section class="sa-approvals-loader-panel"><div class="sa-approvals-loader-toolbar"><div>' + block('is-tab').repeat(5) + '</div>' + block('is-search') + '</div>' +
+      '<div class="sa-approvals-loader-header"><div>' + block('is-title') + block('is-subtitle') + '</div></div>' +
+      '<div class="sa-approvals-loader-tabs">' + block('is-tab').repeat(5) + '</div>' +
+      '<section class="sa-approvals-loader-panel"><div class="sa-approvals-loader-toolbar"><div>' +
+      block('is-icon') + block('is-heading') + '</div>' + block('is-search') + '</div>' +
       '<div class="sa-approvals-loader-table-head">' + block().repeat(8) + '</div>' + row.repeat(6) + '</section>' +
       '<span class="visually-hidden">Loading approval queue...</span></div>';
   }
@@ -469,9 +478,9 @@
 
   function rollNumberSettingsLoader() {
     var field = '<div>' + block('is-label') + block('is-control') + '</div>';
-    return '<div class="sa-module-page sa-roll-settings-loader" role="status" aria-live="polite" aria-label="Loading Roll Number & Shift">' +
-      registrationToolHeaderLoader(0) +
-      '<nav class="sa-roll-settings-loader-tabs">' + block('is-tab').repeat(3) + '</nav>' +
+    return '<div class="sa-module-page sa-roll-settings-loader academic-placeholder" role="status" aria-live="polite" aria-label="Loading Roll Number & Shift">' +
+      registrationToolHeaderLoader(0, false) +
+      '<nav class="sa-roll-settings-loader-tabs">' + block('is-tab').repeat(4) + '</nav>' +
       '<div class="sa-roll-settings-loader-grid"><section class="sa-roll-settings-loader-form"><div class="sa-registration-tool-loader-card-head">' + block('is-section-title') + block('is-pill') + '</div>' + field.repeat(2) + '<div class="sa-roll-settings-loader-field-grid">' + field.repeat(3) + '</div>' + block('is-toggle') + block('is-button') + '</section>' +
       '<aside class="sa-roll-settings-loader-preview"><div class="sa-roll-settings-loader-hero">' + block('is-pill') + block('is-roll') + '</div><div class="sa-roll-settings-loader-simulator">' + block('is-section-title') + field.repeat(3) + '<div class="sa-roll-settings-loader-shifts">' + block('is-shift').repeat(3) + '</div></div></aside></div>' +
       '<span class="visually-hidden">Loading roll number settings...</span></div>';
@@ -487,8 +496,8 @@
 
   function idCardBuilderLoader() {
     var field = '<div>' + block('is-label') + block('is-control') + '</div>';
-    return '<div class="sa-module-page sa-id-builder-loader" role="status" aria-live="polite" aria-label="Loading Student ID Card Designer">' +
-      registrationToolHeaderLoader(2) + '<div class="sa-designer-loader-grid"><section class="sa-designer-loader-panel"><nav class="sa-designer-loader-tabs">' + block('is-tab').repeat(4) + '</nav><div class="sa-designer-loader-fields">' + field.repeat(7) + '</div><div class="sa-designer-loader-footer">' + block('is-button') + '</div></section>' +
+    return '<div class="sa-module-page sa-id-builder-loader academic-placeholder" role="status" aria-live="polite" aria-label="Loading Student ID Card Designer">' +
+      registrationToolHeaderLoader(2, false) + '<div class="sa-designer-loader-grid"><section class="sa-designer-loader-panel"><nav class="sa-designer-loader-tabs">' + block('is-tab').repeat(4) + '</nav><div class="sa-designer-loader-fields">' + field.repeat(7) + '</div><div class="sa-designer-loader-footer">' + block('is-button') + '</div></section>' +
       '<aside class="sa-designer-loader-preview"><div class="sa-designer-loader-toolbar">' + block('is-pill') + block('is-tools') + '</div><div class="sa-id-builder-loader-cards"><div>' + block('is-photo') + block('is-heading') + block('is-line').repeat(4) + '</div><div>' + block('is-heading') + block('is-line').repeat(6) + '</div></div></aside></div>' +
       '<section class="sa-id-builder-loader-batch"><div>' + block('is-section-title') + block('is-context') + '</div><div>' + block('is-control') + block('is-control') + block('is-button') + '</div></section>' +
       '<span class="visually-hidden">Loading student ID card designer...</span></div>';
@@ -496,8 +505,8 @@
 
   function qrGeneratorLoader() {
     var controlCard = '<section class="sa-qr-loader-control-card"><div class="sa-registration-tool-loader-card-head">' + block('is-section-title') + block('is-pill') + '</div><div class="sa-qr-loader-fields">' + ('<div>' + block('is-label') + block('is-control') + '</div>').repeat(4) + '</div></section>';
-    return '<div class="sa-module-page sa-qr-generator-loader" role="status" aria-live="polite" aria-label="Loading Bulk QR Generator">' +
-      registrationToolHeaderLoader(2) + '<div class="sa-qr-generator-loader-grid"><div>' + controlCard.repeat(3) + '</div><aside class="sa-qr-generator-loader-canvas"><div class="sa-designer-loader-toolbar">' + block('is-pill').repeat(3) + block('is-tools') + '</div><div class="sa-qr-generator-loader-sheet">' + block('is-qr').repeat(30) + '</div></aside></div>' +
+    return '<div class="sa-module-page sa-qr-generator-loader academic-placeholder" role="status" aria-live="polite" aria-label="Loading Bulk QR Generator">' +
+      registrationToolHeaderLoader(2, false) + '<div class="sa-qr-generator-loader-grid"><div>' + controlCard.repeat(3) + '</div><aside class="sa-qr-generator-loader-canvas"><div class="sa-designer-loader-toolbar">' + block('is-pill').repeat(3) + block('is-tools') + '</div><div class="sa-qr-generator-loader-sheet">' + block('is-qr').repeat(30) + '</div></aside></div>' +
       '<span class="visually-hidden">Loading bulk QR generator...</span></div>';
   }
 
@@ -508,12 +517,13 @@
       '<div class="sa-departments-loader-years">' + block('is-year').repeat(3) + '</div>' +
       block('is-intake') + block('is-progress') + block('is-seats') + block('is-available') +
       '</div>' + block('is-menu') + '</article>';
-    return '<div class="sa-module-page sa-departments-loader" role="status" aria-live="polite" aria-label="Loading Academic Programs">' +
+    return '<div class="sa-module-page sa-departments-loader academic-placeholder" role="status" aria-live="polite" aria-label="Loading Academic Programs">' +
       '<div class="sa-departments-loader-header"><div>' + block('is-title') + block('is-subtitle') + '</div>' + block('is-action') + '</div>' +
       '<section class="sa-departments-loader-kpis">' + metric.repeat(8) + '</section>' +
       '<div class="sa-departments-loader-directory"><div class="sa-departments-loader-tools">' +
-      block('is-title') + block('is-summary') + block('is-search') + block('is-select').repeat(2) +
-      block('is-count') + block('is-views') + '</div>' +
+      '<div>' + block('is-title') + block('is-summary') + '</div>' + block('is-search') +
+      '<div class="sa-departments-loader-fields">' + block('is-select').repeat(2) + '</div>' +
+      '<div class="sa-departments-loader-results">' + block('is-count') + block('is-views') + '</div></div>' +
       '<section class="sa-departments-loader-group"><header>' + block('is-icon') + '<div>' +
       block('is-section-title') + block('is-context') + '</div>' + block('is-menu') + '</header>' +
       '<div class="sa-departments-loader-programs">' + program.repeat(12) + '</div></section></div>' +
@@ -817,8 +827,9 @@
       if (!target) return false;
       const name = cleanModuleName(moduleUrl);
       const params = new URLSearchParams(String(moduleUrl).split('?')[1] || '');
-      const admissionRoster = name === 'students' && (params.get('context') || params.get('group')) === 'admission';
-      const loader = admissionRoster ? admissionStudentsLoader : loaders[name];
+      const context = params.get('context') || params.get('group') || 'academic';
+      const loader = name === 'students' && ['academic', 'admission'].includes(context)
+        ? () => studentRosterLoader(context === 'academic') : loaders[name];
       if (typeof loader !== 'function') return false;
       target.innerHTML = loader(moduleUrl);
       target.setAttribute('aria-busy', 'true');

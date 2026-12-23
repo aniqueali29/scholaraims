@@ -1,6 +1,6 @@
 /* Keep paired input-group edges joined and leave switches and file pickers alone. */
 body :is(.admission-dashboard-toolbar, [data-provisional-admission], .finance-dashboard-unified, .modal.setup-container, #addClassModal, #academicRiskModal, .sa-module-page:is(
-    .learn-page, .adm-workspace, .att-workspace, .comm-page, .lib-space, .finance-workspace,
+    .academic-workspace, .learn-page, .adm-workspace, .att-workspace, .comm-page, .lib-space, .finance-workspace,
     .staff-directory, .role-directory, .module-directory, .sc-container, .pm-workspace,
     .iprofile-wrap, .audit-page-wrap, .backup-page, .security-center, .license-status-page,
     .examination-roster, .sbte-report-page, .ap, .admit-builder-wrap, .admission-builder, .admissions-container,

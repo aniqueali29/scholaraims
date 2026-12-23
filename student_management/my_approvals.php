@@ -46,17 +46,14 @@ $tabUrl = static function (string $targetTab) use ($search): string {
     return $search === '' ? $url : $url . '&q=' . rawurlencode($search);
 };
 
-ob_start();
+$queueTitle = match ($tab) {
+    'assignment_required' => 'Requests needing an approver',
+    'approved' => 'Approved requests',
+    'rejected' => 'Rejected requests',
+    'all' => 'All requests',
+    default => 'Pending requests',
+};
 ?>
-<div class="approval-header-actions" aria-label="Approval queue summary">
-    <?php if ($canManageAssignments && !empty($counts['assignment_required'])): ?>
-        <a href="<?= $h($tabUrl('assignment_required')) ?>" data-module="<?= $h($tabUrl('assignment_required')) ?>" class="approval-summary-pill approval-summary-warning">
-            <i class="fas fa-triangle-exclamation" aria-hidden="true"></i><span><strong><?= (int)$counts['assignment_required'] ?></strong> need assignment</span>
-        </a>
-    <?php endif; ?>
-    <span class="approval-summary-pill"><i class="fas fa-clock" aria-hidden="true"></i><span><strong><?= (int)$counts['pending'] ?></strong> pending</span></span>
-</div>
-<?php $headerActions = ob_get_clean(); ?>
 
 <?php if (!$isAjax): ?>
 <!DOCTYPE html>
@@ -83,56 +80,66 @@ ob_start();
 
 <div class="sa-module-page approvals-page">
     <?php renderPageHeader([
-        'icon' => 'fas fa-clipboard-check',
-        'title' => 'My Approvals',
-        'subtitle' => 'Review fee-concession requests assigned to your account.',
-        'actions' => $headerActions,
+        'icon' => '',
+        'title' => 'My approvals',
+        'subtitle' => 'Review fee concession requests and track decisions.',
     ]); ?>
 
-    <section class="sa-card approval-card" aria-labelledby="approvalQueueTitle">
-        <h3 id="approvalQueueTitle" class="visually-hidden">Approval queue</h3>
-        <div class="approval-toolbar">
-            <nav class="approval-tabs" aria-label="Approval status">
-                <a class="approval-tab <?= $tab === 'pending' ? 'active' : '' ?>" href="<?= $h($tabUrl('pending')) ?>" data-module="<?= $h($tabUrl('pending')) ?>" <?= $tab === 'pending' ? 'aria-current="page"' : '' ?>>Pending <span><?= (int)$counts['pending'] ?></span></a>
-                <?php if ($canManageAssignments): ?>
-                    <a class="approval-tab <?= $tab === 'assignment_required' ? 'active' : '' ?>" href="<?= $h($tabUrl('assignment_required')) ?>" data-module="<?= $h($tabUrl('assignment_required')) ?>" <?= $tab === 'assignment_required' ? 'aria-current="page"' : '' ?>>Assignment Required <span class="approval-count-warning"><?= (int)$counts['assignment_required'] ?></span></a>
-                <?php endif; ?>
-                <a class="approval-tab <?= $tab === 'approved' ? 'active' : '' ?>" href="<?= $h($tabUrl('approved')) ?>" data-module="<?= $h($tabUrl('approved')) ?>" <?= $tab === 'approved' ? 'aria-current="page"' : '' ?>>Approved <span><?= (int)$counts['approved'] ?></span></a>
-                <a class="approval-tab <?= $tab === 'rejected' ? 'active' : '' ?>" href="<?= $h($tabUrl('rejected')) ?>" data-module="<?= $h($tabUrl('rejected')) ?>" <?= $tab === 'rejected' ? 'aria-current="page"' : '' ?>>Rejected <span><?= (int)$counts['rejected'] ?></span></a>
-                <a class="approval-tab <?= $tab === 'all' ? 'active' : '' ?>" href="<?= $h($tabUrl('all')) ?>" data-module="<?= $h($tabUrl('all')) ?>" <?= $tab === 'all' ? 'aria-current="page"' : '' ?>>All <span><?= (int)$counts['total'] ?></span></a>
-            </nav>
+    <nav class="approval-tabs" aria-label="Approval status">
+        <a class="approval-tab <?= $tab === 'pending' ? 'active' : '' ?>" href="<?= $h($tabUrl('pending')) ?>" data-module="<?= $h($tabUrl('pending')) ?>" <?= $tab === 'pending' ? 'aria-current="page"' : '' ?>>Pending <span><?= (int)$counts['pending'] ?></span></a>
+        <?php if ($canManageAssignments): ?>
+            <a class="approval-tab <?= $tab === 'assignment_required' ? 'active' : '' ?>" href="<?= $h($tabUrl('assignment_required')) ?>" data-module="<?= $h($tabUrl('assignment_required')) ?>" <?= $tab === 'assignment_required' ? 'aria-current="page"' : '' ?>>Assignment Required <span class="approval-count-warning"><?= (int)$counts['assignment_required'] ?></span></a>
+        <?php endif; ?>
+        <a class="approval-tab <?= $tab === 'approved' ? 'active' : '' ?>" href="<?= $h($tabUrl('approved')) ?>" data-module="<?= $h($tabUrl('approved')) ?>" <?= $tab === 'approved' ? 'aria-current="page"' : '' ?>>Approved <span><?= (int)$counts['approved'] ?></span></a>
+        <a class="approval-tab <?= $tab === 'rejected' ? 'active' : '' ?>" href="<?= $h($tabUrl('rejected')) ?>" data-module="<?= $h($tabUrl('rejected')) ?>" <?= $tab === 'rejected' ? 'aria-current="page"' : '' ?>>Rejected <span><?= (int)$counts['rejected'] ?></span></a>
+        <a class="approval-tab <?= $tab === 'all' ? 'active' : '' ?>" href="<?= $h($tabUrl('all')) ?>" data-module="<?= $h($tabUrl('all')) ?>" <?= $tab === 'all' ? 'aria-current="page"' : '' ?>>All <span><?= (int)$counts['total'] ?></span></a>
+    </nav>
 
+    <section class="approval-card" aria-labelledby="approvalQueueTitle">
+        <div class="approval-toolbar">
+            <h2 id="approvalQueueTitle"><i class="fas fa-clipboard-check" aria-hidden="true"></i><?= $h($queueTitle) ?></h2>
             <form method="get" action="my_approvals.php" class="approval-search" role="search">
                 <input type="hidden" name="tab" value="<?= $h($tab) ?>">
-                <i class="fas fa-search" aria-hidden="true"></i>
+                <button class="approval-submit" type="submit" aria-label="Search"><i class="fas fa-search" aria-hidden="true"></i></button>
                 <label class="visually-hidden" for="approvalSearch">Search approvals</label>
                 <input id="approvalSearch" type="text" name="q" placeholder="Search student, roll or reference" value="<?= $h($search) ?>">
                 <?php if ($search !== ''): ?><a href="my_approvals.php?tab=<?= $h($tab) ?>" data-module="my_approvals.php?tab=<?= $h($tab) ?>" class="approval-search-clear" aria-label="Clear search"><i class="fas fa-times" aria-hidden="true"></i></a><?php endif; ?>
             </form>
         </div>
 
+        <?php if (empty($requests)): ?>
+            <div class="approval-empty-state" role="status">
+                <span class="approval-empty-icon"><i class="fas <?= $search !== '' ? 'fa-search' : 'fa-inbox' ?>" aria-hidden="true"></i></span>
+                <?php if ($search !== ''): ?>
+                    <h3>No matching requests</h3>
+                    <p>Try a different student name, roll number or reference.</p>
+                    <a href="my_approvals.php?tab=<?= $h($tab) ?>" data-module="my_approvals.php?tab=<?= $h($tab) ?>">Clear search</a>
+                <?php else: ?>
+                    <h3><?= $h(match ($tab) {
+                        'pending' => 'No requests waiting for review',
+                        'assignment_required' => 'No requests need assignment',
+                        'all' => 'No requests yet',
+                        default => 'No ' . $tab . ' requests yet',
+                    }) ?></h3>
+                    <p><?= $tab === 'assignment_required' ? 'Requests without an eligible approver will appear here.' : 'Fee concession requests assigned to you will appear here.' ?></p>
+                <?php endif; ?>
+            </div>
+        <?php else: ?>
         <div class="table-responsive">
             <table class="sa-table approval-table">
                 <thead><tr><th>Request</th><th>Student</th><th>Concession</th><th>Reason / office order</th><th>Requested by</th><th>Assignment</th><th>Status</th><th class="text-end">Action</th></tr></thead>
                 <tbody>
-                <?php if (empty($requests)): ?>
-                    <tr><td colspan="8" class="approval-empty-cell"><div class="approval-empty-state">
-                        <span class="approval-empty-icon"><i class="fas fa-clipboard-check" aria-hidden="true"></i></span>
-                        <h4>No <?= $tab === 'assignment_required' ? 'unassigned' : ($tab !== 'all' ? $h($tab) : '') ?> approvals found</h4>
-                        <p><?= $tab === 'assignment_required' ? 'Every active request currently has an eligible approver.' : 'Concession requests assigned to your account will appear here.' ?></p>
-                    </div></td></tr>
-                <?php else: ?>
                     <?php foreach ($requests as $row):
                         $caseState = (string)$row['status'];
                         $myStatus = (string)($row['assignment_status'] ?? 'pending');
                     ?>
                     <tr>
-                        <td><strong class="approval-reference"><?= $h($row['authority_reference']) ?></strong></td>
-                        <td><strong><?= $h($row['student_name']) ?></strong><small><?= $h($row['provisional_reference'] ?: $row['roll_no']) ?></small><small><?= $h($row['technology_name'] ?: $row['class_name']) ?></small></td>
-                        <td><span class="approval-badge approval-badge-primary"><?= $h($concessionName($row['requested_concession_type'])) ?></span><small><?= $h($scopeLabel($row)) ?></small></td>
-                        <td><span><?= $h($row['reason']) ?></span><?php if (!empty($row['external_reference'])): ?><small>Order: <?= $h($row['external_reference']) ?></small><?php endif; ?></td>
-                        <td><span><?= $h($row['requested_by_name'] ?: 'System user') ?></span><small><?= $h(date('M d, Y h:i A', strtotime((string)$row['requested_at']))) ?></small></td>
-                        <td>
+                        <td data-label="Request"><strong class="approval-reference"><?= $h($row['authority_reference']) ?></strong></td>
+                        <td data-label="Student"><strong><?= $h($row['student_name']) ?></strong><small><?= $h($row['provisional_reference'] ?: $row['roll_no']) ?></small><small><?= $h($row['technology_name'] ?: $row['class_name']) ?></small></td>
+                        <td data-label="Concession"><span class="approval-badge approval-badge-primary"><?= $h($concessionName($row['requested_concession_type'])) ?></span><small><?= $h($scopeLabel($row)) ?></small></td>
+                        <td data-label="Reason / office order"><span><?= $h($row['reason']) ?></span><?php if (!empty($row['external_reference'])): ?><small>Order: <?= $h($row['external_reference']) ?></small><?php endif; ?></td>
+                        <td data-label="Requested by"><span><?= $h($row['requested_by_name'] ?: 'System user') ?></span><small><?= $h(date('M d, Y h:i A', strtotime((string)$row['requested_at']))) ?></small></td>
+                        <td data-label="Assignment">
                             <?php if (!empty($row['assignment_required'])): ?>
                                 <span class="approval-badge approval-badge-warning"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> Required</span>
                             <?php else: ?>
@@ -140,14 +147,14 @@ ob_start();
                                 <?php if ($myStatus === 'completed'): ?><small>Decided by you</small><?php elseif ($myStatus === 'closed'): ?><small>Decided by peer</small><?php endif; ?>
                             <?php endif; ?>
                         </td>
-                        <td><span class="approval-badge approval-badge-<?= $caseState === 'approved' ? 'success' : ($caseState === 'rejected' ? 'danger' : 'warning') ?>"><?= $h(ucfirst($caseState)) ?></span></td>
-                        <td class="text-end"><a class="btn <?= !empty($row['assignment_required']) ? 'sa-btn-primary' : 'sa-btn-outline' ?> approval-action" href="<?= $h(getAppBaseUrl()) ?>fee-concession-case?id=<?= (int)$row['id'] ?>" target="_blank" rel="noopener"><i class="fas <?= !empty($row['assignment_required']) ? 'fa-user-plus' : 'fa-file-lines' ?>" aria-hidden="true"></i><?= !empty($row['assignment_required']) ? 'Assign' : 'View file' ?></a></td>
+                        <td data-label="Status"><span class="approval-badge approval-badge-<?= $caseState === 'approved' ? 'success' : ($caseState === 'rejected' ? 'danger' : 'warning') ?>"><?= $h(ucfirst($caseState)) ?></span></td>
+                        <td data-label="Action" class="text-end"><a class="btn <?= !empty($row['assignment_required']) ? 'sa-btn-primary' : 'sa-btn-outline' ?> approval-action" href="<?= $h(getAppBaseUrl()) ?>fee-concession-case?id=<?= (int)$row['id'] ?>" target="_blank" rel="noopener"><i class="fas <?= !empty($row['assignment_required']) ? 'fa-user-plus' : 'fa-file-lines' ?>" aria-hidden="true"></i><?= !empty($row['assignment_required']) ? 'Assign' : 'View file' ?></a></td>
                     </tr>
                     <?php endforeach; ?>
-                <?php endif; ?>
                 </tbody>
             </table>
         </div>
+        <?php endif; ?>
     </section>
 </div>
 

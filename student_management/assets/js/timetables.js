@@ -116,41 +116,6 @@
         }
     };
 
-    function fitSelectsToContent() {
-        const selects = document.querySelectorAll('.school-select');
-        if (!selects.length) return;
-
-        let ruler = document.getElementById('tt-select-ruler');
-        if (!ruler) {
-            ruler = document.createElement('span');
-            ruler.id = 'tt-select-ruler';
-            ruler.style.visibility = 'hidden';
-            ruler.style.position = 'absolute';
-            ruler.style.whiteSpace = 'nowrap';
-            ruler.style.pointerEvents = 'none';
-            ruler.style.top = '-9999px';
-            ruler.style.left = '-9999px';
-            document.body.appendChild(ruler);
-        }
-
-        selects.forEach(select => {
-            const text = select.options[select.selectedIndex]?.text || select.value || '';
-            const style = window.getComputedStyle(select);
-            ruler.style.fontSize = style.fontSize || '13px';
-            ruler.style.fontWeight = style.fontWeight || '600';
-            ruler.style.fontFamily = style.fontFamily || 'inherit';
-            ruler.style.letterSpacing = style.letterSpacing || 'normal';
-            ruler.textContent = text;
-
-            const textWidth = ruler.offsetWidth;
-            const minW = select.name === 'class' ? 82 : (select.name === 'section' ? 118 : 90);
-            const maxW = select.name === 'class' ? 180 : (select.name === 'section' ? 140 : 220);
-            const optimalWidth = Math.max(minW, Math.min(maxW, textWidth + 50));
-            select.style.width = optimalWidth + 'px';
-        });
-    }
-    window.fitTimetableSelects = fitSelectsToContent;
-
     // Modals Handling
     function getSlotModal() {
         var el = document.getElementById('slotModal');
@@ -958,7 +923,6 @@
 
     function initTimetableModule() {
         initSortable();
-        fitSelectsToContent();
     }
 
     if (document.readyState === 'loading') {

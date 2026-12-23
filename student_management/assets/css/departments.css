@@ -701,6 +701,7 @@ body.modal-open {
 #departments-stats-container .ec-metric { min-width: 0; }
 #departments-stats-container .ec-metric strong { font-size: 1.45rem; }
 .program-directory {
+    container-type:inline-size;
     width: 100%;
     min-width: 0;
     padding: clamp(12px, 2vw, 25px);
@@ -710,13 +711,37 @@ body.modal-open {
 }
 .program-directory .program-tools {
     display: grid;
-    grid-template-columns: minmax(0,1fr);
-    gap: 14px;
-    margin-bottom: 24px;
+    grid-template-columns: minmax(0,1fr) minmax(390px,.9fr);
+    grid-template-areas: "heading results" "search filters";
+    align-items: center;
+    gap: 16px 12px;
+    margin-bottom: 20px;
     color: #64748b;
     font-size: .78rem;
 }
-.program-search { position: relative; }
+#programDirectoryTitle { font-size:1.05rem; letter-spacing:-.015em; }
+.program-tools > div:first-child { grid-area:heading; }
+.program-search { position:relative; grid-area:search; }
+.program-filters { grid-area:filters; }
+.program-results { grid-area:results; justify-content:flex-end; }
+.program-results .program-views { margin-left:6px; border-radius:12px; }
+.program-results .program-views button { width:36px; height:32px; border-radius:9px; }
+@container (max-width: 760px) {
+    .program-directory .program-tools {
+        grid-template-columns:repeat(2,minmax(0,1fr));
+        grid-template-areas:"heading results" "search search" "filters filters";
+        gap:12px;
+    }
+}
+@container (max-width: 560px) {
+    .program-directory .program-tools {
+        grid-template-columns:minmax(0,1fr);
+        grid-template-areas:"heading" "search" "filters" "results";
+    }
+    .program-tools .program-filters { grid-template-columns:minmax(0,1fr); }
+    .program-tools .program-results { justify-content:flex-start; }
+    .program-results .program-views { margin-left:auto; }
+}
 .program-search > i { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: #94a3b8; pointer-events: none; }
 .program-filters { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
 .program-directory .program-tools :is(input,select) {

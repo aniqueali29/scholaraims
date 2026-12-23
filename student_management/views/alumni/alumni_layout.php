@@ -8,7 +8,7 @@ $alumniJsFile = __DIR__ . '/../../assets/js/alumni.js';
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?= getAssetVersion() ?>">
 <link rel="stylesheet" href="assets/css/alumni.css?v=<?= file_exists($alumniCssFile) ? filemtime($alumniCssFile) : getAssetVersion() ?>">
 
-<div class="sa-module-page alumni-page" id="alumniPage">
+<div class="sa-module-page academic-workspace alumni-page" id="alumniPage">
     <?php ob_start(); ?>
         <div class="btn-group alumni-layout-toggle shadow-sm" role="group" aria-label="Alumni layout">
             <button type="button" class="btn btn-outline-primary active" data-alumni-layout="card" aria-pressed="true" title="Card view">
@@ -30,9 +30,9 @@ $alumniJsFile = __DIR__ . '/../../assets/js/alumni.js';
     <?php
     $alumniHeaderActions = ob_get_clean();
     renderPageHeader([
-        'icon' => 'fas fa-user-graduate',
-        'title' => 'Alumni Directory',
-        'subtitle' => 'Completed awards, direct-entry graduates, and re-admitted alumni',
+        'icon' => '',
+        'title' => 'Alumni directory',
+        'subtitle' => 'Find graduates, check completed awards and review readmissions.',
         'actions' => $alumniHeaderActions,
     ]);
     ?>
