@@ -386,11 +386,11 @@
                 content += `
                 <section class="review-content-block">
                     <h6>Submitted attachment</h6>
-                    <a href="${fileUrl}" download target="_blank" rel="noopener" class="review-attachment-card">
+                    <a href="${fileUrl}&amp;download=1" download target="_blank" rel="noopener" class="review-attachment-card">
                         <span class="review-attachment-icon"><i class="fas fa-file-download" aria-hidden="true"></i></span>
                         <div class="review-attachment-copy">
                             <strong>Download submission</strong>
-                            <span>${ext.toUpperCase()} file</span>
+                            <span>${escapeHtml(ext.toUpperCase())} file</span>
                         </div>
                         <span class="review-download-icon" aria-hidden="true"><i class="fas fa-download"></i></span>
                     </a>

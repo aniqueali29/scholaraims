@@ -78,7 +78,7 @@ function viewAssignment(data) {
             attContainer.innerHTML = `
                 <div class="position-relative overflow-hidden rounded-3 border shadow-sm homework-attachment-thumb">
                     <img src="${fileUrl}" class="w-100 h-100" id="viewAttImg">
-                    <a href="${fileUrl}" class="position-absolute top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center bg-dark bg-opacity-50 opacity-0 hover-opacity-100 text-white text-decoration-none transition-all" download>
+                    <a href="${fileUrl}&amp;download=1" class="position-absolute top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center bg-dark bg-opacity-50 opacity-0 hover-opacity-100 text-white text-decoration-none transition-all" download>
                         <i class="fas fa-download"></i>
                     </a>
                 </div>
@@ -91,7 +91,7 @@ function viewAssignment(data) {
             }
         } else {
             attContainer.innerHTML = `
-                <a href="${fileUrl}" class="d-flex align-items-center p-3 rounded-3 border text-decoration-none text-dark bg-white shadow-sm hover-shadow transition-all homework-file-link" download>
+                <a href="${fileUrl}&amp;download=1" class="d-flex align-items-center p-3 rounded-3 border text-decoration-none text-dark bg-white shadow-sm hover-shadow transition-all homework-file-link" download>
                     <div class="bg-primary bg-opacity-10 text-primary rounded-circle p-2 me-3">
                         <i class="fas fa-file-alt fa-lg"></i>
                     </div>
@@ -114,7 +114,12 @@ function viewAssignment(data) {
 }
 
 function openSubmitModal(data) {
-    document.getElementById('submitHwId').value = data.id;
+    const id = document.getElementById('submitHwId');
+    if (id.value !== String(data.id)) {
+        id.form.reset();
+        updateFileLabel(id.form.querySelector('#fileInput'));
+    }
+    id.value = data.id;
     new bootstrap.Modal(document.getElementById('submitAssignmentModal')).show();
 }
 
@@ -136,7 +141,7 @@ function openSubmitModal(data) {
                 }
 
                 const formData = new FormData(form);
-                formData.append('action', 'submit_assignment');
+                formData.set('action', 'submit_assignment');
 
                 fetch('student_homework.php?ajax=1', {
                     method: 'POST',

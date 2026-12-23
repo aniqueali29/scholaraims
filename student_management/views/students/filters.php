@@ -7,7 +7,10 @@ require_once __DIR__ . '/../layout/page_header.php';
 require_once __DIR__ . '/../layout/responsive_filter_drawer.php';
 ?>
 
-<div class="sa-module-page students-page-wrap<?= !empty($is_examination_context) ? ' examination-roster' : '' ?>">
+<?php if (($students_context ?? '') === 'admission'): ?>
+<link rel="stylesheet" href="assets/css/admission_workspace.css?v=<?= filemtime(__DIR__ . '/../../assets/css/admission_workspace.css') ?>">
+<?php endif; ?>
+<div class="sa-module-page students-page-wrap<?= ($students_context ?? '') === 'admission' ? ' adm-workspace adm-directory' : '' ?><?= !empty($is_examination_context) ? ' examination-roster' : '' ?>">
 
     <?php ob_start(); ?>
         <div class="d-flex align-items-center gap-2">

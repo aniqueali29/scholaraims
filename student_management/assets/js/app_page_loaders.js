@@ -95,7 +95,7 @@
   }
 
   function attendanceRecordsLoader() {
-    return '<div class="sa-module-page sa-attendance-records-loader" role="status" aria-live="polite" aria-label="Loading Subject Attendance Records">' +
+    return '<div class="sa-module-page att-placeholder sa-attendance-records-loader" role="status" aria-live="polite" aria-label="Loading Subject Attendance Records">' +
       '<div class="sa-attendance-records-loader-header"><div>' + block('is-title') + block('is-subtitle') + '</div><div>' + block('is-action') + block('is-action') + '</div></div>' +
       '<div class="sa-attendance-records-loader-kpis">' + ('<article><div>' + block('is-label') + block('is-icon') + '</div>' + block('is-value') + block('is-context') + '</article>').repeat(4) + '</div>' +
       '<div class="sa-attendance-records-loader-workspace"><aside>' + block('is-section-title') + ('<div>' + block('is-label') + block('is-control') + '</div>').repeat(6) + block('is-apply') + '</aside>' +
@@ -156,7 +156,7 @@
   }
 
   function attendanceKioskLoader() {
-    return '<div class="sa-module-page kiosk-page-wrap sa-kiosk-loader" role="status" aria-live="polite" aria-label="Loading Global Attendance Scanning">' +
+    return '<div class="sa-module-page att-placeholder kiosk-page-wrap sa-kiosk-loader" role="status" aria-live="polite" aria-label="Loading card scanning">' +
       '<div class="sa-kiosk-loader-header"><div>' + block('is-title') + block('is-subtitle') + '</div><div>' + block('is-date') + block('is-round').repeat(2) + '</div></div>' +
       '<div class="sa-kiosk-loader-kpis">' + ('<article><div>' + block('is-label') + block('is-icon') + '</div>' + block('is-value') + block('is-context') + '</article>').repeat(4) + '</div>' +
       '<div class="sa-kiosk-loader-workspace"><div><section class="sa-kiosk-loader-scanner">' + block('is-live') + block('is-scan-icon') + block('is-section-title') + block('is-context') + '<div>' + block('is-mode').repeat(3) + '</div></section><section class="sa-kiosk-loader-windows">' + block('is-section-title') + block('is-window').repeat(3) + '</section></div>' +
@@ -165,7 +165,7 @@
   }
 
   function exitAuthorizationsLoader() {
-    return '<div class="sa-module-page exit-auth-page sa-exit-loader" role="status" aria-live="polite" aria-label="Loading Student Exit Authorizations">' +
+    return '<div class="sa-module-page att-placeholder exit-auth-page sa-exit-loader" role="status" aria-live="polite" aria-label="Loading Student Exit Authorizations">' +
       '<div class="sa-exit-loader-header"><div>' + block('is-title') + block('is-subtitle') + '</div>' + block('is-action') + '</div>' +
       '<div class="sa-exit-loader-kpis">' + ('<article><div>' + block('is-label') + block('is-value') + '</div>' + block('is-icon') + block('is-context') + '</article>').repeat(4) + '</div>' +
       '<section class="sa-exit-loader-register"><div class="sa-exit-loader-filters">' + block('is-search') + block('is-filter') + block('is-button') + '</div><div class="sa-exit-loader-table-head">' + block().repeat(6) + '</div>' + ('<div class="sa-exit-loader-row">' + block().repeat(6) + '</div>').repeat(6) + '</section>' +
@@ -195,15 +195,25 @@
       '<span class="visually-hidden">Loading SBTE technology summary...</span></div>';
   }
 
-  function admissionCollectFeesLoader() {
-    return '<div class="sa-module-page finance-container sa-collect-fees-loader" role="status" aria-live="polite" aria-label="Loading Collect Fees">' +
-      '<div class="sa-collect-fees-loader-header"><div>' + block('is-title') + block('is-subtitle') + '</div>' + block('is-action') + '</div>' +
-      '<section class="sa-collect-fees-loader-lookup"><div>' + block('is-label') + block('is-search') + '</div>' + block('is-button') + '</section>' +
-      '<section class="sa-collect-fees-loader-result"><div class="sa-collect-fees-loader-result-head"><div>' + block('is-label') + block('is-student') + block('is-meta') + '</div>' + block('is-print') + '</div>' +
-      '<div class="sa-collect-fees-loader-kpis">' + ('<article>' + block('is-label') + block('is-value') + '</article>').repeat(3) + '</div>' +
-      '<div class="sa-collect-fees-loader-form">' + ('<div>' + block('is-label') + block('is-control') + '</div>').repeat(4) + '<div class="is-wide">' + block('is-label') + block('is-notes') + '</div>' + block('is-submit') + '</div></section>' +
-      '<span class="visually-hidden">Finding fee record...</span></div>';
+  function admissionStudentsLoader() {
+    const row = '<div class="adm-placeholder-row">' + block('is-avatar') + block().repeat(5) + '</div>';
+    return '<div class="sa-module-page adm-roster-loader" role="status" aria-label="Loading admission students">' +
+      registrationToolHeaderLoader(1, false) +
+      '<section class="adm-placeholder-filters">' + block('is-field').repeat(10) + '</section>' +
+      admissionStages(4) + '<section class="adm-placeholder-register">' + block('is-heading') + row.repeat(6) + '</section></div>';
   }
+
+  function admissionStages(count) {
+    return '<div class="adm-placeholder-stages">' +
+      ('<article>' + block('is-avatar') + '<div>' + block('is-total') + block('is-caption') + '</div></article>').repeat(count) + '</div>';
+  }
+
+  function admissionCollectFeesLoader() {
+    return '<div class="sa-module-page sa-collect-fees-loader" role="status" aria-label="Loading fee lookup">' +
+      '<section class="adm-placeholder-search">' + block('is-receipt') + block('is-heading') + block('is-label') +
+      '<div>' + block('is-search') + block('is-button') + '</div>' + block('is-hint') + '</section></div>';
+  }
+
 
   function auditLogsLoader() {
     return '<div class="sa-module-page sa-audit-logs-loader" role="status" aria-live="polite" aria-label="Loading Audit and Security records">' +
@@ -374,9 +384,10 @@
     return '<div class="sa-dashboard-home-loader is-' + view + '" role="status" aria-label="Loading dashboard">' +
       '<div class="dash-banner">' + block('dash-date') + block('dash-heading') + block('dash-caption') + '</div>' +
       '<div class="dash-nav"><div>' + tabs + '</div>' + (view === 'examinations' ? '' : block('dash-button')) + '</div>' +
-      (tools ? '<div class="dash-tools">' + (view === 'library' ? block('dash-label') : '') + block('dash-tool').repeat(tools) + '</div>' : '') +
+      (tools ? '<div class="dash-tools">' + (['library', 'admissions'].includes(view) ? block('dash-label') : '') + block('dash-tool').repeat(tools) + '</div>' : '') +
       (view === 'examinations' ? '' : cards) +
       '<div class="dash-panels">' + panels[view].map(body => '<section>' + block('dash-heading') + body + '</section>').join('') + '</div>' +
+      (view === 'admissions' ? '<div class="dash-panels"><section>' + block('dash-heading') + list + '</section></div>' : '') +
       (view === 'library' ? '<div class="dash-panels"><section>' + block('dash-heading') + chart + '</section></div>' : '') +
       (view === 'examinations' ? '<div class="dash-metrics">' + metric.repeat(6) + '</div>' : '') +
     '</div>';
@@ -396,6 +407,7 @@
     var row = '<div class="sa-intake-loader-row"><div>' + block('is-name') + block('is-short').repeat(2) + '</div><div>' + block('is-name') + block('is-short') + '</div><div>' + block('is-name') + block('is-short') + '</div><div>' + block('is-name') + block('is-pill') + '</div><div>' + block('is-value') + block('is-pill') + '</div><div>' + block('is-name') + block('is-short').repeat(2) + '</div><div>' + block('is-pill') + block('is-short') + '</div>' + block('is-action') + '</div>';
     return '<div class="sa-module-page finance-container sa-intake-loader" role="status" aria-live="polite" aria-label="Loading Admission Intake">' +
       '<div class="sa-intake-loader-header"><div>' + block('is-title') + block('is-subtitle').repeat(2) + '</div><div>' + block('is-action').repeat(3) + '</div></div>' +
+      admissionStages(5) +
       '<section class="sa-intake-loader-panel"><div class="sa-intake-loader-filters">' + field.repeat(10) + '<div class="sa-intake-loader-filter-actions">' + block('is-button').repeat(2) + '</div></div>' +
       '<div class="sa-intake-loader-meta">' + block('is-context').repeat(2) + '</div><div class="sa-intake-loader-table-head">' + block().repeat(8) + '</div>' + row.repeat(6) + '<div class="sa-intake-loader-pagination">' + block('is-context') + block('is-pages') + '</div></section>' +
       '<span class="visually-hidden">Loading admission form vouchers...</span></div>';
@@ -403,7 +415,8 @@
 
   function admissionReportsLoader(moduleUrl) {
     var query = String(moduleUrl || '').split('?')[1] || '';
-    var view = new URLSearchParams(query).get('report_view') || 'funnel';
+    const requested = new URLSearchParams(query).get('report_view');
+    const view = ['workflow', 'comparison'].includes(requested) ? requested : 'funnel';
     var filterCount = view === 'workflow' ? 7 : (view === 'comparison' ? 9 : 6);
     var summaryCount = view === 'comparison' ? 5 : 6;
     var columns = view === 'workflow' ? 7 : (view === 'comparison' ? 7 : 8);
@@ -631,27 +644,26 @@
   function studentLocationsLoader() {
     var field = '<div>' + block('is-label') + block('is-control') + '</div>';
     var row = '<div class="sa-locations-loader-row">' + block('is-control').repeat(4) + block('is-status') + block('is-action') + '</div>';
-    return '<div class="sa-module-page sa-locations-loader" role="status" aria-live="polite" aria-label="Loading Admission Locations">' + registrationToolHeaderLoader(1) + '<section class="sa-locations-loader-card"><div class="sa-locations-loader-card-head">' + block('is-section-title') + block('is-context') + '</div><div class="sa-locations-loader-form">' + field.repeat(4) + block('is-button') + '</div></section><section class="sa-locations-loader-card sa-locations-loader-register"><div class="sa-locations-loader-card-head">' + block('is-section-title') + block('is-pill') + '</div><div class="sa-locations-loader-table-head">' + block().repeat(6) + '</div>' + row.repeat(6) + '</section><span class="visually-hidden">Loading admission locations...</span></div>';
+    return '<div class="sa-module-page sa-locations-loader" role="status" aria-live="polite" aria-label="Loading Admission Locations">' + registrationToolHeaderLoader(1, false) + '<section class="sa-locations-loader-card"><div class="sa-locations-loader-card-head">' + block('is-section-title') + block('is-context') + '</div><div class="sa-locations-loader-form">' + field.repeat(4) + block('is-button') + '</div></section><section class="sa-locations-loader-card sa-locations-loader-register"><div class="sa-locations-loader-card-head">' + block('is-section-title') + block('is-pill') + '</div><div class="sa-locations-loader-table-head">' + block().repeat(6) + '</div>' + row.repeat(6) + '</section><span class="visually-hidden">Loading admission locations...</span></div>';
   }
 
   function subjectAttendanceLoader(moduleUrl) {
     var query = String(moduleUrl || '').split('?')[1] || '';
-    var manualMode = Boolean(new URLSearchParams(query).get('class'));
+    var params = new URLSearchParams(query);
+    var manualMode = ['class','section','schedule_shift','lecture_start'].some(key => !!params.get(key)) || Number(params.get('technology')) > 0;
     var summary = '<aside class="sa-subject-attendance-loader-summary">' + block('is-section-title') + block('is-toggle') + block('is-ring') + '<div>' + ('<article>' + block('is-value') + block('is-label') + '</article>').repeat(5) + '</div>' + block('is-note') + '</aside>';
-    var content;
+    var content = '<section class="sa-subject-attendance-loader-individual">' + block('is-title') + block('is-subtitle') + '<div>' + ('<div>' + block('is-label') + block('is-control') + '</div>').repeat(6) + '</div>' + block('is-search') + '</section>';
     if (manualMode) {
       var student = '<article class="sa-subject-attendance-loader-student"><div>' + block('is-avatar') + '<span>' + block('is-name') + block('is-context') + '</span></div><div>' + block('is-options') + block('is-remark') + '</div></article>';
-      content = '<div class="sa-subject-attendance-loader-filters">' + block('is-control').repeat(4) + '<div>' + block('is-pill').repeat(2) + '</div></div><div class="sa-subject-attendance-loader-roster">' + student.repeat(6) + '</div>';
-    } else {
-      content = '<section class="sa-subject-attendance-loader-individual">' + block('is-title') + block('is-subtitle') + '<div>' + block('is-control').repeat(4) + '</div>' + block('is-search') + '</section>';
+      content += '<div class="sa-subject-attendance-loader-roster">' + student.repeat(6) + '</div>';
     }
-    return '<div class="sa-module-page sa-subject-attendance-loader" role="status" aria-live="polite" aria-label="Loading Subject Attendance"><header class="sa-subject-attendance-loader-header">' + block('is-date') + block('is-action') + '</header><div class="sa-subject-attendance-loader-layout"><main><nav class="sa-subject-attendance-loader-tabs">' + block('is-tab').repeat(3) + '</nav>' + content + '</main>' + summary + '</div><span class="visually-hidden">Loading subject attendance...</span></div>';
+    return '<div class="sa-module-page att-placeholder sa-subject-attendance-loader" role="status" aria-live="polite" aria-label="Loading Subject Attendance"><header class="sa-subject-attendance-loader-header"><div>' + block('is-title') + block('is-subtitle') + '</div>' + block('is-date') + block('is-action') + '</header><div class="sa-subject-attendance-loader-layout"><main><nav class="sa-subject-attendance-loader-tabs">' + block('is-tab').repeat(3) + '</nav>' + content + '</main>' + summary + '</div><span class="visually-hidden">Loading subject attendance...</span></div>';
   }
 
   function dailyScanRecordsLoader() {
     var field = '<div>' + block('is-label') + block('is-control') + '</div>';
     var row = '<div class="sa-daily-records-loader-row">' + block('is-date') + block('is-name') + block('is-mix') + block('is-progress') + block('is-action') + '</div>';
-    return '<div class="sa-module-page sa-daily-records-loader" role="status" aria-live="polite" aria-label="Loading Daily Attendance Records">' + registrationToolHeaderLoader(2) + '<section class="sa-daily-records-loader-kpis">' + ('<article><div>' + block('is-label') + block('is-value') + block('is-context') + '</div>' + block('is-icon') + '</article>').repeat(4) + '</section><div class="sa-daily-records-loader-layout"><aside class="sa-daily-records-loader-filters">' + block('is-section-title') + field.repeat(6) + block('is-button') + '</aside><section class="sa-daily-records-loader-table"><div class="sa-daily-records-loader-toolbar">' + block('is-section-title') + block('is-search') + '</div><div class="sa-daily-records-loader-head">' + block().repeat(5) + '</div>' + row.repeat(7) + '<div class="sa-daily-records-loader-pagination">' + block('is-context') + block('is-pages') + '</div></section></div><span class="visually-hidden">Loading daily scan records...</span></div>';
+    return '<div class="sa-module-page att-placeholder sa-daily-records-loader" role="status" aria-live="polite" aria-label="Loading Daily Attendance Records">' + registrationToolHeaderLoader(2) + '<section class="sa-daily-records-loader-kpis">' + ('<article><div>' + block('is-label') + block('is-value') + block('is-context') + '</div>' + block('is-icon') + '</article>').repeat(4) + '</section><div class="sa-daily-records-loader-layout"><aside class="sa-daily-records-loader-filters">' + block('is-section-title') + field.repeat(6) + block('is-button') + '</aside><section class="sa-daily-records-loader-table"><div class="sa-daily-records-loader-toolbar">' + block('is-section-title') + block('is-search') + '</div><div class="sa-daily-records-loader-head">' + block().repeat(5) + '</div>' + row.repeat(7) + '<div class="sa-daily-records-loader-pagination">' + block('is-context') + block('is-pages') + '</div></section></div><span class="visually-hidden">Loading daily scan records...</span></div>';
   }
 
   function staffManagementLoader() {
@@ -802,7 +814,10 @@
     policyBody,
     show: function (moduleUrl, target) {
       if (!target) return false;
-      var loader = loaders[cleanModuleName(moduleUrl)];
+      const name = cleanModuleName(moduleUrl);
+      const params = new URLSearchParams(String(moduleUrl).split('?')[1] || '');
+      const admissionRoster = name === 'students' && (params.get('context') || params.get('group')) === 'admission';
+      const loader = admissionRoster ? admissionStudentsLoader : loaders[name];
       if (typeof loader !== 'function') return false;
       target.innerHTML = loader(moduleUrl);
       target.setAttribute('aria-busy', 'true');

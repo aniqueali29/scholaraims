@@ -61,7 +61,8 @@ $all_students = $attendanceService->getAllActiveStudents();
 <meta name="csrf-token" content="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
 <input type="hidden" id="att_records_csrf" value="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
 
-<div class="sa-module-page">
+<link rel="stylesheet" href="assets/css/attendance_workspace.css?v=<?= filemtime(__DIR__ . '/assets/css/attendance_workspace.css') ?>">
+<div class="sa-module-page att-workspace">
     <!-- Header Partial -->
     <?php require __DIR__ . '/views/attendance/records/header_filters.php'; ?>
 

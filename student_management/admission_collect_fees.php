@@ -306,14 +306,13 @@ if (empty($_GET['ajax'])):
 <?php include('../includes/layout/nav.php'); ?>
 <?php endif; ?>
 
-<div class="sa-module-page finance-container" data-admission-collect-fees data-controller-endpoint="<?php echo htmlspecialchars(getAppBaseUrl() . 'student_management/admission_collect_fees.php', ENT_QUOTES, 'UTF-8'); ?>">
-    <div class="d-md-flex align-items-center justify-content-between gap-3 mb-4">
+<link rel="stylesheet" href="assets/css/admission_workspace.css?v=<?= filemtime(__DIR__ . '/assets/css/admission_workspace.css') ?>">
+<div class="sa-module-page adm-workspace adm-collect finance-container" data-admission-collect-fees data-controller-endpoint="<?php echo htmlspecialchars(getAppBaseUrl() . 'student_management/admission_collect_fees.php', ENT_QUOTES, 'UTF-8'); ?>">
+    <?php if ($lookup): ?>
+    <div class="adm-page-head">
         <div>
-            <h4 class="fw-bold mb-1 text-dark d-flex align-items-center gap-2">
-                <i class="fas fa-cash-register text-primary"></i>
-                <span>Collect Fees</span>
-            </h4>
-            <div class="text-muted small">Collect configured admission intake, transfer, and student invoice payments from one admission desk.</div>
+            <h2>Collect fees</h2>
+            <p>Look up a voucher, challan or invoice to review payment details.</p>
         </div>
         <div class="d-flex flex-wrap align-items-center gap-2 mt-3 mt-md-0">
             <a href="admission_form_vouchers.php" data-module="admission_form_vouchers.php" class="btn btn-outline-primary rounded-pill px-4">
@@ -323,23 +322,41 @@ if (empty($_GET['ajax'])):
     </div>
 
 
-    <div class="card border-0 shadow-sm rounded-4 mb-4">
-        <div class="card-body p-4">
-            <form method="post" action="admission_collect_fees.php" class="row g-3 align-items-end" data-ajax-self>
+    <?php endif; ?>
+    <section class="card adm-lookup mb-4 <?= $lookup ? 'adm-result-search' : 'adm-search-home' ?>" aria-label="Fee lookup">
+        <div class="card-body">
+            <?php if (!$lookup): ?>
+            <header>
+                <svg width="100" height="72" viewBox="0 0 100 72" aria-hidden="true">
+                    <circle cx="50" cy="36" r="36" fill="#edf2ff"/>
+                    <rect x="33" y="16" width="39" height="46" rx="6" transform="rotate(12 52 39)" fill="#93afff"/>
+                    <path d="M27 57V15q0-5 5-5h30q5 0 5 5v42l-8-5-6 5-6-5-6 5-6-5z" fill="#365be5" stroke="white" stroke-width="2" stroke-linejoin="round"/>
+                    <path d="M36 22h22m-22 8h22m-22 10h9" stroke="white" stroke-width="3" stroke-linecap="round"/>
+                    <path d="M80 9v10m-5-5h10M9 44h6m-3-3v6" stroke="#789aff" stroke-width="3" stroke-linecap="round"/>
+                </svg>
+                <h2>Collect fees</h2>
+                <p>Enter a voucher, challan or invoice number to review payment details.</p>
+            </header>
+            <?php endif; ?>
+            <form method="post" action="admission_collect_fees.php" class="adm-lookup-form" data-ajax-self>
                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
                 <input type="hidden" name="action" value="find_fee">
-                <div class="col-md-9">
-                    <label class="form-label small fw-bold text-muted">Voucher / Challan Reference</label>
-                    <input type="text" name="ref" class="form-control rounded-pill" value="<?php echo htmlspecialchars($ref, ENT_QUOTES, 'UTF-8'); ?>" placeholder="F-00070, AF-00013, challan number, or invoice ID" required>
+                <div class="adm-ref">
+                    <label class="visually-hidden" for="admReference">Voucher, challan or invoice number</label>
+                    <i class="ti ti-search" aria-hidden="true"></i>
+                    <input type="text" name="ref" id="admReference" class="form-control" value="<?php echo htmlspecialchars($ref, ENT_QUOTES, 'UTF-8'); ?>" placeholder="e.g. F-00070 or AF-00013" required>
                 </div>
-                <div class="col-md-3 d-grid">
+                <div class="d-grid">
                     <button type="submit" class="btn btn-primary rounded-pill fw-semibold">
-                        <i class="fas fa-search me-1"></i> Find Fee
+                        Search
                     </button>
                 </div>
             </form>
+            <?php if (!$lookup): ?>
+            <div class="adm-search-hint">Need a voucher? <a href="admission_form_vouchers.php" data-module="admission_form_vouchers.php">Open Admission Intake</a></div>
+            <?php endif; ?>
         </div>
-    </div>
+    </section>
 
     <?php if ($lookup && $lookup['type'] === 'emergency_voucher'): ?>
         <?php
@@ -349,34 +366,30 @@ if (empty($_GET['ajax'])):
                 ? $emergencyMatch
                 : null;
         ?>
-        <div class="card border-0 shadow-sm rounded-4">
-            <div class="card-body p-4">
-                <div class="d-flex flex-wrap justify-content-between gap-3 mb-4">
-                    <div>
-                        <div class="small text-muted fw-bold text-uppercase">Emergency Voucher</div>
-                        <h5 class="fw-bold mb-1"><?php echo htmlspecialchars($emergencyCode, ENT_QUOTES, 'UTF-8'); ?></h5>
-                        <div class="text-muted small">Verify the controlled paper voucher, then match an admission or an unpaid admission form voucher.</div>
-                    </div>
-                    <span class="badge text-bg-warning rounded-pill align-self-start">VALIDATION REQUIRED</span>
+        <div class="card adm-paper">
+            <div class="card-header d-flex flex-wrap align-items-center gap-3">
+                <div class="adm-section-title">
+                    <i class="ti ti-receipt" aria-hidden="true"></i>
+                    <h3 class="mb-0">Emergency voucher <span><?= htmlspecialchars($emergencyCode, ENT_QUOTES, 'UTF-8') ?></span></h3>
                 </div>
-
+                <span class="adm-paper-status ms-auto"><i class="ti ti-shield-check" aria-hidden="true"></i> <?= $matchedEmergency ? 'Match found' : 'Validation required' ?></span>
+            </div>
+            <div class="card-body">
                 <?php if (!$matchedEmergency): ?>
-                    <form method="post" action="admission_collect_fees.php" class="row g-3" data-ajax-self>
+                    <form method="post" action="admission_collect_fees.php" class="adm-paper-match" data-ajax-self>
                         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
                         <input type="hidden" name="action" value="lookup_emergency_voucher_student">
                         <input type="hidden" name="ref" value="<?php echo htmlspecialchars($emergencyCode, ENT_QUOTES, 'UTF-8'); ?>">
-                        <div class="col-md-5">
-                            <label class="form-label small fw-bold text-muted">Security Code on Paper Voucher</label>
-                            <input type="text" name="verification_code" class="form-control text-uppercase rounded-pill" maxlength="12" autocomplete="off" required>
+                        <div>
+                            <label for="admPaperCode" class="form-label">Security code</label>
+                            <input id="admPaperCode" type="text" name="verification_code" class="form-control" maxlength="12" autocomplete="off" placeholder="Code printed on the paper voucher" required>
                         </div>
-                        <div class="col-md-5">
-                            <label class="form-label small fw-bold text-muted">Student / Admission / Form Voucher Reference</label>
-                            <input type="text" name="student_reference" class="form-control rounded-pill" maxlength="64" placeholder="V-26041, roll, PA reference, or invoice no." required>
-                            <div class="form-text">For a form fee before admission, enter its V-number. For an admitted student, enter a roll, PA, or official invoice number.</div>
+                        <div>
+                            <label for="admPaperRef" class="form-label">Student or voucher reference</label>
+                            <input id="admPaperRef" type="text" name="student_reference" class="form-control" maxlength="64" placeholder="Roll, PA, invoice or V-number" aria-describedby="admPaperHelp" required>
                         </div>
-                        <div class="col-md-2 d-grid align-self-end">
-                            <button type="submit" class="btn btn-primary rounded-pill fw-semibold"><i class="fas fa-user-check me-1"></i> Match</button>
-                        </div>
+                        <button type="submit" class="btn btn-primary"><i class="ti ti-user-check me-1" aria-hidden="true"></i> Match</button>
+                        <p class="adm-paper-help" id="admPaperHelp"><i class="ti ti-info-circle" aria-hidden="true"></i><span>For an unpaid application form, use its V-number. For an admitted student, use their roll number, PA reference or official invoice number.</span></p>
                     </form>
                 <?php elseif (($matchedEmergency['type'] ?? '') === 'form_voucher'): ?>
                     <?php $formVoucher = $matchedEmergency['form_voucher']; ?>

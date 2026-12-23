@@ -25,4 +25,4 @@ if ($role === 'student') {
 }
 
 // Delegate File Authorization & Streaming to Service Layer
-HomeworkService::serveHomeworkFile($conn, $institutionId, $kind, $id, $role, $userId, $studentId);
+HomeworkService::serveHomeworkFile($conn, $institutionId, $kind, $id, $role, $userId, $studentId, ($_GET['download'] ?? '') === '1');

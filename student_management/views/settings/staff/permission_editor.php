@@ -111,6 +111,12 @@ return static function (string $prefix, array $permission_categories, array $ful
                             <?= $escapeAccess($caption) ?>
                         </label>
                         <?php endforeach; ?>
+                        <?php if (in_array('admission_students', $keys, true) && in_array('student_identity_edit', $sections['Academic']['Students'] ?? [], true)): ?>
+                        <small class="text-muted px-2" style="grid-column: 1 / -1">
+                            <span data-identity-status></span>
+                            <button type="button" class="btn btn-link btn-sm p-0" data-identity-settings>Academic → Students → Edit identity</button>
+                        </small>
+                        <?php endif; ?>
                     </div>
                 </div>
                 <?php endforeach; ?>

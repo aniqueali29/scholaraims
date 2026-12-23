@@ -33,8 +33,7 @@ ob_start();
 <?php
 $globalRecordsHeaderActions = ob_get_clean();
 renderPageHeader([
-    'icon' => 'fas fa-calendar-check',
-    'title' => 'Daily Attendance Records',
-    'subtitle' => 'View and analyze historical daily scan logs',
+    'title' => 'Daily scan records',
+    'subtitle' => 'Review daily check-ins, check-outs and attendance by class.',
     'actions' => $globalRecordsHeaderActions,
 ]);

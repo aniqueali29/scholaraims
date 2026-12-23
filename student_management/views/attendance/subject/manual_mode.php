@@ -5,11 +5,12 @@
  */
 ?>
 <div class="tab-pane fade <?php echo $active_tab === 'manual-mode' ? 'show active' : ''; ?>" id="manual-mode">
-    <!-- Single-Row Responsive Filters & Quick Actions -->
-    <div class="attendance-filter-bar">
-        <!-- Technology Filter -->
-        <div class="attendance-filter-group">
-            <select id="manualTech" class="attendance-filter-select" data-attendance-change="filter-attendance" title="Program / Group">
+    <h3 class="lecture-title">Lecture details</h3>
+    <p class="lecture-description">Choose a class to load the register. Add a subject and start time to mark a lecture.</p>
+    <div class="lecture-fields">
+        <div>
+            <label for="manualTech">Technology</label>
+            <select id="manualTech" class="form-select" data-attendance-change="filter-attendance" title="Program / Group">
                 <?php if (!$attendanceService->hasRestrictedTechnologyScope() || count($all_technologies) > 1): ?><option value="0"><?= $attendanceService->hasRestrictedTechnologyScope() ? 'All Assigned Technologies' : 'All Technologies' ?></option><?php endif; ?>
                 <?php foreach ($all_technologies as $tech): ?>
                     <option value="<?php echo $tech['id']; ?>" <?php echo $technology_filter == $tech['id'] ? 'selected' : ''; ?>>
@@ -19,9 +20,9 @@
             </select>
         </div>
 
-        <!-- Class Filter -->
-        <div class="attendance-filter-group">
-            <select id="manualClass" class="attendance-filter-select" data-attendance-change="filter-attendance" title="Select Class">
+        <div>
+            <label for="manualClass">Class</label>
+            <select id="manualClass" class="form-select" data-attendance-change="filter-attendance" title="Select Class">
                 <option value="">Select Class</option>
                 <?php foreach ($classes as $c): ?>
                     <option value="<?php echo htmlspecialchars($c); ?>" <?php echo $class_filter === $c ? 'selected' : ''; ?>>
@@ -31,9 +32,9 @@
             </select>
         </div>
 
-        <!-- Section Filter -->
-        <div class="attendance-filter-group">
-            <select id="manualSection" class="attendance-filter-select" data-attendance-change="filter-attendance" title="Filter Section">
+        <div>
+            <label for="manualSection">Section</label>
+            <select id="manualSection" class="form-select" data-attendance-change="filter-attendance" title="Filter Section">
                 <option value="">All Sections</option>
                 <?php foreach ($sections as $s): ?>
                     <option value="<?php echo htmlspecialchars($s); ?>" <?php echo $section_filter === $s ? 'selected' : ''; ?>>
@@ -43,17 +44,18 @@
             </select>
         </div>
 
-        <!-- Subject Filter -->
-        <div class="attendance-filter-group">
-            <select id="manualShift" class="attendance-filter-select" data-attendance-change="filter-attendance" aria-label="Shift">
+        <div>
+            <label for="manualShift">Shift</label>
+            <select id="manualShift" class="form-select" data-attendance-change="filter-attendance" aria-label="Shift">
                 <option value="">All shifts</option>
                 <?php foreach (AcademicShiftService::names($conn, (int)$institution['id']) as $period): ?>
                     <option <?= $period === $shift ? 'selected' : '' ?>><?= $period ?></option>
                 <?php endforeach; ?>
             </select>
         </div>
-        <div class="attendance-filter-group" style="<?php echo empty($class_filter) ? 'opacity:0.6;pointer-events:none;' : ''; ?>">
-            <select id="manualSubjectDropdown" class="attendance-filter-select" data-attendance-change="manual-subject" title="Select Subject">
+        <div>
+            <label for="manualSubjectDropdown">Subject</label>
+            <select id="manualSubjectDropdown" <?= empty($class_filter) ? 'disabled' : '' ?> class="form-select" data-attendance-change="manual-subject" title="Select Subject">
                 <option value="0">Select subject</option>
                 <?php foreach ($subjects as $sub): ?>
                     <option value="<?php echo (int)$sub['id']; ?>" <?php echo $subject_filter == $sub['id'] ? 'selected' : ''; ?>>
@@ -63,27 +65,29 @@
             </select>
         </div>
 
-        <label class="attendance-filter-group small">Lecture start
-            <input type="time" id="manualLecture" class="attendance-filter-select" data-attendance-change="manual-subject" value="<?= htmlspecialchars($lecture) ?>">
-        </label>
-        <?php if ($lecture === ''): ?><small class="text-muted">Viewing daily records. Select a start time to mark a lecture.</small><?php endif; ?>
+        <div>
+            <label for="manualLecture">Lecture start</label>
+            <input type="time" id="manualLecture" class="form-control" data-attendance-change="manual-subject" value="<?= htmlspecialchars($lecture) ?>">
+        </div>
+    </div>
+    <div class="manual-register">
         <!-- Quick Bulk Actions -->
         <?php if (!empty($students)): ?>
         <div class="w-100">
-            <label for="manualRosterSearch" class="visually-hidden">Search by student name or roll number</label>
+            <label for="manualRosterSearch" class="fw-semibold small mb-2">Find a student</label>
             <div class="position-relative w-100">
                 <input type="text" role="searchbox" enterkeyhint="search" id="manualRosterSearch"
                        class="form-control rounded-pill ps-3 pe-5" autocomplete="off"
                        placeholder="Search by name or roll number" aria-controls="attendanceForm">
             </div>
-            <div id="manualRosterCount" class="small text-muted mt-2 text-center" role="status"><?= count($students) ?> students</div>
+            <div id="manualRosterCount" class="small text-muted mt-2" role="status"><?= count($students) ?> students</div>
         </div>
-        <div class="attendance-filter-group w-100 d-flex justify-content-center my-1">
-            <div class="btn-group shadow-sm rounded-pill overflow-hidden border">
-                <button type="button" class="btn btn-white fw-bold px-3 text-success hover-bg-light border-end" data-attendance-action="mark-all" data-status="present" title="Mark All Present">
+        <div class="d-flex justify-content-end">
+            <div class="d-flex gap-2">
+                <button type="button" class="btn btn-outline-success" data-attendance-action="mark-all" data-status="present" title="Mark All Present">
                     <i class="fas fa-check-circle me-1"></i> <span>All Present</span>
                 </button>
-                <button type="button" class="btn btn-white fw-bold px-3 text-danger hover-bg-light" data-attendance-action="mark-all" data-status="absent" title="Mark All Absent">
+                <button type="button" class="btn btn-outline-danger" data-attendance-action="mark-all" data-status="absent" title="Mark All Absent">
                     <i class="fas fa-times me-1"></i> <span>All Absent</span>
                 </button>
             </div>
@@ -94,21 +98,9 @@
     <!-- Students List -->
     <?php if (empty($students)): ?>
         <?php if (empty($class_filter)): ?>
-        <div class="text-center py-5">
-            <div class="mb-3 text-muted opacity-25">
-                <i class="fas fa-filter fa-4x"></i>
-            </div>
-            <h5 class="text-muted fw-bold">Please Select a Class</h5>
-            <p class="text-secondary small">Choose a class from the toolbar above to load student records.</p>
-        </div>
+        <div class="lecture-note"><i class="ti ti-users" aria-hidden="true"></i>Select a class to see its students.</div>
         <?php else: ?>
-        <div class="text-center py-5">
-            <div class="mb-3 text-muted opacity-25">
-                <i class="fas fa-clipboard-user fa-4x"></i>
-            </div>
-            <h5 class="text-muted fw-bold">No Students Found</h5>
-            <p class="text-secondary small">Try changing the section or technology filters.</p>
-        </div>
+        <div class="lecture-note"><i class="ti ti-users" aria-hidden="true"></i>No students match these filters. Try another section or technology.</div>
         <?php endif; ?>
     <?php else: ?>
         <form method="POST" id="attendanceForm">

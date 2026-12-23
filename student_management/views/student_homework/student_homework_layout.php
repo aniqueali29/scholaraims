@@ -31,4 +31,4 @@ include __DIR__ . '/../student_portal/page_heading.php';
     <?php include __DIR__ . '/modals.php'; ?>
 </div>
 
-<script src="assets/js/student_homework.js?v=<?php echo getAssetVersion(); ?>"></script>
+<script src="assets/js/student_homework.js?v=<?php echo getAssetVersion(); ?>&amp;rev=<?php echo filemtime(__DIR__ . "/../../assets/js/student_homework.js"); ?>"></script>

@@ -10,7 +10,8 @@
 <link rel="stylesheet" href="assets/css/attendance.css?v=<?php echo file_exists('assets/css/attendance.css') ? filemtime('assets/css/attendance.css') : time(); ?>">
 <meta name="csrf-token" content="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
 
-<div class="sa-module-page attendance-page-wrap">
+<link rel="stylesheet" href="assets/css/attendance_workspace.css?v=<?= filemtime(__DIR__ . '/../../assets/css/attendance_workspace.css') ?>">
+<div class="sa-module-page att-workspace attendance-page-wrap">
     <!-- Header & Date Navigation Partial -->
     <?php require __DIR__ . '/subject/header_nav.php'; ?>
 
@@ -22,17 +23,17 @@
                 <ul class="nav nav-pills nav-fill mb-4" id="attendanceTabs" role="tablist">
                     <li class="nav-item">
                         <button class="nav-link <?php echo $active_tab === 'manual-mode' ? 'active' : ''; ?>" id="manual-tab" data-bs-toggle="pill" data-bs-target="#manual-mode" type="button" title="Manual Mode">
-                            <i class="fas fa-clipboard-list me-1"></i> <span class="d-none d-md-inline ms-1">Manual Mode</span>
+                            <i class="fas fa-clipboard-list me-1"></i> <span>Manual</span>
                         </button>
                     </li>
                     <li class="nav-item">
                         <button class="nav-link <?php echo $active_tab === 'individual-mode' ? 'active' : ''; ?>" id="individual-tab" data-bs-toggle="pill" data-bs-target="#individual-mode" type="button" title="Individual Mode">
-                            <i class="fas fa-user me-1"></i> <span class="d-none d-md-inline ms-1">Individual Mode</span>
+                            <i class="fas fa-user me-1"></i> <span>Individual</span>
                         </button>
                     </li>
                     <li class="nav-item">
                         <button class="nav-link" id="qr-tab" data-bs-toggle="pill" data-bs-target="#qr-mode" type="button" title="Smart QR Mode">
-                            <i class="fas fa-qrcode me-1"></i> <span class="d-none d-md-inline ms-1">Smart QR Mode</span>
+                            <i class="fas fa-qrcode me-1"></i> <span>QR code</span>
                         </button>
                     </li>
                 </ul>

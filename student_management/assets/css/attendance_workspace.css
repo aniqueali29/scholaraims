@@ -1,0 +1,123 @@
+/* Scoped to the five attendance views, including SPA navigation. */
+@media screen {
+    .sa-module-page.att-workspace {
+        --att-line:#dfe7f5;
+        --att-blue:#3154da;
+        --att-ink:#182942;
+        --att-muted:#60728d;
+        padding:0 !important;
+        background:transparent;
+        color:var(--att-ink);
+    }
+    .att-workspace .sa-page-header {
+        display:flex;
+        align-items:center;
+        justify-content:space-between;
+        flex-wrap:wrap;
+        gap:14px;
+        margin:0 0 22px;
+        padding:0;
+    }
+    .att-workspace .sa-page-title {
+        color:var(--att-ink);
+        font-size:clamp(23px,2vw,28px) !important;
+        font-weight:750;
+        margin:0 0 5px;
+        letter-spacing:-.035em;
+    }
+    .att-workspace .sa-page-subtitle { color:var(--att-muted); font-size:14px; margin:0; }
+    .att-workspace :is(.perf-kpi-card,.exit-stat-card,.glass-panel,.card) {
+        background:white;
+        border:1px solid var(--att-line) !important;
+        border-radius:16px !important;
+        box-shadow:0 3px 10px #1c386b06 !important;
+        min-width:0;
+    }
+    .att-workspace :is(.perf-kpi-card,.exit-stat-card) { padding:16px; transform:none; }
+    .att-workspace :is(.perf-kpi-title,.exit-stat-label,.stat-label) {
+        color:var(--att-muted);
+        text-transform:none;
+        font-weight:600;
+        letter-spacing:0;
+        font-size:13px;
+    }
+    .att-workspace :is(.perf-kpi-value,.exit-stat-card strong) { font-size:1.6rem; font-weight:700; }
+    .att-workspace .glass-panel:not(.p-0) { padding:clamp(15px,1.6vw,24px) !important; }
+    .att-workspace .glass-panel.p-0 { padding:0 !important; }
+    .att-workspace :is(.card-header,.glass-panel.p-0 > div:first-child) {
+        padding:16px 20px !important;
+        border-bottom:1px solid var(--att-line) !important;
+        background:#fff;
+    }
+    .att-workspace h5 { font-size:1.04rem; color:var(--att-ink); }
+    .att-workspace table:has(.exit-empty-state) { min-width:0; table-layout:fixed; }
+    .att-workspace table:has(.exit-empty-state) thead { display:none; }
+    .att-workspace .exit-empty-state { padding:36px 8px; white-space:normal; }
+    .att-workspace .table thead th {
+        text-transform:none;
+        letter-spacing:0;
+        color:#354764;
+        font-size:.8rem;
+        background:#f7f9fd;
+    }
+    .att-workspace :is(.form-control,.form-select,.attendance-date-stepper,.btn:not(.rounded-circle),.individual-mode-select,.filter-date-input,.filter-select-input,.individual-mode-search-input) {
+        border-radius:9px !important;
+        box-shadow:none !important;
+    }
+    .att-workspace :is(.form-control,.form-select,.attendance-date-stepper) { border-color:#d2ddee !important; }
+    .att-workspace :is(.form-control,.form-select,.btn):focus-visible { outline:2px solid var(--att-blue); outline-offset:2px; }
+    .att-workspace .btn-primary { background:var(--att-blue); border-color:var(--att-blue); font-weight:600; }
+    .att-workspace .btn-primary:hover { background:#2544bf; }
+    .att-workspace #attendanceTabs {
+        display:flex;
+        gap:12px;
+        border:0;
+        border-bottom:1px solid var(--att-line);
+        background:none;
+        box-shadow:none;
+        border-radius:0;
+        padding:0;
+    }
+    .att-workspace #attendanceTabs .nav-item { flex:0 1 auto; }
+    .att-workspace #attendanceTabs .nav-link {
+        color:var(--att-muted);
+        border:0;
+        border-radius:0;
+        padding:10px 12px 14px;
+        background:transparent;
+        box-shadow:none;
+        font-weight:600;
+        border-bottom:3px solid transparent;
+    }
+    .att-workspace #attendanceTabs .nav-link:is(.active,:hover) { color:var(--att-blue); border-bottom-color:currentColor; }
+    .att-workspace .lecture-title { font-size:1.28rem; font-weight:700; }
+    .att-workspace .suggest-toggle-wrap,.att-workspace .stat-ring-container {
+        background:#f4f7fe !important;
+        border:1px solid var(--att-line) !important;
+        box-shadow:none !important;
+        border-radius:12px !important;
+    }
+    .att-workspace .stat-ring-container { width:100%; height:82px; }
+    .att-workspace .active-windows-container { display:grid; gap:8px; }
+    .att-workspace .active-window-pill { justify-content:space-between; border-radius:9px; padding:9px 12px; }
+    .att-workspace .scanner-view { border-radius:14px; background:#f3f7ff; }
+    @media (max-width:767.98px) {
+        .att-workspace .perf-kpi-row,.att-workspace .exit-stats-row {
+            display:grid !important;
+            grid-template-columns:repeat(2,minmax(0,1fr)) !important;
+            gap:10px;
+            margin:0 0 16px;
+        }
+        .att-workspace .exit-stats-row > div { margin:0; padding:0; width:auto; min-width:0; }
+        .att-workspace :is(.perf-kpi-card,.exit-stat-card) { padding:12px; border-radius:13px !important; }
+        .att-workspace :is(.perf-kpi-title,.exit-stat-label) { font-size:12px; white-space:normal; }
+        .att-workspace :is(.perf-kpi-icon,.exit-stat-icon) { width:28px; height:28px; font-size:13px; flex-shrink:0; }
+        .att-workspace .kiosk-header-controls { flex-wrap:wrap !important; }
+        .att-workspace #attendanceTabs { justify-content:space-between; gap:2px; }
+        .att-workspace #attendanceTabs .nav-link { font-size:13px; padding:8px 4px 12px; }
+        .att-workspace #attendanceTabs i { display:none; }
+        .att-workspace .kiosk-scanner-card .card-body { padding:12px !important; }
+        .att-workspace .sa-page-header-actions { max-width:100%; }
+        .att-workspace.attendance-page-wrap { padding-bottom:96px !important; }
+    }
+}
