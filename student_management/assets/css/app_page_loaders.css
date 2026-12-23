@@ -536,11 +536,6 @@
 }
 
 /* Assessment Setup: hero, segmented tabs, guide and grading scheme cards. */
-.sa-grading-setup-loader-hero { display:flex; align-items:center; justify-content:space-between; min-height:150px; padding:34px 40px; margin-bottom:28px; background:#e6edf9; border-radius:20px; }
-.sa-grading-setup-loader-hero > div { width:62%; }
-.sa-grading-setup-loader-hero .is-title { width:56%; height:32px; margin-bottom:12px; }
-.sa-grading-setup-loader-hero .is-subtitle { width:88%; }
-.sa-grading-setup-loader-hero .is-action { width:130px; height:42px; border-radius:999px; }
 .sa-grading-setup-loader-tabs { display:flex; justify-content:center; gap:7px; margin:0 auto 28px; }
 .sa-grading-setup-loader-tabs .is-tab { width:190px; height:43px; border-radius:999px; }
 .sa-grading-setup-loader > .is-guide { width:100%; height:62px; margin-bottom:22px; border-radius:14px; }
@@ -618,9 +613,6 @@
 @media (max-width:700px) {
   .sa-grading-setup-loader,.sa-registration-builder-loader,.sa-finance-settings-loader { padding:.75rem; }
   .sa-grading-setup-loader-grid,.sa-registration-builder-loader-controls,.sa-finance-settings-loader-fields,.sa-finance-settings-loader-import { grid-template-columns:1fr; }
-  .sa-grading-setup-loader-hero { min-height:185px; padding:24px 20px; align-items:flex-start; }
-  .sa-grading-setup-loader-hero > div { width:72%; }
-  .sa-grading-setup-loader-hero .is-action { width:88px; }
   .sa-grading-setup-loader-tabs { overflow:hidden; justify-content:flex-start; }
   .sa-grading-setup-loader-tabs .is-tab { flex:0 0 150px; }
   .sa-registration-builder-loader-card-head > span .is-button:first-child { display:none; }
@@ -1772,13 +1764,13 @@
 .sa-performance-loader-kpis .is-icon { width: 42px; height: 42px; flex: 0 0 42px; border-radius: 11px; }
 .sa-performance-loader-filters { padding: 22px; margin-bottom: 20px; background: #fff; border: 1px solid #e3e9f1; border-radius: 16px; }
 .sa-performance-loader-filter-head .is-section-title { width: 120px; height: 19px; margin-bottom: 18px; }
-.sa-performance-loader-filter-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+.sa-performance-loader-filter-grid { display: grid; grid-template-columns: 3fr 3fr 2fr 2fr 2fr; gap: 14px; }
 .sa-performance-loader-filter-grid > div { display: grid; gap: 8px; }
 .sa-performance-loader-filter-grid > div:nth-last-child(-n+2) { grid-column: span 2; }
 .sa-performance-loader-filter-grid .is-label { width: 58%; }
-.sa-performance-loader-filter-grid .is-control { height: 42px; border-radius: 8px; }
-.sa-performance-loader-filter-actions { display: grid; grid-template-columns: minmax(0, 1fr) 100px 130px; align-items: center; gap: 10px; padding-top: 16px; margin-top: 16px; border-top: 1px solid #edf1f5; }
-.sa-performance-loader-filter-actions .is-context { width: 52%; }
+.sa-performance-loader-filter-grid .is-control { height: 42px; border-radius: 20px; }
+.sa-performance-loader-filter-actions { display: grid; grid-template-columns: 1fr 1fr; align-items:end; gap:10px; }
+.sa-performance-loader-filters > div:last-child { padding-top:16px; margin-top:16px; border-top:1px solid #edf1f5; }
 .sa-performance-loader-filter-actions .is-button { height: 40px; border-radius: 999px; }
 .sa-performance-loader-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin-bottom: 20px; }
 .sa-performance-loader-charts > section,
@@ -2550,4 +2542,34 @@
 @media (max-width:767.98px) {
     .att-placeholder .sa-attendance-records-loader-toolbar { flex-direction:column; align-items:flex-start; gap:12px; }
     .att-placeholder .sa-attendance-records-loader-toolbar .is-search { width:100%; }
+}
+
+.learn-placeholder-head, .learn-placeholder-filters > div { display:flex; align-items:center; gap:10px; }
+.learn-placeholder-head { justify-content:space-between; flex-wrap:wrap; margin-bottom:22px; }
+.learn-placeholder-head > div { width:min(440px,65%); }
+.learn-placeholder-head .is-title { height:31px; width:65%; margin-bottom:10px; }
+.learn-placeholder-head .is-subtitle { width:100%; height:15px; }
+.learn-placeholder-head :is(.is-action,.is-button) { width:145px; height:42px; border-radius:24px; }
+.learn-placeholder-filters { background:white; border:1px solid #dce6f5; border-bottom:none; border-radius:17px 17px 0 0; padding:18px 20px; }
+.learn-placeholder-filters > div + div { margin-top:14px; flex-wrap:wrap; }
+.learn-placeholder-filters .is-icon { width:36px; height:36px; border-radius:11px; }
+.learn-placeholder-filters .is-name { width:125px; height:17px; }
+.learn-placeholder-filters .is-pill { width:28px; height:22px; }
+.learn-placeholder-filters :is(.is-control,.is-search) { flex:1 1 135px; height:42px; border-radius:22px; }
+.learn-placeholder-filters .is-search { flex:2 1 220px; }
+.learn-placeholder-filters + .sa-learning-register-loader-table { border-radius:0 0 17px 17px; }
+.sa-grading-setup-loader .sa-grading-setup-loader-tabs { justify-content:start; margin:0 0 16px; padding:13px 0; border-bottom:1px solid #dce6f5; }
+.sa-grading-setup-loader-tabs .is-tab { width:135px; height:18px; }
+@media(max-width:650px) {
+    .learn-placeholder-head > div { width:100%; }
+    .learn-placeholder-filters .is-search { flex-basis:100%; order:-1; }
+    .learn-placeholder-filters .is-control { flex-basis:calc(50% - 6px); }
+}
+
+.sa-performance-loader-header { flex-wrap:wrap; align-items:center; }
+.sa-performance-loader-header .is-action:last-child { width:42px; }
+.sa-performance-loader-filter-grid > div:nth-last-child(2) { grid-column:span 3; }
+@media(max-width:991px) {
+    .sa-performance-loader-filters { display:none; }
+    .sa-performance-loader-header > div:first-child { width:100%; }
 }

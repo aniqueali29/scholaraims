@@ -1,13 +1,6 @@
-<?php
-/**
- * View Partial: Homework Header & Single-Row Filter Controls
- */
-require_once __DIR__ . '/../layout/page_header.php';
-?>
-<?php ob_start(); ?>
     <div class="homework-controls-row">
         <!-- Class Filter Dropdown -->
-        <select id="filterClass" class="pro-filter-select shadow-none js-homework-filter" style="width: 140px; min-width: 140px;">
+        <select id="filterClass" aria-label="Class" class="pro-filter-select shadow-none js-homework-filter" style="width: 140px; min-width: 140px;">
             <option value="" <?php echo empty($class_filter) ? 'selected' : ''; ?>>All Classes</option>
             <?php foreach ($classes as $c): ?>
                 <option value="<?php echo htmlspecialchars($c); ?>" <?php echo $class_filter === $c ? 'selected' : ''; ?>>
@@ -25,7 +18,7 @@ require_once __DIR__ . '/../layout/page_header.php';
 
         <!-- Department / Technology Filter Dropdown -->
         <?php if (!$is_restricted_role || count($user_tech_ids) > 1): ?>
-        <select id="filterDeptTech" class="pro-filter-select shadow-none js-homework-filter" style="width: 180px; min-width: 180px;">
+        <select id="filterDeptTech" aria-label="Program" class="pro-filter-select shadow-none js-homework-filter" style="width: 180px; min-width: 180px;">
             <option value=""><?php echo ($is_restricted_role && count($user_tech_ids) > 1) ? 'My Technologies' : 'All Programs'; ?></option>
             <?php foreach ($departments as $dept): 
                 if ($is_restricted_role) {
@@ -55,16 +48,7 @@ require_once __DIR__ . '/../layout/page_header.php';
         <!-- Search Input Box -->
         <div class="pro-search-box">
             <i class="fas fa-search pro-search-icon"></i>
-            <input type="text" id="searchInput" class="form-control pro-search-input shadow-none" placeholder="Search assignments...">
+            <input type="text" id="searchInput" aria-label="Search assignments" value="<?= htmlspecialchars($search_filter, ENT_QUOTES, 'UTF-8') ?>" class="form-control pro-search-input shadow-none" placeholder="Search assignments...">
             <button type="button" class="btn-search-clear" style="display:none;" aria-label="Clear search"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display:block;pointer-events:none;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
         </div>
     </div>
-<?php
-$homeworkHeaderActions = ob_get_clean();
-renderPageHeader([
-    'icon' => 'fas fa-book-reader',
-    'title' => 'Assignments',
-    'subtitle' => 'Create assignments and track submissions across classes.',
-    'actions' => $homeworkHeaderActions,
-]);
-?>

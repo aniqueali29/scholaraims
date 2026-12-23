@@ -42,7 +42,7 @@
                     <span class="review-modal-icon" aria-hidden="true"><i class="fas fa-clipboard-check"></i></span>
                     <div>
                         <h5 class="modal-title" id="reviewSubmissionModalTitle">Review submission</h5>
-                        <p>Check the student’s work, then record the result.</p>
+                        <p><?= htmlspecialchars($hw['title'] ?? 'Assignment', ENT_QUOTES, 'UTF-8') ?></p>
                     </div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -70,17 +70,17 @@
 
                             <div class="review-field">
                                 <label for="rev_grade">Grade</label>
-                                <div class="input-group review-grade-input">
+                                <div class="review-grade-input">
                                     <input type="number" id="rev_grade" class="form-control"
                                            placeholder="e.g. 85" min="0" max="100" inputmode="numeric">
-                                    <span class="input-group-text">/ 100</span>
+                                    <span class="review-grade-limit">/ 100</span>
                                 </div>
                             </div>
 
                             <div class="review-field">
                                 <label for="rev_feedback">Feedback</label>
                                 <textarea id="rev_feedback" class="form-control"
-                                          rows="5" placeholder="Add clear, helpful notes for the student..."></textarea>
+                                          rows="4" placeholder="What went well? What could improve?"></textarea>
                             </div>
 
                             <div class="review-field">

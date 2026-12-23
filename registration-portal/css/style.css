@@ -1793,7 +1793,9 @@ html:has(#trackAppModal[open]) { overflow: hidden; }
 .step-progress progress::-webkit-progress-value { background: var(--primary); border-radius: 10px; }
 .step-header h1 { font-size: clamp(1.45rem, 3vw, 1.95rem); color: #192c48; letter-spacing: -.035em; overflow-wrap: anywhere; }
 .step-header p { font-size: .94rem; }
-.input-wrapper :is(input,textarea,select) { border-radius: 10px; background-color: #f9fbff; border-color: #d9e3f3; }
+.input-wrapper :is(input,select), .track-modal-input { border-radius: 1.15rem; }
+.input-wrapper textarea { border-radius: 14px; }
+.input-wrapper :is(input,textarea,select) { background-color: #f9fbff; border-color: #d9e3f3; }
 .form-footer .btn { border-radius: 10px; }
 .closed-wrapper { background: #f4f7fc; }
 .closed-container { border: 1px solid #dfe7f5; border-radius: 20px; box-shadow: 0 16px 48px #16294e0d; }

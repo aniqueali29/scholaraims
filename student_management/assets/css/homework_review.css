@@ -406,7 +406,7 @@
 }
 
 .homework-review-dialog {
-    max-width: min(1120px, calc(100vw - 32px));
+    max-width: min(1260px, calc(100vw - 32px));
 }
 
 .homework-review-modal .modal-content {
@@ -468,8 +468,8 @@
     font-size: 0.78rem;
 }
 
-.review-modal-body {
-    background: #f8fafc;
+.homework-review-modal .review-modal-body {
+    background: #f5f8ff;
     overflow-y: auto;
     padding: 0;
 }
@@ -477,7 +477,7 @@
 .review-modal-grid {
     display: grid;
     grid-template-columns: minmax(0, 1.55fr) minmax(320px, 0.75fr);
-    min-height: 540px;
+    min-height: 0;
 }
 
 .review-submission-panel {
@@ -515,7 +515,6 @@
     min-width: 0;
 }
 
-.review-eyebrow,
 .review-content-block > h6,
 .review-field > label {
     color: #64748b;
@@ -550,7 +549,6 @@
 }
 
 .review-response-text,
-.review-attachment-card,
 .review-external-link,
 .review-empty-state {
     background: #ffffff;
@@ -568,53 +566,53 @@
     white-space: pre-wrap;
 }
 
-.review-attachment-card {
-    align-items: center;
-    color: inherit;
-    display: flex;
-    padding: 11px 12px;
-    text-decoration: none;
-    transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+.review-file-bar {
+    display:flex;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:6px;
+    color:#405577;
+    font-size:.83rem;
+    margin-bottom:-7px;
 }
-
-.review-attachment-card:hover {
-    border-color: #93c5fd;
-    box-shadow: 0 8px 18px rgba(37, 99, 235, 0.08);
-    color: inherit;
-    transform: translateY(-1px);
+.review-file-bar strong { margin-right:auto; overflow-wrap:anywhere; }
+.review-file-bar i { margin-right:4px; font-size:.78rem; }
+.review-file-bar a {
+    display:inline-flex;
+    align-items:center;
+    gap:3px;
+    padding:8px 12px;
+    border-radius:22px;
+    color:#3454db;
+    background:white;
+    border:1px solid #d9e3fa;
+    font-weight:600;
+    text-decoration:none;
 }
-
-.review-attachment-icon {
-    background: #eff6ff;
-    border-radius: 10px;
-    color: #2563eb;
-    height: 40px;
-    margin-right: 11px;
-    width: 40px;
+.review-file-bar a:hover { background:#e6edff; }
+.review-content-block { min-width:0; }
+.review-modal-header { gap:10px; }
+.homework-review-modal .review-modal-heading { min-width:0; }
+.review-modal-heading > div { min-width:0; }
+.review-modal-heading p { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.homework-review-modal .btn-close { flex:none; margin:0 0 0 auto; background-color:#eff3fb; border-radius:50%; padding:10px; }
+.homework-review-modal .review-student-info { padding:0; background:none; border:none; margin-bottom:12px; }
+.review-student-info .review-student-avatar { background:#e1eaff; border-radius:50%; }
+@media(min-width:992px) {
+    .homework-review-modal .review-modal-body { overflow:hidden; }
+    .review-modal-grid { max-height:calc(100dvh - 144px); grid-template-rows:minmax(0,1fr); }
+    .review-submission-panel, .review-grading-panel { overflow:auto; scrollbar-width:thin; }
+    .review-preview-shell .review-pdf-frame { height:clamp(310px,calc(100dvh - 310px),740px); }
 }
-
-.review-attachment-copy {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    min-width: 0;
+@media(min-width:992px) and (max-height:700px) {
+    .review-grading-panel { padding:14px 20px; }
+    .review-grading-panel .review-panel-title, .review-grading-panel .review-field { margin-bottom:10px; }
+    .review-grading-panel .review-field textarea.form-control { min-height:80px; height:84px; }
+    .review-grading-panel .review-save-area { margin-top:10px; padding-top:10px; }
 }
-
-.review-attachment-copy strong {
-    color: #1e293b;
-    font-size: 0.82rem;
-}
-
-.review-attachment-copy span {
-    color: #64748b;
-    font-size: 0.72rem;
-    margin-top: 1px;
-}
-
-.review-download-icon {
-    color: #64748b;
-    flex: 0 0 auto;
-    margin-left: 10px;
+@media(max-width:420px) {
+    .review-file-bar a { padding:9px; }
+    .review-file-bar i { display:none; }
 }
 
 .review-preview-shell {
@@ -703,46 +701,44 @@
     margin-bottom: 16px;
 }
 
-.review-field > label {
+.review-grading-panel .review-field > label {
+    text-transform:none;
+    letter-spacing:0;
+    font-size:.87rem;
+    font-weight:600;
     color: #334155;
     margin-bottom: 7px;
 }
 
-.review-field .form-control,
-.review-field .form-select,
-.review-grade-input .input-group-text {
-    border-color: #cbd5e1;
-    color: #1e293b;
-    font-size: 0.86rem;
-    min-height: 44px;
+.review-grading-panel .review-field :is(.form-control,.form-select) {
+    background-color:#f8faff;
+    border:1px solid #d6e0f3;
+    color:#192b48;
+    min-height:44px;
+    border-radius:22px;
+    padding-left:16px;
+    font-size:.9rem;
+    box-shadow:none;
 }
-
-.review-field .form-control,
-.review-field .form-select {
-    border-radius: 10px;
-    box-shadow: none;
+.review-grading-panel .review-field textarea.form-control {
+    padding:13px 16px;
+    border-radius:16px;
+    min-height:112px;
+    resize:vertical;
 }
-
-.review-field textarea.form-control {
-    line-height: 1.45;
-    min-height: 118px;
-    resize: vertical;
+.review-grade-input { position:relative; }
+.review-grade-input .form-control { padding-right:76px; }
+.review-grade-limit {
+    position:absolute;
+    top:50%;
+    right:17px;
+    transform:translateY(-50%);
+    font-size:.87rem;
+    font-weight:600;
+    color:#607390;
+    pointer-events:none;
 }
-
-.review-grade-input .form-control {
-    border-radius: 10px 0 0 10px;
-}
-
-.review-grade-input .input-group-text {
-    background: #f8fafc;
-    border-radius: 0 10px 10px 0;
-    color: #64748b;
-    font-weight: 700;
-    padding-inline: 14px;
-}
-
-.review-field .form-control:focus,
-.review-field .form-select:focus {
+.review-grading-panel .review-field :is(.form-control,.form-select):focus {
     border-color: #3b82f6;
     box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
 }
@@ -753,8 +749,10 @@
     padding-top: 18px;
 }
 
-.review-save-area .btn {
-    border-radius: 10px;
+.review-grading-panel .review-save-area .btn {
+    background:#3454db;
+    border-color:#3454db;
+    border-radius: 24px;
     font-size: 0.88rem;
     font-weight: 700;
     min-height: 46px;
@@ -817,7 +815,7 @@
 
     .homework-review-modal .modal-content {
         border-radius: 14px !important;
-        max-height: none;
+        max-height: 100%;
     }
 
     .review-modal-header {

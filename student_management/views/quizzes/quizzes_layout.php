@@ -14,7 +14,8 @@ require_once __DIR__ . '/../layout/page_header.php';
 <link rel="stylesheet" href="assets/css/quiz.css?v=<?php echo file_exists('assets/css/quiz.css') ? filemtime('assets/css/quiz.css') : time(); ?>">
 <meta name="csrf-token" content="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
 
-<div class="sa-module-page quizzes-page-wrap">
+<link rel="stylesheet" href="assets/css/learning_workspace.css?v=<?= filemtime(__DIR__ . '/../../assets/css/learning_workspace.css') ?>">
+<div class="sa-module-page learn-page quizzes-page-wrap">
     <?php if (!empty($flash_text)): ?>
     <script nonce="<?= CSP_NONCE; ?>">
     if (typeof window.showToast === 'function') {
@@ -23,9 +24,14 @@ require_once __DIR__ . '/../layout/page_header.php';
     </script>
     <?php endif; ?>
 
-    <?php ob_start(); ?>
+    <header class="learn-head">
+        <div><h2>Quizzes</h2><p>Create assessments and track student attempts.</p></div>
+        <button type="button" class="btn btn-primary" id="btnFloatingCreateQuiz"><i class="fas fa-plus" aria-hidden="true"></i> Create quiz</button>
+    </header>
+    <section class="learn-register">
+        <h3><i class="fas fa-clipboard-check" aria-hidden="true"></i>Quiz register <span><?= (int)$total_records ?></span></h3>
     <div class="quiz-controls-row">
-        <select id="filterClass" class="pro-filter-select shadow-none" style="width: 140px; min-width: 140px;">
+        <select id="filterClass" aria-label="Class" class="pro-filter-select shadow-none" style="width: 140px; min-width: 140px;">
             <option value="">All Classes</option>
             <?php foreach ($classes as $c): ?>
                 <option value="<?php echo htmlspecialchars($c); ?>" <?php echo $class_filter === $c ? 'selected' : ''; ?>>
@@ -42,7 +48,7 @@ require_once __DIR__ . '/../layout/page_header.php';
         </select>
 
         <?php if (!$is_restricted_role || count($user_tech_ids) > 1): ?>
-            <select id="filterDeptTech" class="pro-filter-select shadow-none" style="width: 180px; min-width: 180px;">
+            <select id="filterDeptTech" aria-label="Program" class="pro-filter-select shadow-none" style="width: 180px; min-width: 180px;">
                 <option value=""><?php echo ($is_restricted_role && count($user_tech_ids) > 1) ? 'My Technologies' : 'All Programs'; ?></option>
                 <?php foreach ($departments as $dept): 
                     if ($is_restricted_role) {
@@ -71,27 +77,12 @@ require_once __DIR__ . '/../layout/page_header.php';
 
         <div class="pro-search-box">
             <i class="fas fa-search pro-search-icon"></i>
-            <input type="text" id="searchInput" class="form-control pro-search-input shadow-none" placeholder="Search quizzes..." value="<?php echo htmlspecialchars($search_filter); ?>">
+            <input type="text" id="searchInput" aria-label="Search quizzes" class="form-control pro-search-input shadow-none" placeholder="Search quizzes..." value="<?php echo htmlspecialchars($search_filter); ?>">
             <button type="button" class="btn-search-clear" style="<?php echo empty($search_filter) ? 'display:none;' : 'display:inline-flex;'; ?>" aria-label="Clear search"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display:block;pointer-events:none;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
         </div>
     </div>
-    <?php
-    $quizHeaderActions = ob_get_clean();
-    renderPageHeader([
-        'icon' => 'fas fa-clipboard-check',
-        'title' => 'My Quizzes',
-        'subtitle' => 'Create and manage your online assessments',
-        'actions' => $quizHeaderActions,
-    ]);
-    ?>
-
-    <!-- Quizzes Table List Partial -->
-    <?php include('views/quizzes/list_table.php'); ?>
-
-    <!-- Floating Action Button -->
-    <button class="floating-add-btn shadow-lg" id="btnFloatingCreateQuiz" title="Create Quiz">
-        <i class="fas fa-plus"></i>
-    </button>
+        <?php include __DIR__ . '/list_table.php'; ?>
+    </section>
 </div>
 
 <script src="assets/js/quiz.js?v=<?php echo file_exists('assets/js/quiz.js') ? filemtime('assets/js/quiz.js') : time(); ?>" nonce="<?= CSP_NONCE; ?>"></script>
@@ -112,6 +103,10 @@ function loadQuizzes(pageNum = 1) {
     }
 }
 window.loadQuizzes = loadQuizzes;
+quizPage.querySelector('.js-clear-learning')?.addEventListener('click', () => {
+    quizPage.querySelectorAll('.quiz-controls-row select, #searchInput').forEach(field => field.value = '');
+    loadQuizzes(1);
+});
 
 // Filter and Search Events
 document.getElementById('filterClass')?.addEventListener('change', () => loadQuizzes(1));

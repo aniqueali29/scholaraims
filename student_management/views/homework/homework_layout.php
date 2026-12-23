@@ -17,7 +17,14 @@
     window.scholarHomeworkSubjects = <?php echo json_encode($all_subjects); ?>;
 </script>
 
-<div class="sa-module-page homework-page-wrap">
+<link rel="stylesheet" href="assets/css/learning_workspace.css?v=<?= filemtime(__DIR__ . '/../../assets/css/learning_workspace.css') ?>">
+<div class="sa-module-page learn-page homework-page-wrap">
+    <header class="learn-head">
+        <div><h2>Assignments</h2><p>Create assignments and track submissions across classes.</p></div>
+        <button type="button" class="btn btn-primary js-reset-homework-modal"><i class="fas fa-plus" aria-hidden="true"></i> Create assignment</button>
+    </header>
+    <section class="learn-register">
+        <h3><i class="fas fa-book-reader" aria-hidden="true"></i>Assignment register <span><?= (int)$total_records ?></span></h3>
     <?php include(__DIR__ . '/header.php'); ?>
 
     <?php if ($message): ?>
@@ -33,6 +40,7 @@
     <?php endif; ?>
 
     <?php include(__DIR__ . '/table.php'); ?>
+    </section>
 </div>
 
 <?php include(__DIR__ . '/modals.php'); ?>

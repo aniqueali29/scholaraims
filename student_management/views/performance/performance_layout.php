@@ -31,7 +31,8 @@ if (!$isAjax): ?>
     <link rel="stylesheet" href="assets/css/performance.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
 
-<div class="sa-module-page performance-page-wrap" data-csrf-token="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+<link rel="stylesheet" href="assets/css/learning_workspace.css?v=<?= filemtime(__DIR__ . '/../../assets/css/learning_workspace.css') ?>">
+<div class="sa-module-page learn-page performance-page-wrap" data-csrf-token="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
     <?php include(__DIR__ . '/header.php'); ?>
 
     <?php include(__DIR__ . '/stats_kpi.php'); ?>

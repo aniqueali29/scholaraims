@@ -136,116 +136,82 @@ class OnlineClassService {
     /**
      * Fetch paginated list of scheduled online classes
      */
-    public function getOnlineClassesList(int $page = 1, int $limit = 20, string $class_filter = '', string $status_filter = '', ?int $f_tech = null, ?int $f_dept = null, array $user_tech_ids = [], bool $is_restricted = false, string $section_filter = ''): array {
-        $offset = ($page - 1) * $limit;
-        $use_multi_tech = ($is_restricted && !empty($user_tech_ids) && (empty($f_tech) || !in_array($f_tech, $user_tech_ids)));
-
-        // Count Query
-        $count_query = "SELECT COUNT(*) as total FROM online_classes oc WHERE oc.institution_id = ?";
-        $count_params = [$this->institution_id];
-        $count_types = 'i';
+    public function getOnlineClassesList(int $page = 1, int $limit = 20, string $class_filter = '', string $status_filter = '', ?int $f_tech = null, ?int $f_dept = null, array $user_tech_ids = [], bool $is_restricted = false, string $section_filter = '', string $search = ''): array {
+        $where = " WHERE oc.institution_id = ?";
+        $params = [$this->institution_id];
+        $types = 'i';
 
         if ($this->session_id > 0) {
-            $count_query .= " AND oc.session_id = ?";
-            $count_params[] = $this->session_id;
-            $count_types .= 'i';
+            $where .= " AND oc.session_id = ?";
+            $params[] = $this->session_id;
+            $types .= 'i';
         }
 
         if (!empty($class_filter) && $class_filter !== 'All') {
-            $count_query .= " AND oc.class_name = ?";
-            $count_params[] = $class_filter;
-            $count_types .= 's';
+            $where .= " AND oc.class_name = ?";
+            $params[] = $class_filter;
+            $types .= 's';
         }
 
         if ($section_filter !== '') {
-            $count_query .= " AND oc.section = ?";
-            $count_params[] = $section_filter;
-            $count_types .= 's';
+            $where .= " AND oc.section = ?";
+            $params[] = $section_filter;
+            $types .= 's';
         }
 
         if (!empty($status_filter)) {
-            $count_query .= " AND oc.status = ?";
-            $count_params[] = $status_filter;
-            $count_types .= 's';
+            $where .= " AND oc.status = ?";
+            $params[] = $status_filter;
+            $types .= 's';
         }
 
         if ($f_tech) {
-            $count_query .= " AND oc.technology_id = ?";
-            $count_params[] = $f_tech;
-            $count_types .= 'i';
-        } elseif ($use_multi_tech) {
+            $where .= " AND oc.technology_id = ?";
+            $params[] = $f_tech;
+            $types .= 'i';
+        }
+        if ($is_restricted && !$user_tech_ids) {
+            $where .= " AND 1 = 0";
+        } elseif ($is_restricted) {
             $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
-            $count_query .= " AND oc.technology_id IN ($tech_ph)";
+            $where .= " AND oc.technology_id IN ($tech_ph)";
             foreach ($user_tech_ids as $tid) {
-                $count_params[] = $tid;
-                $count_types .= 'i';
+                $params[] = $tid;
+                $types .= 'i';
             }
-        } elseif ($f_dept) {
-            $count_query .= " AND oc.department_id = ?";
-            $count_params[] = $f_dept;
-            $count_types .= 'i';
+        }
+        if ($f_dept && !$f_tech) {
+            $where .= " AND oc.department_id = ?";
+            $params[] = $f_dept;
+            $types .= 'i';
         }
 
+        if ($search !== '') {
+            $where .= " AND (LOCATE(?, oc.title) > 0 OR EXISTS (
+                SELECT 1 FROM subjects subj WHERE subj.id = oc.subject_id
+                AND subj.institution_id = oc.institution_id AND LOCATE(?, subj.subject_name) > 0))";
+            $params[] = $search;
+            $params[] = $search;
+            $types .= 'ss';
+        }
+        $count_query = "SELECT COUNT(*) as total FROM online_classes oc" . $where;
         $c_stmt = $this->conn->prepare($count_query);
-        $c_stmt->bind_param($count_types, ...$count_params);
+        $c_stmt->bind_param($types, ...$params);
         $c_stmt->execute();
         $total_records = (int)($c_stmt->get_result()->fetch_assoc()['total'] ?? 0);
         $total_pages = ceil($total_records / $limit);
         $c_stmt->close();
 
         // Data Query
+        $page = max(1, min($page, (int)$total_pages));
+        $offset = ($page - 1) * $limit;
         $query = "SELECT oc.*, s.subject_name, d.name as dept_name, t.name as tech_name, u.name as creator_name
                   FROM online_classes oc
                   LEFT JOIN subjects s ON oc.subject_id = s.id AND s.institution_id = oc.institution_id
                   LEFT JOIN departments d ON oc.department_id = d.id AND d.institution_id = oc.institution_id
                   LEFT JOIN technologies t ON oc.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = oc.institution_id)
                   LEFT JOIN users u ON oc.created_by = u.id AND u.institution_id = oc.institution_id
-                  WHERE oc.institution_id = ?";
-        $params = [$this->institution_id];
-        $types = 'i';
-
-        if ($this->session_id > 0) {
-            $query .= " AND oc.session_id = ?";
-            $params[] = $this->session_id;
-            $types .= 'i';
-        }
-
-        if (!empty($class_filter) && $class_filter !== 'All') {
-            $query .= " AND oc.class_name = ?";
-            $params[] = $class_filter;
-            $types .= 's';
-        }
-
-        if ($section_filter !== '') {
-            $query .= " AND oc.section = ?";
-            $params[] = $section_filter;
-            $types .= 's';
-        }
-
-        if (!empty($status_filter)) {
-            $query .= " AND oc.status = ?";
-            $params[] = $status_filter;
-            $types .= 's';
-        }
-
-        if ($f_tech) {
-            $query .= " AND oc.technology_id = ?";
-            $params[] = $f_tech;
-            $types .= 'i';
-        } elseif ($use_multi_tech) {
-            $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
-            $query .= " AND oc.technology_id IN ($tech_ph)";
-            foreach ($user_tech_ids as $tid) {
-                $params[] = $tid;
-                $types .= 'i';
-            }
-        } elseif ($f_dept) {
-            $query .= " AND oc.department_id = ?";
-            $params[] = $f_dept;
-            $types .= 'i';
-        }
-
-        $query .= " ORDER BY oc.class_date DESC, oc.start_time DESC LIMIT ? OFFSET ?";
+                  " . $where . " ORDER BY oc.class_date DESC, oc.start_time DESC, oc.id DESC LIMIT ? OFFSET ?";
         $params[] = $limit;
         $params[] = $offset;
         $types .= 'ii';

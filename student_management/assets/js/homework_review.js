@@ -356,7 +356,7 @@
             const revStatus = document.getElementById('rev_status');
 
             if (revSubId) revSubId.value = data.submission_id || '';
-            if (revGrade) revGrade.value = data.grade || '';
+            if (revGrade) revGrade.value = data.grade ?? '';
             if (revFeedback) revFeedback.value = data.feedback || '';
             if (revStatus) revStatus.value = data.status || 'submitted';
 
@@ -365,7 +365,6 @@
                 infoEl.innerHTML = `
                     <span class="review-student-avatar" aria-hidden="true">${escapeHtml((data.name || 'S').charAt(0).toUpperCase())}</span>
                     <div class="review-student-details">
-                        <span class="review-eyebrow">Student submission</span>
                         <h5>${escapeHtml(data.name)}</h5>
                         <p>Roll: ${escapeHtml(data.roll_no)} <span aria-hidden="true">•</span> Class ${escapeHtml(data.class_name)}</p>
                     </div>
@@ -383,23 +382,17 @@
                 const isPdf = ext === 'pdf';
                 const fileUrl = `../api/view_homework_file.php?kind=submission&id=${encodeURIComponent(data.submission_id)}`;
 
-                content += `
-                <section class="review-content-block">
-                    <h6>Submitted attachment</h6>
-                    <a href="${fileUrl}&amp;download=1" download target="_blank" rel="noopener" class="review-attachment-card">
-                        <span class="review-attachment-icon"><i class="fas fa-file-download" aria-hidden="true"></i></span>
-                        <div class="review-attachment-copy">
-                            <strong>Download submission</strong>
-                            <span>${escapeHtml(ext.toUpperCase())} file</span>
-                        </div>
-                        <span class="review-download-icon" aria-hidden="true"><i class="fas fa-download"></i></span>
-                    </a>
-                </section>`;
+                const preview = isImg || isPdf;
+                content += `<div class="review-file-bar">
+                    <strong><i class="fas fa-paperclip" aria-hidden="true"></i> ${escapeHtml(ext.toUpperCase())} file</strong>
+                    ${preview ? `<a href="${fileUrl}" target="_blank" rel="noopener"><i class="fas fa-external-link-alt" aria-hidden="true"></i> Open</a>` : ''}
+                    <a href="${fileUrl}&amp;download=1" download aria-label="Download submission"><i class="fas fa-download" aria-hidden="true"></i> Download</a>
+                </div>`;
 
                 if (isImg) {
-                    content += `<section class="review-content-block review-preview-block"><h6>Image preview</h6><div class="review-preview-shell"><img src="${fileUrl}" class="review-image-preview" alt="Student submission preview"></div></section>`;
+                    content += `<section class="review-content-block review-preview-block"><div class="review-preview-shell"><img src="${fileUrl}" class="review-image-preview" alt="Student submission preview"></div></section>`;
                 } else if (isPdf) {
-                    content += `<section class="review-content-block review-preview-block"><h6>PDF preview</h6><div class="review-preview-shell"><iframe src="${fileUrl}" class="review-pdf-frame" title="Student submission PDF preview"></iframe></div></section>`;
+                    content += `<section class="review-content-block review-preview-block"><div class="review-preview-shell"><iframe src="${fileUrl}#view=FitH&amp;navpanes=0" class="review-pdf-frame" title="Student submission PDF preview"></iframe></div></section>`;
                 }
             }
 
@@ -415,6 +408,8 @@
 
             const modalEl = document.getElementById('reviewSubmissionModal');
             if (modalEl && typeof bootstrap !== 'undefined') {
+                modalEl.querySelectorAll('.review-modal-body, .review-submission-panel, .review-grading-panel')
+                    .forEach(panel => { panel.scrollTop = 0; });
                 bootstrap.Modal.getOrCreateInstance(modalEl).show();
             }
         };

@@ -331,7 +331,8 @@
   function learningRegisterLoader(label, title) {
     var row = '<div class="sa-learning-register-loader-row"><div>' + block('is-icon') + '<span>' + block('is-name') + block('is-short') + '</span></div><div>' + block('is-pill') + block('is-short') + '</div><div>' + block('is-name') + block('is-short') + '</div><div>' + block('is-name') + block('is-short') + '</div>' + block('is-status') + block('is-action') + '</div>';
     return '<div class="sa-module-page sa-learning-register-loader is-' + label + '" role="status" aria-live="polite" aria-label="Loading ' + title + '">' +
-      '<div class="sa-learning-register-loader-header"><div>' + block('is-title') + block('is-subtitle') + '</div><div class="sa-learning-register-loader-controls">' + block('is-control').repeat(3) + block('is-search') + '</div></div>' +
+      '<div class="learn-placeholder-head"><div>' + block('is-title') + block('is-subtitle') + '</div>' + block('is-button') + '</div>' +
+      '<div class="learn-placeholder-filters"><div>' + block('is-icon') + block('is-name') + block('is-pill') + '</div><div>' + block('is-control').repeat(3) + block('is-search') + '</div></div>' +
       '<section class="sa-learning-register-loader-table"><div class="sa-learning-register-loader-table-head">' + block().repeat(6) + '</div>' + row.repeat(7) + '</section>' +
       '<span class="visually-hidden">Loading ' + title + '...</span></div>';
   }
@@ -342,10 +343,10 @@
 
   function performanceLoader() {
     var filter = '<div>' + block('is-label') + block('is-control') + '</div>';
-    return '<div class="sa-module-page sa-performance-loader" role="status" aria-live="polite" aria-label="Loading Performance Analysis">' +
+    return '<div class="sa-module-page sa-performance-loader" role="status" aria-live="polite" aria-label="Loading performance analytics">' +
       '<div class="sa-performance-loader-header"><div>' + block('is-title') + block('is-subtitle') + '</div><div>' + block('is-action').repeat(2) + '</div></div>' +
       '<div class="sa-performance-loader-kpis">' + ('<article><div>' + block('is-label') + block('is-value') + block('is-context') + '</div>' + block('is-icon') + '</article>').repeat(4) + '</div>' +
-      '<section class="sa-performance-loader-filters"><div class="sa-performance-loader-filter-head">' + block('is-section-title') + '</div><div class="sa-performance-loader-filter-grid">' + filter.repeat(7) + '</div><div class="sa-performance-loader-filter-actions">' + block('is-context') + block('is-button').repeat(2) + '</div></section>' +
+      '<section class="sa-performance-loader-filters"><div class="sa-performance-loader-filter-head">' + block('is-section-title') + '</div><div class="sa-performance-loader-filter-grid">' + filter.repeat(6) + '<div class="sa-performance-loader-filter-actions">' + block('is-button').repeat(2) + '</div></div><div>' + block('is-context') + '</div></section>' +
       '<div class="sa-performance-loader-charts"><section>' + block('is-section-title') + block('is-chart') + '</section><section>' + block('is-section-title') + ('<div class="sa-performance-loader-breakdown">' + block('is-pill') + block('is-bar') + '</div>').repeat(4) + '</section></div>' +
       '<section class="sa-performance-loader-grades"><div>' + block('is-section-title') + block('is-pill') + '</div>' + block('is-bar') + '<div>' + block('is-grade').repeat(6) + '</div></section>' +
       '<section class="sa-performance-loader-roster"><div>' + block('is-section-title') + block('is-search') + '</div><div class="sa-performance-loader-table-head">' + block().repeat(6) + '</div>' + ('<div class="sa-performance-loader-row">' + block().repeat(6) + '</div>').repeat(5) + '</section>' +
@@ -523,7 +524,7 @@
     var category = '<div>' + block('is-name') + block('is-value') + '</div>';
     var scheme = '<article class="sa-grading-setup-loader-card"><div>' + block('is-section-title') + block('is-pill') + '</div>' + block('is-context') + '<div class="sa-grading-setup-loader-categories">' + category.repeat(4) + '</div>' + block('is-progress') + '<div>' + block('is-button') + block('is-button') + '</div></article>';
     return '<div class="sa-module-page sa-grading-setup-loader" role="status" aria-live="polite" aria-label="Loading Assessment Setup">' +
-      '<header class="sa-grading-setup-loader-hero"><div>' + block('is-title') + block('is-subtitle') + '</div>' + block('is-action') + '</header><nav class="sa-grading-setup-loader-tabs">' + block('is-tab').repeat(2) + '</nav>' + block('is-guide') + '<section class="sa-grading-setup-loader-grid">' + scheme.repeat(3) + '</section>' +
+      '<header class="learn-placeholder-head"><div>' + block('is-title') + block('is-subtitle') + '</div>' + block('is-action') + '</header><nav class="sa-grading-setup-loader-tabs">' + block('is-tab').repeat(2) + '</nav>' + block('is-guide') + '<section class="sa-grading-setup-loader-grid">' + scheme.repeat(3) + '</section>' +
       '<span class="visually-hidden">Loading assessment setup...</span></div>';
   }
 
