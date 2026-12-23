@@ -126,6 +126,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && !$is_sus
                 'subject_id' => intval($_POST['subject_id'] ?? 0),
                 'title' => trim($_POST['title'] ?? ''),
                 'description' => trim($_POST['description'] ?? ''),
+                'total_marks' => $_POST['total_marks'] ?? null,
                 'due_date' => $_POST['due_date'] ?? null,
                 'dept_id' => $dept_id,
                 'tech_id' => $tech_id

@@ -107,6 +107,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['export'] ?? '') === 'csv')
 
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?= file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
 <link rel="stylesheet" href="assets/css/homework_review.css?v=<?= file_exists('assets/css/homework_review.css') ? filemtime('assets/css/homework_review.css') : time(); ?>">
+<link rel="stylesheet" href="assets/css/learning_results.css?v=<?= filemtime(__DIR__ . '/assets/css/learning_results.css') ?>">
 <meta name="csrf-token" content="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
 
 <?php include('views/homework/submission_review.php'); ?>

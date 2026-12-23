@@ -51,8 +51,8 @@
                                 </td>
                                 <td>
                                     <div class="text-dark fw-bold homework-subject"><?php echo htmlspecialchars($hw['subject_name'] ?? 'General'); ?></div>
-                                    <?php if (!empty($hw['grade'])): ?>
-                                        <div class="grade-text small">Grade: <?php echo htmlspecialchars($hw['grade']); ?></div>
+                                    <?php if (isset($hw['grade']) && $hw['grade'] !== ''): ?>
+                                        <div class="grade-text small">Grade: <?php echo htmlspecialchars($hw['grade']); ?> / <?= (float)$hw['total_marks'] ?></div>
                                     <?php endif; ?>
                                 </td>
                                 <td><span class="status-badge <?php echo $statusClass; ?>"><?php echo $statusLabel; ?></span></td>

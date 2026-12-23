@@ -5,7 +5,7 @@
  */
 require_once __DIR__ . '/../layout/page_header.php';
 ?>
-<div class="sa-module-page homework-review-page results-dashboard-wrapper">
+<div class="sa-module-page learning-results homework-review-page results-dashboard-wrapper">
     <?php ob_start(); ?>
             <div class="dropdown">
                 <button class="btn btn-outline-primary rounded-pill px-3 px-md-4 dropdown-toggle text-nowrap shadow-sm sa-btn-export" type="button" data-bs-toggle="dropdown" style="min-width: 120px;">
@@ -27,8 +27,8 @@ require_once __DIR__ . '/../layout/page_header.php';
     ?>
         <span class="sa-page-meta-item">Class: <b class="text-dark"><?php echo htmlspecialchars($hw['class_name'] ?: 'All Classes'); ?></b><?php if (!empty($hw['section'])): ?> (Section <b class="text-dark"><?php echo htmlspecialchars($hw['section']); ?></b>)<?php endif; ?></span>
         <span class="sa-page-meta-item">Subject: <b class="text-dark"><?php echo htmlspecialchars($hw['subject_name'] ?? 'General'); ?></b></span>
-        <span class="sa-page-meta-item">Marks: <b class="text-dark"><?php echo $hw['total_marks'] ?? '100'; ?></b></span>
-        <span class="sa-page-meta-item">Due Date: <b class="text-dark"><?php echo htmlspecialchars(formatDisplayDate($hw['due_date'] ?? null, 'No Due Date'), ENT_QUOTES, 'UTF-8'); ?></b></span>
+        <span class="sa-page-meta-item">Total marks:  <b class="text-dark"><?php echo (float)$hw['total_marks']; ?></b></span>
+        <span class="sa-page-meta-item">Due date: <b class="text-dark"><?php echo htmlspecialchars(formatDisplayDate($hw['due_date'] ?? null, 'No Due Date'), ENT_QUOTES, 'UTF-8'); ?></b></span>
     <?php
     $reviewHeaderMeta = ob_get_clean();
     renderPageHeader([
@@ -37,98 +37,29 @@ require_once __DIR__ . '/../layout/page_header.php';
         'actions' => $reviewHeaderActions,
         'breadcrumb' => [
             ['html' => '<button type="button" class="btn btn-link text-primary text-decoration-none fw-semibold js-load-homework p-0 align-baseline"><i class="fas fa-arrow-left me-1"></i> Assignments</button>'],
-            ['label' => 'Analytics & Submissions'],
+            ['label' => 'Assignment review'],
         ],
     ]);
     ?>
 
-    <!-- 2. Rich KPI Stat Cards Grid (Responsive 2x2 on Mobile, 4x1 on Desktop) -->
-    <div class="row g-2 g-sm-3 mb-3 homework-review-stats">
-        <!-- Card 1: Submissions -->
-        <div class="col-6 col-md-3">
-            <div class="kpi-stat-card">
-                <div class="d-flex justify-content-between align-items-start gap-1">
-                    <div class="min-w-0">
-                        <div class="kpi-label">Submissions</div>
-                        <div class="kpi-number text-primary"><?php echo $stats['submitted_count']; ?></div>
-                    </div>
-                    <div class="kpi-icon-box kpi-icon-blue flex-shrink-0">
-                        <i class="fas fa-users"></i>
-                    </div>
-                </div>
-                <div class="kpi-subtext mt-3 pt-2 border-top d-flex justify-content-between align-items-center gap-1">
-                    <span>Total</span>
-                    <span class="fw-bold text-dark"><?php echo $stats['total_students']; ?></span>
-                </div>
-            </div>
-        </div>
-
-        <!-- Card 2: Average Performance -->
-        <div class="col-6 col-md-3">
-            <div class="kpi-stat-card">
-                <div class="d-flex justify-content-between align-items-start gap-1">
-                    <div class="min-w-0">
-                        <div class="kpi-label">Avg Performance</div>
-                        <div class="kpi-number text-success"><?php echo $stats['class_avg']; ?>%</div>
-                    </div>
-                    <div class="kpi-icon-box kpi-icon-green flex-shrink-0">
-                        <i class="fas fa-chart-line"></i>
-                    </div>
-                </div>
-                <div class="kpi-subtext mt-3 pt-2 border-top d-flex justify-content-between align-items-center gap-1">
-                    <span>Accuracy</span>
-                    <span class="fw-bold text-success"><?php echo $stats['class_avg']; ?>%</span>
-                </div>
-            </div>
-        </div>
-
-        <!-- Card 3: Late Submissions -->
-        <div class="col-6 col-md-3">
-            <div class="kpi-stat-card">
-                <div class="d-flex justify-content-between align-items-start gap-1">
-                    <div class="min-w-0">
-                        <div class="kpi-label">Late Submissions</div>
-                        <div class="kpi-number text-info"><?php echo $stats['late_count']; ?></div>
-                    </div>
-                    <div class="kpi-icon-box kpi-icon-info flex-shrink-0">
-                        <i class="fas fa-clock"></i>
-                    </div>
-                </div>
-                <div class="kpi-subtext mt-3 pt-2 border-top d-flex justify-content-between align-items-center gap-1">
-                    <span>Submitted / Late</span>
-                    <span><b class="text-success"><?php echo $stats['submitted_count']; ?></b>/<b class="text-danger"><?php echo $stats['late_count']; ?></b></span>
-                </div>
-            </div>
-        </div>
-
-        <!-- Card 4: Pending Grading -->
-        <div class="col-6 col-md-3">
-            <div class="kpi-stat-card">
-                <div class="d-flex justify-content-between align-items-start gap-1">
-                    <div class="min-w-0">
-                        <div class="kpi-label">Pending Review</div>
-                        <div class="kpi-number text-amber" style="color: #d97706;"><?php echo $stats['pending_count']; ?></div>
-                    </div>
-                    <div class="kpi-icon-box kpi-icon-amber flex-shrink-0">
-                        <i class="fas fa-hourglass-half"></i>
-                    </div>
-                </div>
-                <div class="kpi-subtext mt-3 pt-2 border-top d-flex justify-content-between align-items-center gap-1">
-                    <span>Awaiting Review</span>
-                    <span class="fw-bold <?php echo $stats['pending_count'] > 0 ? 'text-amber' : 'text-muted'; ?>"><?php echo $stats['pending_count']; ?></span>
-                </div>
-            </div>
-        </div>
-    </div>
+    <?php
+    $resultMetrics = [
+        ['paper-plane', 'Submitted', $stats['submitted_count'] . ' / ' . $stats['total_students'], 'Students in this class'],
+        ['chart-line', 'Average grade', $stats['graded_count'] ? $stats['class_avg'] . '%' : '—', $stats['graded_count'] . ' graded'],
+        ['clock', 'Late submissions', $stats['late_count'], ($stats['submitted_count'] - $stats['late_count']) . ' on time'],
+        ['hourglass-half', 'Not submitted', $stats['pending_count'], 'Awaiting work'],
+    ];
+    include __DIR__ . '/../layout/learning_results_summary.php';
+    ?>
 
     <!-- 3. Submissions Table & Management Card -->
     <div class="custom-table-card">
         <!-- Toolbar Header with Tabs and Search -->
-        <div class="submissions-toolbar p-3 border-bottom d-flex flex-column flex-lg-row justify-content-between align-items-stretch align-items-lg-center gap-3">
+        <div class="lr-toolbar submissions-toolbar p-3 border-bottom d-flex flex-column flex-lg-row justify-content-between align-items-stretch align-items-lg-center gap-3">
             <!-- Filter Tabs -->
             <div class="filter-tabs-row" id="statusFilterTabs">
                 <button type="button" class="filter-tab-pill active" data-filter="all">
-                    <span>All Submissions</span>
+                    <span>All students</span>
                     <span class="tab-badge"><?php echo $stats['total_students']; ?></span>
                 </button>
                 <button type="button" class="filter-tab-pill" data-filter="submitted">
@@ -140,7 +71,7 @@ require_once __DIR__ . '/../layout/page_header.php';
                     <span class="tab-badge bg-danger text-white"><?php echo $stats['late_count']; ?></span>
                 </button>
                 <button type="button" class="filter-tab-pill" data-filter="pending">
-                    <span>Pending</span>
+                    <span>Not submitted</span>
                     <span class="tab-badge"><?php echo $stats['pending_count']; ?></span>
                 </button>
             </div>
@@ -149,7 +80,7 @@ require_once __DIR__ . '/../layout/page_header.php';
             <div class="d-flex align-items-center gap-2">
                 <div class="position-relative d-flex align-items-center">
                     <i class="fas fa-search results-search-icon-pos"></i>
-                    <input type="text" id="subSearchInput" class="results-table-search search-input-clearable" placeholder="Search student name or roll no...">
+                    <input type="text" id="subSearchInput" class="results-table-search search-input-clearable" aria-label="Search by student name or roll number" placeholder="Search name or roll number">
                     <button type="button" class="btn-search-clear" style="display:none;" aria-label="Clear search"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display:block;pointer-events:none;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
                 </div>
             </div>
@@ -186,11 +117,11 @@ require_once __DIR__ . '/../layout/page_header.php';
                             $statusBadge = '';
                             $filterStatus = 'pending';
                             
-                            if (!$isSub) {
-                                $statusBadge = '<span class="status-badge badge-ended">Waiting</span>';
+                            if (empty($sub['has_work'])) {
+                                $statusBadge = '<span class="status-badge badge-ended">Not submitted</span>';
                                 $filterStatus = 'pending';
                             } else {
-                                $filterStatus = !empty($sub['has_work']) ? 'submitted' : 'pending';
+                                $filterStatus = 'submitted';
                                 if ($isLate) $filterStatus .= ' late';
                                 
                                 if ($sub['status'] === 'approved') {
@@ -228,17 +159,17 @@ require_once __DIR__ . '/../layout/page_header.php';
                             </td>
                             <td class="text-center"><?php echo $statusBadge; ?></td>
                             <td class="small text-muted">
-                                <?php echo !empty($sub['submitted_at']) ? date('d M, h:i A', strtotime($sub['submitted_at'])) : '-'; ?>
+                                <?php echo !empty($sub['has_work']) && !empty($sub['submitted_at']) ? date('d M, h:i A', strtotime($sub['submitted_at'])) : '-'; ?>
                             </td>
                             <td class="text-center">
                                 <span class="fw-bold <?php echo ($sub['grade'] !== null && $sub['grade'] !== '') ? 'text-primary' : 'text-muted'; ?>">
-                                    <?php echo ($sub['grade'] !== null && $sub['grade'] !== '') ? htmlspecialchars($sub['grade']) . ' / 100' : '-'; ?>
+                                    <?php echo ($sub['grade'] !== null && $sub['grade'] !== '') ? htmlspecialchars($sub['grade']) . ' / ' . (float)$hw['total_marks'] : '-'; ?>
                                 </span>
                             </td>
                             <td class="text-end pe-4">
                                 <?php if ($isSub): ?>
                                     <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 fw-semibold js-open-review-modal" data-submission="<?php echo $safeData; ?>">
-                                        <i class="fas fa-search-plus me-1"></i> Review
+                                        <i class="fas fa-eye me-1"></i> Review
                                     </button>
                                 <?php else: ?>
                                     <button type="button" class="btn btn-sm btn-light rounded-pill px-3 border disabled fw-semibold" style="opacity: 0.6;">
@@ -259,7 +190,7 @@ require_once __DIR__ . '/../layout/page_header.php';
         </div>
 
         <!-- 4. Client-Side Slice Pagination Bar -->
-        <div class="px-4 py-3 border-top bg-light d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2" id="paginationControlsContainer">
+        <div class="lr-footer px-4 py-3 border-top bg-light d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2" id="paginationControlsContainer">
             <div class="text-muted small">
                 Showing <b id="pageShowingStart">1</b> to <b id="pageShowingEnd">50</b> of <b id="pageTotalRecords"><?php echo count($submissions); ?></b> entries
             </div>

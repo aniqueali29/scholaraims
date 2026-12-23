@@ -1,0 +1,73 @@
+/* Assignment review and quiz results */
+.learning-results.results-dashboard-wrapper { overflow:visible; padding-top:0; color:#192b48; }
+.learning-results .sa-page-title { font-size:clamp(1.4rem,2vw,1.8rem); letter-spacing:-.035em; overflow-wrap:anywhere; }
+.learning-results .sa-page-header-main { min-width:0; }
+.learning-results .sa-page-meta { flex-wrap:wrap; font-size:.9rem; color:#607390; }
+.learning-results .sa-page-meta-item { white-space:normal; overflow-wrap:anywhere; }
+.learning-results .sa-btn-export { min-height:40px; box-shadow:none !important; border-color:#cbd9f2; background:#fff; color:#3454db; }
+.learning-results .sa-btn-export:hover { background:#edf2ff; }
+.lr-summary {
+    display:grid;
+    grid-template-columns:repeat(4,minmax(0,1fr));
+    gap:16px;
+    margin-bottom:20px;
+}
+.lr-summary article, .learning-results .custom-table-card {
+    border:1px solid #dce6f5;
+    background:#fff;
+    border-radius:17px;
+    box-shadow:0 3px 10px #20396705;
+}
+.lr-summary article { display:flex; gap:14px; align-items:center; padding:18px; }
+.lr-summary i {
+    display:grid;
+    place-items:center;
+    flex:none;
+    width:42px;
+    height:42px;
+    border-radius:13px;
+    background:#ebf0ff;
+    color:#3454db;
+}
+.lr-summary article:nth-child(2) i { background:#e6f9f1; color:#00865d; }
+.lr-summary article:nth-child(3) i { background:#f2edff; color:#7444ce; }
+.lr-summary article:nth-child(4) i { background:#fff4df; color:#ad6004; }
+.lr-summary span { color:#536986; font-size:.86rem; font-weight:600; }
+.lr-summary strong { display:block; font-size:1.5rem; letter-spacing:-.025em; line-height:1.35; font-variant-numeric:tabular-nums; }
+.lr-summary small { display:block; color:#607390; font-size:.78rem; }
+.learning-results .custom-table-card { overflow:hidden; }
+.learning-results .lr-toolbar { flex-wrap:wrap; padding:16px 18px !important; }
+.learning-results .filter-tabs-row { flex-wrap:wrap; padding:0; gap:6px; }
+.learning-results .filter-tab-pill { background:transparent; border-color:transparent; min-height:36px; }
+.learning-results .filter-tab-pill:hover { background:#f4f7fc; }
+.learning-results .filter-tab-pill.active { background:#eaf0ff; color:#294bcf; }
+.learning-results .filter-tab-pill .tab-badge { background:#eff3f9; color:#526681; }
+.learning-results .filter-tab-pill.active .tab-badge { background:#3454db; color:#fff; }
+.learning-results .lr-toolbar > div:last-child { flex-wrap:wrap; min-width:min(300px,100%); max-width:100%; }
+.learning-results .lr-toolbar .position-relative { flex:1 1 280px; min-width:0; }
+.learning-results .results-table-search { width:100%; min-width:0; max-width:none; border-radius:20px; background:#f8faff; border-color:#d6e2f5; box-shadow:none; }
+.learning-results .results-table-search:focus { border-color:#3454db; box-shadow:0 0 0 3px #3454db16; }
+.learning-results .custom-table-card .table thead th {
+    background:#f6f9fd;
+    color:#415575;
+    text-transform:none;
+    letter-spacing:0;
+    font-size:.82rem;
+    white-space:nowrap;
+}
+.learning-results .custom-table-card .table tbody td { border-color:#e9eff8; }
+.learning-results .custom-table-card .table .btn-primary { background:#3454db; border-color:#3454db; min-height:32px; white-space:nowrap; }
+.learning-results .custom-table-card .table .btn-primary:hover { background:#2443be; }
+.learning-results .lr-footer { background:white !important; color:#607390; }
+.learning-results .lr-footer select { border-radius:20px; min-height:38px; }
+@media (max-width:1100px) {
+    .lr-summary { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+}
+@media (max-width:575px) {
+    .lr-summary article { padding:13px; flex-direction:column; gap:8px; align-items:flex-start; }
+    .lr-summary strong { font-size:1.2rem; }
+    .lr-summary i { width:32px; height:32px; border-radius:10px; }
+    .learning-results .lr-toolbar { padding:12px !important; }
+    .learning-results .filter-tabs-row { width:100%; flex-wrap:nowrap; overflow-x:auto; }
+    .learning-results .filter-tab-pill { flex:none; padding:6px 10px; }
+}

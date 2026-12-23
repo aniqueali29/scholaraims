@@ -31,8 +31,18 @@ class HomeworkService {
         return new AuditEventService($this->conn);
     }
 
+    // Linked assessments are authoritative, including those created before total_marks.
+    private const TOTAL_MARKS = "COALESCE((SELECT ae.max_marks FROM assessment_events ae
+        WHERE ae.id = h.assessment_event_id AND ae.institution_id = h.institution_id
+          AND ae.academic_session_id = h.session_id AND ae.max_marks > 0), NULLIF(h.total_marks, 0), 100)";
+
+    private static function validMarks($value, float $limit): bool {
+        return is_numeric($value) && preg_match('/^[0-9]+(?:[.][0-9]{1,2})?$/D', (string)$value)
+            && (float)$value <= $limit;
+    }
+
     /** Link an assignment to the active scheme's assignment bucket when one exists. */
-    private function syncAutomaticAssessmentEvent(int $homeworkId, string $title, int $subjectId, int $sessionId, string $dueDate): ?int {
+    private function syncAutomaticAssessmentEvent(int $homeworkId, string $title, int $subjectId, int $sessionId, string $dueDate, float $totalMarks): ?int {
         if ($sessionId <= 0) return null;
 
         $category = $this->conn->prepare("SELECT gc.id
@@ -46,17 +56,27 @@ class HomeworkService {
         $category->execute();
         $categoryId = (int)($category->get_result()->fetch_assoc()['id'] ?? 0);
         $category->close();
-        if ($categoryId <= 0) return null;
+        if ($categoryId <= 0) {
+            // A previously linked scheme may have been archived since creation.
+            $linked = $this->conn->prepare("UPDATE assessment_events ae
+                JOIN homework h ON h.assessment_event_id = ae.id AND h.institution_id = ae.institution_id
+                SET ae.max_marks = ? WHERE h.id = ? AND h.institution_id = ?
+                AND ae.academic_session_id = h.session_id AND ae.source_type = 'homework' AND ae.source_id = h.id");
+            $linked->bind_param('dii', $totalMarks, $homeworkId, $this->institution_id);
+            if (!$linked->execute()) throw new RuntimeException('Assignment total could not be updated.');
+            $linked->close();
+            return null;
+        }
 
         $eventTitle = 'Assignment: ' . $title;
         $event = $this->conn->prepare("INSERT INTO assessment_events
             (institution_id, category_id, title, academic_session_id, subject_id, max_marks, date_conducted, status, created_by, source_type, source_id)
-            VALUES (?, ?, ?, ?, ?, 100, ?, 'Active', ?, 'homework', ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 'Active', ?, 'homework', ?)
             ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id), category_id = VALUES(category_id), title = VALUES(title),
-                academic_session_id = VALUES(academic_session_id), subject_id = VALUES(subject_id), max_marks = 100,
+                academic_session_id = VALUES(academic_session_id), subject_id = VALUES(subject_id), max_marks = VALUES(max_marks),
                 date_conducted = VALUES(date_conducted), status = 'Active', created_by = VALUES(created_by)");
         if (!$event) throw new RuntimeException('Assignment grading record could not be prepared.');
-        $event->bind_param('iisiisii', $this->institution_id, $categoryId, $eventTitle, $sessionId, $subjectId, $dueDate, $this->user_id, $homeworkId);
+        $event->bind_param('iisiidsii', $this->institution_id, $categoryId, $eventTitle, $sessionId, $subjectId, $totalMarks, $dueDate, $this->user_id, $homeworkId);
         if (!$event->execute()) throw new RuntimeException('Assignment grading record could not be saved.');
         $eventId = (int)$this->conn->insert_id;
         $event->close();
@@ -354,7 +374,7 @@ class HomeworkService {
         // Data Query
         $page = max(1, min($page, (int)$total_pages));
         $offset = ($page - 1) * $limit;
-        $query = "SELECT h.*, h.token, s.subject_name, u.name as teacher_name, t.name as tech_name, d.name as dept_name
+        $query = "SELECT h.*, " . self::TOTAL_MARKS . " AS total_marks, h.token, s.subject_name, u.name as teacher_name, t.name as tech_name, d.name as dept_name
                   FROM homework h
                   LEFT JOIN subjects s ON h.subject_id = s.id AND s.institution_id = h.institution_id
                   LEFT JOIN users u ON h.created_by = u.id AND u.institution_id = h.institution_id
@@ -452,21 +472,26 @@ class HomeworkService {
 
         $token = bin2hex(random_bytes(16));
         $sess_id = $this->session_id > 0 ? $this->session_id : 0;
+        $totalMarks = $data['total_marks'] ?? 100;
+        if (!self::validMarks($totalMarks, 9999.99) || $totalMarks <= 0) {
+            return ['success' => false, 'message' => 'Total marks must be between 0.01 and 9999.99 with up to two decimal places.'];
+        }
+
 
         $this->conn->begin_transaction();
-        $stmt = $this->conn->prepare("INSERT INTO homework (institution_id, class_name, department_id, technology_id, section, subject_id, title, description, due_date, file_path, created_by, session_id, token) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $stmt = $this->conn->prepare("INSERT INTO homework (institution_id, class_name, department_id, technology_id, section, subject_id, title, description, due_date, file_path, created_by, session_id, token, total_marks) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
         if (!$stmt) {
             $this->conn->rollback();
             return ['success' => false, 'message' => 'Database error: ' . $this->conn->error];
         }
 
-        $stmt->bind_param("isiisissssiis", $this->institution_id, $class_name, $dept_id, $tech_id, $section, $subject_id, $title, $description, $due_date, $file_path, $this->user_id, $sess_id, $token);
+        $stmt->bind_param("isiisissssiisd", $this->institution_id, $class_name, $dept_id, $tech_id, $section, $subject_id, $title, $description, $due_date, $file_path, $this->user_id, $sess_id, $token, $totalMarks);
         
         if ($stmt->execute()) {
             $hw_id = $stmt->insert_id;
             $stmt->close();
             try {
-                $this->syncAutomaticAssessmentEvent($hw_id, $title, $subject_id, $sess_id, $due_date);
+                $this->syncAutomaticAssessmentEvent($hw_id, $title, $subject_id, $sess_id, $due_date, $totalMarks);
                 (new StudentNotificationService($this->conn, $this->institution_id))->notifyAudience(
                     'homework', $hw_id, $title, 'Due ' . date('M j, Y', strtotime($due_date)), 'homework',
                     ['class_name' => $class_name, 'section' => $section, 'department_id' => $dept_id, 'technology_id' => $tech_id],
@@ -537,28 +562,37 @@ class HomeworkService {
         $audience = $this->getAudiencePreview($data, $allowedTechnologyIds, $isRestricted);
         if (!$audience['success']) return $audience;
 
-        $ownershipStmt = $this->conn->prepare('SELECT id FROM homework WHERE id = ? AND institution_id = ?');
-        $ownershipStmt->bind_param('ii', $hw_id, $this->institution_id);
-        $ownershipStmt->execute();
-        $ownedHomework = (bool)$ownershipStmt->get_result()->fetch_assoc();
-        $ownershipStmt->close();
+        $ownedHomework = $this->getHomeworkDetails($hw_id);
         if (!$ownedHomework) {
             return ['success' => false, 'message' => 'Assignment not found.'];
         }
 
+        $totalMarks = $data['total_marks'] ?? $ownedHomework['total_marks'];
+        if (!self::validMarks($totalMarks, 9999.99) || $totalMarks <= 0) {
+            return ['success' => false, 'message' => 'Total marks must be between 0.01 and 9999.99 with up to two decimal places.'];
+        }
         $this->conn->begin_transaction();
         if ($update_file) {
-            $stmt = $this->conn->prepare("UPDATE homework SET class_name=?, department_id=?, technology_id=?, section=?, subject_id=?, title=?, description=?, due_date=?, file_path=? WHERE id=? AND institution_id=?");
-            $stmt->bind_param("siisissssii", $class_name, $dept_id, $tech_id, $section, $subject_id, $title, $description, $due_date, $file_path, $hw_id, $this->institution_id);
+            $stmt = $this->conn->prepare("UPDATE homework SET total_marks=?, class_name=?, department_id=?, technology_id=?, section=?, subject_id=?, title=?, description=?, due_date=?, file_path=? WHERE id=? AND institution_id=?");
+            $stmt->bind_param("dsiisissssii", $totalMarks, $class_name, $dept_id, $tech_id, $section, $subject_id, $title, $description, $due_date, $file_path, $hw_id, $this->institution_id);
         } else {
-            $stmt = $this->conn->prepare("UPDATE homework SET class_name=?, department_id=?, technology_id=?, section=?, subject_id=?, title=?, description=?, due_date=? WHERE id=? AND institution_id=?");
-            $stmt->bind_param("siisisssii", $class_name, $dept_id, $tech_id, $section, $subject_id, $title, $description, $due_date, $hw_id, $this->institution_id);
+            $stmt = $this->conn->prepare("UPDATE homework SET total_marks=?, class_name=?, department_id=?, technology_id=?, section=?, subject_id=?, title=?, description=?, due_date=? WHERE id=? AND institution_id=?");
+            $stmt->bind_param("dsiisisssii", $totalMarks, $class_name, $dept_id, $tech_id, $section, $subject_id, $title, $description, $due_date, $hw_id, $this->institution_id);
         }
 
         if ($stmt->execute()) {
             $stmt->close();
             try {
-                $this->syncAutomaticAssessmentEvent($hw_id, $title, $subject_id, $this->session_id, $due_date);
+                if ($totalMarks < $ownedHomework['total_marks']) {
+                    $highest = $this->conn->prepare("SELECT MAX(CAST(hs.grade AS DECIMAL(10,2))) FROM homework_submissions hs
+                        JOIN homework h ON h.id = hs.homework_id WHERE h.id = ? AND h.institution_id = ? AND hs.grade <> ''");
+                    $highest->bind_param('ii', $hw_id, $this->institution_id);
+                    $highest->execute();
+                    $saved = $highest->get_result()->fetch_row()[0];
+                    $highest->close();
+                    if ($saved > $totalMarks) throw new RuntimeException("A saved grade of $saved exceeds the new total marks.");
+                }
+                $this->syncAutomaticAssessmentEvent($hw_id, $title, $subject_id, (int)$ownedHomework['session_id'], $due_date, $totalMarks);
                 (new StudentNotificationService($this->conn, $this->institution_id))->replaceAudience(
                     'homework', $hw_id, $title, 'Due ' . date('M j, Y', strtotime($due_date)), 'homework',
                     ['class_name' => $class_name, 'section' => $section, 'department_id' => $dept_id, 'technology_id' => $tech_id],
@@ -682,7 +716,7 @@ class HomeworkService {
      * Fetch complete details of a specific homework assignment
      */
     public function getHomeworkDetails(int $hw_id): ?array {
-        $stmt = $this->conn->prepare("SELECT h.*, s.subject_name 
+        $stmt = $this->conn->prepare("SELECT h.*, " . self::TOTAL_MARKS . " AS total_marks, s.subject_name
                                 FROM homework h 
                                 LEFT JOIN subjects s ON h.subject_id = s.id AND s.institution_id = h.institution_id
                                 WHERE h.id = ? AND h.institution_id = ?");
@@ -776,7 +810,7 @@ class HomeworkService {
         }
         unset($s);
 
-        $classAvg = $gradedCount > 0 ? round($totalGrades / $gradedCount, 1) : 0;
+        $classAvg = $gradedCount > 0 ? round($totalGrades / $gradedCount * 100 / $this->getHomeworkDetails($hw_id)['total_marks'], 1) : 0;
 
         return [
             'submissions' => $submissions,
@@ -796,16 +830,20 @@ class HomeworkService {
      */
     public function updateSubmissionGrade(int $sub_id, int $hw_id, string $status, ?string $grade, string $feedback): array {
         // Validate authorization
-        $verify = $this->conn->prepare("SELECT hs.id FROM homework_submissions hs 
+        $verify = $this->conn->prepare("SELECT hs.id, " . self::TOTAL_MARKS . " AS total_marks FROM homework_submissions hs
                                       JOIN homework h ON hs.homework_id = h.id 
                                       WHERE hs.id = ? AND h.id = ? AND h.institution_id = ?");
         $verify->bind_param("iii", $sub_id, $hw_id, $this->institution_id);
         $verify->execute();
-        if (!$verify->get_result()->num_rows) {
+        if (!($assignment = $verify->get_result()->fetch_assoc())) {
             $verify->close();
             return ['success' => false, 'error' => 'Unauthorized submission'];
         }
         $verify->close();
+        $limit = (float)$assignment['total_marks'];
+        if ($grade !== null && !self::validMarks($grade, $limit)) {
+            return ['success' => false, 'error' => "Enter a grade from 0 to $limit with up to two decimal places."];
+        }
 
         $upd = $this->conn->prepare("UPDATE homework_submissions hs JOIN homework h ON hs.homework_id = h.id SET hs.status = ?, hs.grade = ?, hs.feedback = ?, hs.updated_at = NOW() WHERE hs.id = ? AND h.id = ? AND h.institution_id = ?");
         $upd->bind_param("sssiii", $status, $grade, $feedback, $sub_id, $hw_id, $this->institution_id);
@@ -847,14 +885,18 @@ class HomeworkService {
             return ['success' => false, 'error' => 'No students selected'];
         }
 
-        $verify = $this->conn->prepare("SELECT id FROM homework WHERE id = ? AND institution_id = ?");
+        $verify = $this->conn->prepare("SELECT " . self::TOTAL_MARKS . " AS total_marks FROM homework h WHERE h.id = ? AND h.institution_id = ?");
         $verify->bind_param("ii", $hw_id, $this->institution_id);
         $verify->execute();
-        if (!$verify->get_result()->num_rows) {
+        if (!($assignment = $verify->get_result()->fetch_assoc())) {
             $verify->close();
             return ['success' => false, 'error' => 'Unauthorized or invalid assignment.'];
         }
         $verify->close();
+        $limit = (float)$assignment['total_marks'];
+        if ($grade !== null && !self::validMarks($grade, $limit)) {
+            return ['success' => false, 'error' => "Enter a grade from 0 to $limit with up to two decimal places."];
+        }
 
         $sql = "INSERT INTO homework_submissions (homework_id, student_id, status, grade, feedback, submitted_at, updated_at) 
                 SELECT ?, s.id, ?, ?, ?, NOW(), NOW()
@@ -922,7 +964,7 @@ class HomeworkService {
      * Fetch all assignments and submission statuses for a student
      */
     public function getStudentAssignments(int $student_id, int $institution_id, string $class_name, string $section, int $session_id, int $dept_id = 0, int $tech_id = 0): array {
-        $sql = "SELECT h.*, h.token, s.subject_name, sub.status as sub_status, sub.id as sub_id, sub.grade, sub.feedback 
+        $sql = "SELECT h.*, " . self::TOTAL_MARKS . " AS total_marks, h.token, s.subject_name, sub.status as sub_status, sub.id as sub_id, sub.grade, sub.feedback
                 FROM homework h 
                 LEFT JOIN subjects s ON h.subject_id = s.id AND s.institution_id = h.institution_id
                 LEFT JOIN homework_submissions sub ON h.id = sub.homework_id AND sub.student_id = ?
@@ -1120,7 +1162,7 @@ class HomeworkService {
                 'roll' => $s['roll_no'],
                 'section' => $s['student_section'] ?? '',
                 'status' => $status,
-                'grade' => ($s['grade'] !== null && $s['grade'] !== '') ? $s['grade'] . '/100' : '-',
+                'grade' => ($s['grade'] !== null && $s['grade'] !== '') ? $s['grade'] . '/' . (float)$hw['total_marks'] : '-',
                 'feedback' => $s['feedback'] ?: '-'
             ];
             foreach ($fields as $k => $v) {
@@ -1146,14 +1188,14 @@ class HomeworkService {
     /**
      * Format submission records into payload structure for client jsPDF table generation
      */
-    public function formatSubmissionsPdfData(array $submissions): array {
+    public function formatSubmissionsPdfData(array $submissions, array $hw): array {
         $pdfData = [];
         foreach ($submissions as $s) {
             $pdfData[] = [
                 'name' => $s['name'] . ' (Roll: ' . $s['roll_no'] . ')',
                 'status' => !empty($s['submission_id']) ? ucfirst($s['status'] ?? 'submitted') : 'Waiting',
                 'at' => !empty($s['submitted_at']) ? date('d M, h:i A', strtotime($s['submitted_at'])) : '-',
-                'grade' => ($s['grade'] !== null && $s['grade'] !== '') ? $s['grade'] . ' / 100' : '-'
+                'grade' => ($s['grade'] !== null && $s['grade'] !== '') ? $s['grade'] . ' / ' . (float)$hw['total_marks'] : '-'
             ];
         }
         return $pdfData;
@@ -1178,8 +1220,8 @@ class HomeworkService {
         $grade = isset($post['grade']) && $post['grade'] !== '' ? $post['grade'] : null;
         $feedback = trim($post['feedback'] ?? '');
 
-        if ($grade !== null && (!is_numeric($grade) || $grade < 0 || $grade > 100)) {
-            return ['error' => ($action === 'update_homework_submission') ? 'Grade must be between 0 and 100' : 'Invalid grade value'];
+        if ($grade !== null && !is_numeric($grade)) {
+            return ['error' => 'Invalid grade value'];
         }
         if (strlen($feedback) > 2000) {
             return ['error' => ($action === 'update_homework_submission') ? 'Feedback too long (max 2000 chars)' : 'Feedback too long'];

@@ -705,9 +705,13 @@
     return communicationLoader('sms-debug', 'SMS monitor', 'monitor');
   }
 
+  function resultsSummaryLoader() {
+    return ('<article>' + block('is-icon') + '<div>' + block('is-label') + block('is-value') + block('is-context') + '</div></article>').repeat(4);
+  }
+
   function homeworkReviewLoader() {
     var row = '<div class="sa-homework-review-loader-row">' + block('is-check') + '<div>' + block('is-avatar') + '<span>' + block('is-name') + block('is-context') + '</span></div>' + block('is-status') + block('is-date') + block('is-grade') + block('is-action') + '</div>';
-    return '<div class="sa-module-page sa-homework-review-loader" role="status" aria-live="polite" aria-label="Loading Assignment Submissions">' + registrationToolHeaderLoader(1) + '<div class="sa-homework-review-loader-meta">' + block('is-pill').repeat(4) + '</div><section class="sa-homework-review-loader-kpis">' + ('<article><div>' + block('is-label') + block('is-value') + block('is-context') + '</div>' + block('is-icon') + '</article>').repeat(4) + '</section><section class="sa-homework-review-loader-table"><div class="sa-homework-review-loader-toolbar"><div>' + block('is-tab').repeat(4) + '</div>' + block('is-search') + '</div><div class="sa-homework-review-loader-head">' + block().repeat(6) + '</div>' + row.repeat(7) + '<div class="sa-homework-review-loader-pagination">' + block('is-context') + block('is-pages') + '</div></section><span class="visually-hidden">Loading assignment submissions...</span></div>';
+    return '<div class="sa-module-page lr-loader sa-homework-review-loader" role="status" aria-live="polite" aria-label="Loading Assignment Submissions">' + registrationToolHeaderLoader(1) + '<div class="sa-homework-review-loader-meta">' + block('is-pill').repeat(4) + '</div><section class="sa-homework-review-loader-kpis">' + resultsSummaryLoader() + '</section><section class="sa-homework-review-loader-table"><div class="sa-homework-review-loader-toolbar"><div>' + block('is-tab').repeat(4) + '</div>' + block('is-search') + '</div><div class="sa-homework-review-loader-head">' + block().repeat(6) + '</div>' + row.repeat(7) + '<div class="sa-homework-review-loader-pagination">' + block('is-context') + block('is-pages') + '</div></section><span class="visually-hidden">Loading assignment submissions...</span></div>';
   }
 
   function quizBuilderLoader() {
@@ -717,9 +721,8 @@
   }
 
   function quizResultsLoader() {
-    var kpi = '<article>' + block('is-icon') + '<div>' + block('is-value') + block('is-label') + '</div></article>';
     var row = '<div class="sa-quiz-results-loader-row">' + block('is-check') + block('is-rank') + '<div>' + block('is-avatar') + '<span>' + block('is-name') + block('is-context') + '</span></div><div>' + block('is-score') + block('is-progress') + '</div>' + block('is-status') + '<div>' + block('is-date') + block('is-context') + '</div>' + block('is-security') + block('is-action') + '</div>';
-    return '<div class="sa-module-page sa-quiz-results-loader" role="status" aria-live="polite" aria-label="Loading Quiz Results Dashboard">' + registrationToolHeaderLoader(1) + '<div class="sa-quiz-results-loader-meta">' + block('is-pill').repeat(5) + '</div><section class="sa-quiz-results-loader-kpis">' + kpi.repeat(4) + '</section><section class="sa-quiz-results-loader-table"><div class="sa-quiz-results-loader-toolbar"><div>' + block('is-tab').repeat(5) + '</div>' + block('is-search') + '</div><div class="sa-quiz-results-loader-head">' + block().repeat(8) + '</div>' + row.repeat(7) + '<div class="sa-quiz-results-loader-pagination">' + block('is-context') + block('is-pages') + '</div></section><span class="visually-hidden">Loading quiz results...</span></div>';
+    return '<div class="sa-module-page lr-loader sa-quiz-results-loader" role="status" aria-live="polite" aria-label="Loading Quiz Results Dashboard">' + registrationToolHeaderLoader(1) + '<div class="sa-quiz-results-loader-meta">' + block('is-pill').repeat(5) + '</div><section class="sa-quiz-results-loader-kpis">' + resultsSummaryLoader() + '</section><section class="sa-quiz-results-loader-table"><div class="sa-quiz-results-loader-toolbar"><div>' + block('is-tab').repeat(5) + '</div>' + block('is-search') + '</div><div class="sa-quiz-results-loader-head">' + block().repeat(8) + '</div>' + row.repeat(7) + '<div class="sa-quiz-results-loader-pagination">' + block('is-context') + block('is-pages') + '</div></section><span class="visually-hidden">Loading quiz results...</span></div>';
   }
 
   function studentPerformanceViewLoader() {

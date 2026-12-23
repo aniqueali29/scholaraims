@@ -76,11 +76,11 @@ try {
     $studentStmt->close();
 
     $service = new HomeworkService($conn, $firstInstitutionId, -1, $actorUserId);
-    $base = ['class_name' => $className, 'title' => 'E2E Homework ' . $suffix, 'due_date' => '2026-12-31'];
+    $base = ['class_name' => $className, 'title' => 'E2E Homework ' . $suffix, 'due_date' => date('Y-m-d', strtotime('+7 days'))];
     $foreign = $service->addHomework($base + ['subject_id' => $subjectIds[1]]);
     homework_assert(($foreign['success'] ?? true) === false, 'Foreign homework subject was accepted.');
 
-    $local = $service->addHomework($base + ['subject_id' => $subjectIds[0]]);
+    $local = $service->addHomework($base + ['total_marks' => 60, 'subject_id' => $subjectIds[0]]);
     homework_assert(($local['success'] ?? false) === true, 'Valid homework creation failed.');
     $homeworkId = (int)$local['id'];
 
@@ -88,6 +88,17 @@ try {
     homework_assert(($allowedSubmission['success'] ?? false) === true, 'Assigned student could not submit homework.');
     $blockedSubmission = $service->submitStudentAssignment($studentIds[1], $firstInstitutionId, $homeworkId, null, 'E2E_TEST unauthorized', null);
     homework_assert(($blockedSubmission['success'] ?? true) === false, 'Non-audience student submitted homework by ID.');
+    $edit = $base + ['subject_id' => $subjectIds[0]];
+    homework_assert($service->updateHomework($homeworkId, $edit)['success'], 'Edit failed.');
+    homework_assert((float)$service->getHomeworkDetails($homeworkId)['total_marks'] === 60.0, 'Edit reset total.');
+    $rows = $service->getHomeworkSubmissions($homeworkId, $className)['submissions'];
+    $sid = (int)array_column($rows, 'submission_id', 'student_id')[$studentIds[0]];
+    homework_assert($service->updateSubmissionGrade($sid, $homeworkId, 'approved', '45', '')['success'], 'Valid grade rejected.');
+    homework_assert(!$service->updateSubmissionGrade($sid, $homeworkId, 'approved', '60.01', '')['success'], 'Accepted excess grade.');
+    homework_assert(!$service->bulkUpdateSubmissions($homeworkId, [$studentIds[0]], 'approved', '61', '')['success'], 'Accepted excess bulk grade.');
+    homework_assert(!$service->updateHomework($homeworkId, $edit + ['total_marks' => 40])['success'], 'Total below saved grade accepted.');
+    homework_assert($service->getHomeworkSubmissions($homeworkId, $className)['stats']['class_avg'] == 75, 'Expected 45/60 to average 75%.');
+    homework_assert($service->bulkUpdateSubmissions($homeworkId, [$studentIds[0]], 'submitted', '0', '')['success'], 'Zero rejected.');
     echo "Homework ownership checks passed.\n";
 } catch (Throwable $e) {
     fwrite(STDERR, "FAIL: {$e->getMessage()}\n");

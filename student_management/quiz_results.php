@@ -244,6 +244,7 @@ $attempts_truncated = $attempts_total > count($attempts);
 
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
 <link rel="stylesheet" href="assets/css/quiz.css?v=<?php echo file_exists('assets/css/quiz.css') ? filemtime('assets/css/quiz.css') : time(); ?>">
+<link rel="stylesheet" href="assets/css/learning_results.css?v=<?= filemtime(__DIR__ . '/assets/css/learning_results.css') ?>">
 <meta name="csrf-token" content="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
 
 <!-- Results Dashboard Partial -->

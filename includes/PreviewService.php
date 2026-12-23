@@ -1545,7 +1545,7 @@ class PreviewService {
             }
 
             $grade = ($submission['grade'] !== null && $submission['grade'] !== '')
-                ? $submission['grade'] . '/' . ($homework['total_marks'] ?? '100')
+                ? $submission['grade'] . '/' . (float)$homework['total_marks']
                 : '-';
 
             $rows[] = [

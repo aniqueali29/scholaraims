@@ -2642,3 +2642,23 @@
     .academic-placeholder .sa-alumni-loader-filters { grid-template-columns:minmax(0,1fr); }
     .sa-alumni-loader-actions { grid-row:3; justify-content:flex-end; }
 }
+
+/* Shared assignment and quiz results summary */
+.lr-loader :is(.sa-homework-review-loader-kpis,.sa-quiz-results-loader-kpis) article {
+    display:flex; align-items:center; justify-content:flex-start; gap:14px;
+    min-height:112px; padding:18px; border-radius:17px;
+}
+.lr-loader article .is-icon { width:42px; height:42px; border-radius:13px; flex:none; }
+.lr-loader article .is-label { width:min(88px,100%); height:12px; }
+.lr-loader article .is-value { width:62px; height:23px; margin:8px 0; }
+.lr-loader article .is-context { width:72px; height:10px; }
+.lr-loader .is-search { border-radius:20px; }
+@media (max-width:1100px) {
+    .lr-loader :is(.sa-homework-review-loader-kpis,.sa-quiz-results-loader-kpis) { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+}
+@media (max-width:575px) {
+    .lr-loader :is(.sa-homework-review-loader-kpis,.sa-quiz-results-loader-kpis) article {
+        flex-direction:column; align-items:flex-start; gap:8px; padding:13px;
+    }
+    .lr-loader article .is-icon { width:32px; height:32px; }
+}

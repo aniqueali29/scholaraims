@@ -38,4 +38,16 @@ homeworkReviewUiAssert(
     'Attachment preview no longer relies on fixed inline dimensions.'
 );
 
+foreach (['60.00' => '60', '125.50' => '125.5'] as $stored => $display) {
+    $hw = ['total_marks' => $stored];
+    ob_start();
+    include $root . '/student_management/views/homework/review_modals.php';
+    $rendered = ob_get_clean();
+    homeworkReviewUiAssert(
+        substr_count($rendered, 'max="' . $display . '"') === 2
+            && substr_count($rendered, '/ ' . $display . '</span>') === 2,
+        "Individual and bulk review show and enforce the assignment maximum of $display."
+    );
+}
+
 echo "Homework review responsive UI checks passed.\n";
