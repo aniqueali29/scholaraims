@@ -1755,6 +1755,7 @@ CREATE TABLE `homework` (
   `section` varchar(50) DEFAULT NULL,
   `subject_id` int(11) DEFAULT NULL,
   `assessment_event_id` int(11) DEFAULT NULL,
+  `total_marks` decimal(6,2) DEFAULT NULL,
   `title` varchar(255) DEFAULT NULL,
   `description` text DEFAULT NULL,
   `due_date` date DEFAULT NULL,

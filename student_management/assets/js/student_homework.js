@@ -54,12 +54,13 @@ function viewAssignment(data) {
 
     // Feedback & Grade Display
     const feedbackSection = document.getElementById('feedbackSection');
-    if (data.grade || data.feedback) {
+    const hasGrade = data.grade != null && data.grade !== '';
+    if (hasGrade || data.feedback) {
         feedbackSection.classList.remove('d-none');
         const gradeDisplay = document.getElementById('viewGradeDisplay');
-        if (data.grade) {
+        if (hasGrade) {
             gradeDisplay.innerHTML = '<i class="fas fa-star me-2"></i>Grade: <span class="text-primary"></span>';
-            gradeDisplay.querySelector('span').textContent = `${data.grade} / 100`;
+            gradeDisplay.querySelector('span').textContent = `${data.grade} / ${Number(data.total_marks)}`;
         } else {
             gradeDisplay.innerText = 'Grade: Not Assigned';
         }

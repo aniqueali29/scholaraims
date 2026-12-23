@@ -34,6 +34,8 @@
         
         modalEl.querySelector('input[name="homework_id"]')?.remove();
         modalEl.querySelector('form')?.reset();
+        const dueDate = modalEl.querySelector('[name="due_date"]');
+        if (dueDate) dueDate.min = dueDate.dataset.today;
         
         const currentAtt = document.getElementById('currentAttachmentInfo');
         if (currentAtt) currentAtt.style.display = 'none';
@@ -76,6 +78,9 @@
             modalEl.querySelector('form')?.appendChild(idField);
         }
         idField.value = hw.id;
+        // Allow corrections to the grading scale after the deadline.
+        const dueDate = modalEl.querySelector('[name="due_date"]');
+        if (dueDate) dueDate.min = [dueDate.dataset.today, hw.due_date].filter(Boolean).sort()[0];
 
         if (modalEl.querySelector('[name="class_name"]')) modalEl.querySelector('[name="class_name"]').value = hw.class_name;
         if (modalEl.querySelector('[name="dept_tech"]')) modalEl.querySelector('[name="dept_tech"]').value = (hw.department_id || '') + '_' + (hw.technology_id || '');
@@ -83,6 +88,7 @@
         if (modalEl.querySelector('[name="title"]')) modalEl.querySelector('[name="title"]').value = hw.title;
         if (modalEl.querySelector('[name="description"]')) modalEl.querySelector('[name="description"]').value = hw.description;
         if (modalEl.querySelector('[name="due_date"]')) modalEl.querySelector('[name="due_date"]').value = hw.due_date;
+        modalEl.querySelector('[name="total_marks"]').value = Number(hw.total_marks);
 
         const attachmentInfo = document.getElementById('currentAttachmentInfo');
         const attachmentLink = document.getElementById('currentAttachmentLink');

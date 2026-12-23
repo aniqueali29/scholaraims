@@ -300,10 +300,12 @@
 
         window.saveBulkGrading = function () {
             const selectedIds = Array.from(document.querySelectorAll('.sub-checkbox:checked')).map(cb => cb.getAttribute('data-id'));
-            const grade = document.getElementById('bulk_grade')?.value || '';
+            const input = document.getElementById('bulk_grade');
+            if (!input.reportValidity()) return;
+            const grade = input.value;
             const feedback = document.getElementById('bulk_feedback')?.value || '';
-            const gradeNum = parseInt(grade, 10);
-            const status = (!isNaN(gradeNum) && gradeNum >= 40) ? 'approved' : 'submitted';
+            const gradeNum = input.valueAsNumber;
+            const status = (!isNaN(gradeNum) && gradeNum >= Number(input.max) * 40 / 100) ? 'approved' : 'submitted';
 
             executeBulkUpdate(selectedIds, status, grade, feedback);
             const modalEl = document.getElementById('bulkGradeModal');
@@ -415,6 +417,7 @@
         };
 
         window.saveGrading = function (btn) {
+            if (!document.getElementById('rev_grade').reportValidity()) return;
             const originalText = btn.innerHTML;
             btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Saving...';
             btn.disabled = true;

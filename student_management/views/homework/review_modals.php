@@ -15,8 +15,8 @@
                 <div class="mb-3">
                     <label class="form-label small fw-bold text-muted">Common Score</label>
                     <div class="input-group input-group-lg border rounded-3 overflow-hidden shadow-sm">
-                        <input type="number" id="bulk_grade" class="form-control border-0" placeholder="e.g. 100" min="0" max="100">
-                        <span class="input-group-text border-0 bg-light">/ 100</span>
+                        <input type="number" id="bulk_grade" class="form-control border-0" placeholder="Marks" min="0" max="<?= (float)$hw['total_marks'] ?>" step="0.01" inputmode="decimal">
+                        <span class="input-group-text border-0 bg-light">/ <?= (float)$hw['total_marks'] ?></span>
                     </div>
                 </div>
                 <div class="mb-4">
@@ -72,8 +72,8 @@
                                 <label for="rev_grade">Grade</label>
                                 <div class="review-grade-input">
                                     <input type="number" id="rev_grade" class="form-control"
-                                           placeholder="e.g. 85" min="0" max="100" inputmode="numeric">
-                                    <span class="review-grade-limit">/ 100</span>
+                                           placeholder="Marks" min="0" max="<?= (float)$hw['total_marks'] ?>" step="0.01" inputmode="decimal">
+                                    <span class="review-grade-limit">/ <?= (float)$hw['total_marks'] ?></span>
                                 </div>
                             </div>
 

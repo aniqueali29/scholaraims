@@ -58,101 +58,33 @@ ob_start();
 <?php if (!empty($quiz['subject_name'])): ?>
     <span class="sa-page-meta-item">Subject:<b><?php echo htmlspecialchars($quiz['subject_name']); ?></b></span>
 <?php endif; ?>
-<span class="sa-page-meta-item">Marks:<b><?php echo $total_marks; ?></b></span>
+<span class="sa-page-meta-item">Total marks: <b><?php echo $total_marks; ?></b></span>
 <span class="sa-page-meta-item">Passing:<b><?php echo $passing_pct; ?>%</b> (<?php echo round(($total_marks * $passing_pct) / 100, 1); ?> pts)</span>
 <span class="sa-page-meta-item">Duration:<b><?php echo intval($quiz['duration_minutes'] ?? 30); ?>m</b></span>
 <?php
 $quizResultsHeaderMeta = ob_get_clean();
 ?>
-<div class="sa-module-page results-dashboard-wrapper">
+<div class="sa-module-page learning-results results-dashboard-wrapper">
     <?php renderPageHeader([
         'title' => (string)$quiz['title'],
         'meta' => $quizResultsHeaderMeta,
         'actions' => $quizResultsHeaderActions,
         'breadcrumb' => [
             ['html' => '<button type="button" class="btn btn-link text-primary text-decoration-none fw-semibold js-btn-load-module p-0 align-baseline" data-module="quizzes.php"><i class="fas fa-arrow-left me-1"></i> Quizzes</button>'],
-            ['label' => 'Analytics & Submissions'],
+            ['label' => 'Quiz results'],
         ],
     ]); ?>
 
-    <!-- 2. Rich KPI Stat Cards Grid (Responsive 2x2 on Mobile, 4x1 on Desktop) -->
-    <div class="row g-2 g-sm-3 mb-3">
-        <!-- Card 1: Submissions -->
-        <div class="col-6 col-md-3">
-            <div class="kpi-stat-card">
-                <div class="d-flex justify-content-between align-items-start gap-1">
-                    <div class="min-w-0">
-                        <div class="kpi-label">Submissions</div>
-                        <div class="kpi-number text-primary"><?php echo $completed_count; ?></div>
-                    </div>
-                    <div class="kpi-icon-box kpi-icon-blue flex-shrink-0">
-                        <i class="fas fa-users"></i>
-                    </div>
-                </div>
-                <div class="kpi-subtext mt-3 pt-2 border-top d-flex justify-content-between align-items-center gap-1">
-                    <span>Total</span>
-                    <span class="fw-bold text-dark"><?php echo $total_attempts; ?></span>
-                </div>
-            </div>
-        </div>
-
-        <!-- Card 2: Average Score -->
-        <div class="col-6 col-md-3">
-            <div class="kpi-stat-card">
-                <div class="d-flex justify-content-between align-items-start gap-1">
-                    <div class="min-w-0">
-                        <div class="kpi-label">Avg Score</div>
-                        <div class="kpi-number text-success"><?php echo $avg_perf; ?> <span class="fs-6 fw-normal text-muted">/<?php echo $total_marks; ?></span></div>
-                    </div>
-                    <div class="kpi-icon-box kpi-icon-green flex-shrink-0">
-                        <i class="fas fa-chart-line"></i>
-                    </div>
-                </div>
-                <div class="kpi-subtext mt-3 pt-2 border-top d-flex justify-content-between align-items-center gap-1">
-                    <span>Accuracy</span>
-                    <span class="fw-bold text-success"><?php echo ($total_marks > 0) ? round(($avg_perf / $total_marks) * 100, 1) : 0; ?>%</span>
-                </div>
-            </div>
-        </div>
-
-        <!-- Card 3: Passing Rate -->
-        <div class="col-6 col-md-3">
-            <div class="kpi-stat-card">
-                <div class="d-flex justify-content-between align-items-start gap-1">
-                    <div class="min-w-0">
-                        <div class="kpi-label">Pass Rate</div>
-                        <div class="kpi-number text-purple" style="color: #7c3aed;"><?php echo $pass_rate; ?>%</div>
-                    </div>
-                    <div class="kpi-icon-box kpi-icon-purple flex-shrink-0">
-                        <i class="fas fa-award"></i>
-                    </div>
-                </div>
-                <div class="kpi-subtext mt-3 pt-2 border-top d-flex justify-content-between align-items-center gap-1">
-                    <span>P / F</span>
-                    <span><b class="text-success"><?php echo $passed_count; ?></b>/<b class="text-danger"><?php echo $failed_count; ?></b></span>
-                </div>
-            </div>
-        </div>
-
-        <!-- Card 4: Top Score -->
-        <div class="col-6 col-md-3">
-            <div class="kpi-stat-card">
-                <div class="d-flex justify-content-between align-items-start gap-1">
-                    <div class="min-w-0">
-                        <div class="kpi-label">Top Score</div>
-                        <div class="kpi-number text-amber" style="color: #d97706;"><?php echo $top_score; ?> <span class="fs-6 fw-normal text-muted">/<?php echo $total_marks; ?></span></div>
-                    </div>
-                    <div class="kpi-icon-box kpi-icon-amber flex-shrink-0">
-                        <i class="fas fa-trophy"></i>
-                    </div>
-                </div>
-                <div class="kpi-subtext mt-3 pt-2 border-top d-flex justify-content-between align-items-center gap-1">
-                    <span>Violations</span>
-                    <span class="fw-bold <?php echo $violations_total > 0 ? 'text-danger' : 'text-muted'; ?>"><?php echo $violations_total; ?></span>
-                </div>
-            </div>
-        </div>
-    </div>
+    <?php
+    $hasScores = $passed_count + $failed_count > 0;
+    $resultMetrics = [
+        ['paper-plane', 'Completed', $completed_count . ' / ' . $total_attempts, 'Quiz attempts'],
+        ['chart-line', 'Average score', $hasScores ? $avg_perf . ' / ' . $total_marks : '—', $hasScores ? round($avg_perf / $total_marks * 100, 1) . '% average' : 'No scores yet'],
+        ['award', 'Pass rate', $hasScores ? $pass_rate . '%' : '—', "$passed_count passed · $failed_count failed"],
+        ['trophy', 'Top score', $hasScores ? $top_score . ' / ' . $total_marks : '—', "$violations_total flagged attempts"],
+    ];
+    include __DIR__ . '/../layout/learning_results_summary.php';
+    ?>
 
     <!-- 3. Submissions Table & Management Card -->
     <div class="custom-table-card">
@@ -163,11 +95,11 @@ $quizResultsHeaderMeta = ob_get_clean();
             </div>
         <?php endif; ?>
         <!-- Toolbar Header -->
-        <div class="p-3 border-bottom d-flex flex-column flex-lg-row justify-content-between align-items-stretch align-items-lg-center gap-3">
+        <div class="lr-toolbar p-3 border-bottom d-flex flex-column flex-lg-row justify-content-between align-items-stretch align-items-lg-center gap-3">
             <!-- Filter Tabs -->
             <div class="filter-tabs-row" id="resultsFilterTabs">
                 <button type="button" class="filter-tab-pill active" data-filter="all">
-                    <span>All Submissions</span>
+                    <span>All attempts</span>
                     <span class="tab-badge"><?php echo $total_attempts; ?></span>
                 </button>
                 <button type="button" class="filter-tab-pill" data-filter="passed">
@@ -196,7 +128,7 @@ $quizResultsHeaderMeta = ob_get_clean();
             <div class="d-flex align-items-center gap-2">
                 <div class="position-relative d-flex align-items-center">
                     <i class="fas fa-search results-search-icon-pos"></i>
-                    <input type="text" id="quizStudentSearch" class="results-table-search search-input-clearable" placeholder="Search student name or roll no...">
+                    <input type="text" id="quizStudentSearch" class="results-table-search search-input-clearable" aria-label="Search by student name or roll number" placeholder="Search name or roll number">
                     <button type="button" class="btn-search-clear" style="display:none;" aria-label="Clear search"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display:block;pointer-events:none;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
                 </div>
                 <?php if (!empty($can_manage_quiz)): ?>
@@ -242,7 +174,7 @@ $quizResultsHeaderMeta = ob_get_clean();
                             $score = floatval($att['score'] ?? 0);
                             $percentage = ($total_marks > 0) ? round(($score / $total_marks) * 100, 1) : 0;
                             $disqualified = ($att['completion_reason'] ?? '') === 'disqualified';
-                            $passed = !$disqualified && ($percentage >= $passing_pct);
+                            $passed = !$disqualified && ($score >= ($total_marks * $passing_pct) / 100);
                             $status = $att['status'] ?? 'pending';
                             $violations = intval($att['violations_count'] ?? 0);
                             $rank = isset($att['result_rank']) ? (int)$att['result_rank'] : null;
@@ -328,8 +260,8 @@ $quizResultsHeaderMeta = ob_get_clean();
                                     <?php endif; ?>
                                 </td>
                                 <td class="pe-4 text-end">
-                                    <button type="button" class="btn btn-light btn-sm rounded-circle action-circle-btn border shadow-none d-inline-flex align-items-center justify-content-center js-btn-view-review" data-attempt-id="<?php echo $att['id']; ?>" data-name="<?php echo htmlspecialchars($att['student_name']); ?>" title="Review Student Answers">
-                                        <i class="fas fa-eye text-primary"></i>
+                                    <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 fw-semibold js-btn-view-review" data-attempt-id="<?php echo $att['id']; ?>" data-name="<?php echo htmlspecialchars($att['student_name']); ?>" title="Review Student Answers">
+                                        <i class="fas fa-eye me-1"></i> Review
                                     </button>
                                 </td>
                             </tr>
@@ -345,7 +277,7 @@ $quizResultsHeaderMeta = ob_get_clean();
         </div>
 
         <!-- 4. Client-Side Slice Pagination Bar -->
-        <div class="px-4 py-3 border-top bg-light d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2" id="quizPaginationControls">
+        <div class="lr-footer px-4 py-3 border-top bg-light d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2" id="quizPaginationControls">
             <div class="text-muted small">
                 Showing <b id="quizPageShowingStart">1</b> to <b id="quizPageShowingEnd">50</b> of <b id="quizPageTotalRecords"><?php echo count($attempts); ?></b> entries
             </div>
@@ -401,6 +333,7 @@ $quizResultsHeaderMeta = ob_get_clean();
             let matchesTab = true;
             if (activeFilter === 'passed') matchesTab = (status === 'passed');
             else if (activeFilter === 'failed') matchesTab = (status === 'failed');
+            else if (activeFilter === 'disqualified') matchesTab = (status === 'disqualified');
             else if (activeFilter === 'violations') matchesTab = hasViolations;
 
             let matchesSearch = (!query || text.includes(query));

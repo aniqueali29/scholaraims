@@ -84,10 +84,16 @@
 
                         <div class="col-md-4">
                             <label class="form-label small fw-bold text-dark mb-1">Due Date *</label>
-                            <input type="date" name="due_date" class="form-control rounded-3 shadow-none border" required min="<?php echo date('Y-m-d'); ?>">
+                            <input type="date" name="due_date" class="form-control rounded-3 shadow-none border" required min="<?= date('Y-m-d') ?>" data-today="<?= date('Y-m-d') ?>">
                         </div>
 
-                        <div class="col-md-8">
+                        <div class="col-md-3">
+                            <label for="hwTotalMarks" class="form-label small fw-bold text-dark mb-1">Total marks *</label>
+                            <input type="number" id="hwTotalMarks" name="total_marks" class="form-control rounded-3 shadow-none border"
+                                   required min="0.01" max="9999.99" step="0.01" value="100" inputmode="decimal">
+                        </div>
+
+                        <div class="col-md-5">
                             <label class="form-label small fw-bold text-dark mb-1">Attachment File</label>
                             <input type="file" name="homework_file" class="form-control rounded-3 shadow-none border" accept=".pdf,.doc,.docx,.txt,.zip,image/*">
                             <div id="currentAttachmentInfo" class="mt-2" style="display: none;">
