@@ -3558,3 +3558,56 @@ html.student-camera-modal-open body {
     #sbteQueueStatus, #sbteQueue details button { width: 100%; }
     #sbteQueue .modal-content { border-radius: 0 !important; }
 }
+
+/* Admission intake fee schedule */
+[data-provisional-admission] .provisional-fee-plans-builder { container-type:inline-size; }
+[data-provisional-admission] .fee-plan-row {
+    border:1px solid #dce6f5;
+    border-radius:16px;
+    box-shadow:none;
+    padding:16px;
+}
+[data-provisional-admission] .fee-plan-label {
+    text-transform:none;
+    letter-spacing:0;
+    font-size:.82rem;
+    color:#405676;
+}
+[data-provisional-admission] .fee-plan-control { border-radius:18px; min-height:42px; }
+[data-provisional-admission] .tuition-terms .fee-plan-row-inner {
+    display:grid;
+    grid-template-columns:repeat(12,minmax(0,1fr));
+    gap:14px 12px;
+}
+[data-provisional-admission] .tuition-terms .fee-plan-row-inner > * { grid-column:span 2; min-width:0; max-width:none; }
+[data-provisional-admission] .tuition-terms .fee-plan-col-plan:first-child { grid-column:span 5; }
+[data-provisional-admission] .tuition-terms .fee-plan-col-plan:nth-child(2) { grid-column:span 4; }
+[data-provisional-admission] .tuition-terms .fee-plan-col-mode { grid-column:span 3; }
+[data-provisional-admission] .tuition-terms [data-arrangement-notes] { grid-column:1/-1; }
+#provisionalTuitionScheduleHelp:not(:empty) {
+    margin-top:14px!important;
+    padding:12px 14px;
+    background:#eef4ff;
+    border-radius:12px;
+    line-height:1.65;
+    color:#274987;
+}
+#provisionalFeePlansPayableSummary .fee-plan-summary-row {
+    grid-template-columns:1.6fr repeat(4,1fr) 1.5fr;
+    padding-inline:10px;
+}
+#provisionalFeePlansPayableSummary :is(strong,.fee-plan-summary-package) {
+    white-space:normal;
+    overflow-wrap:anywhere;
+    font-size:.82rem;
+}
+@container (max-width:960px) {
+    [data-provisional-admission] .tuition-terms .fee-plan-row-inner > :not([data-arrangement-notes]) { grid-column:span 4; }
+}
+@container (max-width:660px) {
+    [data-provisional-admission] .tuition-terms .fee-plan-row-inner > :not([data-arrangement-notes]) { grid-column:span 6; }
+    [data-provisional-admission] .tuition-terms .fee-plan-row-inner > .fee-plan-col-plan:first-child { grid-column:1/-1; }
+}
+@container (max-width:420px) {
+    [data-provisional-admission] .tuition-terms .fee-plan-row-inner > :not([data-arrangement-notes]) { grid-column:1/-1; }
+}

@@ -197,7 +197,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($action === 'join_waitlist') {
             $result = $provisionalService->joinWaitlist($voucherRef, $userEmail);
         } elseif ($action === 'create_provisional') {
+            $discountChoice = (string)($_POST['tuition_discount_policy_id'] ?? '');
+            $preset = str_starts_with($discountChoice, 'installment:');
             $result = $provisionalService->createFromPaidVoucher([
+            'installment_discount_percent' => $preset ? (substr($discountChoice, strlen('installment:')) ?: 'invalid') : '',
             'voucher_ref' => $voucherRef,
             'technology_id' => (int)($_POST['technology_id'] ?? 0),
             'class_name' => (string)($_POST['class_name'] ?? ''),
@@ -223,7 +226,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ],
                 [
                     'fee_plan_id' => (int)($_POST['tuition_plan_id'] ?? 0),
-                    'discount_policy_id' => (int)($_POST['tuition_discount_policy_id'] ?? 0),
+                    'discount_policy_id' => $preset ? 0 : (int)$discountChoice,
                     'billing_mode' => in_array((string)($_POST['tuition_billing_mode'] ?? ''), ['one_time', 'installments', 'deferred'], true)
                         ? (string)$_POST['tuition_billing_mode']
                         : 'installments',

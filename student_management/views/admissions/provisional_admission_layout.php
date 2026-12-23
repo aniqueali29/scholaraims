@@ -306,7 +306,7 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                                     <div class="form-text mt-1 d-none" id="provisionalAdmissionInstallmentHelp">First Billing Count groups that many admission installments into the Pay Now challan. The full package remains payable; tuition billing starts no earlier than the month after the admission balance is fully paid.</div>
                                 </div>
 
-                                <div class="fee-plan-row" data-provisional-fee-row data-billing-mode="installments">
+                                <div class="fee-plan-row tuition-terms" data-provisional-fee-row data-billing-mode="installments">
                                     <div class="fee-plan-row-inner">
                                         <div class="fee-plan-col-plan">
                                             <div class="fee-plan-label"><span>Tuition Package <span class="text-danger">*</span></span><span class="fee-plan-meta-badge plan-badge d-none"></span></div>
@@ -319,7 +319,8 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                                         </div>
                                         <div class="fee-plan-col-plan">
                                             <div class="fee-plan-label">Payment Discount</div>
-                                            <select class="form-select fee-plan-control" name="tuition_discount_policy_id" id="provisionalTuitionDiscountPolicy">
+                                            <select class="form-select fee-plan-control" name="tuition_discount_policy_id" id="provisionalTuitionDiscountPolicy"
+                                                aria-label="Tuition payment discount" data-rates="<?= json_encode($canSetAdmissionInstallmentTerms ? ProvisionalAdmissionService::INSTALLMENT_DISCOUNTS : []) ?>">
                                                 <option value="">No payment discount</option>
                                             </select>
                                         </div>
@@ -344,7 +345,7 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                                             <input type="number" class="form-control fee-plan-control" name="first_installment_amount" id="provisionalFirstAmount" min="0.01" step="0.01" placeholder="Auto split">
                                         </div>
                                         <div class="fee-plan-col-installments" data-monthly-field>
-                                            <div class="fee-plan-label">Normal Monthly Amount</div>
+                                            <div class="fee-plan-label">Regular amount</div>
                                             <input type="number" class="form-control fee-plan-control" name="recurring_amount" id="provisionalRecurringAmount" min="0.01" step="0.01" placeholder="Auto split">
                                             <input type="hidden" name="second_installment_amount" id="provisionalSecondAmount">
                                         </div>
@@ -371,7 +372,7 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
 
                                 <div id="provisionalFeePlansPayableSummary" class="fee-plan-total-summary d-none" aria-live="polite">
                                     <div class="fee-plan-summary-row fee-plan-summary-head">
-                                        <span>Package</span><span>Regular</span><span>Concession</span><span>Net Payable</span><span>Initial Challans</span><span>Installments</span>
+                                        <span>Package</span><span>Regular</span><span>Discount / concession</span><span>Net Payable</span><span>Initial Challans</span><span>Installments</span>
                                     </div>
                                     <div id="provisionalFeePlansSummaryRows"></div>
                                 </div>
@@ -393,5 +394,5 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
     <?php endif; ?>
 </div>
 <?php if (!$isModal): ?>
-<script nonce="<?= CSP_NONCE ?>" src="assets/js/provisional_admission.js?v=<?= getAssetVersion() ?>"></script>
+<script nonce="<?= CSP_NONCE ?>" src="assets/js/provisional_admission.js?v=<?= filemtime(__DIR__ . '/../../assets/js/provisional_admission.js') ?>"></script>
 <?php endif; ?>
