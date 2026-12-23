@@ -18,7 +18,11 @@ $admissionEditReadOnly = empty($can_access_admission_form) ? 'readonly' : '';
                 <?php if (!empty($student_profile_read_only)): ?>
                 <div class="alert alert-info d-flex align-items-center gap-2" role="status">
                     <i class="fas fa-lock"></i>
-                    <span>Read-only access: you can inspect this record, but no changes can be saved.</span>
+                    <span><?php if (($students_context ?? '') === 'admission'): ?>
+                        Read-only access. To save student details, ask an administrator to enable Academic → Students → Edit identity in Staff permissions.
+                    <?php else: ?>
+                        Read-only access: you can inspect this record, but no changes can be saved.
+                    <?php endif; ?></span>
                 </div>
                 <?php endif; ?>
                 <form method="POST" id="editStudentForm" enctype="multipart/form-data" data-ajax-self="1">

@@ -1,0 +1,372 @@
+/* Admission desk only. Keep document and receipt print styles intact. */
+@media screen {
+    .adm-workspace, .db-wrap[data-dashboard-view="admissions"] {
+        --adm-line: #dfe7f5;
+        --adm-blue: #3154da;
+        --adm-ink: #182942;
+        --adm-copy: #60728d;
+        min-width: 0;
+    }
+    .sa-module-page.adm-workspace {
+        padding: 0 !important;
+        color: var(--adm-ink);
+        background: transparent;
+    }
+    .adm-workspace :is(.sa-page-header,.adm-page-head) {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 14px;
+        padding: 0;
+        margin: 0 0 22px;
+        background: transparent;
+        border: 0;
+        box-shadow: none;
+    }
+    .adm-workspace :is(.sa-page-title,.adm-page-head h2) {
+        font-size: clamp(23px,2vw,28px) !important;
+        line-height: 1.25;
+        color: var(--adm-ink);
+        font-weight: 750;
+        letter-spacing: -.035em;
+        margin: 0 0 5px;
+    }
+    .adm-workspace :is(.sa-page-breadcrumb,.page-title-icon) { display:none; }
+    .adm-workspace :is(.sa-page-subtitle,.adm-page-head p) {
+        color: var(--adm-copy);
+        font-size: 14px;
+        line-height: 1.5;
+        margin: 0;
+    }
+    .adm-workspace .sa-page-header-actions, .adm-page-head > div:last-child {
+        flex-wrap:wrap;
+        gap:9px;
+        max-width:100%;
+        margin:0 !important;
+    }
+    .adm-workspace :is(.card,.student-filter-bar,.student-results-wrap,.students-loading-shell),
+    .db-wrap[data-dashboard-view="admissions"] :is(.db-card,.admission-dashboard-toolbar) {
+        border: 1px solid var(--adm-line) !important;
+        border-radius: 16px !important;
+        box-shadow: 0 3px 10px #1c386b06 !important;
+        min-width: 0;
+        background: #fff;
+    }
+    .adm-workspace .card-header, .adm-workspace .students-table-toolbar {
+        padding: 16px 20px !important;
+        flex-wrap:wrap;
+        gap:10px;
+        border-bottom:1px solid var(--adm-line) !important;
+        background:#fff;
+        border-radius:15px 15px 0 0;
+    }
+    .adm-workspace .btn:not(.btn-link,.btn-icon,.dropdown-toggle-split), .db-wrap[data-dashboard-view="admissions"] .admission-quick-action {
+        border-radius: 9px !important;
+        font-weight:600;
+        box-shadow:none !important;
+    }
+    .adm-workspace :is(.sa-page-header,.adm-page-head) .btn {
+        display:inline-flex;
+        align-items:center;
+        justify-content:center;
+        min-height:40px;
+        padding:9px 15px !important;
+        font-size:13px;
+        gap:4px;
+    }
+    .adm-workspace .btn-primary {
+        --bs-btn-bg:var(--adm-blue);
+        --bs-btn-border-color:var(--adm-blue);
+        background: var(--adm-blue);
+        color:white;
+    }
+    .adm-workspace .btn-primary:hover { background:#2443bc; }
+    .adm-workspace :is(.form-control,.form-select,.filter-select):not(.input-group *,.is-invalid,.is-valid) {
+        min-width:0;
+        border-color:#cedaf0;
+        border-radius:10px !important;
+        font-size:14px;
+    }
+    .adm-workspace :is(.form-control,.form-select,.filter-select):focus {
+        border-color:#7996fa;
+        box-shadow:0 0 0 3px #3154da14;
+    }
+    .adm-workspace .form-label { font-size:13px; text-transform:none !important; letter-spacing:normal; color:#354864; }
+    .adm-workspace .table { --bs-table-border-color:#e7edf7; margin-bottom:0; }
+    .adm-workspace .table thead th {
+        background:#f7f9fd;
+        font-weight:650;
+        font-size:12px;
+        letter-spacing:.01em;
+        text-transform:none !important;
+        vertical-align:middle;
+        padding-block:13px;
+        color:#425675;
+    }
+    .adm-workspace .table tbody td { vertical-align:middle; padding-block:13px; }
+    .adm-workspace .table-responsive { max-width:100%; }
+    .adm-workspace .adm-section-title {
+        display:flex;
+        gap:10px;
+        align-items:center;
+        font-size:16px;
+        font-weight:700;
+        margin-bottom:18px;
+    }
+    .adm-section-title i {
+        display:inline-grid;
+        place-items:center;
+        background:#edf2ff;
+        color:var(--adm-blue);
+        border-radius:12px;
+        width:38px;
+        height:38px;
+        font-size:18px;
+    }
+    .adm-locations table .form-control { min-width:135px !important; }
+    .adm-collect { container-type:inline-size; }
+    .adm-collect .adm-search-home {
+        max-width:680px;
+        margin:clamp(16px,45svh - 250px,300px) auto 24px;
+        text-align:center;
+        border-radius:20px !important;
+        background:linear-gradient(#f5f8ff,white 46%);
+        box-shadow:0 12px 36px #223c7810 !important;
+    }
+    .adm-search-home .card-body { padding:36px clamp(16px,6cqi,42px) 30px; }
+    .adm-result-search .card-body { padding:20px; }
+    .adm-search-home h2 { font-size:clamp(1.35rem,5cqi,1.8rem); font-weight:700; margin:16px 0 8px; color:var(--adm-ink); }
+    .adm-search-home header p { max-width:400px; margin:0 auto 24px; color:var(--adm-copy); line-height:1.55; }
+    .adm-lookup-form { display:grid; grid-template-columns:minmax(0,1fr) 104px; gap:10px; }
+    .adm-ref { position:relative; display:flex; align-items:center; min-width:0; }
+    .adm-ref i { position:absolute; left:14px; color:var(--adm-copy); pointer-events:none; }
+    .adm-lookup-form :is(.btn,.form-control) { min-height:46px; }
+    .adm-collect #admReference { padding-inline:42px 12px; background:#f8faff; border:1px solid #d2ddee; font-size:.88rem; }
+    .adm-collect #admReference:focus { border-color:var(--adm-blue); box-shadow:0 0 0 3px #3056d51a; }
+    .adm-search-hint { margin-top:12px; font-size:.84rem; color:var(--adm-copy); }
+    @container (max-width:560px) {
+        .adm-lookup-form { grid-template-columns:minmax(0,1fr); }
+        .adm-search-home .card-body { padding-block:24px; }
+    }
+    .adm-paper .card-body { padding:clamp(16px,2.5cqi,24px); }
+    .adm-paper .adm-section-title { display:flex; gap:12px; align-items:center; margin:0; }
+    .adm-paper h3 { font-size:1.05rem; font-weight:700; }
+    .adm-paper h3 span { color:var(--adm-blue); white-space:nowrap; }
+    .adm-paper-status { display:flex; align-items:center; gap:6px; font-size:.78rem; font-weight:600; background:#fff4da; color:#865209; padding:5px 10px; border-radius:20px; }
+    .adm-paper-match { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) 120px; align-items:end; gap:16px; }
+    .adm-paper-match :is(input,.btn) { height:46px; }
+    .adm-paper-match input { background:#f8faff; font-size:.88rem; }
+    #admPaperCode:not(:placeholder-shown) { text-transform:uppercase; }
+    .adm-paper-help { grid-column:1/-1; display:flex; gap:8px; margin:0; color:var(--adm-copy); font-size:.85rem; line-height:1.55; }
+    .adm-paper-help i { color:var(--adm-blue); font-size:16px; margin-top:2px; }
+    @container (max-width:780px) {
+        .adm-paper-match { grid-template-columns:minmax(0,1fr); }
+        .adm-paper-match .btn { grid-row:4; }
+        .adm-paper-status.ms-auto { margin-left:0 !important; }
+        .adm-paper-match input { font-size:.83rem; }
+    }
+    .adm-workspace .admission-report-tabs {
+        display:flex;
+        gap:16px;
+        overflow-x:auto;
+        scrollbar-width:thin;
+        background:transparent;
+        box-shadow:none;
+        padding:0;
+        margin-bottom:20px;
+        border:0;
+        border-bottom:1px solid var(--adm-line);
+        border-radius:0;
+    }
+    .adm-workspace .admission-report-tab {
+        flex:none;
+        color:var(--adm-copy);
+        background:transparent;
+        font-size:14px;
+        font-weight:600;
+        border-radius:0;
+        padding:12px 6px;
+        box-shadow:none;
+        border:0;
+        border-bottom:3px solid transparent;
+        white-space:nowrap;
+    }
+    .adm-workspace .admission-report-tab:is(.active,:hover) {
+        background:transparent;
+        color:var(--adm-blue);
+        border-bottom-color:currentColor;
+        box-shadow:none;
+    }
+    .adm-workspace :is(.admission-intake-stage-card,.js-admission-queue-filter) {
+        border:1px solid var(--adm-line);
+        border-radius:14px;
+        background:white;
+        box-shadow:none;
+        color:var(--adm-ink);
+    }
+    .adm-workspace :is(.admission-intake-stage-card,.js-admission-queue-filter):is(.is-active,:hover) {
+        background:#edf3ff;
+        color:var(--adm-blue);
+        border-color:#91afff;
+        box-shadow:none;
+    }
+    .adm-workspace .admission-intake-stage-card.is-active :is(strong,.admission-intake-stage-card-label) { color:var(--adm-blue); }
+    .adm-directory .students-loading-shell .placeholder { background:#e5ecf7; opacity:1; border-radius:6px; }
+    .db-wrap[data-dashboard-view="admissions"] .admission-dashboard-toolbar { padding:16px 20px; gap:12px; flex-wrap:wrap; }
+    .db-wrap[data-dashboard-view="admissions"] .admission-kpi-card { padding:18px; }
+    .db-wrap[data-dashboard-view="admissions"] .kpi-label { text-transform:none; font-size:13px; letter-spacing:normal; color:var(--adm-copy); }
+    .db-wrap[data-dashboard-view="admissions"] .admission-kpi-value { font-size:25px; letter-spacing:-.03em; }
+    .db-wrap[data-dashboard-view="admissions"] .db-card-header { gap:12px; flex-wrap:wrap; }
+    .adm-workspace :focus-visible { outline:2px solid #5776f3; outline-offset:2px; }
+    @media (max-width:767px) {
+        .adm-workspace :is(.sa-page-header,.adm-page-head) { margin-bottom:16px; align-items:flex-start; }
+        .adm-workspace :is(.sa-page-header,.adm-page-head) .btn { white-space:normal !important; padding-inline:11px !important; }
+        .adm-workspace .card-header { padding:14px !important; }
+        .adm-workspace .admission-report-tabs { flex-wrap:nowrap; }
+        .adm-directory .admission-queue-filters, .db-wrap[data-dashboard-view="admissions"] .admission-kpi-grid {
+            grid-template-columns:repeat(2,minmax(0,1fr));
+            gap:10px;
+        }
+        .db-wrap[data-dashboard-view="admissions"] .admission-kpi-card { padding:12px; }
+    }
+}
+
+@media screen {
+    .adm-empty { display:grid; justify-items:center; gap:6px; white-space:normal; text-align:center; }
+    .adm-empty strong { font-size:17px; color:var(--adm-ink); }
+    .adm-empty i { font-size:23px; padding:12px; margin-bottom:6px; border-radius:15px; background:#edf2ff; color:var(--adm-blue); }
+    .adm-directory .student-results-wrap.is-list-view { overflow-x:auto; }
+    .adm-directory .student-results-wrap:has(.student-action-dropdown.show) { overflow:visible; }
+    .adm-directory .student-results-wrap.is-list-view :is(.students-pagination-wrap,.students-table-toolbar,#studentsGrid.student-list-view) {
+        min-width:0;
+        min-height:0;
+    }
+    .adm-directory .student-results-wrap.is-list-view:not(.has-missing-details,.has-awaiting-payment) :is(.students-list-header,#studentsGrid.student-list-view .student-card) {
+        min-width:990px;
+        grid-template-columns:24px 40px minmax(155px,1.4fr) minmax(100px,1fr) minmax(115px,1fr) minmax(135px,1.3fr) minmax(88px,.9fr) minmax(122px,1.2fr) 40px;
+        column-gap:10px;
+    }
+}
+@media screen and (min-width: 992px) {
+    .adm-directory.students-page-wrap .student-filter-drawer-content {
+        display:grid;
+        grid-template-columns:repeat(5,minmax(0,1fr)) !important;
+        gap:10px;
+    }
+    .adm-directory .student-filter-drawer-content .filters-group { display:contents; }
+    .adm-directory .student-filter-drawer-content :is(.filter-select,.search-wrap,.search-box,.search-input) {
+        width:100% !important;
+        min-width:0 !important;
+        max-width:none;
+        grid-column:auto;
+        grid-row:auto;
+        border-radius:10px !important;
+    }
+    .adm-directory .student-filter-drawer-content .filter-select { padding-inline:10px 24px; }
+}
+
+@media screen and (min-width:1200px) {
+    .adm-intake .admission-intake-stage-nav { grid-template-columns:repeat(5,minmax(0,1fr)); gap:10px; }
+    .adm-intake .admission-intake-stage-card { grid-column:auto; padding:12px 10px; }
+    .adm-intake .admission-intake-stage-card-label { white-space:normal; line-height:1.35; }
+    .adm-intake .admission-intake-filters {
+        grid-template-columns:repeat(4,minmax(0,1fr));
+        grid-template-areas:none;
+    }
+    .adm-intake .admission-intake-filters .admission-intake-filter { grid-area:auto; }
+    .adm-intake .admission-intake-filters .admission-intake-filter-actions {
+        grid-area:auto;
+        grid-column:span 2;
+        display:flex;
+        justify-content:flex-end;
+    }
+    .adm-intake .admission-intake-filter-actions .btn { width:auto; }
+}
+@media screen and (max-width:991px) {
+    .adm-intake .admission-intake-filter-panel:not(:has(.admission-intake-results-meta)) {
+        padding:0 !important;
+        border:0;
+        box-shadow:none;
+    }
+    .adm-intake .admission-intake-card:has(.admission-intake-empty-row) {
+        background:transparent;
+        border:none !important;
+        box-shadow:none !important;
+    }
+}
+
+@media screen {
+    .adm-intake .table:has(.admission-intake-empty-row) thead { display:none; }
+    .adm-intake .admission-intake-empty-row td { border-bottom:0; }
+}
+
+/* Bound each column independently of the longest candidate or recovery badge. */
+.adm-intake .intake-register .admission-intake-record-card > td {
+    overflow-wrap:anywhere;
+    line-height:1.45;
+}
+.adm-intake .intake-register .badge {
+    max-width:100%;
+    white-space:normal;
+    line-height:1.3;
+    padding:4px 8px !important;
+    font-size:11px;
+    text-align:center;
+}
+.adm-intake .intake-register .admission-intake-form-fee { font-variant-numeric:tabular-nums; }
+@media (min-width:768px) {
+    .adm-intake .intake-register {
+        table-layout:fixed;
+        width:100%;
+        min-width:1120px;
+    }
+    .intake-register .voucher-col { width:13%; }
+    .intake-register .program-col { width:13%; }
+    .intake-register .form-fee-col { width:12%; }
+    .intake-register .fees-col { width:14%; }
+    .intake-register .stage-col { width:15%; }
+    .intake-register .actions-col { width:186px; }
+    .adm-intake .intake-register .intake-name:not(:hover):not(:focus) {
+        white-space:nowrap;
+        overflow:hidden;
+        text-overflow:ellipsis;
+    }
+    .adm-intake .intake-register :is(th,td) {
+        width:auto;
+        min-width:0;
+        padding-inline:10px;
+        text-wrap:pretty;
+    }
+    .adm-intake .intake-register th { text-wrap:balance; }
+    .adm-intake .intake-register :is(th,td):first-child { padding-left:16px; }
+    .adm-intake .intake-register .admission-intake-row-actions {
+        flex-wrap:nowrap;
+        min-width:0;
+    }
+    .adm-intake .intake-register .admission-intake-row-actions > .btn {
+        max-width:100%;
+        white-space:nowrap;
+        font-size:12px;
+        line-height:1.3;
+        padding:7px 9px !important;
+    }
+    .adm-intake .intake-register .admission-intake-voucher-no { white-space:normal; }
+}
+@media (max-width:767.98px) {
+    .adm-intake .intake-register tbody tr.admission-intake-record-card {
+        grid-template-areas:"candidate candidate" "voucher formfee" "program fees" "stage stage" "actions actions";
+    }
+    .adm-intake .admission-intake-card:has(.intake-register) {
+        margin-bottom:calc(var(--sa-mobile-fab-size, 52px) + var(--sa-mobile-fab-bottom, 16px) + 16px) !important;
+    }
+    .intake-register colgroup { display:none; }
+    .adm-intake .intake-register .admission-intake-candidate .fw-semibold {
+        white-space:normal;
+        overflow-wrap:anywhere;
+    }
+}
+
+.adm-intake .intake-register .badge.text-bg-warning { background:#fff3d6 !important; color:#875005 !important; }
+.adm-intake .intake-register .badge.text-bg-secondary { background:#edf1f7 !important; color:#45556e !important; }
+.adm-intake .intake-register .badge.text-bg-success { background:#def7ee !important; color:#086647 !important; }

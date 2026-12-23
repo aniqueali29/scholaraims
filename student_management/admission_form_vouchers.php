@@ -291,7 +291,8 @@ if (empty($_GET['ajax'])):
 <link rel="stylesheet" href="assets/css/responsive_filter_drawer.css?v=<?php echo file_exists('assets/css/responsive_filter_drawer.css') ? filemtime('assets/css/responsive_filter_drawer.css') : getAssetVersion(); ?>">
 <?php endif; ?>
 
-<div class="sa-module-page finance-container admission-intake-page-wrap">
+<link rel="stylesheet" href="assets/css/admission_workspace.css?v=<?= filemtime(__DIR__ . '/assets/css/admission_workspace.css') ?>">
+<div class="sa-module-page adm-workspace adm-intake finance-container admission-intake-page-wrap">
     <?php ob_start(); ?>
         <div class="d-flex align-items-center gap-2 admission-intake-page-actions">
             <?php if ($can_issue_form_voucher): ?>
@@ -330,8 +331,8 @@ if (empty($_GET['ajax'])):
     $admissionIntakeHeaderActions = ob_get_clean();
     renderPageHeader([
         'icon' => 'fas fa-clipboard-list',
-        'title' => 'Admission Intake',
-        'subtitle' => 'Issue admission forms, track payments, reserve seats, and start provisional admissions.',
+        'title' => 'Admission intake',
+        'subtitle' => 'Issue forms, track payments and move applicants through admission.',
         'actions' => $admissionIntakeHeaderActions,
     ]);
     ?>
@@ -370,7 +371,7 @@ if (empty($_GET['ajax'])):
                 <div class="admission-intake-filter admission-intake-filter-search">
                     <label class="form-label small fw-bold text-muted">Search candidate or voucher</label>
                     <div class="position-relative">
-                        <input type="text" name="q" value="<?php echo htmlspecialchars((string)$filters['q'], ENT_QUOTES, 'UTF-8'); ?>" class="form-control search-input-clearable" placeholder="Voucher, PA reference, candidate, phone">
+                        <input type="text" name="q" value="<?php echo htmlspecialchars((string)$filters['q'], ENT_QUOTES, 'UTF-8'); ?>" class="form-control search-input-clearable" placeholder="Name, phone or reference">
                     </div>
                 </div>
                 <div class="admission-intake-filter admission-intake-filter-session">
@@ -447,14 +448,6 @@ if (empty($_GET['ajax'])):
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <div class="admission-intake-filter admission-intake-filter-date admission-intake-filter-from">
-                    <label class="form-label small fw-bold text-muted">From</label>
-                    <input type="date" name="date_from" value="<?php echo htmlspecialchars((string)$filters['date_from'], ENT_QUOTES, 'UTF-8'); ?>" class="form-control">
-                </div>
-                <div class="admission-intake-filter admission-intake-filter-date admission-intake-filter-to">
-                    <label class="form-label small fw-bold text-muted">To</label>
-                    <input type="date" name="date_to" value="<?php echo htmlspecialchars((string)$filters['date_to'], ENT_QUOTES, 'UTF-8'); ?>" class="form-control">
-                </div>
                 <div class="admission-intake-filter admission-intake-filter-limit">
                     <label class="form-label small fw-bold text-muted">Rows</label>
                     <select name="limit" class="form-select">
@@ -462,6 +455,14 @@ if (empty($_GET['ajax'])):
                             <option value="<?php echo $limitOption; ?>" <?php echo $limit === $limitOption ? 'selected' : ''; ?>><?php echo $limitOption; ?></option>
                         <?php endforeach; ?>
                     </select>
+                </div>
+                <div class="admission-intake-filter admission-intake-filter-date admission-intake-filter-from">
+                    <label class="form-label small fw-bold text-muted">From</label>
+                    <input type="date" name="date_from" value="<?php echo htmlspecialchars((string)$filters['date_from'], ENT_QUOTES, 'UTF-8'); ?>" class="form-control">
+                </div>
+                <div class="admission-intake-filter admission-intake-filter-date admission-intake-filter-to">
+                    <label class="form-label small fw-bold text-muted">To</label>
+                    <input type="date" name="date_to" value="<?php echo htmlspecialchars((string)$filters['date_to'], ENT_QUOTES, 'UTF-8'); ?>" class="form-control">
                 </div>
                 <div class="admission-intake-filter-actions">
                     <button type="button" data-module="admission_form_vouchers.php" class="btn btn-light border fw-semibold js-btn-load-module" aria-label="Reset all admission intake filters">
@@ -481,34 +482,42 @@ if (empty($_GET['ajax'])):
                 'active_count' => $admissionIntakeActiveFilterCount,
             ]);
             ?>
+            <?php if ($totalRows > 0): ?>
             <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 admission-intake-results-meta small text-muted">
                 <div>
                     Showing <?php echo empty($rows) ? 0 : (($page - 1) * $limit + 1); ?>-<?php echo min($totalRows, $page * $limit); ?>
                     of <?php echo (int)$totalRows; ?> vouchers
                 </div>
-                <?php if ($totalRows > 0): ?>
-                    <div>Page <?php echo (int)$page; ?> of <?php echo (int)$totalPages; ?></div>
-                <?php endif; ?>
+                <div>Page <?php echo (int)$page; ?> of <?php echo (int)$totalPages; ?></div>
             </div>
+            <?php endif; ?>
         </div>
 
         <div class="table-responsive">
-            <table class="table align-middle mb-0">
+            <table class="table align-middle mb-0 intake-register" aria-label="Admission intake records">
+                <colgroup>
+                    <col class="voucher-col">
+                    <col class="candidate-col">
+                    <col class="program-col">
+                    <col class="form-fee-col">
+                    <col class="fees-col">
+                    <col class="stage-col">
+                    <col class="actions-col">
+                </colgroup>
                 <thead class="table-light">
                     <tr>
-                        <th>Voucher / Payment</th>
+                        <th>Voucher</th>
                         <th>Candidate</th>
-                        <th>Session / Program</th>
-                        <th>Admission Record</th>
-                        <th class="text-end">Application Form Fee</th>
-                        <th>Admission &amp; Tuition Fees</th>
-                        <th>Admission Stage</th>
+                        <th>Session &amp; program</th>
+                        <th class="text-end">Form fee</th>
+                        <th>Admission &amp; tuition</th>
+                        <th>Admission</th>
                         <th class="text-end admission-intake-action-column">Action</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php if (empty($rows)): ?>
-                        <tr class="admission-intake-empty-row"><td colspan="8" class="text-center text-muted py-5">No admission intake records found.</td></tr>
+                        <tr class="admission-intake-empty-row"><td colspan="7" class="text-center text-muted py-5"><div class="adm-empty"><i class="ti ti-clipboard-list" aria-hidden="true"></i><strong>No matching applications</strong><span>Check the session and filters or issue a new form voucher.</span></div></td></tr>
                     <?php endif; ?>
                     <?php foreach ($rows as $row): ?>
                         <?php
@@ -590,9 +599,7 @@ if (empty($_GET['ajax'])):
                                 <?php if (!empty($row['legacy_form_no']) && (string)$row['legacy_form_no'] !== (string)$row['voucher_no']): ?>
                                     <div class="small text-muted font-monospace">Orig Form: <?php echo htmlspecialchars((string)$row['legacy_form_no'], ENT_QUOTES, 'UTF-8'); ?></div>
                                 <?php endif; ?>
-                                <?php if ((string)($row['legacy_source'] ?? '') === 'deleted_voucher_recovery'): ?>
-                                    <span class="badge rounded-pill <?php echo $status === 'paid' ? 'text-bg-success' : 'text-bg-warning'; ?> small py-0 px-2 mt-1">Recovered record · <?php echo $status === 'paid' ? 'Receipt reconciled' : 'Payment unverified'; ?></span>
-                                <?php elseif (!empty($row['is_historical'])): ?>
+                                <?php if (!empty($row['is_historical']) && ($row['legacy_source'] ?? '') !== 'deleted_voucher_recovery'): ?>
                                     <span class="badge rounded-pill text-bg-light border text-secondary small py-0 px-2 mt-1">Historical</span>
                                 <?php endif; ?>
                                 <div class="small text-muted mt-1">Issued <?php echo htmlspecialchars(formatDisplayDate($row['issue_date'] ?? null), ENT_QUOTES, 'UTF-8'); ?></div>
@@ -610,7 +617,7 @@ if (empty($_GET['ajax'])):
                                         && mb_stripos($formName, $searchName) === false
                                         && mb_stripos($originalName, $searchName) === false;
                                 ?>
-                                <div class="fw-semibold text-dark"><?php echo htmlspecialchars($displayName, ENT_QUOTES, 'UTF-8'); ?></div>
+                                <div tabindex="0" class="fw-semibold text-dark intake-name"><?php echo htmlspecialchars($displayName, ENT_QUOTES, 'UTF-8'); ?></div>
                                 <?php if ($similarSpelling): ?><span class="badge rounded-pill text-bg-light border text-secondary">Possible spelling match</span><?php endif; ?>
                                 <?php if ($linkedName !== '' && $linkedName !== $formName): ?>
                                     <div class="small text-muted">Form name: <?php echo htmlspecialchars($formName, ENT_QUOTES, 'UTF-8'); ?></div>
@@ -624,54 +631,16 @@ if (empty($_GET['ajax'])):
                                 <div><?php echo htmlspecialchars((string)($row['session_name'] ?? 'No session'), ENT_QUOTES, 'UTF-8'); ?></div>
                                 <div class="small text-muted"><?php echo htmlspecialchars((string)($row['technology_name'] ?? 'Program not selected'), ENT_QUOTES, 'UTF-8'); ?></div>
                             </td>
-                            <td class="admission-intake-record" data-mobile-label="Admission record">
-                                <?php if (!empty($row['student_id'])): ?>
-                                    <div class="fw-semibold text-dark"><?php echo htmlspecialchars((string)($row['linked_student_name'] ?? 'Linked student'), ENT_QUOTES, 'UTF-8'); ?></div>
-                                    <div class="small text-muted font-monospace"><?php echo htmlspecialchars((string)($row['linked_roll_no'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></div>
-                                    <?php if ($isProvisional): ?>
-                                    <span class="badge rounded-pill text-bg-light border text-primary mt-1">Provisional record</span>
-                                    <?php endif; ?>
-                                    <?php
-                                        $admStatus = strtolower((string)($row['linked_admission_status'] ?? ''));
-                                        if ($admStatus !== '' && !$isProvisional):
-                                            $admBadgeClass = match($admStatus) {
-                                                'active' => 'text-bg-success',
-                                                'completed' => 'text-bg-secondary',
-                                                'cancelled' => 'text-bg-danger',
-                                                'dropped_out' => 'text-bg-warning',
-                                                'transferred' => 'text-bg-info',
-                                                'frozen' => 'text-bg-dark',
-                                                'expired' => 'text-bg-danger',
-                                                default => 'text-bg-light border text-dark',
-                                            };
-                                            $admLabel = match($admStatus) {
-                                                'active' => 'Active Admission',
-                                                'completed' => 'Completed',
-                                                'cancelled' => 'Cancelled',
-                                                'dropped_out' => 'Dropped Out',
-                                                'transferred' => 'Transferred',
-                                                'frozen' => 'Frozen',
-                                                'expired' => 'Expired Admission',
-                                                default => ucfirst(str_replace('_', ' ', $admStatus)),
-                                            };
-                                    ?>
-                                    <div class="mt-1"><span class="badge rounded-pill <?php echo $admBadgeClass; ?> small py-0 px-2"><?php echo htmlspecialchars($admLabel, ENT_QUOTES, 'UTF-8'); ?></span></div>
-                                    <?php endif; ?>
-                                <?php else: ?>
-                                    <span class="badge rounded-pill text-bg-light border text-muted">Pending admission</span>
-                                <?php endif; ?>
-                            </td>
                             <td class="admission-intake-form-fee text-end" data-mobile-label="Form fee">
                                 <div class="fw-bold"><?php echo htmlspecialchars(defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.', ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format((float)$row['amount'], 2); ?></div>
                                 <?php if (!empty($row['is_historical']) && empty($row['fee_verified'])): ?>
-                                    <span class="badge rounded-pill mt-1 text-bg-secondary">FEE UNVERIFIED</span>
-                                    <div class="small text-muted fst-italic">Fee unverified</div>
+                                    <span class="badge rounded-pill mt-1 text-bg-secondary">Unverified</span>
                                 <?php else: ?>
                                     <span class="badge rounded-pill mt-1 <?php echo $status === 'paid' ? 'text-bg-success' : ($status === 'cancelled' ? 'text-bg-secondary' : 'text-bg-warning'); ?>">
-                                        FORM FEE <?php echo strtoupper(htmlspecialchars($status, ENT_QUOTES, 'UTF-8')); ?>
+                                        <?php echo htmlspecialchars(ucfirst($status), ENT_QUOTES, 'UTF-8'); ?>
                                     </span>
                                     <?php if ($status === 'paid' && !empty($row['paid_at'])): ?>
-                                        <div class="small text-success">Paid <?php echo htmlspecialchars(formatDisplayDateTime($row['paid_at'] ?? null), ENT_QUOTES, 'UTF-8'); ?></div>
+                                        <div class="small text-success"><?php echo htmlspecialchars(formatDisplayDateTime($row['paid_at'] ?? null), ENT_QUOTES, 'UTF-8'); ?></div>
                                     <?php endif; ?>
                                     <?php if ($status === 'paid' && empty($row['is_historical']) && empty($row['accounting_posted'])): ?>
                                         <div class="small text-danger fw-semibold">Accounting entry pending</div>
@@ -690,7 +659,7 @@ if (empty($_GET['ajax'])):
                                     <div class="small text-success"><span class="fw-semibold">Paid:</span> <?php echo htmlspecialchars(defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.', ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format((float)($confirmedFeeSummary['paid_total'] ?? 0), 2); ?></div>
                                     <div class="small text-muted">Outstanding: <?php echo htmlspecialchars(defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.', ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format((float)($confirmedFeeSummary['outstanding_total'] ?? 0), 2); ?></div>
                                 <?php else: ?>
-                                    <span class="small text-muted">No academic fee record</span>
+                                    <span class="small text-muted">No fees recorded</span>
                                 <?php endif; ?>
                             </td>
                             <td class="admission-intake-stage" data-mobile-label="Admission stage">
@@ -735,16 +704,50 @@ if (empty($_GET['ajax'])):
                                     <div class="small text-warning">Queue #<?php echo (int)($row['waitlist_position'] ?? 0); ?> since <?php echo htmlspecialchars(formatDisplayDateTime($row['waitlisted_at'] ?? null), ENT_QUOTES, 'UTF-8'); ?></div>
                                 <?php endif; ?>
                                 <?php endif; ?>
+                                <?php if (!empty($row['student_id'])): ?>
+                                    <div class="small text-muted font-monospace"><?php echo htmlspecialchars((string)($row['linked_roll_no'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></div>
+                                    <?php if ($isProvisional): ?>
+                                    <span class="badge rounded-pill text-bg-light border text-primary mt-1">Provisional record</span>
+                                    <?php endif; ?>
+                                    <?php
+                                        $admStatus = strtolower((string)($row['linked_admission_status'] ?? ''));
+                                        if ($admStatus !== '' && !$isProvisional):
+                                            $admBadgeClass = match($admStatus) {
+                                                'active' => 'text-bg-success',
+                                                'completed' => 'text-bg-secondary',
+                                                'cancelled' => 'text-bg-danger',
+                                                'dropped_out' => 'text-bg-warning',
+                                                'transferred' => 'text-bg-info',
+                                                'frozen' => 'text-bg-dark',
+                                                'expired' => 'text-bg-danger',
+                                                default => 'text-bg-light border text-dark',
+                                            };
+                                            $admLabel = match($admStatus) {
+                                                'active' => 'Active Admission',
+                                                'completed' => 'Completed',
+                                                'cancelled' => 'Cancelled',
+                                                'dropped_out' => 'Dropped Out',
+                                                'transferred' => 'Transferred',
+                                                'frozen' => 'Frozen',
+                                                'expired' => 'Expired Admission',
+                                                default => ucfirst(str_replace('_', ' ', $admStatus)),
+                                            };
+                                    ?>
+                                    <div class="mt-1"><span class="badge rounded-pill <?php echo $admBadgeClass; ?> small py-0 px-2"><?php echo htmlspecialchars($admLabel, ENT_QUOTES, 'UTF-8'); ?></span></div>
+                                    <?php endif; ?>
+                                <?php else: ?>
+                                    <span class="small text-muted d-block mt-1">Pending admission</span>
+                                <?php endif; ?>
                             </td>
                             <td class="text-end admission-intake-action-column" data-mobile-label="Actions">
                                 <div class="admission-intake-row-actions">
                                 <?php if ($status === 'paid' && empty($row['student_id']) && empty($row['is_historical']) && $can_manage_admissions): ?>
                                     <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-2 js-open-provisional-modal" data-voucher-ref="<?php echo htmlspecialchars((string)$row['voucher_no'], ENT_QUOTES, 'UTF-8'); ?>" title="Reserve a seat and prepare admission fee challans">
-                                        <i class="fas fa-user-clock me-1"></i> <?php echo $workflowStatus === 'waitlisted' ? 'Offer Seat' : 'Create Admission'; ?>
+                                        <?php echo $workflowStatus === 'waitlisted' ? 'Offer Seat' : 'Create admission'; ?>
                                     </button>
                                 <?php elseif ($isProvisional && $provisionalPaymentComplete && $admissionRecordUrl !== '' && $can_manage_admissions): ?>
                                     <a class="btn btn-sm btn-primary rounded-pill px-3" href="<?php echo htmlspecialchars($admissionRecordUrl, ENT_QUOTES, 'UTF-8'); ?>" data-module="<?php echo htmlspecialchars($admissionRecordUrl, ENT_QUOTES, 'UTF-8'); ?>">
-                                        <i class="fas fa-arrow-right me-1"></i> Continue Admission
+                                        <i class="fas fa-arrow-right me-1"></i> Continue
                                     </a>
                                 <?php elseif ($isProvisional && !$exemptionPending && $provisionalChallanUrl !== ''): ?>
                                     <a class="btn btn-sm btn-outline-primary rounded-pill px-3" href="<?php echo htmlspecialchars($provisionalChallanUrl, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener" title="View the required admission fee challans">
@@ -752,13 +755,13 @@ if (empty($_GET['ajax'])):
                                     </a>
                                 <?php elseif ($admissionRecordUrl !== '' && $can_manage_admissions): ?>
                                     <a class="btn btn-sm btn-outline-primary rounded-pill px-3" href="<?php echo htmlspecialchars($admissionRecordUrl, ENT_QUOTES, 'UTF-8'); ?>" data-module="<?php echo htmlspecialchars($admissionRecordUrl, ENT_QUOTES, 'UTF-8'); ?>">
-                                        <i class="fas fa-arrow-up-right-from-square me-1"></i> View Admission
+                                        <i class="fas fa-arrow-up-right-from-square me-1"></i> View record
                                     </a>
                                 <?php endif; ?>
 
                                 <?php if ((string)($row['legacy_source'] ?? '') === 'deleted_voucher_recovery'): ?>
                                     <?php if ($status === 'cancelled' && $can_reconcile_recovered_payment): ?>
-                                    <button type="button" class="btn btn-sm btn-outline-primary js-reconcile-recovered" data-bs-toggle="modal" data-bs-target="#reconcileRecoveredPaymentModal" data-id="<?php echo (int)$row['id']; ?>" data-voucher="<?php echo htmlspecialchars((string)$row['voucher_no'], ENT_QUOTES, 'UTF-8'); ?>" data-amount="<?php echo htmlspecialchars(number_format((float)$row['amount'], 2), ENT_QUOTES, 'UTF-8'); ?>">Reconcile receipt</button>
+                                    <button type="button" class="btn btn-sm btn-outline-primary js-reconcile-recovered" data-bs-toggle="modal" data-bs-target="#reconcileRecoveredPaymentModal" data-id="<?php echo (int)$row['id']; ?>" data-voucher="<?php echo htmlspecialchars((string)$row['voucher_no'], ENT_QUOTES, 'UTF-8'); ?>" data-amount="<?php echo htmlspecialchars(number_format((float)$row['amount'], 2), ENT_QUOTES, 'UTF-8'); ?>" title="Reconcile receipt">Reconcile</button>
                                     <?php else: ?><span class="small text-muted">Locked</span><?php endif; ?>
                                 <?php elseif ($status === 'cancelled'): ?>
                                     <span class="small text-muted">No actions</span>
@@ -869,7 +872,7 @@ if (empty($_GET['ajax'])):
             $paginationEnd = min($totalPages, $page + 2);
         ?>
         <div class="card-footer bg-white border-0">
-            <div class="admission-intake-pagination-wrap d-flex flex-column flex-md-row align-items-center justify-content-between gap-3">
+            <div class="admission-intake-pagination-wrap <?= $totalPages > 1 ? 'd-flex' : 'd-none' ?> flex-column flex-md-row align-items-center justify-content-between gap-3">
                 <div class="text-muted small">
                     Showing <?php echo (int)$rowsFrom; ?>-<?php echo (int)$rowsTo; ?> of <?php echo (int)$totalRows; ?> forms
                 </div>

@@ -695,13 +695,13 @@
         var searchInput = document.getElementById('studentSearch');
         if (!searchInput) return;
         const version = ++searchVersion;
-        byId('searchResults').replaceChildren();
+        byId('attendanceSearchResults').replaceChildren();
         if (attendanceSearchTimeout) clearTimeout(attendanceSearchTimeout);
 
         var query = searchInput.value;
         var cls = document.getElementById('indvClass')?.value || '';
         var sec = document.getElementById('indvSection')?.value || '';
-        var resultsDiv = document.getElementById('searchResults');
+        var resultsDiv = document.getElementById('attendanceSearchResults');
 
         var mBtn = document.getElementById('indvMarkRemainingBtn');
         if (mBtn) mBtn.style.display = (cls && Number(byId('indvSubject').value) && byId('indvLecture').value) ? 'inline-block' : 'none';
@@ -806,7 +806,7 @@
     };
 
     window.validateAndShowMultiRolls = function (query) {
-        var resultsDiv = document.getElementById('searchResults');
+        var resultsDiv = document.getElementById('attendanceSearchResults');
         if (!resultsDiv) return;
 
         var cls = document.getElementById('indvClass')?.value || '';
@@ -900,7 +900,7 @@
                 if (data.success) {
                     if (typeof window.showToast === 'function') window.showToast(data.message, 'success');
                     if (document.getElementById('studentSearch')) document.getElementById('studentSearch').value = '';
-                    if (document.getElementById('searchResults')) document.getElementById('searchResults').style.display = 'none';
+                    if (document.getElementById('attendanceSearchResults')) document.getElementById('attendanceSearchResults').style.display = 'none';
                     window.updateDailyStats();
                 } else if (typeof window.showToast === 'function') {
                     window.showToast(data.message || 'Failed to mark attendance', 'danger');

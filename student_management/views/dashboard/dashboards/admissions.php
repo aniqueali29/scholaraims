@@ -1,9 +1,10 @@
 <?php
 $snapshotError = $metrics['admission_snapshot_error'] ?? null;
 ?>
+<link rel="stylesheet" href="assets/css/admission_workspace.css?v=<?= filemtime(__DIR__ . '/../../../assets/css/admission_workspace.css') ?>">
 <div class="admission-dashboard-toolbar">
     <div>
-        <span class="admission-toolbar-label">Operational overview</span>
+        <span class="admission-toolbar-label">Admission session</span>
         <strong><?= htmlspecialchars((string)($metrics['session_name'] ?? 'Active Session')) ?></strong>
     </div>
     <?php include __DIR__ . '/../admissions_quick_actions.php'; ?>

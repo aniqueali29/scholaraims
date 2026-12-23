@@ -190,7 +190,7 @@ require_once __DIR__ . '/../layout/page_header.php';
                                 $statusBadge = '<span class="status-badge badge-ended">Waiting</span>';
                                 $filterStatus = 'pending';
                             } else {
-                                $filterStatus = 'submitted';
+                                $filterStatus = !empty($sub['has_work']) ? 'submitted' : 'pending';
                                 if ($isLate) $filterStatus .= ' late';
                                 
                                 if ($sub['status'] === 'approved') {

@@ -41,8 +41,7 @@ ob_start();
 $attendanceHeaderActions = ob_get_clean();
 
 renderPageHeader([
-    'icon' => 'fas fa-calendar-check',
-    'title' => 'Subject Attendance Records',
-    'subtitle' => 'View and analyze historical attendance data',
+    'title' => 'Subject attendance records',
+    'subtitle' => 'Review class sessions, attendance rates and individual marks.',
     'actions' => $attendanceHeaderActions,
 ]);

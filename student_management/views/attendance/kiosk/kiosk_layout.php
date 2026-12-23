@@ -28,7 +28,8 @@
     ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
 </script>
 
-<div class="sa-module-page kiosk-page-wrap">
+<link rel="stylesheet" href="assets/css/attendance_workspace.css?v=<?= filemtime(__DIR__ . '/../../../assets/css/attendance_workspace.css') ?>">
+<div class="sa-module-page att-workspace kiosk-page-wrap">
     <!-- Kiosk Header & KPI Stats Chips Partial -->
     <?php require __DIR__ . '/stats_header.php'; ?>
 

@@ -8,8 +8,15 @@ window.initPermissionEditor = function (host, onSelection) {
     const selector = form.querySelector('[data-permission-section]');
     const boxes = [...form.querySelectorAll('.access-perm')];
     const initial = boxes.map(box => box.checked);
+    const identity = boxes.find(box => box.value === 'student_identity_edit');
+    const identitySettings = form.querySelector('[data-identity-settings]');
     let active = 0;
     function updateCounts() {
+        if (identitySettings && identity) {
+            form.querySelector('[data-identity-status]').textContent = identity.checked
+                ? 'Student identity editing enabled.'
+                : 'To save student details, enable';
+        }
         const count = el => el.querySelectorAll('.access-perm:checked').length + '/' + el.querySelectorAll('.access-perm').length;
         sections.forEach((section, i) => {
             buttons[i].querySelector('small').textContent = count(section);
@@ -49,6 +56,12 @@ window.initPermissionEditor = function (host, onSelection) {
         display();
     }
     buttons.forEach((button, i) => button.onclick = () => choose(i));
+    if (identitySettings && identity) {
+        identitySettings.onclick = () => {
+            choose(sections.indexOf(identity.closest('section')));
+            identity.focus();
+        };
+    }
     sections.forEach(section => {
         section.querySelector('.access-section-toggle').onclick = () => {
             const checked = !!section.querySelector('.access-perm:not(:checked)');

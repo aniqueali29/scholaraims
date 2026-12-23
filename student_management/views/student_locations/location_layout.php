@@ -26,7 +26,8 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
 <link rel="stylesheet" href="assets/css/students.css?v=<?= $studentsCssVersion ?>">
 <?php endif; ?>
 
-<div class="sa-module-page students-create-page-wrap py-2">
+<link rel="stylesheet" href="assets/css/admission_workspace.css?v=<?= filemtime(__DIR__ . '/../../assets/css/admission_workspace.css') ?>">
+<div class="sa-module-page adm-workspace adm-locations students-create-page-wrap py-2">
     <?php
     ob_start();
     ?>
@@ -37,8 +38,8 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
     $actions = ob_get_clean();
     renderPageHeader([
         'icon' => 'fas fa-map-location-dot',
-        'title' => 'Admission Locations',
-        'subtitle' => 'Manage Province, City, optional District, and optional Area/Town options for admission forms',
+        'title' => 'Admission locations',
+        'subtitle' => 'Manage the address options applicants can select on admission forms.',
         'breadcrumb' => [
             ['label' => 'Campus Management'],
             ['label' => 'Admission'],
@@ -54,24 +55,25 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
 
     <div class="card border-0 shadow-sm rounded-4 mb-3">
         <div class="card-body p-3">
+            <h3 class="adm-section-title"><i class="ti ti-map-pin" aria-hidden="true"></i>Add a location</h3>
             <form method="post" action="<?= $e($locationPostUrl) ?>" class="row g-3 align-items-end">
                 <input type="hidden" name="csrf_token" value="<?= $e($_SESSION['csrf_token']) ?>">
                 <input type="hidden" name="action" value="add_location">
                 <div class="col-12 col-md-6 col-xl-2">
-                    <label class="form-label small fw-bold text-muted mb-1">Province / State</label>
-                    <input type="text" name="province" class="form-control rounded-pill" placeholder="e.g. Sindh" required>
+                    <label for="adm-province" class="form-label small fw-bold text-muted mb-1">Province / State</label>
+                    <input id="adm-province" type="text" name="province" class="form-control rounded-pill" placeholder="e.g. Sindh" required>
                 </div>
                 <div class="col-12 col-md-6 col-xl-2">
-                    <label class="form-label small fw-bold text-muted mb-1">City</label>
-                    <input type="text" name="city" class="form-control rounded-pill" placeholder="e.g. Karachi" required>
+                    <label for="adm-city" class="form-label small fw-bold text-muted mb-1">City</label>
+                    <input id="adm-city" type="text" name="city" class="form-control rounded-pill" placeholder="e.g. Karachi" required>
                 </div>
                 <div class="col-12 col-md-6 col-xl-2">
-                    <label class="form-label small fw-bold text-muted mb-1">District <span class="fw-normal">(optional)</span></label>
-                    <input type="text" name="district" class="form-control rounded-pill" placeholder="e.g. Karachi Central">
+                    <label for="adm-district" class="form-label small fw-bold text-muted mb-1">District <span class="fw-normal">(optional)</span></label>
+                    <input id="adm-district" type="text" name="district" class="form-control rounded-pill" placeholder="e.g. Karachi Central">
                 </div>
                 <div class="col-12 col-md-6 col-xl-3">
-                    <label class="form-label small fw-bold text-muted mb-1">Area / Town <span class="fw-normal">(optional)</span></label>
-                    <input type="text" name="area" class="form-control rounded-pill" placeholder="e.g. Nazimabad">
+                    <label for="adm-area" class="form-label small fw-bold text-muted mb-1">Area / Town <span class="fw-normal">(optional)</span></label>
+                    <input id="adm-area" type="text" name="area" class="form-control rounded-pill" placeholder="e.g. Nazimabad">
                 </div>
                 <div class="col-12 col-xl-3">
                     <button type="submit" class="btn btn-primary rounded-pill w-100">
@@ -85,7 +87,7 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
     <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
         <div class="card-header bg-white border-bottom border-light-subtle px-3 py-3 d-flex justify-content-between align-items-center">
             <div>
-                <h6 class="fw-bold mb-0 text-dark">Location Master</h6>
+                <h6 class="fw-bold mb-0 text-dark">Saved locations</h6>
                 <div class="small text-muted">Edit a row directly, then save it. Active rows appear in the Add/Edit Student location popup.</div>
             </div>
             <span class="badge rounded-pill text-bg-light border"><?= count($locations) ?> rows</span>

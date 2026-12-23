@@ -30,22 +30,20 @@ $basisRevenueSubtext = $isPaymentBasis ? 'Collected in selected period' : 'From 
     <link rel="stylesheet" href="assets/css/admission_reports.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
 
-<div class="sa-module-page finance-container">
+<link rel="stylesheet" href="assets/css/admission_workspace.css?v=<?= filemtime(__DIR__ . '/../../assets/css/admission_workspace.css') ?>">
+<div class="sa-module-page adm-workspace adm-reports finance-container">
     <!-- Page Header (Matches admission_form_vouchers.php) -->
-    <div class="d-md-flex align-items-center justify-content-between gap-3 mb-4">
+    <div class="adm-page-head">
         <div>
-            <h4 class="fw-bold mb-1 text-dark d-flex align-items-center gap-2">
-                <i class="fas fa-chart-line text-primary"></i>
-                <span>Admission Reports</span>
-            </h4>
-            <div class="text-muted small">Review admission form activity and compare actual student intake by session.</div>
+            <h2>Admission reports</h2>
+            <p>Compare form activity, confirmed admissions and pending applications.</p>
         </div>
         <div class="page-actions d-flex flex-wrap gap-2 mt-3 mt-md-0">
             <a href="admission_form_vouchers.php" data-module="admission_form_vouchers.php" class="btn btn-outline-primary rounded-pill px-4">
                 <i class="fas fa-clipboard-list me-1"></i> Admission Intake
             </a>
-            <a href="students.php" data-module="students.php" class="btn btn-primary rounded-pill px-4">
-                <i class="fas fa-users me-1"></i> Admissions
+            <a href="students.php?context=admission" data-module="students.php?context=admission" class="btn btn-primary rounded-pill px-4">
+                <i class="fas fa-users me-1"></i> Students
             </a>
             <?php if ($reportView === 'funnel'): ?>
             <?php

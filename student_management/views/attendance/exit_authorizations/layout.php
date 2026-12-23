@@ -4,7 +4,8 @@
 
 <?php require_once __DIR__ . '/../../layout/page_header.php'; ?>
 
-<div class="sa-module-page exit-auth-page py-2">
+<link rel="stylesheet" href="assets/css/attendance_workspace.css?v=<?= filemtime(__DIR__ . '/../../../assets/css/attendance_workspace.css') ?>">
+<div class="sa-module-page att-workspace exit-auth-page">
     <?php
     ob_start();
     if ($canCreate): ?>
@@ -14,9 +15,8 @@
     <?php endif;
     $headerActions = ob_get_clean();
     renderPageHeader([
-        'icon' => 'fas fa-person-walking-arrow-right',
-        'title' => 'Student Exit Authorizations',
-        'subtitle' => 'Approve emergency, temporary, and recurring student exits from one secure workspace.',
+        'title' => 'Exit authorizations',
+        'subtitle' => 'Manage emergency, temporary and recurring student exit passes.',
         'actions' => $headerActions,
     ]);
     ?>

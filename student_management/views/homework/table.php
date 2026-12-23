@@ -109,7 +109,7 @@
                                 ?>
                                     <div class="stat-item">
                                         <i class="far fa-file-alt text-primary"></i>
-                                        <span><b><?php echo $ext; ?></b> File</span>
+                                        <span><b><?php echo htmlspecialchars($ext, ENT_QUOTES, 'UTF-8'); ?></b> File</span>
                                     </div>
                                     <div class="stat-item">
                                         <i class="fas fa-paperclip text-muted"></i>
@@ -121,6 +121,10 @@
                                         <span>No File</span>
                                     </div>
                                 <?php endif; ?>
+                                <div class="stat-item">
+                                    <i class="fas fa-user-check text-primary" aria-hidden="true"></i>
+                                    <span><?= (int)$hw['submitted_count'] ?>/<?= (int)$hw['total_students'] ?> submitted</span>
+                                </div>
                             </div>
                         </td>
                         <td class="text-center">
@@ -141,7 +145,7 @@
                                 <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg p-2 mt-2 homework-actions-menu" style="border-radius: 12px; min-width: 200px;">
                                     <?php if ($hw['file_path']): ?>
                                     <li>
-                                        <a class="dropdown-item rounded-2 py-2 mb-1" href="../api/view_homework_file.php?kind=assignment&id=<?php echo (int)$hw['id']; ?>" download>
+                                        <a class="dropdown-item rounded-2 py-2 mb-1" href="../api/view_homework_file.php?kind=assignment&id=<?php echo (int)$hw['id']; ?>&amp;download=1" download>
                                             <i class="fas fa-download me-2 text-primary"></i>Download File
                                         </a>
                                     </li>

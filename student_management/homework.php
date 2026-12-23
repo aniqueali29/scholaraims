@@ -90,7 +90,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && !$is_sus
         $update_file = false;
         $upload_ok = true;
 
-        if (isset($_FILES['homework_file']) && $_FILES['homework_file']['error'] === UPLOAD_ERR_OK) {
+        if (isset($_FILES['homework_file']) && $_FILES['homework_file']['error'] !== UPLOAD_ERR_NO_FILE) {
             $validation = validateUploadedFile($_FILES['homework_file'], ['document', 'image', 'archive'], 25 * 1024 * 1024);
             if (!$validation['valid']) {
                 $message = $validation['error'];

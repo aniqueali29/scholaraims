@@ -44,8 +44,7 @@ require_once __DIR__ . '/../../layout/page_header.php';
 <?php
 $attendanceHeaderActions = ob_get_clean();
 renderPageHeader([
-    'icon' => 'fas fa-calendar-check',
-    'title' => 'Attendance',
-    'subtitle' => 'Manage daily student attendance and physical scanner check-ins',
+    'title' => 'Subject attendance',
+    'subtitle' => 'Mark attendance by class, individual student or QR code.',
     'actions' => $attendanceHeaderActions,
 ]);

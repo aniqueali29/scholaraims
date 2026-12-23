@@ -404,6 +404,14 @@ class HomeworkService {
         $items = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
 
+        if ($items) {
+            $counts = $this->assignmentCounts(array_column($items, 'id'));
+            foreach ($items as &$item) {
+                $item += $counts[$item['id']] ?? ['submitted_count' => 0, 'total_students' => 0];
+            }
+            unset($item);
+        }
+
         return [
             'items' => $items,
             'total_records' => $total_records,
@@ -412,6 +420,33 @@ class HomeworkService {
             'limit' => $limit,
             'offset' => $offset
         ];
+    }
+
+    // Bulk grading can create a feedback-only row without a student submission.
+    private const HAS_WORK = "(NULLIF(TRIM(hs.file_path), '') IS NOT NULL
+        OR NULLIF(TRIM(hs.submission_text), '') IS NOT NULL
+        OR NULLIF(TRIM(hs.submission_link), '') IS NOT NULL)";
+
+    private function assignmentCounts(array $ids): array {
+        $slots = implode(',', array_fill(0, count($ids), '?'));
+        $work = self::HAS_WORK;
+        $stmt = $this->conn->prepare("SELECT h.id, COUNT(DISTINCT s.id) AS total_students,
+                COUNT(DISTINCT CASE WHEN $work THEN s.id END) AS submitted_count
+            FROM homework h
+            JOIN students s ON s.institution_id = h.institution_id AND s.status = 'active'
+                AND (h.class_name IN ('', 'all') OR s.class_name = h.class_name)
+                AND (h.section IS NULL OR h.section IN ('','0') OR s.section = h.section)
+                AND (COALESCE(h.session_id,0) = 0 OR s.session_id = h.session_id)
+                AND (COALESCE(h.technology_id,0) = 0 OR s.technology_id = h.technology_id)
+                AND (COALESCE(h.department_id,0) = 0 OR s.department_id = h.department_id)
+            LEFT JOIN homework_submissions hs ON hs.homework_id = h.id AND hs.student_id = s.id
+            WHERE h.institution_id = ? AND h.id IN ($slots)
+            GROUP BY h.id");
+        $stmt->bind_param('i' . str_repeat('i', count($ids)), $this->institution_id, ...$ids);
+        $stmt->execute();
+        $counts = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return array_column($counts, null, 'id');
     }
 
     /**
@@ -694,7 +729,7 @@ class HomeworkService {
     public function getHomeworkSubmissions(int $hw_id, string $class_name, string $section = '', ?string $due_date = null, ?int $technology_id = null, ?int $department_id = null, ?int $session_id = null): array {
         $query = "SELECT 
                     s.id as student_id, s.name, s.roll_no, s.class_name, s.section as student_section,
-                    hs.id as submission_id, hs.status, hs.submitted_at, hs.file_path, hs.submission_text, hs.submission_link, hs.grade, hs.feedback
+                    " . self::HAS_WORK . " AS has_work, hs.id as submission_id, hs.status, hs.submitted_at, hs.file_path, hs.submission_text, hs.submission_link, hs.grade, hs.feedback
                 FROM students s
                 LEFT JOIN homework_submissions hs ON s.id = hs.student_id AND hs.homework_id = ?
                 WHERE s.institution_id = ? AND s.status = 'active'";
@@ -718,7 +753,8 @@ class HomeworkService {
             $query .= " AND s.technology_id = ?";
             $params[] = $technology_id;
             $types .= "i";
-        } elseif ($department_id !== null && $department_id > 0) {
+        }
+        if ($department_id !== null && $department_id > 0) {
             $query .= " AND s.department_id = ?";
             $params[] = $department_id;
             $types .= "i";
@@ -752,7 +788,7 @@ class HomeworkService {
 
         foreach ($submissions as &$s) {
             $s['is_late'] = false;
-            if ($s['submission_id']) {
+            if ($s['has_work']) {
                 $submittedCount++;
                 if (!empty($s['submitted_at']) && !empty($due_date)) {
                     if (strtotime($s['submitted_at']) > (strtotime($due_date) + 86399)) {
@@ -979,6 +1015,11 @@ class HomeworkService {
         $existingStmt->close();
         if ($alreadySubmitted) {
             return ['success' => false, 'message' => 'This assignment has already been submitted and cannot be resubmitted.'];
+        }
+
+        if (trim($link ?? '') === '' && trim($text ?? '') === ''
+            && ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+            return ['success' => false, 'message' => 'Attach a file, enter a link or write an answer before submitting.'];
         }
 
         $file_path = null;
@@ -1227,7 +1268,7 @@ class HomeworkService {
     /**
      * Authenticate, authorize, and securely stream homework assignment or submission file
      */
-    public static function serveHomeworkFile(mysqli $conn, int $institutionId, string $kind, int $id, string $role, int $userId, int $studentId): void {
+    public static function serveHomeworkFile(mysqli $conn, int $institutionId, string $kind, int $id, string $role, int $userId, int $studentId, bool $download = false): void {
         if (!in_array($kind, ['assignment', 'submission'], true) || $id <= 0) {
             http_response_code(400);
             exit('Invalid file request');
@@ -1312,20 +1353,17 @@ class HomeworkService {
             $isRestrictedRole = !hasInstitutionWideAcademicScopeForRole($role);
             $createdBy = (int)($row['created_by'] ?? 0);
             $fileTechId = (int)($row['technology_id'] ?? 0);
-            $userTechId = (int)($_SESSION['technology_id'] ?? 0);
-
-            if ($isRestrictedRole && $createdBy !== $userId) {
-                http_response_code(403);
-                exit('Access denied');
-            }
-
-            if ($isRestrictedRole && ($userTechId <= 0 || $fileTechId !== $userTechId)) {
-                http_response_code(403);
-                exit('Access denied');
+            if ($isRestrictedRole) {
+                require_once __DIR__ . '/DepartmentService.php';
+                if ($userId <= 0 || $createdBy !== $userId || $fileTechId <= 0
+                    || !in_array($fileTechId, DepartmentService::getUserTechnologyIds($conn, $userId), true)) {
+                    http_response_code(403);
+                    exit('Access denied');
+                }
             }
         }
 
-        $baseDir = realpath(__DIR__ . '/../uploads');
+        $baseDir = realpath(__DIR__ . '/../uploads/' . ($kind === 'assignment' ? 'homework' : 'submissions'));
         $target = realpath(__DIR__ . '/../' . ltrim($filePath, '/\\'));
         if (!$baseDir || !$target || strpos($target, $baseDir . DIRECTORY_SEPARATOR) !== 0 || !is_file($target)) {
             http_response_code(404);
@@ -1340,15 +1378,28 @@ class HomeworkService {
             if ($detected) $mime = $detected;
         }
 
+        $ext = strtolower(pathinfo($target, PATHINFO_EXTENSION));
+        // Office documents are ZIP containers and can be reported as archives by libmagic.
+        $office = [
+            'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'pptx' => 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        ];
+        if (isset($office[$ext]) && in_array($mime, ['application/zip', 'application/x-zip-compressed', 'application/octet-stream'], true)) {
+            $mime = $office[$ext];
+        }
         $inlineTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'application/pdf'];
-        $disposition = in_array($mime, $inlineTypes, true) ? 'inline' : 'attachment';
-        $safeName = preg_replace('/[^\w.\-]/', '_', basename($target));
+        $disposition = !$download && in_array($mime, $inlineTypes, true) ? 'inline' : 'attachment';
+        $safeName = $kind . '-' . $id . '.' . (preg_match('/^[a-z0-9]{1,10}$/D', $ext) ? $ext : 'bin');
 
+        session_write_close();
+        // HTML nonce injection and buffered notices must not alter the file bytes.
+        while (ob_get_level() > 0 && ob_end_clean()) {}
         header('Content-Type: ' . $mime);
         header('X-Content-Type-Options: nosniff');
         header('Content-Disposition: ' . $disposition . '; filename="' . $safeName . '"');
         header('Content-Length: ' . filesize($target));
-        header('Cache-Control: private, max-age=3600');
+        header('Cache-Control: private, no-store, no-transform');
         readfile($target);
         exit;
     }

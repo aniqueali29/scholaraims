@@ -871,7 +871,7 @@
   .sa-attendance-records-loader-table-head { display: none; }
   .sa-admissions-loader-table { display: grid; gap: 12px; border: 0; background: transparent; }
   .sa-admissions-loader-row { grid-template-columns: 1fr .7fr; min-height: 165px; padding: 16px; background: #fff; border: 1px solid #e3e9f1; border-radius: 14px; }
-  .sa-attendance-records-loader-workspace { grid-template-columns: 1fr; }
+  .sa-attendance-records-loader-workspace { grid-template-columns: minmax(0,1fr); }
   .sa-attendance-records-loader-workspace > aside { display: none; }
   .sa-attendance-records-loader-row { grid-template-columns: 1.2fr .8fr; min-height: 90px; }
 }
@@ -2151,7 +2151,15 @@
 .sa-subject-attendance-loader-tabs { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:20px; }.sa-subject-attendance-loader-tabs .is-tab { height:42px; border-radius:10px; }
 .sa-subject-attendance-loader-filters { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:16px; }.sa-subject-attendance-loader-filters .is-control { height:42px; }.sa-subject-attendance-loader-filters > div { grid-column:1/-1; display:flex; justify-content:center; gap:8px; }.sa-subject-attendance-loader-filters .is-pill { width:130px; height:34px; }
 .sa-subject-attendance-loader-roster { display:grid; gap:9px; }.sa-subject-attendance-loader-student { display:flex; align-items:center; justify-content:space-between; gap:14px; min-height:86px; padding:14px; border:1px solid #e3e9f1; border-radius:14px; }.sa-subject-attendance-loader-student > div { display:flex; align-items:center; gap:11px; }.sa-subject-attendance-loader-student > div:first-child { flex:1; }.sa-subject-attendance-loader-student .is-avatar { width:44px; height:44px; flex:0 0 44px; border-radius:50%; }.sa-subject-attendance-loader-student span { flex:1; }.sa-subject-attendance-loader-student .is-options { width:150px; height:38px; }.sa-subject-attendance-loader-student .is-remark { width:180px; height:38px; }
-.sa-subject-attendance-loader-individual { max-width:580px; padding:30px 0; margin:auto; text-align:center; }.sa-subject-attendance-loader-individual .is-title { width:52%; margin:0 auto 10px; }.sa-subject-attendance-loader-individual .is-subtitle { width:76%; margin:0 auto 24px; }.sa-subject-attendance-loader-individual > div { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }.sa-subject-attendance-loader-individual .is-control { height:42px; }.sa-subject-attendance-loader-individual > div .is-control:last-child { grid-column:1/-1; }.sa-subject-attendance-loader-individual .is-search { width:100%; height:48px; margin-top:14px; }
+.sa-subject-attendance-loader-individual .is-title { width:38%; margin-bottom:8px; }
+.sa-subject-attendance-loader-individual .is-subtitle { width:82%; margin-bottom:20px; }
+.sa-subject-attendance-loader-individual > div { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+.sa-subject-attendance-loader-individual .is-label { width:35%; height:16px; margin-bottom:9px; }
+.sa-subject-attendance-loader-individual .is-control { width:100%; height:44px; }
+.sa-subject-attendance-loader-individual .is-search { width:100%; height:44px; margin-top:68px; }
+@media (max-width:575.98px) {
+    .sa-subject-attendance-loader-individual > div { grid-template-columns:1fr; gap:12px; }
+}
 .sa-subject-attendance-loader-summary .is-section-title { width:60%; }.sa-subject-attendance-loader-summary > .is-toggle { width:100%; height:62px; margin:18px 0; }.sa-subject-attendance-loader-summary .is-ring { width:132px; height:132px; margin:18px auto; border-radius:50%; }.sa-subject-attendance-loader-summary > div { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; }.sa-subject-attendance-loader-summary article { padding:12px; background:#f8fafc; border-radius:12px; }.sa-subject-attendance-loader-summary article:last-child { grid-column:1/-1; }.sa-subject-attendance-loader-summary .is-value { width:45%; height:24px; margin-bottom:8px; }.sa-subject-attendance-loader-summary .is-note { width:100%; height:62px; margin-top:16px; }
 
 
@@ -2202,7 +2210,7 @@
 }
 @media (max-width:700px) {
   .sa-subject-attendance-loader,.sa-daily-records-loader { padding:.75rem; }
-  .sa-subject-attendance-loader-header .is-date { flex:1; }.sa-subject-attendance-loader-header .is-action { width:48px; }.sa-subject-attendance-loader-layout > main,.sa-subject-attendance-loader-summary { padding:14px; }.sa-subject-attendance-loader-filters { grid-template-columns:1fr; }.sa-subject-attendance-loader-student { align-items:flex-start; flex-direction:column; }.sa-subject-attendance-loader-student > div { width:100%; }.sa-subject-attendance-loader-student .is-options,.sa-subject-attendance-loader-student .is-remark { flex:1; width:auto; }.sa-subject-attendance-loader-individual > div { grid-template-columns:1fr; }.sa-subject-attendance-loader-individual > div .is-control:last-child { grid-column:auto; }
+  .sa-subject-attendance-loader-header .is-date { flex:1; }.sa-subject-attendance-loader-header .is-action { width:48px; }.sa-subject-attendance-loader-layout > main,.sa-subject-attendance-loader-summary { padding:14px; }.sa-subject-attendance-loader-filters { grid-template-columns:1fr; }.sa-subject-attendance-loader-student { align-items:flex-start; flex-direction:column; }.sa-subject-attendance-loader-student > div { width:100%; }.sa-subject-attendance-loader-student .is-options,.sa-subject-attendance-loader-student .is-remark { flex:1; width:auto; }
   .sa-daily-records-loader-kpis { grid-template-columns:1fr; }
   .sa-daily-records-loader-head { display:none; }.sa-daily-records-loader-table { display:grid; gap:10px; overflow:visible; border:0; background:transparent; }.sa-daily-records-loader-toolbar,.sa-daily-records-loader-pagination { min-width:0; padding:16px; background:#fff; border:1px solid #e3e9f1; border-radius:14px; }.sa-daily-records-loader-toolbar { align-items:stretch; flex-direction:column; }.sa-daily-records-loader-toolbar .is-search { width:100%; }.sa-daily-records-loader-row { grid-template-columns:repeat(2,1fr); min-width:0; min-height:150px; padding:16px; background:#fff; border:1px solid #e3e9f1; border-radius:14px; }.sa-daily-records-loader-row .is-mix { grid-column:1/-1; }.sa-daily-records-loader-pagination .is-pages { width:120px; }
 }
@@ -2440,4 +2448,106 @@
     .fin-loading .fin-register > div { grid-template-columns:2fr 1fr 1fr; }
     .fin-loading .fin-register > div span:nth-child(n+4) { display:none; }
     .sa-fee-reports-route-loader > nav { flex-wrap:nowrap; }
+}
+
+/* Admission navigation and search placeholders */
+:is(.adm-roster-loader,.sa-intake-loader,.sa-locations-loader,.sa-collect-fees-loader,.sa-admission-reports-loader,.sa-dashboard-home-loader.is-admissions) .sa-page-loader-block {
+    background-color:#e5ecf7;
+    border-radius:7px;
+}
+.adm-placeholder-stages,.adm-placeholder-filters {
+    display:grid;
+    gap:12px;
+    grid-template-columns:repeat(5,minmax(0,1fr));
+    margin-bottom:20px;
+}
+.adm-roster-loader .adm-placeholder-stages { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.adm-placeholder-stages article,.adm-placeholder-search,.adm-placeholder-register,.adm-placeholder-filters {
+    background:white;
+    border:1px solid #dfe7f5;
+    padding:18px;
+    border-radius:16px;
+}
+.adm-placeholder-stages article,.adm-placeholder-search > div {
+    display:flex;
+    align-items:center;
+    gap:10px;
+}
+.adm-placeholder-stages article > div { flex:1; }
+.adm-placeholder-stages .is-total { width:35%; height:18px; margin-bottom:7px; }
+.adm-placeholder-stages .is-caption { width:90%; }
+.adm-placeholder-stages .is-avatar,.adm-placeholder-row .is-avatar { width:36px; height:36px; border-radius:11px; }
+.adm-placeholder-row { display:grid; grid-template-columns:36px 1.7fr repeat(4,1fr); align-items:center; gap:5%; padding:14px 0; border-top:1px solid #eaf0f8; }
+.adm-placeholder-register .is-heading { width:155px; margin-bottom:18px; }
+.adm-placeholder-filters .is-field { height:40px; }
+.sa-collect-fees-loader { container-type:inline-size; }
+.adm-placeholder-search { max-width:680px; margin:clamp(16px,45svh - 250px,300px) auto 24px; padding:36px clamp(16px,6cqi,42px) 30px; border-radius:20px; }
+.adm-placeholder-search .is-receipt { width:72px; height:72px; margin:auto; border-radius:50%; }
+.adm-placeholder-search .is-heading { width:44%; height:30px; margin:16px auto 10px; }
+.adm-placeholder-search .is-label { width:70%; margin:0 auto 35px; }
+.adm-placeholder-search .is-hint { width:45%; margin:14px auto 0; }
+.adm-placeholder-search .is-button { width:104px; flex-shrink:0; }
+.adm-placeholder-search :is(.is-search,.is-button) { height:46px; border-radius:10px; }
+@container (max-width:560px) {
+    .adm-placeholder-search { padding-block:24px; }
+    .adm-placeholder-search > div { flex-direction:column; }
+    .adm-placeholder-search .is-button { width:100%; }
+}
+.sa-admission-reports-loader .sa-admission-reports-loader-tabs { padding:12px 0; border-bottom:1px solid #dfe7f5; gap:22px; }
+.sa-admission-reports-loader .sa-admission-reports-loader-tabs .is-tab { height:16px; width:155px; }
+.sa-locations-loader .sa-locations-loader-card { border-radius:16px; }
+.sa-dashboard-home-loader.is-admissions .dash-tools .dash-tool { height:38px; border-radius:9px; }
+@media (max-width: 767px) {
+    .adm-placeholder-filters { display:none; }
+    .adm-placeholder-stages,.adm-roster-loader .adm-placeholder-stages { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+    .adm-placeholder-stages article { padding:10px; }
+    .sa-intake-loader .adm-placeholder-stages article:last-child { grid-column:1/-1; }
+    .adm-placeholder-row { grid-template-columns:36px 1fr 40px; }
+    .adm-placeholder-row span:nth-child(n+4) { display:none; }
+    .sa-locations-loader .sa-locations-loader-register { overflow:hidden; }
+}
+
+@media (max-width: 767px) {
+    .sa-intake-loader .sa-intake-loader-filters { display:none; }
+    .sa-intake-loader .sa-intake-loader-meta { padding:12px 0; }
+    .sa-intake-loader .sa-intake-loader-row { min-width:0; }
+    .sa-module-page:is(.sa-intake-loader,.sa-admission-reports-loader,.sa-collect-fees-loader,.sa-locations-loader) { padding:0; }
+}
+
+@media (min-width:1200px) {
+    .sa-intake-loader .sa-intake-loader-filters { grid-template-columns:repeat(4,minmax(0,1fr)); }
+    .sa-intake-loader .sa-intake-loader-filter-actions { grid-column:span 2; }
+}
+
+/* Attendance workspace */
+.sa-module-page.att-placeholder { padding:0; }
+.att-placeholder :is([class$="-loader-header"]) { margin-bottom:22px; }
+.att-placeholder :is([class$="-loader-header"]) .is-title { width:min(290px,80%); height:31px; margin-bottom:7px; }
+.att-placeholder :is([class$="-loader-header"]) .is-subtitle { width:min(410px,100%); height:14px; }
+.att-placeholder :is([class$="-loader-kpis"] article,aside,section,.sa-subject-attendance-loader-layout > main) {
+    border-radius:16px;
+    border-color:#dfe7f5;
+    box-shadow:0 3px 10px #1c386b06;
+}
+.att-placeholder :is(.is-control,.is-action,.is-search,.is-button,.is-date,.is-apply) { border-radius:9px; }
+.att-placeholder .sa-subject-attendance-loader-header { flex-wrap:wrap; align-items:center; }
+.att-placeholder .sa-subject-attendance-loader-header > div { flex:1 1 280px; }
+.att-placeholder .sa-subject-attendance-loader-tabs {
+    grid-template-columns:repeat(3,minmax(0,110px));
+    border-bottom:1px solid #dfe7f5;
+    padding:12px 0;
+}
+.att-placeholder .sa-subject-attendance-loader-tabs .is-tab { height:18px; }
+.att-placeholder .sa-subject-attendance-loader-summary .is-ring { width:100%; height:82px; border-radius:12px; }
+@media (max-width:767.98px) {
+    .att-placeholder [class$="-loader-kpis"] { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-bottom:16px; }
+    .att-placeholder [class$="-loader-kpis"] article { min-width:0; padding:12px; }
+    .att-placeholder [class$="-loader-header"] { display:flex; flex-wrap:wrap; gap:12px; }
+    .att-placeholder [class$="-loader-header"] > div:first-child { width:100%; flex:1 0 100%; }
+    .att-placeholder [class$="-loader-header"] .is-title { height:26px; }
+}
+
+@media (max-width:767.98px) {
+    .att-placeholder .sa-attendance-records-loader-toolbar { flex-direction:column; align-items:flex-start; gap:12px; }
+    .att-placeholder .sa-attendance-records-loader-toolbar .is-search { width:100%; }
 }

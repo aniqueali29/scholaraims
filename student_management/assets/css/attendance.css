@@ -13,115 +13,71 @@
     margin-bottom: 25px;
 }
 
-/* ── Mode Switcher Nav Tabs (Image 2 Style) ───────────────────── */
-#attendanceTabs {
-    background: #f4f6fa !important;
-    border: 1px solid #e8eef5 !important;
-    border-radius: 50px !important;
-    padding: 5px !important;
-    max-width: 660px;
-    margin-left: auto;
-    margin-right: auto;
+/* Lecture setup across attendance modes */
+#individual-mode #search-container { text-align:left; }
+.lecture-title { color:#182942; margin:0 0 6px; }
+.lecture-description { font-size:.9rem; color:#60728d; margin:0 0 20px; }
+.lecture-fields {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:16px;
 }
-
-#attendanceTabs .nav-link {
-    border-radius: 50px !important;
-    padding: 10px 20px !important;
-    font-size: 0.93rem !important;
-    font-weight: 500 !important;
-    color: #334155 !important;
-    border: none !important;
-    transition: all 0.2s ease !important;
-    background: transparent !important;
+@media (max-width:575.98px) {
+    .lecture-fields { grid-template-columns:minmax(0,1fr); gap:12px; }
 }
-
-#attendanceTabs .nav-link:hover:not(.active) {
-    color: #1e5ed4 !important;
-    background: rgba(30, 94, 212, 0.04) !important;
+.lecture-fields label, .individual-search label { display:block; font-weight:600; font-size:.88rem; margin-bottom:7px; }
+.lecture-fields :is(.form-select,.form-control), #individual-mode #studentSearch {
+    width:100%;
+    min-width:0;
+    height:44px !important;
+    font-size:.9rem;
+    color:#243752;
 }
-
-#attendanceTabs .nav-link.active {
-    background: #1e5ed4 !important;
-    color: #ffffff !important;
-    font-weight: 600 !important;
-    box-shadow: 0 4px 14px rgba(30, 94, 212, 0.25) !important;
+.lecture-fields > div { min-width:0; }
+.lecture-note {
+    display:flex;
+    gap:8px;
+    align-items:baseline;
+    font-size:.87rem;
+    color:#536785;
+    margin:18px 0 0;
 }
-
-/* ── Individual Mode Section (Image 2 Refinement) ────────────── */
-.individual-mode-title {
-    font-size: 1.65rem;
-    font-weight: 700;
-    color: #1e293b;
-    letter-spacing: -0.3px;
-    margin-bottom: 0.4rem;
+.lecture-note i { color:#3154da; }
+.manual-register:not(:empty), .qr-override {
+    margin:20px 0;
+    padding-top:18px;
+    border-top:1px solid #dfe7f5;
 }
-
-.individual-mode-subtitle {
-    font-size: 0.95rem;
-    color: #8e9cb0;
-    font-weight: 400;
-    margin-bottom: 2rem;
+.manual-register:not(:has(input)) { display:none; }
+.manual-register { display:grid; gap:12px; }
+.qr-override:has(#qrOverrideReason:disabled) .form-check { margin-bottom:0 !important; }
+#qrOverrideReason:disabled { display:none; }
+.qr-start { display:block; margin:20px 0 0 auto; padding:10px 20px; }
+@media (max-width:575.98px) {
+    .qr-start { width:100%; }
+    .manual-register .d-flex { width:100%; }
+    .manual-register .btn { flex:1; font-size:.8rem; padding-inline:6px; }
 }
-
-.individual-mode-select {
-    border-radius: 50px !important;
-    background-color: #ffffff !important;
-    border: 1px solid var(--sa-control-border) !important;
-    color: #475569 !important;
-    font-size: var(--sa-text-sm) !important;
-    font-weight: 500 !important;
-    height: var(--sa-input-height) !important;
-    padding-left: 18px !important;
-    padding-right: 36px !important;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02) !important;
-    transition: all 0.2s ease !important;
-}
-
-.individual-mode-select:focus {
-    border-color: var(--sa-primary) !important;
-    box-shadow: var(--sa-focus-ring) !important;
-    outline: none !important;
-}
-
-.individual-mode-search-wrap {
-    max-width: 440px;
-    margin: 1.25rem auto 0 auto;
-    position: relative;
-}
-
-.individual-mode-search-input {
-    border-radius: 50px !important;
-    background-color: #ffffff !important;
-    border: 1px solid var(--sa-control-border) !important;
-    color: #334155 !important;
-    font-size: var(--sa-text-sm) !important;
-    height: var(--sa-input-height) !important;
-    padding-left: 48px !important;
-    padding-right: 20px !important;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.02) !important;
-    transition: all 0.2s ease !important;
-}
-
-.individual-mode-search-input::placeholder {
-    color: #94a3b8 !important;
-    font-weight: 400;
-}
-
-.individual-mode-search-input:focus {
-    border-color: var(--sa-primary) !important;
-    box-shadow: var(--sa-focus-ring) !important;
-    outline: none !important;
-}
-
+.individual-search { margin-top:22px; padding-top:18px; border-top:1px solid #dfe7f5; }
+.individual-mode-search-wrap { position:relative; }
+#individual-mode #studentSearch { padding-inline:42px 32px; background:#f7f9fe; }
 .individual-mode-search-icon {
-    position: absolute;
-    left: 20px;
-    top: 50%;
-    transform: translateY(-50%);
-    color: #94a3b8;
-    font-size: 0.95rem;
-    pointer-events: none;
-    z-index: 5;
+    position:absolute;
+    left:15px;
+    top:50%;
+    transform:translateY(-50%);
+    color:#60728d;
+    pointer-events:none;
+    z-index:5;
+}
+#individual-mode #attendanceSearchResults {
+    top:100%;
+    left:0;
+    z-index:1000;
+    padding:12px;
+    font-size:.9rem;
+    max-height:min(400px,45vh);
+    overflow-y:auto;
 }
 
 /* ── Single-Row Responsive Filter & Header Toolbar ───────────── */
@@ -355,9 +311,31 @@
     100% { transform: scale(1); }
 }
 
-.summary-sidebar {
-    position: sticky;
-    top: 20px;
+@media screen and (min-width: 992px) {
+    /* Clip horizontal overflow without trapping sticky positioning inside the shell. */
+    body:has(.attendance-page-wrap),
+    #main-wrapper:has(.attendance-page-wrap) {
+        overflow-x: clip !important;
+    }
+
+    .attendance-page-wrap .summary-sidebar {
+        position: sticky;
+        top: 78px;
+        max-height: calc(100dvh - 94px);
+        overflow-y: auto;
+        scrollbar-width: thin;
+        border-radius: 16px;
+    }
+
+    .attendance-page-wrap .summary-sidebar .glass-panel {
+        margin-bottom: 0;
+    }
+}
+
+@media screen and (min-width: 992px) and (max-height: 810px) {
+    .attendance-page-wrap .summary-sidebar .mb-4 { margin-bottom: 12px !important; }
+    .attendance-page-wrap .summary-sidebar .stat-box { padding: 8px; }
+    .attendance-page-wrap .summary-sidebar .stat-ring-container { height: 62px; }
 }
 
 .stat-ring-container {
