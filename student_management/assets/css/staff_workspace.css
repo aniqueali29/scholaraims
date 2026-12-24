@@ -1,4 +1,6 @@
 .sw-tools { display:flex; align-items:center; gap:3px; margin-inline:6px; }
+#staff-workspace .sw-row button.sw-topic { min-width:54px; text-align:center; border-radius:24px; background:var(--sw-soft); color:var(--sw-ink); }
+#staff-workspace .sw-row button.sw-topic[aria-checked=true] { background:#3154d9; color:white; }
 .app-header .sw-tools button, #staff-workspace .sw-close {
     position:relative; width:36px; height:36px; display:grid; place-items:center;
     color:#455879; background:transparent; border:0; border-radius:50%; padding:0;

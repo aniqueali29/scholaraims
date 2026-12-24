@@ -14,11 +14,19 @@ $root=__DIR__.'/../../student_management';
 $input=json_decode(stream_get_contents(STDIN),true);
 switch($argv[1]) {
     case 'cleanup':
-        foreach (['staff_report_runs','staff_report_schedules'] as $table) $conn->query("DELETE FROM $table WHERE institution_id=1 AND user_id=1");
+        foreach (['staff_report_runs','staff_report_schedules','staff_report_groups','staff_workspace_preferences'] as $table) $conn->query("DELETE FROM $table WHERE institution_id=1 AND user_id=1");
         break;
     case 'action':
+        if ($input['action']==='preview') {
+            echo json_encode(['success'=>true,'report'=>$reports->preview($input,1,$zone)]);
+            break;
+        }
         $reports->change($input,1,$zone);
         echo '{"success":true}';
+        break;
+    case 'preference':
+        require_once __DIR__.'/../../includes/StaffWorkspaceService.php';
+        echo json_encode(['success'=>(new StaffWorkspaceService($conn,1))->save($input)]);
         break;
     case 'tasks':
         $actor=$_SESSION;
@@ -27,8 +35,7 @@ switch($argv[1]) {
         register_shutdown_function('session_destroy');
         require_once __DIR__.'/../../includes/StaffActivityService.php';
         require_once __DIR__.'/../../includes/StaffWorkspaceService.php';
-        $feed=StaffActivityService::feed($conn,['id'=>1,'active_session_id'=>1]);
-        $feed['tasks']=(new StaffWorkspaceService($conn,1))->taskCenter($feed['tasks']);
+        $feed=StaffActivityService::workspaceFeed($conn,['id'=>1,'active_session_id'=>1],new StaffWorkspaceService($conn,1));
         echo json_encode($feed,JSON_THROW_ON_ERROR);
         break;
     case 'xlsx':

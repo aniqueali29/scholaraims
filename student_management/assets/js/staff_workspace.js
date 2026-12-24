@@ -9,7 +9,7 @@
     const titles = { pages: 'My pages', tasks: 'Background tasks', alerts: 'Notifications', preferences: 'Workspace settings' };
     let section, storageError = false, syncing = false, syncError = '';
     const values = new Map(), versions = new Map(), pendingChanges = new Map();
-    const keys = ['theme','pins','recent','read','views', ...['super_admin','finance','faculty','admissions','library','examinations','general'].map(v=>'cards.'+v)];
+    const keys = ['theme','pins','recent','read','views','alertTopics', ...['super_admin','finance','faculty','admissions','library','examinations','general'].map(v=>'cards.'+v)];
     const workspaceUrl = () => window.getAjaxTargetUrl('staff_activity_ajax.php');
     const headers = () => ({'X-Requested-With':'XMLHttpRequest','X-CSRF-Token':window.currentCsrfToken});
     let initialized = window.staffPreferences != null;
@@ -90,6 +90,7 @@
                 if (!response.ok || !(await response.json()).success) throw new Error();
                 versions.set(key,version + 1);
                 if (pendingChanges.get(key) === value) pendingChanges.delete(key);
+                if (key === 'alertTopics') void refresh();
             }
         } catch {
             syncError = 'Could not sync. Changes will retry when connected.';
@@ -360,6 +361,27 @@
             choices.append(choice);
         }
         content.append(choices);
+        heading('In-app notifications','bell');
+        const topics = new Set(values.get('alertTopics') ?? ['notice','approvals']);
+        const routes = navigation();
+        for (const [key,label,route] of [
+            ['notice','Announcements','announcements.php'],['approvals','Approval requests','my_approvals.php'],
+            ['library','My library loans due soon or overdue','staff_library.php'],
+            ['generated','Reports ready','scheduled_reports.php'],['failed','Report failures','scheduled_reports.php']
+        ]) {
+            if (!routes.has(route) && !topics.has(key)) continue;
+            const toggle = action(topics.has(key)?'On':'Off', () => {
+                if (topics.has(key)) topics.delete(key); else topics.add(key);
+                toggle.textContent = topics.has(key)?'On':'Off';
+                toggle.setAttribute('aria-checked',String(topics.has(key)));
+                save('alertTopics',[...topics]);
+            },'sw-topic');
+            toggle.setAttribute('role','switch');
+            toggle.setAttribute('aria-label',label);
+            toggle.setAttribute('aria-checked',String(topics.has(key)));
+            row(node('span',label),toggle);
+        }
+        hint('These settings only affect the notification bell and widget. Email notices are managed per schedule.');
         layout(true);
     }
 
@@ -469,7 +491,7 @@
         }
         if (alerts && items.some(a => !read.has(a.key))) {
             content.append(action('Mark all as read', () => {
-                save('read', items.map(a => a.key)); badges(); render();
+                save('read', [...new Set([...read,...items.map(a => a.key)])].slice(-600)); badges(); render();
             }));
         }
         for (const item of items) {

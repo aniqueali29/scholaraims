@@ -20,4 +20,11 @@ INSERT INTO fee_payments (id,institution_id,session_id,invoice_id,amount,payment
 VALUES (1,1,1,1,250,@today,'captured'),(2,1,1,1,500,@today,'voided');
 INSERT INTO global_attendance (id,institution_id,session_id,student_id,att_date,status)
 VALUES (1,1,1,1,@today,'present'),(2,2,2,2,@today,'late');
+INSERT INTO library_books (id,institution_id,title) VALUES (1,1,'DEV_TEST_Book'),(2,2,'DEV_TEST_Other_Book');
+INSERT INTO library_transactions (institution_id,book_id,borrower_type,student_id,staff_id,issue_date,due_date,status,return_date) VALUES
+(1,1,'student',1,NULL,@today-INTERVAL 7 DAY,@today-INTERVAL 1 DAY,'issued',NULL),
+(1,1,'student',1,NULL,@today-INTERVAL 7 DAY,@today,'returned',@today),
+(2,2,'student',2,NULL,@today-INTERVAL 7 DAY,@today,'issued',NULL),
+(1,1,'staff',NULL,2,@today-INTERVAL 7 DAY,@today,'issued',NULL),
+(1,1,'staff',NULL,1,@today-INTERVAL 7 DAY,@today,'issued',NULL);
 COMMIT;

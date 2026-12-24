@@ -745,6 +745,14 @@ class MailQueue
         }
 
         $businessId = trim((string)($row['business_id'] ?? ''));
+        if (($row['template_key'] ?? '') === 'scheduled_report_ready') {
+            require_once __DIR__.'/../ScheduledReportService.php';
+            if ($businessType !== 'snapshot' || $ownerType !== 'user' ||
+                !preg_match('/^scheduled-report-([1-9][0-9]*)$/D', $businessId, $match) ||
+                !ScheduledReportService::canDeliverNotice($conn, $institutionId, $ownerId, (int)$match[1])) {
+                return ['valid'=>false,'reason'=>'Report access changed before delivery.'];
+            }
+        }
         if ($businessType === 'snapshot' && $businessId !== '') {
             return ['valid' => true];
         }

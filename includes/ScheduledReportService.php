@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/app_context.php';
+require_once __DIR__.'/ReportBuilderService.php';
 require_once __DIR__.'/Mail/MailService.php';
 
 final class ScheduledReportRunFailed extends RuntimeException {}
@@ -9,7 +10,8 @@ final class ScheduledReportService
 {
     public const TYPES = [
         'attendance'=>'Daily attendance scans', 'admissions'=>'Admission intake',
-        'collections'=>'Fee collections', 'dues'=>'Outstanding dues'
+        'collections'=>'Fee collections', 'dues'=>'Outstanding dues',
+        'enrollment'=>'Active students by class', 'loans'=>'Open student library loans'
     ];
     private const UTC = 'UTC';
 
@@ -52,9 +54,13 @@ final class ScheduledReportService
         $allowed = [
             'attendance'=>isModuleEnabled('attendance',$user) && $has('attendance_scan_records') && ($wide || $has('scanner_institution_wide')),
             'admissions'=>$wide && $has('admission_reports') && isModuleEnabled('students',$user),
-            'collections'=>$finance, 'dues'=>$finance
+            'collections'=>$finance, 'dues'=>$finance,
+            'enrollment'=>$wide && isModuleEnabled('students',$user) && $has('students'),
+            'loans'=>isModuleEnabled('library',$user) && ($has('library') || $has('library_analytics'))
         ];
+        $user['manageGroups'] = $has('staff_management');
         $user['types'] = array_intersect_key(self::TYPES,array_filter($allowed));
+        $user['groupMail']=$user['manageGroups'] && $has('announcement_write');
         $user['canEmail'] = $user['is_verified'] && filter_var($user['email'],FILTER_VALIDATE_EMAIL) && MailConfig::isEnabled('STAFF_MGMT');
         if ($user['canEmail']) {
             try { MailService::getAppBaseUrl('scheduled-reports'); }
@@ -101,7 +107,12 @@ final class ScheduledReportService
         if ($runId && !in_array($runId,array_column($history,'id'))) {
             $history = array_merge($this->history($types,1,$runId),$history);
         }
-        return compact('types','schedules','history','sessionName','canEmail');
+        $groupMail=$user['groupMail'] && MailConfig::isEnabled('STAFF_MGMT');
+        $manageGroups=$user['manageGroups'];
+        $groups=$manageGroups ? $this->rows('SELECT id,name,members_json FROM staff_report_groups WHERE institution_id=? AND user_id=? ORDER BY name',[$this->tenant,$this->actor]) : [];
+        $staff=$manageGroups ? $this->rows("SELECT id,name,role FROM users WHERE institution_id=? AND id<>? AND staff_status='active'
+            AND blocked=0 AND is_verified=1 AND is_demo=0 AND role<>'student' ORDER BY name,id",[$this->tenant,$this->actor]) : [];
+        return compact('types','schedules','history','sessionName','canEmail','manageGroups','groups','staff','groupMail');
     }
 
     private function history(array $types, int $limit, int $runId=0): array
@@ -109,30 +120,108 @@ final class ScheduledReportService
         if (!$types) return [];
         // Apply permissions before the limit so revoked reports cannot crowd out visible runs.
         $placeholders = implode(',',array_fill(0,count($types),'?'));
-        return $this->rows("SELECT r.id,r.report_type,r.state,r.details,r.created_utc,
-            COALESCE(l.status,r.mail_state) AS email_status FROM staff_report_runs r
-            LEFT JOIN email_logs l ON l.institution_id=r.institution_id AND l.message_id=BINARY r.mail_id
-            WHERE r.institution_id=? AND r.user_id=? AND r.created_utc>=UTC_TIMESTAMP()-INTERVAL 90 DAY
+        return $this->rows("SELECT r.id,r.report_type,r.report_title,r.state,r.details,r.created_utc,sh.recipient_id AS shared,
+            IF(sh.recipient_id IS NULL,COALESCE(l.status,r.mail_state),NULL) AS email_status FROM staff_report_runs r
+            LEFT JOIN staff_report_shares sh ON sh.institution_id=r.institution_id AND sh.run_id=r.id AND sh.recipient_id=?
+            LEFT JOIN email_logs l ON l.institution_id=r.institution_id AND sh.recipient_id IS NULL AND l.message_id=BINARY r.mail_id
+            WHERE r.institution_id=? AND (r.user_id=? OR sh.recipient_id IS NOT NULL) AND r.created_utc>=UTC_TIMESTAMP()-INTERVAL 90 DAY
             AND r.report_type IN ($placeholders) AND (?=0 OR r.id=?) ORDER BY r.id DESC LIMIT ?",
-            [$this->tenant,$this->actor,...array_keys($types),$runId,$runId,$limit]);
+            [$this->actor,$this->tenant,$this->actor,...array_keys($types),$runId,$runId,$limit]);
     }
 
     public function tasks(): array
     {
         return array_map(static fn($r)=>[
-            'title'=>self::TYPES[$r['report_type']], 'status'=>$r['state'],
-            'detail'=>$r['created_utc'].' UTC', 'summary'=>$r['details'].($r['email_status'] ? ' · Email '.str_replace('_',' ',$r['email_status']) : ''),
-            'module'=>'scheduled_reports.php?run_id='.$r['id'], 'direction'=>'export'
+            'title'=>$r['report_title'] ?? self::TYPES[$r['report_type']], 'status'=>$r['state'],
+            'detail'=>$r['created_utc'].' UTC', 'summary'=>($r['shared']?'Shared with me · ':'').$r['details'].($r['email_status'] ? ' · Email '.str_replace('_',' ',$r['email_status']) : ''),
+            'module'=>'scheduled_reports.php?run_id='.$r['id'], 'direction'=>'export', 'report_id'=>(int)$r['id']
         ],$this->history($this->account()['types'],20));
     }
 
     public function snapshot(int $run): array
     {
         $user = $this->account();
-        $row = $this->rows("SELECT report_type,snapshot FROM staff_report_runs WHERE institution_id=? AND user_id=?
-            AND id=? AND state='generated' AND created_utc>=UTC_TIMESTAMP()-INTERVAL 90 DAY",[$this->tenant,$this->actor,$run])[0] ?? null;
+        $row = $this->rows("SELECT report_type,snapshot FROM staff_report_runs r WHERE r.institution_id=? AND
+            (r.user_id=? OR EXISTS (SELECT 1 FROM staff_report_shares sh WHERE sh.institution_id=r.institution_id AND sh.run_id=r.id AND sh.recipient_id=?))
+            AND id=? AND state='generated' AND created_utc>=UTC_TIMESTAMP()-INTERVAL 90 DAY",[$this->tenant,$this->actor,$this->actor,$run])[0] ?? null;
         if (!$row || !isset($user['types'][$row['report_type']])) throw new DomainException();
         return json_decode($row['snapshot'],true,16,JSON_THROW_ON_ERROR);
+    }
+
+    private function eligible(int $id,string $type): ?array
+    {
+        try {
+            $member=(new self($this->db,$this->tenant,$id))->account();
+            return isset($member['types'][$type])?$member:null;
+        } catch (DomainException $e) {
+            return null;
+        }
+    }
+
+    private function members(int $group): array
+    {
+        $row=$this->rows('SELECT members_json FROM staff_report_groups WHERE institution_id=? AND user_id=? AND id=? FOR UPDATE',
+            [$this->tenant,$this->actor,$group])[0] ?? null;
+        if (!$row) throw new DomainException();
+        return json_decode($row['members_json'],true,4,JSON_THROW_ON_ERROR);
+    }
+
+    private function groupChange(array $input,int $id): void
+    {
+        $scope=[$this->tenant,$this->actor,$id];
+        $old=$id ? $this->members($id) : [];
+        if ($input['action']==='delete_group') {
+            if (!$id) throw new DomainException();
+            if ($this->rows('SELECT id FROM staff_report_schedules WHERE institution_id=? AND user_id=? AND group_id=? LIMIT 1',$scope)) {
+                throw new InvalidArgumentException('Remove this group from its schedules and templates first.');
+            }
+            $this->query('DELETE FROM staff_report_groups WHERE institution_id=? AND user_id=? AND id=?',$scope);
+            return;
+        }
+        $name=trim((string)($input['name'] ?? ''));
+        $members=$input['members'] ?? [];
+        if (!$name || mb_strlen($name)>60 || !is_array($members) || !$members || count($members)>50) {
+            throw new InvalidArgumentException('Enter a group name and select 1 to 50 staff members.');
+        }
+        $members=array_values(array_unique(array_map('intval',$members)));
+        foreach ($members as $recipient) {
+            if ($recipient===$this->actor || $recipient<1) throw new DomainException();
+            (new self($this->db,$this->tenant,$recipient))->account();
+        }
+        if ($this->rows('SELECT id FROM staff_report_groups WHERE institution_id=? AND user_id=? AND id<>? AND name=?',[...$scope,$name])) {
+            throw new InvalidArgumentException('Choose a different group name.');
+        }
+        $json=json_encode($members,JSON_THROW_ON_ERROR);
+        if ($id) {
+            $this->query('UPDATE staff_report_groups SET name=?,members_json=? WHERE institution_id=? AND user_id=? AND id=?',[$name,$json,...$scope]);
+            foreach (array_diff($old,$members) as $removed) {
+                $this->query('DELETE FROM staff_report_shares WHERE institution_id=? AND group_id=? AND recipient_id=?',[$this->tenant,$id,$removed]);
+            }
+        } else {
+            $this->query('INSERT INTO staff_report_groups (institution_id,user_id,name,members_json) VALUES (?,?,?,?)',[$this->tenant,$this->actor,$name,$json]);
+        }
+    }
+
+    public function preview(array $input,int $sessionId,string $zone): array
+    {
+        $user=$this->account();
+        $type=$input['report_type'] ?? '';
+        if (!isset($user['types'][$type])) throw new DomainException();
+        if (!empty($input['id'])) {
+            $s=$this->rows('SELECT session_id FROM staff_report_schedules WHERE institution_id=? AND user_id=? AND id=?',
+                [$this->tenant,$this->actor,(int)$input['id']])[0] ?? null;
+            if (!$s) throw new DomainException();
+            $sessionId=(int)$s['session_id'];
+        }
+        $definition=ReportBuilderService::definition($input,$type);
+        $report=ReportBuilderService::build($this->db,$this->tenant,[
+            'session_id'=>$sessionId,'timezone'=>$zone,'report_type'=>$type,'frequency'=>$input['frequency'] ?? 'daily',
+            'definition_json'=>json_encode($definition,JSON_THROW_ON_ERROR)
+        ],$user,$this->session($sessionId),self::TYPES[$type]);
+        $report['total']=array_pop($report['rows']);
+        $report['groups']=count($report['rows']);
+        $report['rows']=array_slice($report['rows'],0,10);
+        return $report;
     }
 
     public function change(array $input, int $sessionId, string $zone): void
@@ -144,6 +233,12 @@ final class ScheduledReportService
             // Serialize changes per owner, including the schedule count and immediate runs.
             $this->rows('SELECT id FROM users WHERE institution_id=? AND id=? FOR UPDATE',[$this->tenant,$this->actor]);
             $user = $this->account();
+            if (in_array($action,['save_group','delete_group'],true)) {
+                if (!$user['manageGroups']) throw new DomainException();
+                $this->groupChange($input,$id);
+                if (!$this->db->commit()) throw new RuntimeException();
+                return;
+            }
             $where = 'institution_id=? AND user_id=? AND id=?';
             $args = [$this->tenant,$this->actor,$id];
             $s = $this->rows("SELECT * FROM staff_report_schedules WHERE $where FOR UPDATE",$args)[0] ?? null;
@@ -153,11 +248,26 @@ final class ScheduledReportService
                 $type = $input['report_type'] ?? '';
                 if (!isset($user['types'][$type])) throw new DomainException();
                 $this->session($sessionId);
+                $def=ReportBuilderService::definition($input,$type);
+                $json=json_encode($def,JSON_THROW_ON_ERROR);
+                $group=(int)($input['group_id'] ?? 0) ?: null;
+                if ($def['group_email'] && (!$group || !$user['groupMail'] || !MailConfig::isEnabled('STAFF_MGMT'))) {
+                    throw new InvalidArgumentException('Choose a recipient group and check staff email permissions.');
+                }
+                if ($group) {
+                    if (!$user['manageGroups']) throw new DomainException();
+                    $members=$this->members($group);
+                    if (!array_filter($members,fn($recipient)=>$this->eligible($recipient,$type))) {
+                        throw new InvalidArgumentException('Nobody in this group has access to this report.');
+                    }
+                }
                 $freq = $input['frequency'] ?? '';
-                $time = $input['local_time'] ?? '';
-                $day = $freq === 'daily' ? 1 : filter_var($input['day_number'] ?? '',FILTER_VALIDATE_INT);
+                $manual=$freq==='manual';
+                if ($manual && $def['title']==='') throw new InvalidArgumentException('Name your template first.');
+                $time = $manual?'00:00':($input['local_time'] ?? '');
+                $day = $manual || $freq === 'daily' ? 1 : filter_var($input['day_number'] ?? '',FILTER_VALIDATE_INT);
                 $mail = !empty($input['notify_email']);
-                if (!in_array($freq,['daily','weekly','monthly'],true) || !$day || $day<1 || $day>($freq==='weekly'?7:28)
+                if (!in_array($freq,['daily','weekly','monthly','manual'],true) || !$day || $day<1 || $day>($freq==='weekly'?7:28)
                     || !preg_match('/^([01]\d|2[0-3]):[0-5]\d$/D',$time) || ($mail && !$user['canEmail'])) {
                     throw new InvalidArgumentException('Check the schedule and email settings.');
                 }
@@ -165,16 +275,18 @@ final class ScheduledReportService
                 if ($action==='create' && count($existing)>=20) throw new InvalidArgumentException('You can keep up to 20 schedules.');
                 foreach ($existing as $old) {
                     if ($action==='edit' && (int)$old['id']===$id) continue;
-                    if ($old['report_type']===$type && (int)$old['session_id']===$sessionId && $old['frequency']===$freq &&
+                    if ((int)$old['group_id']===(int)$group && $old['report_type']===$type && (int)$old['session_id']===$sessionId && $old['frequency']===$freq &&
+                        ($old['definition_json'] ?? json_encode(ReportBuilderService::definition([],$type)))===$json &&
                         (int)$old['day_number']===$day && $old['local_time']===$time) throw new InvalidArgumentException('This schedule already exists.');
                 }
-                $next = self::next(['frequency'=>$freq,'local_time'=>$time,'day_number'=>$day,'timezone'=>$zone],new DateTimeImmutable());
+                $next = $manual?'9999-12-31 00:00:00':self::next(['frequency'=>$freq,'local_time'=>$time,'day_number'=>$day,'timezone'=>$zone],new DateTimeImmutable());
                 if ($action==='edit') {
-                    $this->query("UPDATE staff_report_schedules SET report_type=?,frequency=?,day_number=?,local_time=?,timezone=?,notify_email=?,next_utc=? WHERE $where",
-                        [$type,$freq,$day,$time,$zone,(int)$mail,$next,...$args]);
+                    $enabled=$manual?0:($s['frequency']==='manual'?1:(int)$s['enabled']);
+                    $this->query("UPDATE staff_report_schedules SET report_type=?,frequency=?,day_number=?,local_time=?,timezone=?,notify_email=?,next_utc=?,definition_json=?,group_id=?,enabled=? WHERE $where",
+                        [$type,$freq,$day,$time,$zone,(int)$mail,$next,$json,$group,$enabled,...$args]);
                 } else {
-                    $this->query('INSERT INTO staff_report_schedules (institution_id,user_id,session_id,report_type,frequency,day_number,local_time,timezone,notify_email,next_utc)
-                        VALUES (?,?,?,?,?,?,?,?,?,?)',[$this->tenant,$this->actor,$sessionId,$type,$freq,$day,$time,$zone,(int)$mail,$next]);
+                    $this->query('INSERT INTO staff_report_schedules (institution_id,user_id,session_id,report_type,frequency,day_number,local_time,timezone,notify_email,next_utc,definition_json,group_id,enabled)
+                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',[$this->tenant,$this->actor,$sessionId,$type,$freq,$day,$time,$zone,(int)$mail,$next,$json,$group,(int)!$manual]);
                 }
             } elseif ($action==='delete') {
                 $this->query("DELETE FROM staff_report_schedules WHERE $where",$args);
@@ -182,7 +294,10 @@ final class ScheduledReportService
                 $this->query("UPDATE staff_report_schedules SET enabled=0 WHERE $where",$args);
             } elseif (!isset($user['types'][$s['report_type']])) {
                 throw new DomainException();
+            } elseif (!empty($s['group_id']) && !$user['manageGroups']) {
+                throw new DomainException();
             } elseif ($action==='resume') {
+                if ($s['frequency']==='manual') throw new InvalidArgumentException('Set a repeat interval to schedule this template.');
                 $this->query("UPDATE staff_report_schedules SET enabled=1,next_utc=? WHERE $where",[self::next($s,new DateTimeImmutable()),...$args]);
             } elseif ($action==='run') {
                 try {
@@ -207,76 +322,69 @@ final class ScheduledReportService
     {
         $session = $this->session((int)$s['session_id']);
         $type = $s['report_type'];
-        $now = new DateTimeImmutable('now',new DateTimeZone($s['timezone']));
-        $end = $now->format('Y-m-d');
-        $start = match ($s['frequency']) {
-            'daily'=>$end, 'weekly'=>$now->modify('-6 days')->format('Y-m-d'),
-            'monthly'=>$now->modify('-29 days')->format('Y-m-d')
-        };
-        $range = $type==='dues' ? 'As of '.$end : ($start===$end ? $end : "$start – $end");
-        $args = [$this->tenant,$s['session_id'],$start,$end];
-        $sql = match ($type) {
-            'attendance'=>"SELECT status AS category,COUNT(*) AS records FROM global_attendance
-                WHERE institution_id=? AND session_id=? AND att_date BETWEEN ? AND ? GROUP BY status ORDER BY status",
-            'admissions'=>"SELECT workflow_status AS category,COUNT(*) AS records FROM admission_form_vouchers
-                WHERE institution_id=? AND session_id=? AND issue_date BETWEEN ? AND ? GROUP BY workflow_status ORDER BY workflow_status",
-            'collections'=>"SELECT category,COUNT(*) AS records,SUM(amount) AS amount FROM (
-                SELECT CONVERT(payment_method USING utf8mb4) COLLATE utf8mb4_unicode_ci AS category,amount FROM fee_payments
-                WHERE institution_id=? AND session_id=? AND payment_date BETWEEN ? AND ? AND status='captured'
-                UNION ALL
-                SELECT CONVERT(COALESCE(payment_method,'cash') USING utf8mb4) COLLATE utf8mb4_unicode_ci,paid_amount
-                FROM admission_form_vouchers WHERE institution_id=? AND session_id=? AND paid_at>=?
-                AND paid_at<DATE_ADD(?,INTERVAL 1 DAY) AND status='paid' AND paid_amount>0
-                ) receipts GROUP BY category ORDER BY category",
-            'dues'=>"SELECT IF(due_date<?,'Overdue','Current') AS category,COUNT(*) AS records,
-                SUM(total_amount-paid_amount) AS amount FROM fee_invoices
-                WHERE institution_id=? AND session_id=? AND status IN ('unpaid','partial','overdue')
-                AND total_amount>paid_amount GROUP BY category ORDER BY category"
-        };
-        if ($type==='collections') $args = array_merge($args,$args);
-        $data = $this->rows($sql,$type==='dues' ? [$end,$this->tenant,$s['session_id']] : $args);
-        $headers = [match($type) {
-            'attendance'=>'Scan status','admissions'=>'Voucher stage','collections'=>'Payment method','dues'=>'Due status'
-        },'Records'];
-        $money = in_array($type,['collections','dues'],true);
-        if ($money) $headers[] = 'Amount ('.$user['currency_code'].')';
-        $rows = [];
-        $total = 0;
-        $cents = 0;
-        foreach ($data as $row) {
-            $line = [ucfirst(str_replace('_',' ',$row['category'] ?: 'Unspecified')),(int)$row['records']];
-            $total += $line[1];
-            if ($money) {
-                $line[] = (float)$row['amount'];
-                $cents += (int)round((float)$row['amount']*100);
+        if (!empty($s['group_id']) && !$user['manageGroups']) throw new DomainException();
+        $members=!empty($s['group_id']) ? $this->members((int)$s['group_id']) : [];
+        $report=ReportBuilderService::build($this->db,$this->tenant,$s,$user,$session,self::TYPES[$type]);
+        $total=$report['recordCount'];
+        $emailGroup=!empty(json_decode($s['definition_json'] ?? '{}',true)['group_email']);
+        $details=mb_substr($session.' · '.$total.($total===1?' record':' records').' · '.$report['range'],0,180);
+        $snapshot=json_encode($report,JSON_THROW_ON_ERROR);
+        $this->query("INSERT INTO staff_report_runs (institution_id,user_id,schedule_id,report_type,created_utc,state,details,snapshot,report_title)
+            VALUES (?,?,?,?,UTC_TIMESTAMP(),'generated',?,?,?)",[$this->tenant,$this->actor,$s['id'],$type,$details,$snapshot,$report['title']]);
+        $id=$this->db->insert_id;
+        if ($members) {
+            $count=0;
+            $states=[];
+            foreach ($members as $recipient) {
+                $member=$this->eligible($recipient,$type);
+                if (!$member) continue;
+                $this->query('INSERT INTO staff_report_shares (institution_id,group_id,run_id,recipient_id) VALUES (?,?,?,?)',
+                    [$this->tenant,$s['group_id'],$id,$recipient]);
+                $count++;
+                if ($emailGroup) {
+                    $state=$user['groupMail'] ? ($this->notice($member,$recipient,$id)['status'] ?? 'failed') : 'skipped';
+                    $states[$state]=($states[$state] ?? 0)+1;
+                }
             }
-            $rows[] = $line;
+            $mailSummary='';
+            foreach ($states as $state=>$number) $mailSummary.=' · '.$number.' '.str_replace('_',' ',$state);
+            $this->query('UPDATE staff_report_runs SET details=? WHERE institution_id=? AND user_id=? AND id=?',
+                [mb_substr('Shared with '.$count.' of '.count($members).($mailSummary?' · Email at run time'.$mailSummary:'').' · '.$details,0,180),$this->tenant,$this->actor,$id]);
         }
-        $rows[] = $money ? ['Total',$total,$cents/100] : ['Total',$total];
-        $title = self::TYPES[$type];
-        $institution = $user['institution_name'];
-        $generated = $now->format('d M Y H:i T');
-        $snapshot = json_encode(compact('title','institution','session','range','generated','headers','rows'),JSON_THROW_ON_ERROR);
-        $details = $session.' · '.$range.' · '.$total.($total===1?' record':' records');
-        $this->query("INSERT INTO staff_report_runs (institution_id,user_id,schedule_id,report_type,created_utc,state,details,snapshot)
-            VALUES (?,?,?,?,UTC_TIMESTAMP(),'generated',?,?)",[$this->tenant,$this->actor,$s['id'],$type,$details,$snapshot]);
-        $id = $this->db->insert_id;
         if ($s['notify_email']) {
-            $result = ['status'=>'skipped'];
-            if ($user['canEmail']) {
-                $result = MailService::sendTemplateResult($this->tenant,$user['email'],'scheduled_report_ready',[
-                    'institution_name'=>$institution,
-                    'button_url'=>MailService::getAppBaseUrl('scheduled-reports?run_id='.$id)
-                ],'STAFF_MGMT','normal',[
-                    'transactional_outbox'=>true,'business_type'=>'snapshot','business_id'=>'scheduled-report-'.$id,
-                    'recipient_owner_type'=>'user','recipient_owner_id'=>$this->actor,
-                    'idempotency_key'=>"scheduled-report:{$this->tenant}:$id",
-                    'expires_at'=>$this->rows('SELECT DATE_ADD(NOW(),INTERVAL 1 DAY) AS expiry',[])[0]['expiry']
-                ]);
-            }
+            $result=$this->notice($user,$this->actor,$id);
             $this->query('UPDATE staff_report_runs SET mail_state=?,mail_id=? WHERE institution_id=? AND user_id=? AND id=?',
                 [$result['status'] ?? 'failed',$result['message_id'] ?? null,$this->tenant,$this->actor,$id]);
         }
+    }
+
+    private function notice(array $user,int $recipient,int $id): array
+    {
+        if (!$user['canEmail']) return ['status'=>'skipped'];
+        $key="scheduled-report:{$this->tenant}:$id";
+        if ($recipient!==$this->actor) $key.=':member:'.$recipient;
+        return MailService::sendTemplateResult($this->tenant,$user['email'],'scheduled_report_ready',[
+            'institution_name'=>$user['institution_name'],
+            'button_url'=>MailService::getAppBaseUrl('scheduled-reports?run_id='.$id)
+        ],'STAFF_MGMT','normal',[
+            'transactional_outbox'=>true,'business_type'=>'snapshot','business_id'=>'scheduled-report-'.$id,
+            'recipient_owner_type'=>'user','recipient_owner_id'=>$recipient,'idempotency_key'=>$key,
+            'expires_at'=>$this->rows('SELECT DATE_ADD(NOW(),INTERVAL 1 DAY) AS expiry',[])[0]['expiry']
+        ]);
+    }
+
+    public static function canDeliverNotice(mysqli $db,int $tenant,int $recipient,int $run): bool
+    {
+        $reader=new self($db,$tenant,$recipient);
+        $row=$reader->rows("SELECT r.user_id,r.report_type FROM staff_report_runs r
+            WHERE r.institution_id=? AND r.id=? AND r.state='generated' AND r.created_utc>=UTC_TIMESTAMP()-INTERVAL 90 DAY
+            AND (r.user_id=? OR EXISTS (SELECT 1 FROM staff_report_shares sh WHERE sh.institution_id=r.institution_id
+                AND sh.run_id=r.id AND sh.recipient_id=?))",[$tenant,$run,$recipient,$recipient])[0] ?? null;
+        if (!$row) return false;
+        $member=$reader->eligible($recipient,$row['report_type']);
+        if (empty($member['canEmail'])) return false;
+        $owner=(int)$row['user_id'];
+        return $owner===$recipient || !empty($reader->eligible($owner,$row['report_type'])['groupMail']);
     }
 
     public static function tick(mysqli $db, int $limit=20): int
