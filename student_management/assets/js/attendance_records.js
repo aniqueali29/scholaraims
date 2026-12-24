@@ -799,6 +799,7 @@
         a.download = `attendance_session_${row.class_name}_${row.section || 'all'}_${row.date}_${row.subject_id}_${(row.lecture_start || 'daily').replace(':','')}.csv`;
         document.body.appendChild(a);
         a.click();
+        window.reportStaffTransfer?.('attendance');
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
     }

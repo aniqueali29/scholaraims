@@ -1593,6 +1593,7 @@
         link.setAttribute('download', defaultFilename);
         document.body.appendChild(link);
         link.click();
+        window.reportStaffTransfer?.('payroll');
         document.body.removeChild(link);
     }
 

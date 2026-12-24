@@ -67,6 +67,7 @@
     if (btnPrintDoc) {
         btnPrintDoc.addEventListener('click', () => {
             window.print();
+            window.reportStaffTransfer?.('preview_pdf');
         });
     }
 
@@ -165,6 +166,7 @@
             a.download = filename.endsWith('.csv') ? filename : `${filename}.csv`;
             document.body.appendChild(a);
             a.click();
+            window.reportStaffTransfer?.('preview_csv');
             document.body.removeChild(a);
             URL.revokeObjectURL(url);
 

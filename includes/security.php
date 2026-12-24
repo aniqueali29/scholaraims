@@ -198,6 +198,8 @@ function requireLogin($redirectUri = null, bool $json = false, ?array $jsonPaylo
         if ((new AuthSessionService($conn))->enforceCurrent()) {
             $isSetupPage = basename((string)($_SERVER['SCRIPT_NAME'] ?? '')) === 'setup_2fa.php';
             if (empty($_SESSION['force_2fa_setup']) || $isSetupPage) {
+                require_once __DIR__ . '/StaffTransfer.php';
+                StaffTransfer::watchDownloads($conn);
                 return;
             }
             if ($json) {

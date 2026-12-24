@@ -396,6 +396,7 @@ require_once __DIR__ . '/../layout/page_header.php';
             try {
                 rows = parseQuizCsv(text);
             } catch (error) {
+                window.reportStaffTransfer?.('quiz_error');
                 if (typeof window.showToast === 'function') window.showToast(error.message || 'The CSV could not be parsed.', 'error');
                 return;
             }
@@ -420,10 +421,12 @@ require_once __DIR__ . '/../layout/page_header.php';
                 }
             }
 
+            window.reportStaffTransfer?.(count ? 'quiz_input' : 'quiz_error');
             if (count > 0 && typeof window.showToast === 'function') {
                 window.showToast(`Imported ${count} questions successfully!`, 'success');
             }
         };
+        reader.onerror = () => window.reportStaffTransfer?.('quiz_error');
         reader.readAsText(file);
     });
 

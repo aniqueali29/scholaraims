@@ -81,13 +81,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         switch ($action) {
             case 'upload_bank_scroll':
                 if (!$canUpload) throw new DomainException('You do not have permission to upload bank statements.');
-                $response = $service->upload(
+                $response = StaffTransfer::run($conn, 'Bank statement', fn() => $service->upload(
                     $_FILES['scroll_file'] ?? [],
                     $userId,
                     $userEmail,
                     $_POST['bank_name'] ?? null,
                     $_POST['statement_date'] ?? null
-                );
+                ));
                 break;
             case 'stage_manual_bank_transaction':
                 if (!$canUpload) throw new DomainException('You do not have permission to add bank transactions.');
@@ -101,13 +101,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 break;
             case 'stage_pasted_bank_transactions':
                 if (!$canUpload) throw new DomainException('You do not have permission to add bank transactions.');
-                $response = $service->stagePasted(
+                $response = StaffTransfer::run($conn, 'Pasted bank transactions', fn() => $service->stagePasted(
                     (string)($_POST['statement_rows'] ?? ''),
                     $userId,
                     $userEmail,
                     $_POST['bank_name'] ?? null,
                     $_POST['statement_date'] ?? null
-                );
+                ));
                 break;
             case 'get_bank_scroll_batches':
                 $response = ['status' => 'success'] + $service->listBatches(

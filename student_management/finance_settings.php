@@ -160,7 +160,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         break;
                     }
                     $importer = new HistoricalFeeImportService($conn, $institution_id, (int)$active_session_id, $inst_tz);
-                    $response = $importer->import($_FILES['csv_file'], $user_id, $user_email, $institution);
+                    $response = StaffTransfer::run($conn, 'Historical fees', fn() => $importer->import($_FILES['csv_file'], $user_id, $user_email, $institution));
                 }
                 break;
 

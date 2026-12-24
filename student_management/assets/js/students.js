@@ -2068,6 +2068,7 @@
         downloadLink.classList.add('is-hidden');
         document.body.appendChild(downloadLink);
         downloadLink.click();
+        window.reportStaffTransfer?.('credentials');
         document.body.removeChild(downloadLink);
     };
 
@@ -2207,6 +2208,7 @@
         link.classList.add('is-invisible');
         document.body.appendChild(link);
         link.click();
+        window.reportStaffTransfer?.('template');
         document.body.removeChild(link);
         if (typeof showToast === 'function') showToast("Template downloaded successfully.", 'success');
     };
@@ -2510,6 +2512,7 @@
         link.setAttribute("download", "student_import_template_v2.csv");
         document.body.appendChild(link);
         link.click();
+        window.reportStaffTransfer?.('template');
         document.body.removeChild(link);
     };
 

@@ -47,4 +47,13 @@ if (!defined('SCHOLARAIMS_EXEC')) {
     </div>
   </div>
 
+  <?php if (isset($workspaceKey)): ?>
+    <dialog id="staff-workspace" aria-labelledby="sw-title">
+      <header><h2 id="sw-title"></h2><button type="button" aria-label="Close" class="sw-close"><i class="ti ti-x"></i></button></header>
+      <div class="sw-content"></div>
+      <footer role="status"></footer>
+    </dialog>
+    <script nonce="<?= CSP_NONCE ?>" src="assets/js/staff_transfers.js?v=<?= filemtime(__DIR__.'/../../assets/js/staff_transfers.js') ?>"></script>
+    <script nonce="<?= CSP_NONCE ?>" defer src="assets/js/staff_workspace.js?v=<?= filemtime(__DIR__.'/../../assets/js/staff_workspace.js') ?>"></script>
+  <?php endif; ?>
   <?php require __DIR__ . '/app_footer.php'; ?>

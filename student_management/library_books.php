@@ -113,7 +113,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     if ($action === 'confirm_import_csv') {
         $rows = json_decode((string)($_POST['rows_json'] ?? '[]'), true) ?: [];
         $strategy = (string)($_POST['duplicate_strategy'] ?? 'skip');
-        $result = LibraryService::executeBooksImport($conn, $inst_id, $rows, $strategy, $admin_email);
+        $result = StaffTransfer::run($conn, 'Library books', fn() => LibraryService::executeBooksImport($conn, $inst_id, $rows, $strategy, $admin_email));
         libraryBooksJson($result, $result['success'] ? 200 : 400);
     }
 

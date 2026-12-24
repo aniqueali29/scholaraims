@@ -104,7 +104,7 @@ switch ($action) {
         }
 
         $revealSensitive = checkPermission('audit_sensitive') || checkPermission('audit_sensitive_data');
-        $result = $privacyService->exportSubjectData($institutionId, $subjectType, $subjectId, $operatorUserId, $purpose, $revealSensitive);
+        $result = StaffTransfer::run($conn, 'Privacy report', fn() => $privacyService->exportSubjectData($institutionId, $subjectType, $subjectId, $operatorUserId, $purpose, $revealSensitive), 'export');
         if (!$result['success']) {
             http_response_code(500);
             error_log('[AUDIT_PRIVACY] Export failure: ' . ($result['error'] ?? 'Unknown'));

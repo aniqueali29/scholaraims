@@ -635,11 +635,13 @@
             link.download = `ScholarAIMS_Student_QRs_${new Date().toISOString().slice(0,10)}.zip`;
             document.body.appendChild(link);
             link.click();
+            window.reportStaffTransfer?.('qr');
             document.body.removeChild(link);
             URL.revokeObjectURL(link.href);
 
             notify('ZIP Archive Exported Successfully!', 'success');
         } catch (err) {
+            window.reportStaffTransfer?.('qr_zip_error');
             notify('Failed to generate ZIP archive: ' + err.message, 'error');
         } finally {
             btn.prop('disabled', false).html(origText);
@@ -720,13 +722,14 @@
         }
         document.getElementById('error-msg').textContent = '';
         const r = new FileReader();
+        r.onerror = () => window.reportStaffTransfer?.('qr_error');
         r.onload = e => parseCSV(e.target.result);
         r.readAsText(file);
     }
 
     function parseCSV(text) {
         const lines = text.trim().split(/\r?\n/);
-        if(lines.length < 2) { notify('CSV file is empty or missing data rows.', 'warning'); return; }
+        if(lines.length < 2) { window.reportStaffTransfer?.('qr_error'); notify('CSV file is empty or missing data rows.', 'warning'); return; }
 
         rawHeaders = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, ''));
         rawRows = [];
@@ -735,6 +738,7 @@
             if(c.some(v => v)) rawRows.push(c);
         }
 
+        window.reportStaffTransfer?.(rawRows.length ? 'qr_input' : 'qr_error');
         populateColDropdowns(rawHeaders);
         const { si, ni, ri } = autoDetectColumns(rawHeaders);
         if(si>=0) document.getElementById('map-serial').value = si;
@@ -753,6 +757,7 @@
         link.setAttribute("download", "student_qr_sample.csv");
         document.body.appendChild(link);
         link.click();
+        window.reportStaffTransfer?.('qr_sample');
         document.body.removeChild(link);
     }
 

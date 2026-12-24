@@ -690,6 +690,7 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
         link.setAttribute("download", "Imported_Credentials_<?= date('Y-m-d') ?>.csv");
         document.body.appendChild(link);
         link.click();
+        window.reportStaffTransfer?.('credentials');
         document.body.removeChild(link);
     })();
     <?php endif; ?>

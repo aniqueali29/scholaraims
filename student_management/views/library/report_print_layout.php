@@ -43,6 +43,9 @@
             .badge { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
         }
     </style>
+    <meta name="csrf-token" content="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES) ?>">
+    <script nonce="<?= CSP_NONCE ?>" src="<?= htmlspecialchars(getAppBaseUrl(), ENT_QUOTES) ?>student_management/assets/js/staff_transfers.js?v=<?= filemtime(__DIR__.'/../../assets/js/staff_transfers.js') ?>"></script>
+    <script nonce="<?= CSP_NONCE ?>">window.addEventListener('beforeprint', () => window.reportStaffTransfer?.('report_print'));</script>
 </head>
 <body>
     <div class="no-print" style="margin-bottom: 20px;">
