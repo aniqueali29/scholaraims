@@ -241,6 +241,28 @@ try {
     $resolved2 = GradingEngine::resolveScheme($conn, $stdA3, $tenantA, $sessA);
     acad_test_assert($resolved2 === $schemeId2, "Student with matching class and no technology must resolve Scheme 2.");
 
+    $previous = 'DEV_TEST_previous_' . $suffix;
+    $stmt = $conn->prepare('INSERT INTO academic_sessions (institution_id,name,session_name) VALUES (?,?,?)');
+    $stmt->bind_param('iss', $tenantA, $previous, $previous);
+    $stmt->execute();
+    $previousSession = (int)$stmt->insert_id;
+    $stmt->close();
+    acad_test_assert(GradingEngine::resolveAudienceScheme($conn, $tenantA, $previousSession, $classA, $techA) === null,
+        'A different session supplied a fallback scheme.');
+    $old = GradingSetupService::createGradingScheme($conn, $tenantA, $previous, $adminUserA, $previousSession);
+    acad_test_assert($old['status'] === 'success', 'Session scheme creation failed.');
+    $oldId = (int)$old['id'];
+    GradingSetupService::addCategory($conn, $tenantA, $oldId, 'Assignments', 100, 'Simple Average', $adminUserA);
+    GradingSetupService::updateGradingSchemeStatus($conn, $tenantA, $oldId, 'Active', $adminUserA);
+    acad_test_assert(GradingEngine::resolveAudienceScheme($conn, $tenantA, $previousSession, $classA, $techA) === $oldId,
+        'Previous session scheme was lost.');
+    acad_test_assert(!in_array($oldId, array_column(GradingSetupService::getGradingSchemes($conn, $tenantA, $sessA), 'id')),
+        'Previous session displayed in current schemes.');
+    acad_test_assert(!GradingSetupService::inWorkspace($conn, $tenantA, $sessA, 'update_status', ['scheme_id'=>$oldId]),
+        'Current session allowed a change to another session.');
+    acad_test_assert(GradingSetupService::createGradingScheme($conn, $tenantA, $previous, $adminUserA, $sessB)['status'] === 'error',
+        'Foreign session scheme was accepted.');
+
     // Mixed cohort bulk computation: stdA1 under Scheme 1 (3 categories), stdA3 under Scheme 2 (1 category)
     $mixedBulk = GradingEngine::computeBulkAcademicMetrics($conn, [$stdA1, $stdA3], $tenantA, $sessA);
     acad_test_assert(isset($mixedBulk[$stdA1]) && isset($mixedBulk[$stdA3]), "Bulk metrics must compute both students in mixed cohort.");
@@ -416,7 +438,8 @@ try {
     acad_test_assert($subRow['status'] === 'submitted', "Initial submission status must be 'submitted'.");
 
     // 4. Teacher Grading
-    $gradeRes = $hwService->updateSubmissionGrade($subId, $hwId, 'approved', 'A+', 'Outstanding work and methodology.');
+    acad_test_assert(!$hwService->updateSubmissionGrade($subId, $hwId, 'approved', 'A+', '')['success'], 'Non-numeric assignment grade accepted.');
+    $gradeRes = $hwService->updateSubmissionGrade($subId, $hwId, 'approved', '95', 'Outstanding work and methodology.');
     acad_test_assert(($gradeRes['success'] ?? false) === true, "Submission grading failed.");
 
     $stmt = $conn->prepare("SELECT status, grade, feedback FROM homework_submissions WHERE id = ?");
@@ -425,7 +448,7 @@ try {
     $gradedRow = $stmt->get_result()->fetch_assoc();
     $stmt->close();
     acad_test_assert($gradedRow['status'] === 'approved', "Submission status must be updated to 'approved'.");
-    acad_test_assert($gradedRow['grade'] === 'A+', "Submission grade must be 'A+'.");
+    acad_test_assert($gradedRow['grade'] === '95', "Submission grade must be 95.");
     echo "  [PASS] Homework created for active subject, student submission recorded, and teacher graded\n";
 
     // ─────────────────────────────────────────────────────────────────────────

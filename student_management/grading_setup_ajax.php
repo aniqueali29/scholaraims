@@ -17,7 +17,7 @@ requireLogin($_SERVER['REQUEST_URI'] ?? null, true);
 $institution    = requireInstitutionApproval($conn);
 $institution_id = (int)$institution['id'];
 
-if (!checkPermission('grading')) {
+if (!empty($_SESSION['impersonation']) || !checkPermission('grading')) {
     http_response_code(403);
     exit(json_encode(['status' => 'error', 'message' => 'Access Denied.']));
 }
@@ -29,14 +29,20 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST' || empty($_POST['csrf_token']) || !has
 $action = trim($_POST['action'] ?? '');
 $user_id = (int)$_SESSION['user_id'];
 
+$sessionId = (int)($institution['active_session_id'] ?? 0);
+if ((int)($_POST['workspace_session'] ?? $sessionId) !== $sessionId ||
+    !GradingSetupService::inWorkspace($conn, $institution_id, $sessionId, $action, $_POST)) {
+    exit(json_encode(['status'=>'error', 'message'=>'Select the correct academic session and reopen Internal assessments.']));
+}
+
 switch ($action) {
     case 'get_schemes':
-        echo json_encode(['status' => 'success', 'data' => GradingSetupService::getGradingSchemesWithCategories($conn, $institution_id)]);
+        echo json_encode(['status' => 'success', 'data' => GradingSetupService::getGradingSchemesWithCategories($conn, $institution_id, $sessionId)]);
         break;
 
     case 'create_scheme':
         $name = trim($_POST['name'] ?? '');
-        $res = GradingSetupService::createGradingScheme($conn, $institution_id, $name, $user_id);
+        $res = GradingSetupService::createGradingScheme($conn, $institution_id, $name, $user_id, $sessionId);
         echo json_encode($res);
         break;
 

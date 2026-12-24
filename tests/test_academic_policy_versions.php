@@ -115,7 +115,9 @@ try {
         policyDenied(fn()=>$editor->review($id,$digest,'approved','Scoped self approval'));
         $withoutRight($author,$scopeRights,'academic_policy_assign',fn()=>$editor->assignments());
         $scopeRights = 'all';
-        policyExpect($staffPages()===$full,'All permissions did not include exam scope');
+        $withGrading = $full;
+        array_splice($withGrading, array_search('impact', $full, true), 0, ['assessments']);
+        policyExpect($staffPages()===$withGrading,'All permissions did not include exam scope');
         policyDenied(fn()=>$editor->review($id,$digest,'approved','Wildcard self approval'));
         $_SESSION['impersonation'] = true;
         policyExpect(ExaminationNavigation::pages()===[],'Impersonation exposed exam pages');

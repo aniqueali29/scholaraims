@@ -3,6 +3,15 @@ declare(strict_types=1);
 require_once __DIR__.'/../includes/bootstrap.php';
 requireLogin($_SERVER['REQUEST_URI'] ?? null, true);
 $institution = requireInstitutionApproval($conn);
+// Grading staff can work here without access to confidential policy or exam data.
+if (($_GET['workspace'] ?? '') === 'assessments') {
+    if (!$institution || !empty($_SESSION['impersonation']) || !checkPermission('grading')) {
+        http_response_code(403);
+        exit('Internal assessment access is required.');
+    }
+    require __DIR__.'/grading_setup.php';
+    return;
+}
 $canTeach=checkPermission('exam_marks_enter');
 $teacherOnly=!checkPermission('academic_policy_view');
 if (!$institution || ($teacherOnly && !$canTeach) || !empty($_SESSION['impersonation'])) {

@@ -4,12 +4,14 @@
  */
 require_once(__DIR__ . '/app_context.php');
 
+require_once __DIR__ . '/GradingEngine.php';
+
 class GradingSetupService {
     public static function getSetupOptions(mysqli $conn, int $institution_id): array {
         $sessions = [];
         $subjects = [];
 
-        $stmt = $conn->prepare("SELECT id, session_name FROM academic_sessions WHERE institution_id = ? ORDER BY is_active DESC, session_name DESC");
+        $stmt = $conn->prepare("SELECT id, COALESCE(NULLIF(session_name,''),name) AS session_name FROM academic_sessions WHERE institution_id = ? ORDER BY is_active DESC, session_name DESC");
         if ($stmt) {
             $stmt->bind_param("i", $institution_id);
             $stmt->execute();
@@ -30,8 +32,8 @@ class GradingSetupService {
         return ['sessions' => $sessions, 'subjects' => $subjects];
     }
 
-    public static function getGradingSchemesWithCategories(mysqli $conn, int $institution_id): array {
-        $schemes = self::getGradingSchemes($conn, $institution_id);
+    public static function getGradingSchemesWithCategories(mysqli $conn, int $institution_id, ?int $sessionId = null): array {
+        $schemes = self::getGradingSchemes($conn, $institution_id, $sessionId);
         foreach ($schemes as &$scheme) {
             $scheme['categories'] = self::getCategories($conn, $institution_id, (int)$scheme['id']);
             $scheme['total_weight'] = 0;
@@ -43,22 +45,79 @@ class GradingSetupService {
         return $schemes;
     }
     
-    public static function getGradingSchemes(mysqli $conn, int $institution_id): array {
+    public static function getGradingSchemes(mysqli $conn, int $institution_id, ?int $sessionId = null): array {
         $schemes = [];
-        $stmt = $conn->prepare("SELECT * FROM grading_schemes WHERE institution_id = ? ORDER BY created_at DESC");
-        $stmt->bind_param("i", $institution_id);
+        if ($sessionId === null) {
+            $stmt = $conn->prepare("SELECT * FROM grading_schemes WHERE institution_id = ? ORDER BY created_at DESC");
+            $stmt->bind_param("i", $institution_id);
+        } else {
+            $stmt = $conn->prepare("SELECT s.*, COALESCE(NULLIF(ac.session_name,''),ac.name) AS session_name,
+                NOT EXISTS (SELECT 1 FROM grading_scheme_assignments a WHERE a.scheme_id=s.id AND a.academic_session_id=ac.id) AS shared
+                FROM grading_schemes s JOIN academic_sessions ac ON ac.institution_id=s.institution_id AND ac.id=?
+                WHERE s.institution_id=? AND " . GradingEngine::SESSION_SCOPE . " ORDER BY shared, s.id DESC");
+            $stmt->bind_param('ii', $sessionId, $institution_id);
+        }
         $stmt->execute();
         $res = $stmt->get_result();
         while ($row = $res->fetch_assoc()) {
+            if (isset($row['shared'])) $row['shared'] = (bool)$row['shared'];
             $schemes[] = $row;
         }
         $stmt->close();
         return $schemes;
     }
     
-    public static function createGradingScheme(mysqli $conn, int $institution_id, string $name, int $user_id): array {
+    public static function inWorkspace(mysqli $conn, int $tenant, int $session, string $action, array $input): bool {
+        if ($session <= 0) return false;
+        if (in_array($action, ['get_events','create_event'], true)) {
+            return (int)($input['session_id'] ?? 0) === $session;
+        }
+        if ($action === 'delete_event') {
+            $id = (int)($input['event_id'] ?? 0);
+            $stmt = $conn->prepare('SELECT id FROM assessment_events WHERE institution_id=? AND academic_session_id=? AND id=?');
+        } elseif (in_array($action, ['update_status','delete_scheme','add_category','delete_category'], true)) {
+            $category = $action === 'delete_category';
+            $id = (int)($input[$category ? 'category_id' : 'scheme_id'] ?? 0);
+            $stmt = $conn->prepare("SELECT s.id FROM grading_schemes s
+                JOIN academic_sessions ac ON ac.institution_id=s.institution_id
+                " . ($category ? "JOIN grading_categories c ON c.scheme_id=s.id" : "") . "
+                WHERE s.institution_id=? AND ac.id=? AND " . ($category ? 'c.id' : 's.id') . "=? AND " . GradingEngine::SESSION_SCOPE);
+        } else {
+            return true;
+        }
+        $stmt->bind_param('iii', $tenant, $session, $id);
+        $stmt->execute();
+        $allowed = (bool)$stmt->get_result()->fetch_row();
+        $stmt->close();
+        return $allowed;
+    }
+
+    public static function createGradingScheme(mysqli $conn, int $institution_id, string $name, int $user_id, ?int $sessionId = null): array {
         if (empty(trim($name))) return ['status' => 'error', 'message' => 'Scheme name is required.'];
         
+        if ($sessionId === null) return self::insertScheme($conn, $institution_id, $name, $user_id);
+        if (!$conn->begin_transaction()) return ['status'=>'error', 'message'=>'Could not start grading setup.'];
+        try {
+            $result = self::insertScheme($conn, $institution_id, $name, $user_id);
+            if ($result['status'] !== 'success') {
+                $conn->rollback();
+                return $result;
+            }
+            $map = $conn->prepare("INSERT INTO grading_scheme_assignments (scheme_id, academic_session_id)
+                SELECT ?, id FROM academic_sessions WHERE id=? AND institution_id=?");
+            $map->bind_param('iii', $result['id'], $sessionId, $institution_id);
+            $map->execute();
+            $bound = $map->affected_rows === 1;
+            $map->close();
+            if (!$bound || !$conn->commit()) throw new RuntimeException('Session binding failed.');
+            return $result;
+        } catch (Throwable $error) {
+            $conn->rollback();
+            return ['status'=>'error', 'message'=>'Could not save the scheme for this academic session.'];
+        }
+    }
+
+    private static function insertScheme(mysqli $conn, int $institution_id, string $name, int $user_id): array {
         $stmt = $conn->prepare("INSERT INTO grading_schemes (institution_id, name, status, created_by) VALUES (?, ?, 'Draft', ?)");
         $stmt->bind_param("isi", $institution_id, $name, $user_id);
         if ($stmt->execute()) {
@@ -455,9 +514,9 @@ class GradingSetupService {
             SELECT s.status
             FROM grading_schemes s
             JOIN grading_categories c ON c.scheme_id = s.id
-            WHERE c.id = ? AND s.institution_id = ?
-        ");
-        $stmt->bind_param("ii", $category_id, $institution_id);
+            JOIN academic_sessions ac ON ac.institution_id=s.institution_id AND ac.id=?
+            WHERE c.id = ? AND s.institution_id = ? AND " . GradingEngine::SESSION_SCOPE);
+        $stmt->bind_param("iii", $session_id, $category_id, $institution_id);
         $stmt->execute();
         $status = $stmt->get_result()->fetch_assoc()['status'] ?? '';
         $stmt->close();

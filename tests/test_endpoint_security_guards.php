@@ -490,7 +490,7 @@ try {
     endpoint_guard_assert($studentPortalLayoutContent !== false && !str_contains($studentPortalLayoutContent, 'jquery.cookie.js'), 'Student portal still loads deprecated jquery.cookie.');
     endpoint_guard_assert(!file_exists(__DIR__ . '/../student_management/assets/js/jquery.cookie.js'), 'Deprecated jquery.cookie vendor file still exists.');
 
-    $gradingSetupContent = file_get_contents(__DIR__ . '/../student_management/grading_setup.php');
+    $gradingSetupContent = file_get_contents(__DIR__ . '/../student_management/views/academic_policies/assessments.php');
     $rootHtaccessContent = file_get_contents(__DIR__ . '/../.htaccess');
     endpoint_guard_assert($gradingSetupContent !== false && str_contains($gradingSetupContent, '<script nonce="<?= CSP_NONCE; ?>">'), 'Assessment Setup inline script is not CSP-authorized.');
     endpoint_guard_assert(str_contains($gradingSetupContent, "window.SAUrls.appPath('grading_setup_ajax.php')"), 'Assessment Setup does not use the application base-aware AJAX URL helper.');

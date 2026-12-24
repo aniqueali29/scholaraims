@@ -1,3 +1,7 @@
+.db-wrap[data-dashboard-view="faculty"] > .dashboard-banner { --dashboard-art: url(dashboard-faculty.svg); }
+.db-wrap[data-dashboard-view="finance"] > .dashboard-banner { --dashboard-art: url(dashboard-finance.svg); }
+.db-wrap[data-dashboard-view="admissions"] > .dashboard-banner { --dashboard-art: url(dashboard-admissions.svg); }
+.db-wrap[data-dashboard-view="examinations"] > .dashboard-banner { --dashboard-art: url(dashboard-examinations.svg); }
 .exec-home {
 --blue:#3456d9;--ink:#172744;--muted:#60708a;--edge:#e2e8f3;--green:#008269;--gap:18px;
 color:var(--ink);container-type:inline-size;font-size:14px;
@@ -7,7 +11,7 @@ small{display:block;font-size:12px;color:var(--muted)}
 h1,h2,p{margin:0}
 h1{font-size:clamp(23px,2.05vw,34px);font-weight:800;letter-spacing:-1px;margin:8px 0 6px}
 h2{font-size:17px;letter-spacing:-.4px}
-.hero{background:#e6edff url(student-campus.svg) right bottom / min(45%, 790px) auto no-repeat;border-radius:19px;padding:23px 28px;color:#172954}
+.hero{background:#e6edff var(--dashboard-art, url(student-campus.svg)) right bottom / min(45%, 790px) auto no-repeat;border-radius:19px;padding:23px 28px;color:#172954}
 .hero p{color:#435b8b;font-size:13px}
 .hero .line{font-size:12px;font-weight:700;color:#36539f;gap:7px}
 .hero i{font-size:16px}

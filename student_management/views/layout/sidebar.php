@@ -57,12 +57,11 @@ $can_see_exit_authorizations = $has_attendance_module && (checkPermission('stude
 $show_attendance = $can_see_attendance || $can_see_attendance_records || $can_see_attendance_scanning || $can_see_attendance_scan_records || $can_see_exit_authorizations;
 
 // 4. Learning & Performance
-$can_see_grading = isModuleEnabled('academics', $institution) && checkPermission('grading');
 $can_see_performance = isModuleEnabled('performance', $institution) && checkPermission('performance');
 $can_see_homework = isModuleEnabled('academics', $institution) && checkPermission('homework');
 $can_see_online_classes = isModuleEnabled('academics', $institution) && checkPermission('online_classes');
 $can_see_quizzes = isModuleEnabled('academics', $institution) && checkPermission('quizzes');
-$show_learning = ($can_see_grading || $can_see_performance || $can_see_homework || $can_see_online_classes || $can_see_quizzes);
+$show_learning = ($can_see_performance || $can_see_homework || $can_see_online_classes || $can_see_quizzes);
 
 // 5. Finance & Accounts
 $has_finance_module = isModuleEnabled('finance', $institution);
@@ -368,14 +367,6 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                   <i class="ti ti-chevron-right submenu-arrow"></i>
                 </a>
                 <ul aria-expanded="false" class="collapse first-level" id="submenu-learning">
-                  <?php if ($can_see_grading): ?>
-                    <li class="sidebar-item">
-                      <a class="sidebar-link" href="grading_setup.php" data-module="grading_setup.php">
-                        <span><i class="ti ti-adjustments-alt"></i></span>
-                        <span class="hide-menu">Assessment Setup</span>
-                      </a>
-                    </li>
-                  <?php endif; ?>
                   <?php if ($can_see_performance): ?>
                     <li class="sidebar-item">
                       <a class="sidebar-link" href="performance.php" data-module="performance.php">

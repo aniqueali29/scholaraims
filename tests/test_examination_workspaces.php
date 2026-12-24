@@ -9,7 +9,7 @@ function assertWorkflows(string $role, array $permissions, array $expected, bool
     $_SESSION = ['role' => $role, 'permissions' => $permissions, 'impersonation' => $impersonating];
     $actual = array_keys(ExaminationNavigation::workflows());
     $pages = array_keys(ExaminationNavigation::pages());
-    $expectedPages = in_array('policies', $expected, true) ? array_merge(['overview'], $expected, $tools) : $expected;
+    $expectedPages = in_array('policies', $expected, true) ? array_merge(['overview'], $expected, $tools) : array_merge($expected, $tools);
     if ($pages !== $expectedPages) throw new RuntimeException('Unexpected policy dashboard access for ' . $role);
     if ($actual !== $expected) {
         throw new RuntimeException($role . ' unexpected workflows ' . implode(', ', $actual));
@@ -37,5 +37,9 @@ if (extension_loaded('bcmath') && PHP_INT_SIZE >= 8) {
 }
 $institution['enabled_modules'] = 'admit_cards';
 assertWorkflows('admin', ['all'], []);
+$institution['enabled_modules'] = 'academics';
+assertWorkflows('staff', ['grading'], [], false, ['assessments']);
+assertWorkflows('staff', ['grading'], [], true);
+assertWorkflows('staff', ['homework'], []);
 session_abort();
 echo "Examination workspace access checks passed.\n";

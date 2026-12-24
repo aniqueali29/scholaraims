@@ -119,6 +119,7 @@
 
   function academicPoliciesLoader(url) {
     const workspace = new URL(url, document.baseURI).searchParams.get('workspace') || 'policies';
+    if (workspace === 'assessments') return gradingSetupLoader();
     return '<div class="sa-module-page"><div class="sap-header" aria-hidden="true"><div>' +
       block('sap-title') + block('sap-subtitle') + '</div>' +
       (workspace === 'policies' ? block('sap-tools') : '') + '</div>' +
@@ -533,9 +534,9 @@
   function gradingSetupLoader() {
     var category = '<div>' + block('is-name') + block('is-value') + '</div>';
     var scheme = '<article class="sa-grading-setup-loader-card"><div>' + block('is-section-title') + block('is-pill') + '</div>' + block('is-context') + '<div class="sa-grading-setup-loader-categories">' + category.repeat(4) + '</div>' + block('is-progress') + '<div>' + block('is-button') + block('is-button') + '</div></article>';
-    return '<div class="sa-module-page sa-grading-setup-loader" role="status" aria-live="polite" aria-label="Loading Assessment Setup">' +
-      '<header class="learn-placeholder-head"><div>' + block('is-title') + block('is-subtitle') + '</div>' + block('is-action') + '</header><nav class="sa-grading-setup-loader-tabs">' + block('is-tab').repeat(2) + '</nav>' + block('is-guide') + '<section class="sa-grading-setup-loader-grid">' + scheme.repeat(3) + '</section>' +
-      '<span class="visually-hidden">Loading assessment setup...</span></div>';
+    return '<div class="sa-module-page sa-grading-setup-loader" role="status" aria-live="polite" aria-label="Loading internal assessments">' +
+      '<header class="learn-placeholder-head"><div>' + block('is-title') + block('is-subtitle') + '</div>' + block('is-action') + '</header><section class="ia-loader-register"><nav class="sa-grading-setup-loader-tabs">' + block('is-tab').repeat(2) + block('is-create') + '</nav>' + block('is-guide') + '<section class="sa-grading-setup-loader-grid">' + scheme.repeat(3) + '</section></section>' +
+      '<span class="visually-hidden">Loading internal assessments...</span></div>';
   }
 
   function registrationBuilderLoader() {

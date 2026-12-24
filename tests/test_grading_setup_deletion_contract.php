@@ -2,7 +2,7 @@
 
 $service = file_get_contents(__DIR__ . '/../includes/GradingSetupService.php');
 $controller = file_get_contents(__DIR__ . '/../student_management/grading_setup_ajax.php');
-$view = file_get_contents(__DIR__ . '/../student_management/grading_setup.php');
+$view = file_get_contents(__DIR__ . '/../student_management/views/academic_policies/assessments.php');
 $registry = file_get_contents(__DIR__ . '/../includes/AuditActionRegistry.php');
 
 function grading_delete_assert(bool $condition, string $message): void {

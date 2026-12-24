@@ -36,7 +36,7 @@ $emailCenterJs = file_get_contents($root . '/student_management/assets/js/email_
 $smsReportJs = file_get_contents($root . '/student_management/assets/js/sms_report.js');
 $staffManagementJs = file_get_contents($root . '/student_management/assets/js/staff_management.js');
 $roleManagementJs = file_get_contents($root . '/student_management/assets/js/role_management.js');
-$gradingSetup = file_get_contents($root . '/student_management/grading_setup.php');
+$gradingSetup = file_get_contents($root . '/student_management/views/academic_policies/assessments.php');
 $performanceJs = file_get_contents($root . '/student_management/assets/js/performance.js');
 $admissionFormVouchersJs = file_get_contents($root . '/student_management/assets/js/admission_form_vouchers.js');
 $studentScanJs = file_get_contents($root . '/student_management/assets/js/student_scan.js');
@@ -250,8 +250,11 @@ $checks = [
         && str_contains($pageLoaders, 'sa-performance-loader-kpis')
         && str_contains($pageLoaders, 'sa-performance-loader-charts')
         && str_contains($shellJs, 'showPerformanceAnalyticsRows: function')
-        && str_contains($performanceJs, 'window.SAOperationalLoaders.showPerformanceAnalyticsRows(body)')
-        && str_contains($performanceJs, 'window.SAOperationalLoaders.hideTableRows(body)'),
+        && str_contains($performanceJs, 'window.SAOperationalLoaders?.showPerformanceAnalyticsRows(body)')
+        && str_contains($performanceJs, 'window.SAOperationalLoaders?.hideTableRows(body)')
+        && str_contains($performanceJs, 'retryPerformance'),
+    'dashboard artwork waits for the loaded banner' => !str_contains($pageLoaderCss, 'student-campus.svg')
+        && !str_contains($pageLoaderCss, '--dashboard-art'),
     'dashboard follows account views and workspace layout' => str_contains($pageLoaders, 'config.defaultView')
         && str_contains($pageLoaders, 'allowed.includes(key)')
         && str_contains($pageLoaderCss, '.sa-dashboard-home-loader .dash-panels'),
@@ -299,8 +302,9 @@ $checks = [
         && str_contains($pageLoaders, 'sa-departments-loader-years')
         && str_contains($pageLoaders, "block('is-year').repeat(3)")
         && str_contains($pageLoaders, 'sa-departments-loader-programs'),
-    'assessment setup owns its hero tabs and scheme card loader' => str_contains($pageLoaders, 'function gradingSetupLoader()')
-        && str_contains($pageLoaders, 'sa-grading-setup-loader-hero')
+    'internal assessments use the policy workspace tabs and scheme loader' => str_contains($pageLoaders, 'function gradingSetupLoader()')
+        && str_contains($pageLoaders, "workspace === 'assessments') return gradingSetupLoader()")
+        && str_contains($pageLoaders, 'sa-grading-setup-loader-tabs')
         && str_contains($pageLoaders, 'sa-grading-setup-loader-categories'),
     'admission form builder owns its step editor and portal controls loader' => str_contains($pageLoaders, 'function registrationBuilderLoader()')
         && str_contains($pageLoaders, 'sa-registration-builder-loader-steps')

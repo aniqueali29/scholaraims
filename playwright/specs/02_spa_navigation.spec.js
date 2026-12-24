@@ -30,7 +30,7 @@ test.describe('Phase 3 — SPA Navigation & Module Integrity', () => {
     { name: 'Departments', file: 'departments.php', expectedSelector: '#module-content, .dept-card, .department-grid, .card' },
     { name: 'Assignments', file: 'homework.php', expectedSelector: '#module-content, .homework-card, table, .card' },
     { name: 'Quizzes', file: 'quizzes.php', expectedSelector: '#module-content, .quiz-card, table, .card' },
-    { name: 'Assessment Setup', file: 'grading_setup.php', expectedSelector: '#gradingTabs, #schemesContainer' },
+    { name: 'Internal Assessments', file: 'academic_policies.php?workspace=assessments', expectedSelector: '#gradingTabs, #schemesContainer' },
     { name: 'Performance', file: 'performance.php', expectedSelector: '#module-content, .performance-container, table, .card' },
     { name: 'Library', file: 'library_books.php', expectedSelector: '#module-content, table, .book-card, .card' },
     { name: 'Staff Management', file: 'settings/staff_management.php', expectedSelector: '#module-content, table, .staff-card, .card' },

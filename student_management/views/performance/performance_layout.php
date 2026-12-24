@@ -57,7 +57,7 @@ if (!$isAjax): ?>
 <!-- Student Quick Preview Offcanvas Drawer -->
 <?php include(__DIR__ . '/student_preview_drawer.php'); ?>
 
-<script src="assets/js/performance.js?v=<?php echo getAssetVersion(); ?>"></script>
+<script src="assets/js/performance.js?v=<?= filemtime(__DIR__ . '/../../assets/js/performance.js') ?>"></script>
 
 <?php if (!$isAjax): ?>
 </body>
