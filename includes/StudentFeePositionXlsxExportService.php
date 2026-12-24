@@ -212,7 +212,7 @@ final class StudentFeePositionXlsxExportService
         $rows = $report['rows'];
         $total = array_pop($rows);
         $sheet = self::sheet('Summary',$report['institution'],$report['session'].' · '.$report['range'].' · '.$report['generated'],
-            $report['headers'],$rows,$total,array_slice([52,24,26],0,count($report['headers'])),[2],$report['title']);
+            $report['headers'],$rows,$total,[52,...array_fill(0,count($report['headers'])-1,26)],$report['moneyColumns'] ?? [2],$report['title']);
         self::downloadPreparedWorkbook(fn($path)=>self::buildWorkbook($path,[$sheet]),'scheduled-report-');
     }
 

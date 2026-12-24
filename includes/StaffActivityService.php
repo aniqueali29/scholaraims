@@ -80,4 +80,49 @@ final class StaffActivityService
         }
         return compact('alerts', 'tasks');
     }
+
+    public static function workspaceFeed(mysqli $conn, array $institution, StaffWorkspaceService $workspace): array
+    {
+        $feed = self::feed($conn,$institution);
+        $feed['preferences'] = $workspace->preferences();
+        $feed['tasks'] = $workspace->taskCenter($feed['tasks']);
+        $topics = $feed['preferences']['alertTopics']['value'] ?? ['notice','approvals'];
+        $feed['alerts'] = array_values(array_filter($feed['alerts'], static fn($item) =>
+            in_array(str_starts_with($item['key'],'notice-') ? 'notice' : 'approvals',$topics,true)));
+        if (in_array('library',$topics,true) && isModuleEnabled('library',$institution)
+            && (checkPermission('staff_library') || checkPermission('library'))) {
+            $tenant = (int)$institution['id'];
+            $actor = (int)$_SESSION['user_id'];
+            $today = new DateTimeImmutable('today', new DateTimeZone(($institution['timezone'] ?? '') ?: 'Asia/Karachi'));
+            $date = $today->format('Y-m-d');
+            $tomorrow = $today->modify('+1 day')->format('Y-m-d');
+            $stmt = $conn->prepare("SELECT id,due_date FROM library_transactions
+                WHERE institution_id=? AND staff_id=? AND borrower_type='staff'
+                AND status IN ('issued','overdue') AND return_date IS NULL AND due_date<=?
+                ORDER BY due_date,id LIMIT 20");
+            $stmt->bind_param('iis',$tenant,$actor,$tomorrow);
+            $stmt->execute();
+            foreach ($stmt->get_result() as $loan) {
+                $due = $loan['due_date'];
+                $state = $due<$date ? 'overdue' : ($due===$date ? 'due today' : 'due tomorrow');
+                $feed['alerts'][] = [
+                    'key'=>'library-'.$loan['id'].'-'.$due.'-'.($due<=>$date),
+                    'title'=>'Library loan '.$state,
+                    'detail'=>'Loan #'.$loan['id'].' · Due '.$due,
+                    'module'=>'staff_library.php'
+                ];
+            }
+            $stmt->close();
+        }
+        foreach ($feed['tasks'] as $task) {
+            if (empty($task['report_id']) || !in_array($task['status'],$topics,true)) continue;
+            $feed['alerts'][] = [
+                'key'=>'report-'.$task['report_id'].'-',
+                'title'=>($task['status']==='failed' ? 'Report failed · ' : 'Report ready · ').$task['title'],
+                'detail'=>$task['summary'],
+                'module'=>$task['module']
+            ];
+        }
+        return $feed;
+    }
 }

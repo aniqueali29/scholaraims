@@ -30,6 +30,13 @@ final class StaffWorkspaceService
     private static function valid(string $key, mixed $value): bool
     {
         if ($key === 'theme') return in_array($value, ['light','dark','system'], true);
+        if ($key === 'alertTopics') {
+            if (!is_array($value) || !array_is_list($value) || count($value)>5) return false;
+            foreach ($value as $topic) {
+                if (!in_array($topic,['notice','approvals','library','generated','failed'],true)) return false;
+            }
+            return count(array_unique($value))===count($value);
+        }
         $cards = preg_match('/^cards\.(super_admin|finance|admissions|faculty|examinations|library|general)$/D', $key);
         $max = $cards ? 32 : (['pins'=>150,'recent'=>8,'views'=>100,'read'=>600][$key] ?? -1);
         if (!is_array($value) || !array_is_list($value) || count($value) > $max) return false;
@@ -49,7 +56,7 @@ final class StaffWorkspaceService
                     if (!preg_match('/^(context|workspace|class|section|shift|status|session|session_id|technology|technology_id|program|category|rack|book_source|stock_status|sort_by|per_page|sort|order|limit|concession|academic_record|photo_status|sbte_status|admission_queue|date|start_date|end_date|from|to|date_from|date_to|subject|department|role|type|tab)=/', $pair)) return false;
                 }
             } elseif ($key === 'read') {
-                if (!is_string($item) || !preg_match('/^(notice|pending|assignment_required)-\d+-[\d :\-]*$/D', $item)) return false;
+                if (!is_string($item) || !preg_match('/^(notice|pending|assignment_required|library|report)-\d+-[\d :\-]*$/D', $item)) return false;
             } elseif (!$route($item)) return false;
         }
         return true;

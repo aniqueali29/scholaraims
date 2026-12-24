@@ -18,8 +18,12 @@ try {
             http_response_code(429);
             exit(json_encode(['message'=>'Please wait a minute before trying again.']));
         }
-        if (($_POST['action'] ?? '')==='create' && (int)($_POST['session_id'] ?? 0)!==$sessionId) {
+        $action=$_POST['action'] ?? '';
+        if (($action==='create' || ($action==='preview' && empty($_POST['id']))) && (int)($_POST['session_id'] ?? 0)!==$sessionId) {
             throw new InvalidArgumentException('The session changed. Refresh the page.');
+        }
+        if ($action==='preview') {
+            exit(json_encode(['success'=>true,'report'=>$reports->preview($_POST,$sessionId,$zone)],JSON_THROW_ON_ERROR));
         }
         $reports->change($_POST,$sessionId,$zone);
         exit('{"success":true}');

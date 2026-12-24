@@ -34,9 +34,7 @@ try {
         }
         echo '{"success":true}';
     } else {
-        $feed = StaffActivityService::feed($conn, $institution);
-        $feed['preferences'] = $workspace->preferences();
-        $feed['tasks'] = $workspace->taskCenter($feed['tasks']);
+        $feed = StaffActivityService::workspaceFeed($conn, $institution, $workspace);
         echo json_encode($feed, JSON_INVALID_UTF8_SUBSTITUTE);
     }
 } catch (InvalidArgumentException|JsonException $e) {

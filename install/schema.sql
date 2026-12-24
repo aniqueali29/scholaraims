@@ -7182,6 +7182,8 @@ CREATE TABLE IF NOT EXISTS staff_report_schedules (
     notify_email TINYINT NOT NULL DEFAULT 0,
     enabled TINYINT NOT NULL DEFAULT 1,
     next_utc DATETIME NOT NULL,
+    definition_json TEXT NULL,
+    group_id BIGINT UNSIGNED NULL,
     INDEX ix_report_due (institution_id,enabled,next_utc),
     INDEX ix_report_owner (institution_id,user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -7198,8 +7200,29 @@ CREATE TABLE IF NOT EXISTS staff_report_runs (
     snapshot MEDIUMTEXT,
     mail_state VARCHAR(48) DEFAULT NULL,
     mail_id VARCHAR(80) DEFAULT NULL,
+    report_title VARCHAR(80) NULL,
     INDEX ix_report_history (institution_id,user_id,id),
     INDEX ix_report_cleanup (institution_id,created_utc)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS staff_report_groups (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institution_id INT NOT NULL,
+    user_id INT NOT NULL,
+    name VARCHAR(60) NOT NULL,
+    members_json TEXT NOT NULL,
+    UNIQUE KEY uq_report_group (institution_id,user_id,name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS staff_report_shares (
+    institution_id INT NOT NULL,
+    group_id BIGINT UNSIGNED NOT NULL,
+    run_id BIGINT UNSIGNED NOT NULL,
+    recipient_id INT NOT NULL,
+    PRIMARY KEY (institution_id,recipient_id,run_id),
+    INDEX ix_report_share_group (institution_id,group_id,recipient_id),
+    FOREIGN KEY (run_id) REFERENCES staff_report_runs(id) ON DELETE CASCADE,
+    FOREIGN KEY (group_id) REFERENCES staff_report_groups(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 COMMIT;
