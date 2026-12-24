@@ -455,6 +455,11 @@
                 filters.append(choice);
             }
             content.append(filters);
+            if (navigation().has('scheduled_reports.php')) {
+                const manage = action('Scheduled reports', () => openModule('scheduled_reports.php'));
+                manage.prepend(icon('calendar'));
+                content.append(manage);
+            }
             if (taskFilter !== 'all') items = items.filter(item => (item.direction || 'jobs') === taskFilter);
             if (taskFilter === 'all') items = [...items.filter(active), ...items.filter(item => !active(item))];
         }

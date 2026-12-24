@@ -756,6 +756,12 @@
   var loaders = {
     dashboard_home: dashboardHomeLoader,
     my_approvals: approvalsLoader,
+    scheduled_reports: function () {
+      return '<div class="sa-module-page sa-approvals-loader" role="status" aria-label="Loading scheduled reports">' +
+        '<div class="sa-approvals-loader-header"><div>'+block('is-title')+block('is-subtitle')+'</div>'+block('is-action')+'</div>'+
+        '<div class="sa-approvals-loader-tabs">'+block('is-tab').repeat(2)+'</div><section class="sa-approvals-loader-panel">'+
+        ('<div class="sa-approvals-loader-toolbar"><div>'+block('is-icon')+block('is-heading')+'</div>'+block('is-action')+'</div>').repeat(4)+'</section></div>';
+    },
     admission_form_vouchers: admissionFormVouchersLoader,
     admission_reports: admissionReportsLoader,
     library_transactions: libraryTransactionsLoader,

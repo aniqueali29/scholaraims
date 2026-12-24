@@ -1,0 +1,58 @@
+.sr-page {
+    --paper:var(--sw-panel,#fff); --ink:var(--sw-text,#182a46); --sub:var(--sw-muted,#5b708f);
+    --line:var(--sw-border,#dce5f5); --wash:var(--sw-inset,#f2f6ff); --blue:var(--sw-link,#284fd6);
+    color:var(--ink); font-size:14px;
+    & [hidden] { display:none!important }
+    & :is(h1,h2,p) { margin:0; color:inherit }
+    & h1 { font-size:clamp(25px,3vw,30px); font-weight:750; letter-spacing:-.03em }
+    & h2 { font-size:16px; font-weight:700 }
+    & p { color:var(--sub); margin-top:5px; line-height:1.5 }
+    & .sr-top, & .sr-actions, & nav { display:flex; gap:10px; align-items:center; flex-wrap:wrap }
+    & .sr-top { justify-content:space-between }
+    & :is(button,a) { display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:9px 14px;
+        border:1px solid var(--line); border-radius:24px; background:var(--paper); font-weight:600; color:var(--blue); text-decoration:none; cursor:pointer }
+    & :is(button,a):hover { background:var(--wash); border-color:var(--blue) }
+    & :is(.sr-main,.sr-main:hover) { color:white; background:#3154d9; border-color:transparent; padding:11px 20px }
+    & nav { border-bottom:1px solid var(--line); margin:22px 0 16px }
+    & nav button { color:var(--sub); padding:12px 10px; border:0; border-radius:0; background:none; border-bottom:3px solid transparent }
+    & nav button[aria-pressed=true] { color:var(--blue); border-bottom-color:currentColor }
+    & nav span, & .sr-tag { border-radius:18px; background:var(--wash); padding:4px 10px; color:var(--sub); font-size:12px; font-weight:600; width:max-content }
+    & .ok { background:#d9f8ed; color:#106349 }
+    & .error { background:#ffe9ed; color:#932e43 }
+    & .sr-card, & dialog { background:var(--paper); color:var(--ink); border:1px solid var(--line); border-radius:18px;
+        margin-top:14px; box-shadow:0 5px 20px #142a5906 }
+    & article { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto; align-items:center; gap:20px; padding:22px; overflow-wrap:anywhere }
+    & article+article { border-top:1px solid var(--line) }
+    & article[aria-current] { background:var(--wash); box-shadow:inset 3px 0 var(--blue) }
+    & article p { font-size:13px }
+    & .sr-actions { gap:7px }
+    & .sr-actions :is(a,button) { font-size:13px; padding:8px 12px }
+    & [data-action=delete] { color:var(--sub) }
+    & .sr-empty { padding:60px 20px; text-align:center }
+    & .sr-empty i { display:inline-grid; place-items:center; width:56px; height:56px; border-radius:17px; color:var(--blue); background:var(--wash); font-size:26px; margin-bottom:16px }
+    & .sr-empty button { margin-top:18px }
+    & dialog { margin:auto; width:min(460px,94vw); max-height:90dvh; padding:24px; box-shadow:0 22px 80px #07163740; font-size:14px }
+    & dialog::backdrop { background:#08132680 }
+    & dialog h2 { font-size:20px }
+    & dialog p { font-size:13px }
+    & dialog .sr-actions { margin-top:22px; justify-content:flex-end }
+    & form label { display:block; font-weight:600; margin-top:18px; color:var(--ink)!important }
+    & :is(select,input[type=time]) { color:var(--ink); border:1px solid var(--line); background:var(--wash); width:100%; display:block; border-radius:18px; padding:10px 14px; margin-top:7px; height:44px; font-weight:400 }
+    & .sr-fields { display:grid; grid-template-columns:1fr 1fr; gap:14px }
+    & .sr-email { display:flex; align-items:center; gap:8px }
+    & form .sr-main { margin-top:16px; width:100% }
+    & [role=alert] { color:#c03551 }
+}
+.sr-page[aria-busy=true] button { opacity:.6; cursor:wait }
+html[data-workspace-theme=dark] .sr-page .ok { background:#143f3e; color:#8aefd0 }
+html[data-workspace-theme=dark] .sr-page :is(.error,[role=alert]) { color:#ffacbb; background:#4b2638 }
+@media(max-width:1150px){.sr-page article{grid-template-columns:1fr 1fr;gap:14px}}
+@media(max-width:650px){.sr-page article,.sr-page .sr-fields{grid-template-columns:minmax(0,1fr);gap:8px}.sr-page dialog{padding:18px}}
+.sr-paper { max-width:900px; margin:6vh auto; padding:20px; font:15px system-ui; color:#182a46 }
+.sr-paper button { float:right; background:#3154d9; color:white; padding:12px 18px; border:0; border-radius:24px; cursor:pointer }
+.sr-paper table { width:100%; border-collapse:collapse }
+.sr-paper :is(th,td) { text-align:right; padding:12px; border-bottom:1px solid #ccd7e7 }
+.sr-paper :is(th,td):first-child { text-align:left }
+.sr-paper tr:last-child { font-weight:bold }
+@media print { .sr-paper button { display:none } }
+@media screen { html[data-workspace-theme=dark] .sr-paper { color:#ebf1fc; background:#162237 } }

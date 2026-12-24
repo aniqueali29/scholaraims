@@ -207,6 +207,15 @@ final class StudentFeePositionXlsxExportService
         };
     }
 
+    public static function downloadScheduledSummary(array $report): never
+    {
+        $rows = $report['rows'];
+        $total = array_pop($rows);
+        $sheet = self::sheet('Summary',$report['institution'],$report['session'].' · '.$report['range'].' · '.$report['generated'],
+            $report['headers'],$rows,$total,array_slice([52,24,26],0,count($report['headers'])),[2],$report['title']);
+        self::downloadPreparedWorkbook(fn($path)=>self::buildWorkbook($path,[$sheet]),'scheduled-report-');
+    }
+
     private static function downloadPreparedWorkbook(callable $builder, string $filenamePrefix, ?callable $onPrepared = null, ?callable $onFailure = null): never
     {
         $path = tempnam(sys_get_temp_dir(), 'sa-fee-report-');

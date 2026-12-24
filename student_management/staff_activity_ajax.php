@@ -36,7 +36,7 @@ try {
     } else {
         $feed = StaffActivityService::feed($conn, $institution);
         $feed['preferences'] = $workspace->preferences();
-        $feed['tasks'] = array_merge($feed['tasks'], $workspace->transfers());
+        $feed['tasks'] = $workspace->taskCenter($feed['tasks']);
         echo json_encode($feed, JSON_INVALID_UTF8_SUBSTITUTE);
     }
 } catch (InvalidArgumentException|JsonException $e) {

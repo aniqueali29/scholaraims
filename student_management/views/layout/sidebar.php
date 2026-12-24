@@ -169,7 +169,13 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
           <ul id="sidebarnav">
 
             <!-- Category: Core -->
-            <?php if ($show_dashboard || $can_see_my_approvals): ?>
+            <?php
+            $showReports = empty($_SESSION['impersonation']) && empty($_SESSION['is_demo']) && (
+                (checkPermission('admission_reports') && hasInstitutionWideAcademicScope()) ||
+                (checkPermission('attendance_scan_records') && hasInstitutionWideScannerScope()) ||
+                (checkPermission('fee_report_export') && (checkPermission('fee_reports') || checkPermission('finance')))
+            );
+            if ($show_dashboard || $can_see_my_approvals || $showReports): ?>
               <li class="nav-small-cap">
                 <span class="hide-menu">Core</span>
               </li>
@@ -195,6 +201,14 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                       <?php endif; ?>
                     </span>
                     <span class="hide-menu">My Approvals</span>
+                  </a>
+                </li>
+              <?php endif; ?>
+              <?php if ($showReports): ?>
+                <li class="sidebar-item">
+                  <a class="sidebar-link" href="scheduled_reports.php" data-module="scheduled_reports.php">
+                    <span class="sidebar-icon"><i class="ti ti-calendar-time"></i></span>
+                    <span class="hide-menu">Scheduled Reports</span>
                   </a>
                 </li>
               <?php endif; ?>
