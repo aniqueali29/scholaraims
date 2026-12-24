@@ -166,15 +166,7 @@ class GradingEngine {
             $metrics[$sid] = ['academic_average' => 0.0, 'assessment_coverage' => 0.0, 'earned_points' => 0.0, 'categories' => []];
         }
 
-        // Group students by their resolved grading scheme to handle mixed cohorts properly
-        $studentsByScheme = [];
-        foreach ($studentIds as $sid) {
-            $sid = (int)$sid;
-            $schemeId = self::resolveScheme($conn, $sid, $institutionId, $sessionId);
-            if ($schemeId) {
-                $studentsByScheme[$schemeId][] = $sid;
-            }
-        }
+        $studentsByScheme = self::groupStudentsByScheme($conn, $studentIds, $institutionId, $sessionId);
 
         if (empty($studentsByScheme)) return $metrics;
 
@@ -323,15 +315,7 @@ class GradingEngine {
             $metrics[$sid] = [];
         }
 
-        // Group students by their resolved grading scheme to handle mixed cohorts properly
-        $studentsByScheme = [];
-        foreach ($studentIds as $sid) {
-            $sid = (int)$sid;
-            $schemeId = self::resolveScheme($conn, $sid, $institutionId, $sessionId);
-            if ($schemeId) {
-                $studentsByScheme[$schemeId][] = $sid;
-            }
-        }
+        $studentsByScheme = self::groupStudentsByScheme($conn, $studentIds, $institutionId, $sessionId);
 
         if (empty($studentsByScheme)) return $metrics;
 
@@ -493,6 +477,48 @@ class GradingEngine {
         return $metrics;
     }
 
+    private static function groupStudentsByScheme(mysqli $conn, array $studentIds, int $institutionId, int $sessionId): array {
+        if ($institutionId <= 0 || !$studentIds) return [];
+        $ids = array_values(array_unique(array_map('intval', $studentIds)));
+        $marks = implode(',', array_fill(0, count($ids), '?'));
+        $sql = self::tableExists($conn, 'student_admissions')
+            ? "SELECT s.id, COALESCE(sa.class_name, s.class_name) AS class_name,
+                       COALESCE(sa.technology_id, s.technology_id) AS technology_id,
+                       COALESCE(sa.academic_session_id, s.session_id) AS session_id
+                FROM students s
+                LEFT JOIN student_admissions sa ON sa.id = (
+                    SELECT sa2.id
+                    FROM student_admissions sa2
+                    WHERE sa2.student_id = s.id
+                      AND sa2.institution_id = s.institution_id
+                    ORDER BY (sa2.status = 'active') DESC,
+                             (sa2.academic_session_id = s.session_id) DESC,
+                             sa2.id DESC
+                    LIMIT 1
+                )"
+            : "SELECT s.id, s.class_name, s.technology_id, s.session_id FROM students s";
+        $stmt = $conn->prepare("$sql WHERE s.institution_id = ? AND s.id IN ($marks)");
+        $stmt->bind_param(str_repeat('i', count($ids) + 1), $institutionId, ...$ids);
+        $stmt->execute();
+        $rows = $stmt->get_result();
+        $stmt->close();
+
+        // Cache missing schemes too, especially at the start of a new session.
+        $schemes = [];
+        $groups = [];
+        while ($row = $rows->fetch_assoc()) {
+            $session = $sessionId > 0 ? $sessionId : (int)$row['session_id'];
+            $class = trim((string)$row['class_name']);
+            $tech = (int)$row['technology_id'];
+            $key = serialize([$session, $class, $tech]);
+            if (!array_key_exists($key, $schemes)) {
+                $schemes[$key] = self::resolveAudienceScheme($conn, $institutionId, $session, $class, $tech);
+            }
+            if ($schemes[$key]) $groups[$schemes[$key]][] = (int)$row['id'];
+        }
+        return $groups;
+    }
+
     public static function resolveScheme(mysqli $conn, int $studentId, int $institutionId, int $sessionId): ?int {
         $studentClass = '';
         $studentTech = 0;
@@ -500,42 +526,8 @@ class GradingEngine {
         // 1. If student ID provided, resolve their class and technology with strict tenant fail-closed scoping
         if ($studentId > 0) {
             if ($institutionId > 0) {
-                if (self::tableExists($conn, 'student_admissions')) {
-                    $s_stmt = $conn->prepare("
-                        SELECT COALESCE(sa.class_name, s.class_name) AS class_name,
-                               COALESCE(sa.technology_id, s.technology_id) AS technology_id,
-                               COALESCE(sa.academic_session_id, s.session_id) AS session_id
-                        FROM students s
-                        LEFT JOIN student_admissions sa ON sa.id = (
-                            SELECT sa2.id
-                            FROM student_admissions sa2
-                            WHERE sa2.student_id = s.id
-                              AND sa2.institution_id = s.institution_id
-                            ORDER BY (sa2.status = 'active') DESC,
-                                     (sa2.academic_session_id = s.session_id) DESC,
-                                     sa2.id DESC
-                            LIMIT 1
-                        )
-                        WHERE s.id = ? AND s.institution_id = ?
-                        LIMIT 1
-                    ");
-                } else {
-                    $s_stmt = $conn->prepare("SELECT class_name, technology_id, session_id FROM students WHERE id = ? AND institution_id = ? LIMIT 1");
-                }
-                if ($s_stmt) {
-                    $s_stmt->bind_param("ii", $studentId, $institutionId);
-                    $s_stmt->execute();
-                    $s_row = $s_stmt->get_result()->fetch_assoc();
-                    $s_stmt->close();
-                    if (!$s_row) {
-                        return null; // Tenant mismatch or student not found -> fail-closed
-                    }
-                    $studentClass = trim((string)($s_row['class_name'] ?? ''));
-                    $studentTech = (int)($s_row['technology_id'] ?? 0);
-                    if ($sessionId <= 0 && !empty($s_row['session_id'])) {
-                        $sessionId = (int)$s_row['session_id'];
-                    }
-                }
+                $groups = self::groupStudentsByScheme($conn, [$studentId], $institutionId, $sessionId);
+                return array_key_first($groups);
             } else {
                 if (self::tableExists($conn, 'student_admissions')) {
                     $s_stmt = $conn->prepare("
@@ -581,6 +573,24 @@ class GradingEngine {
         return self::resolveAudienceScheme($conn,$institutionId,$sessionId,$studentClass,$studentTech);
     }
 
+    // Older schemes have no mapping. Respect an exact session title, but keep
+    // existing evidence visible even when a legacy scheme was reused across years.
+    // The caller binds the tenant's selected academic_sessions row as ac.
+    public const LEGACY_SCOPE = "NOT EXISTS (
+            SELECT 1 FROM grading_scheme_assignments mapped WHERE mapped.scheme_id = s.id
+        ) AND (
+            s.name IN (ac.name, ac.session_name)
+            OR NOT EXISTS (SELECT 1 FROM academic_sessions other_session
+                WHERE other_session.institution_id = s.institution_id
+                  AND s.name IN (other_session.name, other_session.session_name))
+            OR EXISTS (SELECT 1 FROM grading_categories gc JOIN assessment_events e ON e.category_id = gc.id
+                WHERE gc.scheme_id = s.id AND e.institution_id = s.institution_id AND e.academic_session_id = ac.id)
+        )";
+
+    public const SESSION_SCOPE = "(EXISTS (SELECT 1 FROM grading_scheme_assignments mapped
+        WHERE mapped.scheme_id = s.id AND mapped.academic_session_id IN (ac.id, -1))
+        OR (" . self::LEGACY_SCOPE . "))";
+
     public static function resolveAudienceScheme(mysqli $conn,int $institutionId,int $sessionId,string $studentClass,int $studentTech): ?int
     {
         // Query explicit scheme assignments prioritized by class, technology, and session scope
@@ -600,13 +610,13 @@ class GradingEngine {
                       AND s.status = 'Active'
                       AND (a.class_name IS NULL OR a.class_name = '' OR a.class_name = ?)
                       AND (a.technology_id IS NULL OR a.technology_id = 0 OR a.technology_id = ?)
-                    ORDER BY priority DESC, a.id DESC
+                    ORDER BY priority DESC, (a.academic_session_id = ?) DESC, a.id DESC
                     LIMIT 1";
 
             $stmt = $conn->prepare($sql);
             if ($stmt) {
                 $stmt->bind_param(
-                    "sisiiisi",
+                    "sisiiisii",
                     $studentClass,
                     $studentTech,
                     $studentClass,
@@ -614,7 +624,8 @@ class GradingEngine {
                     $sessionId,
                     $institutionId,
                     $studentClass,
-                    $studentTech
+                    $studentTech,
+                    $sessionId
                 );
                 $stmt->execute();
                 $res = $stmt->get_result()->fetch_assoc();
@@ -624,10 +635,13 @@ class GradingEngine {
                 }
             }
 
-            // 3. Fallback to active institution scheme
-            $stmt2 = $conn->prepare("SELECT id FROM grading_schemes WHERE institution_id = ? AND status = 'Active' ORDER BY id DESC LIMIT 1");
+            // A scheme explicitly assigned elsewhere must never become the fallback.
+            $stmt2 = $conn->prepare("SELECT s.id FROM grading_schemes s
+                JOIN academic_sessions ac ON ac.institution_id = s.institution_id AND ac.id = ?
+                WHERE s.institution_id = ? AND s.status = 'Active' AND " . self::LEGACY_SCOPE . "
+                ORDER BY s.id DESC LIMIT 1");
             if ($stmt2) {
-                $stmt2->bind_param("i", $institutionId);
+                $stmt2->bind_param("ii", $sessionId, $institutionId);
                 $stmt2->execute();
                 $res2 = $stmt2->get_result()->fetch_assoc();
                 $stmt2->close();

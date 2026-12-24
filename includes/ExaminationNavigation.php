@@ -8,6 +8,13 @@ final class ExaminationNavigation
     public static function pages(): array
     {
         $steps = self::workflows();
+        if (empty($_SESSION['impersonation']) && checkPermission('grading')) {
+            $steps['assessments'] = [
+                'label' => 'Internal Assessments', 'icon' => 'ti ti-adjustments-alt',
+                'description' => 'Manage grading weights and manual exams for the selected session.',
+                'module' => 'academic_policies.php?workspace=assessments',
+            ];
+        }
         if (!isset($steps['policies'])) return $steps;
         $steps['policies']['label'] = 'Scoring Policies';
         if (extension_loaded('bcmath') && PHP_INT_SIZE >= 8 && checkPermission('academic_policy_assign')

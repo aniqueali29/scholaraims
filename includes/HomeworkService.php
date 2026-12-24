@@ -10,6 +10,8 @@ require_once __DIR__ . '/AcademicClassService.php';
 require_once __DIR__ . '/AuditEventService.php';
 require_once __DIR__ . '/app_context.php';
 
+require_once __DIR__ . '/GradingEngine.php';
+
 class HomeworkService {
     private $conn;
     private $institution_id;
@@ -42,17 +44,18 @@ class HomeworkService {
     }
 
     /** Link an assignment to the active scheme's assignment bucket when one exists. */
-    private function syncAutomaticAssessmentEvent(int $homeworkId, string $title, int $subjectId, int $sessionId, string $dueDate, float $totalMarks): ?int {
+    private function syncAutomaticAssessmentEvent(int $homeworkId, string $title, int $subjectId, int $sessionId, string $dueDate, float $totalMarks, string $className, int $technology): ?int {
         if ($sessionId <= 0) return null;
 
+        $scheme = GradingEngine::resolveAudienceScheme($this->conn, $this->institution_id, $sessionId, $className, $technology);
         $category = $this->conn->prepare("SELECT gc.id
             FROM grading_categories gc
             JOIN grading_schemes gs ON gs.id = gc.scheme_id
-            WHERE gs.institution_id = ? AND gs.status = 'Active'
+            WHERE gs.institution_id = ? AND gs.id = ? AND gs.status = 'Active'
               AND LOWER(REPLACE(REPLACE(gc.name, ' ', ''), '-', '')) IN ('assignment', 'assignments', 'homework')
             ORDER BY gs.id DESC, gc.id ASC LIMIT 1");
         if (!$category) throw new RuntimeException('Assignment grading category lookup failed.');
-        $category->bind_param('i', $this->institution_id);
+        $category->bind_param('ii', $this->institution_id, $scheme);
         $category->execute();
         $categoryId = (int)($category->get_result()->fetch_assoc()['id'] ?? 0);
         $category->close();
@@ -72,7 +75,7 @@ class HomeworkService {
         $event = $this->conn->prepare("INSERT INTO assessment_events
             (institution_id, category_id, title, academic_session_id, subject_id, max_marks, date_conducted, status, created_by, source_type, source_id)
             VALUES (?, ?, ?, ?, ?, ?, ?, 'Active', ?, 'homework', ?)
-            ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id), category_id = VALUES(category_id), title = VALUES(title),
+            ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id), title = VALUES(title),
                 academic_session_id = VALUES(academic_session_id), subject_id = VALUES(subject_id), max_marks = VALUES(max_marks),
                 date_conducted = VALUES(date_conducted), status = 'Active', created_by = VALUES(created_by)");
         if (!$event) throw new RuntimeException('Assignment grading record could not be prepared.');
@@ -491,7 +494,7 @@ class HomeworkService {
             $hw_id = $stmt->insert_id;
             $stmt->close();
             try {
-                $this->syncAutomaticAssessmentEvent($hw_id, $title, $subject_id, $sess_id, $due_date, $totalMarks);
+                $this->syncAutomaticAssessmentEvent($hw_id, $title, $subject_id, $sess_id, $due_date, $totalMarks, $class_name, (int)$tech_id);
                 (new StudentNotificationService($this->conn, $this->institution_id))->notifyAudience(
                     'homework', $hw_id, $title, 'Due ' . date('M j, Y', strtotime($due_date)), 'homework',
                     ['class_name' => $class_name, 'section' => $section, 'department_id' => $dept_id, 'technology_id' => $tech_id],
@@ -592,7 +595,7 @@ class HomeworkService {
                     $highest->close();
                     if ($saved > $totalMarks) throw new RuntimeException("A saved grade of $saved exceeds the new total marks.");
                 }
-                $this->syncAutomaticAssessmentEvent($hw_id, $title, $subject_id, (int)$ownedHomework['session_id'], $due_date, $totalMarks);
+                $this->syncAutomaticAssessmentEvent($hw_id, $title, $subject_id, (int)$ownedHomework['session_id'], $due_date, $totalMarks, $class_name, (int)$tech_id);
                 (new StudentNotificationService($this->conn, $this->institution_id))->replaceAudience(
                     'homework', $hw_id, $title, 'Due ' . date('M j, Y', strtotime($due_date)), 'homework',
                     ['class_name' => $class_name, 'section' => $section, 'department_id' => $dept_id, 'technology_id' => $tech_id],

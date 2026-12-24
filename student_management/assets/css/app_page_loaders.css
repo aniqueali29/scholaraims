@@ -1855,7 +1855,7 @@
 .sa-dashboard-home-loader .dash-banner {
   padding: 24px 28px;
   border-radius: 19px;
-  background: #e6edff url(student-campus.svg) right bottom / min(45%, 790px) auto no-repeat;
+  background: #e6edff;
   min-height: clamp(164px, 13.5cqw, 236px);
   display: flex;
   flex-direction: column;
@@ -1908,7 +1908,7 @@
   .sa-dashboard-home-loader .dash-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 @container (max-width:800px) {
-  .sa-dashboard-home-loader .dash-banner { background-image: none; padding: 20px; min-height: 0; }
+  .sa-dashboard-home-loader .dash-banner { padding: 20px; min-height: 0; }
   .dash-banner .dash-date { width: 55%; }
   .dash-banner .dash-heading { width: 80%; height: 24px; }
   .dash-banner .dash-caption { width: 90%; }
@@ -2661,4 +2661,16 @@
         flex-direction:column; align-items:flex-start; gap:8px; padding:13px;
     }
     .lr-loader article .is-icon { width:32px; height:32px; }
+}
+
+.ia-loader-register { background:#fff; border:1px solid #dce6f5; border-radius:18px; overflow:hidden; }
+.ia-loader-register .sa-grading-setup-loader-tabs { padding:18px; margin:0; gap:12px; align-items:center; }
+.ia-loader-register .is-tab { width:145px; height:36px; border-radius:22px; }
+.ia-loader-register .is-create { width:175px; height:40px; border-radius:22px; margin-left:auto; }
+.ia-loader-register .is-guide { display:block; margin:18px; width:min(520px,80%); height:14px; }
+.ia-loader-register .sa-grading-setup-loader-grid { padding:0 18px 18px; }
+@media (max-width:680px) {
+    .ia-loader-register .sa-grading-setup-loader-tabs { flex-wrap:wrap; padding:12px; }
+    .ia-loader-register .is-tab { flex:1 1 40%; }
+    .ia-loader-register .is-create { width:100%; }
 }

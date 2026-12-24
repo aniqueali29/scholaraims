@@ -126,7 +126,8 @@
                 (attention.length>5?'<p>Showing 5 of '+attention.length+' policies needing attention.</p>':'') :
                 '<p class="ap-empty">'+(versions.length?'No policies need follow-up.':edit?
                     'Choose Policy actions → Create policy to get started.':'No policies have been created yet.')+'</p>')+
-            link('policies','Open policies')+'</section>';
+            '<div class="d-flex gap-2 flex-wrap">'+link('policies','Open policies')+
+            (pages.assessments ? link('assessments','Internal assessments') : '')+'</div></section>';
         let exams = '';
         const missing = JSON.parse(root.dataset.calendarRequirements || '[]');
         if (!pages.calendar && missing.length) {

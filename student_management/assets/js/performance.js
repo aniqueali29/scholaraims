@@ -136,50 +136,57 @@
         .catch(err => console.error('Fetch error for session filters:', err));
     };
 
-    window.loadPerformanceHistory = function() {
+    let historyRequest = null;
+
+    window.loadPerformanceHistory = async function() {
         const body = document.getElementById('performanceTableBody');
-        if (body && window.SAOperationalLoaders) window.SAOperationalLoaders.showPerformanceAnalyticsRows(body);
+        if (!body) return;
+        historyRequest?.abort();
+        const request = new AbortController();
+        historyRequest = request;
+        const timer = setTimeout(() => request.abort(), 30000);
+        const current = () => historyRequest === request && body.isConnected;
+        let failure = '';
+        try {
+            window.SAOperationalLoaders?.showPerformanceAnalyticsRows(body);
+            const token = getCsrfToken();
+            const fd = new FormData();
+            fd.append('action', 'get_performance_history');
+            fd.append('csrf_token', token);
 
-        const token = getCsrfToken();
-        const fd = new FormData();
-        fd.append('action', 'get_performance_history');
-        fd.append('csrf_token', token);
-        
-        const sessEl = document.getElementById('filter-session');
-        const startEl = document.getElementById('filter-date-start');
-        const endEl = document.getElementById('filter-date-end');
-        const typeEl = document.getElementById('filter-exam-type');
-        const classEl = document.getElementById('filter-class');
-        const secEl = document.getElementById('filter-section');
-        const techEl = document.getElementById('filter-technology');
-        const stuEl = document.getElementById('filter-student');
+            const sessEl = document.getElementById('filter-session');
+            const startEl = document.getElementById('filter-date-start');
+            const endEl = document.getElementById('filter-date-end');
+            const typeEl = document.getElementById('filter-exam-type');
+            const classEl = document.getElementById('filter-class');
+            const secEl = document.getElementById('filter-section');
+            const techEl = document.getElementById('filter-technology');
+            const stuEl = document.getElementById('filter-student');
 
-        if (sessEl) fd.append('session_id', sessEl.value);
-        if (startEl) fd.append('start_date', startEl.value);
-        if (endEl) fd.append('end_date', endEl.value);
-        if (typeEl && typeEl.value) fd.append('exam_type', typeEl.value);
-        if (classEl && classEl.value) fd.append('class_name', classEl.value);
-        if (secEl && secEl.value) fd.append('section', secEl.value);
-        if (techEl && techEl.value > 0) fd.append('technology_id', techEl.value);
-        if (stuEl && stuEl.value) fd.append('student_id', stuEl.value);
-        
-        const ajaxUrl = resolveAjaxUrl('performance_ajax.php');
+            if (sessEl) fd.append('session_id', sessEl.value);
+            if (startEl) fd.append('start_date', startEl.value);
+            if (endEl) fd.append('end_date', endEl.value);
+            if (typeEl && typeEl.value) fd.append('exam_type', typeEl.value);
+            if (classEl && classEl.value) fd.append('class_name', classEl.value);
+            if (secEl && secEl.value) fd.append('section', secEl.value);
+            if (techEl && techEl.value > 0) fd.append('technology_id', techEl.value);
+            if (stuEl && stuEl.value) fd.append('student_id', stuEl.value);
 
-        fetch(ajaxUrl, { 
-            method: 'POST', 
-            body: fd,
-            headers: {
-                'X-CSRF-Token': token,
-                'X-Requested-With': 'XMLHttpRequest'
-            }
-        })
-        .then(r => r.json())
-        .then(res => {
-            if (body && window.SAOperationalLoaders) window.SAOperationalLoaders.hideTableRows(body);
-            if (res.success) {
+            const ajaxUrl = resolveAjaxUrl('performance_ajax.php');
+
+            const response = await fetch(ajaxUrl, {
+                method: 'POST',
+                body: fd,
+                signal: request.signal,
+                headers: { 'X-CSRF-Token': token, 'X-Requested-With': 'XMLHttpRequest' }
+            });
+            const res = await response.json();
+            if (!current()) return;
+            if (response.ok && res.success) {
+                body.querySelector('#retryPerformance')?.remove();
                 renderStats(res.stats || {});
-                renderCategoryBreakdown(res.stats.category_breakdown || []);
-                renderGradeDistribution(res.stats.grade_distribution || [], res.stats || {});
+                renderCategoryBreakdown(res.stats?.category_breakdown || []);
+                renderGradeDistribution(res.stats?.grade_distribution || [], res.stats || {});
                 allStudentsData = res.students || [];
                 perfCurrentPage = 1;
                 activeGradeFilter = null;
@@ -187,19 +194,31 @@
                 renderPerformanceView();
                 renderCharts(res.stats || {});
             } else {
-                allStudentsData = [];
-                renderGradeDistribution([], {});
-                activeGradeFilter = null;
-                updateGradeFilterUI();
-                renderPerformanceView();
-                if (body) body.innerHTML = `<tr><td colspan="6" class="text-center py-5 text-danger">${escapeHtml(res.message || 'Error loading data')}</td></tr>`;
+                failure = res.message || 'Could not load performance data.';
             }
-        })
-        .catch(err => {
-            console.error('Fetch error:', err);
-            if (body && window.SAOperationalLoaders) window.SAOperationalLoaders.hideTableRows(body);
-            if (body) body.innerHTML = `<tr><td colspan="6" class="text-center py-5 text-danger">Server Error: ${escapeHtml(err.message)}</td></tr>`;
-        });
+        } catch (err) {
+            if (!current()) return;
+            failure = request.signal.aborted
+                ? 'Performance data took too long to load. Try a smaller class or program.'
+                : 'Could not load performance data. Please try again.';
+        } finally {
+            clearTimeout(timer);
+            if (current()) {
+                historyRequest = null;
+                window.SAOperationalLoaders?.hideTableRows(body);
+                document.querySelectorAll('.performance-page-wrap > :is(#perf-stats-container, .perf-chart-row, #gradeDistributionWidget)')
+                    .forEach(panel => panel.classList.toggle('d-none', Boolean(failure)));
+                if (failure) {
+                    document.getElementById('performancePager')?.classList.add('d-none');
+                    allStudentsData = [];
+                    activeGradeFilter = null;
+                    body.innerHTML = `<tr><td colspan="6" class="text-center py-5">
+                        <div role="alert" class="text-danger mb-3">${escapeHtml(failure)}</div>
+                        <button type="button" class="btn btn-outline-primary rounded-pill" id="retryPerformance">Retry</button>
+                    </td></tr>`;
+                }
+            }
+        }
     };
 
     function fmtPct(val) {
@@ -520,6 +539,7 @@
     }
 
     function renderPerformanceView() {
+        if (document.getElementById('retryPerformance')) return;
         const filtered = getFilteredStudents();
         const totalRecords = filtered.length;
         const totalPages = Math.ceil(totalRecords / perfPageSize) || 1;
@@ -692,6 +712,7 @@
     };
 
     $(document).off('.performanceModule');
+    $(document).on('click.performanceModule', '#retryPerformance', window.loadPerformanceHistory);
 
     $(document).on('click.performanceModule', '#btnExportPdf', function(e) { e.preventDefault(); exportPerformance('pdf'); });
     $(document).on('click.performanceModule', '#btnExportCsv', function(e) { e.preventDefault(); exportPerformance('csv'); });
