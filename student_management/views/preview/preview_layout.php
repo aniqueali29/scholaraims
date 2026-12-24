@@ -23,6 +23,15 @@ $previewColumnLayoutClass .= $previewColumnCount > 18 ? ' preview-columns-ultra-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <?php if (!empty($_SESSION['user_id']) && empty($_SESSION['impersonation']) && empty($_SESSION['is_demo']) && ($_SESSION['role'] ?? 'student') !== 'student'): ?>
+    <script nonce="<?= CSP_NONCE ?>">
+        try {
+            const theme = localStorage.getItem('sa.workspace.<?= (int)$_SESSION['institution_id'] ?>.<?= (int)$_SESSION['user_id'] ?>.theme');
+            if (theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches))
+                document.documentElement.dataset.workspaceTheme = 'dark';
+        } catch {}
+    </script>
+    <?php endif; ?>
     <title><?= htmlspecialchars($doc_title, ENT_QUOTES, 'UTF-8') ?> - Preview - ScholarAIMS</title>
     <?php include __DIR__ . '/../../../includes/favicons.php'; ?>
     <link href="<?= $previewAssetBaseEsc ?>assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
@@ -98,6 +107,8 @@ $previewColumnLayoutClass .= $previewColumnCount > 18 ? ' preview-columns-ultra-
     </main>
 
     <!-- Script Assets -->
+    <meta name="csrf-token" content="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES) ?>">
+    <script nonce="<?= CSP_NONCE ?>" data-preview="<?= htmlspecialchars($transferPreview ?? '', ENT_QUOTES) ?>" src="<?= $previewAssetBaseEsc ?>assets/js/staff_transfers.js?v=<?= filemtime(__DIR__.'/../../assets/js/staff_transfers.js') ?>"></script>
     <script nonce="<?= CSP_NONCE ?>" src="<?= $previewAssetBaseEsc ?>assets/js/document_preview.js?v=<?= $previewJsVersion ?>"></script>
 </body>
 </html>

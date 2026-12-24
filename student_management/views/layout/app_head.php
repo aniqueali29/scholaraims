@@ -5,6 +5,19 @@
   <meta name="description"
     content="Comprehensive student management portal for schools and institutions. Manage attendance, grades, fees, and more.">
   <base href="<?php echo htmlspecialchars(getAppBaseUrl() . 'student_management/'); ?>">
+  <?php if (!empty($institution['id']) && !empty($_SESSION['user_id']) && empty($_SESSION['impersonation']) && empty($_SESSION['is_demo']) && ($_SESSION['role'] ?? 'student') !== 'student'):
+      $workspaceKey = 'sa.workspace.' . (int)$institution['id'] . '.' . (int)$_SESSION['user_id']; ?>
+    <link rel="stylesheet" href="assets/css/staff_workspace.css?v=<?= filemtime(__DIR__.'/../../assets/css/staff_workspace.css') ?>">
+    <script defer nonce="<?= CSP_NONCE ?>" src="assets/js/staff_theme.js?v=<?= filemtime(__DIR__.'/../../assets/js/staff_theme.js') ?>"></script>
+    <script nonce="<?= CSP_NONCE ?>">
+      window.staffPreferences = <?= json_encode($workspacePreferences ?? null, JSON_HEX_TAG | JSON_INVALID_UTF8_SUBSTITUTE) ?>;
+      try {
+        const mode = window.staffPreferences?.theme?.value ?? localStorage.getItem('<?= $workspaceKey ?>.theme');
+        if (mode === 'dark' || (mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches))
+          document.documentElement.dataset.workspaceTheme = 'dark';
+      } catch {}
+    </script>
+  <?php endif; ?>
   <meta name="keywords"
     content="student management system, school portal, Students Portal, education dashboard, attendance tracker, gradebook">
   <meta name="author" content="Students Portal">

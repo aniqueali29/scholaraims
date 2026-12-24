@@ -115,6 +115,7 @@ include(__DIR__ . '/modals.php');
         link.setAttribute("download", "Imported_Credentials_<?php echo date('Y-m-d'); ?>.csv");
         document.body.appendChild(link);
         link.click();
+        window.reportStaffTransfer?.('credentials');
         document.body.removeChild(link);
     })();
     <?php endif; ?>

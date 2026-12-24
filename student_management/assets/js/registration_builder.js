@@ -436,6 +436,7 @@
                     link.href = canvas.toDataURL('image/png');
                     link.download = 'admissions.png';
                     link.click();
+                    window.reportStaffTransfer?.('qr_portal');
                 } catch {
                     message.textContent = 'Could not create the PNG. Try the SVG download.';
                 }

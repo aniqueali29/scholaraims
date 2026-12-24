@@ -13,6 +13,35 @@
     --preview-red: #dc2626;
 }
 
+/* The report sheet keeps its print colors. Only the surrounding controls and interactive grids switch. */
+@media screen {
+    html[data-workspace-theme="dark"] {
+        scrollbar-color: #536989 #0d1526;
+        & .doc-preview-body { background:#0d1526; scrollbar-color:#536989 #0d1526; }
+        & :is(.preview-toolbar,.csv-preview-container,.workbook-preview-container) {
+            --preview-toolbar-bg:#162237;
+            --preview-border:#344968;
+            --preview-ink:#ebf1fc;
+            --preview-muted:#b6c7df;
+            color:var(--preview-ink);
+            background:#162237;
+            color-scheme:dark;
+            scrollbar-color:#536989 #0d1526;
+        }
+        & :is(.btn-preview-tool,.zoom-badge,.csv-search-input,.csv-toolbar,.workbook-toolbar,.workbook-filter-btn,.workbook-tabs,.workbook-tab,.workbook-sheet-meta,.workbook-load-more,.workbook-group-toggle) {
+            background:#20324f; border-color:#405777; color:#ebf1fc;
+        }
+        & .workbook-sheet-meta :is(strong,span) { color:#d4e1f7; }
+        & :is(.csv-preview-container,.workbook-preview-container) .btn-outline-secondary { color:#d4e1f7; border-color:#587198; }
+        & :is(.btn-preview-tool:hover,.workbook-tab.active,.workbook-filter-btn.active) { background:#3055a4; color:white; }
+        & :is(.csv-preview-container,.workbook-preview-container) :is(td,th,.bg-light,.text-muted) {
+            background:#162237!important; color:#e0ecff!important; border-color:#344968!important;
+        }
+        & :is(.csv-preview-container,.workbook-preview-container) :is(th,tr:hover td) { background:#20324f!important; }
+        & .csv-search-input::placeholder { color:#b6c7df; }
+    }
+}
+
 html,
 body.doc-preview-body {
     scrollbar-color: #c1c1c1 #f1f1f1;

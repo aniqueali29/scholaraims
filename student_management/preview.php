@@ -331,4 +331,6 @@ $workbook_sheets = $previewData['workbook_sheets'] ?? [];
 $workbook_download = $previewData['workbook_download'] ?? null;
 
 // Render Presentation Layout Shell
+require_once __DIR__ . '/../includes/StaffTransfer.php';
+$transferPreview = StaffTransfer::rememberPreview($previewData, $doc_type);
 require_once(__DIR__ . '/views/preview/preview_layout.php');

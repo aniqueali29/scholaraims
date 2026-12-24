@@ -746,7 +746,7 @@
         const plan=q('#ap-room-lists').cloneNode(true);
         plan.id='ap-seat-print';
         document.body.append(plan);
-        try { window.print(); } finally { plan.remove(); }
+        try { window.reportStaffTransfer?.('report_print'); window.print(); } finally { plan.remove(); }
     }
     async function saveSchedule(button,id,cancel,confirmed) {
         const paper=papers.find(p=>Number(p.id)===Number(id));
@@ -867,6 +867,7 @@
         link.href=url;
         link.download='gazette-'+gazette.id+'-release-'+gazette.publication+'-paper-'+(gazette.paper||'all')+'.csv';
         link.click();
+        window.reportStaffTransfer?.('gazette');
         setTimeout(()=>URL.revokeObjectURL(url),30000);
     }
     let release;
@@ -1383,7 +1384,7 @@
             '<h2>'+esc(b.mapping.subject_name)+'</h2><p>'+esc([b.session_name,b.cycle.code,b.cycle.term,b.sitting].join(' · '))+'</p>'+
             '<p>Verify this serial in the current exam permit register before admission.</p></article>').join('');
         document.body.append(group);
-        try { window.print(); } finally { group.remove(); }
+        try { window.reportStaffTransfer?.('report_print'); window.print(); } finally { group.remove(); }
     }
     async function permitAction(action,id,button,confirmed) {
         const reason=q('#ap-permit-reason').value.trim();

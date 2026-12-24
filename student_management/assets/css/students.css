@@ -3379,6 +3379,9 @@ html.student-camera-modal-open body {
 }
 
 .student-export-record-filter {
+    display: flex;
+    align-items: center;
+    gap: 12px;
     padding: 14px 16px;
 }
 
@@ -3459,6 +3462,25 @@ html.student-camera-modal-open body {
 }
 
 .student-export-column-option .form-check-input { flex: 0 0 auto; margin: 0; }
+
+#studentExportModal [data-students-action] {
+    border-radius: 24px;
+    padding: 6px 14px;
+    font-size: .86rem;
+}
+#studentExportModal .modal-footer .btn { min-height: 42px; }
+#studentExportModal .student-export-column-group {
+    padding: 0;
+    border: 0;
+}
+#studentExportModal .student-export-column-group legend { padding: 0; }
+#studentExportModal .student-export-column-groups { gap: 20px; }
+@media (max-width: 575.98px) {
+    #studentExportModal :is(.modal-header,.modal-footer,.modal-body) { padding: 14px!important; }
+    #studentExportModal .modal-footer { flex-wrap: nowrap; gap: 8px; }
+    #studentExportModal .modal-footer .btn { padding-inline: 10px!important; margin: 0; font-size: .82rem; }
+    #studentExportModal .student-export-column-customizer-body { padding: 12px; }
+}
 
 @media (max-width: 575.98px) {
     .student-export-format-grid,

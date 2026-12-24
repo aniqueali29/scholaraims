@@ -222,6 +222,15 @@ generateCSRFToken();
 // Fetch App Shell Data & Resolve Avatars via Service Layer
 $shellData = DashboardService::getAppShellData($conn, $_SESSION, $institution);
 extract($shellData);
+require_once __DIR__ . '/../includes/StaffWorkspaceService.php';
+$workspacePreferences = null;
+if (empty($_SESSION['impersonation']) && empty($_SESSION['is_demo'])) {
+    try {
+        $workspacePreferences = (new StaffWorkspaceService($conn, (int)$institution['id']))->preferences();
+    } catch (Throwable $e) {
+        error_log('Staff workspace preferences unavailable');
+    }
+}
 
 $currentPage = basename($_SERVER['PHP_SELF']);
 $basePath = '../';

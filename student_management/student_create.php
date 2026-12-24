@@ -242,7 +242,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $messageType = 'error';
         } else {
             $filterOpts = $studentService->getFilterOptions($user_tech_ids, $is_restricted_role);
-            $res = $studentService->importCsv($_FILES['csv_file'] ?? [], $user_tech_id, $is_restricted_role, $email, $filterOpts['technologies'], $filterOpts['departments']);
+            $res = StaffTransfer::run($conn, 'Students', fn() => $studentService->importCsv($_FILES['csv_file'] ?? [], $user_tech_id, $is_restricted_role, $email, $filterOpts['technologies'], $filterOpts['departments']));
             $message = $res['message'];
             $messageType = $res['status'];
             $import_details = $res['details'] ?? [];

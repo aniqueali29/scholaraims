@@ -113,8 +113,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && !$is_sus
                 $resp = ['status'=>'error', 'message'=>'Scan this file again to review the latest mappings.'];
             } else {
                 unset($_SESSION['subject_csv_review']);
-                $resp = $timetableService->importSubjectsCsv($_FILES['subjects_csv'] ?? [], $user_email,
-                    $is_restricted_role, $user_tech_ids, $review['digest'], ($_POST['apply_mapping_updates'] ?? '') === '1');
+                $resp = StaffTransfer::run($conn, 'Subjects', fn() => $timetableService->importSubjectsCsv($_FILES['subjects_csv'] ?? [], $user_email,
+                    $is_restricted_role, $user_tech_ids, $review['digest'], ($_POST['apply_mapping_updates'] ?? '') === '1'));
             }
         } elseif ($action === 'update_subject') {
             $resp = $timetableService->updateSubject((int)($_POST['subject_id'] ?? 0), $user_email, $_POST, $is_restricted_role, $user_tech_ids);

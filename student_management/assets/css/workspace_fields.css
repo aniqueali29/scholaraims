@@ -7,4 +7,4 @@ body :is(.admission-dashboard-toolbar, [data-provisional-admission], .finance-da
     .finance-dashboard-wrap, .examination-dashboard, .students-page-wrap
 )) :is(input:not([type]),input[type="text"],input[type="email"],input[type="search"],input[type="password"],
     input[type="url"],input[type="tel"],input[type="number"],input[type="date"],input[type="time"],
-    input[type="datetime-local"],select:not([multiple]):not([size])):not(.input-group *, .finance-workspace [id*="online" i], .finance-workspace [id*="online" i] *, .finance-workspace [name*="online" i]) { border-radius:1.15rem !important; }
+    input[type="datetime-local"],select:not([multiple]):not([size])):not(.input-group *, .security-search input, .finance-workspace [id*="online" i], .finance-workspace [id*="online" i] *, .finance-workspace [name*="online" i]) { border-radius:1.15rem !important; }

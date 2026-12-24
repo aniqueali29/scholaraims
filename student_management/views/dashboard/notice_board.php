@@ -20,7 +20,7 @@ $notices_list = array_slice($notices ?? [], 0, 5);
 
     <div class="flex-grow-1 d-flex flex-column justify-content-center">
     <?php if (empty($notices_list)): ?>
-        <div style="text-align:center;padding:1.75rem 1rem;border:1px dashed var(--border-color,#e2e8f0);border-radius:0.5rem;background:#f8fafc;">
+        <div style="text-align:center;padding:1.75rem 1rem;border:1px dashed var(--sw-border,#e2e8f0);border-radius:0.5rem;background:var(--sw-inset,#f8fafc);">
             <i class="far fa-bell fa-2x" style="color:#94a3b8;margin-bottom:0.5rem"></i>
             <h6 style="font-weight:600;font-size:0.875rem;color:#475569;margin-bottom:0.2rem">No Active Notices</h6>
             <p style="font-size:0.775rem;color:#94a3b8;margin-bottom:0">Announcements broadcasted to campus will appear here.</p>

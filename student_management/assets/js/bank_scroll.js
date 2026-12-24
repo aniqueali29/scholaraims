@@ -795,6 +795,7 @@
                 link.download = res.filename || `bank-reconciliation-exceptions-${activeBatchId}.csv`;
                 document.body.appendChild(link);
                 link.click();
+                window.reportStaffTransfer?.('bank');
                 link.remove();
                 URL.revokeObjectURL(url);
             })

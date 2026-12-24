@@ -468,7 +468,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         } elseif ($action === 'import_csv') {
             if ($can_access_admission_form) {
                 $filterOpts = $studentService->getFilterOptions($user_tech_ids, $student_scope_restricted);
-                $res = $studentService->importCsv($_FILES['csv_file'] ?? [], $user_tech_id, $student_scope_restricted, $email, $filterOpts['technologies'], $filterOpts['departments']);
+                $res = StaffTransfer::run($conn, 'Students', fn() => $studentService->importCsv($_FILES['csv_file'] ?? [], $user_tech_id, $student_scope_restricted, $email, $filterOpts['technologies'], $filterOpts['departments']));
             } else {
                 $res = ['status' => 'error', 'message' => 'Only Admissions users can import students.'];
             }

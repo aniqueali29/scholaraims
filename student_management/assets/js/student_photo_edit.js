@@ -179,6 +179,7 @@
             link.download = safePhotoFilename(blob);
             document.body.appendChild(link);
             link.click();
+            window.reportStaffTransfer?.('photo');
             link.remove();
             setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
         } catch (error) {

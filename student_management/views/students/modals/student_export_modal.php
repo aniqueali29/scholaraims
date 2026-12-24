@@ -60,7 +60,7 @@ $studentExportColumnCount = array_sum(array_map('count', $studentExportColumns))
             <div class="modal-header border-bottom px-4 py-3">
                 <div>
                     <h5 class="modal-title fw-bold" id="studentExportModalLabel"><i class="fas fa-file-export me-2 text-primary"></i>Export Students</h5>
-                    <div class="small text-muted mt-1">Choose the format and student details to include. Recommended columns are preselected.</div>
+                    <div class="small text-muted mt-1">Choose a format and review the selected columns.</div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -83,24 +83,25 @@ $studentExportColumnCount = array_sum(array_map('count', $studentExportColumns))
                     </fieldset>
 
                     <div class="student-export-record-filter mb-3">
-                        <span class="student-export-section-title mb-2">Records to export</span>
-                        <div class="form-control bg-white">Current filtered student directory</div>
-                        <div class="small text-muted mt-2">Your current context, session, status, class, section, technology, concession, academic-record, queue, and search filters will be applied automatically.</div>
+                        <i class="fas fa-filter text-primary" aria-hidden="true"></i>
+                        <div><strong>Current filtered student directory</strong>
+                            <div class="small text-muted">The export includes all students matching your search and filters.</div>
+                        </div>
                     </div>
 
                     <details class="student-export-column-customizer">
                         <summary>
                             <span>
                                 <strong>Customize columns</strong>
-                                <small><span id="studentExportSelectedCount"><?php echo count($studentExportDefaultColumns); ?></span> of <?php echo $studentExportColumnCount; ?> selected</small>
+                                <small aria-live="polite"><span id="studentExportSelectedCount"><?php echo count($studentExportDefaultColumns); ?></span> of <?php echo $studentExportColumnCount; ?> selected</small>
                             </span>
                             <i class="fas fa-chevron-down student-export-column-customizer-chevron" aria-hidden="true"></i>
                         </summary>
                         <div class="student-export-column-customizer-body">
                             <div class="d-flex justify-content-end mb-3">
-                                <div class="btn-group btn-group-sm" role="group" aria-label="Column selection controls">
+                                <div class="d-flex gap-2" role="group" aria-label="Column selection controls">
                                     <button type="button" class="btn btn-outline-primary" data-students-action="select-all-export-columns">Select all</button>
-                                    <button type="button" class="btn btn-outline-secondary" data-students-action="clear-export-columns">Clear</button>
+                                    <button type="button" class="btn btn-outline-secondary" data-students-action="clear-export-columns">Clear all</button>
                                 </div>
                             </div>
                             <div class="student-export-column-groups">

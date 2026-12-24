@@ -26,6 +26,15 @@
             </div>
           </li>
         <?php endif; ?>
+        <?php if (isset($workspaceKey)): ?>
+          <li class="nav-item sw-tools" data-workspace="<?= $workspaceKey ?>">
+            <?php foreach (['pages'=>['star','Favorites and saved views'], 'tasks'=>['download','Background tasks'], 'alerts'=>['bell','Notifications'], 'preferences'=>['adjustments-horizontal','Workspace settings']] as $tool=>[$symbol,$label]): ?>
+              <button type="button" data-tool="<?= $tool ?>" aria-haspopup="dialog" aria-label="<?= $label ?>" title="<?= $label ?>">
+                <i class="ti ti-<?= $symbol ?>" aria-hidden="true"></i><span hidden></span>
+              </button>
+            <?php endforeach; ?>
+          </li>
+        <?php endif; ?>
         <li class="nav-item dropdown">
           <button type="button" class="nav-link nav-icon-hover p-1 border-0 bg-transparent" id="drop2" data-bs-toggle="dropdown" aria-expanded="false">
             <img src="<?php echo htmlspecialchars($profilePicView); ?>" alt="Profile" width="38" height="38"
