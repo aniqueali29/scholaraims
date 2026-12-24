@@ -84,6 +84,22 @@ final class StaffWorkspaceService
         return $stmt->affected_rows === 1;
     }
 
+    public function taskCenter(array $jobs): array
+    {
+        $transfers = $this->transfers();
+        try {
+            require_once __DIR__.'/ScheduledReportService.php';
+            $reports = ScheduledReportService::current($this->conn, $this->tenant)->tasks();
+            $transfers = array_merge($reports, $transfers);
+            usort($transfers, static fn($a,$b) => strcmp($b['detail'], $a['detail']));
+        } catch (DomainException $e) {
+            // Accounts without report access still have their own transfer history.
+        } catch (Throwable $e) {
+            error_log('Scheduled report activity unavailable: '.get_class($e));
+        }
+        return array_merge($jobs, array_slice($transfers, 0, 100));
+    }
+
     public function transfers(): array
     {
         $stmt = $this->conn->prepare("SELECT direction,label,state,updated_utc,

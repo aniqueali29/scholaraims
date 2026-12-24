@@ -6,8 +6,28 @@ require_once __DIR__ . '/cli_only.php';
  * Usage:
  *   php tools/run_email_queue_worker.php 100
  *   php tools/run_email_queue_worker.php 100 --daemon
+ *   php tools/run_email_queue_worker.php --reports-only
  */
 require_once __DIR__ . '/../connection/db_config.php';
+
+function runScheduledReportBatch(mysqli $conn): bool
+{
+    try {
+        require_once __DIR__.'/../includes/ScheduledReportService.php';
+        $reportCount = ScheduledReportService::tick($conn);
+        echo "Scheduled reports processed: {$reportCount}\n";
+        return true;
+    } catch (Throwable $e) {
+        error_log('[SCHEDULED_REPORT_WORKER_FAILED] '.get_class($e));
+        return false;
+    }
+}
+
+// Report schedules have their own transactional claims, independent of mail transport.
+if (in_array('--reports-only', $argv ?? [], true)) {
+    exit(runScheduledReportBatch($conn) ? 0 : 1);
+}
+
 require_once __DIR__ . '/../includes/email_service.php';
 require_once __DIR__ . '/../includes/SecurityAlertService.php';
 require_once __DIR__ . '/run_provisional_expiry_worker.php';
@@ -34,6 +54,7 @@ $started = time();
 $result = ['processed' => 0, 'sent' => 0, 'failed' => 0];
 $totals = $result;
 $workerError = null;
+$reportsOk = runScheduledReportBatch($conn);
 try {
     $securityDispatch = (new SecurityAlertService($conn))->dispatchPending(min(20, max(1, $limit)));
 } catch (Throwable $e) {
@@ -65,3 +86,4 @@ if ($workerError !== null) {
     echo "Error: {$workerError}\n";
     exit(1);
 }
+if (!$reportsOk) exit(1);
